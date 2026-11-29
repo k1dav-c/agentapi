@@ -22,6 +22,7 @@ import {useSpeechInput} from "./message-input/speech";
 import {useInsertFavorite} from "./message-input/use-insert-favorite";
 import {cn} from "@/lib/utils";
 import {useMediaQuery} from "@/lib/use-media-query";
+import {mayTakeFocus} from "./hub/frame-shown";
 
 interface MessageInputProps {
   onSendMessage: (message: string, mode?: DispatchMode) => Promise<SendResult>;
@@ -154,13 +155,15 @@ export default function MessageInput({
     void submit("queue");
   };
 
-  // Autofocus on the message input box on user's turn
+  // Autofocus on the message input box on user's turn, unless the user
+  // is in another of the hub's chats (mayTakeFocus).
   useEffect(() => {
     if (
       serverStatus === "stable" &&
       !disabled &&
       window.matchMedia("(min-width: 640px) and (pointer: fine)").matches &&
-      textareaRef.current
+      textareaRef.current &&
+      mayTakeFocus()
     ) {
       textareaRef.current.focus();
     }

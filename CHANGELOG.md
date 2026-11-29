@@ -23,6 +23,10 @@
 
 ### Fixes
 
+- In the hub, an agent kept loaded behind the open one no longer takes the keyboard when its turn
+  ends: what you typed in the open agent's chat went on in the other agent's composer, out of
+  sight. A chat moves the focus to its composer only while it shows and the user isn't in another
+  agent's chat.
 - The hub pushes only to the browsers' push services (Google's, Apple's, Mozilla's, Microsoft's)
   and follows no redirect: in 5.8 a signed-in page, or anyone on a hub with `--no-token`, could
   have it send requests to any https address and read the answer through **Send a test**.
