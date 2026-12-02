@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v5.11.1
+
 ### Fixes
 
 - Antigravity CLI no longer runs `agy -p /quota` after the agent exited or Tendyard closed it, and
