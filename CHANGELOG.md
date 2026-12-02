@@ -21,7 +21,7 @@
   `DELETE /api/session` takes the browser's push `endpoint`.
 - `agentapi hub serve --push-service-hosts` adds hosts the hub pushes to.
 - Antigravity CLI runs as a native agent: `agentapi server -- agy` (or `--type agy`) drives
-  `agy acp` over the Agent Client Protocol, with interrupt, resume, images, approvals, and its
+  `agy acp` over the Agent Client Protocol, with steer, interrupt, resume, images, approvals, and its
   modes, model and thinking level (as the effort) in the settings. Bypass is Tendyard's: agy stays
   in `default` and Tendyard approves each request. The login card and `/login` run
   `agy acp --login`; the launcher offers `agy` when it is installed, and the hub filters by it.

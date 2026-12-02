@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/coder/agentapi/lib/agentstate"
 	"github.com/coder/agentapi/lib/native"
@@ -40,7 +41,8 @@ func (a *Adapter) openPermission(rpcID json.RawMessage, p permissionParams) {
 	a.ensureTurn()
 	// The call shows with the request.
 	a.updateTool(p.ToolCall)
-	id := fmt.Sprintf("%s-perm-%s", a.idPrefix, string(rpcID))
+	// agy's request ids are strings ("2"): the ID goes in URLs unquoted.
+	id := fmt.Sprintf("%s-perm-%s", a.idPrefix, strings.Trim(string(rpcID), `"`))
 	req := agentstate.Request{
 		ID:         id,
 		Kind:       agentstate.RequestKindApproval,

@@ -137,9 +137,9 @@ func (f *fakeAgy) chunk(kind, text string) {
 
 const testSession = "0b9d6f1e-1d2c-4a8e-9a1d-3c7d5e6f7a8b"
 
-// testSessionResult is what agy 1.5 answers session/new with, as ACP
-// describes it: the modes, the models, and the model and thinking level
-// as config options.
+// testSessionResult is what agy 1.5.21 answers session/new with, cut
+// short: availableModels has each model once per thinking level, the
+// model option each model once.
 var testSessionResult = map[string]any{
 	"sessionId": testSession,
 	"modes": map[string]any{
@@ -153,18 +153,21 @@ var testSessionResult = map[string]any{
 	},
 	"models": map[string]any{
 		"availableModels": []any{
-			map[string]any{"modelId": "gemini-3.5-pro", "name": "Gemini 3.5 Pro"},
-			map[string]any{"modelId": "gemini-3.5-flash", "name": "Gemini 3.5 Flash"},
+			map[string]any{"modelId": "gemini-4-neon-high", "name": "Gemini 4 Neon (High)"},
+			map[string]any{"modelId": "gemini-4-neon-low", "name": "Gemini 4 Neon (Low)"},
+			map[string]any{"modelId": "claude-opus-5-5-high", "name": "Claude Opus 5.5 (High)"},
 		},
-		"currentModelId": "gemini-3.5-pro",
+		"currentModelId": "gemini-4-neon-high",
 	},
 	"configOptions": []any{
-		map[string]any{"id": "model", "name": "Model", "category": "model", "type": "select", "currentValue": "gemini-3.5-pro",
-			"options": []any{map[string]any{"value": "gemini-3.5-pro", "name": "Gemini 3.5 Pro"}, map[string]any{"value": "gemini-3.5-flash", "name": "Gemini 3.5 Flash"}}},
-		map[string]any{"id": "thinking", "name": "Thinking level", "category": "thought_level", "type": "select", "currentValue": "high",
+		map[string]any{"id": "model", "name": "Model", "category": "model", "type": "select", "currentValue": "gemini-4-neon",
+			"options": []any{map[string]any{"value": "gemini-4-neon", "name": "Gemini 4 Neon"}, map[string]any{"value": "claude-opus-5-5", "name": "Claude Opus 5.5"}}},
+		map[string]any{"id": "thought_level", "name": "Thinking Level", "category": "thought_level", "type": "select", "currentValue": "high",
 			"options": []any{map[string]any{"group": "levels", "name": "Levels", "options": []any{
 				map[string]any{"value": "low", "name": "Low"}, map[string]any{"value": "medium", "name": "Medium"}, map[string]any{"value": "high", "name": "High"},
 			}}}},
+		map[string]any{"id": "mode", "name": "Mode", "category": "mode", "type": "select", "currentValue": "default",
+			"options": []any{map[string]any{"value": "default", "name": "Default"}, map[string]any{"value": "plan", "name": "Plan"}}},
 	},
 }
 

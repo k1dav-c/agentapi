@@ -815,9 +815,12 @@ JSON-RPC over stdin and stdout). Start it with `agentapi server -- agy` (or
   else is passed on (`--sandbox`, `--add-dir`, `--agent`,
   `--disable-telemetry`, `--dangerously-skip-permissions`; `-flag` and
   `--flag` are the same option).
-- **Capabilities.** Interrupt (`POST /interrupt` sends `session/cancel`; if
-  agy doesn't end the turn within 10 seconds Tendyard ends it), resume and
-  images. No steer and no fork.
+- **Capabilities.** Steer (`dispatch_mode: "steer"` is sent as another
+  `session/prompt`: agy answers the running prompt with `end_turn`, takes the
+  message into the turn, and the new prompt's response ends it; agy refuses a
+  steer while an approval waits), interrupt (`POST /interrupt` sends
+  `session/cancel`; if agy doesn't end the turn within 10 seconds Tendyard
+  ends it), resume and images. No fork.
 - **Requests.** `session/request_permission` becomes an approval with agy's
   options. In bypass, Tendyard answers each one with agy's allow-once option
   and shows no request; switching to bypass approves the ones still open.
@@ -825,10 +828,11 @@ JSON-RPC over stdin and stdout). Start it with `agentapi server -- agy` (or
   `auto`; `accept-edits` shows as a mode of agy's own. Bypass is Tendyard's:
   agy stays in `default` and Tendyard approves. It is the default unless agy
   starts in `plan` or `auto`. With `--dangerously-skip-permissions`, agy
-  approves everything itself and bypass is the only mode. The model changes
-  with `session/set_model` (or agy's model config option), and the thinking
-  level is the effort (the `thought_level` config option,
-  `session/set_config_option`).
+  approves everything itself and bypass is the only mode. The models are
+  agy's model config option (`session/set_config_option`; agy lists each
+  model once per thinking level in `availableModels`, which Tendyard uses
+  only when the option is missing, with `session/set_model`), and the
+  thinking level is the effort (the `thought_level` config option).
 - **Resume.** agy's session ID is the session reference. Resuming uses
   `session/resume`, which doesn't replay the session, else `session/load`; the
   chat shows earlier messages only from the `--state-db` file.

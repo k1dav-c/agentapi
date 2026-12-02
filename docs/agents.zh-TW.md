@@ -676,16 +676,20 @@ Tendyard 透過 Agent Client Protocol 執行 Antigravity CLI（`agy acp`，經�
   `--input-format`）、agy 的其他子命令與提示詞都會拒絕，錯誤訊息會指出是哪個選項。其他參數都會
   原樣傳下去（`--sandbox`、`--add-dir`、`--agent`、`--disable-telemetry`、
   `--dangerously-skip-permissions`；`-flag` 與 `--flag` 是同一個選項）。
-- **能力。** 支援 interrupt（`POST /interrupt` 會送出 `session/cancel`；agy 在 10 秒內沒有結束
-  回合時，Tendyard 會結束它）、resume 與圖片。不支援 steer 與 fork。
+- **能力。** 支援 steer（`dispatch_mode: "steer"` 會以另一個 `session/prompt` 送出：agy 以
+  `end_turn` 回覆執行中的 prompt，把訊息併入這個回合，回合由新 prompt 的回應結束；有核准請求
+  在等待時，agy 會拒絕 steer）、interrupt（`POST /interrupt` 會送出 `session/cancel`；agy 在
+  10 秒內沒有結束回合時，Tendyard 會結束它）、resume 與圖片。不支援 fork。
 - **請求。** `session/request_permission` 會變成核准請求，選項就是 agy 給的。在 bypass 模式下，
   Tendyard 會以 agy 的「允許一次」選項回覆每個請求，不顯示請求；切換到 bypass 時，仍開著的請求
   也會一併核准。
 - **設定。** agy 的工作階段模式對應到 `ask`（`default`）、`plan` 和 `auto`；`accept-edits`
   會顯示為 agy 自己的模式。bypass 由 Tendyard 提供：agy 維持在 `default`，由 Tendyard 核准。
   除非 agy 以 `plan` 或 `auto` 啟動，否則預設就是 bypass。加上 `--dangerously-skip-permissions`
-  時，agy 會自己核准所有操作，bypass 就是唯一的模式。模型以 `session/set_model`（或 agy 的模型
-  設定選項）切換，思考等級即推理強度（`thought_level` 設定選項，`session/set_config_option`）。
+  時，agy 會自己核准所有操作，bypass 就是唯一的模式。模型來自 agy 的模型設定選項
+  （`session/set_config_option`；agy 在 `availableModels` 裡把每個模型依思考等級各列一次，
+  Tendyard 只在沒有這個選項時才用它與 `session/set_model`），思考等級即推理強度
+  （`thought_level` 設定選項）。
 - **續接。** agy 的工作階段 ID 就是工作階段參照。續接時使用不重播的 `session/resume`，
   否則用 `session/load`；聊天介面只能從 `--state-db` 檔案顯示先前的訊息。
 - **工作階段紀錄。** agy 以 protobuf 把對話存在 `~/.gemini/antigravity-cli`，Tendyard 不讀取：

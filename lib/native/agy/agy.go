@@ -120,6 +120,12 @@ type Adapter struct {
 	prompt     native.Input
 	// interrupted is set by Interrupt and cleared when the turn ends.
 	interrupted bool
+	// prompts numbers the session/prompt requests; livePrompt is the one
+	// whose response ends the turn: a steer's, once agy took it. steers are
+	// the steers waiting for agy to take them, by the prompt they follow.
+	prompts    int
+	livePrompt int
+	steers     map[int]*steer
 	// turnEnded is closed when the running turn ends.
 	turnEnded chan struct{}
 	// permissions are the approvals Antigravity CLI waits on, by request ID.
@@ -168,7 +174,7 @@ func newAdapter(cfg Config, args []string, resumeRef string) *Adapter {
 		clock:            cfg.Clock,
 		writer:           agentio.NewWriter("agy"),
 		permissions:      make(map[string]*permission),
-		caps:             agentstate.Capabilities{Interrupt: true, Settings: true},
+		caps:             agentstate.Capabilities{Interrupt: true, Steer: true, Settings: true},
 		skipsPermissions: skipsPermissions(args),
 	}
 	a.host = agentio.NewHost(agentio.HostConfig{
@@ -350,10 +356,13 @@ func (a *Adapter) StartTurn(ctx context.Context, input native.Input) error {
 	a.prompt = input
 	a.interrupted = false
 	a.turnEnded = make(chan struct{})
+	a.prompts++
+	number := a.prompts
+	a.livePrompt = number
 	sessionID := a.sessionID
 	a.mu.Unlock()
 
-	id, _, err := a.register(func(r rpcReply, err error) { a.promptDone(turn, r, err) })
+	id, _, err := a.register(func(r rpcReply, err error) { a.promptDone(turn, number, r, err) })
 	if err == nil {
 		err = a.writer.Write(ctx, outRequest{JSONRPC: "2.0", ID: id, Method: "session/prompt", Params: promptParams{SessionID: sessionID, Prompt: prompt}})
 		if err != nil {
@@ -376,9 +385,78 @@ func (a *Adapter) StartTurn(ctx context.Context, input native.Input) error {
 	return err
 }
 
-// Steer is not supported: a prompt sent during a turn cancels it.
-func (a *Adapter) Steer(context.Context, native.Input) error {
-	return native.ErrUnsupported
+// steer is a message sent while a turn runs, until agy took it or
+// refused it.
+type steer struct {
+	// prompt is the steer's own prompt number.
+	prompt int
+	input  native.Input
+	done   chan error
+}
+
+// Steer sends the message as another session/prompt of the session. agy
+// takes it into the running turn: it answers the prompt before with
+// end_turn, and the steer's response ends the turn. It refuses one while an
+// approval waits, with an error at once. Steer returns once agy took the
+// message or refused it.
+func (a *Adapter) Steer(ctx context.Context, input native.Input) error {
+	if err := a.ready(); err != nil {
+		return err
+	}
+	blocks, err := promptBlocks(input)
+	if err != nil {
+		return err
+	}
+	a.mu.Lock()
+	switch {
+	case !a.turnActive || a.interrupted:
+		a.mu.Unlock()
+		return native.ErrNoActiveTurn
+	case len(a.permissions) > 0:
+		a.mu.Unlock()
+		return errors.New("agy waits for an approval: answer it before you add a message")
+	}
+	turn, before := a.turnSeq, a.livePrompt
+	a.prompts++
+	s := &steer{prompt: a.prompts, input: input, done: make(chan error, 1)}
+	if a.steers == nil {
+		a.steers = make(map[int]*steer)
+	}
+	a.steers[before] = s
+	a.livePrompt = s.prompt
+	sessionID := a.sessionID
+	a.mu.Unlock()
+
+	id, _, err := a.register(func(r rpcReply, err error) { a.promptDone(turn, s.prompt, r, err) })
+	if err == nil {
+		err = a.writer.Write(ctx, outRequest{JSONRPC: "2.0", ID: id, Method: "session/prompt", Params: promptParams{SessionID: sessionID, Prompt: blocks}})
+		if err != nil {
+			a.calls.WriteFailed(id, err)
+		}
+	}
+	if err != nil && !errors.Is(err, native.ErrUnconfirmed) {
+		a.dropSteer(before, s)
+		return err
+	}
+	select {
+	case err := <-s.done:
+		return err
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// dropSteer forgets a steer agy didn't take: the prompt before it ends
+// the turn again.
+func (a *Adapter) dropSteer(before int, s *steer) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.steers[before] == s {
+		delete(a.steers, before)
+		if a.livePrompt == s.prompt {
+			a.livePrompt = before
+		}
+	}
 }
 
 // Interrupt sends session/cancel. Antigravity CLI answers the prompt with

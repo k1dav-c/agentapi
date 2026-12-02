@@ -274,10 +274,14 @@ func (a *Adapter) startTurn(turn int, input native.Input) {
 	a.emitFinal(userMessage(a.newID("user"), input.Text, a.clock.Now()))
 }
 
-// promptDone ends turn with the response to its prompt.
-func (a *Adapter) promptDone(turn int, r rpcReply, _ error) {
+// promptDone handles the response to prompt, of turn: the end of the
+// turn, unless a steer took over the turn (steerDone).
+func (a *Adapter) promptDone(turn, prompt int, r rpcReply, _ error) {
 	if !a.isCurrentTurn(turn) {
 		a.log.Debug("Antigravity CLI answered the prompt of a turn that ended")
+		return
+	}
+	if a.steerDone(prompt, r) {
 		return
 	}
 	a.startTurn(turn, a.currentPrompt())
@@ -332,6 +336,40 @@ func (a *Adapter) promptDone(turn int, r rpcReply, _ error) {
 	a.endTurn(result)
 }
 
+// steerDone handles the response to a prompt a steer follows or to a
+// steer agy refused, and reports whether it was one. agy answers the
+// prompt before a steer it took with end_turn: the steer's message joins
+// the turn, whose end its own response brings.
+func (a *Adapter) steerDone(prompt int, r rpcReply) bool {
+	a.mu.Lock()
+	if s := a.steers[prompt]; s != nil && r.err == nil {
+		// agy took the steer.
+		delete(a.steers, prompt)
+		a.prompt = s.input
+		a.mu.Unlock()
+		a.finishMessage()
+		a.emitFinal(userMessage(a.newID("user"), s.input.Text, a.clock.Now()))
+		s.done <- nil
+		return true
+	}
+	for before, s := range a.steers {
+		if s.prompt == prompt && r.err != nil {
+			// agy refused the steer; the prompt before still runs.
+			delete(a.steers, before)
+			a.livePrompt = before
+			a.mu.Unlock()
+			s.done <- fmt.Errorf("agy didn't take the message: %w", r.err)
+			return true
+		}
+	}
+	superseded := prompt != a.livePrompt
+	a.mu.Unlock()
+	if superseded {
+		a.log.Debug("Antigravity CLI answered a prompt a steer followed", "prompt", prompt)
+	}
+	return superseded
+}
+
 func (a *Adapter) currentPrompt() native.Input {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -352,7 +390,12 @@ func (a *Adapter) endTurn(result native.TurnResult) {
 	}
 	a.interrupted = false
 	ended := a.turnEnded
+	steers := a.steers
+	a.steers = nil
 	a.mu.Unlock()
+	for _, s := range steers {
+		s.done <- native.ErrNoActiveTurn
+	}
 	if ended != nil {
 		close(ended)
 	}

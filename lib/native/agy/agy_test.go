@@ -36,14 +36,14 @@ func TestStartOpensASession(t *testing.T) {
 	assert.Equal(t, []string{"acp", "--sandbox"}, argv)
 	state := h.sink.State()
 	assert.Equal(t, []string{testSession}, state.Refs)
-	assert.Equal(t, agentstate.Capabilities{Interrupt: true, Resume: true, Images: true, Settings: true}, h.a.Capabilities())
+	assert.Equal(t, agentstate.Capabilities{Interrupt: true, Steer: true, Resume: true, Images: true, Settings: true}, h.a.Capabilities())
 	// agy starts in default, where the adapter approves for it.
-	assert.Equal(t, agentstate.Settings{PermissionMode: agentstate.PermissionModeBypass, Model: "gemini-3.5-pro", Effort: "high"}, h.a.Settings())
+	assert.Equal(t, agentstate.Settings{PermissionMode: agentstate.PermissionModeBypass, Model: "gemini-4-neon", Effort: "high"}, h.a.Settings())
 	options, err := h.a.SettingOptions(context.Background())
 	require.NoError(t, err)
 	assert.Equal(t, []agentstate.PermissionMode{agentstate.PermissionModeBypass, agentstate.PermissionModeAsk, agentstate.PermissionModePlan, agentstate.PermissionModeAuto}, options.PermissionModes)
 	require.Len(t, options.Models, 2)
-	assert.Equal(t, native.ModelOption{ID: "gemini-3.5-pro", Name: "Gemini 3.5 Pro", Efforts: []string{"low", "medium", "high"}, DefaultEffort: "high"}, options.Models[0])
+	assert.Equal(t, native.ModelOption{ID: "gemini-4-neon", Name: "Gemini 4 Neon", Efforts: []string{"low", "medium", "high"}, DefaultEffort: "high"}, options.Models[0])
 }
 
 func TestSkipPermissions(t *testing.T) {
@@ -173,7 +173,56 @@ func TestTurnActive(t *testing.T) {
 	h.handshake()
 	h.turn("one")
 	assert.ErrorIs(t, h.a.StartTurn(context.Background(), native.Input{Text: "two"}), native.ErrTurnActive)
-	assert.ErrorIs(t, h.a.Steer(context.Background(), native.Input{Text: "two"}), native.ErrUnsupported)
+}
+
+func TestSteer(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, nil, "")
+	h.handshake()
+	assert.ErrorIs(t, h.a.Steer(context.Background(), native.Input{Text: "x"}), native.ErrNoActiveTurn)
+	first := h.turn("run sleep 15, then say ALPHA")
+	h.g.chunk("agent_message_chunk", "Waiting.")
+	done := make(chan error, 1)
+	go func() { done <- h.a.Steer(context.Background(), native.Input{Text: "also say BETA"}) }()
+	second := h.g.expect("session/prompt")
+	assert.Equal(t, "also say BETA", second["params"].(map[string]any)["prompt"].([]any)[0].(map[string]any)["text"])
+	// agy took it: it answers the first prompt, and the turn goes on.
+	h.g.reply(first, map[string]any{"stopReason": "end_turn"})
+	require.NoError(t, <-done)
+	h.g.chunk("agent_message_chunk", "ALPHA BETA")
+	h.g.reply(second, map[string]any{"stopReason": "end_turn"})
+	h.waitFor("turn_completed:end_turn")
+	assert.Len(t, h.sink.State().Results, 1)
+	var texts []string
+	for _, m := range h.sink.Final() {
+		texts = append(texts, m.Role+": "+m.Content[0].Text)
+	}
+	assert.Equal(t, []string{"user: run sleep 15, then say ALPHA", "assistant: Waiting.", "user: also say BETA", "assistant: ALPHA BETA"}, texts)
+}
+
+func TestSteerRefused(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, nil, "")
+	h.handshake()
+	first := h.turn("work")
+	done := make(chan error, 1)
+	go func() { done <- h.a.Steer(context.Background(), native.Input{Text: "more"}) }()
+	h.g.fail(h.g.expect("session/prompt"), -32603, "Can't add this prompt: the running prompt is waiting for a permission")
+	assert.ErrorContains(t, <-done, "waiting for a permission")
+	// The first prompt still ends the turn.
+	h.g.reply(first, map[string]any{"stopReason": "end_turn"})
+	h.waitFor("turn_completed:end_turn")
+}
+
+func TestSteerWhileAnApprovalWaits(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, nil, "")
+	h.handshake()
+	h.ask()
+	h.turn("edit it")
+	h.g.send(permissionRequest(8, "call-8"))
+	require.Eventually(t, func() bool { return len(h.sink.State().Requests) == 1 }, 5*time.Second, 5*time.Millisecond)
+	assert.ErrorContains(t, h.a.Steer(context.Background(), native.Input{Text: "more"}), "answer it")
 }
 
 func TestInterrupt(t *testing.T) {
@@ -375,19 +424,19 @@ func TestApplySettings(t *testing.T) {
 	h.handshake()
 	done := make(chan error, 1)
 	go func() {
-		done <- h.a.ApplySettings(context.Background(), agentstate.Settings{PermissionMode: agentstate.PermissionModePlan, Model: "gemini-3.5-flash", Effort: "low"})
+		done <- h.a.ApplySettings(context.Background(), agentstate.Settings{PermissionMode: agentstate.PermissionModePlan, Model: "claude-opus-5-5", Effort: "low"})
 	}()
 	mode := h.g.expect("session/set_mode")
 	assert.Equal(t, "plan", mode["params"].(map[string]any)["modeId"])
 	h.g.reply(mode, map[string]any{})
-	model := h.g.expect("session/set_model")
-	assert.Equal(t, "gemini-3.5-flash", model["params"].(map[string]any)["modelId"])
+	model := h.g.expect("session/set_config_option")
+	assert.Equal(t, map[string]any{"sessionId": testSession, "configId": "model", "value": "claude-opus-5-5"}, model["params"])
 	h.g.reply(model, map[string]any{})
 	effort := h.g.expect("session/set_config_option")
-	assert.Equal(t, map[string]any{"sessionId": testSession, "configId": "thinking", "value": "low"}, effort["params"])
+	assert.Equal(t, map[string]any{"sessionId": testSession, "configId": "thought_level", "value": "low"}, effort["params"])
 	h.g.reply(effort, map[string]any{})
 	require.NoError(t, <-done)
-	assert.Equal(t, agentstate.Settings{PermissionMode: agentstate.PermissionModePlan, Model: "gemini-3.5-flash", Effort: "low"}, h.a.Settings())
+	assert.Equal(t, agentstate.Settings{PermissionMode: agentstate.PermissionModePlan, Model: "claude-opus-5-5", Effort: "low"}, h.a.Settings())
 
 	assert.ErrorIs(t, h.a.ApplySettings(context.Background(), agentstate.Settings{Effort: "max"}), native.ErrInvalidSetting)
 	assert.ErrorIs(t, h.a.ApplySettings(context.Background(), agentstate.Settings{Model: "gpt-5"}), native.ErrInvalidSetting)
@@ -398,37 +447,35 @@ func TestApplySettings(t *testing.T) {
 	assert.Equal(t, agentstate.PermissionMode(""), h.a.Settings().PermissionMode)
 }
 
-func TestModelAsConfigOption(t *testing.T) {
+func TestModelWithoutConfigOption(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, nil, "")
 	h.g.reply(h.g.expect("initialize"), map[string]any{"protocolVersion": 1})
-	result := map[string]any{"sessionId": testSession, "modes": testSessionResult["modes"], "configOptions": testSessionResult["configOptions"]}
-	h.g.reply(h.g.expect("session/new"), result)
+	h.g.reply(h.g.expect("session/new"), map[string]any{"sessionId": testSession, "modes": testSessionResult["modes"], "models": testSessionResult["models"]})
 	h.started()
-	assert.Equal(t, "gemini-3.5-pro", h.a.Settings().Model)
+	assert.Equal(t, "gemini-4-neon-high", h.a.Settings().Model)
 	done := make(chan error, 1)
 	go func() {
-		done <- h.a.ApplySettings(context.Background(), agentstate.Settings{Model: "gemini-3.5-flash"})
+		done <- h.a.ApplySettings(context.Background(), agentstate.Settings{Model: "claude-opus-5-5-high"})
 	}()
-	set := h.g.expect("session/set_config_option")
-	assert.Equal(t, "model", set["params"].(map[string]any)["configId"])
-	options := testSessionResult["configOptions"].([]any)
-	changed := map[string]any{}
-	for k, v := range options[0].(map[string]any) {
-		changed[k] = v
-	}
-	changed["currentValue"] = "gemini-3.5-flash"
-	h.g.reply(set, map[string]any{"configOptions": []any{changed, options[1]}})
+	set := h.g.expect("session/set_model")
+	assert.Equal(t, "claude-opus-5-5-high", set["params"].(map[string]any)["modelId"])
+	h.g.reply(set, map[string]any{})
 	require.NoError(t, <-done)
-	assert.Equal(t, "gemini-3.5-flash", h.a.Settings().Model)
+	assert.Equal(t, "claude-opus-5-5-high", h.a.Settings().Model)
+}
 
-	// The thinking level agy changed itself.
+func TestConfigOptionUpdate(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, nil, "")
+	h.handshake()
+	options := testSessionResult["configOptions"].([]any)
 	effort := map[string]any{}
 	for k, v := range options[1].(map[string]any) {
 		effort[k] = v
 	}
 	effort["currentValue"] = "medium"
-	h.g.update(map[string]any{"sessionUpdate": "config_option_update", "configOptions": []any{changed, effort}})
+	h.g.update(map[string]any{"sessionUpdate": "config_option_update", "configOptions": []any{options[0], effort, options[2]}})
 	require.Eventually(t, func() bool { return h.a.Settings().Effort == "medium" }, 5*time.Second, 5*time.Millisecond)
 }
 
@@ -442,4 +489,21 @@ func TestExitDuringTurn(t *testing.T) {
 	assert.Contains(t, h.sink.State().Results[0].Error, "exited")
 	err := h.a.StartTurn(context.Background(), native.Input{Text: "again"})
 	assert.True(t, errors.Is(err, errExited), err)
+}
+
+func TestPermissionWithStringID(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, nil, "")
+	h.handshake()
+	h.ask()
+	h.turn("edit it")
+	// agy's own ids are strings.
+	req := permissionRequest(0, "call-6")
+	req["id"] = "2"
+	h.g.send(req)
+	require.Eventually(t, func() bool { return len(h.sink.State().Requests) == 1 }, 5*time.Second, 5*time.Millisecond)
+	id := h.sink.State().Requests[0].ID
+	assert.NotContains(t, id, `"`)
+	require.NoError(t, h.a.Respond(context.Background(), id, agentstate.Response{OptionID: "once"}))
+	assert.Equal(t, "2", h.g.next()["id"])
 }

@@ -407,7 +407,7 @@ type Factory func(resume Resume) (Adapter, error)
 | `claude` | `claude -p --input-format stream-json --output-format stream-json ...` | stdin 與 stdout 上的 stream-json 訊息，加上 Claude Code 的 control protocol：`initialize`、`can_use_tool`（核准、提問、計畫）、`set_permission_mode`、`set_model`、`apply_flag_settings`、`get_settings`、`get_context_usage`、`interrupt` |
 | `codex` | `codex app-server` | JSON-RPC：`thread/start`、`thread/resume` 或 `thread/fork`、`thread/inject_items`（新 thread 從另一個供應商帶過來的對話）、`turn/start`（帶著設定）、`turn/steer`、`turn/interrupt`、`thread/compact/start`、`model/list`；核准、提問和 MCP elicitation 以伺服器請求送來；plan 模式是一種 collaboration mode |
 | `pi` | `pi --mode rpc --session-id <id>`（副本加上 `--fork <id>`） | JSON lines：`prompt`（steer 也用它）、`abort`、`get_state`、`get_available_models`、`set_model`、`set_thinking_level`、`compact`；擴充功能的對話框以 UI 請求送來，用 `extension_ui_response` 回答 |
-| `agy` | `agy acp` | Agent Client Protocol 的 JSON-RPC：`initialize`、`session/new`、`session/resume` 或 `session/load`、`session/prompt`（它的回應結束回合）、`session/cancel`、`session/set_mode`、`session/set_model`、`session/set_config_option`（思考等級）；`session/update` 通知串流回覆與工具呼叫，核准以 `session/request_permission` 送來，bypass 模式下由 adapter 自行核准 |
+| `agy` | `agy acp` | Agent Client Protocol 的 JSON-RPC：`initialize`、`session/new`、`session/resume` 或 `session/load`、`session/prompt`（它的回應結束回合；回合中再送一個即為 steer）、`session/cancel`、`session/set_mode`、`session/set_model`、`session/set_config_option`（思考等級）；`session/update` 通知串流回覆與工具呼叫，核准以 `session/request_permission` 送來，bypass 模式下由 adapter 自行核准 |
 | `demo` | 無 | 模擬的 agent，會串流思考、一個工具呼叫和回覆，並能開啟每一種請求 |
 
 <a id="模型供應商"></a>

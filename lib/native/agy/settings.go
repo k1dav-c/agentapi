@@ -57,7 +57,7 @@ func (a *Adapter) configOf(category string) (configOption, bool) {
 // config_option_update. Call with a.mu held.
 func (a *Adapter) setConfig(options []configOption) {
 	a.config = options
-	if o, ok := a.configOf(categoryModel); ok && len(a.models) == 0 {
+	if o, ok := a.configOf(categoryModel); ok {
 		a.modelID = o.current()
 	}
 	if o, ok := a.configOf(categoryEffort); ok {
@@ -78,7 +78,10 @@ func (a *Adapter) Settings() agentstate.Settings {
 }
 
 // SettingOptions implements native.Configurable: bypass and the modes
-// session/new offered, and its models, each with the thinking levels.
+// session/new offered, and its models, each with the thinking levels. agy
+// lists each model once per thinking level in availableModels
+// (gemini-4-neon-high), and once in its model option, beside the thinking
+// level option: the options win.
 // With --dangerously-skip-permissions agy approves everything itself,
 // so bypass is the only mode.
 func (a *Adapter) SettingOptions(context.Context) (native.SettingOptions, error) {
@@ -103,13 +106,13 @@ func (a *Adapter) SettingOptions(context.Context) (native.SettingOptions, error)
 	model := func(id, name, description string) native.ModelOption {
 		return native.ModelOption{ID: id, Name: name, Description: description, Efforts: efforts, DefaultEffort: defaultEffort}
 	}
-	if len(a.models) > 0 {
-		for _, m := range a.models {
-			options.Models = append(options.Models, model(m.ModelID, m.Name, m.Description))
-		}
-	} else if o, ok := a.configOf(categoryModel); ok {
+	if o, ok := a.configOf(categoryModel); ok {
 		for _, v := range o.values() {
 			options.Models = append(options.Models, model(v.Value, v.Name, v.Description))
+		}
+	} else {
+		for _, m := range a.models {
+			options.Models = append(options.Models, model(m.ModelID, m.Name, m.Description))
 		}
 	}
 	return options, nil
@@ -152,6 +155,10 @@ func (a *Adapter) ApplySettings(ctx context.Context, s agentstate.Settings) erro
 	}
 	if s.Model != "" {
 		switch {
+		case hasModelConfig:
+			if err := a.setConfigOption(ctx, modelConfig.ID, s.Model); err != nil {
+				return fmt.Errorf("change the model: %w", err)
+			}
 		case len(models) > 0:
 			if err := a.request(ctx, "session/set_model", setModelParams{SessionID: sessionID, ModelID: s.Model}, nil); err != nil {
 				return fmt.Errorf("change the model: %w", err)
@@ -159,10 +166,6 @@ func (a *Adapter) ApplySettings(ctx context.Context, s agentstate.Settings) erro
 			a.mu.Lock()
 			a.modelID = s.Model
 			a.mu.Unlock()
-		case hasModelConfig:
-			if err := a.setConfigOption(ctx, modelConfig.ID, s.Model); err != nil {
-				return fmt.Errorf("change the model: %w", err)
-			}
 		}
 	}
 	if s.Effort != "" && hasEffortConfig {
