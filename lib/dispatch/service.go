@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/coder/agentapi/lib/github"
-	"github.com/coder/agentapi/lib/host"
+	"github.com/coder/agentapi/lib/hostapi"
 )
 
 // Config is how the dispatch runs.
@@ -101,8 +101,8 @@ const (
 	// missedHeartbeats a machine may miss before it counts as offline.
 	missedHeartbeats = 3
 	// startTimeout bounds a start on a launcher, which clones or fetches
-	// and waits for the job's AgentAPI within host.StartTimeout.
-	startTimeout = host.StartTimeout + 2*time.Minute
+	// and waits for the job's AgentAPI within hostapi.StartTimeout.
+	startTimeout = hostapi.StartTimeout + 2*time.Minute
 	// callTimeout bounds the other calls to a launcher.
 	callTimeout = 2 * time.Minute
 )

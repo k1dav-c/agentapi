@@ -1,21 +1,20 @@
+// Package host implements agentapi host: the launcher on a machine that
+// starts an AgentAPI for each GitHub issue a hub dispatches to it, in a git
+// worktree of its own, and stops it again. See
+// docs/specs/issue-dispatch.zh-TW.md.
 package host
 
 import (
-	"bytes"
 	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"maps"
-	"net"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -25,10 +24,10 @@ import (
 
 	"github.com/coder/agentapi/internal/version"
 	"github.com/coder/agentapi/lib/atomicfile"
+	"github.com/coder/agentapi/lib/hostapi"
 	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/jsonapi"
 	"github.com/coder/agentapi/lib/netaddr"
-	"github.com/coder/agentapi/lib/procenv"
 )
 
 // Timings of the launcher.
@@ -139,8 +138,8 @@ var errUnsupportedPlatform = errors.New("agentapi host runs on Linux and macOS")
 // token file if there is one, else none (the machine's own credentials).
 func (l *Launcher) credentialsMode(asked string) string {
 	switch {
-	case asked == CredentialsHub && l.hub.Available():
-		return CredentialsHub
+	case asked == hostapi.CredentialsHub && l.hub.Available():
+		return hostapi.CredentialsHub
 	case l.files.Available():
 		return credentialsFile
 	default:
@@ -206,9 +205,9 @@ func (l *Launcher) takeOver() {
 	defer l.mu.Unlock()
 	for _, job := range l.store.jobs {
 		switch job.State {
-		case JobFailed:
+		case hostapi.JobFailed:
 			continue
-		case JobStopping:
+		case hostapi.JobStopping:
 			// The launcher stopped while it stopped the job: its AgentAPI
 			// mustn't go on unwatched.
 			if alive(job.PID, job.InstanceID) {
@@ -216,11 +215,11 @@ func (l *Launcher) takeOver() {
 			}
 			l.fail(job, errors.New("the launcher stopped while it stopped the job; stop it again"))
 			continue
-		case JobStarting, JobRunning, JobRestarting:
+		case hostapi.JobStarting, hostapi.JobRunning, hostapi.JobRestarting:
 		}
 		if alive(job.PID, job.InstanceID) {
 			l.logger.Info("Took over a job", "job", job.Key, "pid", job.PID, "port", job.Port)
-			job.State, job.since = JobStarting, l.now()
+			job.State, job.since = hostapi.JobStarting, l.now()
 			continue
 		}
 		if !job.RestartAt.IsZero() {
@@ -259,7 +258,7 @@ func (l *Launcher) checkJob(ctx context.Context, job *Job) {
 	l.mu.Lock()
 	state, pid, marker, since := job.State, job.PID, job.InstanceID, job.since
 	l.mu.Unlock()
-	if state == JobFailed || state == JobStopping {
+	if state == hostapi.JobFailed || state == hostapi.JobStopping {
 		return
 	}
 	if !alive(pid, marker) {
@@ -269,7 +268,7 @@ func (l *Launcher) checkJob(ctx context.Context, job *Job) {
 		_ = l.saveLocked()
 		return
 	}
-	if state != JobStarting && state != JobRestarting {
+	if state != hostapi.JobStarting && state != hostapi.JobRestarting {
 		return
 	}
 	status, err := l.instanceStatus(ctx, job)
@@ -277,7 +276,7 @@ func (l *Launcher) checkJob(ctx context.Context, job *Job) {
 	defer l.mu.Unlock()
 	switch {
 	case err == nil && (status.Lifecycle == instanceapi.LifecycleReady || status.Lifecycle == instanceapi.LifecycleRunning):
-		job.State, job.Error, job.ServerID = JobRunning, "", status.ServerID
+		job.State, job.Error, job.ServerID = hostapi.JobRunning, "", status.ServerID
 	case l.now().Sub(since) > readyTimeout:
 		// Alive, but not serving: a PID taken by another process, or an
 		// AgentAPI that hangs. Stopped, it is started again by the next
@@ -305,7 +304,7 @@ func (l *Launcher) relaunchLocked(job *Job) {
 			return
 		}
 		delay := restartDelays[len(job.Restarts)]
-		job.State, job.RestartAt = JobRestarting, now.Add(delay)
+		job.State, job.RestartAt = hostapi.JobRestarting, now.Add(delay)
 		l.logger.Warn("A job's AgentAPI exited; starting it again after a while", "job", job.Key, "pid", job.PID, "delay", delay)
 		return
 	}
@@ -321,13 +320,13 @@ func (l *Launcher) relaunchLocked(job *Job) {
 		l.fail(job, err)
 		return
 	}
-	job.State = JobRestarting
+	job.State = hostapi.JobRestarting
 }
 
 // fail leaves job failed with err. l.mu is held.
 func (l *Launcher) fail(job *Job, err error) {
 	l.logger.Error("A job failed", "job", job.Key, "error", err)
-	job.State, job.Error = JobFailed, err.Error()
+	job.State, job.Error = hostapi.JobFailed, err.Error()
 }
 
 // saveLocked persists the current jobs, marking a failed write for check to
@@ -349,30 +348,9 @@ func (l *Launcher) rescan(ctx context.Context) {
 	l.mu.Unlock()
 }
 
-// StartRequest is POST /jobs.
-type StartRequest struct {
-	Repo  string `json:"repo"`
-	Issue int    `json:"issue"`
-	// Agent is claude, codex, pi, agy or native-demo; empty is the machine's
-	// default.
-	Agent string `json:"agent,omitempty"`
-	// DefaultBranch is the branch a new job's branch starts from, by
-	// default the remote's HEAD.
-	DefaultBranch string `json:"default_branch,omitempty"`
-	// Prompt is the agent's first message.
-	Prompt  string   `json:"prompt,omitempty"`
-	GitUser *GitUser `json:"git_user,omitempty"`
-	// Credentials is CredentialsHub for the job's git and gh to get the
-	// hub's token.
-	Credentials string `json:"credentials,omitempty"`
-}
-
-// gitTimeout bounds the clone or fetch and the worktree of a start.
-const gitTimeout = 10 * time.Minute
-
-// StartTimeout bounds a start: its git (gitTimeout), then its AgentAPI
-// (readyTimeout). A hub waits that long for POST /jobs.
-const StartTimeout = gitTimeout + readyTimeout
+// gitTimeout bounds the clone or fetch and the worktree of a start: what
+// hostapi.StartTimeout leaves for them before readyTimeout.
+const gitTimeout = hostapi.StartTimeout - readyTimeout
 
 // Start starts the job of req.Issue: the worktree on its branch, then its
 // AgentAPI. A job that runs already with the same agent is returned as it
@@ -380,22 +358,22 @@ const StartTimeout = gitTimeout + readyTimeout
 // another agent is a new run in the same worktree.
 //
 // The start goes on when ctx ends (the hub's request timed out, or the
-// hub went away), bounded by its own timeouts (StartTimeout): a clone cut
+// hub went away), bounded by its own timeouts (hostapi.StartTimeout): a clone cut
 // short would leave half a repository, and an AgentAPI killed as it starts
 // a job the hub may yet adopt from the launcher's next report.
-func (l *Launcher) Start(ctx context.Context, req StartRequest) (JobInfo, bool, error) {
+func (l *Launcher) Start(ctx context.Context, req hostapi.StartRequest) (hostapi.JobInfo, bool, error) {
 	ctx = context.WithoutCancel(ctx)
-	owner, name, err := ParseRepo(req.Repo)
+	owner, name, err := hostapi.ParseRepo(req.Repo)
 	if err != nil {
-		return JobInfo{}, false, jsonapi.Errorf(http.StatusBadRequest, "bad_request", "%v", err)
+		return hostapi.JobInfo{}, false, jsonapi.Errorf(http.StatusBadRequest, "bad_request", "%v", err)
 	}
 	if req.Issue <= 0 {
-		return JobInfo{}, false, jsonapi.Errorf(http.StatusBadRequest, "bad_request", "issue is a positive number")
+		return hostapi.JobInfo{}, false, jsonapi.Errorf(http.StatusBadRequest, "bad_request", "issue is a positive number")
 	}
-	key := Key{Owner: owner, Name: name, Issue: req.Issue}
+	key := hostapi.Key{Owner: owner, Name: name, Issue: req.Issue}
 	agent := cmp.Or(req.Agent, l.config.Agent)
 	if !slices.Contains(l.config.Agents, agent) {
-		return JobInfo{}, false, jsonapi.Errorf(http.StatusUnprocessableEntity, "agent_unavailable", "this machine doesn't run %q (it runs %v)", agent, l.config.Agents)
+		return hostapi.JobInfo{}, false, jsonapi.Errorf(http.StatusUnprocessableEntity, "agent_unavailable", "this machine doesn't run %q (it runs %v)", agent, l.config.Agents)
 	}
 	defer l.locks.lock("job:" + key.String())()
 
@@ -409,18 +387,18 @@ func (l *Launcher) Start(ctx context.Context, req StartRequest) (JobInfo, bool, 
 	mode := l.credentialsMode(req.Credentials)
 	port, release, err := l.reserve(key, mode, agent)
 	if err != nil {
-		return JobInfo{}, false, err
+		return hostapi.JobInfo{}, false, err
 	}
 	defer release()
 	gitCtx, cancel := context.WithTimeout(ctx, gitTimeout)
 	defer cancel()
 	repoDir, worktree, base, err := l.prepare(gitCtx, key, req, mode)
 	if err != nil {
-		return JobInfo{}, false, err
+		return hostapi.JobInfo{}, false, err
 	}
 	files := l.config.jobFiles(key)
 	if err := os.MkdirAll(files.dir, 0o700); err != nil {
-		return JobInfo{}, false, err
+		return hostapi.JobInfo{}, false, err
 	}
 	job := &Job{
 		Key:           key.String(),
@@ -432,14 +410,14 @@ func (l *Launcher) Start(ctx context.Context, req StartRequest) (JobInfo, bool, 
 		Worktree:      worktree,
 		Branch:        key.Branch(),
 		DefaultBranch: base,
-		State:         JobStarting,
+		State:         hostapi.JobStarting,
 		StartedAt:     l.now(),
 		Prompt:        req.Prompt,
 		GitUser:       req.GitUser,
 		Credentials:   mode,
 	}
 	if err := l.writeGHShim(key, mode); err != nil {
-		return JobInfo{}, false, err
+		return hostapi.JobInfo{}, false, err
 	}
 	l.mu.Lock()
 	l.store.put(job)
@@ -465,13 +443,13 @@ func (l *Launcher) Start(ctx context.Context, req StartRequest) (JobInfo, bool, 
 
 // restart answers a start of a job the launcher has: the one that runs, or
 // a failed one started again. l.locks holds the job.
-func (l *Launcher) restart(ctx context.Context, job *Job, agent string, req StartRequest) (JobInfo, bool, error) {
+func (l *Launcher) restart(ctx context.Context, job *Job, agent string, req hostapi.StartRequest) (hostapi.JobInfo, bool, error) {
 	l.mu.Lock()
 	state, current := job.State, job.Agent
 	l.mu.Unlock()
-	if state != JobFailed {
+	if state != hostapi.JobFailed {
 		if current != agent {
-			return JobInfo{}, false, jsonapi.Errorf(http.StatusConflict, "job_active",
+			return hostapi.JobInfo{}, false, jsonapi.Errorf(http.StatusConflict, "job_active",
 				"%s runs %s here; stop it, keeping the worktree, to switch to %s", job.Key, current, agent)
 		}
 		return l.info(job), false, nil
@@ -480,7 +458,7 @@ func (l *Launcher) restart(ctx context.Context, job *Job, agent string, req Star
 	if l.activeLocked() >= l.config.MaxJobs {
 		n := l.activeLocked()
 		l.mu.Unlock()
-		return JobInfo{}, false, jsonapi.Errorf(http.StatusConflict, "capacity", "this machine runs %d jobs, its most", n)
+		return hostapi.JobInfo{}, false, jsonapi.Errorf(http.StatusConflict, "capacity", "this machine runs %d jobs, its most", n)
 	}
 	// An AgentAPI the launcher lost track of mustn't hold the port.
 	if alive(job.PID, job.InstanceID) {
@@ -491,12 +469,12 @@ func (l *Launcher) restart(ctx context.Context, job *Job, agent string, req Star
 	if !portFree(port) {
 		var err error
 		if port, err = l.freePort(); err != nil {
-			return JobInfo{}, false, err
+			return hostapi.JobInfo{}, false, err
 		}
 	}
 	mode := l.credentialsMode(req.Credentials)
 	if err := l.writeGHShim(job.key(), mode); err != nil {
-		return JobInfo{}, false, err
+		return hostapi.JobInfo{}, false, err
 	}
 	l.mu.Lock()
 	job.Port, job.Restarts, job.RestartAt, job.Error = port, nil, time.Time{}, ""
@@ -508,7 +486,7 @@ func (l *Launcher) restart(ctx context.Context, job *Job, agent string, req Star
 		// Another agent: a run of its own, with its first message.
 		job.Agent, job.Run, job.Prompt = agent, l.config.jobFiles(job.key()).nextRun(), req.Prompt
 	}
-	job.State, job.since = JobStarting, l.now()
+	job.State, job.since = hostapi.JobStarting, l.now()
 	err := l.launch(job)
 	if err == nil {
 		err = l.saveLocked()
@@ -530,7 +508,7 @@ func (l *Launcher) restart(ctx context.Context, job *Job, agent string, req Star
 func (l *Launcher) activeLocked() int {
 	n := len(l.reserved)
 	for _, job := range l.store.jobs {
-		if job.State != JobFailed {
+		if job.State != hostapi.JobFailed {
 			n++
 		}
 	}
@@ -539,7 +517,7 @@ func (l *Launcher) activeLocked() int {
 
 // reserve holds a place and a port for key while it is prepared, and lets
 // its git get a token; release lets them go.
-func (l *Launcher) reserve(key Key, mode, agent string) (port int, release func(), err error) {
+func (l *Launcher) reserve(key hostapi.Key, mode, agent string) (port int, release func(), err error) {
 	l.mu.Lock()
 	if n := l.activeLocked(); n >= l.config.MaxJobs {
 		l.mu.Unlock()
@@ -564,7 +542,7 @@ func (l *Launcher) reserve(key Key, mode, agent string) (port int, release func(
 
 // prepare gets key's repository up to date and its worktree on the job's
 // branch, one job of a repository at a time.
-func (l *Launcher) prepare(ctx context.Context, key Key, req StartRequest, mode string) (repoDir, worktree, base string, err error) {
+func (l *Launcher) prepare(ctx context.Context, key hostapi.Key, req hostapi.StartRequest, mode string) (repoDir, worktree, base string, err error) {
 	defer l.locks.lock("repo:" + key.Repo())()
 	repoDir, err = l.repoDir(ctx, key, mode)
 	if err != nil {
@@ -582,7 +560,7 @@ func (l *Launcher) prepare(ctx context.Context, key Key, req StartRequest, mode 
 	return repoDir, worktree, base, nil
 }
 
-func (l *Launcher) failStart(job *Job, err error) (JobInfo, bool, error) {
+func (l *Launcher) failStart(job *Job, err error) (hostapi.JobInfo, bool, error) {
 	l.mu.Lock()
 	if alive(job.PID, job.InstanceID) {
 		kill(job.PID)
@@ -590,327 +568,13 @@ func (l *Launcher) failStart(job *Job, err error) (JobInfo, bool, error) {
 	l.fail(job, err)
 	_ = l.saveLocked()
 	l.mu.Unlock()
-	return JobInfo{}, false, jsonapi.Errorf(http.StatusInternalServerError, "start_failed", "start %s: %v", job.Key, err)
+	return hostapi.JobInfo{}, false, jsonapi.Errorf(http.StatusInternalServerError, "start_failed", "start %s: %v", job.Key, err)
 }
 
-func (l *Launcher) info(job *Job) JobInfo {
+func (l *Launcher) info(job *Job) hostapi.JobInfo {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return job.info()
-}
-
-// repoDir finds key's repository, cloning it when the launcher may. A
-// clone goes to a directory of its own first, so one cut short leaves
-// nothing behind.
-func (l *Launcher) repoDir(ctx context.Context, key Key, mode string) (string, error) {
-	l.mu.Lock()
-	dir, ok := l.repos[key.Repo()]
-	l.mu.Unlock()
-	if ok {
-		if _, err := os.Stat(filepath.Join(dir, ".git")); err == nil {
-			return dir, nil
-		}
-	}
-	l.rescan(ctx)
-	l.mu.Lock()
-	dir, ok = l.repos[key.Repo()]
-	l.mu.Unlock()
-	if ok {
-		return dir, nil
-	}
-	if !l.config.CloneMissing() {
-		return "", jsonapi.Errorf(http.StatusUnprocessableEntity, "repo_missing", "this machine has no clone of %s", key.Repo())
-	}
-	dir = filepath.Join(l.config.Workdir, key.Owner, key.Name)
-	if _, err := os.Stat(dir); err == nil {
-		return "", jsonapi.Errorf(http.StatusConflict, "repo_conflict", "%s exists but isn't a clone of %s", dir, key.Repo())
-	}
-	if err := os.MkdirAll(filepath.Dir(dir), 0o755); err != nil {
-		return "", err
-	}
-	tmp, err := os.MkdirTemp(filepath.Dir(dir), "."+key.Name+".clone-*")
-	if err != nil {
-		return "", err
-	}
-	defer func() { _ = os.RemoveAll(tmp) }()
-	remote := "git@github.com:" + key.Repo() + ".git"
-	if mode != "" {
-		remote = "https://github.com/" + key.Repo() + ".git"
-	}
-	l.logger.Info("Cloning a repository", "repo", key.Repo(), "dir", dir)
-	if _, err := git(ctx, tmp, l.gitEnv(key, nil, mode), "clone", "--quiet", remote, "."); err != nil {
-		return "", jsonapi.Errorf(http.StatusBadGateway, "clone_failed", "%v", err)
-	}
-	if err := os.Rename(tmp, dir); err != nil {
-		return "", err
-	}
-	l.mu.Lock()
-	l.repos[key.Repo()] = dir
-	l.mu.Unlock()
-	return dir, nil
-}
-
-// defaultBranch is the branch origin's HEAD names, else main.
-func defaultBranch(ctx context.Context, repoDir string) string {
-	ref, err := git(ctx, repoDir, nil, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD")
-	if err == nil {
-		if branch, ok := strings.CutPrefix(ref, "origin/"); ok && branch != "" {
-			return branch
-		}
-	}
-	return "main"
-}
-
-// ensureWorktree puts a worktree of branch at path: the one there, a local
-// or remote branch of that name, or a new branch from origin's base.
-func ensureWorktree(ctx context.Context, repoDir, path, branch, base string, env []string) error {
-	if _, err := os.Stat(path); err == nil {
-		head, err := git(ctx, path, nil, "rev-parse", "--abbrev-ref", "HEAD")
-		if err != nil || head != branch {
-			return jsonapi.Errorf(http.StatusConflict, "worktree_conflict", "%s exists and isn't a worktree on %s", path, branch)
-		}
-		return nil
-	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
-	_, _ = git(ctx, repoDir, nil, "worktree", "prune")
-	has := func(ref string) bool {
-		_, err := git(ctx, repoDir, nil, "rev-parse", "--verify", "--quiet", ref)
-		return err == nil
-	}
-	var args []string
-	switch {
-	case has("refs/heads/" + branch):
-		args = []string{"worktree", "add", "--quiet", path, branch}
-	case has("refs/remotes/origin/" + branch):
-		args = []string{"worktree", "add", "--quiet", "-b", branch, path, "origin/" + branch}
-	case has("refs/remotes/origin/" + base):
-		args = []string{"worktree", "add", "--quiet", "--no-track", "-b", branch, path, "origin/" + base}
-	default:
-		return jsonapi.Errorf(http.StatusUnprocessableEntity, "no_base_branch", "origin has no branch %s to start %s from", base, branch)
-	}
-	if _, err := git(ctx, repoDir, env, args...); err != nil {
-		return jsonapi.Errorf(http.StatusConflict, "worktree_failed", "%v", err)
-	}
-	return nil
-}
-
-// freePort is the first port of the range no job uses or holds that this
-// machine can listen on.
-func (l *Launcher) freePort() (int, error) {
-	l.mu.Lock()
-	used := map[int]bool{}
-	for _, job := range l.store.jobs {
-		used[job.Port] = true
-	}
-	for _, r := range l.reserved {
-		used[r.port] = true
-	}
-	l.mu.Unlock()
-	for port := l.config.firstPort; port <= l.config.lastPort; port++ {
-		if !used[port] && portFree(port) {
-			return port, nil
-		}
-	}
-	return 0, jsonapi.Errorf(http.StatusConflict, "no_port", "no port of %d-%d is free", l.config.firstPort, l.config.lastPort)
-}
-
-// portFree reports whether this machine can listen on port.
-func portFree(port int) bool {
-	ln, err := net.Listen("tcp", ":"+strconv.Itoa(port))
-	if err != nil {
-		return false
-	}
-	_ = ln.Close()
-	return true
-}
-
-// launch starts job's AgentAPI. l.mu is held.
-func (l *Launcher) launch(job *Job) error {
-	key := job.key()
-	files := l.config.jobFiles(key)
-	if err := os.MkdirAll(files.dir, 0o700); err != nil {
-		return err
-	}
-	// The server refuses a PID file a running server wrote.
-	_ = os.Remove(files.pidFile())
-	command, ok := l.config.AgentCommands[job.Agent]
-	if !ok {
-		return fmt.Errorf("agent %q has no command", job.Agent)
-	}
-	args := []string{
-		"server",
-		"--port", strconv.Itoa(job.Port),
-		"--type", job.Agent,
-		"--name", key.String(),
-		"--instance-id", job.InstanceID,
-		"--state-db", files.stateDB(job.Run),
-		"--pid-file", files.pidFile(),
-	}
-	if l.config.Path != "" {
-		args = append(args, "--config", l.config.Path)
-	}
-	if job.Prompt != "" {
-		args = append(args, "--initial-prompt", job.Prompt)
-	}
-	args = append(append(args, "--"), command...)
-	logFile, err := os.OpenFile(files.log(), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
-	if err != nil {
-		return err
-	}
-	cmd := exec.Command(l.config.AgentAPI, args...)
-	cmd.Dir = job.Worktree
-	cmd.Env = l.jobEnv(key, job.GitUser, job.Credentials)
-	cmd.Stdout, cmd.Stderr = logFile, logFile
-	// A freshly started process has a new random identity until /status says
-	// what it is; never carry the previous process's into this run.
-	job.ServerID = ""
-	if err := startDetached(cmd); err != nil {
-		_ = logFile.Close()
-		return fmt.Errorf("start %s: %w", l.config.AgentAPI, err)
-	}
-	done := make(chan struct{})
-	job.PID, job.done, job.since = cmd.Process.Pid, done, l.now()
-	go func() {
-		_ = cmd.Wait()
-		_ = logFile.Close()
-		close(done)
-	}()
-	return nil
-}
-
-// waitReady waits for job's AgentAPI to serve.
-func (l *Launcher) waitReady(ctx context.Context, job *Job) error {
-	l.mu.Lock()
-	done := job.done
-	l.mu.Unlock()
-	deadline := time.NewTimer(readyTimeout)
-	defer deadline.Stop()
-	tick := time.NewTicker(300 * time.Millisecond)
-	defer tick.Stop()
-	for {
-		status, err := l.instanceStatus(ctx, job)
-		if err == nil {
-			switch status.Lifecycle {
-			case instanceapi.LifecycleReady, instanceapi.LifecycleRunning:
-				l.mu.Lock()
-				job.State, job.Error, job.ServerID = JobRunning, "", status.ServerID
-				_ = l.saveLocked()
-				l.mu.Unlock()
-				return nil
-			case instanceapi.LifecycleExited, instanceapi.LifecycleFailed:
-				return fmt.Errorf("the agent %s: %s", status.Lifecycle, l.logTail(job))
-			case instanceapi.LifecycleStarting, instanceapi.LifecycleRestarting:
-			}
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-done:
-			return fmt.Errorf("its AgentAPI exited: %s", l.logTail(job))
-		case <-deadline.C:
-			return fmt.Errorf("its AgentAPI didn't serve in %s: %s", readyTimeout, l.logTail(job))
-		case <-tick.C:
-		}
-	}
-}
-
-// logTail is the end of job's AgentAPI log, for an error.
-func (l *Launcher) logTail(job *Job) string {
-	data, err := os.ReadFile(l.config.jobFiles(job.key()).log())
-	if err != nil {
-		return "no log"
-	}
-	lines := strings.Split(strings.TrimRight(string(data), "\n"), "\n")
-	if len(lines) > 5 {
-		lines = lines[len(lines)-5:]
-	}
-	return strings.Join(lines, " | ")
-}
-
-// instanceStatus is what the launcher needs of GET /status: the lifecycle,
-// and the random identity that distinguishes this process from the previous
-// one with the same instance ID.
-type instanceStatus struct {
-	Lifecycle instanceapi.LifecycleState `json:"lifecycle"`
-	ServerID  string                     `json:"server_id"`
-}
-
-// instanceStatus returns what GET /status of job's AgentAPI says.
-func (l *Launcher) instanceStatus(ctx context.Context, job *Job) (instanceStatus, error) {
-	resp, err := l.instanceRequest(ctx, job, http.MethodGet, "/status", nil)
-	if err != nil {
-		return instanceStatus{}, err
-	}
-	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode != http.StatusOK {
-		return instanceStatus{}, fmt.Errorf("GET /status: %s", resp.Status)
-	}
-	var status instanceStatus
-	if err := json.NewDecoder(resp.Body).Decode(&status); err != nil {
-		return instanceStatus{}, err
-	}
-	return status, nil
-}
-
-func (l *Launcher) instanceRequest(ctx context.Context, job *Job, method, path string, body []byte) (*http.Response, error) {
-	l.mu.Lock()
-	port := job.Port
-	l.mu.Unlock()
-	var reader io.Reader
-	if body != nil {
-		reader = bytes.NewReader(body)
-	}
-	req, err := http.NewRequestWithContext(ctx, method, "http://127.0.0.1:"+strconv.Itoa(port)+path, reader)
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Authorization", "Bearer "+l.instanceToken)
-	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
-	}
-	return l.client.Do(req)
-}
-
-// MessageRequest is POST /jobs/{key}/message.
-type MessageRequest struct {
-	Content string `json:"content"`
-	// DispatchMode is queue (the default), steer or interrupt.
-	DispatchMode string `json:"dispatch_mode,omitempty"`
-}
-
-// Message sends a user message to the job's agent, returning its
-// AgentAPI's answer.
-func (l *Launcher) Message(ctx context.Context, key Key, req MessageRequest) (int, []byte, error) {
-	if strings.TrimSpace(req.Content) == "" {
-		return 0, nil, jsonapi.Errorf(http.StatusBadRequest, "bad_request", "content is empty")
-	}
-	l.mu.Lock()
-	job := l.store.get(key.String())
-	var state JobState
-	if job != nil {
-		state = job.State
-	}
-	l.mu.Unlock()
-	if job == nil {
-		return 0, nil, jsonapi.Errorf(http.StatusNotFound, "job_not_found", "no job %s on this machine", key)
-	}
-	if state == JobFailed || state == JobStopping {
-		return 0, nil, jsonapi.Errorf(http.StatusConflict, "job_not_running", "job %s is %s", key, state)
-	}
-	payload := map[string]string{"content": req.Content, "type": "user"}
-	if req.DispatchMode != "" {
-		payload["dispatch_mode"] = req.DispatchMode
-	}
-	body, _ := json.Marshal(payload)
-	resp, err := l.instanceRequest(ctx, job, http.MethodPost, "/message", body)
-	if err != nil {
-		return 0, nil, jsonapi.Errorf(http.StatusBadGateway, "instance_unreachable", "job %s: %v", key, err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-	answer, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-	return resp.StatusCode, answer, err
 }
 
 // StopOptions are DELETE /jobs/{key}'s.
@@ -922,7 +586,7 @@ type StopOptions struct {
 }
 
 // Stop stops the job's AgentAPI and removes what the job left.
-func (l *Launcher) Stop(ctx context.Context, key Key, opts StopOptions) error {
+func (l *Launcher) Stop(ctx context.Context, key hostapi.Key, opts StopOptions) error {
 	defer l.locks.lock("job:" + key.String())()
 	l.mu.Lock()
 	job := l.store.get(key.String())
@@ -930,7 +594,7 @@ func (l *Launcher) Stop(ctx context.Context, key Key, opts StopOptions) error {
 		l.mu.Unlock()
 		return jsonapi.Errorf(http.StatusNotFound, "job_not_found", "no job %s on this machine", key)
 	}
-	job.State = JobStopping
+	job.State = hostapi.JobStopping
 	pid, marker := job.PID, job.InstanceID
 	repo, worktree, branch := job.Repo, job.Worktree, job.Branch
 	_ = l.saveLocked()
@@ -961,7 +625,7 @@ func (l *Launcher) Stop(ctx context.Context, key Key, opts StopOptions) error {
 
 // stopProcess stops a job's AgentAPI, pid if marker still names it: it
 // asks, then kills it after stopTimeout.
-func (l *Launcher) stopProcess(key Key, pid int, marker string) {
+func (l *Launcher) stopProcess(key hostapi.Key, pid int, marker string) {
 	if !alive(pid, marker) {
 		return
 	}
@@ -978,66 +642,31 @@ func (l *Launcher) stopProcess(key Key, pid int, marker string) {
 	}
 }
 
-// removeWorktree removes a job's worktree and its local branch from repo.
-func (l *Launcher) removeWorktree(ctx context.Context, key Key, repo, worktree, branch string) []error {
-	defer l.locks.lock("repo:" + key.Repo())()
-	var errs []error
-	if _, err := os.Stat(worktree); err == nil {
-		if _, err := git(ctx, repo, nil, "worktree", "remove", "--force", worktree); err != nil {
-			errs = append(errs, err)
-		}
-	}
-	_, _ = git(ctx, repo, nil, "worktree", "prune")
-	if _, err := git(ctx, repo, nil, "rev-parse", "--verify", "--quiet", "refs/heads/"+branch); err == nil {
-		if _, err := git(ctx, repo, nil, "branch", "--quiet", "-D", branch); err != nil {
-			errs = append(errs, err)
-		}
-	}
-	return errs
-}
-
 // Jobs are the launcher's jobs, with those being prepared (a clone, a
 // fetch) as starting, without an AgentAPI yet: the hub waits for a start
 // it lost the answer of while the launcher reports it.
-func (l *Launcher) Jobs() []JobInfo {
+func (l *Launcher) Jobs() []hostapi.JobInfo {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	out := make([]JobInfo, 0, len(l.store.jobs)+len(l.reserved))
+	out := make([]hostapi.JobInfo, 0, len(l.store.jobs)+len(l.reserved))
 	for _, job := range l.store.jobs {
 		out = append(out, job.info())
 	}
 	for _, key := range slices.Sorted(maps.Keys(l.reserved)) {
 		if l.store.get(key) == nil {
-			out = append(out, JobInfo{Key: key, Agent: l.reserved[key].agent, State: JobStarting})
+			out = append(out, hostapi.JobInfo{Key: key, Agent: l.reserved[key].agent, State: hostapi.JobStarting})
 		}
 	}
 	return out
 }
 
-// HostInfo is GET /host.
-type HostInfo struct {
-	Hostname        string   `json:"hostname"`
-	URL             string   `json:"url"`
-	AgentAPIVersion string   `json:"agentapi_version"`
-	Repos           []string `json:"repos"`
-	Agents          []string `json:"agents"`
-	DefaultAgent    string   `json:"default_agent"`
-	MaxJobs         int      `json:"max_jobs"`
-	Clone           bool     `json:"clone"`
-	// CredentialsAvailable is whether the token file has a token;
-	// HubCredentials whether the launcher can get the hub's.
-	CredentialsAvailable bool      `json:"credentials_available"`
-	HubCredentials       bool      `json:"hub_credentials"`
-	Jobs                 []JobInfo `json:"jobs"`
-}
-
 // Info is what the launcher tells the hub of the machine.
-func (l *Launcher) Info(ctx context.Context) HostInfo {
+func (l *Launcher) Info(ctx context.Context) hostapi.HostInfo {
 	l.mu.Lock()
 	repos := slices.Sorted(maps.Keys(l.repos))
 	l.mu.Unlock()
 	jobs := l.Jobs()
-	return HostInfo{
+	return hostapi.HostInfo{
 		Hostname:             l.hostname,
 		URL:                  l.PublicURL(ctx),
 		AgentAPIVersion:      version.Version,
@@ -1070,149 +699,4 @@ func (l *Launcher) PublicURL(ctx context.Context) string {
 		u = instanceapi.ExpandIP(u, ip)
 	}
 	return u
-}
-
-// gitEnv is the environment of git for key: the launcher's own git and,
-// through jobEnv, the job's. With credentials, github.com goes through
-// HTTPS and the launcher's credential helper only, SSH remotes included.
-func (l *Launcher) gitEnv(key Key, user *GitUser, mode string) []string {
-	env := slices.DeleteFunc(os.Environ(), func(kv string) bool {
-		name, _, _ := strings.Cut(kv, "=")
-		// The GIT_CONFIG_COUNT entries of the environment the launcher runs
-		// in; GIT_CONFIG_GLOBAL and the like stay.
-		if name == "GIT_CONFIG_COUNT" || strings.HasPrefix(name, "GIT_CONFIG_KEY_") || strings.HasPrefix(name, "GIT_CONFIG_VALUE_") || name == EnvJob {
-			return true
-		}
-		return user != nil && (strings.HasPrefix(name, "GIT_AUTHOR_") || strings.HasPrefix(name, "GIT_COMMITTER_"))
-	})
-	env = append(env, EnvJob+"="+key.Slug(), "GIT_TERMINAL_PROMPT=0")
-	var config [][2]string
-	if mode != "" {
-		helper := "!" + shellQuote(l.config.AgentAPI) + " host git-credential --socket " + shellQuote(l.config.SocketPath())
-		config = append(config,
-			// An empty helper drops the ones configured before, such as a
-			// stored personal token.
-			[2]string{"credential.https://github.com.helper", ""},
-			[2]string{"credential.https://github.com.helper", helper},
-			// The helper gets the repository's path, and answers for the
-			// job's repository alone.
-			[2]string{"credential.https://github.com.useHttpPath", "true"},
-			[2]string{"url.https://github.com/.insteadOf", "git@github.com:"},
-			[2]string{"url.https://github.com/.insteadOf", "ssh://git@github.com/"},
-		)
-	}
-	if user != nil {
-		config = append(config, [2]string{"user.name", user.Name}, [2]string{"user.email", user.Email})
-		env = append(env,
-			"GIT_AUTHOR_NAME="+user.Name, "GIT_AUTHOR_EMAIL="+user.Email,
-			"GIT_COMMITTER_NAME="+user.Name, "GIT_COMMITTER_EMAIL="+user.Email)
-	}
-	if len(config) > 0 {
-		env = append(env, "GIT_CONFIG_COUNT="+strconv.Itoa(len(config)))
-		for i, kv := range config {
-			env = append(env, fmt.Sprintf("GIT_CONFIG_KEY_%d=%s", i, kv[0]), fmt.Sprintf("GIT_CONFIG_VALUE_%d=%s", i, kv[1]))
-		}
-	}
-	return env
-}
-
-// jobEnv is the environment of job's AgentAPI: none of AgentAPI's
-// variables of the shell the launcher runs in (a PID file of another
-// AgentAPI would be overwritten) nor of an agent session, the job's API
-// token, its git setup and gh's shim first on PATH.
-func (l *Launcher) jobEnv(key Key, user *GitUser, mode string) []string {
-	env := procenv.ForAgent(procenv.WithoutAgentAPI(l.gitEnv(key, user, mode)))
-	env = append(env, EnvJob+"="+key.Slug(), "AGENTAPI_API_TOKEN="+l.instanceToken)
-	if l.config.reportsToHub() {
-		// The hub adds up each job's cost from its task events.
-		env = append(env, "AGENTAPI_WEBHOOK_EVENTS="+strings.Join(withTaskEvents(l.config.HubEvents), " "))
-	}
-	if _, err := os.Stat(filepath.Join(l.config.jobFiles(key).bin(), "gh")); err == nil {
-		for i, kv := range env {
-			if path, ok := strings.CutPrefix(kv, "PATH="); ok {
-				env[i] = "PATH=" + l.config.jobFiles(key).bin() + string(os.PathListSeparator) + path
-			}
-		}
-	}
-	return env
-}
-
-// writeGHShim puts a gh in the job's bin that runs the real one with the
-// job's token, when there are credentials and gh is installed.
-func (l *Launcher) writeGHShim(key Key, mode string) error {
-	bin := l.config.jobFiles(key).bin()
-	_ = os.RemoveAll(bin)
-	if mode == "" {
-		return nil
-	}
-	gh, err := exec.LookPath("gh")
-	if err != nil {
-		return nil
-	}
-	if gh, err = filepath.Abs(gh); err != nil {
-		return err
-	}
-	if err := os.MkdirAll(bin, 0o700); err != nil {
-		return err
-	}
-	script := "#!/bin/sh\n# Written by agentapi host: gh with this job's GitHub token.\n" +
-		"token=$(" + shellQuote(l.config.AgentAPI) + " host gh-token --socket " + shellQuote(l.config.SocketPath()) + ") || exit 1\n" +
-		"GH_TOKEN=\"$token\" exec " + shellQuote(gh) + " \"$@\"\n"
-	return os.WriteFile(filepath.Join(bin, "gh"), []byte(script), 0o700)
-}
-
-// token is the GitHub token of a job that runs here, or is being
-// started, for its git and gh. caller is the process that asks, when the
-// platform tells (0 when it doesn't): it must run in the job's AgentAPI,
-// or be the launcher's own git while it starts the job, so an agent of
-// another job can't take this one's token.
-func (l *Launcher) token(ctx context.Context, key Key, caller int) (Token, error) {
-	l.mu.Lock()
-	var mode string
-	owner := 0
-	if job := l.store.get(key.String()); job != nil && job.State != JobFailed && job.State != JobStopping {
-		mode, owner = job.Credentials, job.PID
-	} else if r, ok := l.reserved[key.String()]; ok {
-		mode, owner = r.mode, os.Getpid()
-	} else {
-		l.mu.Unlock()
-		return Token{}, jsonapi.Errorf(http.StatusNotFound, "job_not_found", "no job %s runs on this machine", key)
-	}
-	l.mu.Unlock()
-	if caller != 0 && !descendsFrom(caller, owner) {
-		return Token{}, jsonapi.Errorf(http.StatusForbidden, "not_the_job", "process %d doesn't run in job %s", caller, key)
-	}
-	var creds Credentials
-	switch mode {
-	case CredentialsHub:
-		creds = l.hub
-	case credentialsFile:
-		creds = l.files
-	default:
-		return Token{}, jsonapi.Errorf(http.StatusServiceUnavailable, "no_credentials", "job %s uses this machine's own GitHub credentials", key)
-	}
-	token, err := creds.Token(ctx, key)
-	if err != nil {
-		return Token{}, jsonapi.Errorf(http.StatusBadGateway, "token_failed", "%v", err)
-	}
-	return token, nil
-}
-
-// withTaskEvents are the config file's webhook events with the task
-// events and the instance events the hub needs.
-func withTaskEvents(events []string) []string {
-	if len(events) == 0 {
-		events = []string{"instance.*"}
-	}
-	out := slices.Clone(events)
-	for _, need := range []string{"instance.*", "task.*"} {
-		if !slices.Contains(out, need) && !slices.Contains(out, "*") {
-			out = append(out, need)
-		}
-	}
-	return out
-}
-
-func shellQuote(s string) string {
-	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }

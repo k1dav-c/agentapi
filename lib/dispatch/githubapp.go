@@ -16,7 +16,7 @@ import (
 
 	"github.com/coder/agentapi/lib/atomicfile"
 	"github.com/coder/agentapi/lib/github"
-	"github.com/coder/agentapi/lib/host"
+	"github.com/coder/agentapi/lib/hostapi"
 	"github.com/coder/agentapi/lib/jsonapi"
 )
 
@@ -101,7 +101,7 @@ func (s *Service) connect(w http.ResponseWriter, r *http.Request) {
 	org := r.URL.Query().Get("org")
 	action := strings.TrimSuffix(s.gh.Web, "/") + "/settings/apps/new"
 	if org != "" {
-		if _, _, err := host.ParseRepo(org + "/x"); err != nil {
+		if _, _, err := hostapi.ParseRepo(org + "/x"); err != nil {
 			jsonapi.WriteError(w, jsonapi.Errorf(http.StatusBadRequest, "bad_request", "org %q isn't an organization's name", org))
 			return
 		}

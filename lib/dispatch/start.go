@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/coder/agentapi/lib/github"
-	"github.com/coder/agentapi/lib/host"
+	"github.com/coder/agentapi/lib/hostapi"
 	"github.com/coder/agentapi/lib/jsonapi"
 )
 
@@ -26,14 +26,14 @@ func (s *Service) lockJob(key string) func() {
 
 // Dispatch does what req asks.
 func (s *Service) Dispatch(ctx context.Context, req Request) (Response, error) {
-	owner, name, err := host.ParseRepo(req.Repo)
+	owner, name, err := hostapi.ParseRepo(req.Repo)
 	if err != nil {
 		return Response{}, jsonapi.Errorf(http.StatusBadRequest, "bad_request", "%v", err)
 	}
 	if req.Issue <= 0 {
 		return Response{}, jsonapi.Errorf(http.StatusBadRequest, "bad_request", "issue is a positive number")
 	}
-	key := host.Key{Owner: owner, Name: name, Issue: req.Issue}
+	key := hostapi.Key{Owner: owner, Name: name, Issue: req.Issue}
 	defer s.lockJob(key.String())()
 
 	s.mu.Lock()
@@ -134,7 +134,7 @@ func (s *Service) update(key string, change func(*Job)) Job {
 // answers once the machine is picked and the job is starting: the
 // launcher clones, fetches and starts the job's AgentAPI in the
 // background (runStart), longer than a client waits for an answer.
-func (s *Service) start(ctx context.Context, key host.Key, req Request) (Response, error) {
+func (s *Service) start(ctx context.Context, key hostapi.Key, req Request) (Response, error) {
 	// The App as the start begins is the start's, to its end: GitHub can be
 	// disconnected (DELETE /api/github) while it runs, and the start must
 	// not find no App after it reserved the job's place.
@@ -171,10 +171,10 @@ func (s *Service) start(ctx context.Context, key host.Key, req Request) (Respons
 	if a.Previous != "" {
 		prompt = render("takeover", data)
 	}
-	start := host.StartRequest{Repo: key.Repo(), Issue: key.Issue, Agent: a.Agent, DefaultBranch: meta.defaultBranch, Prompt: prompt}
+	start := hostapi.StartRequest{Repo: key.Repo(), Issue: key.Issue, Agent: a.Agent, DefaultBranch: meta.defaultBranch, Prompt: prompt}
 	if gh {
-		start.GitUser = &host.GitUser{Name: app.BotName(), Email: app.BotEmail()}
-		start.Credentials = host.CredentialsHub
+		start.GitUser = &hostapi.GitUser{Name: app.BotName(), Email: app.BotEmail()}
+		start.Credentials = hostapi.CredentialsHub
 	}
 	go s.runStart(key, a, req.Agent, start, func(ctx context.Context, job Job) {
 		if !gh {
@@ -198,7 +198,7 @@ func (s *Service) start(ctx context.Context, key host.Key, req Request) (Respons
 // on it, under one hold of s.mu, so that the job holds its place there: a
 // job that works or failed stays on its machine, where its worktree is;
 // a new one (or a new round) goes where pickHostLocked says. s.mu isn't held.
-func (s *Service) reserveStart(key host.Key, req Request, meta issueMeta, gh bool) (*startAttempt, Job, error) {
+func (s *Service) reserveStart(key hostapi.Key, req Request, meta issueMeta, gh bool) (*startAttempt, Job, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.ctx.Err() != nil {
@@ -262,7 +262,7 @@ func (s *Service) reserveStart(key host.Key, req Request, meta issueMeta, gh boo
 // and failed tell GitHub. A launcher that doesn't answer (the call failed
 // on the way, or the hub closed) leaves the start to the machine's next
 // report (reconcileLocked).
-func (s *Service) runStart(key host.Key, a *startAttempt, asked string, start host.StartRequest, started, failed func(context.Context, Job)) {
+func (s *Service) runStart(key hostapi.Key, a *startAttempt, asked string, start hostapi.StartRequest, started, failed func(context.Context, Job)) {
 	defer s.starts.Done()
 	defer func() {
 		s.mu.Lock()
@@ -278,7 +278,7 @@ func (s *Service) runStart(key host.Key, a *startAttempt, asked string, start ho
 		if h := s.hosts[a.Host]; h != nil {
 			return *h
 		}
-		return Host{HostInfo: host.HostInfo{Hostname: a.Host}}
+		return Host{HostInfo: hostapi.HostInfo{Hostname: a.Host}}
 	}
 	if a.Switch {
 		err := s.callLauncher(ctx, target(), http.MethodDelete, "/jobs/"+key.Slug()+"?keep_worktree=true&keep_state=true", nil, nil)
@@ -292,7 +292,7 @@ func (s *Service) runStart(key host.Key, a *startAttempt, asked string, start ho
 	for {
 		h := target()
 		start.Agent = a.Agent
-		var answer host.StartResponse
+		var answer hostapi.StartResponse
 		err := s.callLauncher(ctx, h, http.MethodPost, "/jobs", start, &answer)
 		if jsonapi.IsCode(err, "capacity") && a.Pick && s.movePick(key, a, asked, append(tried, h.Hostname)) {
 			tried = append(tried, h.Hostname)
@@ -317,7 +317,7 @@ func (s *Service) runStart(key host.Key, a *startAttempt, asked string, start ho
 // call that got no answer leaves the start to the machine's next report.
 // A start no longer the job's (the job was stopped) is stopped on the
 // launcher. It reports whether the start goes on.
-func (s *Service) afterCall(key host.Key, a *startAttempt, err error, failed func(context.Context, Job), done func(*Job)) bool {
+func (s *Service) afterCall(key hostapi.Key, a *startAttempt, err error, failed func(context.Context, Job), done func(*Job)) bool {
 	s.mu.Lock()
 	job := s.jobs[key.String()]
 	if job == nil || s.attempts[key.String()] != a {
@@ -352,7 +352,7 @@ func (s *Service) afterCall(key host.Key, a *startAttempt, err error, failed fun
 
 // movePick has a's job start on another machine than those in tried,
 // which had no room, if one has. s.mu isn't held.
-func (s *Service) movePick(key host.Key, a *startAttempt, asked string, tried []string) bool {
+func (s *Service) movePick(key hostapi.Key, a *startAttempt, asked string, tried []string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	job := s.jobs[key.String()]
@@ -372,7 +372,7 @@ func (s *Service) movePick(key host.Key, a *startAttempt, asked string, tried []
 
 // finishStartLocked has job work on the AgentAPI its launcher started for
 // a, as lj. s.mu is held.
-func (s *Service) finishStartLocked(job *Job, a *startAttempt, lj host.JobInfo) {
+func (s *Service) finishStartLocked(job *Job, a *startAttempt, lj hostapi.JobInfo) {
 	now := s.config.Now()
 	delete(s.attempts, job.Key)
 	if run := job.current(); run != nil && run.Agent == a.Agent && a.Previous == "" {
@@ -399,7 +399,7 @@ func (s *Service) failStartLocked(job *Job, a *startAttempt, err error) {
 	job.State, job.Error, job.UpdatedAt = JobFailed, err.Error(), s.config.Now()
 }
 
-func (s *Service) send(ctx context.Context, key host.Key, req Request) (Response, error) {
+func (s *Service) send(ctx context.Context, key hostapi.Key, req Request) (Response, error) {
 	job := s.job(key.String())
 	if job == nil {
 		return Response{}, jsonapi.Errorf(http.StatusNotFound, "job_not_found", "no job works on %s", key)
@@ -423,7 +423,7 @@ func (s *Service) send(ctx context.Context, key host.Key, req Request) (Response
 		Fence: newFence(),
 	})
 	var answer json.RawMessage
-	if err := s.callLauncher(ctx, h, http.MethodPost, "/jobs/"+key.Slug()+"/message", host.MessageRequest{Content: content, DispatchMode: req.DispatchMode}, &answer); err != nil {
+	if err := s.callLauncher(ctx, h, http.MethodPost, "/jobs/"+key.Slug()+"/message", hostapi.MessageRequest{Content: content, DispatchMode: req.DispatchMode}, &answer); err != nil {
 		return Response{}, err
 	}
 	source := sourceOf(ctx, req)
@@ -461,7 +461,7 @@ func sourceOf(ctx context.Context, req Request) MessageSource {
 	}
 }
 
-func (s *Service) linkPR(key host.Key, req Request) (Response, error) {
+func (s *Service) linkPR(key hostapi.Key, req Request) (Response, error) {
 	if s.job(key.String()) == nil {
 		return Response{}, jsonapi.Errorf(http.StatusNotFound, "job_not_found", "no job works on %s", key)
 	}
@@ -477,7 +477,7 @@ func (s *Service) linkPR(key host.Key, req Request) (Response, error) {
 	return Response{Job: updated}, nil
 }
 
-func (s *Service) stop(ctx context.Context, key host.Key) (Response, error) {
+func (s *Service) stop(ctx context.Context, key hostapi.Key) (Response, error) {
 	job := s.job(key.String())
 	if job == nil {
 		return Response{}, jsonapi.Errorf(http.StatusNotFound, "job_not_found", "no job works on %s", key)

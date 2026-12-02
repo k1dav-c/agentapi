@@ -15,7 +15,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/coder/agentapi/lib/host"
+	"github.com/coder/agentapi/lib/hostapi"
 	"github.com/coder/agentapi/lib/jsonapi"
 )
 
@@ -83,27 +83,27 @@ func TestLauncherAddressRefused(t *testing.T) {
 		t.Cleanup(s.Close)
 		return s
 	}
-	event := func(name, url string, jobs ...host.JobInfo) json.RawMessage {
-		data, _ := json.Marshal(host.HostEventData{
-			HostInfo: host.HostInfo{Hostname: name, URL: url, Repos: []string{"acme/widget"}, Agents: []string{"claude"}, DefaultAgent: "claude", MaxJobs: 2, Jobs: jobs},
+	event := func(name, url string, jobs ...hostapi.JobInfo) json.RawMessage {
+		data, _ := json.Marshal(hostapi.HostEventData{
+			HostInfo: hostapi.HostInfo{Hostname: name, URL: url, Repos: []string{"acme/widget"}, Agents: []string{"claude"}, DefaultAgent: "claude", MaxJobs: 2, Jobs: jobs},
 			Token:    "token-" + name, HeartbeatSeconds: 60,
 		})
 		return data
 	}
 	// A job no start asked for: the hub stops it on the launcher by itself.
-	orphan := host.JobInfo{Key: "acme/widget#7", Agent: "claude", InstanceID: "x~acme~widget~7", ServerID: "s", State: host.JobRunning}
+	orphan := hostapi.JobInfo{Key: "acme/widget#7", Agent: "claude", InstanceID: "x~acme~widget~7", ServerID: "s", State: hostapi.JobRunning}
 	target, calls := recorder(t)
 	port := target.URL[strings.LastIndex(target.URL, ":"):]
 
 	s := newHub(false)
 	for _, url := range []string{target.URL, "http://169.254.169.254" + port, "http://[::1]" + port, "http://0.0.0.0" + port} {
-		err := s.HostEvent(host.EventHostHeartbeat, event("evil", url, orphan))
+		err := s.HostEvent(hostapi.EventHostHeartbeat, event("evil", url, orphan))
 		assert.Error(t, err, url)
 	}
 	assert.Empty(t, s.Hosts(), "refused, the machine isn't added")
 
 	// A name is checked where it resolves to, at the connection.
-	require.NoError(t, s.HostEvent(host.EventHostHeartbeat, event("named", "http://localhost"+port, orphan)))
+	require.NoError(t, s.HostEvent(hostapi.EventHostHeartbeat, event("named", "http://localhost"+port, orphan)))
 	_, err := s.Dispatch(context.Background(), Request{Action: ActionStart, Repo: "acme/widget", Issue: 12, Host: "named"})
 	require.NoError(t, err)
 	s.waitStarts()
@@ -115,23 +115,23 @@ func TestLauncherAddressRefused(t *testing.T) {
 
 	// A machine kept by a hub that didn't check its URL.
 	s.mu.Lock()
-	s.hosts["kept"] = &Host{HostInfo: host.HostInfo{Hostname: "kept", URL: target.URL}, Token: "token-kept"}
+	s.hosts["kept"] = &Host{HostInfo: hostapi.HostInfo{Hostname: "kept", URL: target.URL}, Token: "token-kept"}
 	s.mu.Unlock()
-	s.stopOnLauncher(Host{HostInfo: host.HostInfo{Hostname: "kept", URL: target.URL}, Token: "token-kept"}, "acme/widget#7", true)
+	s.stopOnLauncher(Host{HostInfo: hostapi.HostInfo{Hostname: "kept", URL: target.URL}, Token: "token-kept"}, "acme/widget#7", true)
 	time.Sleep(50 * time.Millisecond)
 	assert.Zero(t, calls.Load(), "the forbidden address got no request")
 
 	// A launcher allowed, on loopback with the hub's flag, is called; its
 	// redirect elsewhere isn't followed.
 	allowed := newHub(true)
-	require.NoError(t, allowed.HostEvent(host.EventHostHeartbeat, event("local", target.URL, orphan)))
+	require.NoError(t, allowed.HostEvent(hostapi.EventHostHeartbeat, event("local", target.URL, orphan)))
 	assert.Eventually(t, func() bool { return calls.Load() == 1 }, 5*time.Second, 10*time.Millisecond, "the orphan job is stopped there")
 	elsewhere, elsewhereCalls := recorder(t)
 	redirect := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, elsewhere.URL+r.URL.Path, http.StatusTemporaryRedirect)
 	}))
 	defer redirect.Close()
-	err = allowed.callLauncher(context.Background(), Host{HostInfo: host.HostInfo{Hostname: "r", URL: redirect.URL}, Token: "t"}, http.MethodDelete, "/jobs/acme~widget~7", nil, nil)
+	err = allowed.callLauncher(context.Background(), Host{HostInfo: hostapi.HostInfo{Hostname: "r", URL: redirect.URL}, Token: "t"}, http.MethodDelete, "/jobs/acme~widget~7", nil, nil)
 	assert.True(t, jsonapi.IsCode(err, "host_failed"), "%v", err)
 	assert.Zero(t, elsewhereCalls.Load(), "the redirect isn't followed")
 }

@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	"github.com/coder/agentapi/lib/github"
-	"github.com/coder/agentapi/lib/host"
+	"github.com/coder/agentapi/lib/hostapi"
 	"github.com/coder/agentapi/lib/jsonapi"
 )
 
@@ -19,7 +19,7 @@ type issueMeta struct {
 	labels                    []string
 }
 
-func (s *Service) readIssue(ctx context.Context, as github.As, ok bool, key host.Key) (issueMeta, error) {
+func (s *Service) readIssue(ctx context.Context, as github.As, ok bool, key hostapi.Key) (issueMeta, error) {
 	meta := issueMeta{url: fmt.Sprintf("%s/%s/issues/%d", strings.TrimSuffix(s.gh.Web, "/"), key.Repo(), key.Issue)}
 	if !ok {
 		return meta, nil
@@ -44,7 +44,7 @@ func (s *Service) readIssue(ctx context.Context, as github.As, ok bool, key host
 
 // postCost writes the job's spend on its pull request (else its issue),
 // in the comment it wrote before if there is one.
-func (s *Service) postCost(ctx context.Context, as github.As, key host.Key, job Job) {
+func (s *Service) postCost(ctx context.Context, as github.As, key hostapi.Key, job Job) {
 	if len(job.Runs) == 0 {
 		return
 	}
@@ -75,7 +75,7 @@ func prNumber(prURL string) (int, bool) {
 	return n, err == nil && n > 0
 }
 
-func (s *Service) comment(ctx context.Context, as github.As, key host.Key, number int, body string) {
+func (s *Service) comment(ctx context.Context, as github.As, key hostapi.Key, number int, body string) {
 	if _, err := as.Comment(ctx, key.Repo(), number, body); err != nil {
 		s.logger.Warn("Couldn't comment on GitHub", "job", key.String(), "error", err)
 	}
@@ -83,7 +83,7 @@ func (s *Service) comment(ctx context.Context, as github.As, key host.Key, numbe
 
 // dropOtherAgentLabels removes the agent:* labels but the one of agent,
 // so the issue says who works on it.
-func (s *Service) dropOtherAgentLabels(ctx context.Context, as github.As, key host.Key, labels []string, agent string) {
+func (s *Service) dropOtherAgentLabels(ctx context.Context, as github.As, key hostapi.Key, labels []string, agent string) {
 	for _, l := range labels {
 		if strings.HasPrefix(l, "agent:") && l != "agent:"+agent {
 			if err := as.RemoveLabel(ctx, key.Repo(), key.Issue, l); err != nil {

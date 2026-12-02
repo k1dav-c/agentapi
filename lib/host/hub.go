@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/coder/agentapi/internal/version"
+	"github.com/coder/agentapi/lib/hostapi"
 	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/jsonapi"
 )
@@ -60,7 +61,7 @@ func (c Config) reportsToHub() bool { return c.HubURL != "" && c.HubSecret != ""
 
 // report sends the hub a host.* event about the machine.
 func (l *Launcher) report(ctx context.Context, eventType string) error {
-	data := HostEventData{HostInfo: l.Info(ctx), Token: l.hostToken, InstanceToken: l.instanceToken, HeartbeatSeconds: int(heartbeatInterval / time.Second)}
+	data := hostapi.HostEventData{HostInfo: l.Info(ctx), Token: l.hostToken, InstanceToken: l.instanceToken, HeartbeatSeconds: int(heartbeatInterval / time.Second)}
 	instance := instanceapi.WebhookInstance{ID: "host~" + l.hostname, ServerID: l.runID, Hostname: l.hostname, Version: version.Version, URL: data.URL}
 	body, err := json.Marshal(instanceapi.WebhookEvent{ID: randomID(), Type: eventType, CreatedAt: time.Now(), Instance: &instance, Data: data})
 	if err != nil {
@@ -98,18 +99,18 @@ func (l *Launcher) reportLoop(ctx context.Context) {
 		}
 		failing = false
 	}
-	send(EventHostStarted)
+	send(hostapi.EventHostStarted)
 	tick := time.NewTicker(heartbeatInterval)
 	defer tick.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			stop, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-			_ = l.report(stop, EventHostStopped)
+			_ = l.report(stop, hostapi.EventHostStopped)
 			cancel()
 			return
 		case <-tick.C:
-			send(EventHostHeartbeat)
+			send(hostapi.EventHostHeartbeat)
 		}
 	}
 }
@@ -128,41 +129,41 @@ type HubCredentials struct {
 	Client    *http.Client
 
 	mu     sync.Mutex
-	tokens map[string]Token
+	tokens map[string]hostapi.Token
 }
 
 func (h *HubCredentials) Available() bool { return h.URL != "" && h.Secret != "" }
 
-func (h *HubCredentials) Token(ctx context.Context, key Key) (Token, error) {
+func (h *HubCredentials) Token(ctx context.Context, key hostapi.Key) (hostapi.Token, error) {
 	h.mu.Lock()
 	if t, ok := h.tokens[key.Slug()]; ok && time.Until(t.ExpiresAt) > 5*time.Minute {
 		h.mu.Unlock()
 		return t, nil
 	}
 	h.mu.Unlock()
-	body, _ := json.Marshal(HubTokenRequest{Hostname: h.Hostname, Job: key.Slug()})
-	resp, err := signedPost(ctx, h.Client, hubBase(h.URL)+HubTokenPath, h.Secret, "github.token", "host~"+h.Hostname, body, h.HostToken)
+	body, _ := json.Marshal(hostapi.HubTokenRequest{Hostname: h.Hostname, Job: key.Slug()})
+	resp, err := signedPost(ctx, h.Client, hubBase(h.URL)+hostapi.HubTokenPath, h.Secret, "github.token", "host~"+h.Hostname, body, h.HostToken)
 	if err != nil {
-		return Token{}, fmt.Errorf("ask the hub for %s's token: %w", key, err)
+		return hostapi.Token{}, fmt.Errorf("ask the hub for %s's token: %w", key, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	data, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<16))
 	if resp.StatusCode != http.StatusOK {
 		if _, message := jsonapi.ReadError(data); message != "" {
-			return Token{}, errors.New("the hub: " + message)
+			return hostapi.Token{}, errors.New("the hub: " + message)
 		}
-		return Token{}, fmt.Errorf("the hub answered %s", resp.Status)
+		return hostapi.Token{}, fmt.Errorf("the hub answered %s", resp.Status)
 	}
-	var t Token
+	var t hostapi.Token
 	if err := json.Unmarshal(data, &t); err != nil {
-		return Token{}, err
+		return hostapi.Token{}, err
 	}
 	if t.Value == "" {
-		return Token{}, errors.New("the hub gave no token")
+		return hostapi.Token{}, errors.New("the hub gave no token")
 	}
 	h.mu.Lock()
 	if h.tokens == nil {
-		h.tokens = map[string]Token{}
+		h.tokens = map[string]hostapi.Token{}
 	}
 	h.tokens[key.Slug()] = t
 	h.mu.Unlock()

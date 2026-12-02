@@ -22,8 +22,10 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/coder/agentapi/lib/jsonapi"
 	"github.com/stretchr/testify/require"
+
+	"github.com/coder/agentapi/lib/hostapi"
+	"github.com/coder/agentapi/lib/jsonapi"
 )
 
 // The test binary stands in for agentapi server when envFake is set: it
@@ -55,7 +57,7 @@ func fakeHostCommand(args []string) int {
 	if err := fs.Parse(args[1:]); err != nil {
 		return 2
 	}
-	key, err := ParseKey(os.Getenv(EnvJob))
+	key, err := hostapi.ParseKey(os.Getenv(EnvJob))
 	if err != nil {
 		return 1
 	}
@@ -321,10 +323,10 @@ func TestLauncherStartMessageStop(t *testing.T) {
 	ctx := context.Background()
 	l := e.launcher
 
-	job, created, err := l.Start(ctx, StartRequest{Repo: "acme/widget", Issue: 7, Prompt: "處理 issue #7", GitUser: &GitUser{Name: "bot", Email: "bot@example.com"}})
+	job, created, err := l.Start(ctx, hostapi.StartRequest{Repo: "acme/widget", Issue: 7, Prompt: "處理 issue #7", GitUser: &hostapi.GitUser{Name: "bot", Email: "bot@example.com"}})
 	require.NoError(t, err)
 	assert.True(t, created)
-	assert.Equal(t, JobRunning, job.State)
+	assert.Equal(t, hostapi.JobRunning, job.State)
 	assert.Equal(t, "server-"+strconv.Itoa(job.PID), job.ServerID, "the child's status names this process")
 	assert.Equal(t, "native-demo", job.Agent)
 	assert.Equal(t, 1, job.Run)
@@ -353,18 +355,18 @@ func TestLauncherStartMessageStop(t *testing.T) {
 	assert.False(t, rewritten, "without credentials github.com isn't moved to HTTPS")
 
 	// The same job again is the one that runs.
-	again, created, err := l.Start(ctx, StartRequest{Repo: "acme/widget", Issue: 7})
+	again, created, err := l.Start(ctx, hostapi.StartRequest{Repo: "acme/widget", Issue: 7})
 	require.NoError(t, err)
 	assert.False(t, created)
 	assert.Equal(t, job.PID, again.PID)
 
 	// Another agent waits for the job to stop.
-	_, _, err = l.Start(ctx, StartRequest{Repo: "acme/widget", Issue: 7, Agent: "claude"})
+	_, _, err = l.Start(ctx, hostapi.StartRequest{Repo: "acme/widget", Issue: 7, Agent: "claude"})
 	var e409 *jsonapi.Error
 	require.ErrorAs(t, err, &e409)
 	assert.Equal(t, "job_active", e409.Code)
 
-	status, body, err := l.Message(ctx, mustKey(t, "acme/widget#7"), MessageRequest{Content: "PR review：改名", DispatchMode: "steer"})
+	status, body, err := l.Message(ctx, mustKey(t, "acme/widget#7"), hostapi.MessageRequest{Content: "PR review：改名", DispatchMode: "steer"})
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusOK, status)
 	assert.JSONEq(t, `{"ok":true,"queued":false}`, string(body))
@@ -384,9 +386,9 @@ func TestLauncherStartMessageStop(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, e409.Status)
 }
 
-func mustKey(t *testing.T, s string) Key {
+func mustKey(t *testing.T, s string) hostapi.Key {
 	t.Helper()
-	k, err := ParseKey(s)
+	k, err := hostapi.ParseKey(s)
 	require.NoError(t, err)
 	return k
 }
@@ -397,7 +399,7 @@ func TestLauncherSwitchAgentKeepsWorktree(t *testing.T) {
 	l := e.launcher
 	key := mustKey(t, "acme/widget#8")
 
-	job, _, err := l.Start(ctx, StartRequest{Repo: "acme/widget", Issue: 8})
+	job, _, err := l.Start(ctx, hostapi.StartRequest{Repo: "acme/widget", Issue: 8})
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(filepath.Join(job.Worktree, "work.txt"), []byte("in progress"), 0o644))
 	require.NoError(t, l.Stop(ctx, key, StopOptions{KeepWorktree: true, KeepState: true}))
@@ -406,7 +408,7 @@ func TestLauncherSwitchAgentKeepsWorktree(t *testing.T) {
 	// The next agent works in the same worktree, with a state database of
 	// its own.
 	l.config.AgentCommands["claude"] = []string{"native-demo"}
-	next, created, err := l.Start(ctx, StartRequest{Repo: "acme/widget", Issue: 8, Agent: "claude"})
+	next, created, err := l.Start(ctx, hostapi.StartRequest{Repo: "acme/widget", Issue: 8, Agent: "claude"})
 	require.NoError(t, err)
 	assert.True(t, created)
 	assert.Equal(t, job.Worktree, next.Worktree)
@@ -437,7 +439,7 @@ func exitAndRestart(t *testing.T, l *Launcher, clock *fakeClock, delay time.Dura
 	waitFor(t, func() bool { return !alive(before.PID, before.InstanceID) })
 	l.check(ctx)
 	waiting := l.Jobs()[0]
-	assert.Equal(t, JobRestarting, waiting.State)
+	assert.Equal(t, hostapi.JobRestarting, waiting.State)
 	assert.Equal(t, before.PID, waiting.PID, "not started again before its delay")
 	clock.Advance(delay - time.Second)
 	l.check(ctx)
@@ -447,7 +449,7 @@ func exitAndRestart(t *testing.T, l *Launcher, clock *fakeClock, delay time.Dura
 	require.NotEqual(t, before.PID, l.Jobs()[0].PID, "started again after %s", delay)
 	waitFor(t, func() bool {
 		l.check(ctx)
-		return l.Jobs()[0].State == JobRunning
+		return l.Jobs()[0].State == hostapi.JobRunning
 	})
 }
 
@@ -456,7 +458,7 @@ func TestLauncherRestartsAndTakesOver(t *testing.T) {
 	ctx := context.Background()
 	l := e.launcher
 	clock := useClock(l)
-	job, _, err := l.Start(ctx, StartRequest{Repo: "acme/widget", Issue: 9})
+	job, _, err := l.Start(ctx, hostapi.StartRequest{Repo: "acme/widget", Issue: 9})
 	require.NoError(t, err)
 
 	// Its AgentAPI exits: a check starts it again.
@@ -472,7 +474,7 @@ func TestLauncherRestartsAndTakesOver(t *testing.T) {
 	assert.Equal(t, restarted.PID, l2.Jobs()[0].PID)
 	waitFor(t, func() bool {
 		l2.check(ctx)
-		return l2.Jobs()[0].State == JobRunning
+		return l2.Jobs()[0].State == hostapi.JobRunning
 	})
 	assert.Equal(t, restarted.PID, l2.Jobs()[0].PID)
 
@@ -487,14 +489,14 @@ func TestLauncherRestartsAndTakesOver(t *testing.T) {
 	kill(pid)
 	waitFor(t, func() bool { return !alive(pid, job.InstanceID) })
 	l2.check(ctx)
-	assert.Equal(t, JobFailed, l2.Jobs()[0].State)
+	assert.Equal(t, hostapi.JobFailed, l2.Jobs()[0].State)
 	assert.Contains(t, l2.Jobs()[0].Error, "exited 6 times")
 
 	// Starting it again tries anew.
-	again, created, err := l2.Start(ctx, StartRequest{Repo: "acme/widget", Issue: 9})
+	again, created, err := l2.Start(ctx, hostapi.StartRequest{Repo: "acme/widget", Issue: 9})
 	require.NoError(t, err)
 	assert.False(t, created)
-	assert.Equal(t, JobRunning, again.State)
+	assert.Equal(t, hostapi.JobRunning, again.State)
 }
 
 func TestLauncherClonesAndRefuses(t *testing.T) {
@@ -502,7 +504,7 @@ func TestLauncherClonesAndRefuses(t *testing.T) {
 	ctx := context.Background()
 	l := e.launcher
 
-	job, _, err := l.Start(ctx, StartRequest{Repo: "acme/other", Issue: 1})
+	job, _, err := l.Start(ctx, hostapi.StartRequest{Repo: "acme/other", Issue: 1})
 	require.NoError(t, err)
 	assert.Equal(t, filepath.Join(e.config.Workdir, "acme", "other.worktrees", "1"), job.Worktree)
 	matches, _ := filepath.Glob(filepath.Join(e.config.Workdir, "acme", ".other.clone-*"))
@@ -510,23 +512,23 @@ func TestLauncherClonesAndRefuses(t *testing.T) {
 	assert.Contains(t, l.Info(ctx).Repos, "acme/other")
 
 	var refused *jsonapi.Error
-	_, _, err = l.Start(ctx, StartRequest{Repo: "acme/missing", Issue: 1})
+	_, _, err = l.Start(ctx, hostapi.StartRequest{Repo: "acme/missing", Issue: 1})
 	require.ErrorAs(t, err, &refused)
 	assert.Equal(t, "clone_failed", refused.Code)
 
-	_, _, err = l.Start(ctx, StartRequest{Repo: "acme/widget", Issue: 2, Agent: "pi"})
+	_, _, err = l.Start(ctx, hostapi.StartRequest{Repo: "acme/widget", Issue: 2, Agent: "pi"})
 	require.ErrorAs(t, err, &refused)
 	assert.Equal(t, "agent_unavailable", refused.Code)
 
 	l.config.MaxJobs = 1
-	_, _, err = l.Start(ctx, StartRequest{Repo: "acme/widget", Issue: 3})
+	_, _, err = l.Start(ctx, hostapi.StartRequest{Repo: "acme/widget", Issue: 3})
 	require.ErrorAs(t, err, &refused)
 	assert.Equal(t, "capacity", refused.Code)
 
 	no := false
 	l.config.MaxJobs = 4
 	l.config.Clone = &no
-	_, _, err = l.Start(ctx, StartRequest{Repo: "acme/nothing", Issue: 1})
+	_, _, err = l.Start(ctx, hostapi.StartRequest{Repo: "acme/nothing", Issue: 1})
 	require.ErrorAs(t, err, &refused)
 	assert.Equal(t, "repo_missing", refused.Code)
 }
@@ -552,7 +554,7 @@ func TestLauncherCredentials(t *testing.T) {
 	out, err = gitCredentialFill(e.root, l.gitEnv(key, nil, credentialsFile), "https://github.com/acme/widget.git")
 	assert.Error(t, err, "no job, no token: %s", out)
 
-	job, _, err := l.Start(ctx, StartRequest{Repo: "acme/widget", Issue: 5})
+	job, _, err := l.Start(ctx, hostapi.StartRequest{Repo: "acme/widget", Issue: 5})
 	require.NoError(t, err)
 	r := e.started(job.PID)
 	helper, _ := envValue(r.Env, "GIT_CONFIG_VALUE_1")
@@ -603,13 +605,13 @@ func TestLauncherRestartsAFailedJob(t *testing.T) {
 	e := newTestEnv(t)
 	ctx := context.Background()
 	l := e.launcher
-	job, _, err := l.Start(ctx, StartRequest{Repo: "acme/widget", Issue: 21})
+	job, _, err := l.Start(ctx, hostapi.StartRequest{Repo: "acme/widget", Issue: 21})
 	require.NoError(t, err)
 	l.mu.Lock()
-	l.store.get(job.Key).State = JobFailed
+	l.store.get(job.Key).State = hostapi.JobFailed
 	l.mu.Unlock()
 
-	again, created, err := l.Start(ctx, StartRequest{Repo: "acme/widget", Issue: 21, Agent: "claude"})
+	again, created, err := l.Start(ctx, hostapi.StartRequest{Repo: "acme/widget", Issue: 21, Agent: "claude"})
 	require.NoError(t, err)
 	assert.False(t, created)
 	assert.False(t, alive(job.PID, job.InstanceID), "the old AgentAPI is stopped")
@@ -618,16 +620,16 @@ func TestLauncherRestartsAFailedJob(t *testing.T) {
 	assert.NotEmpty(t, again.ServerID)
 	assert.NotEqual(t, job.ServerID, again.ServerID, "the replacement process has a new identity")
 	assert.Equal(t, 2, again.Run)
-	assert.Equal(t, JobRunning, again.State)
+	assert.Equal(t, hostapi.JobRunning, again.State)
 
 	// A failed job counts toward max-jobs once it runs again.
 	l.config.MaxJobs = 1
 	l.mu.Lock()
-	l.store.get(job.Key).State = JobFailed
+	l.store.get(job.Key).State = hostapi.JobFailed
 	l.mu.Unlock()
-	_, _, err = l.Start(ctx, StartRequest{Repo: "acme/widget", Issue: 22})
+	_, _, err = l.Start(ctx, hostapi.StartRequest{Repo: "acme/widget", Issue: 22})
 	require.NoError(t, err)
-	_, _, err = l.Start(ctx, StartRequest{Repo: "acme/widget", Issue: 21, Agent: "claude"})
+	_, _, err = l.Start(ctx, hostapi.StartRequest{Repo: "acme/widget", Issue: 21, Agent: "claude"})
 	var refused *jsonapi.Error
 	require.ErrorAs(t, err, &refused)
 	assert.Equal(t, "capacity", refused.Code)
@@ -638,11 +640,11 @@ func TestLauncherStartFailsFast(t *testing.T) {
 	e := newTestEnv(t)
 	t.Setenv("HOSTTEST_EXIT", "1")
 	began := time.Now()
-	_, _, err := e.launcher.Start(context.Background(), StartRequest{Repo: "acme/widget", Issue: 23})
+	_, _, err := e.launcher.Start(context.Background(), hostapi.StartRequest{Repo: "acme/widget", Issue: 23})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "refusing to serve")
 	assert.Less(t, time.Since(began), 10*time.Second)
-	assert.Equal(t, JobFailed, e.launcher.Jobs()[0].State)
+	assert.Equal(t, hostapi.JobFailed, e.launcher.Jobs()[0].State)
 }
 
 // If the first save with a new child's PID fails, Start can't claim success
@@ -658,12 +660,12 @@ func TestLauncherStartSaveFailureStopsChild(t *testing.T) {
 	l.store.path = badPath
 	l.mu.Unlock()
 
-	_, _, err := l.Start(context.Background(), StartRequest{Repo: "acme/widget", Issue: 31})
+	_, _, err := l.Start(context.Background(), hostapi.StartRequest{Repo: "acme/widget", Issue: 31})
 	require.Error(t, err)
 	jobs := l.Jobs()
 	require.Len(t, jobs, 1)
 	job := jobs[0]
-	assert.Equal(t, JobFailed, job.State)
+	assert.Equal(t, hostapi.JobFailed, job.State)
 	require.Positive(t, job.PID, "launch assigned the child that had to be stopped")
 	waitFor(t, func() bool { return !alive(job.PID, job.InstanceID) })
 	l.mu.Lock()
@@ -678,7 +680,7 @@ func TestLauncherStartSaveFailureStopsChild(t *testing.T) {
 	saved, err := loadStore(goodPath)
 	require.NoError(t, err)
 	require.Len(t, saved.jobs, 1)
-	assert.Equal(t, JobFailed, saved.jobs[0].State)
+	assert.Equal(t, hostapi.JobFailed, saved.jobs[0].State)
 	assert.Equal(t, job.PID, saved.jobs[0].PID)
 }
 
@@ -688,22 +690,22 @@ func TestLauncherRestartSaveFailureStopsChild(t *testing.T) {
 	e := newTestEnv(t)
 	ctx := context.Background()
 	l := e.launcher
-	before, _, err := l.Start(ctx, StartRequest{Repo: "acme/widget", Issue: 32})
+	before, _, err := l.Start(ctx, hostapi.StartRequest{Repo: "acme/widget", Issue: 32})
 	require.NoError(t, err)
 	l.mu.Lock()
-	l.store.get(before.Key).State = JobFailed
+	l.store.get(before.Key).State = hostapi.JobFailed
 	badPath := filepath.Join(e.root, "jobs-state-is-a-directory")
 	require.NoError(t, os.MkdirAll(badPath, 0o700))
 	goodPath := l.store.path
 	l.store.path = badPath
 	l.mu.Unlock()
 
-	_, _, err = l.Start(ctx, StartRequest{Repo: "acme/widget", Issue: 32})
+	_, _, err = l.Start(ctx, hostapi.StartRequest{Repo: "acme/widget", Issue: 32})
 	require.Error(t, err)
 	jobs := l.Jobs()
 	require.Len(t, jobs, 1)
 	after := jobs[0]
-	assert.Equal(t, JobFailed, after.State)
+	assert.Equal(t, hostapi.JobFailed, after.State)
 	require.Positive(t, after.PID)
 	require.NotEqual(t, before.PID, after.PID, "the replacement was launched before the save failed")
 	waitFor(t, func() bool {
@@ -721,7 +723,7 @@ func TestLauncherRestartSaveFailureStopsChild(t *testing.T) {
 	saved, err := loadStore(goodPath)
 	require.NoError(t, err)
 	require.Len(t, saved.jobs, 1)
-	assert.Equal(t, JobFailed, saved.jobs[0].State)
+	assert.Equal(t, hostapi.JobFailed, saved.jobs[0].State)
 	assert.Equal(t, after.PID, saved.jobs[0].PID)
 }
 
@@ -783,7 +785,7 @@ func TestLauncherHTTP(t *testing.T) {
 
 	status, body := do("GET", "/host", token, "")
 	require.Equal(t, http.StatusOK, status)
-	var info HostInfo
+	var info hostapi.HostInfo
 	require.NoError(t, json.Unmarshal([]byte(body), &info))
 	assert.Equal(t, []string{"acme/widget"}, info.Repos)
 	assert.Equal(t, []string{"native-demo", "claude"}, info.Agents)
@@ -810,10 +812,10 @@ func TestLauncherStartOutlivesTheRequest(t *testing.T) {
 	e := newTestEnv(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	job, created, err := e.launcher.Start(ctx, StartRequest{Repo: "acme/widget", Issue: 24})
+	job, created, err := e.launcher.Start(ctx, hostapi.StartRequest{Repo: "acme/widget", Issue: 24})
 	require.NoError(t, err)
 	assert.True(t, created)
-	assert.Equal(t, JobRunning, job.State)
+	assert.Equal(t, hostapi.JobRunning, job.State)
 	assert.True(t, alive(job.PID, job.InstanceID))
 }
 
@@ -823,7 +825,7 @@ func TestLauncherReportsJobsBeingPrepared(t *testing.T) {
 	l := e.launcher
 	_, release, err := l.reserve(mustKey(t, "acme/widget#25"), "", "claude")
 	require.NoError(t, err)
-	assert.Equal(t, []JobInfo{{Key: "acme/widget#25", Agent: "claude", State: JobStarting}}, l.Jobs())
+	assert.Equal(t, []hostapi.JobInfo{{Key: "acme/widget#25", Agent: "claude", State: hostapi.JobStarting}}, l.Jobs())
 	release()
 	assert.Empty(t, l.Jobs())
 }
@@ -836,7 +838,7 @@ func TestLauncherRestartBackoff(t *testing.T) {
 	ctx := context.Background()
 	l := e.launcher
 	clock := useClock(l)
-	_, _, err := l.Start(ctx, StartRequest{Repo: "acme/widget", Issue: 26})
+	_, _, err := l.Start(ctx, hostapi.StartRequest{Repo: "acme/widget", Issue: 26})
 	require.NoError(t, err)
 	for _, delay := range restartDelays[:3] {
 		exitAndRestart(t, l, clock, delay)
@@ -857,7 +859,7 @@ func TestLauncherRestartBackoff(t *testing.T) {
 	clock2.now = clock.now
 	l2.takeOver()
 	job := l2.Jobs()[0]
-	assert.Equal(t, JobRestarting, job.State)
+	assert.Equal(t, hostapi.JobRestarting, job.State)
 	assert.Equal(t, pid, job.PID, "not started again before its delay")
 	clock2.Advance(restartDelays[1])
 	l2.check(ctx)
@@ -865,7 +867,7 @@ func TestLauncherRestartBackoff(t *testing.T) {
 	// Serving, it recorded itself, for the cleanup to stop it.
 	waitFor(t, func() bool {
 		l2.check(ctx)
-		return l2.Jobs()[0].State == JobRunning
+		return l2.Jobs()[0].State == hostapi.JobRunning
 	})
 	l2.mu.Lock()
 	assert.Len(t, l2.store.get("acme/widget#26").Restarts, 2)

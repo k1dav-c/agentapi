@@ -9,42 +9,9 @@ import (
 	"slices"
 	"time"
 
-	"github.com/danielgtaylor/huma/v2"
-
 	"github.com/coder/agentapi/lib/atomicfile"
-	"github.com/coder/agentapi/lib/util"
+	"github.com/coder/agentapi/lib/hostapi"
 )
-
-// JobState is what a job's AgentAPI is doing, as the launcher sees it.
-type JobState string
-
-const (
-	// JobStarting is a job whose AgentAPI the launcher started and hasn't
-	// seen serve yet.
-	JobStarting JobState = "starting"
-	// JobRunning is a job whose AgentAPI serves.
-	JobRunning JobState = "running"
-	// JobRestarting is a job whose AgentAPI exited, which the launcher
-	// starts again.
-	JobRestarting JobState = "restarting"
-	// JobFailed is a job whose AgentAPI exited too often: the launcher
-	// leaves it stopped until the job is started again.
-	JobFailed JobState = "failed"
-	// JobStopping is a job the launcher is stopping.
-	JobStopping JobState = "stopping"
-)
-
-var JobStateValues = []JobState{JobStarting, JobRunning, JobRestarting, JobFailed, JobStopping}
-
-func (JobState) Schema(r huma.Registry) *huma.Schema {
-	return util.OpenAPISchema(r, "LauncherJobState", JobStateValues)
-}
-
-// GitUser is who a job's commits are by.
-type GitUser struct {
-	Name  string `json:"name"`
-	Email string `json:"email"`
-}
 
 // Job is an issue a machine works on: a worktree on the issue's branch and
 // the AgentAPI that runs the agent in it.
@@ -59,20 +26,20 @@ type Job struct {
 	InstanceID string `json:"instance_id"`
 	// ServerID is the random identity of this AgentAPI process, learned from
 	// /status once it serves. It is empty while a new process starts.
-	ServerID      string   `json:"server_id,omitempty"`
-	Repo          string   `json:"repo"`
-	Worktree      string   `json:"worktree"`
-	Branch        string   `json:"branch"`
-	DefaultBranch string   `json:"default_branch"`
-	State         JobState `json:"state"`
-	Error         string   `json:"error,omitempty"`
+	ServerID      string           `json:"server_id,omitempty"`
+	Repo          string           `json:"repo"`
+	Worktree      string           `json:"worktree"`
+	Branch        string           `json:"branch"`
+	DefaultBranch string           `json:"default_branch"`
+	State         hostapi.JobState `json:"state"`
+	Error         string           `json:"error,omitempty"`
 	// PID is the job's AgentAPI, as its PID file says.
 	PID       int       `json:"pid,omitempty"`
 	StartedAt time.Time `json:"started_at"`
 	// Prompt is the job's first message, kept to start its AgentAPI
 	// again: with the state database it isn't sent twice.
-	Prompt  string   `json:"prompt,omitempty"`
-	GitUser *GitUser `json:"git_user,omitempty"`
+	Prompt  string           `json:"prompt,omitempty"`
+	GitUser *hostapi.GitUser `json:"git_user,omitempty"`
 	// Credentials is where its git and gh get a token: hub, file, or
 	// empty for the machine's own.
 	Credentials string `json:"credentials,omitempty"`
@@ -88,28 +55,8 @@ type Job struct {
 	done  chan struct{}
 }
 
-// JobInfo is what the launcher tells of a job: its API's answers and its
-// reports to the hub, without the first message, git identity and paths
-// of the clone it keeps for itself.
-type JobInfo struct {
-	Key           string    `json:"key"`
-	Agent         string    `json:"agent"`
-	Run           int       `json:"run"`
-	Port          int       `json:"port"`
-	InstanceID    string    `json:"instance_id"`
-	ServerID      string    `json:"server_id,omitempty"`
-	Branch        string    `json:"branch"`
-	DefaultBranch string    `json:"default_branch"`
-	Worktree      string    `json:"worktree"`
-	State         JobState  `json:"state"`
-	Error         string    `json:"error,omitempty"`
-	Credentials   string    `json:"credentials,omitempty"`
-	PID           int       `json:"pid,omitempty"`
-	StartedAt     time.Time `json:"started_at"`
-}
-
-func (j *Job) info() JobInfo {
-	return JobInfo{
+func (j *Job) info() hostapi.JobInfo {
+	return hostapi.JobInfo{
 		Key: j.Key, Agent: j.Agent, Run: j.Run, Port: j.Port, InstanceID: j.InstanceID, ServerID: j.ServerID, Branch: j.Branch,
 		DefaultBranch: j.DefaultBranch, Worktree: j.Worktree, State: j.State, Error: j.Error,
 		Credentials: j.Credentials, PID: j.PID, StartedAt: j.StartedAt,
@@ -117,8 +64,8 @@ func (j *Job) info() JobInfo {
 }
 
 // key is the job's Key; a job in the store has a valid one.
-func (j *Job) key() Key {
-	k, _ := ParseKey(j.Key)
+func (j *Job) key() hostapi.Key {
+	k, _ := hostapi.ParseKey(j.Key)
 	return k
 }
 
@@ -127,7 +74,9 @@ type jobFiles struct {
 	dir string
 }
 
-func (c Config) jobFiles(k Key) jobFiles { return jobFiles{dir: filepath.Join(c.JobsDir(), k.Slug())} }
+func (c Config) jobFiles(k hostapi.Key) jobFiles {
+	return jobFiles{dir: filepath.Join(c.JobsDir(), k.Slug())}
+}
 
 func (f jobFiles) stateDB(run int) string {
 	return filepath.Join(f.dir, fmt.Sprintf("state-%d.db", run))
@@ -177,7 +126,7 @@ func loadStore(path string) (*store, error) {
 		return nil, fmt.Errorf("read %s: version %d, this launcher reads %d", path, file.Version, storeVersion)
 	}
 	for _, job := range file.Jobs {
-		if _, err := ParseKey(job.Key); err == nil {
+		if _, err := hostapi.ParseKey(job.Key); err == nil {
 			s.jobs = append(s.jobs, job)
 		}
 	}

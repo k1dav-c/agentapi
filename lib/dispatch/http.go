@@ -13,11 +13,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/go-chi/chi/v5"
+
 	"github.com/coder/agentapi/lib/github"
-	"github.com/coder/agentapi/lib/host"
+	"github.com/coder/agentapi/lib/hostapi"
 	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/jsonapi"
-	"github.com/go-chi/chi/v5"
 )
 
 // MountDispatch adds POST /api/dispatch, for a signed-in browser or a
@@ -61,7 +62,7 @@ func (s *Service) dispatchToken(r *http.Request) bool {
 // MountLauncher adds the route a launcher gets a job's GitHub token from,
 // signed with the hub's secret.
 func (s *Service) MountLauncher(r chi.Router) {
-	r.Post(host.HubTokenPath, s.handleToken)
+	r.Post(hostapi.HubTokenPath, s.handleToken)
 }
 
 // handleToken answers a launcher's request for a job's GitHub token: a
@@ -94,32 +95,32 @@ func (s *Service) handleToken(w http.ResponseWriter, r *http.Request) {
 				"repo", key.Repo(), "settings", app.SettingsURL(s.gh.Web))
 		}
 	}
-	jsonapi.Write(w, http.StatusOK, host.Token{Value: token.Value, ExpiresAt: token.ExpiresAt})
+	jsonapi.Write(w, http.StatusOK, hostapi.Token{Value: token.Value, ExpiresAt: token.ExpiresAt})
 }
 
 // authLauncher reads a launcher's token request: signed with the hub's
 // secret, not answered before, and with the launcher's token of the
 // machine it names. It returns the machine and the job asked about, or a
 // *jsonapi.Error.
-func (s *Service) authLauncher(r *http.Request) (string, host.Key, error) {
+func (s *Service) authLauncher(r *http.Request) (string, hostapi.Key, error) {
 	body, err := io.ReadAll(io.LimitReader(r.Body, jsonapi.MaxBody))
 	if err != nil {
-		return "", host.Key{}, jsonapi.Errorf(http.StatusBadRequest, "bad_request", "unreadable request")
+		return "", hostapi.Key{}, jsonapi.Errorf(http.StatusBadRequest, "bad_request", "unreadable request")
 	}
 	now := s.config.Now()
 	if err := instanceapi.Verify(s.config.Secret, r.Header, body, now); err != nil {
-		return "", host.Key{}, jsonapi.Errorf(http.StatusUnauthorized, "unauthorized", "invalid signature: %v", err)
+		return "", hostapi.Key{}, jsonapi.Errorf(http.StatusUnauthorized, "unauthorized", "invalid signature: %v", err)
 	}
 	if s.replayedToken(r.Header.Get(instanceapi.HeaderSignature), now) {
-		return "", host.Key{}, jsonapi.Errorf(http.StatusConflict, "replayed", "the request was answered already")
+		return "", hostapi.Key{}, jsonapi.Errorf(http.StatusConflict, "replayed", "the request was answered already")
 	}
-	var req host.HubTokenRequest
+	var req hostapi.HubTokenRequest
 	if err := json.Unmarshal(body, &req); err != nil {
-		return "", host.Key{}, jsonapi.Errorf(http.StatusBadRequest, "bad_request", "%v", err)
+		return "", hostapi.Key{}, jsonapi.Errorf(http.StatusBadRequest, "bad_request", "%v", err)
 	}
-	key, err := host.ParseKey(req.Job)
+	key, err := hostapi.ParseKey(req.Job)
 	if err != nil {
-		return "", host.Key{}, jsonapi.Errorf(http.StatusBadRequest, "bad_request", "%v", err)
+		return "", hostapi.Key{}, jsonapi.Errorf(http.StatusBadRequest, "bad_request", "%v", err)
 	}
 	// The machine proves its name with its launcher's token, which the
 	// hub has from its events: the secret alone, which every machine that
@@ -130,7 +131,7 @@ func (s *Service) authLauncher(r *http.Request) (string, host.Key, error) {
 	known := machine != nil && machine.Token != "" && hmac.Equal([]byte(bearer), []byte(machine.Token))
 	s.mu.Unlock()
 	if !known {
-		return "", host.Key{}, jsonapi.Errorf(http.StatusUnauthorized, "unauthorized", "send the launcher's token of %s", req.Hostname)
+		return "", hostapi.Key{}, jsonapi.Errorf(http.StatusUnauthorized, "unauthorized", "send the launcher's token of %s", req.Hostname)
 	}
 	return req.Hostname, key, nil
 }
@@ -292,7 +293,7 @@ func (s *Service) listRepos(w http.ResponseWriter, r *http.Request) {
 
 func (s *Service) listIssues(w http.ResponseWriter, r *http.Request) {
 	repo := r.URL.Query().Get("repo")
-	if _, _, err := host.ParseRepo(repo); err != nil {
+	if _, _, err := hostapi.ParseRepo(repo); err != nil {
 		jsonapi.WriteError(w, jsonapi.Errorf(http.StatusBadRequest, "bad_request", "%v", err))
 		return
 	}
@@ -378,7 +379,7 @@ func (s *Service) createIssue(w http.ResponseWriter, r *http.Request) {
 	if !jsonapi.Read(w, r, &req) {
 		return
 	}
-	if _, _, err := host.ParseRepo(req.Repo); err != nil || strings.TrimSpace(req.Title) == "" {
+	if _, _, err := hostapi.ParseRepo(req.Repo); err != nil || strings.TrimSpace(req.Title) == "" {
 		jsonapi.WriteError(w, jsonapi.Errorf(http.StatusBadRequest, "bad_request", "an issue has a repo (owner/name) and a title"))
 		return
 	}

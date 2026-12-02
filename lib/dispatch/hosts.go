@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/coder/agentapi/lib/host"
+	"github.com/coder/agentapi/lib/hostapi"
 	"github.com/coder/agentapi/lib/jsonapi"
 )
 
@@ -28,7 +28,7 @@ func (s *Service) activeLocked(h *Host) int {
 	}
 	reported := 0
 	for _, j := range h.Jobs {
-		if j.State != host.JobFailed {
+		if j.State != hostapi.JobFailed {
 			reported++
 		}
 	}
@@ -149,7 +149,7 @@ func (s *Service) markOnlineLocked() {
 // its jobs' GitHub tokens and the dispatches to it. A launcher that lost
 // its token is admitted again once the machine is forgotten (ForgetHost).
 func (s *Service) HostEvent(eventType string, data json.RawMessage) error {
-	var d host.HostEventData
+	var d hostapi.HostEventData
 	if err := json.Unmarshal(data, &d); err != nil || d.Hostname == "" || d.URL == "" {
 		return errors.New("a host event names no hostname or URL")
 	}
@@ -183,7 +183,7 @@ func (s *Service) HostEvent(eventType string, data json.RawMessage) error {
 	}
 	h.HeartbeatSeconds = d.HeartbeatSeconds
 	h.LastSeen = now
-	h.Stopped = eventType == host.EventHostStopped
+	h.Stopped = eventType == hostapi.EventHostStopped
 	if !h.Stopped {
 		s.reconcileLocked(h)
 	}
@@ -259,7 +259,7 @@ func (s *Service) ClearJobs(keys []string) []string {
 		if job == nil || !job.State.ended() || s.running[key] != nil || s.attempts[key] != nil {
 			continue
 		}
-		if h := s.hosts[job.Host]; h != nil && slices.ContainsFunc(h.Jobs, func(j host.JobInfo) bool { return j.Key == key }) {
+		if h := s.hosts[job.Host]; h != nil && slices.ContainsFunc(h.Jobs, func(j hostapi.JobInfo) bool { return j.Key == key }) {
 			continue
 		}
 		delete(s.jobs, key)
@@ -279,7 +279,7 @@ func (s *Service) ClearJobs(keys []string) []string {
 // the launcher runs that no start of the hub asked for is stopped, its
 // worktree kept. s.mu is held.
 func (s *Service) reconcileLocked(h *Host) {
-	reported := map[string]host.JobInfo{}
+	reported := map[string]hostapi.JobInfo{}
 	for _, j := range h.Jobs {
 		reported[j.Key] = j
 	}
@@ -296,7 +296,7 @@ func (s *Service) reconcileLocked(h *Host) {
 	for key, lj := range reported {
 		// A job being started there (no AgentAPI yet), or failed, holds
 		// nothing the hub must free.
-		if lj.InstanceID == "" || lj.State == host.JobFailed || s.running[key] != nil {
+		if lj.InstanceID == "" || lj.State == hostapi.JobFailed || s.running[key] != nil {
 			continue
 		}
 		if a := s.attempts[key]; a != nil && a.Host == h.Hostname {
@@ -334,7 +334,7 @@ func (s *Service) reconcileLocked(h *Host) {
 		case !ok && job.State != JobFailed && job.State != JobStarting:
 			job.State, job.Error, job.UpdatedAt = JobFailed, "the machine no longer has the job", now
 			s.endRunLocked(job, "failed")
-		case ok && lj.State == host.JobFailed && job.State != JobFailed:
+		case ok && lj.State == hostapi.JobFailed && job.State != JobFailed:
 			job.State, job.Error, job.UpdatedAt = JobFailed, lj.Error, now
 		}
 	}
@@ -343,7 +343,7 @@ func (s *Service) reconcileLocked(h *Host) {
 // settleLocked ends the start a of job, which no goroutine of the hub
 // waits for, from what its launcher reports: the job it started, or
 // failed, or, once late, none. s.mu is held.
-func (s *Service) settleLocked(job *Job, a *startAttempt, reported map[string]host.JobInfo, late bool) {
+func (s *Service) settleLocked(job *Job, a *startAttempt, reported map[string]hostapi.JobInfo, late bool) {
 	if job == nil {
 		return
 	}
@@ -356,7 +356,7 @@ func (s *Service) settleLocked(job *Job, a *startAttempt, reported map[string]ho
 		delete(s.attempts, job.Key)
 		job.State, job.Agent, job.Error = JobWorking, a.Previous, fmt.Sprintf("the switch to %s didn't finish; start it again", a.Agent)
 		job.UpdatedAt = s.config.Now()
-	case ok && lj.State == host.JobFailed:
+	case ok && lj.State == hostapi.JobFailed:
 		s.failStartLocked(job, a, errors.New(lj.Error))
 	case ok && lj.Agent == a.Agent:
 		s.logger.Info("Adopted a job its machine started though the hub missed the answer", "job", job.Key, "host", a.Host)
@@ -368,7 +368,7 @@ func (s *Service) settleLocked(job *Job, a *startAttempt, reported map[string]ho
 
 // stopOnLauncher stops key on h, keeping its worktree and state if keep.
 func (s *Service) stopOnLauncher(h Host, key string, keep bool) {
-	k, err := host.ParseKey(key)
+	k, err := hostapi.ParseKey(key)
 	if err != nil {
 		return
 	}
@@ -405,7 +405,7 @@ func supports(h Host, agent string) bool {
 // room, with the repository if one has, the fewest jobs first. The jobs
 // starting count toward a machine's room: a pick and its job's start
 // (reserveStart) under one hold of s.mu reserve the place. s.mu is held.
-func (s *Service) pickHostLocked(key host.Key, agent, want string, skip []string) (Host, error) {
+func (s *Service) pickHostLocked(key hostapi.Key, agent, want string, skip []string) (Host, error) {
 	var hosts []Host
 	for _, h := range s.hosts {
 		if s.online(h) && !slices.Contains(skip, h.Hostname) {

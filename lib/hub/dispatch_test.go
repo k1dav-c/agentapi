@@ -13,7 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/coder/agentapi/lib/dispatch"
-	"github.com/coder/agentapi/lib/host"
+	"github.com/coder/agentapi/lib/hostapi"
 	"github.com/coder/agentapi/lib/instanceapi"
 )
 
@@ -36,7 +36,7 @@ func TestHubDispatch(t *testing.T) {
 		}
 		starts.Add(1)
 		w.WriteHeader(http.StatusCreated)
-		_ = json.NewEncoder(w).Encode(host.StartResponse{Job: host.JobInfo{Key: "acme/widget#3", Agent: "claude", InstanceID: "pve~acme~widget~3", ServerID: serverID, State: host.JobRunning}, Created: true})
+		_ = json.NewEncoder(w).Encode(hostapi.StartResponse{Job: hostapi.JobInfo{Key: "acme/widget#3", Agent: "claude", InstanceID: "pve~acme~widget~3", ServerID: serverID, State: hostapi.JobRunning}, Created: true})
 	}))
 	defer launcher.Close()
 
@@ -65,10 +65,10 @@ func TestHubDispatch(t *testing.T) {
 	}
 
 	event := map[string]any{
-		"id": "host-1", "type": host.EventHostStarted, "created_at": time.Now(),
+		"id": "host-1", "type": hostapi.EventHostStarted, "created_at": time.Now(),
 		"instance": map[string]any{"id": "host~pve", "server_id": "run-1"},
-		"data": host.HostEventData{
-			HostInfo: host.HostInfo{Hostname: "pve", URL: launcher.URL, Repos: []string{"acme/widget"}, Agents: []string{"claude"}, DefaultAgent: "claude", MaxJobs: 2},
+		"data": hostapi.HostEventData{
+			HostInfo: hostapi.HostInfo{Hostname: "pve", URL: launcher.URL, Repos: []string{"acme/widget"}, Agents: []string{"claude"}, DefaultAgent: "claude", MaxJobs: 2},
 			Token:    "launcher-token", HeartbeatSeconds: 60,
 		},
 	}
@@ -140,7 +140,7 @@ func TestHubSendsAJobItsLaunchersToken(t *testing.T) {
 	require.Equal(t, http.StatusOK, request(t, http.MethodGet, instSrv.URL+"/summary", instanceToken, nil, &summary))
 	launcher := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusCreated)
-		_ = json.NewEncoder(w).Encode(host.StartResponse{Job: host.JobInfo{Key: "acme/widget#3", Agent: "claude", InstanceID: "pve~acme~widget~3", ServerID: summary.Instance.ServerID, State: host.JobRunning}, Created: true})
+		_ = json.NewEncoder(w).Encode(hostapi.StartResponse{Job: hostapi.JobInfo{Key: "acme/widget#3", Agent: "claude", InstanceID: "pve~acme~widget~3", ServerID: summary.Instance.ServerID, State: hostapi.JobRunning}, Created: true})
 	}))
 	defer launcher.Close()
 	dir := t.TempDir()
@@ -154,10 +154,10 @@ func TestHubSendsAJobItsLaunchersToken(t *testing.T) {
 	srv := startHubWith(t, config, true)
 
 	event := map[string]any{
-		"id": "host-1", "type": host.EventHostStarted, "created_at": time.Now(),
+		"id": "host-1", "type": hostapi.EventHostStarted, "created_at": time.Now(),
 		"instance": map[string]any{"id": "host~pve", "server_id": "run-1"},
-		"data": host.HostEventData{
-			HostInfo:      host.HostInfo{Hostname: "pve", URL: launcher.URL, Repos: []string{"acme/widget"}, Agents: []string{"claude"}, DefaultAgent: "claude", MaxJobs: 2},
+		"data": hostapi.HostEventData{
+			HostInfo:      hostapi.HostInfo{Hostname: "pve", URL: launcher.URL, Repos: []string{"acme/widget"}, Agents: []string{"claude"}, DefaultAgent: "claude", MaxJobs: 2},
 			Token:         "launcher-token",
 			InstanceToken: instanceToken,
 		},
