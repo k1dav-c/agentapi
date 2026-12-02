@@ -9,7 +9,8 @@ import {useChatActions, useChatSelector} from "./chat-provider";
 import type {DraftMessage, Message} from "@/lib/conversation";
 import type {ServerTask} from "@/lib/server-tasks";
 import {filterTasks} from "@/lib/task-filter";
-import {TASK_STATUS_META, type Timeline} from "@/lib/task-timeline";
+import {TASK_STATUS_META} from "@/lib/task-timeline";
+import type {Timeline} from "@/lib/timeline-builder";
 import {useFileViewer} from "./file-viewer-context";
 import {Button} from "./ui/button";
 import {

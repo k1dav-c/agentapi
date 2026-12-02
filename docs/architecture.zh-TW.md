@@ -964,7 +964,7 @@ Tendyard 從另一個 agent 工作階段中啟動時，會先清除繼承的工�
 結果複製到 `lib/httpmw/chat/`，再由 `fileserver.go` 以 `go:embed` 嵌入。建置時使用一個佔位的基礎
 路徑，由伺服器改寫成 `--chat-base-path`（預設為 `/chat`）。聊天介面也能以開發伺服器獨立執行
 （`bun run dev`，加上 `?url=<伺服器>`），`/chat/embed` 則是嵌入其他頁面用的版本（`hub=1`：在 hub
-的框架裡，它依 hub 用視窗訊息送來的內容畫出 hub 的實例列，見 `lib/hub-frame.ts`）。頁面和框架都會檢查
+的框架裡，它依 hub 用視窗訊息送來的內容畫出 hub 的實例列，見 `lib/hub-frame-messages.ts`）。頁面和框架都會檢查
 每則訊息的來源網域、視窗和 `source: "agentapi.hub"`。聊天介面說 `ready` 時，以及內容有變動時，hub 會送出
 `instance` 和 `favorites`（全部的我的最愛，給輸入框的 ☆ 用，見 `components/message-input/favorites-menu.tsx`）；
 聊天介面則送出 `back`、`cancel-update`、`open`（開啟同一台主機的另一個 agent）和 `manage-favorites`
@@ -1023,8 +1023,8 @@ service worker、web app manifest 和圖示在 `public/hub/`，由 `scripts/hub-
   使用者捲到接近頂端或按 Show earlier tasks 時，`message-list.tsx` 會讀一頁，`use-keep-position.ts`
   則在這頁 render 期間讓原本顯示的第一個任務留在原位。搜尋只涵蓋已載入的任務，搜尋列可以載入
   其餘的。下載工作階段時讀取 `GET /timeline/export`。
-- `lib/task-timeline.ts` 的 `TimelineBuilder` 將訊息分組為任務，從第一個變更處重建並保留未變的
-  物件，讓經過 memo 的任務與工具呼叫不必重新 render。每一段就是伺服器的一個任務（`task_update`，
+- `lib/timeline-builder.ts` 的 `TimelineBuilder` 將訊息分組為任務（任務的狀態、步驟與搜尋在
+  `lib/task-timeline.ts`），從第一個變更處重建並保留未變的物件，讓經過 memo 的任務與工具呼叫不必重新 render。每一段就是伺服器的一個任務（`task_update`，
   和請求一樣保存與快取）：steer 進去的訊息（`steered`）留在其中，依時間排在它的步驟之間；伺服器
   不送任務時，每則使用者訊息各成一段。每一段的狀態取自伺服器的任務；結構化的活動依 `task_id`
   歸到所指的任務，只有沒有標記的活動才依時間放置。任務的花費是它執行期間的模型呼叫。佇列依

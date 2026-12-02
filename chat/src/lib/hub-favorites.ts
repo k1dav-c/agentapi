@@ -1,7 +1,7 @@
 // Favorites are prompts kept on the hub (GET and PUT /api/favorites): the
 // hub's settings manage them, and the chat of an agent the hub opens
 // inserts one in its composer. The hub tells the chat in its frame of them
-// (lib/hub-frame.ts).
+// (lib/hub-frame-messages.ts).
 
 import {hubLimits, type components} from "./hub-schema";
 

@@ -1,7 +1,7 @@
 import {describe, expect, test} from "bun:test";
 import type {HubInstance} from "./hub";
 import {hubInstance} from "./hub-fixtures";
-import {favoritesToFrame, frameInstance, fromFrame, messageFromFrame, messageFromHub, openFromFrame, parseFromFrame, parseToFrame, shownToFrame, toFrame, type FrameInstance} from "./hub-frame";
+import {favoritesToFrame, frameInstance, fromFrame, messageFromFrame, messageFromHub, openFromFrame, parseFromFrame, parseToFrame, shownToFrame, toFrame, type FrameInstance} from "./hub-frame-messages";
 
 const ORIGIN = "http://hub.test";
 

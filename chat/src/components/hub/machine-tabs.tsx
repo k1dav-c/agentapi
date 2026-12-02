@@ -3,7 +3,7 @@
 import {AgentMark} from "@/components/agent-mark";
 import {displayName, finishedAt, finishedLately, hasRun, instanceState, stateLabel, type HubInstance, type InstanceState} from "@/lib/hub";
 import {sameMachine} from "@/lib/hub-machines";
-import type {MachineAgent} from "@/lib/hub-frame";
+import type {MachineAgent} from "@/lib/hub-frame-messages";
 import {cn} from "@/lib/utils";
 import {useHubTime} from "./clock";
 import {agentName} from "./instance-row";

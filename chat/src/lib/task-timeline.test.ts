@@ -1,5 +1,7 @@
 import {describe, expect, test} from "bun:test";
-import {buildTranscript, countTaskMatches, getTaskActivity, getTaskStatus, TimelineBuilder, type TaskSection, type ToolCall} from "./task-timeline";
+import {countTaskMatches, getTaskActivity, getTaskStatus, toSearchableTask, type TaskSection, type ToolCall} from "./task-timeline";
+import {formatToolInput} from "./tool-format";
+import {buildTranscript, TimelineBuilder} from "./timeline-builder";
 import type {DraftMessage, Message, RichMessage} from "./conversation";
 import type {ServerTask} from "./server-tasks";
 
@@ -75,6 +77,31 @@ describe("getTaskActivity", () => {
   test("search finds a task by a message steered into it", () => {
     const t = task({steered: [{id: 5, role: "user", content: "Use ripgrep instead", time: "2026-10-04T08:00:04Z"}]});
     expect(countTaskMatches(t, "ripgrep")).toBe(1);
+  });
+});
+
+describe("toSearchableTask", () => {
+  test("what a search reads of a task: its prompt, steered messages, the text it shows and its tools", () => {
+    const failed: ToolCall = {...tool("t1", "2026-10-04T08:00:02Z"), result: "ls: cannot access", isError: true};
+    const steer = {id: 5, role: "user" as const, content: "Use rg instead", time: "2026-10-04T08:00:04Z"};
+    expect(toSearchableTask(task({toolCalls: [failed], steered: [steer]}))).toEqual({
+      prompt: "List files",
+      steered: ["Use rg instead"],
+      responses: ["● Here are the files (cut off by the scre"],
+      tools: [{name: "Bash", input: formatToolInput({command: "ls"}), result: "ls: cannot access", isError: true}],
+    });
+  });
+
+  test("with a structured transcript, its text and not the screen's", () => {
+    const t = task({
+      richActivity: [
+        {type: "thinking", key: "th", content: "Listing", timestamp: "2026-10-04T08:00:01Z"},
+        {type: "message", key: "rm", message: {id: -1, role: "assistant", content: "Here are the files.", time: "2026-10-04T08:00:08Z"}},
+      ],
+    });
+    expect(toSearchableTask(t).responses).toEqual(["Here are the files."]);
+    expect(countTaskMatches(t, "cut off")).toBe(0);
+    expect(countTaskMatches(t, "FILES")).toBe(2);
   });
 });
 

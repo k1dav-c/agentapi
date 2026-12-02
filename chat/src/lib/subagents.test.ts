@@ -1,7 +1,7 @@
 import {describe, expect, test} from "bun:test";
 import {isSubagentTool, subagentCounts, subagentTask} from "./subagents";
 import type {RichMessage} from "./conversation";
-import {buildTranscript} from "./task-timeline";
+import {buildTranscript} from "./timeline-builder";
 
 const use = (id: string, name = "Agent"): RichMessage => ({
   message_id: `m-${id}`, role: "assistant", timestamp: "2026-10-18T10:00:00Z",

@@ -9,7 +9,7 @@ import {richMessagesSince, type Message, type RichMessage} from "./conversation"
 import {computeTokenTotals, taskProgress, TokenCounter} from "./session-status";
 import {subagentCounts} from "./subagents";
 import {filterTasks} from "./task-filter";
-import {TimelineBuilder} from "./task-timeline";
+import {TimelineBuilder} from "./timeline-builder";
 
 const STEPS = 20;
 

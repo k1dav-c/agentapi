@@ -1,6 +1,6 @@
 import {describe, expect, test} from "bun:test";
 import {filterTasks} from "./task-filter";
-import {buildTranscript} from "./task-timeline";
+import {buildTranscript} from "./timeline-builder";
 import {tasksByMessage, type ServerTask} from "./server-tasks";
 import type {Message, RichMessage} from "./conversation";
 

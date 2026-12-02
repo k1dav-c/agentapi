@@ -1275,7 +1275,7 @@ build into `lib/httpmw/chat/`, which `fileserver.go` embeds with `go:embed`. The
 placeholder base path that the server rewrites to `--chat-base-path` (default `/chat`). The UI also
 runs as a standalone development server (`bun run dev`, with `?url=<server>`), and `/chat/embed` is
 a variant for embedding in other pages (`hub=1`: in the hub's frame it draws the hub's bar for the
-instance, from what the hub sends it in window messages, `lib/hub-frame.ts`). The page and the frame
+instance, from what the hub sends it in window messages, `lib/hub-frame-messages.ts`). The page and the frame
 check each message's origin, window and `source: "agentapi.hub"`. The hub sends `instance` and
 `favorites` (all of them, for the composer's ☆, `components/message-input/favorites-menu.tsx`) when
 the chat says `ready` and when they change; the chat asks for `back`, `cancel-update`, `open` (another
@@ -1370,7 +1370,8 @@ chat and `parseFromFrame` in the hub.
   first task shown where it was while the page renders. Search goes
   through the loaded tasks; its bar loads the rest. The session download
   reads `GET /timeline/export`.
-- `TimelineBuilder` in `lib/task-timeline.ts` groups messages into tasks.
+- `TimelineBuilder` in `lib/timeline-builder.ts` groups messages into tasks
+  (their status, steps and search are in `lib/task-timeline.ts`).
   It rebuilds from the first change and preserves unchanged objects, so
   memoized tasks and tool calls don't render again. A section is one of
   the server's tasks (`task_update`, held and cached like the requests):

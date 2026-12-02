@@ -1,11 +1,11 @@
 "use client";
 
 import {useCallback, useEffect, useRef, useState} from "react";
-import {messageFromFrame} from "@/lib/hub-frame";
+import {messageFromFrame} from "@/lib/hub-frame-messages";
 import {frameReady, keptReadies} from "@/lib/hub-frames";
 import {useLatest} from "@/lib/use-stable-callback";
 
-// useHubFrame follows the chats in the hub's frames (lib/hub-frame.ts): the
+// useHubFrame follows the chats in the hub's frames (lib/hub-frame-messages.ts): the
 // open instance's (current) and those the hub keeps loaded behind it
 // (kept, lib/hub-frames.ts). Each frame's element is registered by its
 // instance (register), and a message counts only from a registered frame's

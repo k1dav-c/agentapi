@@ -4,7 +4,8 @@
 
 import type {SubagentRun} from "./chat-api";
 import type {Message} from "./conversation";
-import {buildTranscript, type TaskSection, type ToolCall} from "./task-timeline";
+import {type TaskSection, type ToolCall} from "./task-timeline";
+import {buildTranscript} from "./timeline-builder";
 
 // The tools that start a subagent: Claude Code's Agent (Task before 2.1),
 // Codex's spawn_agent.
