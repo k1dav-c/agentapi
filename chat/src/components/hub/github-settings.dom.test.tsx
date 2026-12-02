@@ -43,7 +43,7 @@ describe("the settings' GitHub and the Issues page's, one", () => {
     await settle();
     expect(reads).toBe(4);
     for (const status of [settings.result.current.status, issues.result.current.github]) {
-      expect(status).toEqual({state: "ready", value: {connected: false, installations: []}});
+      expect(status).toEqual({state: "ready", data: {connected: false, installations: []}});
     }
     await settings.unmount();
     await issues.unmount();

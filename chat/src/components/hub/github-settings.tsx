@@ -4,9 +4,10 @@ import {useState} from "react";
 import {RefreshCw, RotateCcw, Unplug} from "lucide-react";
 import {toast} from "sonner";
 import {Button} from "@/components/ui/button";
+import {hubErrorText} from "@/lib/hub-api";
 import type {GitHubStatus} from "@/lib/hub-dispatch";
 import type {ReposLoad} from "@/lib/hub-github-store";
-import type {Load} from "@/lib/load";
+import type {Loaded} from "@/lib/use-loaded";
 import {cn} from "@/lib/utils";
 import {ActionRow, AppCard, AppSkeleton, ConnectionPill} from "./github-app-card";
 import {DisconnectDialog, ReconnectDialog} from "./github-dialogs";
@@ -52,7 +53,7 @@ export function GitHubSettingsView({
   onDisconnect,
 }: {
   root: string;
-  status: Load<GitHubStatus>;
+  status: Loaded<GitHubStatus>;
   repos: ReposLoad;
   reading: boolean;
   activeJobs: number;
@@ -61,7 +62,7 @@ export function GitHubSettingsView({
   onDisconnect: () => Promise<void>;
 }) {
   const [asking, setAsking] = useState<"reconnect" | "disconnect" | null>(null);
-  const app = status.state === "ready" && status.value.connected ? status.value : undefined;
+  const app = status.state === "ready" && status.data.connected ? status.data : undefined;
   return (
     <section aria-labelledby="hub-settings-github" aria-busy={status.state === "loading"} className="space-y-3">
       <div className="flex items-start gap-3">
@@ -90,7 +91,7 @@ export function GitHubSettingsView({
 
       {status.state === "loading" && <AppSkeleton />}
 
-      {status.state === "failed" && <ReadError what="Couldn't read the hub's GitHub setup" error={status.error} disabled={reading} onRetry={onRetry} />}
+      {status.state === "error" && <ReadError what="Couldn't read the hub's GitHub setup" error={hubErrorText(status.error)} disabled={reading} onRetry={onRetry} />}
 
       {status.state === "ready" && !app && <ConnectGitHub root={root} compact />}
 

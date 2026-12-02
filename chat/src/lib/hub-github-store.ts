@@ -6,14 +6,14 @@
 
 import {createDispatchAPI, type GitHubRepo, type GitHubStatus} from "./hub-dispatch";
 import {hubErrorText} from "./hub-api";
-import type {Load} from "./load";
+import type {Loaded} from "./use-loaded";
 
 // The repositories the hub lists for the app: not asked (no installation),
 // on their way, listed, or the hub couldn't.
-export type ReposLoad = {state: "none"} | {state: "loading"} | {state: "ready"; value: GitHubRepo[]} | {state: "failed"; error: string};
+export type ReposLoad = {state: "none"} | Loaded<GitHubRepo[]>;
 
 export interface HubGitHub {
-  status: Load<GitHubStatus>;
+  status: Loaded<GitHubStatus>;
   repos: ReposLoad;
   // A read is under way.
   reading: boolean;
@@ -60,23 +60,22 @@ export function createGitHubStore(api: GitHubAPI): GitHubStore {
       const status = await api.github();
       if (seq !== latest) return undefined;
       if (!status.connected || (status.installations ?? []).length === 0) {
-        set({status: {state: "ready", value: status}, repos: {state: "none"}, reading: false});
+        set({status: {state: "ready", data: status}, repos: {state: "none"}, reading: false});
         return undefined;
       }
-      set({status: {state: "ready", value: status}, repos: state.repos.state === "ready" ? state.repos : {state: "loading"}});
+      set({status: {state: "ready", data: status}, repos: state.repos.state === "ready" ? state.repos : {state: "loading"}});
       let repos: ReposLoad;
       try {
-        repos = {state: "ready", value: await api.repos()};
+        repos = {state: "ready", data: await api.repos()};
       } catch (error) {
-        repos = {state: "failed", error: hubErrorText(error)};
+        repos = {state: "error", error};
       }
       if (seq === latest) set({repos, reading: false});
       return undefined;
     } catch (error) {
       if (seq !== latest) return undefined;
-      const why = hubErrorText(error);
-      set({status: state.status.state === "ready" ? state.status : {state: "failed", error: why}, reading: false});
-      return why;
+      set({status: state.status.state === "ready" ? state.status : {state: "error", error}, reading: false});
+      return hubErrorText(error);
     }
   };
 

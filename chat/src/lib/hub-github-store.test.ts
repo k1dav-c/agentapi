@@ -1,5 +1,5 @@
 import {describe, expect, test} from "bun:test";
-import {HubAPIError} from "./hub-api";
+import {HubAPIError, hubErrorText} from "./hub-api";
 import type {GitHubRepo, GitHubStatus} from "./hub-dispatch";
 import {createGitHubStore, type GitHubAPI, type ShowEvents} from "./hub-github-store";
 
@@ -63,7 +63,7 @@ describe("the hub's GitHub App, shared", () => {
     expect(store.get().repos).toEqual({state: "loading"});
     repos[0].resolve([repo("acme/widget")]);
     await read;
-    expect(store.get()).toEqual({status: {state: "ready", value: installed}, repos: {state: "ready", value: [repo("acme/widget")]}, reading: false});
+    expect(store.get()).toEqual({status: {state: "ready", data: installed}, repos: {state: "ready", data: [repo("acme/widget")]}, reading: false});
 
     // Installed nowhere: no repositories to ask for.
     const again = store.read();
@@ -82,7 +82,7 @@ describe("the hub's GitHub App, shared", () => {
     await second;
     github[0].resolve({connected: false, installations: []});
     await first;
-    expect(store.get().status).toEqual({state: "ready", value: nowhere});
+    expect(store.get().status).toEqual({state: "ready", data: nowhere});
     expect(store.get().reading).toBe(false);
   });
 
@@ -97,7 +97,7 @@ describe("the hub's GitHub App, shared", () => {
     await done;
     github[0].resolve(nowhere);
     await slow;
-    expect(store.get().status).toEqual({state: "ready", value: {connected: false, installations: []}});
+    expect(store.get().status).toEqual({state: "ready", data: {connected: false, installations: []}});
   });
 
   test("a read that fails says why; once read, what was read stays", async () => {
@@ -106,7 +106,8 @@ describe("the hub's GitHub App, shared", () => {
     const first = store.read();
     github[0].reject(new HubAPIError("The hub didn't answer.", 0));
     expect(await first).toBe("The hub didn't answer.");
-    expect(store.get().status).toEqual({state: "failed", error: "The hub didn't answer."});
+    const status = store.get().status;
+    expect(status.state === "error" && hubErrorText(status.error)).toBe("The hub didn't answer.");
 
     const second = store.read();
     github[1].resolve(nowhere);
@@ -114,7 +115,7 @@ describe("the hub's GitHub App, shared", () => {
     const third = store.read();
     github[2].reject(new HubAPIError("GitHub said no", 502));
     expect(await third).toBe("GitHub said no");
-    expect(store.get().status).toEqual({state: "ready", value: nowhere});
+    expect(store.get().status).toEqual({state: "ready", data: nowhere});
   });
 
   test("watched, it reads at once and each time the page shows again, until the last watch ends", async () => {

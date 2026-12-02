@@ -2,11 +2,11 @@ import {describe, expect, test} from "bun:test";
 import {renderToStaticMarkup} from "react-dom/server";
 import type {GitHubRepo, GitHubStatus} from "@/lib/hub-dispatch";
 import type {ReposLoad} from "@/lib/hub-github-store";
-import type {Load} from "@/lib/load";
+import type {Loaded} from "@/lib/use-loaded";
 import {GitHubSettingsView} from "./github-settings";
 
 const text = (html: string) => html.replace(/<[^>]+>/g, " ").replaceAll("&#x27;", "'").replaceAll("&amp;", "&").replace(/\s+/g, " ");
-const render = (status: Load<GitHubStatus>, repos: ReposLoad = {state: "none"}) =>
+const render = (status: Loaded<GitHubStatus>, repos: ReposLoad = {state: "none"}) =>
   renderToStaticMarkup(<GitHubSettingsView root="/hub" status={status} repos={repos} reading={false} activeJobs={0} onRetry={() => {}} onDisconnect={async () => {}} />);
 
 const connected: GitHubStatus = {
@@ -22,11 +22,11 @@ const connected: GitHubStatus = {
     {id: 8, account: "dave", repository_selection: "all", avatar_url: "https://github.com/dave.png?size=96"},
   ],
 };
-const repos = (...names: string[]): ReposLoad => ({state: "ready", value: names.map((full_name) => ({full_name}) as GitHubRepo)});
+const repos = (...names: string[]): ReposLoad => ({state: "ready", data: names.map((full_name) => ({full_name}) as GitHubRepo)});
 
 describe("GitHubSettingsView", () => {
   test("connected: the app, where it is installed and on what, and the ways to change it", () => {
-    const html = render({state: "ready", value: connected}, repos("acme/widget", "acme/gadget", "acme/a", "acme/b", "acme/c", "dave/dots"));
+    const html = render({state: "ready", data: connected}, repos("acme/widget", "acme/gadget", "acme/a", "acme/b", "acme/c", "dave/dots"));
     const shown = text(html);
     expect(shown).toContain("Connected");
     expect(shown).toContain("Owned by acme · organization");
@@ -47,20 +47,20 @@ describe("GitHubSettingsView", () => {
   });
 
   test("installed nowhere: the way to install it", () => {
-    const shown = text(render({state: "ready", value: {...connected, installations: []}}));
+    const shown = text(render({state: "ready", data: {...connected, installations: []}}));
     expect(shown).toContain("Installed nowhere yet.");
     expect(shown).toContain("Install the app");
     expect(shown).not.toContain("Choose repositories");
   });
 
   test("the repositories while listed, or when the hub couldn't", () => {
-    expect(render({state: "ready", value: connected}, {state: "loading"})).toContain("animate-pulse");
-    expect(text(render({state: "ready", value: connected}, {state: "failed", error: "GitHub said no"}))).toContain("Couldn't list its repositories · GitHub said no");
-    expect(text(render({state: "ready", value: connected}))).toContain("acme Selected repositories");
+    expect(render({state: "ready", data: connected}, {state: "loading"})).toContain("animate-pulse");
+    expect(text(render({state: "ready", data: connected}, {state: "error", error: "GitHub said no"}))).toContain("Couldn't list its repositories · GitHub said no");
+    expect(text(render({state: "ready", data: connected}))).toContain("acme Selected repositories");
   });
 
   test("not connected: the connect card, for an account or an organization", () => {
-    const html = render({state: "ready", value: {connected: false, installations: []}});
+    const html = render({state: "ready", data: {connected: false, installations: []}});
     expect(text(html)).toContain("Not connected");
     expect(html).toContain('href="/hub/github/connect"');
     expect(text(html)).toContain("For an organization?");
@@ -68,7 +68,7 @@ describe("GitHubSettingsView", () => {
   });
 
   test("the hub couldn't read it: why, and Try again", () => {
-    const shown = text(render({state: "failed", error: "The hub didn't answer."}));
+    const shown = text(render({state: "error", error: "The hub didn't answer."}));
     expect(shown).toContain("Couldn't read the hub's GitHub setup · The hub didn't answer.");
     expect(shown).toContain("Try again");
   });

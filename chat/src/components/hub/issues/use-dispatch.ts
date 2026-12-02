@@ -16,7 +16,7 @@ import {
 } from "@/lib/hub-dispatch";
 import type {DispatchBoard} from "@/lib/hub";
 import {useHubSetting} from "@/lib/hub-settings";
-import type {Load} from "@/lib/load";
+import type {Loaded} from "@/lib/use-loaded";
 import {useHubGitHub} from "../use-hub-github";
 
 // The most repositories whose issues All reads: the latest pushed or
@@ -83,7 +83,7 @@ export function useDispatch(root: string, live?: DispatchBoard) {
   const [scope, setScope] = useHubSetting("issuesRepo");
   const [preferred, setPreferred] = useHubSetting("issuesAgent");
   const app = useHubGitHub(root);
-  const repos = useMemo(() => (app.repos.state === "ready" ? app.repos.value : []), [app.repos]);
+  const repos = useMemo(() => (app.repos.state === "ready" ? app.repos.data : []), [app.repos]);
   const [issues, setIssues] = useState<ReadonlyMap<string, GitHubIssue[]>>(new Map());
   // The repositories whose issues are being read, and those that failed.
   const [reading, setReading] = useState(false);
@@ -137,7 +137,7 @@ export function useDispatch(root: string, live?: DispatchBoard) {
 
   // The same while the machines are: the cards' suggestions with them.
   const liveHosts = live?.hosts;
-  const hosts = useMemo<Load<DispatchHost[]>>(() => (liveHosts ? {state: "ready", value: liveHosts} : {state: "loading"}), [liveHosts]);
+  const hosts = useMemo<Loaded<DispatchHost[]>>(() => (liveHosts ? {state: "ready", data: liveHosts} : {state: "loading"}), [liveHosts]);
   const jobs = useMemo(() => withAnswers(streamed ?? [], answered), [streamed, answered]);
 
   // A job the hub answered with goes on the board at once, before the
