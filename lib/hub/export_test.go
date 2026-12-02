@@ -13,12 +13,12 @@ func (s *store) flush() error {
 	if s.persist == nil {
 		return nil
 	}
-	return errors.Join(s.persist.flush(), s.activity.flush())
+	return errors.Join(s.persist.Flush(), s.activity.flush())
 }
 
 func (d *deliveries) flush() error {
 	if d.persist == nil {
 		return nil
 	}
-	return d.persist.flush()
+	return d.persist.Flush()
 }

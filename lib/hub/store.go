@@ -19,6 +19,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/coder/agentapi/lib/instanceapi"
+	"github.com/coder/agentapi/lib/jsonstate"
 	"github.com/coder/agentapi/lib/util"
 )
 
@@ -232,7 +233,7 @@ func instanceURL(instance instanceapi.WebhookInstance) string {
 // of changes.
 type store struct {
 	// persist writes the file of instances; nil keeps none.
-	persist *persister
+	persist *jsonstate.Writer
 	clock   quartz.Clock
 	// activity is what the instances did each hour, kept in a file of its
 	// own; never nil.
@@ -352,7 +353,7 @@ func newStore(path string, logger *slog.Logger, clock quartz.Clock) (*store, err
 	}
 	// A file edited by hand may have gaps or twins.
 	s.numberPinsLocked()
-	s.persist = newPersister(path, "instances", logger, s.snapshot)
+	s.persist = jsonstate.NewWriter(path, "the hub's instances", s.snapshot, jsonstate.WriterOptions{Interval: persistInterval, Logger: logger})
 	// The work the instances' logs have that the activity doesn't: all of
 	// it the first time, the spans a hub that was killed didn't add.
 	s.activity = newActivity(activityPath(path), logger, now)
@@ -380,7 +381,7 @@ func (s *store) snapshot() ([]byte, error) {
 // holds s.mu.
 func (s *store) changedLocked() {
 	if s.persist != nil {
-		s.persist.mark()
+		s.persist.Mark()
 	}
 }
 
@@ -402,7 +403,7 @@ func (s *store) close() error {
 	if s.persist == nil {
 		return err
 	}
-	return errors.Join(err, s.persist.close())
+	return errors.Join(err, s.persist.Close())
 }
 
 func (s *store) sortedLocked() []*Instance {

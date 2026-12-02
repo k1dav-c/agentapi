@@ -108,7 +108,8 @@ flowchart TB
 | `lib/netaddr/` | 這台主機的 IPv4 位址：其他主機連得到的位址（hub 的加入網址），以及連到某台主機時使用的位址（`Resolver`，供 `--public-url` 的 `{ip}` 使用） |
 | `lib/userconfig/` | 使用者的設定檔 `~/.agentapi/config.yaml`：以旗標名稱設定，`agentapi server` 讀取、`agentapi hub` 寫入 |
 | `lib/registry/` | 一台主機上執行中 Tendyard 的登記檔（`~/.agentapi/instances`）：以原子方式寫入、列出，並刪除行程已不在或 PID 已換成別的行程（啟動時間不同，限 Linux 和 macOS）的登記檔 |
-| `lib/atomicfile/` | 一次取代整個檔案，當機後只會留下舊資料或新資料：先寫暫存檔並同步到磁碟，再改名就位，最後同步目錄（設定檔、登記檔、hub 與 dispatch 的檔案、launcher 的工作與實例 token、實例保存的 hub 模型供應商、provider ledger 的重寫） |
+| `lib/atomicfile/` | 一次取代整個檔案，當機後只會留下舊資料或新資料：先寫暫存檔並同步到磁碟，再改名就位，最後同步目錄（設定檔、登記檔、經由 `lib/jsonstate` 寫入的 hub、派工和 launcher 的檔案、GitHub App、launcher 的實例 token、實例保存的 hub 模型供應商、provider ledger 的重寫） |
+| `lib/jsonstate/` | hub、派工和 launcher 保存的 JSON 檔案：`Load` 依每個檔案的規則處理損壞或版本不同的檔案、在背景寫入並會重試失敗寫入的 `Writer`，以及 `WriteFile` |
 | `lib/selfupdate/` | 把 k1dav-c/agentapi 的最新 release 安裝到程式的位置（`agentapi update`、`POST /update`）：到 GitHub 查詢、挑出這個平台的執行檔、比對 release 的 `checksums.txt` 並確認執行起來是那個版本，再在程式旁的鎖定檔保護下改名取代，檔案與目錄都會寫入磁碟（`Install`）；判斷使用者能否取代程式，並提供一次性的修正方式（`Program.Blocked`）；`selfupdatetest` 為測試提供假的 release |
 | `lib/shellterm/` | 共用的 shell 終端機 |
 | `lib/htmlpreview/` | 為 `GET /files/preview` 將相對路徑引用的資源嵌入為 data: URL，產生可獨立顯示的 HTML 預覽 |
@@ -696,7 +697,7 @@ webhook 事件的 delivery ID 也以同樣方式寫入 `instances.deliveries.jso
 重新啟動後重送的事件同樣會被拒絕。
 
 推播把 `push.json` 放在 `instances.json` 旁（0600，`push_store.go`）：VAPID 私鑰在 hub 第一次啟動時產生並寫入，
-讓瀏覽器的訂閱在重新啟動後仍然有效；裝置，以及從設定中移除的裝置 ID（`revoked`，最近 200 個），由 `persister`
+讓瀏覽器的訂閱在重新啟動後仍然有效；裝置，以及從設定中移除的裝置 ID（`revoked`，最近 200 個），由 `jsonstate.Writer`
 在變動後一秒內和 `Close` 時寫入，所以推播服務的回應不必各自寫一次檔。一台裝置就是一個訂閱，加上它的
 名稱、設定（`PushPrefs`，`push_prefs.go`）、它的推播服務最近一次收下和拒絕推播的時間，以及 `expires_at`：
 頁面每次載入都會為它續期（`PUT /api/push/subscription`），帶著 session cookie 時，它隨那個 session 結束
@@ -725,6 +726,21 @@ issue（`usePush`）；沒有開著的頁面時，以 `#<id>` 或 `?issue=<key>`
 啟動時從實例的區段補算，或請求時加上進行中的區段，都不會重複。摘要還可能列出的 48 小時內，每個 scope
 的花費分開保存（`recent`），寫入時取代舊值，不累加；超過 48 小時就併入各小時的合計。無法解析或版本
 不同的檔案會移到一旁，重新開始記錄：裡面是統計數字，不是 hub 執行時需要的資料。
+
+上面這些檔案，以及派工和 launcher 的檔案，都經由 `lib/jsonstate` 讀寫。`Load` 依每個檔案的規則讀取，
+規則寫在檔案型別旁（hub 的在 `persist.go`，派工的是 `lib/dispatch/state.go` 的 `statePolicy`，launcher
+的是 `lib/host/jobs.go` 的 `storePolicy`）；版本和程式寫入的版本不同的檔案算是損壞。`Writer` 在背景
+寫入檔案，寫入失敗時不等下一次變動，一秒後（或間隔更長時，在下一個間隔後）再試；`Close` 時再試一次。
+
+| 檔案 | 損壞或版本不同 | 版本較新 | 沒有版本 |
+|---|---|---|---|
+| `instances.json` | 移到一旁，hub 從空的清單開始；保留 `.bak` | hub 停止啟動 | 算是損壞 |
+| `activity.json` | 移到一旁，重新開始記錄；保留 `.bak` | 同損壞 | 算是損壞 |
+| `instances.deliveries.json` | 捨棄，hub 不帶這些 ID 啟動 | 同損壞 | 當成 version 1 讀取 |
+| `openrouter.json` | 略過，直到下次更新取代它 | 同損壞 | 當成 version 1 讀取 |
+| `push.json`、`providers.json` | hub 停止啟動 | 同損壞 | 當成 version 1 讀取（較早的 hub 寫的） |
+| `dispatch.json` | hub 停止啟動 | 同損壞 | 算是損壞 |
+| `jobs.json` | launcher 停止啟動 | 同損壞 | 算是損壞 |
 
 供應商帳本（`lib/providerlog`）是設定檔旁的 `provider-ledger.jsonl`（預設為
 `~/.agentapi/provider-ledger.jsonl`），權限 0600，同一台主機上這位使用者的所有 Tendyard 共用。每一行是一筆紀錄，

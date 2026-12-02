@@ -3,11 +3,9 @@ package hub
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -18,7 +16,7 @@ import (
 	"github.com/coder/quartz"
 	"golang.org/x/sync/singleflight"
 
-	"github.com/coder/agentapi/lib/atomicfile"
+	"github.com/coder/agentapi/lib/jsonstate"
 	"github.com/coder/agentapi/lib/provider"
 )
 
@@ -131,16 +129,16 @@ func newPriceBook(statePath, url string, client *http.Client, logger *slog.Logge
 		return b
 	}
 	b.path = filepath.Join(filepath.Dir(statePath), "openrouter.json")
-	data, err := os.ReadFile(b.path)
-	if errors.Is(err, os.ErrNotExist) {
-		return b
-	}
 	var cache priceCache
+	res, err := jsonstate.Load(b.path, &cache, openRouterPolicy)
 	if err == nil {
-		err = json.Unmarshal(data, &cache)
+		err = res.Damaged
 	}
 	if err != nil {
 		logger.Warn("Failed to read the hub's copy of OpenRouter's prices; it gets them again", "path", b.path, "error", err)
+		return b
+	}
+	if !res.Loaded {
 		return b
 	}
 	b.index, b.fetchedAt = newOpenRouterIndex(cache.Models), cache.FetchedAt
@@ -273,7 +271,7 @@ func (b *priceBook) saveLocked() error {
 	if err != nil {
 		return err
 	}
-	return atomicfile.Write(b.path, ".openrouter.json-*", data)
+	return jsonstate.WriteFile(b.path, data)
 }
 
 // models are p's models to price: those it defines, else those it listed

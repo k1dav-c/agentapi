@@ -6,13 +6,13 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"os"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/coder/agentapi/lib/instanceapi"
+	"github.com/coder/agentapi/lib/jsonstate"
 )
 
 const (
@@ -101,8 +101,12 @@ type deliveries struct {
 	seen  map[string]time.Time
 	order []string
 	// persist writes the file; nil keeps none.
-	persist *persister
+	persist *jsonstate.Writer
 }
+
+// deliveriesVersion is the version of the file of delivery IDs this hub
+// writes.
+const deliveriesVersion = 1
 
 // deliveriesFile is the file of delivery IDs.
 type deliveriesFile struct {
@@ -122,30 +126,27 @@ func deliveriesPath(statePath string) string {
 }
 
 // newDeliveries returns the delivery IDs kept in path (empty keeps none)
-// whose signature still holds at now. A file that doesn't parse is
-// dropped: it holds nothing the hub can't lose but copies it would refuse.
+// whose signature still holds at now (deliveriesPolicy).
 func newDeliveries(path string, logger *slog.Logger, now time.Time) *deliveries {
 	d := &deliveries{seen: map[string]time.Time{}}
 	if path == "" {
 		return d
 	}
-	data, err := os.ReadFile(path)
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
+	var file deliveriesFile
+	res, err := jsonstate.Load(path, &file, deliveriesPolicy)
+	if err != nil {
 		logger.Warn("Failed to read the delivery IDs the hub took", "file", path, "error", err)
 	}
-	if err == nil {
-		var file deliveriesFile
-		if err := json.Unmarshal(data, &file); err != nil {
-			logger.Warn("The file of delivery IDs the hub took doesn't parse; starting without them", "file", path, "error", err)
-		}
-		for _, delivery := range file.Deliveries {
-			if _, ok := d.seen[delivery.ID]; !ok && delivery.Expires.After(now) {
-				d.seen[delivery.ID] = delivery.Expires
-				d.order = append(d.order, delivery.ID)
-			}
+	if res.Damaged != nil {
+		logger.Warn("The file of delivery IDs the hub took doesn't parse; starting without them", "file", path, "error", res.Damaged)
+	}
+	for _, delivery := range file.Deliveries {
+		if _, ok := d.seen[delivery.ID]; !ok && delivery.Expires.After(now) {
+			d.seen[delivery.ID] = delivery.Expires
+			d.order = append(d.order, delivery.ID)
 		}
 	}
-	d.persist = newPersister(path, "delivery IDs", logger, d.snapshot)
+	d.persist = jsonstate.NewWriter(path, "the hub's delivery IDs", d.snapshot, jsonstate.WriterOptions{Interval: persistInterval, Logger: logger})
 	return d
 }
 
@@ -167,14 +168,14 @@ func (d *deliveries) add(id string, expires, now time.Time) bool {
 		d.order = d.order[1:]
 	}
 	if d.persist != nil {
-		d.persist.mark()
+		d.persist.Mark()
 	}
 	return true
 }
 
 func (d *deliveries) snapshot() ([]byte, error) {
 	d.mu.Lock()
-	file := deliveriesFile{Version: 1, Deliveries: make([]storedDelivery, 0, len(d.order))}
+	file := deliveriesFile{Version: deliveriesVersion, Deliveries: make([]storedDelivery, 0, len(d.order))}
 	for _, id := range d.order {
 		file.Deliveries = append(file.Deliveries, storedDelivery{ID: id, Expires: d.seen[id]})
 	}
@@ -186,7 +187,7 @@ func (d *deliveries) close() error {
 	if d.persist == nil {
 		return nil
 	}
-	return d.persist.close()
+	return d.persist.Close()
 }
 
 // receiveWebhook takes an AgentAPI's webhook event (POST /hooks): its

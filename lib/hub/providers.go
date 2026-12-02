@@ -7,14 +7,13 @@ import (
 	"io"
 	"maps"
 	"net/http"
-	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"sync"
 
-	"github.com/coder/agentapi/lib/atomicfile"
 	"github.com/coder/agentapi/lib/instanceapi"
+	"github.com/coder/agentapi/lib/jsonstate"
 	"github.com/coder/agentapi/lib/provider"
 )
 
@@ -56,6 +55,9 @@ type providersChange struct {
 
 var errProviderRevision = errors.New("the model providers changed since the client read them")
 
+// providersVersion is the version of providers.json this hub writes.
+const providersVersion = 1
+
 // providerStore keeps the hub's model providers in providers.json beside
 // the instances (0600: it holds their keys), or in memory without a state
 // path.
@@ -75,19 +77,13 @@ func newProviderStore(statePath string) (*providerStore, error) {
 		return s, nil
 	}
 	s.path = filepath.Join(filepath.Dir(statePath), "providers.json")
-	data, err := os.ReadFile(s.path)
-	if errors.Is(err, os.ErrNotExist) {
-		return s, nil
-	}
-	if err != nil {
-		return nil, err
-	}
 	var stored struct {
 		Revision  string            `json:"revision"`
 		Providers []json.RawMessage `json:"providers"`
 	}
-	if err := json.Unmarshal(data, &stored); err != nil {
-		return nil, fmt.Errorf("read %s: %w", s.path, err)
+	res, err := jsonstate.Load(s.path, &stored, providersPolicy)
+	if err != nil || !res.Loaded {
+		return s, err
 	}
 	if stored.Revision != "" {
 		s.revision, err = strconv.ParseUint(stored.Revision, 10, 64)
@@ -212,9 +208,10 @@ func (s *providerStore) save(list []provider.Provider, choices map[string]map[st
 		OpenRouter map[string]string `json:"openrouter,omitempty"`
 	}
 	out := struct {
+		Version   int      `json:"version"`
 		Revision  string   `json:"revision"`
 		Providers []stored `json:"providers"`
-	}{Revision: strconv.FormatUint(revision, 10), Providers: []stored{}}
+	}{Version: providersVersion, Revision: strconv.FormatUint(revision, 10), Providers: []stored{}}
 	for _, p := range list {
 		out.Providers = append(out.Providers, stored{Provider: p, APIKey: p.APIKey, OpenRouter: choices[p.ID]})
 	}
@@ -222,7 +219,7 @@ func (s *providerStore) save(list []provider.Provider, choices map[string]map[st
 	if err != nil {
 		return err
 	}
-	return atomicfile.Write(s.path, ".providers.json-*", data)
+	return jsonstate.WriteFile(s.path, data)
 }
 
 func viewProviders(list []provider.Provider, choices map[string]map[string]string) providersBody {

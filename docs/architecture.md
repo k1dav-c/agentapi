@@ -108,7 +108,8 @@ emitter. Handlers call the conversation and read state from the emitter.
 | `lib/netaddr/` | The machine's IPv4 addresses: those other machines may reach it at (the hub's join URLs), and the one it reaches a host from (`Resolver`, for `{ip}` in `--public-url`) |
 | `lib/userconfig/` | The user's settings file, `~/.agentapi/config.yaml`: flags by name, read by `agentapi server`, written by `agentapi hub` |
 | `lib/registry/` | The entries of the Tendyard instances running on a machine (`~/.agentapi/instances`): writing one atomically, listing them and removing those whose process is gone, or whose PID another process got (its start time differs, on Linux and macOS) |
-| `lib/atomicfile/` | Replacing a file at once so a crash leaves the old data or the new: a temporary file, synced, renamed into place, then the directory synced (the settings file, registry entries, the hub's and the dispatch's files, the launcher's jobs and instance token, the hub's model providers an instance keeps, the provider ledger's rewrite) |
+| `lib/atomicfile/` | Replacing a file at once so a crash leaves the old data or the new: a temporary file, synced, renamed into place, then the directory synced (the settings file, registry entries, through `lib/jsonstate` the hub's, the dispatch's and the launcher's files, the GitHub App, the launcher's instance token, the hub's model providers an instance keeps, the provider ledger's rewrite) |
+| `lib/jsonstate/` | The JSON files the hub, the dispatch and the launcher keep: `Load` under each file's policy for a damaged file or another version, a background `Writer` that tries a failed write again, and `WriteFile` |
 | `lib/selfupdate/` | Installs the latest release of k1dav-c/agentapi in place of the program (`agentapi update`, `POST /update`): the lookup on GitHub, the binary for the platform, its check against the release's `checksums.txt` and that it runs as that version, and the rename under a lock file next to the program, the file and then the directory synced to disk (`Install`); whether the user can replace the program, with the one-time fix (`Program.Blocked`); `selfupdatetest` serves a fake release for tests |
 | `lib/shellterm/` | The shared shell terminal |
 | `lib/htmlpreview/` | Makes HTML previews self-contained for `GET /files/preview` by embedding resources referenced by relative paths as data: URLs |
@@ -914,7 +915,7 @@ IDs of the webhook events it took, each until its signature no longer holds, go 
 
 Push keeps `push.json` next to `instances.json` (0600, `push_store.go`): the VAPID private key, made and
 written when the hub first starts so a browser's subscription outlives a restart, the devices, and
-the IDs of those removed from the settings (`revoked`, the last 200), written by a `persister`
+the IDs of those removed from the settings (`revoked`, the last 200), written by a `jsonstate.Writer`
 within a second of a change and on `Close`, so a push's answer costs no write of its own. A device is a subscription with its label, its settings
 (`PushPrefs`, `push_prefs.go`), when its push service last took a push or refused one, and
 `expires_at`. A page renews it on each load (`PUT /api/push/subscription`), and with the session
@@ -955,6 +956,23 @@ that adds the spans going on. A scope's spend stays apart (`recent`) while summa
 its hours (48 hours), and is set rather than added; past that, it folds into the hours' totals. A
 file that doesn't parse, or of another version, is moved aside and a new one starts: it holds
 statistics, not what the hub needs to run.
+
+Each of these files, and those of the dispatch and the launcher, goes through `lib/jsonstate`.
+`Load` reads a file under its policy, declared next to its type (the hub's in `persist.go`,
+`statePolicy` in `lib/dispatch/state.go`, `storePolicy` in `lib/host/jobs.go`); a file whose
+version isn't the one the program writes counts as damaged. The `Writer` writes a file in the
+background, and tries a write that failed again after a second (or its interval, if longer)
+without waiting for another change; `Close` tries it once more.
+
+| File | Damaged, or of another version | Of a newer version | Without a version |
+|---|---|---|---|
+| `instances.json` | Moved aside, the hub starts empty; `.bak` kept | Stops the hub | Damaged |
+| `activity.json` | Moved aside, a new one starts; `.bak` kept | As damaged | Damaged |
+| `instances.deliveries.json` | Dropped, the hub starts without them | As damaged | Read as version 1 |
+| `openrouter.json` | Ignored until the next refresh replaces it | As damaged | Read as version 1 |
+| `push.json`, `providers.json` | Stops the hub | As damaged | Read as version 1 (written by an earlier hub) |
+| `dispatch.json` | Stops the hub | As damaged | Damaged |
+| `jobs.json` | Stops the launcher | As damaged | Damaged |
 
 The provider ledger (`lib/providerlog`) is `provider-ledger.jsonl` beside the config file
 (`~/.agentapi/provider-ledger.jsonl` by default), mode 0600, shared by every instance of the user on

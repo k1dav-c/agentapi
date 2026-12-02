@@ -35,6 +35,7 @@ import (
 	"github.com/coder/agentapi/lib/hostapi"
 	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/jsonapi"
+	"github.com/coder/agentapi/lib/jsonstate"
 )
 
 // fakeLauncher is a machine's launcher: it records what the hub asks.
@@ -1286,14 +1287,15 @@ func TestCapacityRefusalTriesAnother(t *testing.T) {
 	assert.Contains(t, job.Error, "its most")
 }
 
-// newFlushTestService returns a service whose background writer has stopped,
-// so a test controls every Flush and its injected write failure.
+// newFlushTestService returns a service whose background writer waits an
+// hour, so a test controls every Flush and its injected write failure.
 func newFlushTestService(t *testing.T) *Service {
 	t.Helper()
 	s, err := New(Config{StatePath: filepath.Join(t.TempDir(), "dispatch.json")})
 	require.NoError(t, err)
-	close(s.done)
-	<-s.stopped
+	require.NoError(t, s.persist.Close())
+	s.persist = s.newWriter(time.Hour)
+	t.Cleanup(func() { _ = s.persist.Close() })
 	return s
 }
 
@@ -1310,16 +1312,13 @@ func TestFlushRetriesFailedSnapshot(t *testing.T) {
 		if writes == 1 {
 			return fmt.Errorf("injected write failure")
 		}
-		return writeStateFile(path, data)
+		return jsonstate.WriteFile(path, data)
 	}
 
 	s.Flush()
-	s.mu.Lock()
-	assert.NotNil(t, s.pending, "the failed snapshot isn't dropped")
-	s.mu.Unlock()
 	assert.Equal(t, 1, writes)
 
-	// No new save: Close's final Flush uses this same pending state too.
+	// No new save: the failed write stays pending.
 	s.Flush()
 	assert.Equal(t, 2, writes)
 	again, err := New(s.config)
@@ -1346,7 +1345,7 @@ func TestWriteLoopRetriesFailedSnapshot(t *testing.T) {
 		if first {
 			return fmt.Errorf("injected write failure")
 		}
-		return writeStateFile(path, data)
+		return jsonstate.WriteFile(path, data)
 	}
 	s.mu.Lock()
 	s.jobs["acme/widget#1"] = &Job{Key: "acme/widget#1", State: JobWorking}
@@ -1398,8 +1397,8 @@ func TestCloseStopsFailedWriteRetry(t *testing.T) {
 	}
 }
 
-// A snapshot made during a failed disk write supersedes the failed one: the
-// requeue must not overwrite the newer pending state with the older bytes.
+// A change made during a failed disk write is written with the next one,
+// not lost to the failure.
 func TestFlushFailureKeepsNewerPending(t *testing.T) {
 	s := newFlushTestService(t)
 	job := &Job{Key: "acme/widget#1", State: JobWorking, Title: "before"}
@@ -1416,7 +1415,7 @@ func TestFlushFailureKeepsNewerPending(t *testing.T) {
 			<-release
 			return fmt.Errorf("injected write failure")
 		}
-		return writeStateFile(path, data)
+		return jsonstate.WriteFile(path, data)
 	}
 	flushed := make(chan struct{})
 	go func() {
@@ -1428,13 +1427,9 @@ func TestFlushFailureKeepsNewerPending(t *testing.T) {
 	s.mu.Lock()
 	job.Title = "after"
 	s.saveLocked()
-	newer := slices.Clone(s.pending)
 	s.mu.Unlock()
 	close(release)
 	<-flushed
-	s.mu.Lock()
-	assert.Equal(t, newer, s.pending, "the newer pending snapshot survives")
-	s.mu.Unlock()
 
 	s.Flush()
 	assert.Equal(t, 2, writes)
@@ -1805,4 +1800,27 @@ func TestClearJobs(t *testing.T) {
 	data, _ := io.ReadAll(resp.Body)
 	_ = resp.Body.Close()
 	assert.JSONEq(t, `{"cleared": []}`, string(data))
+}
+
+// A dispatch.json that doesn't parse, or of another version, stops the
+// hub rather than lose its machines' tokens and its jobs (statePolicy).
+func TestStateFilePolicy(t *testing.T) {
+	for name, content := range map[string]string{
+		"newer":      `{"version": 2, "hosts": [], "jobs": []}`,
+		"no version": `{"hosts": [], "jobs": []}`,
+		"not json":   `{"version": 1, "hosts": [`,
+	} {
+		path := filepath.Join(t.TempDir(), "dispatch.json")
+		require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
+		_, err := New(Config{StatePath: path})
+		require.Error(t, err, name)
+		assert.Contains(t, err.Error(), "read "+path, name)
+		data, err := os.ReadFile(path)
+		require.NoError(t, err)
+		assert.Equal(t, content, string(data), "%s: left as it was", name)
+	}
+	path := filepath.Join(t.TempDir(), "dispatch.json")
+	require.NoError(t, os.WriteFile(path, []byte(`{"version": 2}`), 0o600))
+	_, err := New(Config{StatePath: path})
+	assert.EqualError(t, err, "read "+path+": version 2, this hub reads 1")
 }

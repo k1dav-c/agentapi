@@ -5,13 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"time"
 
-	"github.com/coder/agentapi/lib/atomicfile"
 	"github.com/coder/agentapi/lib/github"
+	"github.com/coder/agentapi/lib/jsonstate"
 )
 
 // storedHost is a machine as dispatch.json keeps it: with its launcher's
@@ -52,49 +51,46 @@ type startAttempt struct {
 
 const stateVersion = 1
 
-// loadState reads dispatch.json at path; a missing one is none.
+// statePolicy is dispatch.json's: a hub doesn't start on a file that
+// doesn't parse or is of another version, rather than lose its machines'
+// tokens and its jobs.
+var statePolicy = jsonstate.Options{Version: stateVersion, Program: "hub"}
+
+// loadState reads dispatch.json at path (statePolicy); a missing one is
+// none.
 func (s *Service) loadState(path string) error {
-	data, err := os.ReadFile(path)
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
+	var file stateFile
+	if _, err := jsonstate.Load(path, &file, statePolicy); err != nil {
 		return err
 	}
-	if err == nil {
-		var file stateFile
-		if err := json.Unmarshal(data, &file); err != nil {
-			return fmt.Errorf("read %s: %w", path, err)
-		}
-		if file.Version != stateVersion {
-			return fmt.Errorf("read %s: version %d, this hub reads %d", path, file.Version, stateVersion)
-		}
-		for _, h := range file.Hosts {
-			host := h.Host
-			host.Token, host.InstanceToken = h.Token, h.InstanceToken
-			s.hosts[h.Hostname] = &host
-		}
-		for _, j := range file.Jobs {
-			for i := range j.Runs {
-				run := &j.Runs[i]
-				// A hub before 5.5 kept only the events' cost, as the
-				// run's.
-				if run.Events == (Cost{}) && run.Seen == nil {
-					run.Events = run.Cost
-				}
-				run.Cost = run.shown()
+	for _, h := range file.Hosts {
+		host := h.Host
+		host.Token, host.InstanceToken = h.Token, h.InstanceToken
+		s.hosts[h.Hostname] = &host
+	}
+	for _, j := range file.Jobs {
+		for i := range j.Runs {
+			run := &j.Runs[i]
+			// A hub before 5.5 kept only the events' cost, as the
+			// run's.
+			if run.Events == (Cost{}) && run.Seen == nil {
+				run.Events = run.Cost
 			}
-			// The hub may have missed the cost of the tasks that ended
-			// while it didn't run.
-			if run := j.current(); run != nil {
-				run.Missed = true
-			}
-			s.jobs[j.Key] = j
+			run.Cost = run.shown()
 		}
-		if file.Deliveries != nil {
-			s.deliveries = file.Deliveries
+		// The hub may have missed the cost of the tasks that ended
+		// while it didn't run.
+		if run := j.current(); run != nil {
+			run.Missed = true
 		}
-		for key, a := range file.Starts {
-			if s.jobs[key] != nil && a != nil {
-				s.attempts[key] = a
-			}
+		s.jobs[j.Key] = j
+	}
+	if file.Deliveries != nil {
+		s.deliveries = file.Deliveries
+	}
+	for key, a := range file.Starts {
+		if s.jobs[key] != nil && a != nil {
+			s.attempts[key] = a
 		}
 	}
 	return nil
@@ -140,14 +136,27 @@ func (s *Service) pruneLocked(now time.Time) {
 	}
 }
 
-// saveLocked has dispatch.json written with the state now, in the
-// background. s.mu is held.
+// saveLocked has dispatch.json written with the state, in the background.
+// s.mu is held.
 func (s *Service) saveLocked() {
 	s.pruneLocked(s.config.Now())
 	s.notifyLocked()
-	if s.config.StatePath == "" {
-		return
+	if s.persist != nil {
+		s.persist.Mark()
 	}
+}
+
+// newWriter returns the writer of the state file, which gathers changes
+// for interval.
+func (s *Service) newWriter(interval time.Duration) *jsonstate.Writer {
+	write := func(path string, data []byte) error { return s.writeState(path, data) }
+	return jsonstate.NewWriter(s.config.StatePath, "the dispatch's machines and jobs", s.snapshot,
+		jsonstate.WriterOptions{Interval: interval, Logger: s.logger, Write: write})
+}
+
+// snapshot is dispatch.json with the state now.
+func (s *Service) snapshot() ([]byte, error) {
+	s.mu.Lock()
 	file := stateFile{Version: stateVersion, Deliveries: s.deliveries, Starts: s.attempts}
 	for _, h := range s.hosts {
 		file.Hosts = append(file.Hosts, storedHost{Host: *h, Token: h.Token, InstanceToken: h.InstanceToken})
@@ -158,78 +167,18 @@ func (s *Service) saveLocked() {
 	slices.SortFunc(file.Hosts, func(a, b storedHost) int { return strings.Compare(a.Hostname, b.Hostname) })
 	slices.SortFunc(file.Jobs, func(a, b *Job) int { return strings.Compare(a.Key, b.Key) })
 	data, err := json.MarshalIndent(file, "", "  ")
-	if err != nil {
-		s.logger.Error("Couldn't keep the dispatch's machines and jobs", "error", err)
-		return
-	}
-	s.pending = append(data, '\n')
-	select {
-	case s.nudge <- struct{}{}:
-	default:
-	}
-}
-
-func (s *Service) writeLoop() {
-	defer close(s.stopped)
-	retry := false
-	for {
-		if !retry {
-			select {
-			case <-s.nudge:
-			case <-s.done:
-				return
-			}
-		}
-		delay := writeDelay
-		if retry {
-			// A failed snapshot, or one made while the last write ran, must be
-			// tried again even without another state change.
-			delay = writeRetryDelay
-		}
-		select {
-		case <-time.After(delay):
-		case <-s.done:
-			// Close's final Flush tries the pending snapshot once. In particular,
-			// a persistent write failure must not leave this retry path spinning
-			// on a closed done channel instead of letting Close finish.
-			return
-		}
-		s.Flush()
-		s.mu.Lock()
-		retry = s.pending != nil
-		s.mu.Unlock()
-	}
-}
-
-// writeStateFile durably replaces path with data.
-func writeStateFile(path string, data []byte) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return err
-	}
-	return atomicfile.Write(path, ".dispatch-*", data)
-}
-
-// Flush writes the state file now, if a change waits. Only writeMu is held
-// during I/O, so a newer snapshot can still be produced. A failure puts a
-// lone snapshot back; a newer pending snapshot already includes the failed
-// one's state and takes its place.
-func (s *Service) Flush() {
-	s.writeMu.Lock()
-	defer s.writeMu.Unlock()
-	s.mu.Lock()
-	data := s.pending
-	s.pending = nil
 	s.mu.Unlock()
-	if data == nil {
-		return
+	if err != nil {
+		return nil, err
 	}
-	if err := s.writeState(s.config.StatePath, data); err != nil {
-		s.mu.Lock()
-		if s.pending == nil {
-			s.pending = data
-		}
-		s.mu.Unlock()
-		s.logger.Error("Couldn't keep the dispatch's machines and jobs", "file", s.config.StatePath, "error", err)
+	return append(data, '\n'), nil
+}
+
+// Flush writes the state file now, if a change waits; a failure leaves it
+// waiting.
+func (s *Service) Flush() {
+	if s.persist != nil {
+		_ = s.persist.Flush()
 	}
 }
 
@@ -241,8 +190,8 @@ func (s *Service) Close() {
 		s.cancel()
 		s.mu.Unlock()
 		s.starts.Wait()
-		close(s.done)
-		<-s.stopped
-		s.Flush()
+		if s.persist != nil {
+			_ = s.persist.Close()
+		}
 	})
 }

@@ -9,6 +9,7 @@ import (
 
 	"github.com/coder/agentapi/lib/github"
 	"github.com/coder/agentapi/lib/hostapi"
+	"github.com/coder/agentapi/lib/jsonstate"
 )
 
 // Config is how the dispatch runs.
@@ -76,15 +77,11 @@ type Service struct {
 	// it goes on: the package's tests' seam for what happens meanwhile.
 	reserved func()
 
-	// The state file is written in the background (writeLoop): saveLocked
-	// leaves the latest in pending. writeState is the package's disk seam;
-	// production uses writeStateFile.
-	pending    []byte
+	// persist writes the state file in the background (saveLocked marks
+	// it); nil keeps none. writeState is the package's disk seam;
+	// production uses jsonstate.WriteFile.
+	persist    *jsonstate.Writer
 	writeState func(string, []byte) error
-	writeMu    sync.Mutex
-	nudge      chan struct{}
-	done       chan struct{}
-	stopped    chan struct{}
 	closeOnce  sync.Once
 }
 
@@ -96,8 +93,6 @@ const (
 	keepJobs = 30 * 24 * time.Hour
 	// writeDelay gathers the changes of the state file into one write.
 	writeDelay = 200 * time.Millisecond
-	// writeRetryDelay limits repeated logs and disk attempts after a failure.
-	writeRetryDelay = time.Second
 	// missedHeartbeats a machine may miss before it counts as offline.
 	missedHeartbeats = 3
 	// startTimeout bounds a start on a launcher, which clones or fetches
@@ -133,8 +128,7 @@ func New(config Config) (*Service, error) {
 		hosts: map[string]*Host{}, jobs: map[string]*Job{}, deliveries: map[string]time.Time{},
 		states: map[string]time.Time{}, tokenRequests: map[string]time.Time{},
 		subs: map[chan struct{}]struct{}{}, onlineSeen: map[string]bool{},
-		writeState: writeStateFile,
-		nudge:      make(chan struct{}, 1), done: make(chan struct{}), stopped: make(chan struct{}),
+		writeState: jsonstate.WriteFile,
 	}
 	if config.StatePath != "" {
 		if err := s.loadState(config.StatePath); err != nil {
@@ -148,6 +142,8 @@ func New(config Config) (*Service, error) {
 		}
 		s.app = app
 	}
-	go s.writeLoop()
+	if config.StatePath != "" {
+		s.persist = s.newWriter(writeDelay)
+	}
 	return s, nil
 }

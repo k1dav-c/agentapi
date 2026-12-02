@@ -7,9 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"sync/atomic"
 	"testing"
-	"time"
 
 	"github.com/coder/quartz"
 	"github.com/stretchr/testify/assert"
@@ -17,34 +15,6 @@ import (
 
 	"github.com/coder/agentapi/lib/instanceapi"
 )
-
-// Changes that come together are one write, within persistInterval; Close
-// writes what is pending at once.
-func TestPersisterGathersChanges(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "file.json")
-	var writes atomic.Int32
-	p := newPersister(path, "test", slog.New(slog.DiscardHandler), func() ([]byte, error) {
-		return []byte{byte('0' + writes.Add(1))}, nil
-	})
-	for range 100 {
-		p.mark()
-	}
-	require.Eventually(t, func() bool { return writes.Load() == 1 }, 3*persistInterval, 10*time.Millisecond)
-	time.Sleep(persistInterval / 2)
-	assert.Equal(t, int32(1), writes.Load(), "one write for all of them")
-
-	p.mark()
-	require.NoError(t, p.close())
-	assert.Equal(t, int32(2), writes.Load(), "close writes what is pending")
-	data, err := os.ReadFile(path)
-	require.NoError(t, err)
-	assert.Equal(t, "2", string(data))
-	info, err := os.Stat(path)
-	require.NoError(t, err)
-	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
-	require.NoError(t, p.close(), "a second close does nothing")
-	assert.Equal(t, int32(2), writes.Load())
-}
 
 // The file is an envelope with its version, kept as the hub found it in
 // the .bak.
@@ -107,20 +77,31 @@ func TestStateFileOfANewerHub(t *testing.T) {
 	assert.Empty(t, aside)
 }
 
-func TestDecodeState(t *testing.T) {
+// A file that doesn't parse, or has no version, is moved aside and the
+// hub starts empty.
+func TestStateFileDamaged(t *testing.T) {
+	logger := slog.New(slog.DiscardHandler)
 	for name, content := range map[string]string{
-		"no version":  `{"instances": []}`,
+		"no version":  `{"instances": [{"id": "dev:1"}]}`,
 		"not json":    `{"version": 1, "instances": [`,
 		"wrong shape": `{"version": 1, "instances": {}}`,
 		// A hub of 2.2 or earlier wrote a bare array.
-		"bare array": `[]`,
+		"bare array": `[{"id": "dev:1"}]`,
 	} {
-		_, err := decodeState("f", []byte(content))
-		assert.ErrorIs(t, err, errDamaged, name)
+		path := filepath.Join(t.TempDir(), "instances.json")
+		require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
+		s, err := newStore(path, logger, quartz.NewMock(t))
+		require.NoError(t, err, name)
+		_, ok := s.get("dev:1")
+		assert.False(t, ok, name)
+		require.NoError(t, s.close())
+		aside, err := filepath.Glob(path + ".corrupt-*")
+		require.NoError(t, err)
+		require.Len(t, aside, 1, name)
+		data, err := os.ReadFile(aside[0])
+		require.NoError(t, err)
+		assert.Equal(t, content, string(data), name)
 	}
-	file, err := decodeState("f", []byte(" \n{\"version\": 1, \"instances\": []}"))
-	require.NoError(t, err)
-	assert.Empty(t, file.Instances)
 }
 
 // The file keeps where the hub last read an instance's summary; a hub
