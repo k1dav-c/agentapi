@@ -19,6 +19,37 @@ func NewEvent(kind string, role, content *string, eventTime time.Time, sessionID
 	}
 }
 
+// MessageEvents returns the timeline events of rich messages of the
+// session sessionID: one per text, thinking, tool call and tool result
+// block, the message's ID as their source.
+func MessageEvents(sessionID string, messages ...transcript.RichMessage) []transcript.SessionEvent {
+	session := Optional(sessionID)
+	var events []transcript.SessionEvent
+	for _, msg := range messages {
+		role := Ptr(msg.Role)
+		source := Optional(msg.MessageID)
+		for _, block := range msg.Content {
+			switch block.Type {
+			case "text":
+				events = append(events, NewEvent("text", role, Ptr(block.Text), msg.Timestamp, session, source))
+			case "thinking":
+				events = append(events, NewEvent("thinking", role, Ptr(block.Thinking), msg.Timestamp, session, source))
+			case "tool_use":
+				event := NewEvent("tool_call", role, nil, msg.Timestamp, session, source)
+				event.ToolName = Optional(block.ToolName)
+				event.ToolInput = NormalizeJSON(block.ToolInput)
+				event.ToolUseID = Optional(block.ToolUseID)
+				events = append(events, event)
+			case "tool_result":
+				event := NewEvent("tool_result", role, Ptr(block.Text), msg.Timestamp, session, source)
+				event.ToolUseID = Optional(block.ToolUseID)
+				events = append(events, event)
+			}
+		}
+	}
+	return events
+}
+
 // NormalizeJSON returns a tool input as a JSON value: JSON as it is, a
 // string that holds JSON as that JSON, anything else as a JSON string.
 func NormalizeJSON(raw json.RawMessage) json.RawMessage {

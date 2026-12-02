@@ -43,29 +43,5 @@ func (p *EventParser) ParseSessionEvents(line []byte) ([]transcript.SessionEvent
 // MessageEvents returns the timeline events of the messages Parser made
 // from a line of the session, for callers that parse the line themselves.
 func (p *EventParser) MessageEvents(messages []transcript.RichMessage) []transcript.SessionEvent {
-	sessionID := agentlog.Optional(p.sessionID)
-	var events []transcript.SessionEvent
-	for _, msg := range messages {
-		role := agentlog.Ptr(msg.Role)
-		sourceID := agentlog.Optional(msg.MessageID)
-		for _, block := range msg.Content {
-			switch block.Type {
-			case "text":
-				events = append(events, agentlog.NewEvent("text", role, agentlog.Ptr(block.Text), msg.Timestamp, sessionID, sourceID))
-			case "thinking":
-				events = append(events, agentlog.NewEvent("thinking", role, agentlog.Ptr(block.Thinking), msg.Timestamp, sessionID, sourceID))
-			case "tool_use":
-				event := agentlog.NewEvent("tool_call", role, nil, msg.Timestamp, sessionID, sourceID)
-				event.ToolName = agentlog.Optional(block.ToolName)
-				event.ToolInput = agentlog.NormalizeJSON(block.ToolInput)
-				event.ToolUseID = agentlog.Optional(block.ToolUseID)
-				events = append(events, event)
-			case "tool_result":
-				event := agentlog.NewEvent("tool_result", role, agentlog.Ptr(block.Text), msg.Timestamp, sessionID, sourceID)
-				event.ToolUseID = agentlog.Optional(block.ToolUseID)
-				events = append(events, event)
-			}
-		}
-	}
-	return events
+	return agentlog.MessageEvents(p.sessionID, messages...)
 }

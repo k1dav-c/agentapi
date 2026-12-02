@@ -468,34 +468,7 @@ func (a *Adapter) flushThrottled(force bool) {
 func (a *Adapter) emitFinal(msg transcript.RichMessage) {
 	a.loop.throttle.Forget(msg.MessageID)
 	a.loop.sink.RichMessage(msg)
-	if events := messageEvents(a.loop.sessionID, msg); len(events) > 0 {
+	if events := agentlog.MessageEvents(a.loop.sessionID, msg); len(events) > 0 {
 		a.loop.sink.SessionEvents(events)
 	}
-}
-
-// messageEvents returns the timeline events of a message.
-func messageEvents(sessionID string, msg transcript.RichMessage) []transcript.SessionEvent {
-	session := agentlog.Optional(sessionID)
-	role := agentlog.Ptr(msg.Role)
-	source := agentlog.Optional(msg.MessageID)
-	var events []transcript.SessionEvent
-	for _, block := range msg.Content {
-		switch block.Type {
-		case "text":
-			events = append(events, agentlog.NewEvent("text", role, agentlog.Ptr(block.Text), msg.Timestamp, session, source))
-		case "thinking":
-			events = append(events, agentlog.NewEvent("thinking", role, agentlog.Ptr(block.Thinking), msg.Timestamp, session, source))
-		case "tool_use":
-			event := agentlog.NewEvent("tool_call", role, nil, msg.Timestamp, session, source)
-			event.ToolName = agentlog.Optional(block.ToolName)
-			event.ToolInput = agentlog.NormalizeJSON(block.ToolInput)
-			event.ToolUseID = agentlog.Optional(block.ToolUseID)
-			events = append(events, event)
-		case "tool_result":
-			event := agentlog.NewEvent("tool_result", role, agentlog.Ptr(block.Text), msg.Timestamp, session, source)
-			event.ToolUseID = agentlog.Optional(block.ToolUseID)
-			events = append(events, event)
-		}
-	}
-	return events
 }
