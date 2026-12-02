@@ -11,7 +11,6 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
-	"strconv"
 	"sync"
 	"text/template"
 	"time"
@@ -489,17 +488,12 @@ func (d *Dispatcher) send(ctx context.Context, config Config, client *http.Clien
 	if err != nil {
 		return "", err
 	}
-	timestamp := strconv.FormatInt(event.CreatedAt.Unix(), 10)
-	request.Header.Set("Content-Type", "application/json")
+	instanceapi.SignRequestAt(request, config.Secret, body, event.CreatedAt)
 	request.Header.Set("User-Agent", "AgentAPI-Webhook/1.0")
 	request.Header.Set(instanceapi.HeaderDelivery, event.ID)
 	request.Header.Set(instanceapi.HeaderEvent, event.Type)
-	request.Header.Set(instanceapi.HeaderTimestamp, timestamp)
 	if event.Instance != nil && event.Instance.ID != "" {
 		request.Header.Set(instanceapi.HeaderInstance, event.Instance.ID)
-	}
-	if config.Secret != "" {
-		request.Header.Set(instanceapi.HeaderSignature, instanceapi.Sign(config.Secret, timestamp, body))
 	}
 
 	response, err := client.Do(request)
