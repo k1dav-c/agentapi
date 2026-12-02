@@ -240,21 +240,21 @@ func (a *Adapter) handleOpened(sessionID string) {
 func (a *Adapter) isTurnActive() bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return a.turnActive
+	return a.turn.Active()
 }
 
 // isCurrentTurn reports whether turn is the one running.
 func (a *Adapter) isCurrentTurn(turn int) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return a.turnActive && a.turnSeq == turn
+	return a.turn.Current(turn)
 }
 
 // ensureTurn reports the running turn started, with its user message, if
 // it wasn't: Antigravity CLI may stream before StartTurn's post ran.
 func (a *Adapter) ensureTurn() {
 	a.mu.Lock()
-	turn, active, input := a.turnSeq, a.turnActive, a.prompt
+	turn, active, input := a.turn.Seq(), a.turn.Active(), a.prompt
 	a.mu.Unlock()
 	if active {
 		a.startTurn(turn, input)
@@ -264,7 +264,7 @@ func (a *Adapter) ensureTurn() {
 // beginTurn reports turn started, unless it ended or was reported.
 func (a *Adapter) beginTurn(turn int) {
 	a.mu.Lock()
-	current, input := a.turnActive && a.turnSeq == turn, a.prompt
+	current, input := a.turn.Current(turn), a.prompt
 	a.mu.Unlock()
 	if current {
 		a.startTurn(turn, input)
@@ -410,13 +410,11 @@ func (a *Adapter) endTurn(result native.TurnResult) {
 // was interrupted, and false without a running turn.
 func (a *Adapter) stopTurn() (turn int, interrupted, ok bool) {
 	a.mu.Lock()
-	if !a.turnActive {
+	turn, interrupted, ok = a.turn.End()
+	if !ok {
 		a.mu.Unlock()
 		return 0, false, false
 	}
-	turn, interrupted = a.turnSeq, a.interrupted
-	a.turnActive = false
-	a.interrupted = false
 	ended := a.turnEnded
 	steers := a.steers
 	a.steers = nil

@@ -124,14 +124,10 @@ type Adapter struct {
 	exited    bool
 	sessionID string
 	caps      agentstate.Capabilities
-	// turnActive is set from StartTurn until the turn ended; turnSeq
-	// numbers the turns, so a late response or timer knows whether its
-	// turn still runs, and prompt is the input of the turn turnSeq.
-	turnActive bool
-	turnSeq    int
-	prompt     native.Input
-	// interrupted is set by Interrupt and cleared when the turn ends.
-	interrupted bool
+	// turn runs from StartTurn until the turn ended; prompt is the input
+	// of its latest turn.
+	turn   agentio.TurnGate
+	prompt native.Input
 	// prompts numbers the session/prompt requests; livePrompt is the one
 	// whose response ends the turn: a steer's, once agy took it. steers are
 	// the steers waiting for agy to take them, by the prompt they follow.
@@ -333,15 +329,12 @@ func (a *Adapter) StartTurn(ctx context.Context, input native.Input) error {
 		return err
 	}
 	a.mu.Lock()
-	if a.turnActive {
+	if a.turn.Active() {
 		a.mu.Unlock()
 		return native.ErrTurnActive
 	}
-	a.turnActive = true
-	a.turnSeq++
-	turn := a.turnSeq
+	turn := a.turn.Begin()
 	a.prompt = input
-	a.interrupted = false
 	a.turnEnded = make(chan struct{})
 	a.prompts++
 	number := a.prompts
@@ -354,8 +347,7 @@ func (a *Adapter) StartTurn(ctx context.Context, input native.Input) error {
 	if err != nil && !errors.Is(err, native.ErrUnconfirmed) {
 		// Antigravity CLI didn't get it: no turn began.
 		a.mu.Lock()
-		if a.turnSeq == turn {
-			a.turnActive = false
+		if a.turn.Abandon(turn) {
 			close(a.turnEnded)
 		}
 		a.mu.Unlock()
@@ -391,14 +383,14 @@ func (a *Adapter) Steer(ctx context.Context, input native.Input) error {
 	}
 	a.mu.Lock()
 	switch {
-	case !a.turnActive || a.interrupted:
+	case !a.turn.Active() || a.turn.Interrupted():
 		a.mu.Unlock()
 		return native.ErrNoActiveTurn
 	case len(a.permissions) > 0:
 		a.mu.Unlock()
 		return errors.New("agy waits for an approval: answer it before you add a message")
 	}
-	turn, before := a.turnSeq, a.livePrompt
+	turn, before := a.turn.Seq(), a.livePrompt
 	a.prompts++
 	s := &steer{prompt: a.prompts, input: input, done: make(chan error, 1)}
 	if a.steers == nil {
@@ -444,13 +436,11 @@ func (a *Adapter) Interrupt(ctx context.Context) error {
 		return err
 	}
 	a.mu.Lock()
-	if !a.turnActive {
+	turn, first, ok := a.turn.Interrupt()
+	if !ok {
 		a.mu.Unlock()
 		return native.ErrNoActiveTurn
 	}
-	first := !a.interrupted
-	a.interrupted = true
-	turn := a.turnSeq
 	sessionID := a.sessionID
 	a.mu.Unlock()
 	err := a.rpc.Notify(ctx, "session/cancel", sessionIDParams{SessionID: sessionID})
@@ -460,9 +450,7 @@ func (a *Adapter) Interrupt(ctx context.Context) error {
 	}
 	if err != nil {
 		a.mu.Lock()
-		if first && a.turnSeq == turn {
-			a.interrupted = false
-		}
+		a.turn.Unmark(turn, first)
 		a.mu.Unlock()
 		return err
 	}
@@ -504,11 +492,11 @@ func (a *Adapter) Close() error {
 // closed once it ended.
 func (a *Adapter) cancelForClose(ctx context.Context) <-chan struct{} {
 	a.mu.Lock()
-	busy := a.turnActive && !a.exited
+	busy := a.turn.Active() && !a.exited
 	ended := a.turnEnded
 	sessionID := a.sessionID
 	if busy {
-		a.interrupted = true
+		a.turn.MarkInterrupted()
 	}
 	a.mu.Unlock()
 	if !busy {
