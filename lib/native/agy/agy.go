@@ -13,6 +13,7 @@ import (
 	"log/slog"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/coder/quartz"
@@ -42,6 +43,8 @@ type Config struct {
 	StartProcess procutil.StartFunc
 	// Clock is the real clock when nil.
 	Clock quartz.Clock
+	// Quota returns what `agy -p /quota` prints; nil runs Program.
+	Quota func(ctx context.Context) (string, error)
 }
 
 // NewFactory returns a factory for Antigravity CLI adapters, or an error for
@@ -100,6 +103,10 @@ type Adapter struct {
 	clock            quartz.Clock
 	// lineHandled, if set, is called after each stdout line is handled.
 	lineHandled func()
+
+	// quota reads the account's limits; quotaBusy is set while it runs.
+	quota     quotaFunc
+	quotaBusy atomic.Bool
 
 	writer *agentio.Writer
 	host   *agentio.Host
@@ -177,6 +184,10 @@ func newAdapter(cfg Config, args []string, resumeRef string) *Adapter {
 		permissions:      make(map[string]*permission),
 		caps:             agentstate.Capabilities{Interrupt: true, Steer: true, Settings: true},
 		skipsPermissions: skipsPermissions(args),
+	}
+	a.quota = cfg.Quota
+	if a.quota == nil {
+		a.quota = a.runQuota
 	}
 	a.host = agentio.NewHost(agentio.HostConfig{
 		Name:   "Antigravity CLI",

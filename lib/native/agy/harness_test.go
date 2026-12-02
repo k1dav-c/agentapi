@@ -179,12 +179,27 @@ type harness struct {
 	clock *quartz.Mock
 
 	startErr chan error
+	// quotaOut is what the fake `agy -p /quota` prints; quotaRuns counts
+	// its runs.
+	quotaMu   sync.Mutex
+	quotaOut  string
+	quotaRuns int
+}
+
+func (h *harness) quota(context.Context) (string, error) {
+	h.quotaMu.Lock()
+	defer h.quotaMu.Unlock()
+	h.quotaRuns++
+	if h.quotaOut == "" {
+		return "Error: no quota with an API key\n", errors.New("exit status 2")
+	}
+	return h.quotaOut, nil
 }
 
 func newHarness(t *testing.T, args []string, resumeRef string) *harness {
 	t.Helper()
 	h := &harness{t: t, g: newFakeAgy(t), sink: nativetest.NewSink(t), clock: quartz.NewMock(t), startErr: make(chan error, 1)}
-	cfg := Config{CWD: "/work", StartProcess: h.g.start, Clock: h.clock}
+	cfg := Config{CWD: "/work", StartProcess: h.g.start, Clock: h.clock, Quota: h.quota}
 	if !testing.Verbose() {
 		cfg.Logger = slog.New(slog.NewTextHandler(io.Discard, nil))
 	}

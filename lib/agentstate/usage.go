@@ -29,14 +29,14 @@ type ContextUsage struct {
 
 // RateLimit is one of the account's usage limits.
 type RateLimit struct {
-	ID    string `json:"id" doc:"Which limit, as the agent names it: five_hour, seven_day, ... (Claude Code); primary, secondary (Codex)."`
+	ID    string `json:"id" doc:"Which limit, as the agent names it: five_hour, seven_day, seven_day_<model>, ... (Claude Code); primary, secondary (Codex); <model group>_five_hour, <model group>_seven_day (Antigravity CLI)."`
 	Label string `json:"label" doc:"Name to show, e.g. 5-hour limit."`
 	// UsedPercent is nil when the agent doesn't say how much is used.
 	UsedPercent *float64   `json:"used_percent,omitempty" doc:"How much of the limit is used, from 0 to 100."`
 	ResetsAt    *time.Time `json:"resets_at,omitempty" doc:"When the limit resets."`
 	// Status is Claude Code's: RateLimitAllowed, RateLimitAllowedWarning
 	// or RateLimitRejected.
-	Status string `json:"status,omitempty" doc:"allowed, allowed_warning (close to the limit) or rejected (reached). Claude Code only."`
+	Status string `json:"status,omitempty" doc:"allowed, allowed_warning (close to the limit) or rejected (reached). Claude Code and Antigravity CLI only."`
 }
 
 // RateLimit.Status values.

@@ -249,9 +249,12 @@ Tendyard 重新啟動後也會還原設定。agent 自行變更的設定，例�
 
 `GET /status` 和 `status_change` 透過 `usage` 回報上一個回合後的 context window 使用量，
 以及帳號的用量限制。`context` 包含以 token 計的 `used` 和 `size`；`rate_limits` 列出名稱、
-使用量和重置時間，Claude Code 另會標示是否接近或已達上限。
-Claude Code 會在每個回合之後回報 5 小時與每週限制和 context，Codex 回報 context
-和用量週期，Pi 回報 context。新工作階段的 context 會歸零；帳號的用量限制則維持原狀。
+使用量和重置時間，Claude Code 與 Antigravity CLI 另會標示是否接近或已達上限。
+Claude Code 在每個回合之後回報 context，並在啟動時與每個回合之後，以不呼叫模型的
+`get_usage` 請求回報訂閱的限制（5 小時、每週，以及個別模型的每週限制，例如 Fable）。
+Codex 回報 context 和用量週期，Pi 回報 context；Antigravity CLI 回報 context，並在啟動時與
+每個回合之後，從 `agy -p /quota` 回報各模型群組（Gemini；Claude 與 GPT）的 5 小時與每週限制，
+使用 `GEMINI_API_KEY` 時 agy 沒有這些限制。新工作階段的 context 會歸零；帳號的用量限制則維持原狀。
 在聊天介面中，輸入框工具列上的圓環顯示 context 用了多少，它的選單則列出各項限制和重置倒數。
 
 Claude Code 也會回報 `prompt_cache`：`ttl_seconds` 是模型供應商在最後一次使用後保留對話
@@ -692,6 +695,9 @@ Tendyard 透過 Agent Client Protocol 執行 Antigravity CLI（`agy acp`，經�
   （`thought_level` 設定選項）。
 - **續接。** agy 的工作階段 ID 就是工作階段參照。續接時使用不重播的 `session/resume`，
   否則用 `session/load`；聊天介面只能從 `--state-db` 檔案顯示先前的訊息。
+- **用量。** context 來自 `usage_update`；帳號各模型群組的 5 小時與每週限制來自
+  `agy -p /quota`（約兩秒，不呼叫模型），在啟動時與每個回合之後執行。額度用完的群組為
+  `rejected`，剩 10% 以下為 `allowed_warning`。
 - **工作階段紀錄。** agy 以 protobuf 把對話存在 `~/.gemini/antigravity-cli`，Tendyard 不讀取：
   Explorer 沒有先前的工作階段，也沒有花費。
 

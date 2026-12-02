@@ -508,3 +508,68 @@ func TestPermissionWithStringID(t *testing.T) {
 	require.NoError(t, h.a.Respond(context.Background(), id, agentstate.Response{OptionID: "once"}))
 	assert.Equal(t, "2", h.g.next()["id"])
 }
+
+// quotaOutput is what agy 1.5.21 prints for `agy -p /quota`.
+const quotaOutput = "Gemini Models\tWeekly Limit Remaining\t100%\t2030-12-09T03:56:36Z\n" +
+	"Gemini Models\tFive Hour Limit Remaining\t8%\t2030-12-02T08:56:36Z\n" +
+	"Claude and GPT models\tWeekly Limit Remaining\t0%\t2030-12-09T03:57:08Z\n"
+
+func TestParseQuota(t *testing.T) {
+	t.Parallel()
+	limits := parseQuota(quotaOutput+"Upgrade\thttps://antigravity.google\n", time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC))
+	require.Len(t, limits, 3)
+	assert.Equal(t, "gemini_models_seven_day", limits[0].ID)
+	assert.Equal(t, "Weekly limit (Gemini Models)", limits[0].Label)
+	assert.Equal(t, 0.0, *limits[0].UsedPercent)
+	assert.Equal(t, agentstate.RateLimitAllowed, limits[0].Status)
+	assert.Equal(t, time.Date(2030, 12, 9, 3, 56, 36, 0, time.UTC), *limits[0].ResetsAt)
+	assert.Equal(t, "gemini_models_five_hour", limits[1].ID)
+	assert.Equal(t, "5-hour limit (Gemini Models)", limits[1].Label)
+	assert.Equal(t, 92.0, *limits[1].UsedPercent)
+	assert.Equal(t, agentstate.RateLimitAllowedWarning, limits[1].Status)
+	assert.Equal(t, "claude_and_gpt_models_seven_day", limits[2].ID)
+	assert.Equal(t, agentstate.RateLimitRejected, limits[2].Status)
+	assert.Empty(t, parseQuota("Error: no quota\n", time.Now()))
+}
+
+func TestQuotaWithTheUsage(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, nil, "")
+	h.quotaMu.Lock()
+	h.quotaOut = quotaOutput
+	h.quotaMu.Unlock()
+	h.handshake()
+	// Read once the session opened, and kept beside the context.
+	require.Eventually(t, func() bool {
+		u := h.sink.State().Usage
+		return len(u) > 0 && len(u[len(u)-1].RateLimits) == 3
+	}, 5*time.Second, 5*time.Millisecond)
+	h.g.update(map[string]any{"sessionUpdate": "usage_update", "used": 100, "size": 1000})
+	require.Eventually(t, func() bool {
+		u := h.sink.State().Usage
+		last := u[len(u)-1]
+		return last.Context != nil && len(last.RateLimits) == 3
+	}, 5*time.Second, 5*time.Millisecond)
+	// And again after a turn.
+	h.g.reply(h.turn("hi"), map[string]any{"stopReason": "end_turn"})
+	h.waitFor("turn_completed:end_turn")
+	require.Eventually(t, func() bool {
+		h.quotaMu.Lock()
+		defer h.quotaMu.Unlock()
+		return h.quotaRuns >= 2
+	}, 5*time.Second, 5*time.Millisecond)
+}
+
+func TestNoQuota(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, nil, "")
+	h.handshake()
+	require.Eventually(t, func() bool {
+		h.quotaMu.Lock()
+		defer h.quotaMu.Unlock()
+		return h.quotaRuns == 1
+	}, 5*time.Second, 5*time.Millisecond)
+	for _, u := range h.sink.State().Usage {
+		assert.Empty(t, u.RateLimits)
+	}
+}

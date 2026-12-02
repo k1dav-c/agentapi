@@ -38,6 +38,9 @@ type loopState struct {
 	interrupt agentio.InterruptDeadline
 	// loginReported: the sink was told the login is missing, this turn.
 	loginReported bool
+	// usage is what the adapter reported last: the context, and the
+	// account's limits (quota.go).
+	usage agentstate.AgentUsage
 }
 
 func (a *Adapter) newLoopState(sink native.Sink) loopState {
@@ -187,7 +190,8 @@ func (a *Adapter) handleUpdate(u sessionUpdate) {
 		a.updateTool(u)
 	case "usage_update":
 		if u.Used != nil && u.Size != nil && *u.Size > 0 {
-			native.ReportUsage(a.loop.sink, agentstate.AgentUsage{Context: &agentstate.ContextUsage{Used: *u.Used, Size: *u.Size}})
+			a.loop.usage.Context = &agentstate.ContextUsage{Used: *u.Used, Size: *u.Size}
+			native.ReportUsage(a.loop.sink, a.loop.usage)
 		}
 	case "current_mode_update":
 		a.mu.Lock()
@@ -226,6 +230,7 @@ func (a *Adapter) handleOpened(sessionID string) {
 		agentlog.NewEvent("system", agentlog.Ptr("system"), &content, a.clock.Now(), agentlog.Ptr(sessionID), agentlog.Ptr(sessionID)),
 	})
 	native.ReportSettings(a.loop.sink, a.Settings())
+	a.readQuota()
 }
 
 func (a *Adapter) isTurnActive() bool {
@@ -408,6 +413,7 @@ func (a *Adapter) endTurn(result native.TurnResult) {
 	a.cancelPermissions(false)
 	a.loop.turn = 0
 	a.loop.sink.TurnCompleted(result)
+	a.readQuota()
 }
 
 // reportLogin tells the sink the login is missing, once per turn.

@@ -298,9 +298,13 @@ In the chat, while the agent works, the send button's menu adds **Steer** (⌘/C
 
 `GET /status` and `status_change` report the agent's `usage`: how full its context window is after
 the last turn (`context`: `used` and `size` in tokens) and the account's rate limits (`rate_limits`:
-a label, how much is used, when it resets and, for Claude Code, whether it is close to or at the
-limit). Claude Code reports its 5-hour and weekly limits and its context after every turn, Codex its
-context and its usage windows, and Pi its context. A new session starts with an empty context; the
+a label, how much is used, when it resets and, for Claude Code and Antigravity CLI, whether it is
+close to or at the limit). Claude Code reports its context after every turn, and its subscription's
+limits (5-hour, weekly and a model's own weekly limit, such as Fable's) at the start and after every
+turn, from its `get_usage` request, which calls no model. Codex reports its context and its usage
+windows, Pi its context, and Antigravity CLI its context and, at the start and after every turn, the
+5-hour and weekly limits of each model group (Gemini; Claude and GPT) from `agy -p /quota`; with a
+`GEMINI_API_KEY` agy has none. A new session starts with an empty context; the
 rate limits belong to the account and stay. In the chat, a ring in the composer's toolbar shows how
 full the context is, and its menu shows the limits with the time to each reset.
 
@@ -836,6 +840,9 @@ JSON-RPC over stdin and stdout). Start it with `agentapi server -- agy` (or
 - **Resume.** agy's session ID is the session reference. Resuming uses
   `session/resume`, which doesn't replay the session, else `session/load`; the
   chat shows earlier messages only from the `--state-db` file.
+- **Usage.** The context from `usage_update`, and the account's 5-hour and weekly limits of each
+  model group from `agy -p /quota` (about two seconds, no model call), run at the start and after
+  every turn. A group with nothing left is `rejected`; 10% or less left is `allowed_warning`.
 - **Session logs.** agy keeps its conversations as protobuf in
   `~/.gemini/antigravity-cli`, which Tendyard doesn't read: no earlier
   sessions in the Explorer and no costs.
