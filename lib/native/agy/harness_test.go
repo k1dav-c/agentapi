@@ -180,16 +180,26 @@ type harness struct {
 
 	startErr chan error
 	// quotaOut is what the fake `agy -p /quota` prints; quotaRuns counts
-	// its runs.
+	// its runs. With quotaHang set, a run waits for its ctx to end and
+	// sends its error there.
 	quotaMu   sync.Mutex
 	quotaOut  string
 	quotaRuns int
+	quotaHang chan error
 }
 
-func (h *harness) quota(context.Context) (string, error) {
+func (h *harness) quota(ctx context.Context) (string, error) {
+	h.quotaMu.Lock()
+	h.quotaRuns++
+	hang := h.quotaHang
+	h.quotaMu.Unlock()
+	if hang != nil {
+		<-ctx.Done()
+		hang <- ctx.Err()
+		return "", ctx.Err()
+	}
 	h.quotaMu.Lock()
 	defer h.quotaMu.Unlock()
-	h.quotaRuns++
 	if h.quotaOut == "" {
 		return "Error: no quota with an API key\n", errors.New("exit status 2")
 	}

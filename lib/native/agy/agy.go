@@ -107,6 +107,10 @@ type Adapter struct {
 	// quota reads the account's limits; quotaBusy is set while it runs.
 	quota     quotaFunc
 	quotaBusy atomic.Bool
+	// ctx ends once Close is called; work the adapter starts on its own,
+	// such as a quota read, stops with it.
+	ctx    context.Context
+	cancel context.CancelFunc
 
 	writer *agentio.Writer
 	host   *agentio.Host
@@ -185,6 +189,7 @@ func newAdapter(cfg Config, args []string, resumeRef string) *Adapter {
 		caps:             agentstate.Capabilities{Interrupt: true, Steer: true, Settings: true},
 		skipsPermissions: skipsPermissions(args),
 	}
+	a.ctx, a.cancel = context.WithCancel(context.Background())
 	a.quota = cfg.Quota
 	if a.quota == nil {
 		a.quota = a.runQuota
@@ -530,6 +535,7 @@ func (a *Adapter) Wait() error {
 // Antigravity CLI, then sends SIGTERM and SIGKILL to the process group if it
 // doesn't exit.
 func (a *Adapter) Close() error {
+	a.cancel()
 	a.host.Close(a.cancelForClose)
 	return nil
 }

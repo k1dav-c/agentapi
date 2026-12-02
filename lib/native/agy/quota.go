@@ -33,15 +33,19 @@ func (a *Adapter) runQuota(ctx context.Context) (string, error) {
 }
 
 // readQuota reads the account's limits in the background and reports
-// them with the usage, unless a read is under way. With an API key agy
-// has none to show and exits with an error.
+// them with the usage, unless a read is under way or the adapter is done:
+// closing, or agy's output ended. Close stops a read under way. With an
+// API key agy has none to show and exits with an error.
 func (a *Adapter) readQuota() {
+	if a.ctx.Err() != nil || a.host.Closing() || a.host.OutputEnded() {
+		return
+	}
 	if !a.quotaBusy.CompareAndSwap(false, true) {
 		return
 	}
 	go func() {
 		defer a.quotaBusy.Store(false)
-		ctx, cancel := context.WithTimeout(context.Background(), quotaTimeout)
+		ctx, cancel := context.WithTimeout(a.ctx, quotaTimeout)
 		defer cancel()
 		out, err := a.quota(ctx)
 		limits := parseQuota(out, a.clock.Now())

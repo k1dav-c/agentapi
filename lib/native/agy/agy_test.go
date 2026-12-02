@@ -573,3 +573,52 @@ func TestNoQuota(t *testing.T) {
 		assert.Empty(t, u.RateLimits)
 	}
 }
+
+// quotaRunCount returns how many times the quota was read.
+func (h *harness) quotaRunCount() int {
+	h.quotaMu.Lock()
+	defer h.quotaMu.Unlock()
+	return h.quotaRuns
+}
+
+// A turn that ends while the adapter closes reads no quota: the loop it
+// would report to is going away.
+func TestNoQuotaAfterClose(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, nil, "")
+	h.handshake()
+	require.Eventually(t, func() bool { return h.quotaRunCount() == 1 && !h.a.quotaBusy.Load() }, 5*time.Second, 5*time.Millisecond)
+	prompt := h.turn("hi")
+	h.waitFor("turn_started")
+	closed := make(chan struct{})
+	go func() {
+		_ = h.a.Close()
+		close(closed)
+	}()
+	h.g.expect("session/cancel")
+	h.g.reply(prompt, map[string]any{"stopReason": "cancelled"})
+	<-closed
+	h.waitFor("turn_completed:interrupted")
+	// A read that started would still be busy, or counted.
+	assert.False(t, h.a.quotaBusy.Load())
+	assert.Equal(t, 1, h.quotaRunCount())
+}
+
+// Close stops a quota read under way.
+func TestCloseStopsTheQuotaRead(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, nil, "")
+	hang := make(chan error, 1)
+	h.quotaMu.Lock()
+	h.quotaHang = hang
+	h.quotaMu.Unlock()
+	h.handshake()
+	require.Eventually(t, func() bool { return h.quotaRunCount() == 1 }, 5*time.Second, 5*time.Millisecond)
+	require.NoError(t, h.a.Close())
+	select {
+	case err := <-hang:
+		assert.ErrorIs(t, err, context.Canceled)
+	case <-time.After(5 * time.Second):
+		t.Fatal("Close didn't stop the quota read")
+	}
+}
