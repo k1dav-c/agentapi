@@ -11,6 +11,8 @@ import {useCopy} from "@/lib/use-copy";
 import {fileLinkRef, parseFilePathRef, type FilePathRef} from "@/lib/file-refs";
 import {FilePathCode, inlineCodeClass} from "./file-path";
 import {MarkdownTable} from "./markdown-table";
+import {MermaidPreviewButton} from "./mermaid-preview";
+import {isMermaidLanguage} from "@/lib/mermaid";
 import {useFileViewer} from "./file-viewer-context";
 
 // Set inside a link, where code that names a file stays plain: a click
@@ -66,17 +68,30 @@ function linkifyTerminalText(content: string) {
   return parts;
 }
 
+function getCodeString(node: React.ReactNode): string {
+  if (typeof node === "string") return node;
+  if (Array.isArray(node)) return node.map(getCodeString).join("");
+  if (React.isValidElement(node) && node.props) {
+    return getCodeString((node.props as { children?: React.ReactNode }).children ?? "");
+  }
+  return "";
+}
+
+// codeClassName is the class of a fenced block's code element, which
+// names its language.
+function codeClassName(node: React.ReactNode): string | undefined {
+  const code = React.Children.toArray(node).find(React.isValidElement);
+  return code ? (code.props as {className?: string}).className : undefined;
+}
+
+const codeButtonClass =
+  "grid size-8 place-items-center rounded-md border border-code-block-border bg-code-block-bg text-code-block-text opacity-0 transition hover:bg-code-block-border focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring group-hover/code:opacity-100";
+
+// A fenced code block with a copy button; a mermaid block also gets a
+// button that opens the diagram.
 function CodeBlockCopy({ children }: { children: React.ReactNode }) {
   const {copied, copy} = useCopy();
-
-  const getCodeString = (node: React.ReactNode): string => {
-    if (typeof node === "string") return node;
-    if (Array.isArray(node)) return node.map(getCodeString).join("");
-    if (React.isValidElement(node) && node.props) {
-      return getCodeString((node.props as { children?: React.ReactNode }).children ?? "");
-    }
-    return "";
-  };
+  const mermaid = isMermaidLanguage(codeClassName(children));
 
   // Clipboard access may be blocked: the button stays as it is.
   const handleCopy = () => copy(getCodeString(children));
@@ -86,14 +101,18 @@ function CodeBlockCopy({ children }: { children: React.ReactNode }) {
       <pre className="max-w-full overflow-x-auto rounded-lg border border-code-block-border bg-code-block-bg p-4 text-code-block-text shadow-inner whitespace-pre [&>code]:border-0 [&>code]:bg-transparent [&>code]:p-0 [&>code]:font-normal [&>code]:text-inherit">
         {children}
       </pre>
-      <button
-        type="button"
-        onClick={() => void handleCopy()}
-        className="absolute right-2 top-2 grid size-8 place-items-center rounded-md border border-code-block-border bg-code-block-bg text-code-block-text opacity-0 transition hover:bg-code-block-border focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring group-hover/code:opacity-100"
-        aria-label={copied ? "Copied" : "Copy code"}
-      >
-        {copied ? <Check className="size-3.5" /> : <Clipboard className="size-3.5" />}
-      </button>
+      <div className="absolute right-2 top-2 flex gap-1">
+        {/* Always shown, also on touch screens, which don't hover. */}
+        {mermaid && <MermaidPreviewButton source={getCodeString(children)} className={`${codeButtonClass} opacity-100`} />}
+        <button
+          type="button"
+          onClick={() => void handleCopy()}
+          className={codeButtonClass}
+          aria-label={copied ? "Copied" : "Copy code"}
+        >
+          {copied ? <Check className="size-3.5" /> : <Clipboard className="size-3.5" />}
+        </button>
+      </div>
     </div>
   );
 }

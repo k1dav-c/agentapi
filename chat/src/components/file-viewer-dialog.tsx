@@ -10,6 +10,7 @@ import {CopyButton} from "./message-list/message-item";
 import {DiffView} from "./diff-view";
 import {PathLabel} from "./file-path";
 import {MarkdownDocument} from "./processed-message";
+import {MermaidDiagram} from "./mermaid-preview";
 import {useFileViewer, type FileViewerRequest, type FileViewerTab} from "./file-viewer-context";
 import {FileLoadError, LoadError, Loading, Notice} from "./file-viewer-status";
 import type {FileContent, FileDiff as FileChanges, FileDiffStatus, FilePreview} from "@/lib/chat-api";
@@ -68,11 +69,13 @@ function FileViewerBody({request}: {request: FileViewerRequest}) {
   const kind = previewKind(path);
   // A raster image shows on the File tab; SVG is text, so its image is the
   // preview.
-  const hasPreview = kind === "html" || kind === "markdown" || (kind === "image" && /\.svg$/i.test(path));
+  // A Markdown or Mermaid preview renders the file's text.
+  const textPreview = kind === "markdown" || kind === "mermaid";
+  const hasPreview = kind === "html" || textPreview || (kind === "image" && /\.svg$/i.test(path));
   const [tab, setTab] = useState<FileViewerTab>(() => {
     if (request.tab && (request.tab !== "preview" || hasPreview)) return request.tab;
     if (change) return "diff";
-    return kind === "markdown" ? "preview" : "file";
+    return textPreview ? "preview" : "file";
   });
   const [file, loadFile] = useLoaded(useCallback(() => getFileContent(path), [getFileContent, path]));
   const [changes, loadChanges] = useLoaded(useCallback(() => getFileDiff(path), [getFileDiff, path]));
@@ -80,9 +83,8 @@ function FileViewerBody({request}: {request: FileViewerRequest}) {
   // Bumped to show an image again (Reload): its URL changes.
   const [imageVersion, setImageVersion] = useState(0);
 
-  // Each tab reads its part when it is first shown. A Markdown preview
-  // renders the file's text.
-  const needsFile = tab === "file" || (tab === "preview" && kind === "markdown");
+  // Each tab reads its part when it is first shown.
+  const needsFile = tab === "file" || (tab === "preview" && textPreview);
   useEffect(() => {
     if (needsFile && file === null) loadFile();
   }, [needsFile, file, loadFile]);
@@ -102,13 +104,13 @@ function FileViewerBody({request}: {request: FileViewerRequest}) {
     path;
   // What the shown tab loads: an SVG preview is an <img>, which loads by
   // itself.
-  const current = tab === "diff" ? changes : tab !== "preview" || kind === "markdown" ? file : kind === "html" ? page : null;
+  const current = tab === "diff" ? changes : tab !== "preview" || textPreview ? file : kind === "html" ? page : null;
   const loading = current?.state === "loading";
   const reload = () => {
     setImageVersion((version) => version + 1);
     if (tab === "diff") loadChanges();
     else if (tab === "preview" && kind === "html") loadPage();
-    else if (tab === "file" || kind === "markdown") loadFile();
+    else if (tab === "file" || textPreview) loadFile();
   };
   const reloadLabel = tab === "diff" ? "Reload the changes" : tab === "preview" ? "Reload the preview" : "Reload the file";
 
@@ -289,7 +291,8 @@ function PreviewPane({
   }
   if (!file || file.state === "loading") return <Loading>Loading the file…</Loading>;
   if (file.state === "error") return <FileLoadError error={file.error} subject="file" request={request} onRetry={onRetry} />;
-  if (file.data.binary) return <Notice icon={FileQuestion} title="Not a text file" text="It can't be shown as Markdown." />;
+  if (file.data.binary) return <Notice icon={FileQuestion} title="Not a text file" text={`It can't be shown as ${kind === "mermaid" ? "a diagram" : "Markdown"}.`} />;
+  if (kind === "mermaid") return <MermaidDiagram source={file.data.content} />;
   return <MarkdownPreview file={file.data} />;
 }
 

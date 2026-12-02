@@ -178,3 +178,17 @@ describe("ProcessedMessage file paths", () => {
     expect(render("`lib/a.go`", true)).not.toContain('role="button"');
   });
 });
+
+describe("ProcessedMessage mermaid blocks", () => {
+  test("a mermaid block has a button that opens the diagram", () => {
+    const html = render("```mermaid\nflowchart LR\n  A --> B\n```", true);
+    expect(html).toContain('aria-label="Preview diagram"');
+    expect(html).toContain('aria-label="Copy code"');
+  });
+
+  test("other code blocks don't", () => {
+    const html = render("```go\nfunc main() {}\n```", true);
+    expect(html).not.toContain("Preview diagram");
+    expect(html).toContain('aria-label="Copy code"');
+  });
+});
