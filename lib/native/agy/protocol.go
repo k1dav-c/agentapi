@@ -287,7 +287,7 @@ type sessionUpdate struct {
 	ConfigOptions []configOption `json:"configOptions"`
 }
 
-// updateMeta is the _meta of a message chunk (Gemini CLI's): reset says the
+// updateMeta is the _meta agy adds to a message chunk: reset says the
 // model's answer starts over after a stream that broke off.
 type updateMeta struct {
 	Retry bool `json:"retry"`

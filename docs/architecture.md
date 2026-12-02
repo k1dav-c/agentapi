@@ -441,7 +441,7 @@ type Factory func(resume Resume) (Adapter, error)
 - **Usage limits.** When the account's usage limit stops a turn, the adapter
   ends it with the `limited` stop reason (Claude Code's limit messages and a
   `rejected` rate limit event, Codex's `usageLimitExceeded`, a quota error of
-  Pi's provider). The conversation keeps it as a `LimitStop` with the reset
+  Pi's provider, an agy error that says the quota is used up). The conversation keeps it as a `LimitStop` with the reset
   time until a turn starts: the server's queue waits while it holds
   (`HoldsQueue`), and a continuation scheduled for the reset
   (`ScheduleContinue`, `--auto-continue`) goes out on the queue's tick before
@@ -458,7 +458,7 @@ type Factory func(resume Resume) (Adapter, error)
   Codex's `codexErrorInfo`), Codex's `serverOverloaded`, a connection that
   failed, Pi's `auto_retry_end` without success, or text `IsTransientError`
   matches. Usage limits and login problems are classified first
-  (`ClassifyFailure`, which all three adapters call). The conversation
+  (`ClassifyFailure`, which all four adapters call). The conversation
   keeps a `RetryWait` with the next retry's time
   (`Policy.RetryDelays`, `--retry-delays`), warns instead of reporting an
   error, and holds the queue (`HoldsQueue`). `ContinueIfDue` sends

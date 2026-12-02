@@ -357,7 +357,7 @@ type Factory func(resume Resume) (Adapter, error)
   沒有送出 `agent_settled`，這時 adapter 會在 Pi 安靜 10 秒後自行結束回合（壓縮或重試期間不算）。
 - **用量限制。** 帳號的用量限制讓回合停下時，adapter 會以 `limited` 停止原因結束回合（Claude Code
   的限制訊息與 `rejected` 的 rate limit 事件、Codex 的 `usageLimitExceeded`、Pi 模型供應商的
-  額度錯誤）。對話會把它記成帶有重置時間的 `LimitStop`，直到下一個回合開始：期間伺服器的佇列
+  額度錯誤、agy 說額度已用完的錯誤）。對話會把它記成帶有重置時間的 `LimitStop`，直到下一個回合開始：期間伺服器的佇列
   會等待（`HoldsQueue`），而排定在重置時的繼續（`ScheduleContinue`、`--auto-continue`）會在佇列
   的派送迴圈中、排隊的訊息之前送出。用量限制停下的回合和等待重試的失敗回合（見下一項）在
   `hold.go` 裡是同一種暫停，一個對話最多只有一個：新回合開始時結束，訊息沒送到 agent 的回合會
@@ -367,7 +367,7 @@ type Factory func(resume Resume) (Adapter, error)
 - **暫時性錯誤。** agent 自己重試後，回合仍因可能自行恢復的上游錯誤失敗時，會以 `transient`
   停止原因結束：HTTP 5xx 或 429（Claude Code 的 `api_error_status`、Codex `codexErrorInfo` 的
   `httpStatusCode`）、Codex 的 `serverOverloaded`、連線失敗、Pi 沒有成功的 `auto_retry_end`，或
-  `IsTransientError` 比對到的文字。用量限制和登入問題會先判斷（三個 adapter 都呼叫
+  `IsTransientError` 比對到的文字。用量限制和登入問題會先判斷（四個 adapter 都呼叫
   `ClassifyFailure`）。對話會記下一個 `RetryWait`，含下次重試的時間（`Policy.RetryDelays`、`--retry-delays`），以警告而不是錯誤回報，並讓佇列等待
   （`HoldsQueue`）。時間到了，`ContinueIfDue` 會在佇列的派送迴圈中送出 `ContinuePrompt`；這個回合又
   以同樣方式失敗時，改等下一個間隔（從它接續的暫停計數），最後一次也失敗就當成錯誤。新回合開始時

@@ -114,8 +114,9 @@ type nativeAdapterConfig struct {
 
 // nativeFactory returns the factory of the agent's adapter. native-demo, a
 // simulated agent for developing clients (lib/native/demo), runs as any
-// type: posing as Claude Code, Codex, Pi or Antigravity CLI, AgentAPI reads
-// that agent's session logs for it (its earlier sessions and subagents).
+// type: posing as Claude Code, Codex or Pi, AgentAPI reads that agent's
+// session logs for it (its earlier sessions and subagents); agy's aren't
+// read.
 func nativeFactory(agentType instanceapi.AgentType, cfg nativeAdapterConfig) (native.Factory, error) {
 	if cfg.Program == demo.Program {
 		return demo.Factory(demo.Options{}), nil

@@ -73,8 +73,8 @@ func (cfg Config) logger() *slog.Logger {
 
 // Timeouts.
 const (
-	// interruptTimeout is how long an interrupted turn waits for Gemini
-	// CLI to end it before the adapter ends it.
+	// interruptTimeout is how long an interrupted turn waits for
+	// Antigravity CLI to end it before the adapter ends it.
 	interruptTimeout = agentio.InterruptTimeout
 	// snapshotInterval is the shortest time between two snapshots of a
 	// message that is streaming.

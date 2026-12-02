@@ -62,8 +62,8 @@ func (a *Adapter) handleRecord(line []byte) {
 }
 
 // nextWake returns when the loop has to act without output: to send a
-// snapshot the throttle held back, or to end an interrupted turn Gemini
-// CLI didn't end.
+// snapshot the throttle held back, or to end an interrupted turn
+// Antigravity CLI didn't end.
 func (a *Adapter) nextWake() time.Time {
 	return agentio.Earliest(a.loop.throttle.Next(), a.loop.interrupt.Next())
 }
