@@ -222,13 +222,13 @@ func TestHubPinsRefused(t *testing.T) {
 // again: by pin, then by ID.
 func TestHubPinsFromAnEditedFile(t *testing.T) {
 	statePath := filepath.Join(t.TempDir(), "instances.json")
-	stored := `[
+	stored := `{"version": 1, "instances": [
 		{"id": "a", "url": "http://a", "source": "manual", "last_seen": "2026-11-01T09:00:00Z", "pin": 7},
 		{"id": "b", "url": "http://b", "source": "manual", "last_seen": "2026-11-01T09:00:00Z", "pin": 3},
 		{"id": "c", "url": "http://c", "source": "manual", "last_seen": "2026-11-01T09:00:00Z", "pin": 3},
 		{"id": "d", "url": "http://d", "source": "manual", "last_seen": "2026-11-01T09:00:00Z", "pin": -2},
 		{"id": "e", "url": "http://e", "source": "manual", "last_seen": "2026-11-01T09:00:00Z"}
-	]`
+	]}`
 	require.NoError(t, os.WriteFile(statePath, []byte(stored), 0o600))
 	hubURL := startHubWith(t, hub.Config{StatePath: statePath}, false).URL
 	assert.Equal(t, map[string]int{"a": 3, "b": 1, "c": 2, "d": 0, "e": 0}, pins(t, hubURL))

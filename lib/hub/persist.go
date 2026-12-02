@@ -1,7 +1,6 @@
 package hub
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -138,8 +137,6 @@ func writeFileAtomic(path string, data []byte) error {
 }
 
 // stateVersion is the version of the file of instances this hub writes.
-// A hub of 2.2 or earlier wrote a bare array of instances, which this one
-// reads too; such a hub takes the envelope for damaged (see readState).
 const stateVersion = 1
 
 // stateFile is the file of instances, and of the hub's settings.
@@ -149,19 +146,6 @@ type stateFile struct {
 	// Settings are the hub's settings, since 3.8. A new field rather than
 	// a new version: a hub that doesn't know a version refuses to start.
 	Settings *hubSettings `json:"settings,omitempty"`
-	// Favorites are the favorites as a hub of 3.5 to 3.7 kept them, read
-	// when Settings is missing. Hubs of 3.8 to 3.15 wrote them too; this
-	// one doesn't.
-	Favorites []Favorite `json:"favorites,omitempty"`
-}
-
-// settings are the hub's settings the file keeps: Settings, or those of
-// a hub that kept only its favorites.
-func (f stateFile) settings() hubSettings {
-	if f.Settings != nil {
-		return *f.Settings
-	}
-	return hubSettings{Favorites: f.Favorites}
 }
 
 // errDamaged is a file of instances that doesn't parse.
@@ -178,19 +162,10 @@ func (e newerStateError) Error() string {
 	return fmt.Sprintf("%s is of a newer hub (file version %d; this hub reads %d): run that hub, or start from %s.bak", e.path, e.version, stateVersion, e.path)
 }
 
-// decodeState reads the file of instances: the envelope, or the bare array
-// of a hub before it.
+// decodeState reads the file of instances.
 func decodeState(path string, data []byte) (stateFile, error) {
-	trimmed := bytes.TrimSpace(data)
-	if bytes.HasPrefix(trimmed, []byte("[")) {
-		var stored []storedInstance
-		if err := json.Unmarshal(trimmed, &stored); err != nil {
-			return stateFile{}, fmt.Errorf("%w: %w", errDamaged, err)
-		}
-		return stateFile{Version: stateVersion, Instances: stored}, nil
-	}
 	var file stateFile
-	if err := json.Unmarshal(trimmed, &file); err != nil {
+	if err := json.Unmarshal(data, &file); err != nil {
 		return stateFile{}, fmt.Errorf("%w: %w", errDamaged, err)
 	}
 	switch {

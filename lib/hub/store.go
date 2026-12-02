@@ -325,7 +325,10 @@ func newStore(path string, logger *slog.Logger, clock quartz.Clock) (*store, err
 	}
 	// A file edited by hand may have favorites the API refuses: the hub
 	// starts without them.
-	settings := file.settings()
+	var settings hubSettings
+	if file.Settings != nil {
+		settings = *file.Settings
+	}
 	if favorites, err := normalizeFavorites(settings.Favorites); err == nil {
 		s.settings.Favorites = favorites
 	} else if len(settings.Favorites) > 0 {

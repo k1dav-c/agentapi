@@ -173,7 +173,7 @@ func TestChangedAtAfterARestart(t *testing.T) {
 
 	// A file of an earlier hub.
 	require.NoError(t, again.close())
-	require.NoError(t, os.WriteFile(path, []byte(`[{"id": "dev:3", "url": "http://dev:3", "source": "webhook", "last_seen": "2026-10-30T09:00:00Z"}]`), 0o600))
+	require.NoError(t, os.WriteFile(path, []byte(`{"version": 1, "instances": [{"id": "dev:3", "url": "http://dev:3", "source": "webhook", "last_seen": "2026-10-30T09:00:00Z"}]}`), 0o600))
 	earlier, err := newStore(path, logger, clock)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = earlier.close() })
