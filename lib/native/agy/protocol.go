@@ -2,74 +2,15 @@ package agy
 
 import (
 	"encoding/json"
-	"fmt"
 )
 
 // protocolVersion is the Agent Client Protocol version the adapter speaks.
 const protocolVersion = 1
 
-// The JSON-RPC 2.0 envelope of every line, either way. A line with a
-// method is a request (with an id) or a notification; one without is the
-// response to the request with its id.
-type rpcMessage struct {
-	JSONRPC string          `json:"jsonrpc"`
-	ID      json.RawMessage `json:"id,omitempty"`
-	Method  string          `json:"method,omitempty"`
-	Params  json.RawMessage `json:"params,omitempty"`
-	Result  json.RawMessage `json:"result,omitempty"`
-	Error   *rpcError       `json:"error,omitempty"`
-}
-
-// rpcError is a JSON-RPC error.
-type rpcError struct {
-	Code    int             `json:"code"`
-	Message string          `json:"message"`
-	Data    json.RawMessage `json:"data,omitempty"`
-}
-
-func (e *rpcError) Error() string {
-	if e.Message == "" {
-		return fmt.Sprintf("error %d", e.Code)
-	}
-	return e.Message
-}
-
-// JSON-RPC error codes.
-const (
-	codeMethodNotFound = -32601
-	// codeAuthRequired is ACP's "authentication required"; Antigravity CLI
-	// also uses it for a missing API key and for most of its failures.
-	codeAuthRequired = -32000
-)
-
-// rpcReply is the outcome of a request: its result or its error.
-type rpcReply struct {
-	result json.RawMessage
-	err    *rpcError
-}
-
-// outRequest is a request the adapter sends.
-type outRequest struct {
-	JSONRPC string `json:"jsonrpc"`
-	ID      int64  `json:"id"`
-	Method  string `json:"method"`
-	Params  any    `json:"params"`
-}
-
-// outNotification is a notification the adapter sends.
-type outNotification struct {
-	JSONRPC string `json:"jsonrpc"`
-	Method  string `json:"method"`
-	Params  any    `json:"params"`
-}
-
-// outResponse answers a request of the agent.
-type outResponse struct {
-	JSONRPC string          `json:"jsonrpc"`
-	ID      json.RawMessage `json:"id"`
-	Result  any             `json:"result,omitempty"`
-	Error   *rpcError       `json:"error,omitempty"`
-}
+// codeAuthRequired is ACP's "authentication required" error code;
+// Antigravity CLI also uses it for a missing API key and for most of its
+// failures. The messages are JSON-RPC 2.0 (lib/native/jsonrpc).
+const codeAuthRequired = -32000
 
 type initializeParams struct {
 	ProtocolVersion    int                `json:"protocolVersion"`

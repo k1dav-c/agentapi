@@ -12,6 +12,7 @@ import (
 	"github.com/coder/agentapi/lib/agentstate"
 	"github.com/coder/agentapi/lib/native"
 	"github.com/coder/agentapi/lib/native/agentio"
+	"github.com/coder/agentapi/lib/native/jsonrpc"
 	"github.com/coder/agentapi/lib/transcript"
 )
 
@@ -30,12 +31,6 @@ func joinDetail(detail, more string) string {
 	}
 	return detail + "\n\n" + more
 }
-
-// JSON-RPC error codes for the server requests AgentAPI declines.
-const (
-	errCodeMethodNotFound = -32601
-	errCodeInvalidParams  = -32602
-)
 
 // pendingRequest is a server request waiting for the user.
 type pendingRequest struct {
@@ -83,11 +78,11 @@ func (s *loopState) serverRequest(msg rpcMessage) {
 	case methodPermissions:
 		r, req, ok = s.permissionsRequest(msg)
 	default:
-		s.decline(msg, errCodeMethodNotFound, "AgentAPI does not handle "+msg.Method)
+		s.decline(msg, jsonrpc.CodeMethodNotFound, "AgentAPI does not handle "+msg.Method)
 		return
 	}
 	if !ok {
-		s.decline(msg, errCodeInvalidParams, "AgentAPI can't read the params of "+msg.Method)
+		s.decline(msg, jsonrpc.CodeInvalidParams, "AgentAPI can't read the params of "+msg.Method)
 		return
 	}
 	r.id = s.a.prefix + "-" + strings.Trim(string(msg.ID), `"`)
@@ -105,7 +100,7 @@ func (s *loopState) serverRequest(msg rpcMessage) {
 // decline answers a request AgentAPI can't show with an error.
 func (s *loopState) decline(msg rpcMessage, code int, message string) {
 	s.a.log.Warn("Declining a Codex request AgentAPI can't show", "method", msg.Method)
-	s.a.writeAsync(rpcResponse{JSONRPC: "2.0", ID: msg.ID, Error: &rpcError{Code: code, Message: message}})
+	s.a.respondAsync(msg.ID, nil, &jsonrpc.Error{Code: code, Message: message})
 }
 
 // addOption offers opt and records the result it sends. An option already
@@ -631,7 +626,7 @@ func (a *Adapter) Respond(ctx context.Context, requestID string, response agents
 	}
 	a.mu.Unlock()
 
-	err = a.write(ctx, rpcResponse{JSONRPC: "2.0", ID: r.rpcID, Result: result})
+	err = a.rpc.Respond(ctx, r.rpcID, result, nil)
 	a.mu.Lock()
 	r.answered.Written(err)
 	a.mu.Unlock()
@@ -690,7 +685,7 @@ func (s *loopState) closeTurnRequests() {
 	for id, r := range s.a.requests {
 		delete(s.a.requests, id)
 		if result, ok := r.dismissal(); ok && !r.answered.Answering {
-			s.a.writeAsync(rpcResponse{JSONRPC: "2.0", ID: r.rpcID, Result: result})
+			s.a.respondAsync(r.rpcID, result, nil)
 		}
 	}
 }

@@ -22,6 +22,7 @@ import (
 	"github.com/coder/agentapi/lib/agentstate"
 	"github.com/coder/agentapi/lib/native"
 	"github.com/coder/agentapi/lib/native/agentio"
+	"github.com/coder/agentapi/lib/native/jsonrpc"
 	"github.com/coder/agentapi/lib/native/procutil"
 	"github.com/coder/agentapi/lib/procenv"
 )
@@ -114,14 +115,13 @@ type Adapter struct {
 
 	writer *agentio.Writer
 	host   *agentio.Host
-	// calls are the requests waiting for their responses, by id; Close
-	// fails them with errExited once Antigravity CLI's output ended.
-	calls agentio.Calls[int64, rpcReply]
+	// rpc sends the adapter's requests; handleExit fails those still
+	// waiting with errExited once Antigravity CLI's output ended.
+	rpc *jsonrpc.Client
 
 	mu        sync.Mutex
 	started   bool
 	exited    bool
-	nextID    int64
 	sessionID string
 	caps      agentstate.Capabilities
 	// turnActive is set from StartTurn until the turn ended; turnSeq
@@ -175,6 +175,7 @@ func newAdapter(cfg Config, args []string, resumeRef string) *Adapter {
 		cfg.Clock = quartz.NewReal()
 	}
 	log := cfg.logger().With("agent", "agy")
+	writer := agentio.NewWriter("agy")
 	a := &Adapter{
 		cfg:              cfg,
 		args:             args,
@@ -184,7 +185,8 @@ func newAdapter(cfg Config, args []string, resumeRef string) *Adapter {
 		idPrefix:         "agy-" + native.RequestPrefix(),
 		interruptTimeout: interruptTimeout,
 		clock:            cfg.Clock,
-		writer:           agentio.NewWriter("agy"),
+		writer:           writer,
+		rpc:              jsonrpc.NewClient(writer),
 		permissions:      make(map[string]*permission),
 		caps:             agentstate.Capabilities{Interrupt: true, Steer: true, Settings: true},
 		skipsPermissions: skipsPermissions(args),
@@ -259,7 +261,7 @@ func (a *Adapter) Start(ctx context.Context, sink native.Sink) error {
 		err = a.request(ctx, "session/new", newSessionParams{CWD: a.cfg.CWD, MCPServers: []any{}}, &session)
 	}
 	if err != nil {
-		var rpcErr *rpcError
+		var rpcErr *jsonrpc.Error
 		if errors.As(err, &rpcErr) && isLoginError(rpcErr) {
 			login := loginHint
 			login.Detail = strings.TrimRight(rpcErr.Message, ".") + ". " + loginHint.Detail
@@ -302,53 +304,21 @@ func (a *Adapter) startError(err error) error {
 	return a.host.StartError(fmt.Errorf("agy didn't open its session: %w", err))
 }
 
-// register registers a request under a new id. onResult, if set, gets its
-// response on the loop.
-func (a *Adapter) register(onResult func(rpcReply, error)) (int64, *agentio.Call[rpcReply], error) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if a.exited {
-		return 0, nil, errExited
-	}
-	a.nextID++
-	id := a.nextID
-	call, err := a.calls.Add(id, onResult)
-	if err != nil {
-		return 0, nil, err
-	}
-	return id, call, nil
-}
-
 // request sends a request and waits for its response, which it decodes
-// into out unless out is nil. An error response is an *rpcError. A request
-// that was sent and got no response fails with native.ErrUnconfirmed.
+// into out unless out is nil. An error response is a *jsonrpc.Error. A
+// request that was sent and got no response fails with
+// native.ErrUnconfirmed.
 func (a *Adapter) request(ctx context.Context, method string, params, out any) error {
-	id, call, err := a.register(nil)
+	result, err := a.rpc.Call(ctx, method, params, nil)
 	if err != nil {
 		return err
 	}
-	if err := a.writer.Write(ctx, outRequest{JSONRPC: "2.0", ID: id, Method: method, Params: params}); err != nil {
-		a.calls.WriteFailed(id, err)
-		return err
-	}
-	r, err := a.calls.Await(ctx, id, call)
-	if err != nil {
-		return err
-	}
-	if r.err != nil {
-		return r.err
-	}
-	if out != nil && len(r.result) > 0 {
-		if err := a.drift.Decode(method+" result", r.result, out); err != nil {
+	if out != nil && len(result) > 0 {
+		if err := a.drift.Decode(method+" result", result, out); err != nil {
 			a.log.Warn("Malformed Antigravity CLI result", "method", method, "error", err)
 		}
 	}
 	return nil
-}
-
-// notify sends a notification.
-func (a *Adapter) notify(ctx context.Context, method string, params any) error {
-	return a.writer.Write(ctx, outNotification{JSONRPC: "2.0", Method: method, Params: params})
 }
 
 // StartTurn sends the message as a session/prompt request. It returns once
@@ -379,13 +349,8 @@ func (a *Adapter) StartTurn(ctx context.Context, input native.Input) error {
 	sessionID := a.sessionID
 	a.mu.Unlock()
 
-	id, _, err := a.register(func(r rpcReply, err error) { a.promptDone(turn, number, r, err) })
-	if err == nil {
-		err = a.writer.Write(ctx, outRequest{JSONRPC: "2.0", ID: id, Method: "session/prompt", Params: promptParams{SessionID: sessionID, Prompt: prompt}})
-		if err != nil {
-			a.calls.WriteFailed(id, err)
-		}
-	}
+	_, err = a.rpc.Send(ctx, "session/prompt", promptParams{SessionID: sessionID, Prompt: prompt},
+		func(r jsonrpc.Reply, err error) { a.promptDone(turn, number, r, err) })
 	if err != nil && !errors.Is(err, native.ErrUnconfirmed) {
 		// Antigravity CLI didn't get it: no turn began.
 		a.mu.Lock()
@@ -444,13 +409,8 @@ func (a *Adapter) Steer(ctx context.Context, input native.Input) error {
 	sessionID := a.sessionID
 	a.mu.Unlock()
 
-	id, _, err := a.register(func(r rpcReply, err error) { a.promptDone(turn, s.prompt, r, err) })
-	if err == nil {
-		err = a.writer.Write(ctx, outRequest{JSONRPC: "2.0", ID: id, Method: "session/prompt", Params: promptParams{SessionID: sessionID, Prompt: blocks}})
-		if err != nil {
-			a.calls.WriteFailed(id, err)
-		}
-	}
+	_, err = a.rpc.Send(ctx, "session/prompt", promptParams{SessionID: sessionID, Prompt: blocks},
+		func(r jsonrpc.Reply, err error) { a.promptDone(turn, s.prompt, r, err) })
 	if err != nil && !errors.Is(err, native.ErrUnconfirmed) {
 		a.dropSteer(before, s)
 		return err
@@ -493,7 +453,7 @@ func (a *Adapter) Interrupt(ctx context.Context) error {
 	turn := a.turnSeq
 	sessionID := a.sessionID
 	a.mu.Unlock()
-	err := a.notify(ctx, "session/cancel", sessionIDParams{SessionID: sessionID})
+	err := a.rpc.Notify(ctx, "session/cancel", sessionIDParams{SessionID: sessionID})
 	if errors.Is(err, native.ErrUnconfirmed) {
 		a.log.Warn("Antigravity CLI didn't confirm the cancel; the turn ends by the deadline if Antigravity CLI doesn't end it", "error", err)
 		err = nil
@@ -555,7 +515,7 @@ func (a *Adapter) cancelForClose(ctx context.Context) <-chan struct{} {
 		return nil
 	}
 	go func() {
-		if a.notify(ctx, "session/cancel", sessionIDParams{SessionID: sessionID}) == nil {
+		if a.rpc.Notify(ctx, "session/cancel", sessionIDParams{SessionID: sessionID}) == nil {
 			a.post(func() { a.cancelPermissions(false) })
 		}
 	}()

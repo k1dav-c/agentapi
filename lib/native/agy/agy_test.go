@@ -12,6 +12,7 @@ import (
 
 	"github.com/coder/agentapi/lib/agentstate"
 	"github.com/coder/agentapi/lib/native"
+	"github.com/coder/agentapi/lib/native/jsonrpc"
 	"github.com/coder/agentapi/lib/transcript"
 )
 
@@ -387,7 +388,7 @@ func TestUnknownRequest(t *testing.T) {
 	h.g.send(map[string]any{"jsonrpc": "2.0", "id": 3, "method": "fs/read_text_file", "params": map[string]any{"path": "/etc/passwd"}})
 	answer := h.g.next()
 	assert.EqualValues(t, 3, answer["id"])
-	assert.EqualValues(t, codeMethodNotFound, answer["error"].(map[string]any)["code"])
+	assert.EqualValues(t, jsonrpc.CodeMethodNotFound, answer["error"].(map[string]any)["code"])
 }
 
 func TestTurnErrors(t *testing.T) {

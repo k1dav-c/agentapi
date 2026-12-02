@@ -11,6 +11,7 @@ import (
 	"github.com/coder/agentapi/lib/agentstate"
 	"github.com/coder/agentapi/lib/native"
 	"github.com/coder/agentapi/lib/native/agentio"
+	"github.com/coder/agentapi/lib/native/jsonrpc"
 	"github.com/coder/agentapi/lib/transcript"
 )
 
@@ -98,7 +99,7 @@ func (a *Adapter) handleExit() {
 	a.exited = true
 	a.permissions = make(map[string]*permission)
 	a.mu.Unlock()
-	a.calls.Close(errExited)
+	a.rpc.Close(errExited)
 	if _, _, ok := a.stopTurn(); ok {
 		a.finishMessage()
 		a.finishTools()
@@ -109,7 +110,7 @@ func (a *Adapter) handleExit() {
 }
 
 func (a *Adapter) handleLine(line []byte) {
-	var msg rpcMessage
+	var msg jsonrpc.Message
 	if _, err := agentio.Decode(line, &msg); err != nil {
 		a.log.Warn("Antigravity CLI wrote a line that is not JSON", "error", err)
 		return
@@ -127,39 +128,39 @@ func (a *Adapter) handleLine(line []byte) {
 }
 
 // handleResponse hands a response to the request with its id.
-func (a *Adapter) handleResponse(msg rpcMessage) {
+func (a *Adapter) handleResponse(msg jsonrpc.Message) {
 	id, err := strconv.ParseInt(string(msg.ID), 10, 64)
 	if err != nil {
 		a.drift.Unexpected("a response to a request the adapter didn't make", "id", string(msg.ID))
 		return
 	}
-	if !a.calls.Resolve(id, rpcReply{result: msg.Result, err: msg.Error}, nil) {
+	if !a.rpc.Resolve(id, jsonrpc.Reply{Result: msg.Result, Err: msg.Error}) {
 		a.log.Debug("Antigravity CLI answered a request nobody waits for", "id", id)
 	}
 }
 
 // handleRequest handles a request of Antigravity CLI. The adapter offers no
 // file system or terminal, so only approvals are expected.
-func (a *Adapter) handleRequest(msg rpcMessage) {
+func (a *Adapter) handleRequest(msg jsonrpc.Message) {
 	switch msg.Method {
 	case "session/request_permission":
 		if p, ok := decodeParams[permissionParams](a, msg.Method, msg.Params); ok {
 			a.openPermission(msg.ID, p)
 			return
 		}
-		a.answer(msg.ID, nil, &rpcError{Code: -32602, Message: "invalid params"})
+		a.answer(msg.ID, nil, &jsonrpc.Error{Code: jsonrpc.CodeInvalidParams, Message: "invalid params"})
 	default:
 		a.drift.Unknown(msg.Method)
-		a.answer(msg.ID, nil, &rpcError{Code: codeMethodNotFound, Message: "method not found: " + msg.Method})
+		a.answer(msg.ID, nil, &jsonrpc.Error{Code: jsonrpc.CodeMethodNotFound, Message: "method not found: " + msg.Method})
 	}
 }
 
 // answer answers a request of Antigravity CLI, from the loop.
-func (a *Adapter) answer(id json.RawMessage, result any, err *rpcError) {
-	a.writer.WriteAsync(outResponse{JSONRPC: "2.0", ID: id, Result: result, Error: err}, a.log)
+func (a *Adapter) answer(id json.RawMessage, result any, err *jsonrpc.Error) {
+	a.rpc.RespondAsync(id, result, err, a.log)
 }
 
-func (a *Adapter) handleNotification(msg rpcMessage) {
+func (a *Adapter) handleNotification(msg jsonrpc.Message) {
 	if msg.Method != "session/update" {
 		a.drift.Unknown(msg.Method)
 		return
@@ -284,7 +285,7 @@ func (a *Adapter) startTurn(turn int, input native.Input) {
 
 // promptDone handles the response to prompt, of turn: the end of the
 // turn, unless a steer took over the turn (steerDone).
-func (a *Adapter) promptDone(turn, prompt int, r rpcReply, _ error) {
+func (a *Adapter) promptDone(turn, prompt int, r jsonrpc.Reply, _ error) {
 	if !a.isCurrentTurn(turn) {
 		a.log.Debug("Antigravity CLI answered the prompt of a turn that ended")
 		return
@@ -294,19 +295,19 @@ func (a *Adapter) promptDone(turn, prompt int, r rpcReply, _ error) {
 	}
 	a.startTurn(turn, a.currentPrompt())
 	result := native.TurnResult{StopReason: native.StopReasonEndTurn}
-	if r.err != nil {
+	if r.Err != nil {
 		result.StopReason = native.StopReasonError
-		result.Error = r.err.Message
+		result.Error = r.Err.Message
 		if result.Error == "" {
-			result.Error = r.err.Error()
+			result.Error = r.Err.Error()
 		}
-		auth := isLoginError(r.err)
+		auth := isLoginError(r.Err)
 		if auth {
 			a.reportLogin()
 		}
 		status := 0
-		if r.err.Code >= 400 && r.err.Code < 600 {
-			status = r.err.Code
+		if r.Err.Code >= 400 && r.Err.Code < 600 {
+			status = r.Err.Code
 		}
 		native.ClassifyFailure(&result, native.FailureHints{
 			Limit:     isLimitError(result.Error),
@@ -318,7 +319,7 @@ func (a *Adapter) promptDone(turn, prompt int, r rpcReply, _ error) {
 		return
 	}
 	var res promptResult
-	_ = a.drift.Decode("session/prompt result", r.result, &res)
+	_ = a.drift.Decode("session/prompt result", r.Result, &res)
 	switch res.StopReason {
 	case "end_turn", "":
 	case "cancelled":
@@ -348,9 +349,9 @@ func (a *Adapter) promptDone(turn, prompt int, r rpcReply, _ error) {
 // steer agy refused, and reports whether it was one. agy answers the
 // prompt before a steer it took with end_turn: the steer's message joins
 // the turn, whose end its own response brings.
-func (a *Adapter) steerDone(prompt int, r rpcReply) bool {
+func (a *Adapter) steerDone(prompt int, r jsonrpc.Reply) bool {
 	a.mu.Lock()
-	if s := a.steers[prompt]; s != nil && r.err == nil {
+	if s := a.steers[prompt]; s != nil && r.Err == nil {
 		// agy took the steer.
 		delete(a.steers, prompt)
 		a.prompt = s.input
@@ -361,12 +362,12 @@ func (a *Adapter) steerDone(prompt int, r rpcReply) bool {
 		return true
 	}
 	for before, s := range a.steers {
-		if s.prompt == prompt && r.err != nil {
+		if s.prompt == prompt && r.Err != nil {
 			// agy refused the steer; the prompt before still runs.
 			delete(a.steers, before)
 			a.livePrompt = before
 			a.mu.Unlock()
-			s.done <- fmt.Errorf("agy didn't take the message: %w", r.err)
+			s.done <- fmt.Errorf("agy didn't take the message: %w", r.Err)
 			return true
 		}
 	}

@@ -1,6 +1,10 @@
 package codex
 
-import "encoding/json"
+import (
+	"encoding/json"
+
+	"github.com/coder/agentapi/lib/native/jsonrpc"
+)
 
 // Hand-written types for the parts of the `codex app-server` protocol
 // (codex-cli 0.160) the adapter uses, following the JSON schema that
@@ -12,12 +16,8 @@ import "encoding/json"
 // rpcMessage is any line on the wire. Server messages carry no "jsonrpc"
 // field; notifications carry an extra emittedAtMs.
 type rpcMessage struct {
-	ID          json.RawMessage `json:"id,omitempty"`
-	Method      string          `json:"method,omitempty"`
-	Params      json.RawMessage `json:"params,omitempty"`
-	Result      json.RawMessage `json:"result,omitempty"`
-	Error       *rpcError       `json:"error,omitempty"`
-	EmittedAtMs int64           `json:"emittedAtMs,omitempty"`
+	jsonrpc.Message
+	EmittedAtMs int64 `json:"emittedAtMs,omitempty"`
 }
 
 // kind names the message for drift warnings: its method, or "response".
@@ -28,29 +28,8 @@ func (m *rpcMessage) kind() string {
 	return "response"
 }
 
-// rpcError is a JSON-RPC error. app-server uses -32600 for every error.
-type rpcError struct {
-	Code    int    `json:"code"`
-	Message string `json:"message"`
-}
-
-func (e *rpcError) Error() string { return e.Message }
-
-// rpcRequest is a request or notification written to app-server.
-type rpcRequest struct {
-	JSONRPC string `json:"jsonrpc"`
-	ID      *int64 `json:"id,omitempty"`
-	Method  string `json:"method"`
-	Params  any    `json:"params,omitempty"`
-}
-
-// rpcResponse answers a server request.
-type rpcResponse struct {
-	JSONRPC string          `json:"jsonrpc"`
-	ID      json.RawMessage `json:"id"`
-	Result  any             `json:"result,omitempty"`
-	Error   *rpcError       `json:"error,omitempty"`
-}
+// app-server answers a request it refuses with a jsonrpc.Error of code
+// -32600, whatever the reason.
 
 // --- initialize ---
 
