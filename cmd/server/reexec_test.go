@@ -91,7 +91,6 @@ func TestSelfExecCheck(t *testing.T) {
 	got, err := works.check(context.Background())
 	require.NoError(t, err)
 	assert.Equal(t, "agentapi version 2.1.0", got.version)
-	assert.True(t, got.validated)
 
 	broken := &selfExec{path: program(t, dir, "broken", "exit 2"), argv: []string{"agentapi"}}
 	_, err = broken.check(context.Background())
@@ -165,7 +164,7 @@ esac`)
 	self := &selfExec{path: prog, argv: argv, env: env("ok"), stateDB: db}
 	got, err := self.check(context.Background())
 	require.NoError(t, err)
-	assert.Equal(t, checked{version: "agentapi version 2.4.0", validated: true}, got)
+	assert.Equal(t, checked{version: "agentapi version 2.4.0"}, got)
 	recorded, err := os.ReadFile(record)
 	require.NoError(t, err)
 	assert.Equal(t, "server\n--port\n3600\n--validate\n--\nclaude\n--model\nx\ntoken=kept\n", string(recorded),
@@ -185,10 +184,11 @@ esac`)
 	_, err = self.check(context.Background())
 	assert.EqualError(t, err, prog+" wouldn't start: exit status 3")
 
-	self = &selfExec{path: prog, argv: argv, env: env("old"), stateDB: &fakeStateDB{err: errors.New("not asked")}}
-	got, err = self.check(context.Background())
-	require.NoError(t, err, "AgentAPI 2.3.0 and earlier don't know --validate")
-	assert.Equal(t, checked{version: "agentapi version 2.4.0"}, got)
+	// A program that doesn't know --validate (AgentAPI 2.3.0 and earlier)
+	// wouldn't start with these settings either.
+	self = &selfExec{path: prog, argv: argv, env: env("old"), stateDB: &fakeStateDB{}}
+	_, err = self.check(context.Background())
+	assert.EqualError(t, err, prog+" wouldn't start: unknown flag: --validate")
 
 	self = &selfExec{path: prog, argv: argv, env: env("unexpected"), stateDB: &fakeStateDB{}}
 	_, err = self.check(context.Background())

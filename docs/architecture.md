@@ -167,7 +167,8 @@ The internal imports point one way, from the commands to the leaves:
 3. With `--state-db`, `statedb.Open` opens the file, takes its exclusive
    lock and migrates its schema.
 4. `httpapi.NewServer` creates the emitter, restores the saved state (refusing
-   a file written for another agent type or working directory),
+   a file written for another agent type or working directory, or one
+   AgentAPI 2 kept for a PTY agent),
    creates the conversation, registers the routes, and starts the conversation,
    the queue loop and the webhook dispatcher.
    `Start` listens, then writes the registry entry (unless `--registry=false`)
@@ -204,10 +205,8 @@ The internal imports point one way, from the commands to the leaves:
    `ok state-db-schema=N` or exits non-zero with the reason. The state DB
    the server holds open can't be read by another process, so the new
    program skips it and the server checks it against N
-   (`statedb.DB.CheckWriter`). A program that predates `--validate`
-   refuses it as an unknown flag and is only run with `--version`. If a
-   check fails, the server logs why (the last line the program wrote) and
-   goes on. Otherwise the server stops as in step 5, keeps its PID file (the PID
+   (`statedb.DB.CheckWriter`). If a check fails, the server logs why (the
+   last line the program wrote) and goes on. Otherwise the server stops as in step 5, keeps its PID file (the PID
    stays), and `syscall.Exec` runs the program again with stdin, stdout and
    stderr; every other file Go opened closes on exec.
 

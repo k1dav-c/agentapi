@@ -42,13 +42,6 @@ func restoreState(config ServerConfig, db *statedb.DB, emitter *convstate.EventE
 	if err := checkRestoredIdentity(snap, config); err != nil {
 		return restoredState{}, err
 	}
-	if snap.Meta[statedb.MetaTransport] == transportPTY {
-		// AgentAPI 2 kept it for the agent's terminal UI, which has no
-		// session to resume: the agent starts a new one below it, and the
-		// conversation goes on natively from now on.
-		logger.Info("The state database holds a conversation of the PTY transport; the agent starts a new session below it")
-		db.SetMeta(statedb.MetaTransport, string(instanceapi.TransportNative))
-	}
 	db.OnWriteError(func(err error) {
 		emitter.EmitError(fmt.Sprintf("Failed to save the conversation in the state database; the latest changes won't survive a restart: %v", err), conv.ErrorLevelError)
 	})
@@ -94,12 +87,17 @@ const transportPTY = "pty"
 
 // checkRestoredIdentity refuses a state database written for another agent
 // or directory: resuming its session would continue the wrong work. One
-// AgentAPI 2 wrote for the same agent with the PTY transport is fine.
+// AgentAPI 2 wrote for a PTY agent is refused too: its conversation has no
+// session to resume.
 func checkRestoredIdentity(snap statedb.Snapshot, config ServerConfig) error {
 	if snap.Empty() {
 		return nil
 	}
-	if transport := snap.Meta[statedb.MetaTransport]; transport != string(instanceapi.TransportNative) && transport != transportPTY {
+	transport := snap.Meta[statedb.MetaTransport]
+	if transport == transportPTY {
+		return fmt.Errorf("the state database holds a conversation of AgentAPI 2's PTY transport, which this AgentAPI can't continue; use another --state-db or remove it")
+	}
+	if transport != string(instanceapi.TransportNative) {
 		return fmt.Errorf("the state database belongs to another session (%s is %q, not %q); use another --state-db or remove it", statedb.MetaTransport, transport, instanceapi.TransportNative)
 	}
 	for key, want := range map[string]string{

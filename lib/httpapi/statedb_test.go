@@ -419,10 +419,9 @@ func TestStateDB_RestoresSettings(t *testing.T) {
 	assert.Equal(t, agentstate.Settings{PermissionMode: agentstate.PermissionModeAsk, Model: "plain"}, *status.Settings)
 }
 
-// A conversation AgentAPI 2's PTY transport kept comes back: the agent
-// starts a new session below it, and the database says native from then
-// on. One of another transport, or of another agent, is refused.
-func TestStateDB_ContinuesAPTYConversation(t *testing.T) {
+// A conversation AgentAPI 2's PTY transport kept is refused: it has no
+// session to resume. So is one of another transport.
+func TestStateDB_RefusesAPTYConversation(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	path, cwd := filepath.Join(dir, "state.db"), "/work"
@@ -433,34 +432,17 @@ func TestStateDB_ContinuesAPTYConversation(t *testing.T) {
 	db.SetMeta(statedb.MetaAgentType, string(instanceapi.AgentTypeClaude))
 	db.SetMeta(statedb.MetaTransport, "pty")
 	db.SetMeta(statedb.MetaCWD, cwd)
-	for i, m := range []conv.Message{
-		{Message: "Fix the bug", Role: conv.RoleUser, Time: time.Date(2026, 10, 20, 10, 0, 1, 0, time.UTC)},
-		{Message: "Fixed.", Role: conv.RoleAgent, Time: time.Date(2026, 10, 20, 10, 0, 2, 0, time.UTC)},
-	} {
-		m.Id = i
-		db.PutMessage(m, uint64(i+1))
-	}
-	db.SetSeq("pty-epoch", 2)
+	db.PutMessage(conv.Message{Message: "Fix the bug", Role: conv.RoleUser, Time: time.Date(2026, 10, 20, 10, 0, 1, 0, time.UTC)}, 1)
+	db.SetSeq("pty-epoch", 1)
 	require.NoError(t, db.Close())
 
-	ns, srv, db, err := persistentServer(t, path, cwd)
-	require.NoError(t, err)
-	var body struct {
-		Messages []struct {
-			Content string `json:"content"`
-		} `json:"messages"`
-	}
-	require.Equal(t, http.StatusOK, ns.do(http.MethodGet, "/messages", nil, &body))
-	require.Len(t, body.Messages, 2)
-	assert.Equal(t, "Fixed.", body.Messages[1].Content)
-	assert.Empty(t, ns.factory.Last().ResumeRef, "a new session")
-	stop(t, srv, db)
+	_, _, _, err = persistentServer(t, path, cwd)
+	require.ErrorContains(t, err, "the state database holds a conversation of AgentAPI 2's PTY transport")
 
 	db, err = statedb.Open(path, nil)
 	require.NoError(t, err)
-	snap, err := db.Load()
+	_, err = db.Load()
 	require.NoError(t, err)
-	assert.Equal(t, string(instanceapi.TransportNative), snap.Meta[statedb.MetaTransport])
 	db.SetMeta(statedb.MetaTransport, "acp")
 	require.NoError(t, db.Close())
 	_, _, _, err = persistentServer(t, path, cwd)

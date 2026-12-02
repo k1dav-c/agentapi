@@ -133,9 +133,6 @@ func sameFile(a, b string) bool {
 type checked struct {
 	// version is what its --version says.
 	version string
-	// validated is set if it checked the settings (--validate); a program
-	// older than --validate only runs.
-	validated bool
 }
 
 // check runs the program as the restart would run it: with --version, then
@@ -163,13 +160,8 @@ func (s *selfExec) checkAt(ctx context.Context, path, name string) (checked, err
 	result := checked{version: strings.TrimSpace(string(out))}
 	out, stderr, err := s.run(ctx, path, validateArgs(s.argv)...)
 	if err != nil {
-		if strings.Contains(string(stderr), "unknown flag: --"+FlagValidate) {
-			// AgentAPI 2.3.0 and earlier.
-			return result, nil
-		}
 		return checked{}, fmt.Errorf("%s wouldn't start: %s", name, reason(stderr, err))
 	}
-	result.validated = true
 	if s.stateDB != nil {
 		schema, ok := strings.CutPrefix(strings.TrimSpace(string(out)), validateOK)
 		knows, convErr := strconv.Atoi(schema)
@@ -266,7 +258,7 @@ func (s *selfExec) restart(ctx context.Context, why string) error {
 	if s.stop == nil || s.served.Err() != nil || ctx.Err() != nil {
 		return errNotServing
 	}
-	s.logger.Info("Restarting in place", "reason", why, "program", s.path, "version", checked.version, "validated", checked.validated)
+	s.logger.Info("Restarting in place", "reason", why, "program", s.path, "version", checked.version)
 	s.requested.Store(true)
 	s.stop()
 	return nil
