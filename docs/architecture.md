@@ -5,7 +5,7 @@ English | [繁體中文](architecture.zh-TW.md)
 Tendyard ships one Go binary, `agentapi`, with separate roles for running an agent, coordinating
 machines and launching issue jobs. Its implementation separates process control, state and clients.
 
-- **Execution:** native adapters drive Claude Code, Codex and Pi; each `agentapi server` runs one agent.
+- **Execution:** native adapters drive Claude Code, Codex, Pi and Antigravity CLI; each `agentapi server` runs one agent.
 - **State:** the conversation emitter owns the state clients read, with queues and persistence around it.
 - **Access:** the HTTP API, event streams and embedded chat expose that state through shared controls.
 - **Coordination:** the hub monitors instances and dispatches issues; host launchers run jobs on workers.
@@ -49,7 +49,7 @@ flowchart TB
     native["Native<br/>lib/native"]
     sessions["Earlier sessions, subagents, costs<br/>lib/sessions"]
   end
-  proto["claude -p, codex app-server,<br/>pi --mode rpc"]
+  proto["claude -p, codex app-server,<br/>pi --mode rpc, agy acp"]
   chat -- "HTTP, SSE" --> http
   tools -- "HTTP, SSE" --> http
   http --> queue --> native
@@ -85,7 +85,7 @@ emitter. Handlers call the conversation and read state from the emitter.
 | `lib/pricing/` | Model prices per million tokens (built-in `prices.json` and a `--prices` file), and per-call cost calculation |
 | `lib/native/` | The native transport: `Conversation`, the `Adapter` and `Sink` contracts, requests, settings, usage, logins, the queue's hold (`hold.go`: a usage limit stop or a failed turn that waits to be tried again), its `Policy` (`policy.go`: continue, retry and restart delays), `ClassifyFailure` (a failed turn's stop reason) and the switch of model providers (`provider.go`) |
 | `lib/agentstate/` | The values a native agent reports and the API serves: capabilities, login, settings, usage, requests, the limit stop and the retry wait, and `ConversationState`, the conversation's state the observer gets whole, with the `StoredState` that survives a restart. A leaf package (huma and `lib/util` only), so the packages that serve them don't depend on `lib/native` |
-| `lib/native/claude`, `codex`, `pi` | One adapter per agent protocol |
+| `lib/native/claude`, `codex`, `pi`, `agy` | One adapter per agent protocol |
 | `lib/provider/` | The [model providers](#model-providers) an agent can run on instead of its own: `Provider` and its checks, its models' prices (`prices.go`: `ModelPrice`, `PriceTable`, `Source.Prices`), `Source` (the config file's `providers` section, read again when it changes, then the hub's; the models a provider lists, kept 10 minutes) and `HubSync`, which gets the hub's every minute, sealed with the hub's secret (`Seal`, `Open`) |
 | `lib/providerproxy/` | The [provider proxy](#model-providers) the agents call the model providers through, so they never get a key: on `127.0.0.1` from the first `Endpoint`, a token per process, `/<id>/anthropic/…` and `/<id>/openai/…` sent on to the provider with its key, and each provider's health over the last hour |
 | `lib/providerlog/` | The provider ledger, `provider-ledger.jsonl` beside the config file: which [model provider](#model-providers) each Claude Code or Codex session ran on, from when, which attributes Claude Code's calls to their provider |
@@ -158,9 +158,9 @@ The internal imports point one way, from the commands to the leaves:
    `instance.started`, after a configuration change, before each heartbeat
    and every 30 s. The events only read the last address found.
    The agent type is `--type`, else the agent command's name (`claude`,
-   `codex`, `pi` or `native-demo`); any other agent is refused.
+   `codex`, `pi`, `agy` or `native-demo`); any other agent is refused.
 2. `nativeFactory` builds a `native.Factory` for the agent type (Claude
-   Code, Codex, Pi or `native-demo`). Each adapter checks the agent's
+   Code, Codex, Pi, Antigravity CLI or `native-demo`). Each adapter checks the agent's
    arguments first and refuses the ones that conflict with its protocol.
 3. With `--state-db`, `statedb.Open` opens the file, takes its exclusive
    lock and migrates its schema.
@@ -321,7 +321,7 @@ an answer); `initializing` and `changing` become `running`.
 ```mermaid
 flowchart LR
   http["HTTP handlers"] -- "StartTurn, Steer, Interrupt,<br/>Respond, ApplySettings, Compact" --> conv["native.Conversation"]
-  conv -- "calls" --> adapter["Adapter<br/>claude, codex, pi, demo"]
+  conv -- "calls" --> adapter["Adapter<br/>claude, codex, pi, agy, demo"]
   adapter -- "stdin" --> proc["Agent process"]
   proc -- "stdout" --> adapter
   adapter -- "Sink events" --> conv
@@ -517,6 +517,7 @@ The adapters:
 | `claude` | `claude -p --input-format stream-json --output-format stream-json ...` | Stream-json messages on stdin and stdout, plus Claude Code's control protocol: `initialize`, `can_use_tool` (approvals, questions, plans), `set_permission_mode`, `set_model`, `apply_flag_settings`, `get_settings`, `get_context_usage`, `interrupt` |
 | `codex` | `codex app-server` | JSON-RPC: `thread/start`, `thread/resume` or `thread/fork`, `thread/inject_items` (the conversation a new thread gets from another provider), `turn/start` (carrying the settings), `turn/steer`, `turn/interrupt`, `thread/compact/start`, `model/list`; approvals, questions and MCP elicitations arrive as server requests; the plan mode is a collaboration mode |
 | `pi` | `pi --mode rpc --session-id <id>` (`--fork <id>` for a copy) | JSON lines: `prompt` (also for steering), `abort`, `get_state`, `get_available_models`, `set_model`, `set_thinking_level`, `compact`; extension dialogs arrive as UI requests and are answered with `extension_ui_response` |
+| `agy` | `agy acp` | Agent Client Protocol, JSON-RPC: `initialize`, `session/new`, `session/resume` or `session/load`, `session/prompt` (its response ends the turn), `session/cancel`, `session/set_mode`, `session/set_model`, `session/set_config_option` (the thinking level); `session/update` notifications stream the reply and tool calls, and approvals arrive as `session/request_permission`, which the adapter approves itself in bypass |
 | `demo` | none | A simulated agent that streams thinking, a tool call and a reply, and opens every kind of request |
 
 <a id="model-providers"></a>
@@ -1367,7 +1368,8 @@ chat and `parseFromFrame` in the hub.
   earlier sessions and what they cost, `session-history.tsx`, and the webhook,
   `webhook-settings.tsx`), the Lineage panel of the
   subagents (`lineage.tsx`), the file viewer and the shell terminal
-  (`shell-view.tsx`, from `/terminal`).
+  (`shell-view.tsx`, from `/terminal`). Mermaid code blocks and `.mmd` files draw their
+  diagram in `mermaid-preview.tsx`, which imports Mermaid only when a diagram opens.
 - `lib/` holds the logic in plain modules with bun tests: task grouping, tool
   formatting, file references, diffs, slash commands, settings, usage, costs
   (`cost.ts`: a task's share of the session's calls, totals by period), the
@@ -1415,7 +1417,7 @@ chat and `parseFromFrame` in the hub.
 
 ## Shared contracts keep agents and clients independent
 
-- Tendyard drives Claude Code, Codex and Pi through their structured
+- Tendyard drives Claude Code, Codex, Pi and Antigravity CLI through their structured
   protocols, not their terminal UIs.
 - Clients decide what to offer from capabilities, never from the agent type.
 - Adapters report full snapshots; the conversation and the emitter turn them

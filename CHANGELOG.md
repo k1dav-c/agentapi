@@ -20,6 +20,14 @@
   /api/push/subscription` takes the device's `label` and `enable` and answers the device;
   `DELETE /api/session` takes the browser's push `endpoint`.
 - `agentapi hub serve --push-service-hosts` adds hosts the hub pushes to.
+- Antigravity CLI runs as a native agent: `agentapi server -- agy` (or `--type agy`) drives
+  `agy acp` over the Agent Client Protocol, with interrupt, resume, images, approvals, and its
+  modes, model and thinking level (as the effort) in the settings. Bypass is Tendyard's: agy stays
+  in `default` and Tendyard approves each request. The login card and `/login` run
+  `agy acp --login`; the launcher offers `agy` when it is installed, and the hub filters by it.
+- A `mermaid` code block has a **Preview diagram** button that opens the diagram, in the chat's
+  theme, fitted to the window and with zoom. `.mmd` and `.mermaid` files open on a preview of the
+  diagram in the file viewer.
 
 ### Fixes
 

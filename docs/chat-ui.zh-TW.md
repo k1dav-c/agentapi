@@ -102,6 +102,12 @@ Claude Code、Codex 和 Pi 另會顯示任務執行期間的模型呼叫花費�
 出現陰影；點選表格右上角的按鈕（觸控螢幕上一律顯示）可在與視窗同寬的彈出視窗中開啟表格。
 步驟很多的任務只會顯示最近的 40 個步驟，**Show *n* earlier steps** 會顯示其餘步驟。
 
+`mermaid`（或 `mmd`）的程式碼區塊在複製按鈕旁有一個一律顯示的 **Preview diagram** 按鈕，你的
+訊息、agent 的訊息和[檔案檢視器](#檔案)中的 Markdown 檔案都有。它會在彈出視窗中以聊天介面的
+主題畫出圖表，預設符合視窗大小；− 和 + 以 25% 為一級在 25% 到 400% 之間縮放，中間的按鈕在
+Fit 和 100% 之間切換。聊天介面第一次開啟圖表時才載入 Mermaid，並以 Mermaid 的 strict 安全
+等級繪製：不執行指令碼，也不啟用點擊處理程式與 HTML 標籤。無法解析的圖表會顯示 Mermaid 的錯誤訊息。
+
 <a id="長對話"></a>
 
 ### 往回捲動時才載入較早任務
@@ -387,7 +393,8 @@ module cache（除非路徑本身就在裡面），走過 50,000 筆或滿 2 秒
 
 ### 預覽會呈現支援的文件與圖片
 
-HTML、Markdown 和 SVG 檔案有 **Preview** 分頁，圖片檔則直接顯示圖片。
+HTML、Markdown、Mermaid（`.mmd`、`.mermaid`）和 SVG 檔案有 **Preview** 分頁，圖片檔則直接
+顯示圖片。
 
 ![index.html 的預覽：套用樣式表並顯示 logo 的頁面](screenshots/file-preview.png)
 
@@ -400,7 +407,8 @@ cookie 也只在預覽開著的期間保留。頁面的 Content-Security-Policy 
 ![Markdown 檔案的預覽，包含標題、圖片、清單、表格和程式碼](screenshots/file-markdown.png)
 
 Markdown 檔案會直接開在預覽。相對路徑的圖片會從工作目錄載入，相對連結會在檢視器中
-開啟該檔案（`#L12` 會開在那一行）。PNG、JPEG、GIF、WebP、BMP、ICO 和 SVG 檔案會以圖片顯示（`GET /files/image`）。
+開啟該檔案（`#L12` 會開在那一行）。PNG、JPEG、GIF、WebP、BMP、ICO 和 SVG 檔案會以圖片顯示（`GET /files/image`）。Mermaid 檔案也會先開在預覽，畫出符合
+檢視器大小的圖表；行內程式碼寫出這類檔名（`flow.mmd`）時也能點開。
 
 <a id="差異"></a>
 

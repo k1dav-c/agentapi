@@ -2,7 +2,7 @@
 
 English | [繁體中文](agents.zh-TW.md)
 
-Tendyard controls Claude Code, Codex and Pi through their structured protocols, so you can send
+Tendyard controls Claude Code, Codex, Pi and Antigravity CLI (`agy`) through their structured protocols, so you can send
 work, answer requests and manage sessions from the chat or API.
 
 - **Start and configure:** log in and choose the agent, permission mode, model and effort.
@@ -18,6 +18,7 @@ Agent-specific details follow the shared controls; [model providers](providers.m
 agentapi server -- claude --model sonnet
 agentapi server -- codex -a on-request
 agentapi server -- pi --provider openai-codex --model gpt-5.6-luna --thinking low
+agentapi server -- agy --sandbox
 ```
 
 - Tendyard selects the adapter from the command name. Specify `--type` for
@@ -60,6 +61,7 @@ the complete list.
 | Claude Code | stream-json and control protocol | Summarized adaptive thinking |
 | Codex | `codex app-server`, using JSON-RPC over stdio | Detailed reasoning summaries requested each turn |
 | Pi | `pi --mode rpc` | Streamed as Pi writes it |
+| Antigravity CLI | `agy acp`, the Agent Client Protocol (JSON-RPC over stdio) | Streamed as agy sends it |
 
 Messages come directly from the protocol. Each streaming update replaces the
 entire rich message, at most 10 snapshots per second per message. The latest
@@ -116,6 +118,10 @@ command in the chat terminal.
   Check the login with `codex login status`.
 - Pi: run `/login` inside `pi`, or set a provider key such as
   `ANTHROPIC_API_KEY` in Tendyard's environment.
+- Antigravity CLI: `agy acp --login` signs in with Google by pasting a code,
+  which works without a browser on the machine; the login card and `/login`
+  run it. Logging in from an interactive `agy` works too, and so does
+  `GEMINI_API_KEY` in Tendyard's environment.
 
 Tendyard checks authentication when starting the agent:
 
@@ -126,6 +132,7 @@ Tendyard checks authentication when starting the agent:
 - Codex uses app-server's `account/read`.
 - Pi checks its state: no selected model and no available models indicate a
   missing login.
+- Antigravity CLI refuses the ACP session with `Authentication required`.
 
 If authentication is missing, Tendyard keeps running and queues messages. `GET /status` and
 `status_change` report `login_required`, including the agent, problem, login command, help, host,
@@ -164,16 +171,16 @@ The permission modes are **bypass** (tools run without asking; the default), **a
 own review decides what may run), **ask** (tool calls that need approval come as requests) and
 **plan** (the agent proposes a plan, which comes as a plan request, before it changes anything):
 
-| Mode | Claude Code | Codex | Pi |
-| --- | --- | --- | --- |
-| bypass | `bypassPermissions` | no approvals, no sandbox | how Pi always runs |
-| auto | `auto` | workspace sandbox, escalations decided by Codex's auto review | — |
-| ask | `default` | `untrusted`: asks for every command it doesn't trust | — |
-| plan | `plan` | plan collaboration mode | — |
+| Mode | Claude Code | Codex | Pi | Antigravity CLI |
+| --- | --- | --- | --- | --- |
+| bypass | `bypassPermissions` | no approvals, no sandbox | how Pi always runs | `default`, with Tendyard approving each request |
+| auto | `auto` | workspace sandbox, escalations decided by Codex's auto review | — | `auto` |
+| ask | `default` | `untrusted`: asks for every command it doesn't trust | — | `default` |
+| plan | `plan` | plan collaboration mode | — | `plan` |
 
 If the agent uses a policy outside these four modes, such as Claude Code's `acceptEdits` after plan
-approval or a custom Codex command-line policy, the UI does not label it as one of these modes.
-Claude Code and Pi apply changes immediately. Codex applies them on the next turn, when app-server
+approval, agy's `accept-edits` or a custom Codex command-line policy, the UI does not label it as one of these modes.
+Claude Code, Pi and Antigravity CLI apply changes immediately. Codex applies them on the next turn, when app-server
 accepts settings. Tendyard reapplies your choices after an agent restart or a new login; with
 `--state-db`, it also restores them after a Tendyard instance restart. The UI follows changes the agent
 makes itself, such as switching modes after plan approval.
@@ -505,7 +512,8 @@ state-db: ~/.agentapi/state/{port}.db
 ## Reopen or fork an earlier session from the agent logs
 
 Tendyard reads Claude Code, Codex and Pi session logs to list and open earlier sessions in the
-working directory. This works without `--state-db`:
+working directory. Antigravity CLI keeps its conversations as protobuf, which Tendyard doesn't read,
+so it has no list of earlier sessions and no costs. This works without `--state-db`:
 
 - `GET /sessions` lists them, the latest first, with the one the agent has
   open (`current`): each with its `id`, `title` (the agent's or the user's
@@ -790,6 +798,43 @@ Tendyard runs Pi in its RPC mode (`pi --mode rpc`, JSON over stdin and stdout).
   unavailable; the chat runs `/model`, `/compact` and the others in
   [Slash commands](#slash-commands-and-compaction), and extension slash
   commands work. Log in from the chat's terminal (`pi`, then `/login`).
+
+## Antigravity CLI
+
+Tendyard runs Antigravity CLI through the Agent Client Protocol (`agy acp`,
+JSON-RPC over stdin and stdout). Start it with `agentapi server -- agy` (or
+`--type agy` for a wrapper).
+
+- **Flags.** Tendyard runs `agy acp` and passes on your arguments as its
+  options; a leading `acp` is allowed. It refuses options that make agy exit
+  or pick what Tendyard sets over ACP (`--login`, `--help`/`-h`, `--worker`,
+  `--model`, `--effort` and `--mode`, which you choose in the settings,
+  `--continue`/`-c`, `--conversation`, `--resume`/`-r`, `--print`/`-p`,
+  `--prompt`, `-i`, `--output-format`, `--input-format`), agy's other
+  subcommands and prompts, with an error that names the option. Everything
+  else is passed on (`--sandbox`, `--add-dir`, `--agent`,
+  `--disable-telemetry`, `--dangerously-skip-permissions`; `-flag` and
+  `--flag` are the same option).
+- **Capabilities.** Interrupt (`POST /interrupt` sends `session/cancel`; if
+  agy doesn't end the turn within 10 seconds Tendyard ends it), resume and
+  images. No steer and no fork.
+- **Requests.** `session/request_permission` becomes an approval with agy's
+  options. In bypass, Tendyard answers each one with agy's allow-once option
+  and shows no request; switching to bypass approves the ones still open.
+- **Settings.** agy's session modes map to `ask` (`default`), `plan` and
+  `auto`; `accept-edits` shows as a mode of agy's own. Bypass is Tendyard's:
+  agy stays in `default` and Tendyard approves. It is the default unless agy
+  starts in `plan` or `auto`. With `--dangerously-skip-permissions`, agy
+  approves everything itself and bypass is the only mode. The model changes
+  with `session/set_model` (or agy's model config option), and the thinking
+  level is the effort (the `thought_level` config option,
+  `session/set_config_option`).
+- **Resume.** agy's session ID is the session reference. Resuming uses
+  `session/resume`, which doesn't replay the session, else `session/load`; the
+  chat shows earlier messages only from the `--state-db` file.
+- **Session logs.** agy keeps its conversations as protobuf in
+  `~/.gemini/antigravity-cli`, which Tendyard doesn't read: no earlier
+  sessions in the Explorer and no costs.
 
 <a id="limitations"></a>
 

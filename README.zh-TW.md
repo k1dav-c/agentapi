@@ -2,15 +2,15 @@
 
 [English](README.md) | 繁體中文
 
-Tendyard 讓開發者在自己的主機上執行 Claude Code、Codex 與 Pi，管理從 issue 到完成 review 的
+Tendyard 讓開發者在自己的主機上執行 Claude Code、Codex、Pi 與 Antigravity CLI，管理從 issue 到完成 review 的
 pull request。處理單一 agent 可用聊天介面；跨筆電、工作區與伺服器工作則使用 hub。
 
 - **跨主機派工。** 在 hub 的 [Issues 頁](docs/hub.zh-TW.md#issues)指派 GitHub issue。launcher 會在
   issue 分支的 worktree 裡啟動 agent；GitHub workflow 把 review 意見送回同一個 agent，PR 關閉時停止 job。
   hub 會顯示進度、花費與 provider 的健康狀態。
 - **與 agent 協作。** 在桌機或手機上的內建聊天介面閱讀回覆與工具結果、檢查 diff、回覆請求。支援的 agent 有
-  [Claude Code](https://github.com/anthropics/claude-code)、[Codex](https://github.com/openai/codex)
-  與 [Pi](https://pi.dev/)。
+  [Claude Code](https://github.com/anthropics/claude-code)、[Codex](https://github.com/openai/codex)、
+  [Pi](https://pi.dev/) 與 [Antigravity CLI](https://github.com/google-antigravity/antigravity-cli)（`agy`）。
 - **工作不會中斷。** 佇列、保存的對話、API 暫時性錯誤後的重試，以及用量限制後的恢復，支援長時間執行的任務。
 - **串接其他工具。** 腳本、機器人與其他 agent 可以透過 [HTTP API 與 webhook](docs/api.zh-TW.md)
   控制與監看同一份工作。
@@ -39,9 +39,9 @@ Tendyard 在 [`k1dav-c/agentapi`](https://github.com/k1dav-c/agentapi) 開發；
 新增功能的問題請回報至[此 repo](https://github.com/k1dav-c/agentapi/issues)。
 整合上游變更前，應先驗證 native transports、聊天介面與 hub；上游與此 fork 的版本號分開管理。
 
-此 fork 以上游 v0.12.2 為基礎，透過 Claude Code、Codex 和 Pi 自己的協定
+此 fork 以上游 v0.12.2 為基礎，透過 Claude Code、Codex、Pi 和 Antigravity CLI 自己的協定
 （[native transport](docs/agents.zh-TW.md)）驅動這三個 agent（見
-[目前版本透過原生協定執行 Claude Code、Codex 與 Pi](#agent)）。工作階段管理與聊天功能可用來處理長時間執行的任務；
+[目前版本透過原生協定執行 Claude Code、Codex、Pi 與 Antigravity CLI](#agent)）。工作階段管理與聊天功能可用來處理長時間執行的任務；
 [webhook](docs/api.zh-TW.md#webhook) 會把任務狀態回報給中控平台。[CHANGELOG.md](CHANGELOG.md) 列出變更，
 [docs/architecture.zh-TW.md](docs/architecture.zh-TW.md) 說明架構，
 [docs/hub.zh-TW.md](docs/hub.zh-TW.md) 說明怎麼在一個頁面監看多個實例，完整的 commit 歷史
@@ -51,7 +51,7 @@ Tendyard 在 [`k1dav-c/agentapi`](https://github.com/k1dav-c/agentapi) 開發；
 
 - [四項能力串起 agent 從接案到 review 的工作](#功能總覽)
 - [先啟動一個 agent，再按需要連接其他主機](#快速開始)
-- [目前版本透過原生協定執行 Claude Code、Codex 與 Pi](#agent)
+- [目前版本透過原生協定執行 Claude Code、Codex、Pi 與 Antigravity CLI](#agent)
 - [依照要完成的工作選擇指南](#文件)
 - [單一執行檔把 agent 協定接到 API 與聊天介面](#架構)
 - [後端與聊天介面一起建置及測試](#開發)
@@ -69,7 +69,7 @@ Tendyard 在 [`k1dav-c/agentapi`](https://github.com/k1dav-c/agentapi) 開發；
   重新啟動後仍保留設定；hub 開啟的
   聊天介面可共用我的最愛提示。
 - [Issue 派工](docs/hub.zh-TW.md#issues)透過 hub 的 GitHub App 列出 open issue，交給 Claude Code、
-  Codex 或 Pi。[Launcher](docs/cli.zh-TW.md#agentapi-host) 建立 worktree 並啟動 agent；agent 推送分支與
+  Codex、Pi 或 Antigravity CLI。[Launcher](docs/cli.zh-TW.md#agentapi-host) 建立 worktree 並啟動 agent；agent 推送分支與
   開 PR，review 回到同一個 agent，hub 追蹤各 job 的 run。
 - 透過比對 checksum 的[更新](docs/cli.zh-TW.md#agentapi-update)與[原地重新啟動](docs/cli.zh-TW.md#agentapi-restart)
   維護實例。允許更新的主機也能[透過 API 更新](docs/api.zh-TW.md#透過-api-更新)，包括由 hub 發起。
@@ -81,7 +81,7 @@ Tendyard 在 [`k1dav-c/agentapi`](https://github.com/k1dav-c/agentapi) 開發；
   先前工作階段、Restart 與 webhook 設定。
 - 用[決策卡片](docs/chat-ui.zh-TW.md#請求與決策卡片)回覆核准、問題與計畫。在工作階段內調整
   [權限、模型與推理強度](docs/agents.zh-TW.md#工作階段設定)：bypass 為預設，另有 auto、ask 與 plan。
-- 在[檔案檢視器](docs/chat-ui.zh-TW.md#檔案)查看原始內容、git 差異，以及 HTML、Markdown 與圖片預覽。
+- 在[檔案檢視器](docs/chat-ui.zh-TW.md#檔案)查看原始內容、git 差異，以及 HTML、Markdown、Mermaid 與圖片預覽。
   它能尋找工作目錄下其他 repo 中的路徑；共用[終端機](docs/agents.zh-TW.md#終端機)處理登入與指令，手機也能用。
 - 用 [Lineage](docs/chat-ui.zh-TW.md#lineage) 追蹤各 subagent 的步驟，執行中也能查看。
 - 用[背景提醒](docs/chat-ui.zh-TW.md#工作階段詳細資訊與提醒)、瀏覽器通知與對話快取，在切換分頁或連線中斷後繼續追蹤工作；頁面關著時，hub 也會把需要你處理的事[推播](docs/hub.zh-TW.md#推播)到手機。
@@ -146,7 +146,7 @@ agentapi --help
 
 ### 一個 server 就能提供本機 agent 工作介面
 
-先在主機上安裝 Claude Code、Codex 或 Pi，並完成登入。在你要讓 agent 工作的 repo 目錄中，
+先在主機上安裝 Claude Code、Codex、Pi 或 Antigravity CLI，並完成登入。在你要讓 agent 工作的 repo 目錄中，
 透過 Tendyard 啟動它。以 Claude Code 為例：
 
 ```bash
@@ -199,9 +199,9 @@ curl -X POST localhost:3284/message \
 
 <a id="agent"></a>
 
-## 目前版本透過原生協定執行 Claude Code、Codex 與 Pi
+## 目前版本透過原生協定執行 Claude Code、Codex、Pi 與 Antigravity CLI
 
-Tendyard 透過 Claude Code、Codex 和 Pi 自己的協定驅動它們，也就是
+Tendyard 透過 Claude Code、Codex、Pi 和 Antigravity CLI 自己的協定驅動它們，也就是
 [native transport](docs/agents.zh-TW.md)：
 
 | Agent | 類型 | 協定 |
@@ -209,6 +209,7 @@ Tendyard 透過 Claude Code、Codex 和 Pi 自己的協定驅動它們，也就�
 | [Claude Code](https://github.com/anthropics/claude-code) | `claude` | `claude -p` 的 stream-json |
 | [Codex](https://github.com/openai/codex) | `codex` | `codex app-server` |
 | [Pi](https://pi.dev/) | `pi` | `pi --mode rpc` |
+| [Antigravity CLI](https://github.com/google-antigravity/antigravity-cli) | `agy` | `agy acp`（Agent Client Protocol） |
 
 `--type` 指定 agent 類型；沒有指定時，Tendyard 從指令名稱判斷，所以
 `agentapi server -- /usr/local/bin/codex` 不必指定。包裝腳本則需要 `--type`。內建的
@@ -230,7 +231,7 @@ agentapi server --type pi -- ./my-pi-wrapper
   runner 與 workflow，每一步都附上檢查方式。
 - [聊天介面](docs/chat-ui.zh-TW.md)：`/chat` 的聊天介面，桌面與手機都適用。
 - [Agent 與 native transport](docs/agents.zh-TW.md)：登入、請求、steer 與佇列、設定、用量限制、終端機、
-  工作階段與花費，以及 Claude Code、Codex 和 Pi 各自的行為。
+  工作階段與花費，以及 Claude Code、Codex、Pi 和 Antigravity CLI 各自的行為。
 - [模型供應商](docs/providers.zh-TW.md)：讓 Claude Code 和 Codex 改用其他端點（例如 LiteLLM gateway），
   以及各供應商的用量。
 - [HTTP API](docs/api.zh-TW.md)：對話 API、監看多個實例、webhook、人工回覆 API 與端點參考。

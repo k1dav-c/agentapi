@@ -18,11 +18,12 @@
 agentapi server -- claude --allowedTools "Bash(git*) Edit Replace"
 ```
 
-agent 是 Claude Code、Codex 或 Pi（見 [Agent](../README.zh-TW.md#agent)）：
+agent 是 Claude Code、Codex、Pi 或 Antigravity CLI（見 [Agent](../README.zh-TW.md#agent)）：
 
 ```bash
 agentapi server -- codex -a on-request
 agentapi server -- pi
+agentapi server -- agy
 ```
 
 ### 旗標
@@ -48,7 +49,7 @@ state-db: ~/.agentapi/state/{port}.db
 
 | 旗標 | 預設值 | 說明 |
 | --- | --- | --- |
-| `-t`, `--type` | 由 agent 指令判斷 | agent 類型：`claude`、`codex`、`pi` 或 `native-demo`；見 [Agent](../README.zh-TW.md#agent) |
+| `-t`, `--type` | 由 agent 指令判斷 | agent 類型：`claude`、`codex`、`pi`、`agy` 或 `native-demo`；見 [Agent](../README.zh-TW.md#agent) |
 | `-p`, `--port` | `3284` | 監聽的連接埠 |
 | `--bind` | 所有網路介面 | 監聽的位址；見[監聽位址](security.zh-TW.md#監聽位址) |
 | `--state-db` | | 保存對話、並接續 agent 工作階段的 SQLite 檔案；`{port}` 和 `{hostname}` 會填入；見[持久保存的工作階段](agents.zh-TW.md#持久保存的工作階段) |
@@ -252,7 +253,7 @@ host:
   scan: [~/work, ~/src]         # 找既有 repo 的目錄（深度 2）
   ports: 4100-4199              # job 的實例用的 port
   max-jobs: 4
-  agents: [claude, codex]       # 預設為已安裝的（claude、codex、pi）
+  agents: [claude, codex]       # 預設為已安裝的（claude、codex、pi、agy）
   agent: claude                 # 派工沒指定 agent 時用的 agent
   clone: true                   # 沒有的 repo 是否自動 clone
 ```

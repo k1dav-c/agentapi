@@ -5,7 +5,7 @@
 Tendyard 用單一 Go 執行檔 `agentapi` 分別執行 agent、協調主機與啟動 issue job。
 實作上把程序控制、狀態與用戶端分開處理。
 
-- **執行：**Native adapter 驅動 Claude Code、Codex 與 Pi，每個 `agentapi server` 執行一個 agent。
+- **執行：**Native adapter 驅動 Claude Code、Codex、Pi 與 Antigravity CLI，每個 `agentapi server` 執行一個 agent。
 - **狀態：**對話 emitter 保存用戶端讀取的狀態，搭配佇列與持久保存。
 - **存取：**HTTP API、事件串流與內建聊天介面透過共用控制提供狀態。
 - **協調：**hub 監看實例並派發 issue，主機上的 launcher 負責執行 job。
@@ -49,7 +49,7 @@ flowchart TB
     native["Native<br/>lib/native"]
     sessions["先前的工作階段、sub agent、花費<br/>lib/sessions"]
   end
-  proto["claude -p, codex app-server,<br/>pi --mode rpc"]
+  proto["claude -p, codex app-server,<br/>pi --mode rpc, agy acp"]
   chat -- "HTTP、SSE" --> http
   tools -- "HTTP、SSE" --> http
   http --> queue --> native
@@ -85,7 +85,7 @@ flowchart TB
 | `lib/pricing/` | 每百萬 tokens 的模型價格（內建 `prices.json` 與 `--prices` 檔案），以及單次呼叫的花費計算 |
 | `lib/native/` | Native transport：`Conversation`、`Adapter` 與 `Sink` 的約定、請求、設定、用量、登入、暫停佇列的狀態（`hold.go`：用量限制停下的回合或等待重試的失敗回合）、它的 `Policy`（`policy.go`：繼續、重試與重新啟動的間隔）、`ClassifyFailure`（失敗回合的停止原因），以及切換模型供應商（`provider.go`） |
 | `lib/agentstate/` | Native agent 回報、API 提供的值：功能、登入、設定、用量、請求、用量限制停止與重試等待，以及 `ConversationState`（observer 整份收到的對話狀態），連同重新啟動後保留的 `StoredState`。它是末端套件（只用 huma 和 `lib/util`），提供這些值的套件因此不必依賴 `lib/native` |
-| `lib/native/claude`、`codex`、`pi` | 每種 agent 協定各一個 adapter |
+| `lib/native/claude`、`codex`、`pi`、`agy` | 每種 agent 協定各一個 adapter |
 | `lib/provider/` | agent 可以用來取代自己供應商的[本機代理讓供應商金鑰不必進入 agent 環境](#模型供應商)：`Provider` 和它的檢查、模型價格（`prices.go`：`ModelPrice`、`PriceTable`、`Source.Prices`）、`Source`（設定檔的 `providers` 區段，有變動就重新讀取，接著是 hub 的；供應商列出的模型保留 10 分鐘），以及 `HubSync`：每分鐘向 hub 取得供應商，以 hub 的 secret 加密（`Seal`、`Open`） |
 | `lib/providerproxy/` | agent 呼叫模型供應商時經過的[供應商代理](#模型供應商)，讓 agent 永遠拿不到金鑰：從第一次 `Endpoint` 起在 `127.0.0.1` 上監聽，每個行程一個 token，把 `/<id>/anthropic/…` 和 `/<id>/openai/…` 帶上金鑰轉送給供應商，並記錄每個供應商過去一小時的狀況 |
 | `lib/providerlog/` | 供應商帳本，設定檔旁的 `provider-ledger.jsonl`：記錄每個 Claude Code 或 Codex 工作階段從什麼時候起用哪個[本機代理讓供應商金鑰不必進入 agent 環境](#模型供應商)，Claude Code 的呼叫靠它歸到供應商 |
@@ -149,8 +149,8 @@ flowchart TB
    webhook 網址那條路由的來源位址。`refreshIP` 在 emitter 的鎖之外透過 `netaddr.Resolver` 查詢這個
    位址（結果保留 30 秒，每次查詢最多等 `netaddr.DialTimeout`）：`instance.started` 之前、設定變更後、
    每次 heartbeat 之前，以及每 30 秒一次。事件只讀取最後查到的位址。agent 類型取自 `--type`；沒有指定時，
-   取自 agent 指令的名稱（`claude`、`codex`、`pi` 或 `native-demo`）。其他 agent 一律拒絕。
-2. `nativeFactory` 依 agent 類型建立 `native.Factory`（Claude Code、Codex、Pi 或
+   取自 agent 指令的名稱（`claude`、`codex`、`pi`、`agy` 或 `native-demo`）。其他 agent 一律拒絕。
+2. `nativeFactory` 依 agent 類型建立 `native.Factory`（Claude Code、Codex、Pi、Antigravity CLI 或
    `native-demo`）。每個 adapter 會先檢查 agent 的參數，拒絕和它的協定衝突的參數。
 3. 使用 `--state-db` 時，`statedb.Open` 會開啟檔案、取得它的獨占鎖，並執行資料表結構的 migration。
 4. `httpapi.NewServer` 建立 emitter、還原保存的狀態（檔案若屬於其他 agent 類型或
@@ -270,7 +270,7 @@ type Emitter interface {
 ```mermaid
 flowchart LR
   http["HTTP 處理常式"] -- "StartTurn、Steer、Interrupt、<br/>Respond、ApplySettings、Compact" --> conv["native.Conversation"]
-  conv -- "呼叫" --> adapter["Adapter<br/>claude、codex、pi、demo"]
+  conv -- "呼叫" --> adapter["Adapter<br/>claude、codex、pi、agy、demo"]
   adapter -- "stdin" --> proc["Agent 行程"]
   proc -- "stdout" --> adapter
   adapter -- "Sink 事件" --> conv
@@ -407,6 +407,7 @@ type Factory func(resume Resume) (Adapter, error)
 | `claude` | `claude -p --input-format stream-json --output-format stream-json ...` | stdin 與 stdout 上的 stream-json 訊息，加上 Claude Code 的 control protocol：`initialize`、`can_use_tool`（核准、提問、計畫）、`set_permission_mode`、`set_model`、`apply_flag_settings`、`get_settings`、`get_context_usage`、`interrupt` |
 | `codex` | `codex app-server` | JSON-RPC：`thread/start`、`thread/resume` 或 `thread/fork`、`thread/inject_items`（新 thread 從另一個供應商帶過來的對話）、`turn/start`（帶著設定）、`turn/steer`、`turn/interrupt`、`thread/compact/start`、`model/list`；核准、提問和 MCP elicitation 以伺服器請求送來；plan 模式是一種 collaboration mode |
 | `pi` | `pi --mode rpc --session-id <id>`（副本加上 `--fork <id>`） | JSON lines：`prompt`（steer 也用它）、`abort`、`get_state`、`get_available_models`、`set_model`、`set_thinking_level`、`compact`；擴充功能的對話框以 UI 請求送來，用 `extension_ui_response` 回答 |
+| `agy` | `agy acp` | Agent Client Protocol 的 JSON-RPC：`initialize`、`session/new`、`session/resume` 或 `session/load`、`session/prompt`（它的回應結束回合）、`session/cancel`、`session/set_mode`、`session/set_model`、`session/set_config_option`（思考等級）；`session/update` 通知串流回覆與工具呼叫，核准以 `session/request_permission` 送來，bypass 模式下由 adapter 自行核准 |
 | `demo` | 無 | 模擬的 agent，會串流思考、一個工具呼叫和回覆，並能開啟每一種請求 |
 
 <a id="模型供應商"></a>
@@ -1015,7 +1016,8 @@ service worker、web app manifest 和圖示在 `public/hub/`，由 `scripts/hub-
   每個供應商的模型分組列出，`lib/session-settings.ts`）、Explorer（含先前的工作階段和
   它們的花費，`session-history.tsx`，以及 webhook 設定，`webhook-settings.tsx`）、sub agent 的
   Lineage 面板（`lineage.tsx`）、檔案檢視器以及 shell
-  終端機（`shell-view.tsx`，來自 `/terminal`）。
+  終端機（`shell-view.tsx`，來自 `/terminal`）。Mermaid 程式碼區塊和 `.mmd` 檔案由
+  `mermaid-preview.tsx` 畫出圖表，開啟圖表時才載入 Mermaid。
 - `lib/` 將邏輯封裝為獨立模組，並附有 Bun 測試：任務分組、工具格式化、檔案參照、diff、斜線
   指令、設定、用量、花費（`cost.ts`：任務在工作階段呼叫中的份額、各期間的加總）、chat 和 hub
   顯示的數量、金額與時間（`format.ts`）、終端機按鍵、驗證。`use-session-cost.ts` 會在回合結束時和回合執行中讀取 `GET /cost`；第一次讀取之後會帶上
@@ -1049,7 +1051,7 @@ service worker、web app manifest 和圖示在 `public/hub/`，由 `scripts/hub-
 
 ## 共用介面約定讓 agent 與用戶端彼此獨立
 
-- Tendyard 透過 Claude Code、Codex 和 Pi 的結構化協定驅動它們，而不是它們的終端機介面。
+- Tendyard 透過 Claude Code、Codex、Pi 和 Antigravity CLI 的結構化協定驅動它們，而不是它們的終端機介面。
 - 用戶端依能力（capabilities）決定要提供什麼，從不依 agent 類型。
 - Adapter 回報完整的快照；由對話和 emitter 把它們轉成更新。
 - 世代和不重複的 ID 確保被替換掉的 agent 無法改變對話。

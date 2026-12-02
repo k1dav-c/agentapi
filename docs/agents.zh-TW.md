@@ -2,7 +2,7 @@
 
 [English](agents.md) | 繁體中文
 
-Tendyard 透過 Claude Code、Codex 與 Pi 的結構化協定控制 agent，讓你從聊天介面或 API 交辦工作、
+Tendyard 透過 Claude Code、Codex、Pi 與 Antigravity CLI（`agy`）的結構化協定控制 agent，讓你從聊天介面或 API 交辦工作、
 回答請求與管理工作階段。
 
 - **啟動與設定：**登入並選擇 agent、權限模式、模型與推理強度。
@@ -18,6 +18,7 @@ Tendyard 透過 Claude Code、Codex 與 Pi 的結構化協定控制 agent，讓�
 agentapi server -- claude --model sonnet
 agentapi server -- codex -a on-request
 agentapi server -- pi --provider openai-codex --model gpt-5.6-luna --thinking low
+agentapi server -- agy --sandbox
 ```
 
 - Tendyard 依指令名稱選擇對應的 adapter；使用包裝腳本時，請用 `--type` 指定類型。
@@ -49,6 +50,7 @@ Tendyard 會清除上層 agent 工作階段留下的環境標記與機密資訊�
 | Claude Code | stream-json 與 control protocol | 要求摘要式 adaptive thinking |
 | Codex | `codex app-server`，透過 stdio 傳送 JSON-RPC | 每個回合要求詳細的推理摘要 |
 | Pi | `pi --mode rpc` | 隨 Pi 的輸出串流顯示 |
+| Antigravity CLI | `agy acp`，Agent Client Protocol（透過 stdio 傳送 JSON-RPC） | 隨 agy 送出的內容串流顯示 |
 
 訊息直接來自協定。串流期間，每次更新會取代整則
 結構化訊息；每則訊息每秒最多送出 10 次快照，串流暫停後的最新狀態會在 100 毫秒內送達。
@@ -98,6 +100,9 @@ Tendyard 使用 agent CLI 儲存的登入資訊。請以執行 Tendyard 的同�
   使用 API 金鑰時執行 `printenv OPENAI_API_KEY | codex login --with-api-key`。
   用 `codex login status` 檢查登入狀態。
 - Pi：在 `pi` 中執行 `/login`，或在 Tendyard 的環境中設定供應商金鑰，例如 `ANTHROPIC_API_KEY`。
+- Antigravity CLI：`agy acp --login` 以貼上代碼的方式用 Google 帳號登入，主機上不需要瀏覽器；
+  登入卡片和 `/login` 執行的就是這個指令。也可以在互動式的 `agy` 裡登入，或在 Tendyard 的環境中
+  設定 `GEMINI_API_KEY`。
 
 Tendyard 啟動 agent 時，會依下列方式檢查登入：
 
@@ -106,6 +111,7 @@ Tendyard 啟動 agent 時，會依下列方式檢查登入：
   因為 `auth status` 無法讀取透過該參數提供的 `apiKeyHelper`。
 - Codex：使用 app-server 的 `account/read`。
 - Pi：檢查目前狀態；未選取模型且沒有可用模型時，視為尚未登入。
+- Antigravity CLI：ACP 工作階段以 `Authentication required` 拒絕時，視為尚未登入。
 
 尚未登入時，Tendyard 會持續執行，並將訊息排入佇列。`GET /status` 和 `status_change`
 會回報 `login_required`，包含 agent、問題、登入指令、說明、主機與執行帳號。
@@ -139,15 +145,15 @@ agent 執行期間，可以切換權限模式、模型和推理強度。`GET /se
 什麼可以執行）、**ask**（需要核准的工具呼叫會以請求送來）和 **plan**（agent 先提出計畫，
 以計畫請求送來，核准後才動手）：
 
-| 模式 | Claude Code | Codex | Pi |
-| --- | --- | --- | --- |
-| bypass | `bypassPermissions` | 不需核准、不使用沙箱 | Pi 一向如此 |
-| auto | `auto` | 工作區沙箱，升級權限由 Codex 的 auto review 決定 | — |
-| ask | `default` | `untrusted`：不信任的指令都會詢問 | — |
-| plan | `plan` | plan collaboration mode | — |
+| 模式 | Claude Code | Codex | Pi | Antigravity CLI |
+| --- | --- | --- | --- | --- |
+| bypass | `bypassPermissions` | 不需核准、不使用沙箱 | Pi 一向如此 | `default`，由 Tendyard 核准每個請求 |
+| auto | `auto` | 工作區沙箱，升級權限由 Codex 的 auto review 決定 | — | `auto` |
+| ask | `default` | `untrusted`：不信任的指令都會詢問 | — | `default` |
+| plan | `plan` | plan collaboration mode | — | `plan` |
 
-若 agent 使用未對應到上述四種模式的設定，例如 Claude Code 核准計畫後的 `acceptEdits`，
-或命令列指定的 Codex 政策，介面不會標示其中任何一種模式。Claude Code 和 Pi 會立即套用
+若 agent 使用未對應到上述四種模式的設定，例如 Claude Code 核准計畫後的 `acceptEdits`、agy 的
+`accept-edits`，或命令列指定的 Codex 政策，介面不會標示其中任何一種模式。Claude Code、Pi 和 Antigravity CLI 會立即套用
 變更；Codex 則在下一個回合套用，因為 app-server 只在那時接受設定。
 
 Tendyard 會在 agent 重新啟動或重新登入後，再次套用你選擇的設定；使用 `--state-db` 時，
@@ -423,7 +429,8 @@ state-db: ~/.agentapi/state/{port}.db
 ## 從 agent 紀錄重新開啟或分支先前的工作階段
 
 Tendyard 讀取 Claude Code、Codex 和 Pi 的紀錄，列出並開啟工作目錄中先前的工作階段。
-這項功能不需要 `--state-db`：
+Antigravity CLI 以 protobuf 保存對話，Tendyard 不讀取，所以它沒有先前工作階段的清單，也沒有
+花費。這項功能不需要 `--state-db`：
 
 - `GET /sessions` 由新到舊列出它們，以及 agent 目前開啟的那一個（`current`）：每一個都有
   `id`、`title`（agent 或使用者為它取的名字）、`first_prompt`、`prompts`（訊息數），以及開始和
@@ -656,6 +663,33 @@ Tendyard 會以 RPC 模式執行 Pi（`pi --mode rpc`，經由 stdin 與 stdout 
 - **命令。** 無法使用 Pi 的 TUI 命令（`/settings`、`/login` 等）；`/model`、`/compact` 以及
   [在聊天介面用斜線指令調整設定與壓縮 context](#斜線指令與壓縮)中的其他指令由聊天介面處理，擴充功能的斜線命令可以使用。
   可以在聊天介面的終端機裡登入（執行 `pi`，再輸入 `/login`）。
+
+## Antigravity CLI
+
+Tendyard 透過 Agent Client Protocol 執行 Antigravity CLI（`agy acp`，經由 stdin 與 stdout
+傳送 JSON-RPC）。以 `agentapi server -- agy` 啟動（包裝腳本則加上 `--type agy`）。
+
+- **旗標。** Tendyard 會執行 `agy acp`，並把你的參數當作它的選項傳下去；開頭可以寫 `acp`。
+  會讓 agy 直接結束、或決定 Tendyard 透過 ACP 設定之事項的選項（`--login`、`--help`/`-h`、
+  `--worker`、`--model`、`--effort` 與 `--mode`（請在設定中選擇）、`--continue`/`-c`、
+  `--conversation`、`--resume`/`-r`、`--print`/`-p`、`--prompt`、`-i`、`--output-format`、
+  `--input-format`）、agy 的其他子命令與提示詞都會拒絕，錯誤訊息會指出是哪個選項。其他參數都會
+  原樣傳下去（`--sandbox`、`--add-dir`、`--agent`、`--disable-telemetry`、
+  `--dangerously-skip-permissions`；`-flag` 與 `--flag` 是同一個選項）。
+- **能力。** 支援 interrupt（`POST /interrupt` 會送出 `session/cancel`；agy 在 10 秒內沒有結束
+  回合時，Tendyard 會結束它）、resume 與圖片。不支援 steer 與 fork。
+- **請求。** `session/request_permission` 會變成核准請求，選項就是 agy 給的。在 bypass 模式下，
+  Tendyard 會以 agy 的「允許一次」選項回覆每個請求，不顯示請求；切換到 bypass 時，仍開著的請求
+  也會一併核准。
+- **設定。** agy 的工作階段模式對應到 `ask`（`default`）、`plan` 和 `auto`；`accept-edits`
+  會顯示為 agy 自己的模式。bypass 由 Tendyard 提供：agy 維持在 `default`，由 Tendyard 核准。
+  除非 agy 以 `plan` 或 `auto` 啟動，否則預設就是 bypass。加上 `--dangerously-skip-permissions`
+  時，agy 會自己核准所有操作，bypass 就是唯一的模式。模型以 `session/set_model`（或 agy 的模型
+  設定選項）切換，思考等級即推理強度（`thought_level` 設定選項，`session/set_config_option`）。
+- **續接。** agy 的工作階段 ID 就是工作階段參照。續接時使用不重播的 `session/resume`，
+  否則用 `session/load`；聊天介面只能從 `--state-db` 檔案顯示先前的訊息。
+- **工作階段紀錄。** agy 以 protobuf 把對話存在 `~/.gemini/antigravity-cli`，Tendyard 不讀取：
+  Explorer 沒有先前的工作階段，也沒有花費。
 
 <a id="限制"></a>
 

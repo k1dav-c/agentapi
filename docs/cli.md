@@ -20,11 +20,12 @@ agent command after the `--` separator.
 agentapi server -- claude --allowedTools "Bash(git*) Edit Replace"
 ```
 
-The agent is Claude Code, Codex or Pi (see [Agents](../README.md#agents)):
+The agent is Claude Code, Codex, Pi or Antigravity CLI (see [Agents](../README.md#agents)):
 
 ```bash
 agentapi server -- codex -a on-request
 agentapi server -- pi
+agentapi server -- agy
 ```
 
 ### Flags
@@ -52,7 +53,7 @@ state-db: ~/.agentapi/state/{port}.db
 
 | Flag | Default | Description |
 | --- | --- | --- |
-| `-t`, `--type` | from the agent command | Agent type: `claude`, `codex`, `pi` or `native-demo`; see [Agents](../README.md#agents) |
+| `-t`, `--type` | from the agent command | Agent type: `claude`, `codex`, `pi`, `agy` or `native-demo`; see [Agents](../README.md#agents) |
 | `-p`, `--port` | `3284` | Port to listen on |
 | `--bind` | all interfaces | Address to listen on; see [Bind address](security.md#bind-address) |
 | `--state-db` | | SQLite file that keeps the conversation and resumes the agent's session; `{port}` and `{hostname}` are filled in; see [Persistent sessions](agents.md#persistent-sessions) |
@@ -277,7 +278,7 @@ host:
   scan: [~/work, ~/src]         # where it looks for repositories it has (two levels deep)
   ports: 4100-4199              # the jobs' instances
   max-jobs: 4
-  agents: [claude, codex]       # default: those installed (claude, codex, pi)
+  agents: [claude, codex]       # default: those installed (claude, codex, pi, agy)
   agent: claude                 # an issue's agent when the dispatch names none
   clone: true                   # clone a repository it doesn't have
 ```

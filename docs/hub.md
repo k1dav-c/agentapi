@@ -474,7 +474,7 @@ shape of its own, so it reads without its color:
 Search (**/**) matches any word of a name, group, title, machine, agent or version. The chips under
 it show all agents or only those that need you, work, finished unseen, or are offline. Once the hub
 watches more than one kind of agent, a second row picks agents, with a chip for each kind it
-watches: Claude Code, Codex, Pi, and **Other** for the rest (`native-demo`, or one that hasn't reported its agent yet). Pick several to see any of them; pick one
+watches: Claude Code, Codex, Pi, Antigravity CLI, and **Other** for the rest (`native-demo`, or one that hasn't reported its agent yet). Pick several to see any of them; pick one
 again to take it out, or **Any agent** to clear them all. An agent shows when it matches the search,
 the state and one of the agents picked. Each chip counts what the other row lets through, so its number is what picking it
 shows; the search doesn't change the counts. **Show all** on an empty list clears all three. Each
