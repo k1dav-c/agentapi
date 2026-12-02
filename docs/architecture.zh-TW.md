@@ -999,7 +999,9 @@ service worker、web app manifest 和圖示在 `public/hub/`，由 `scripts/hub-
   對話（訊息、結構化訊息、請求、任務，以及它們位於伺服器對話的哪一點）是單一個 `useReducer`：
   每一種變更都由 `lib/conversation-state.ts` 的 `conversationReducer` 套用，不需 React 就能測試。
   `use-event-stream.ts`、`use-queue.ts`、`use-drafts.ts` 與 `use-session-cache.ts` 分別 dispatch
-  事件、快取的對話和重設，追蹤訊息佇列、送出訊息並保留草稿直到伺服器收到，以及快取對話。
+  事件、快取的對話和重設，追蹤訊息佇列、送出訊息並保留草稿直到伺服器收到，以及快取對話；
+  `use-earlier-tasks.ts` 一次讀一頁較早的任務，`use-session-reset.ts` 在伺服器沒有以新 epoch
+  重設時清空對話，`use-agent-answers.ts` 回覆請求或再檢查一次登入。
 - 事件串流使用 `/events?sync=1`，並記錄最後序號以便增量重播（`lib/chat-stream.ts`）。很長的
   重播每 1.5 秒先顯示一次進度，但排在訊息之後的請求和任務會沿用 chat 原有的，等重播自己的送到
   才取代；屬於別的對話的會立刻拿掉：重播送來的同 ID 訊息已是另一則的任務，以及在重播最早一則

@@ -17,7 +17,6 @@ import {toast} from "sonner";
 import {getErrorMessage} from "@/lib/error-utils";
 import {getDocumentTitle} from "@/lib/document-title";
 import {downloadFile} from "@/lib/download";
-import {clearSession} from "@/lib/session-cache";
 import {AuthDialog} from "@/components/auth-dialog";
 import {
   createChatAPI,
@@ -54,13 +53,15 @@ import {conversationReducer, initialConversation} from "@/lib/conversation-state
 import type {Timeline, ToolCall} from "@/lib/task-timeline";
 import type {QueuedMessage} from "@/lib/queue";
 import {steeredMessages, tasksByMessage, type ServerTask} from "@/lib/server-tasks";
-import {earlierTasks, HISTORY_PAGE_TASKS} from "@/lib/history";
 import {useDrafts} from "./use-drafts";
 import {useEventStream} from "./use-event-stream";
 import {useQueue} from "./use-queue";
 import {useSessionCache} from "./use-session-cache";
 import {useSessionCost} from "./use-session-cost";
 import {useTranscript} from "./use-transcript";
+import {useAgentAnswers} from "./use-agent-answers";
+import {useEarlierTasks} from "./use-earlier-tasks";
+import {useSessionReset} from "./use-session-reset";
 import {Store, useStoreSelector} from "@/lib/store";
 import {useLatest, useStableCallback} from "@/lib/use-stable-callback";
 import {useLoaded} from "@/lib/use-loaded";
@@ -370,17 +371,7 @@ function ChatSession({ agentAPIUrl, children }: PropsWithChildren<{agentAPIUrl: 
 
   const {loading, sendMessage, retryFailedMessage, dismissFailedMessage} = useDrafts({agentAPIUrl, api, messages, dispatch: dispatchConversation, queueChanged});
 
-  const respondToRequest = async (id: string, response: RequestResponse) => {
-    try {
-      const state = await api.respondRequest(id, response);
-      dispatchConversation({type: "requestAnswered", request: state});
-      return state;
-    } catch (error) {
-      // Whatever went wrong, show the request as the server has it now.
-      void refreshRequests().catch(() => undefined);
-      throw error;
-    }
-  };
+  const {respondToRequest, retryLogin} = useAgentAnswers({api, dispatch: dispatchConversation, refreshRequests, updateAgentStatus});
 
   const stoppable = canStop(dispatch);
   const stop = async () => {
@@ -395,44 +386,7 @@ function ChatSession({ agentAPIUrl, children }: PropsWithChildren<{agentAPIUrl: 
     }
   };
 
-  const retryLogin = async () => {
-    const outcome = await api.retryLogin();
-    if (outcome === "not-waiting") {
-      // The status is out of date: the agent doesn't wait any more.
-      const status = await api.getStatus();
-      updateAgentStatus((current) => update(current, {loginRequired: status.login_required}));
-    }
-  };
-
-  // The earlier tasks: a page at a time, the one before the earliest the
-  // chat holds; with all, until there are none. A page that doesn't end
-  // where the chat's tasks start (a full replay replaced them meanwhile)
-  // is dropped (prependPage).
-  const earlier = earlierTasks(serverTasks);
-  const [loadingEarlier, setLoadingEarlier] = useState(false);
-  const loadingEarlierRef = useRef(false);
-  const serverTasksRef = useLatest(serverTasks);
-  const loadEarlier = async (all = false) => {
-    if (loadingEarlierRef.current) return;
-    let before = serverTasksRef.current[0]?.id;
-    if (before === undefined || earlierTasks(serverTasksRef.current) === 0) return;
-    loadingEarlierRef.current = true;
-    setLoadingEarlier(true);
-    try {
-      for (;;) {
-        const page = await api.getHistoryPage(before, HISTORY_PAGE_TASKS);
-        dispatchConversation({type: "earlierLoaded", page});
-        const first = page.tasks[0]?.id;
-        if (!all || !page.hasMore || first === undefined) break;
-        before = first;
-      }
-    } catch (error) {
-      toast.error("Failed to load earlier tasks", {description: getErrorMessage(error)});
-    } finally {
-      loadingEarlierRef.current = false;
-      setLoadingEarlier(false);
-    }
-  };
+  const {earlier, loadingEarlier, loadEarlier} = useEarlierTasks({api, serverTasks, dispatch: dispatchConversation});
 
   const downloadSession = async () => {
     try {
@@ -448,19 +402,7 @@ function ChatSession({ agentAPIUrl, children }: PropsWithChildren<{agentAPIUrl: 
     }
   };
 
-  // Starts the conversation over after change (DELETE /messages, resuming
-  // a session). The server's reset arrives as a session_sync of a new
-  // epoch, with what the new session sent since (a restart can take
-  // minutes): clearing then would drop both. Only a server that doesn't
-  // send it needs clearing here.
-  const startOver = async (change: () => Promise<unknown>) => {
-    const epoch = syncRef.current.epoch;
-    await change();
-    if (syncRef.current.epoch !== epoch) return;
-    syncRef.current.reset();
-    void clearSession(agentAPIUrl);
-    dispatchConversation({type: "reset"});
-  };
+  const startOver = useSessionReset({agentAPIUrl, syncRef, dispatch: dispatchConversation});
 
   // The actions keep their identity from render to render, and each calls
   // what the latest render made of it: the object is made once, and a

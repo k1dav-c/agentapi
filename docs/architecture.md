@@ -1329,7 +1329,10 @@ chat and `parseFromFrame` in the hub.
   `use-event-stream.ts`, `use-queue.ts`, `use-drafts.ts` and
   `use-session-cache.ts` dispatch the events, the cached conversation and a
   reset, follow the queued messages, send messages and keep their drafts until
-  the server has them, and cache the transcript.
+  the server has them, and cache the transcript; `use-earlier-tasks.ts` reads
+  the earlier tasks a page at a time, `use-session-reset.ts` starts the
+  conversation over unless the server's new epoch did, and
+  `use-agent-answers.ts` answers a request or checks a login again.
 - The event stream uses `/events?sync=1` and keeps the last sequence number
   for incremental replay (`lib/chat-stream.ts`). A long replay shows its
   progress every 1.5 seconds, but the requests and the tasks, which come
