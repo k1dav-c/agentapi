@@ -146,7 +146,7 @@ func TestTurn(t *testing.T) {
 	assert.Equal(t, "tool_use", use.Type)
 	assert.Equal(t, "execute", use.ToolName)
 	assert.Equal(t, callID, use.ToolUseID)
-	assert.JSONEq(t, `{"title":"ls -la","kind":"execute"}`, string(use.ToolInput))
+	assert.JSONEq(t, `{"title":"ls -la","kind":"execute","command":"ls -la"}`, string(use.ToolInput))
 
 	result := final[2].Content[0]
 	assert.Equal(t, "tool_result", result.Type)

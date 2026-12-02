@@ -64,6 +64,11 @@ func (t *toolCall) input() json.RawMessage {
 	if t.kind != "" {
 		in["kind"] = t.kind
 	}
+	if t.kind == "execute" && t.title != "" {
+		// The title of a command is the command line, which the chat
+		// shows from command, as it does Claude Code's Bash.
+		in["command"] = t.title
+	}
 	switch len(t.paths) {
 	case 0:
 	case 1:
@@ -256,7 +261,7 @@ func (t *toolCall) apply(u sessionUpdate) {
 				t.edited = append(t.edited, c.Path)
 			}
 		}
-		t.output = strings.Join(texts, "\n")
+		t.output = trimTimes(strings.Join(texts, "\n"))
 	}
 }
 
@@ -284,4 +289,16 @@ func deref(s *string) string {
 		return ""
 	}
 	return *s
+}
+
+// trimTimes drops the "Created At:" and "Completed At:" lines agy starts a
+// command's output with: the chat shows how long the call took.
+func trimTimes(text string) string {
+	for _, prefix := range []string{"Created At: ", "Completed At: "} {
+		if strings.HasPrefix(text, prefix) {
+			_, rest, _ := strings.Cut(text, "\n")
+			text = rest
+		}
+	}
+	return text
 }

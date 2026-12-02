@@ -56,3 +56,10 @@ func TestACPArgs(t *testing.T) {
 	assert.Equal(t, []string{"acp"}, acpArgs(nil))
 	assert.Equal(t, []string{"acp", "--sandbox"}, acpArgs([]string{"--sandbox"}))
 }
+
+func TestTrimTimes(t *testing.T) {
+	t.Parallel()
+	assert.Equal(t, "Command exited with code 0.\n\nCommand output:\na.go",
+		trimTimes("Created At: 2026-12-02T04:10:30Z\nCompleted At: 2026-12-02T04:10:30Z\nCommand exited with code 0.\n\nCommand output:\na.go"))
+	assert.Equal(t, "plain", trimTimes("plain"))
+}
