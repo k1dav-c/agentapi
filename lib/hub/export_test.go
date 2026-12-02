@@ -1,6 +1,8 @@
 package hub
 
-import "errors"
+import (
+	"errors"
+)
 
 // Flush writes what the hub's files are behind on now, for a test that
 // reads them, or starts another hub on them, while the hub runs.
@@ -21,4 +23,11 @@ func (d *deliveries) flush() error {
 		return nil
 	}
 	return d.persist.Flush()
+}
+
+func (a *activity) flush() error {
+	if a.persist == nil {
+		return nil
+	}
+	return a.persist.Flush()
 }

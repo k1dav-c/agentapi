@@ -13,13 +13,10 @@ import (
 	"sync"
 	"time"
 
-	// The page names its time zone; a machine without the zone database
-	// (Windows) knows the zones too.
-	_ "time/tzdata"
-
 	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/jsonapi"
 	"github.com/coder/agentapi/lib/jsonstate"
+	_ "time/tzdata"
 )
 
 // The activity: what the agents did each hour of the last year, as the
@@ -417,13 +414,6 @@ func (a *activity) close() error {
 		return nil
 	}
 	return a.persist.Close()
-}
-
-func (a *activity) flush() error {
-	if a.persist == nil {
-		return nil
-	}
-	return a.persist.Flush()
 }
 
 // activityDays is the activity's days in loc: days of them to now, with
