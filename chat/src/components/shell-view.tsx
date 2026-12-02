@@ -2,6 +2,7 @@
 
 import {useRef, useState} from "react";
 import {ArrowLeft, RotateCw, TerminalSquare} from "lucide-react";
+import "@xterm/xterm/css/xterm.css";
 import {toast} from "sonner";
 import {useChatActions, useChatSelector} from "./chat-provider";
 import {Button} from "./ui/button";

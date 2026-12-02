@@ -1,6 +1,7 @@
 "use client";
 
-import {useMemo, useRef, useState} from "react";
+import {useEffect, useMemo, useRef, useState} from "react";
+import dynamic from "next/dynamic";
 import {toast} from "sonner";
 import {Button} from "@/components/ui/button";
 import {hubRoot, type HubInstance} from "@/lib/hub";
@@ -18,7 +19,6 @@ import {HubMark} from "./hub/brand";
 import {AddInstance, ForgetStopped, GroupName, type Naming} from "./hub/dialogs";
 import {HubClock} from "./hub/clock";
 import {HubList} from "./hub/hub-list";
-import {IssuesView} from "./hub/issues/issues-view";
 import {basePath} from "./hub/instance-bar";
 import {HubFrames} from "./hub/hub-frames";
 import {HubListContext, type HubList as HubListShared, type RowActions} from "./hub/list-context";
@@ -26,7 +26,7 @@ import {ListEdge, useListWidth} from "./hub/list-edge";
 import {HubListHeader} from "./hub/list-header";
 import {useListView} from "./hub/list-order";
 import {Overview} from "./hub/overview";
-import {HubSettings, type SettingsSection} from "./hub/settings";
+import type {SettingsSection} from "./hub/settings";
 import {SignIn} from "./hub/sign-in";
 import {useHubTab} from "./hub/tab-icon";
 import {cancelFromHub} from "./hub/update";
@@ -38,6 +38,14 @@ import {useHubStream} from "./hub/use-hub-stream";
 import {useListFilters} from "./hub/use-list-filters";
 import {useHubAlerts} from "./hub/use-hub-alerts";
 import {getErrorMessage} from "@/lib/error-utils";
+
+// Issues and the settings aren't needed for the list's first paint, so
+// they load after it, keeping the page's first load small: the settings (a
+// closed dialog until asked for) right after, and Issues when it opens or
+// in the background soon after, so it opens without waiting.
+const loadIssues = () => import("./hub/issues/issues-view").then((module) => module.IssuesView);
+const IssuesView = dynamic(loadIssues, {ssr: false});
+const HubSettings = dynamic(() => import("./hub/settings").then((module) => module.HubSettings), {ssr: false});
 
 // HubView is the hub's page: sign in, the instances in a sidebar (what
 // needs you first), and on the right either the overview or the chat of
@@ -65,6 +73,10 @@ export function HubView() {
   // The stopped agents the dialog asks to forget.
   const [forgetting, setForgetting] = useState<HubInstance[] | null>(null);
   const search = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const timer = window.setTimeout(() => void loadIssues().catch(() => undefined), 3000);
+    return () => window.clearTimeout(timer);
+  }, []);
   const listWidth = useListWidth();
   const view = useListView();
   const collapsed = useCollapsedGroups();
