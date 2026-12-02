@@ -1,12 +1,11 @@
 "use client";
 
-import {useEffect, useState} from "react";
+import {useMemo} from "react";
 import {ArrowRight, CircleCheck, ClipboardList, Gauge, KeyRound, MessageCircleQuestion, ShieldQuestion} from "lucide-react";
 import {AgentMark} from "@/components/agent-mark";
 import {displayName, instanceState, type HubInstance, type InstanceState} from "@/lib/hub";
 import type {HubFilter} from "@/lib/hub-filter";
 import {formatAge} from "@/lib/format";
-import {createHubAPI} from "@/lib/hub-api";
 import {activity, formatElapsed} from "@/lib/hub-format";
 import {instanceVersion} from "@/lib/hub-version";
 import {providerName} from "@/lib/hub-providers";
@@ -18,6 +17,7 @@ import {ActivityCard} from "./activity-card";
 import {useHubTime} from "./clock";
 import {Constellation} from "./brand";
 import {StatusGlyph} from "./status-glyph";
+import {useHubProviders} from "./use-hub-providers";
 import {agentName} from "./instance-row";
 import {JoinMachine} from "./join-machine";
 import {ProvidersCard, SpendCard, TokensCard, VersionsCard, WorkCard, type Fold} from "./overview-cards";
@@ -172,21 +172,8 @@ function FinishedCard({instance, hubVersion, onOpen}: {instance: HubInstance; hu
 // for the Providers card: read when wanted (an agent used a provider besides
 // its own). Until the hub answers, or if it doesn't, the card shows IDs.
 function useProviderNames(root: string, wanted: boolean): ReadonlyMap<string, string> | undefined {
-  const [names, setNames] = useState<ReadonlyMap<string, string> | undefined>(undefined);
-  useEffect(() => {
-    if (!wanted) return;
-    let current = true;
-    createHubAPI(root)
-      .getProviders()
-      .then(
-        ({providers}) => current && setNames(new Map(providers.map((provider) => [provider.id, providerName(provider)]))),
-        () => {},
-      );
-    return () => {
-      current = false;
-    };
-  }, [root, wanted]);
-  return names;
+  const providers = useHubProviders(root, wanted).loaded?.data?.providers;
+  return useMemo(() => providers && new Map(providers.map((provider) => [provider.id, providerName(provider)])), [providers]);
 }
 
 const stats: {filter: HubFilter; label: string; tone: string; tint: string; glyph: InstanceState}[] = [

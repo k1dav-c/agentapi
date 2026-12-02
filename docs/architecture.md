@@ -1304,8 +1304,10 @@ the assign menu; `use-dispatch.ts` reads the issues and acts) works on the board
 dispatch's calls in `lib/hub-dispatch.ts`, which checks each answer as it comes. The hub's GitHub
 App is read once for Issues and the settings' GitHub tab (`lib/hub-github-store.ts`,
 `useHubGitHub`), and again whenever the page shows again. The settings' Providers tab
-(`components/hub/providers-settings.tsx`, its logic in `lib/hub-providers.ts`) edits the model
-providers, and `components/hub/provider-prices.tsx` shows and picks their models' prices. The machines and jobs come with the stream's
+(`components/hub/providers-settings.tsx`, its data in `use-providers.ts`, the editor and its
+connection check in `provider-editor.tsx`, its logic in `lib/hub-providers.ts`) edits the model
+providers, whose list it shares with the overview's Providers card (`lib/hub-providers-store.ts`,
+`useHubProviders`), and `components/hub/provider-prices.tsx` shows and picks their models' prices. The machines and jobs come with the stream's
 `dispatch` event, which also feeds the badge on the Issues button and the list rows' issue chips
 (`HubListContext.jobs`); an action's answer shows on the board until the stream has the
 job as new.

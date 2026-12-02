@@ -984,7 +984,9 @@ service worker、web app manifest 和圖示在 `public/hub/`，由 `scripts/hub-
 `lib/hub-issues.ts` 的看板模型上（依區塊排列的卡片、建議的 agent 與主機、時間軸），派工的呼叫在
 `lib/hub-dispatch.ts`，每個回應進來時都會檢查。hub 的 GitHub App 由 Issues 和設定的 GitHub 分頁共用一份
 （`lib/hub-github-store.ts`、`useHubGitHub`），頁面重新顯示時會再讀一次。設定的 Providers 分頁
-（`components/hub/providers-settings.tsx`，邏輯在 `lib/hub-providers.ts`）用來編輯模型供應商，`components/hub/provider-prices.tsx` 顯示並選擇模型價格。主機和 job 隨串流的 `dispatch`
+（`components/hub/providers-settings.tsx`，資料在 `use-providers.ts`，編輯器與它的連線檢查在
+`provider-editor.tsx`，邏輯在 `lib/hub-providers.ts`）用來編輯模型供應商，供應商清單和總覽的 Providers
+卡片共用一份（`lib/hub-providers-store.ts`、`useHubProviders`），`components/hub/provider-prices.tsx` 顯示並選擇模型價格。主機和 job 隨串流的 `dispatch`
 事件送來，Issues 按鈕上的數字和清單上處理 issue 的 agent 的標籤（`HubListContext.jobs`）也用它；操作的
 回應會先顯示在看板上，直到串流裡的 job 一樣新為止。hub 的 API 不是用 huma 寫的，它的傳輸型別是產生出來的：
 `make gen` 從 Go 型別（`hub.Schema`）寫出 `lib/hub/hub-schema.json`，`bun run gen:api` 再從它寫出
