@@ -163,7 +163,7 @@ func TestLoadServerOptionsRefuses(t *testing.T) {
 		values map[string]any
 		err    string
 	}{
-		"an unknown agent type":          {map[string]any{FlagType: "nope"}, "AgentAPI 3 runs Claude Code, Codex and Pi natively, not nope"},
+		"an unknown agent type":          {map[string]any{FlagType: "nope"}, "AgentAPI 3 runs Claude Code, Codex, Pi and Antigravity CLI natively, not nope"},
 		"an agent of AgentAPI 2":         {map[string]any{FlagType: "aider"}, "for other agents, use AgentAPI v2.5.1"},
 		"a retry delay that isn't one":   {map[string]any{FlagRetryDelays: "30s,soon"}, `invalid --retry-delays: time: invalid duration "soon"`},
 		"a retry delay of no time":       {map[string]any{FlagRetryDelays: "-1s"}, "invalid --retry-delays: -1s: a delay is longer than 0"},

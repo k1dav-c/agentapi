@@ -333,6 +333,7 @@ func (a *Adapter) Start(ctx context.Context, sink native.Sink) error {
 	a.mu.Lock()
 	a.started = true
 	a.mu.Unlock()
+	go a.readRateLimits()
 	return nil
 }
 
@@ -1023,5 +1024,6 @@ func (a *Adapter) endTurn() {
 		a.sink.TurnCompleted(result)
 		// Not in the read loop: a write can wait for the CLI.
 		go a.readContextUsage()
+		go a.readRateLimits()
 	}
 }

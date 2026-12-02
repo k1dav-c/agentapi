@@ -128,6 +128,9 @@ export function loginCommand(agentType: AgentType): string | undefined {
     case "pi":
       // Pi logs in from its own UI: /login once it runs.
       return "pi";
+    case "agy":
+      // A code to paste: AgentAPI usually runs without a browser of its own.
+      return "agy acp --login";
     default:
       return undefined;
   }

@@ -17,7 +17,7 @@ import (
 var rootCmd = &cobra.Command{
 	Use:     "agentapi",
 	Short:   "AgentAPI CLI",
-	Long:    `AgentAPI - HTTP API for Claude Code, Codex and Pi`,
+	Long:    `AgentAPI - HTTP API for Claude Code, Codex, Pi and Antigravity CLI`,
 	Version: version.Version,
 	// Execute prints the error, once.
 	SilenceErrors: true,

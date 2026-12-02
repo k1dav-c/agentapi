@@ -53,18 +53,18 @@ func (a *Adapter) handleRateLimit(raw json.RawMessage) {
 	if a.drift.Decode("rate_limit_event", raw, &info) != nil {
 		return
 	}
-	limits := a.usage.RateLimits
-	if len(info.UnifiedWindows) > 0 {
-		limits = nil
-		for id, w := range info.UnifiedWindows {
-			limit := agentstate.RateLimit{ID: id, Label: windowLabel(id), ResetsAt: native.ResetTime(w.ResetsAt)}
-			if w.Utilization != nil {
-				// Two decimals: 0.29 is 29%, not 28.999999999999996.
-				percent := math.Round(*w.Utilization*10000) / 100
-				limit.UsedPercent = &percent
-			}
-			limits = append(limits, limit)
+	// The event has some of the windows (Claude Code 2.1.302 sends the one
+	// that applies, once per process): it updates those, and get_usage
+	// the rest.
+	limits := slices.Clone(a.usage.RateLimits)
+	for id, w := range info.UnifiedWindows {
+		limit := agentstate.RateLimit{ID: id, Label: windowLabel(id), ResetsAt: native.ResetTime(w.ResetsAt)}
+		if w.Utilization != nil {
+			// Two decimals: 0.29 is 29%, not 28.999999999999996.
+			percent := math.Round(*w.Utilization*10000) / 100
+			limit.UsedPercent = &percent
 		}
+		limits = withLimit(limits, limit)
 	}
 	if info.RateLimitType != "" {
 		i := slices.IndexFunc(limits, func(l agentstate.RateLimit) bool { return l.ID == info.RateLimitType })
@@ -79,6 +79,26 @@ func (a *Adapter) handleRateLimit(raw json.RawMessage) {
 			limits[i].ResetsAt = resetsAt
 		}
 	}
+	a.setRateLimits(limits)
+}
+
+// withLimit puts limit in limits in place of the one with its ID, keeping
+// that one's status, or adds it.
+func withLimit(limits []agentstate.RateLimit, limit agentstate.RateLimit) []agentstate.RateLimit {
+	i := slices.IndexFunc(limits, func(l agentstate.RateLimit) bool { return l.ID == limit.ID })
+	if i < 0 {
+		return append(limits, limit)
+	}
+	if limit.Status == "" {
+		limit.Status = limits[i].Status
+	}
+	limits[i] = limit
+	return limits
+}
+
+// setRateLimits records the limits, in windowOrder, and reports them. Read
+// loop only.
+func (a *Adapter) setRateLimits(limits []agentstate.RateLimit) {
 	slices.SortFunc(limits, func(x, y agentstate.RateLimit) int {
 		xi, yi := slices.Index(windowOrder, x.ID), slices.Index(windowOrder, y.ID)
 		switch {
@@ -93,6 +113,135 @@ func (a *Adapter) handleRateLimit(raw json.RawMessage) {
 	})
 	a.usage.RateLimits = limits
 	a.reportUsage()
+}
+
+// usageTimeout bounds a get_usage request.
+const usageTimeout = 15 * time.Second
+
+// readRateLimits asks Claude Code for the subscription's limits
+// (get_usage, which calls no model): at the start and after each turn,
+// since its rate_limit_event comes once per process and with only the
+// window that applies. The answer is handled in the read loop.
+func (a *Adapter) readRateLimits() {
+	ctx, cancel := context.WithTimeout(context.Background(), usageTimeout)
+	defer cancel()
+	if _, err := a.request(ctx, "get_usage", nil, a.subscriptionUsage); err != nil {
+		a.log.Debug("Claude Code didn't report its usage limits", "error", err)
+	}
+}
+
+// usageWindow is a window of get_usage's rate_limits by name.
+type usageWindow struct {
+	Utilization        *float64 `json:"utilization"`
+	UtilizationPrecise *float64 `json:"utilization_precise"`
+	ResetsAt           string   `json:"resets_at"`
+}
+
+// usageLimit is one of get_usage's rate_limits.limits, as Claude Code
+// 2.1.302 lists them: {"kind":"weekly_all","group":"weekly","percent":47,
+// "percent_precise":46.3,"resets_at":"...","severity":"normal"}, and
+// weekly_scoped with scope.model.display_name for a model's own.
+type usageLimit struct {
+	Kind           string   `json:"kind"`
+	Group          string   `json:"group"`
+	Percent        *float64 `json:"percent"`
+	PercentPrecise *float64 `json:"percent_precise"`
+	ResetsAt       string   `json:"resets_at"`
+	Severity       string   `json:"severity"`
+	Scope          *struct {
+		Model *struct {
+			DisplayName string `json:"display_name"`
+		} `json:"model"`
+	} `json:"scope"`
+}
+
+// subscriptionUsage records a get_usage answer. Read loop only.
+func (a *Adapter) subscriptionUsage(response json.RawMessage) {
+	var usage struct {
+		RateLimitsAvailable bool `json:"rate_limits_available"`
+		RateLimits          *struct {
+			Limits         []usageLimit `json:"limits"`
+			FiveHour       *usageWindow `json:"five_hour"`
+			SevenDay       *usageWindow `json:"seven_day"`
+			SevenDayOpus   *usageWindow `json:"seven_day_opus"`
+			SevenDaySonnet *usageWindow `json:"seven_day_sonnet"`
+		} `json:"rate_limits"`
+	}
+	if a.drift.Decode("get_usage response", response, &usage) != nil || !usage.RateLimitsAvailable || usage.RateLimits == nil {
+		// An API key or a model provider: no subscription limits.
+		return
+	}
+	limits := slices.Clone(a.usage.RateLimits)
+	if len(usage.RateLimits.Limits) > 0 {
+		for _, l := range usage.RateLimits.Limits {
+			limits = withLimit(limits, l.rateLimit())
+		}
+	} else {
+		for id, w := range map[string]*usageWindow{"five_hour": usage.RateLimits.FiveHour, "seven_day": usage.RateLimits.SevenDay,
+			"seven_day_opus": usage.RateLimits.SevenDayOpus, "seven_day_sonnet": usage.RateLimits.SevenDaySonnet} {
+			if w != nil {
+				limits = withLimit(limits, agentstate.RateLimit{ID: id, Label: windowLabel(id), UsedPercent: precise(w.UtilizationPrecise, w.Utilization), ResetsAt: parseReset(w.ResetsAt)})
+			}
+		}
+	}
+	a.setRateLimits(limits)
+}
+
+// rateLimit is the limit in the IDs of rate_limit_event's windows:
+// weekly_all is seven_day, a model's weekly limit seven_day_<model>.
+func (l usageLimit) rateLimit() agentstate.RateLimit {
+	id := l.Kind
+	model := ""
+	if l.Scope != nil && l.Scope.Model != nil {
+		model = l.Scope.Model.DisplayName
+	}
+	switch {
+	case l.Kind == "weekly_all":
+		id = "seven_day"
+	case l.Group == "weekly" && model != "":
+		id = "seven_day_" + strings.ToLower(strings.ReplaceAll(model, " ", "_"))
+	case strings.Contains(l.Kind, "five_hour") || strings.Contains(l.Group, "five_hour") || l.Group == "session":
+		id = "five_hour"
+	case model != "":
+		id = l.Kind + "_" + strings.ToLower(strings.ReplaceAll(model, " ", "_"))
+	}
+	label := windowLabel(id)
+	if _, known := windowLabels[id]; !known && l.Group == "weekly" && model != "" {
+		label = "Weekly " + model + " limit"
+	}
+	limit := agentstate.RateLimit{ID: id, Label: label, UsedPercent: precise(l.PercentPrecise, l.Percent), ResetsAt: parseReset(l.ResetsAt)}
+	switch l.Severity {
+	case "":
+	case "normal":
+		limit.Status = agentstate.RateLimitAllowed
+	default:
+		// Close to the limit, or at it: rate_limit_event says rejected.
+		limit.Status = agentstate.RateLimitAllowedWarning
+	}
+	return limit
+}
+
+// precise is the more precise of two percentages, to two decimals.
+func precise(exact, rounded *float64) *float64 {
+	p := exact
+	if p == nil {
+		p = rounded
+	}
+	if p == nil {
+		return nil
+	}
+	v := math.Round(*p*100) / 100
+	return &v
+}
+
+// parseReset parses a reset time of get_usage; nil for none.
+func parseReset(s string) *time.Time {
+	t, err := time.Parse(time.RFC3339Nano, s)
+	if err != nil {
+		return nil
+	}
+	t = t.UTC()
+	return &t
 }
 
 // limitReached reports whether Claude Code said that a limit was reached

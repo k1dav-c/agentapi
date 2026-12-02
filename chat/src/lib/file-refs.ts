@@ -37,7 +37,7 @@ const FILE_EXTENSIONS = new Set([
   "json", "jsonc", "json5", "jsonl", "ndjson", "yaml", "yml", "toml", "ini", "cfg", "conf", "xml", "plist",
   "properties", "lock", "mod", "sum", "csv", "tsv", "tf", "tfvars", "hcl", "nix", "ipynb",
   // Documents and logs
-  "md", "mdx", "markdown", "rst", "txt", "adoc", "tex", "pdf", "log",
+  "md", "mdx", "markdown", "rst", "txt", "adoc", "tex", "pdf", "log", "mmd", "mermaid",
   // Scripts and builds
   "sh", "bash", "zsh", "fish", "ps1", "bat", "mk", "cmake", "dockerfile",
   // Images

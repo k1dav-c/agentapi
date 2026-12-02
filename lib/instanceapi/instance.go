@@ -29,6 +29,7 @@ const (
 	AgentTypeClaude AgentType = "claude"
 	AgentTypeCodex  AgentType = "codex"
 	AgentTypePi     AgentType = "pi"
+	AgentTypeAgy    AgentType = "agy"
 	// AgentTypeCustom is native-demo's (lib/native/demo).
 	AgentTypeCustom AgentType = "custom"
 )

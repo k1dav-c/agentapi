@@ -1352,7 +1352,7 @@
         "additionalProperties": false,
         "properties": {
           "id": {
-            "description": "Which limit, as the agent names it: five_hour, seven_day, ... (Claude Code); primary, secondary (Codex).",
+            "description": "Which limit, as the agent names it: five_hour, seven_day, seven_day_<model>, ... (Claude Code); primary, secondary (Codex); <model group>_five_hour, <model group>_seven_day (Antigravity CLI).",
             "type": "string"
           },
           "label": {
@@ -1365,7 +1365,7 @@
             "type": "string"
           },
           "status": {
-            "description": "allowed, allowed_warning (close to the limit) or rejected (reached). Claude Code only.",
+            "description": "allowed, allowed_warning (close to the limit) or rejected (reached). Claude Code and Antigravity CLI only.",
             "type": "string"
           },
           "used_percent": {
@@ -3875,7 +3875,7 @@
     }
   },
   "info": {
-    "description": "HTTP API for Claude Code, Codex and Pi.\n\nhttps://github.com/coder/agentapi",
+    "description": "HTTP API for Claude Code, Codex, Pi and Antigravity CLI.\n\nhttps://github.com/coder/agentapi",
     "title": "AgentAPI",
     "version": "0.0.0-dev"
   },

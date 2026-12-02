@@ -353,7 +353,7 @@ func (l *Launcher) rescan(ctx context.Context) {
 type StartRequest struct {
 	Repo  string `json:"repo"`
 	Issue int    `json:"issue"`
-	// Agent is claude, codex, pi or native-demo; empty is the machine's
+	// Agent is claude, codex, pi, agy or native-demo; empty is the machine's
 	// default.
 	Agent string `json:"agent,omitempty"`
 	// DefaultBranch is the branch a new job's branch starts from, by

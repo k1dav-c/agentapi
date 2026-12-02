@@ -1,16 +1,18 @@
 // The agents AgentAPI runs, as servers report them, and their names.
 
-export type AgentType = "claude" | "codex" | "pi" | "custom" | "unknown";
+export type AgentType = "claude" | "codex" | "pi" | "agy" | "custom" | "unknown";
 
 export type AgentColorDisplayNamePair = {
   displayName: string;
 }
 
-// AgentAPI 3 runs Claude Code, Codex and Pi; "custom" is native-demo.
+// AgentAPI runs Claude Code, Codex, Pi and Antigravity CLI (agy);
+// "custom" is native-demo.
 export const AgentType: Record<Exclude<AgentType, "unknown">, AgentColorDisplayNamePair> = {
   claude: {displayName: "Claude Code"},
   codex: {displayName: "Codex"},
   pi: {displayName: "Pi"},
+  agy: {displayName: "Antigravity CLI"},
   custom: {displayName: "Custom"},
 }
 

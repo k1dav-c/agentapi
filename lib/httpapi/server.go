@@ -229,7 +229,7 @@ func NewServer(ctx context.Context, config ServerConfig) (*Server, error) {
 	router, auth := newRouter(config, logger, allowedHosts, allowedOrigins)
 
 	humaConfig := huma.DefaultConfig("AgentAPI", version.Version)
-	humaConfig.Info.Description = "HTTP API for Claude Code, Codex and Pi.\n\nhttps://github.com/coder/agentapi"
+	humaConfig.Info.Description = "HTTP API for Claude Code, Codex, Pi and Antigravity CLI.\n\nhttps://github.com/coder/agentapi"
 	api := humachi.New(router, humaConfig)
 
 	dispatcher, err := webhook.New(config.Webhook, logger, config.AgentType, config.Clock)

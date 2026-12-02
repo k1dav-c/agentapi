@@ -24,7 +24,7 @@ export type CreateIssueResponse = HubWire["DispatchCreateIssueResponse"];
 export type JobState = DispatchJob["state"];
 export type ClearJobsBody = HubWire["DispatchClearJobsBody"];
 
-const agentLabels: Record<string, string> = {claude: "Claude Code", codex: "Codex", pi: "Pi", "native-demo": "Demo"};
+const agentLabels: Record<string, string> = {claude: "Claude Code", codex: "Codex", pi: "Pi", agy: "Antigravity CLI", "native-demo": "Demo"};
 
 // agentLabel names an agent for people; "" is the machine's default.
 export function agentLabel(agent: string): string {

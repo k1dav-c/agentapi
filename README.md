@@ -2,7 +2,7 @@
 
 English | [繁體中文](README.zh-TW.md)
 
-Tendyard lets developers run Claude Code, Codex and Pi on their own machines and manage the work
+Tendyard lets developers run Claude Code, Codex, Pi and Antigravity CLI on their own machines and manage the work
 from an issue to a reviewed pull request. Use one chat for a single agent, or a hub across laptops,
 workspaces and servers.
 
@@ -11,7 +11,8 @@ workspaces and servers.
   to that agent and stops the job when the PR closes. The hub shows progress, spend and provider health.
 - **Work with the agent.** Read replies and tool results, inspect diffs and answer requests from the
   built-in chat on a desktop or a phone. Supported agents are [Claude Code](https://github.com/anthropics/claude-code),
-  [Codex](https://github.com/openai/codex) and [Pi](https://pi.dev/).
+  [Codex](https://github.com/openai/codex), [Pi](https://pi.dev/) and
+  [Antigravity CLI](https://github.com/google-antigravity/antigravity-cli) (`agy`).
 - **Keep work recoverable.** Queues, persistent conversations, retries after temporary API failures
   and recovery after usage limits support long-running tasks.
 - **Connect other tools.** The [HTTP API and webhooks](docs/api.md) let scripts, bots and other agents
@@ -46,9 +47,9 @@ issues involving its added features in [this repository](https://github.com/k1da
 Upstream changes should be reviewed and tested against the native transports, chat UI and hub
 before integration; upstream and fork version numbers are separate release lines.
 
-This fork builds on upstream v0.12.2. It drives Claude Code, Codex and Pi through their own
+This fork builds on upstream v0.12.2. It drives Claude Code, Codex, Pi and Antigravity CLI through their own
 protocols (the [native transport](docs/agents.md); see
-[Current releases run Claude Code, Codex and Pi natively](#agents)). Session management and
+[Current releases run Claude Code, Codex, Pi and Antigravity CLI natively](#agents)). Session management and
 chat features support long-running tasks, and [webhooks](docs/api.md#webhooks) report them to a central
 platform. [CHANGELOG.md](CHANGELOG.md) lists what
 changed, [docs/architecture.md](docs/architecture.md) describes how it is built,
@@ -60,7 +61,7 @@ has the complete commit history.
 
 - [Four capabilities take agent work from assignment to review](#features-at-a-glance)
 - [Start one agent, then connect machines when needed](#quickstart)
-- [Current releases run Claude Code, Codex and Pi natively](#agents)
+- [Current releases run Claude Code, Codex, Pi and Antigravity CLI natively](#agents)
 - [Choose a guide for the work you need to do](#documentation)
 - [One binary connects agent protocols to the API and chat](#architecture)
 - [Build and test the backend and chat together](#development)
@@ -78,7 +79,7 @@ has the complete commit history.
   once with `agentapi hub join`;
   it stays configured after a restart. Favorite prompts are shared across chats opened by the hub.
 - [Issue dispatch](docs/hub.md#issues) uses the hub's GitHub App to list open issues and assign one
-  to Claude Code, Codex or Pi. A [launcher](docs/cli.md#agentapi-host) starts its worktree and agent;
+  to Claude Code, Codex, Pi or Antigravity CLI. A [launcher](docs/cli.md#agentapi-host) starts its worktree and agent;
   the agent pushes a branch and opens a PR, reviews return to it, and the hub tracks each job's runs.
 - Maintain instances with checksum-verified [updates](docs/cli.md#agentapi-update) and
   [restarts in place](docs/cli.md#agentapi-restart). Opted-in machines also accept
@@ -92,7 +93,8 @@ has the complete commit history.
 - Answer approvals, questions and plans with [decision cards](docs/chat-ui.md#requests-and-decision-cards).
   Change [permissions, model and effort](docs/agents.md#settings-permission-mode-model-and-effort)
   during the session: bypass is the default, with auto, ask and plan also available.
-- Inspect source, git diffs and HTML, Markdown or image previews in the [file viewer](docs/chat-ui.md#files).
+- Open a `mermaid` code block in a message as a [diagram](docs/chat-ui.md#messages-and-long-tasks), fitted to the window and zoomable.
+- Inspect source, git diffs and HTML, Markdown, Mermaid or image previews in the [file viewer](docs/chat-ui.md#files).
   It resolves paths inside repositories below the working directory; the shared
   [terminal](docs/agents.md#terminal) handles logins and commands, on phones too.
 - Follow each subagent's steps in [Lineage](docs/chat-ui.md#lineage), including while it works.
@@ -166,7 +168,7 @@ click **Open Anyway**, and run it again.
 
 ### One server gives you a local agent workspace
 
-Install and log in to Claude Code, Codex or Pi on the machine first. From the repository you want
+Install and log in to Claude Code, Codex, Pi or Antigravity CLI on the machine first. From the repository you want
 the agent to work in, start it with Tendyard. For Claude Code:
 
 ```bash
@@ -174,7 +176,8 @@ agentapi server --bind 127.0.0.1 -- claude
 ```
 
 Open http://localhost:3284/chat and send a task. Follow tool calls, read file diffs and answer
-questions in the same page. Use `codex` or `pi` in place of `claude` for another agent.
+questions in the same page. Use `codex`, `pi` or `agy` in place of `claude` for another agent;
+Antigravity CLI logs in with `agy acp --login`, which works without a browser on the machine.
 
 To try the interface without an agent installed, use `agentapi server --bind 127.0.0.1 -- native-demo`.
 Its work and replies are simulated. For real work that should survive a restart, add
@@ -222,9 +225,9 @@ Read its conversation with `GET /messages`, or follow structured events over SSE
 
 <a id="agents"></a>
 
-## Current releases run Claude Code, Codex and Pi natively
+## Current releases run Claude Code, Codex, Pi and Antigravity CLI natively
 
-Tendyard runs Claude Code, Codex and Pi through their own protocols, the
+Tendyard runs Claude Code, Codex, Pi and Antigravity CLI through their own protocols, the
 [native transport](docs/agents.md):
 
 | Agent | Type | Protocol |
@@ -232,6 +235,7 @@ Tendyard runs Claude Code, Codex and Pi through their own protocols, the
 | [Claude Code](https://github.com/anthropics/claude-code) | `claude` | `claude -p` stream-json |
 | [Codex](https://github.com/openai/codex) | `codex` | `codex app-server` |
 | [Pi](https://pi.dev/) | `pi` | `pi --mode rpc` |
+| [Antigravity CLI](https://github.com/google-antigravity/antigravity-cli) | `agy` | `agy acp` (Agent Client Protocol) |
 
 `--type` sets the agent type; without it, Tendyard takes it from the command's name, so
 `agentapi server -- /usr/local/bin/codex` needs none. A wrapper script needs `--type`. The built-in
@@ -241,6 +245,7 @@ Tendyard runs Claude Code, Codex and Pi through their own protocols, the
 agentapi server -- claude
 agentapi server --state-db ~/.agentapi/myproject.db -- codex
 agentapi server --type pi -- ./my-pi-wrapper
+agentapi server -- agy --sandbox
 ```
 
 Any other agent stops Tendyard at startup with an error; Aider, Goose, Gemini CLI and other
@@ -254,8 +259,8 @@ terminal programs aren't supported.
   workers and their launchers, the GitHub App, the runner and the workflow, with a check per step.
 - [Chat UI](docs/chat-ui.md): the chat at `/chat`, on a desktop and a phone.
 - [Agents and the native transport](docs/agents.md): logging in, requests, steering and the queue,
-  settings, limits, the terminal, sessions and their costs, and what Claude Code, Codex and Pi each
-  do.
+  settings, limits, the terminal, sessions and their costs, and what Claude Code, Codex, Pi and
+  Antigravity CLI each do.
 - [Model providers](docs/providers.md): Claude Code and Codex on another endpoint, such as a
   LiteLLM gateway, and each provider's usage.
 - [HTTP API](docs/api.md): the conversation API, watching many instances, webhooks, the human-reply

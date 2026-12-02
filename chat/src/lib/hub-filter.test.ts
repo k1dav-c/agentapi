@@ -65,6 +65,7 @@ describe("agent filter", () => {
   test("the agents the instances run, in the chips' order", () => {
     expect(agentsIn([...rows].reverse())).toEqual(["claude", "codex", "pi", "other"]);
     expect(agentsIn([instance("x", {agent_type: "pi"}), instance("y", {agent_type: "claude"})])).toEqual(["claude", "pi"]);
+    expect(agentsIn([instance("x", {agent_type: "aider"}), instance("y", {agent_type: "agy"})])).toEqual(["agy", "other"]);
     expect(agentsIn([])).toEqual([]);
   });
 
@@ -76,9 +77,9 @@ describe("agent filter", () => {
   });
 
   test("each agent's count is of the state filtered", () => {
-    expect(countAgents(rows, "all")).toEqual({claude: 1, codex: 2, pi: 1, other: 3});
-    expect(countAgents(rows, "working")).toEqual({claude: 1, codex: 1, pi: 0, other: 0});
-    expect(countAgents(rows, "offline")).toEqual({claude: 0, codex: 0, pi: 1, other: 0});
+    expect(countAgents(rows, "all")).toEqual({claude: 1, codex: 2, pi: 1, agy: 0, other: 3});
+    expect(countAgents(rows, "working")).toEqual({claude: 1, codex: 1, pi: 0, agy: 0, other: 0});
+    expect(countAgents(rows, "offline")).toEqual({claude: 0, codex: 0, pi: 1, agy: 0, other: 0});
     // The state chips count the agents picked: with countFilters of those.
     expect(countFilters(rows.filter((row) => matchesAgents(row, new Set(["codex"]))))).toEqual({all: 2, "needs-you": 0, working: 1, unread: 0, offline: 0});
   });

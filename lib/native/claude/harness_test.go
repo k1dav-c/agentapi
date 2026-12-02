@@ -52,6 +52,11 @@ type fakeProcess struct {
 	// contextUsage answers get_context_usage the same way; empty answers
 	// with an error.
 	contextUsage string
+	// subscriptionUsage answers get_usage the same way; usageAsked is
+	// closed once the adapter asked, which it does after Start.
+	subscriptionUsage string
+	usageAsked        chan struct{}
+	usageOnce         sync.Once
 
 	mu         sync.Mutex
 	cond       *sync.Cond
@@ -67,7 +72,7 @@ type fakeProcess struct {
 }
 
 func newFakeProcess(stderr string) *fakeProcess {
-	p := &fakeProcess{exitOnStdinClose: true, exitOnTerminate: true, exited: make(chan struct{}), stderr: stderr}
+	p := &fakeProcess{exitOnStdinClose: true, exitOnTerminate: true, exited: make(chan struct{}), stderr: stderr, usageAsked: make(chan struct{})}
 	p.cond = sync.NewCond(&p.mu)
 	p.stdinR, p.stdinW = io.Pipe()
 	p.stdoutR, p.stdoutW = io.Pipe()
@@ -86,7 +91,10 @@ func (p *fakeProcess) readStdin() {
 			if msg["type"] == "control_request" && subtypeOf(msg) == "get_settings" {
 				p.answerGetSettings(msg)
 			} else if msg["type"] == "control_request" && subtypeOf(msg) == "get_context_usage" {
-				p.answerContextUsage(msg)
+				p.answerContextUsage(msg, &p.contextUsage)
+			} else if msg["type"] == "control_request" && subtypeOf(msg) == "get_usage" {
+				p.answerContextUsage(msg, &p.subscriptionUsage)
+				p.usageOnce.Do(func() { close(p.usageAsked) })
 			} else {
 				p.mu.Lock()
 				p.written = append(p.written, msg)
@@ -107,11 +115,12 @@ func (p *fakeProcess) readStdin() {
 	}
 }
 
-// answerContextUsage answers a get_context_usage request in the
-// background, with contextUsage if set and an error otherwise.
-func (p *fakeProcess) answerContextUsage(request map[string]any) {
+// answerContextUsage answers a get_context_usage or get_usage request in
+// the background, with field (contextUsage, subscriptionUsage) if set and
+// an error otherwise.
+func (p *fakeProcess) answerContextUsage(request map[string]any, field *string) {
 	p.mu.Lock()
-	usage := p.contextUsage
+	usage := *field
 	p.mu.Unlock()
 	line := fmt.Sprintf(`{"type":"control_response","response":{"subtype":"error","request_id":%q,"error":"not offered"}}`+"\n", request["request_id"])
 	if usage != "" {
@@ -612,4 +621,15 @@ func findBlock(msgs []transcript.RichMessage, blockType, toolUseID string) (tran
 		}
 	}
 	return transcript.RichMessage{}, transcript.RichContentBlock{}, false
+}
+
+// waitUsageAsked waits for the get_usage request the adapter sends after
+// Start, so that a test's writes don't race it.
+func (p *fakeProcess) waitUsageAsked(t *testing.T) {
+	t.Helper()
+	select {
+	case <-p.usageAsked:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the adapter didn't ask get_usage after Start")
+	}
 }

@@ -38,7 +38,7 @@ demo 的回覆、工具結果、模型和用量都是模擬的。動畫會
 
 ![聊天介面中的兩個已完成任務：提示詞、工具呼叫、思考旁註和輸入框](screenshots/chat-desktop.png)
 
-- **標頭。** agent 的標誌（Claude、OpenAI（Codex）或 Pi 的 logo，其他 agent 則是色塊）和類型、工作階段名稱和 Tendyard 版本。右側是狀態（Ready、附計時器的
+- **標頭。** agent 的標誌（Claude、OpenAI（Codex）、Pi 的 logo，Antigravity CLI 則是 Gemini 的星芒，其他 agent 是色塊）和類型、工作階段名稱和 Tendyard 版本。右側是狀態（Ready、附計時器的
   Working 或 Needs you；點一下會開啟[工作階段詳細資訊](#工作階段詳細資訊與提醒)）、到目前為止
   用掉的 token 數，以及[搜尋會尋找已載入任務中的文字](#搜尋)、[shell 終端機](#shell-終端機)、[Explorer 集中提供工作階段紀錄、檔案與整合設定](#工作階段瀏覽器)和淺色或深色主題的按鈕。
 - **對話紀錄。** 每個任務一個區塊，由舊到新排列。左欄顯示每個任務的開始時間和花了多久。
@@ -101,6 +101,12 @@ Claude Code、Codex 和 Pi 另會顯示任務執行期間的模型呼叫花費�
 搜尋，以及複製；你的提示詞則有複製按鈕。比欄位寬的表格可以左右捲動，右側還有內容時邊緣會
 出現陰影；點選表格右上角的按鈕（觸控螢幕上一律顯示）可在與視窗同寬的彈出視窗中開啟表格。
 步驟很多的任務只會顯示最近的 40 個步驟，**Show *n* earlier steps** 會顯示其餘步驟。
+
+`mermaid`（或 `mmd`）的程式碼區塊在複製按鈕旁有一個一律顯示的 **Preview diagram** 按鈕，你的
+訊息、agent 的訊息和[檔案檢視器](#檔案)中的 Markdown 檔案都有。它會在彈出視窗中以聊天介面的
+主題畫出圖表，預設符合視窗大小；− 和 + 以 25% 為一級在 25% 到 400% 之間縮放，中間的按鈕在
+Fit 和 100% 之間切換。聊天介面第一次開啟圖表時才載入 Mermaid，並以 Mermaid 的 strict 安全
+等級繪製：不執行指令碼，也不啟用點擊處理程式與 HTML 標籤。無法解析的圖表會顯示 Mermaid 的錯誤訊息。
 
 <a id="長對話"></a>
 
@@ -387,7 +393,8 @@ module cache（除非路徑本身就在裡面），走過 50,000 筆或滿 2 秒
 
 ### 預覽會呈現支援的文件與圖片
 
-HTML、Markdown 和 SVG 檔案有 **Preview** 分頁，圖片檔則直接顯示圖片。
+HTML、Markdown、Mermaid（`.mmd`、`.mermaid`）和 SVG 檔案有 **Preview** 分頁，圖片檔則直接
+顯示圖片。
 
 ![index.html 的預覽：套用樣式表並顯示 logo 的頁面](screenshots/file-preview.png)
 
@@ -400,7 +407,8 @@ cookie 也只在預覽開著的期間保留。頁面的 Content-Security-Policy 
 ![Markdown 檔案的預覽，包含標題、圖片、清單、表格和程式碼](screenshots/file-markdown.png)
 
 Markdown 檔案會直接開在預覽。相對路徑的圖片會從工作目錄載入，相對連結會在檢視器中
-開啟該檔案（`#L12` 會開在那一行）。PNG、JPEG、GIF、WebP、BMP、ICO 和 SVG 檔案會以圖片顯示（`GET /files/image`）。
+開啟該檔案（`#L12` 會開在那一行）。PNG、JPEG、GIF、WebP、BMP、ICO 和 SVG 檔案會以圖片顯示（`GET /files/image`）。Mermaid 檔案也會先開在預覽，畫出符合
+檢視器大小的圖表；行內程式碼寫出這類檔名（`flow.mmd`）時也能點開。
 
 <a id="差異"></a>
 

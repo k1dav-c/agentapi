@@ -1609,7 +1609,7 @@ export interface components {
             time: string;
         };
         RateLimit: {
-            /** @description Which limit, as the agent names it: five_hour, seven_day, ... (Claude Code); primary, secondary (Codex). */
+            /** @description Which limit, as the agent names it: five_hour, seven_day, seven_day_<model>, ... (Claude Code); primary, secondary (Codex); <model group>_five_hour, <model group>_seven_day (Antigravity CLI). */
             id: string;
             /** @description Name to show, e.g. 5-hour limit. */
             label: string;
@@ -1618,7 +1618,7 @@ export interface components {
              * @description When the limit resets.
              */
             resets_at?: string;
-            /** @description allowed, allowed_warning (close to the limit) or rejected (reached). Claude Code only. */
+            /** @description allowed, allowed_warning (close to the limit) or rejected (reached). Claude Code and Antigravity CLI only. */
             status?: string;
             /**
              * Format: double

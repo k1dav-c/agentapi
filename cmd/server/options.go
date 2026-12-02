@@ -161,7 +161,7 @@ func expandHome(path string) string {
 }
 
 // errACPRemoved answers --experimental-acp.
-var errACPRemoved = errors.New("the experimental ACP transport was removed: AgentAPI runs Claude Code, Codex and Pi natively")
+var errACPRemoved = errors.New("the experimental ACP transport was removed: AgentAPI runs Claude Code, Codex, Pi and Antigravity CLI natively")
 
 // readPipedPrompt returns what was piped to AgentAPI's stdin, the initial
 // prompt when --initial-prompt isn't given.

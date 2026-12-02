@@ -27,7 +27,7 @@ func TestNativeFactoryDemo(t *testing.T) {
 
 func TestDemoPosesAsAnAgent(t *testing.T) {
 	t.Parallel()
-	for _, agentType := range []instanceapi.AgentType{instanceapi.AgentTypeClaude, instanceapi.AgentTypeCodex, instanceapi.AgentTypePi} {
+	for _, agentType := range []instanceapi.AgentType{instanceapi.AgentTypeClaude, instanceapi.AgentTypeCodex, instanceapi.AgentTypePi, instanceapi.AgentTypeAgy} {
 		factory, err := nativeFactory(agentType, nativeAdapterConfig{Program: "native-demo"})
 		require.NoError(t, err)
 		adapter, err := factory(native.Resume{})
@@ -35,4 +35,12 @@ func TestDemoPosesAsAnAgent(t *testing.T) {
 		_, isDemo := adapter.(*demo.Adapter)
 		assert.True(t, isDemo, agentType)
 	}
+}
+
+func TestAgyFactory(t *testing.T) {
+	t.Parallel()
+	_, err := nativeFactory(instanceapi.AgentTypeAgy, nativeAdapterConfig{Program: "agy", Args: []string{"--sandbox"}})
+	require.NoError(t, err)
+	_, err = nativeFactory(instanceapi.AgentTypeAgy, nativeAdapterConfig{Program: "agy", Args: []string{"-p", "hello"}})
+	assert.ErrorContains(t, err, "-p")
 }

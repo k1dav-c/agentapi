@@ -29,7 +29,7 @@ describe("StatusChips", () => {
 });
 
 describe("AgentChips", () => {
-  const counts = {claude: 3, codex: 1, pi: 0, other: 2};
+  const counts = {claude: 3, codex: 1, pi: 0, agy: 0, other: 2};
 
   test("Any agent, then a chip with its mark for each agent the hub has", () => {
     const html = renderToStaticMarkup(<AgentChips agents={["claude", "codex", "other"]} picked={new Set()} counts={counts} onChange={() => {}} />);

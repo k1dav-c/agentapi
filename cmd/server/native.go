@@ -5,6 +5,7 @@ import (
 
 	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/native"
+	"github.com/coder/agentapi/lib/native/agy"
 	"github.com/coder/agentapi/lib/native/claude"
 	"github.com/coder/agentapi/lib/native/codex"
 	"github.com/coder/agentapi/lib/native/demo"
@@ -24,7 +25,7 @@ type nativeAdapterConfig struct {
 
 // nativeFactory returns the factory of the agent's adapter. native-demo, a
 // simulated agent for developing clients (lib/native/demo), runs as any
-// type: posing as Claude Code, Codex or Pi, AgentAPI reads that agent's
+// type: posing as Claude Code, Codex, Pi or Antigravity CLI, AgentAPI reads that agent's
 // session logs for it (its earlier sessions and subagents).
 func nativeFactory(agentType instanceapi.AgentType, cfg nativeAdapterConfig) (native.Factory, error) {
 	if cfg.Program == demo.Program {
@@ -49,6 +50,13 @@ func nativeFactory(agentType instanceapi.AgentType, cfg nativeAdapterConfig) (na
 		})
 	case instanceapi.AgentTypePi:
 		return nativepi.NewFactory(nativepi.Config{
+			Program: cfg.Program,
+			Args:    cfg.Args,
+			CWD:     cfg.CWD,
+			Logger:  cfg.Logger,
+		})
+	case instanceapi.AgentTypeAgy:
+		return agy.NewFactory(agy.Config{
 			Program: cfg.Program,
 			Args:    cfg.Args,
 			CWD:     cfg.CWD,

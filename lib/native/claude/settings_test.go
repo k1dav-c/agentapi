@@ -50,6 +50,7 @@ func startedWith(t *testing.T, cfg Config, init, applied string) (*Adapter, *nat
 	require.NoError(t, json.Compact(&compact, []byte(init)))
 	proc.answer(t, request, compact.String())
 	require.NoError(t, <-errCh)
+	proc.waitUsageAsked(t)
 	t.Cleanup(func() { _ = a.Close() })
 	return a, sink, proc
 }

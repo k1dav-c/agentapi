@@ -20,9 +20,22 @@
   /api/push/subscription` takes the device's `label` and `enable` and answers the device;
   `DELETE /api/session` takes the browser's push `endpoint`.
 - `agentapi hub serve --push-service-hosts` adds hosts the hub pushes to.
+- Antigravity CLI runs as a native agent: `agentapi server -- agy` (or `--type agy`) drives
+  `agy acp` over the Agent Client Protocol, with steer, interrupt, resume, images, approvals, and its
+  modes, model and thinking level (as the effort) in the settings. Bypass is Tendyard's: agy stays
+  in `default` and Tendyard approves each request. The login card and `/login` run
+  `agy acp --login`; the launcher offers `agy` when it is installed, and the hub filters by it.
+  Its usage shows the 5-hour and weekly limits of each model group, from `agy -p /quota`.
+- A `mermaid` code block has a **Preview diagram** button that opens the diagram, in the chat's
+  theme, fitted to the window and with zoom. `.mmd` and `.mermaid` files open on a preview of the
+  diagram in the file viewer.
 
 ### Fixes
 
+- Claude Code's usage limits show from the start and stay current: Tendyard asks Claude Code's
+  `get_usage` (no model call) at the start and after each turn. Its `rate_limit_event` comes once
+  per process, with only the window that applies, so a restarted agent showed no limits until its
+  first model call, and a model's own weekly limit (such as Fable's) never showed.
 - In the hub, an agent kept loaded behind the open one no longer takes the keyboard when its turn
   ends: what you typed in the open agent's chat went on in the other agent's composer, out of
   sight. A chat moves the focus to its composer only while it shows and the user isn't in another

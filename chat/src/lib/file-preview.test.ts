@@ -7,6 +7,8 @@ describe("previewKind", () => {
     expect(previewKind("PAGE.HTM")).toBe("html");
     expect(previewKind("docs/README.md")).toBe("markdown");
     expect(previewKind("notes.markdown")).toBe("markdown");
+    expect(previewKind("docs/flow.mmd")).toBe("mermaid");
+    expect(previewKind("Flow.MERMAID")).toBe("mermaid");
     expect(previewKind("img/logo.PNG")).toBe("image");
     expect(previewKind("icon.svg")).toBe("image");
   });

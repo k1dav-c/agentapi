@@ -4,6 +4,7 @@ import {fileLinkRef, fileName, parseFilePathRef, toolFileTargets, viewerTab, typ
 describe("parseFilePathRef", () => {
   test("paths with a directory or a file name", () => {
     expect(parseFilePathRef("snake.html")).toEqual({path: "snake.html"});
+    expect(parseFilePathRef("flow.mmd")).toEqual({path: "flow.mmd"});
     expect(parseFilePathRef("lib/foo.go")).toEqual({path: "lib/foo.go"});
     expect(parseFilePathRef("/work/a/b.ts:12")).toEqual({path: "/work/a/b.ts", line: 12});
     expect(parseFilePathRef("./x.py:3:5")).toEqual({path: "./x.py", line: 3, col: 5});

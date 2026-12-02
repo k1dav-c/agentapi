@@ -38,7 +38,7 @@ reproduce the captures, use [scripts/capture-docs.mjs](../scripts/capture-docs.m
 
 ![The chat with two finished tasks: prompts, tool calls, thinking notes and the composer](screenshots/chat-desktop.png)
 
-- **Header.** The agent's mark (the logo of Claude, of OpenAI for Codex, or of Pi; a square for other agents) and type, the session name and the Tendyard version. On the right:
+- **Header.** The agent's mark (the logo of Claude, of OpenAI for Codex, of Pi, or Gemini's sparkle for Antigravity CLI; a square for other agents) and type, the session name and the Tendyard version. On the right:
   the status (Ready, Working with a timer, or Needs you; click it for the
   [session details](#session-details-and-alerts)), the tokens used so far, and buttons for
   [search](#search), the [shell terminal](#shell-terminal), the [Explorer brings session history, files and integrations together](#session-explorer)
@@ -114,6 +114,13 @@ to search inside it, and to copy it; your prompt has a copy button. A table wide
 scrolls sideways, with a shade at the right edge while there is more; its button at the top right
 (always shown on a touch screen) opens it in a popup as wide as the window. A task with many steps
 shows its latest 40; **Show *n* earlier steps** brings back the rest.
+
+A fenced `mermaid` (or `mmd`) code block has a **Preview diagram** button beside Copy, always shown,
+in your messages, the agent's and Markdown files in the [file viewer](#files). It opens the diagram
+in a popup in the chat's theme, fitted to the window; − and + zoom in steps of 25% from 25% to 400%,
+and the button between them switches between Fit and 100%. The chat loads Mermaid the first time a
+diagram opens, and draws it with Mermaid's strict security level: no scripts, click handlers or
+HTML labels. A diagram that doesn't parse shows Mermaid's error.
 
 <a id="long-conversations"></a>
 
@@ -424,7 +431,8 @@ for you to choose from.
 
 ### Preview renders supported documents and images
 
-HTML, Markdown and SVG files have a **Preview** tab, and an image file shows as the image.
+HTML, Markdown, Mermaid (`.mmd`, `.mermaid`) and SVG files have a **Preview** tab, and an image file
+shows as the image.
 
 ![The preview of index.html: the page with its stylesheet and logo](screenshots/file-preview.png)
 
@@ -439,7 +447,8 @@ form submissions. Script modules that import other files don't load.
 
 A Markdown file opens on its preview. Relative images load from the working directory, and relative
 links open their file in the viewer (`#L12` at its line). PNG, JPEG, GIF, WebP, BMP, ICO and SVG
-files show as images (`GET /files/image`).
+files show as images (`GET /files/image`). A Mermaid file opens on its preview too, which draws the
+diagram fitted to the viewer; inline code that names one (`flow.mmd`) opens it.
 
 <a id="the-diff"></a>
 

@@ -1,6 +1,6 @@
 // What the file viewer can preview: an HTML page (rendered in a sandboxed
-// iframe), a Markdown document, or an image.
-export type PreviewKind = "html" | "markdown" | "image";
+// iframe), a Markdown document, a Mermaid diagram, or an image.
+export type PreviewKind = "html" | "markdown" | "mermaid" | "image";
 
 const previewKinds: Record<string, PreviewKind> = {
   html: "html",
@@ -10,6 +10,8 @@ const previewKinds: Record<string, PreviewKind> = {
   mdown: "markdown",
   mkd: "markdown",
   mkdn: "markdown",
+  mmd: "mermaid",
+  mermaid: "mermaid",
   png: "image",
   jpg: "image",
   jpeg: "image",
