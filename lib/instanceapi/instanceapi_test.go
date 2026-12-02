@@ -146,7 +146,7 @@ func TestAgentAPI2Summary(t *testing.T) {
 func TestAgents(t *testing.T) {
 	t.Parallel()
 	names := map[string]bool{}
-	types := map[instanceapi.AgentType]bool{}
+	types := make(map[instanceapi.AgentType]bool)
 	for _, agent := range instanceapi.Agents() {
 		assert.False(t, names[agent.Name], agent.Name)
 		assert.False(t, types[agent.Type], agent.Type)
