@@ -32,9 +32,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/coder/agentapi/lib/github"
-	"github.com/coder/agentapi/lib/host"
+	"github.com/coder/agentapi/lib/hostapi"
 	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/jsonapi"
+	"github.com/coder/agentapi/lib/jsonstate"
 )
 
 // fakeLauncher is a machine's launcher: it records what the hub asks.
@@ -44,21 +45,21 @@ type fakeLauncher struct {
 	name   string
 	token  string
 	mu     sync.Mutex
-	starts []host.StartRequest
+	starts []hostapi.StartRequest
 	stops  []string
-	sends  []host.MessageRequest
-	jobs   map[string]host.JobInfo
+	sends  []hostapi.MessageRequest
+	jobs   map[string]hostapi.JobInfo
 	// gate, when set, holds POST /jobs until it closes; onStart, when set,
 	// answers it, after the start is recorded.
 	gate    chan struct{}
-	onStart func(w http.ResponseWriter, job host.JobInfo)
+	onStart func(w http.ResponseWriter, job hostapi.JobInfo)
 	maxJobs int
 	// instanceToken is the jobs' AgentAPIs' token its events report.
 	instanceToken string
 }
 
 func newFakeLauncher(t *testing.T, name string) *fakeLauncher {
-	f := &fakeLauncher{t: t, name: name, token: "host-token-" + name, jobs: map[string]host.JobInfo{}}
+	f := &fakeLauncher{t: t, name: name, token: "host-token-" + name, jobs: map[string]hostapi.JobInfo{}}
 	r := chi.NewRouter()
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -70,7 +71,7 @@ func newFakeLauncher(t *testing.T, name string) *fakeLauncher {
 		})
 	})
 	r.Post("/jobs", func(w http.ResponseWriter, r *http.Request) {
-		var req host.StartRequest
+		var req hostapi.StartRequest
 		require.NoError(t, json.NewDecoder(r.Body).Decode(&req))
 		f.mu.Lock()
 		f.starts = append(f.starts, req)
@@ -80,9 +81,9 @@ func newFakeLauncher(t *testing.T, name string) *fakeLauncher {
 		if gate != nil {
 			<-gate
 		}
-		key := host.Key{Issue: req.Issue}
-		key.Owner, key.Name, _ = host.ParseRepo(req.Repo)
-		job := host.JobInfo{Key: key.String(), Agent: req.Agent, InstanceID: f.name + "~" + key.Slug(), ServerID: serverID, DefaultBranch: "main", State: host.JobRunning}
+		key := hostapi.Key{Issue: req.Issue}
+		key.Owner, key.Name, _ = hostapi.ParseRepo(req.Repo)
+		job := hostapi.JobInfo{Key: key.String(), Agent: req.Agent, InstanceID: f.name + "~" + key.Slug(), ServerID: serverID, DefaultBranch: "main", State: hostapi.JobRunning}
 		if onStart != nil {
 			onStart(w, job)
 			return
@@ -90,10 +91,10 @@ func newFakeLauncher(t *testing.T, name string) *fakeLauncher {
 		f.mu.Lock()
 		f.jobs[key.String()] = job
 		f.mu.Unlock()
-		jsonapi.Write(w, http.StatusCreated, host.StartResponse{Job: job, Created: true})
+		jsonapi.Write(w, http.StatusCreated, hostapi.StartResponse{Job: job, Created: true})
 	})
 	r.Post("/jobs/{key}/message", func(w http.ResponseWriter, r *http.Request) {
-		var req host.MessageRequest
+		var req hostapi.MessageRequest
 		require.NoError(t, json.NewDecoder(r.Body).Decode(&req))
 		f.mu.Lock()
 		f.sends = append(f.sends, req)
@@ -103,7 +104,7 @@ func newFakeLauncher(t *testing.T, name string) *fakeLauncher {
 	r.Delete("/jobs/{key}", func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		f.stops = append(f.stops, chi.URLParam(r, "key")+"?"+r.URL.RawQuery)
-		k, _ := host.ParseKey(chi.URLParam(r, "key"))
+		k, _ := hostapi.ParseKey(chi.URLParam(r, "key"))
 		delete(f.jobs, k.String())
 		f.mu.Unlock()
 		w.WriteHeader(http.StatusNoContent)
@@ -113,15 +114,15 @@ func newFakeLauncher(t *testing.T, name string) *fakeLauncher {
 	return f
 }
 
-func (f *fakeLauncher) event(agents ...string) host.HostEventData {
+func (f *fakeLauncher) event(agents ...string) hostapi.HostEventData {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	var jobs []host.JobInfo
+	var jobs []hostapi.JobInfo
 	for _, j := range f.jobs {
 		jobs = append(jobs, j)
 	}
-	return host.HostEventData{
-		HostInfo: host.HostInfo{
+	return hostapi.HostEventData{
+		HostInfo: hostapi.HostInfo{
 			Hostname: f.name, URL: f.srv.URL, Repos: []string{"acme/widget"}, Agents: agents,
 			DefaultAgent: agents[0], MaxJobs: cmp.Or(f.maxJobs, 2), Clone: true, Jobs: jobs,
 		},
@@ -132,7 +133,7 @@ func (f *fakeLauncher) event(agents ...string) host.HostEventData {
 func join(t *testing.T, s *Service, f *fakeLauncher, agents ...string) {
 	t.Helper()
 	data, _ := json.Marshal(f.event(agents...))
-	require.NoError(t, s.HostEvent(host.EventHostHeartbeat, data))
+	require.NoError(t, s.HostEvent(hostapi.EventHostHeartbeat, data))
 }
 
 // fakeGitHub is GitHub's API for an app installed on acme/widget.
@@ -360,7 +361,7 @@ func TestDispatchWithoutGitHub(t *testing.T) {
 }
 
 // pickHost is pickHostLocked with s.mu held.
-func (s *Service) pickHost(key host.Key, agent, want string) (Host, error) {
+func (s *Service) pickHost(key hostapi.Key, agent, want string) (Host, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.pickHostLocked(key, agent, want, nil)
@@ -371,9 +372,9 @@ func TestPickHost(t *testing.T) {
 	a := newFakeLauncher(t, "a")
 	b := newFakeLauncher(t, "b")
 	join(t, s, a, "claude")
-	data, _ := json.Marshal(host.HostEventData{HostInfo: host.HostInfo{Hostname: "b", URL: b.srv.URL, Agents: []string{"codex"}, DefaultAgent: "codex", MaxJobs: 1, Clone: true}, Token: b.token})
-	require.NoError(t, s.HostEvent(host.EventHostHeartbeat, data))
-	key := host.Key{Owner: "acme", Name: "widget", Issue: 1}
+	data, _ := json.Marshal(hostapi.HostEventData{HostInfo: hostapi.HostInfo{Hostname: "b", URL: b.srv.URL, Agents: []string{"codex"}, DefaultAgent: "codex", MaxJobs: 1, Clone: true}, Token: b.token})
+	require.NoError(t, s.HostEvent(hostapi.EventHostHeartbeat, data))
+	key := hostapi.Key{Owner: "acme", Name: "widget", Issue: 1}
 
 	h, err := s.pickHost(key, "", "")
 	require.NoError(t, err)
@@ -437,8 +438,8 @@ func TestDispatchWithGitHubApp(t *testing.T) {
 
 	started := startJob(t, s, Request{Repo: "acme/widget", Issue: 12, Agent: "claude"})
 	start := l.starts[0]
-	assert.Equal(t, host.CredentialsHub, start.Credentials)
-	assert.Equal(t, &host.GitUser{Name: "agentapi-hub-x[bot]", Email: "99+agentapi-hub-x[bot]@users.noreply.github.com"}, start.GitUser)
+	assert.Equal(t, hostapi.CredentialsHub, start.Credentials)
+	assert.Equal(t, &hostapi.GitUser{Name: "agentapi-hub-x[bot]", Email: "99+agentapi-hub-x[bot]@users.noreply.github.com"}, start.GitUser)
 	assert.Equal(t, "trunk", start.DefaultBranch)
 	assert.Contains(t, start.Prompt, "base 是 trunk")
 	assert.Equal(t, "Fix it", started.Job.Title)
@@ -460,8 +461,8 @@ func TestDispatchWithGitHubApp(t *testing.T) {
 		ago int
 	}
 	send := func(a ask) (int, string) {
-		body, _ := json.Marshal(host.HubTokenRequest{Hostname: a.hostname, Job: a.job})
-		req, _ := http.NewRequest("POST", lsrv.URL+host.HubTokenPath, strings.NewReader(string(body)))
+		body, _ := json.Marshal(hostapi.HubTokenRequest{Hostname: a.hostname, Job: a.job})
+		req, _ := http.NewRequest("POST", lsrv.URL+hostapi.HubTokenPath, strings.NewReader(string(body)))
 		ts := strconv.FormatInt(s.config.Now().Unix()-int64(a.ago), 10)
 		req.Header.Set(instanceapi.HeaderTimestamp, ts)
 		req.Header.Set(instanceapi.HeaderSignature, instanceapi.Sign(a.secret, ts, body))
@@ -551,7 +552,7 @@ func TestHostReconcile(t *testing.T) {
 	// A heartbeat the launcher made before it started the job comes after
 	// it: the job, just started, stays.
 	l.mu.Lock()
-	l.jobs = map[string]host.JobInfo{}
+	l.jobs = map[string]hostapi.JobInfo{}
 	l.mu.Unlock()
 	join(t, s, l, "claude")
 	assert.Equal(t, JobWorking, s.job("acme/widget#5").State)
@@ -591,28 +592,28 @@ func TestHostTakeOverRefused(t *testing.T) {
 
 	// A forged stop doesn't stop the machine, nor free its name for the
 	// heartbeat after it.
-	assert.Error(t, s.HostEvent(host.EventHostStopped, data))
+	assert.Error(t, s.HostEvent(hostapi.EventHostStopped, data))
 	assert.True(t, s.Hosts()[0].Online)
-	assert.Error(t, s.HostEvent(host.EventHostHeartbeat, data))
-	assert.Error(t, s.HostEvent(host.EventHostStarted, data))
+	assert.Error(t, s.HostEvent(hostapi.EventHostHeartbeat, data))
+	assert.Error(t, s.HostEvent(hostapi.EventHostStarted, data))
 	pinned()
 
 	// Nor once the machine is offline, stopped or silent.
 	real, _ := json.Marshal(l.event("claude"))
-	require.NoError(t, s.HostEvent(host.EventHostStopped, real))
-	assert.Error(t, s.HostEvent(host.EventHostHeartbeat, data))
+	require.NoError(t, s.HostEvent(hostapi.EventHostStopped, real))
+	assert.Error(t, s.HostEvent(hostapi.EventHostHeartbeat, data))
 	*now = now.Add(10 * time.Minute)
-	assert.Error(t, s.HostEvent(host.EventHostStarted, data))
+	assert.Error(t, s.HostEvent(hostapi.EventHostStarted, data))
 	pinned()
 
 	// An event without a token doesn't count.
 	forged.Token = ""
 	data, _ = json.Marshal(forged)
-	assert.Error(t, s.HostEvent(host.EventHostHeartbeat, data))
+	assert.Error(t, s.HostEvent(hostapi.EventHostHeartbeat, data))
 	pinned()
 
 	// The real launcher comes back.
-	require.NoError(t, s.HostEvent(host.EventHostStarted, real))
+	require.NoError(t, s.HostEvent(hostapi.EventHostStarted, real))
 	assert.True(t, s.Hosts()[0].Online)
 }
 
@@ -652,7 +653,7 @@ func TestForgetHost(t *testing.T) {
 	rekeyed := newFakeLauncher(t, "pve-1")
 	rekeyed.token = "a-new-token"
 	data, _ := json.Marshal(rekeyed.event("claude"))
-	assert.Error(t, s.HostEvent(host.EventHostStarted, data))
+	assert.Error(t, s.HostEvent(hostapi.EventHostStarted, data))
 	status, code = forget("pve-1")
 	assert.Equal(t, http.StatusConflict, status)
 	assert.Equal(t, "host_busy", code, "its job works")
@@ -665,7 +666,7 @@ func TestForgetHost(t *testing.T) {
 	assert.Empty(t, s.Hosts())
 
 	// The new launcher joins; the job stopped while it was away is done.
-	require.NoError(t, s.HostEvent(host.EventHostStarted, data))
+	require.NoError(t, s.HostEvent(hostapi.EventHostStarted, data))
 	require.Len(t, s.Hosts(), 1)
 	assert.True(t, s.Hosts()[0].Online)
 	s.mu.Lock()
@@ -981,7 +982,7 @@ func startJob(t *testing.T, s *Service, req Request) Response {
 }
 
 // hangUp is an onStart that closes the connection without an answer.
-func hangUp(w http.ResponseWriter, _ host.JobInfo) {
+func hangUp(w http.ResponseWriter, _ hostapi.JobInfo) {
 	conn, _, err := w.(http.Hijacker).Hijack()
 	if err == nil {
 		_ = conn.Close()
@@ -1064,7 +1065,7 @@ func TestStartWithoutAnswer(t *testing.T) {
 	s, now := newService(t, nil)
 	l := newFakeLauncher(t, "pve-1")
 	join(t, s, l, "claude")
-	l.onStart = func(w http.ResponseWriter, job host.JobInfo) {
+	l.onStart = func(w http.ResponseWriter, job hostapi.JobInfo) {
 		l.mu.Lock()
 		l.jobs[job.Key] = job
 		l.mu.Unlock()
@@ -1118,7 +1119,7 @@ func TestStartRefused(t *testing.T) {
 	l := newFakeLauncher(t, "pve-1")
 	join(t, s, l, "claude")
 	s.app = &github.App{ID: 42, Slug: "agentapi-hub-x", PEM: g.pem(), Installations: []github.Installation{{ID: 7, Account: "acme"}}}
-	l.onStart = func(w http.ResponseWriter, _ host.JobInfo) {
+	l.onStart = func(w http.ResponseWriter, _ hostapi.JobInfo) {
 		jsonapi.WriteError(w, jsonapi.Errorf(http.StatusInternalServerError, "start_failed", "the clone failed"))
 	}
 	_, err := s.Dispatch(context.Background(), Request{Action: ActionStart, DeliveryID: "run-1", Repo: "acme/widget", Issue: 12})
@@ -1177,8 +1178,8 @@ func TestDisconnectWhileStarting(t *testing.T) {
 	assert.Empty(t, s.attempts)
 	s.mu.Unlock()
 	require.Equal(t, 1, l.startCount())
-	assert.Equal(t, &host.GitUser{Name: "agentapi-hub-x[bot]", Email: "99+agentapi-hub-x[bot]@users.noreply.github.com"}, l.starts[0].GitUser)
-	assert.Equal(t, host.CredentialsHub, l.starts[0].Credentials)
+	assert.Equal(t, &hostapi.GitUser{Name: "agentapi-hub-x[bot]", Email: "99+agentapi-hub-x[bot]@users.noreply.github.com"}, l.starts[0].GitUser)
+	assert.Equal(t, hostapi.CredentialsHub, l.starts[0].Credentials)
 }
 
 // A job stopped while it starts is stopped on the launcher once the start
@@ -1208,9 +1209,9 @@ func TestStopWhileStarting(t *testing.T) {
 func TestOrphanJobsStopped(t *testing.T) {
 	s, _ := newService(t, nil)
 	l := newFakeLauncher(t, "pve-1")
-	l.jobs["acme/widget#77"] = host.JobInfo{Key: "acme/widget#77", Agent: "claude", InstanceID: "pve-1~acme~widget~77", State: host.JobRunning}
-	l.jobs["acme/widget#78"] = host.JobInfo{Key: "acme/widget#78", Agent: "claude", InstanceID: "pve-1~acme~widget~78", State: host.JobFailed}
-	l.jobs["acme/widget#79"] = host.JobInfo{Key: "acme/widget#79", Agent: "claude", State: host.JobStarting}
+	l.jobs["acme/widget#77"] = hostapi.JobInfo{Key: "acme/widget#77", Agent: "claude", InstanceID: "pve-1~acme~widget~77", State: hostapi.JobRunning}
+	l.jobs["acme/widget#78"] = hostapi.JobInfo{Key: "acme/widget#78", Agent: "claude", InstanceID: "pve-1~acme~widget~78", State: hostapi.JobFailed}
+	l.jobs["acme/widget#79"] = hostapi.JobInfo{Key: "acme/widget#79", Agent: "claude", State: hostapi.JobStarting}
 	join(t, s, l, "claude")
 	require.Eventually(t, func() bool { return len(l.stopped()) == 1 }, 5*time.Second, 10*time.Millisecond)
 	assert.Equal(t, []string{"acme~widget~77?keep_worktree=true&keep_state=true"}, l.stopped())
@@ -1264,7 +1265,7 @@ func TestConcurrentStartsSpread(t *testing.T) {
 // the job; one asked for doesn't.
 func TestCapacityRefusalTriesAnother(t *testing.T) {
 	s, _ := newService(t, nil)
-	full := func(w http.ResponseWriter, _ host.JobInfo) {
+	full := func(w http.ResponseWriter, _ hostapi.JobInfo) {
 		jsonapi.WriteError(w, jsonapi.Errorf(http.StatusConflict, "capacity", "this machine runs 2 jobs, its most"))
 	}
 	a := newFakeLauncher(t, "a")
@@ -1286,14 +1287,15 @@ func TestCapacityRefusalTriesAnother(t *testing.T) {
 	assert.Contains(t, job.Error, "its most")
 }
 
-// newFlushTestService returns a service whose background writer has stopped,
-// so a test controls every Flush and its injected write failure.
+// newFlushTestService returns a service whose background writer waits an
+// hour, so a test controls every Flush and its injected write failure.
 func newFlushTestService(t *testing.T) *Service {
 	t.Helper()
 	s, err := New(Config{StatePath: filepath.Join(t.TempDir(), "dispatch.json")})
 	require.NoError(t, err)
-	close(s.done)
-	<-s.stopped
+	require.NoError(t, s.persist.Close())
+	s.persist = s.newWriter(time.Hour)
+	t.Cleanup(func() { _ = s.persist.Close() })
 	return s
 }
 
@@ -1310,16 +1312,13 @@ func TestFlushRetriesFailedSnapshot(t *testing.T) {
 		if writes == 1 {
 			return fmt.Errorf("injected write failure")
 		}
-		return writeStateFile(path, data)
+		return jsonstate.WriteFile(path, data)
 	}
 
 	s.Flush()
-	s.mu.Lock()
-	assert.NotNil(t, s.pending, "the failed snapshot isn't dropped")
-	s.mu.Unlock()
 	assert.Equal(t, 1, writes)
 
-	// No new save: Close's final Flush uses this same pending state too.
+	// No new save: the failed write stays pending.
 	s.Flush()
 	assert.Equal(t, 2, writes)
 	again, err := New(s.config)
@@ -1346,7 +1345,7 @@ func TestWriteLoopRetriesFailedSnapshot(t *testing.T) {
 		if first {
 			return fmt.Errorf("injected write failure")
 		}
-		return writeStateFile(path, data)
+		return jsonstate.WriteFile(path, data)
 	}
 	s.mu.Lock()
 	s.jobs["acme/widget#1"] = &Job{Key: "acme/widget#1", State: JobWorking}
@@ -1398,8 +1397,8 @@ func TestCloseStopsFailedWriteRetry(t *testing.T) {
 	}
 }
 
-// A snapshot made during a failed disk write supersedes the failed one: the
-// requeue must not overwrite the newer pending state with the older bytes.
+// A change made during a failed disk write is written with the next one,
+// not lost to the failure.
 func TestFlushFailureKeepsNewerPending(t *testing.T) {
 	s := newFlushTestService(t)
 	job := &Job{Key: "acme/widget#1", State: JobWorking, Title: "before"}
@@ -1416,7 +1415,7 @@ func TestFlushFailureKeepsNewerPending(t *testing.T) {
 			<-release
 			return fmt.Errorf("injected write failure")
 		}
-		return writeStateFile(path, data)
+		return jsonstate.WriteFile(path, data)
 	}
 	flushed := make(chan struct{})
 	go func() {
@@ -1428,13 +1427,9 @@ func TestFlushFailureKeepsNewerPending(t *testing.T) {
 	s.mu.Lock()
 	job.Title = "after"
 	s.saveLocked()
-	newer := slices.Clone(s.pending)
 	s.mu.Unlock()
 	close(release)
 	<-flushed
-	s.mu.Lock()
-	assert.Equal(t, newer, s.pending, "the newer pending snapshot survives")
-	s.mu.Unlock()
 
 	s.Flush()
 	assert.Equal(t, 2, writes)
@@ -1479,10 +1474,10 @@ func TestAuthLauncher(t *testing.T) {
 	join(t, s, l, "claude")
 	request := func(hostname, job, secret, bearer string, ago int, body string) *http.Request {
 		if body == "" {
-			data, _ := json.Marshal(host.HubTokenRequest{Hostname: hostname, Job: job})
+			data, _ := json.Marshal(hostapi.HubTokenRequest{Hostname: hostname, Job: job})
 			body = string(data)
 		}
-		req := httptest.NewRequest(http.MethodPost, host.HubTokenPath, strings.NewReader(body))
+		req := httptest.NewRequest(http.MethodPost, hostapi.HubTokenPath, strings.NewReader(body))
 		ts := strconv.FormatInt(s.config.Now().Unix()-int64(ago), 10)
 		req.Header.Set(instanceapi.HeaderTimestamp, ts)
 		req.Header.Set(instanceapi.HeaderSignature, instanceapi.Sign(secret, ts, []byte(body)))
@@ -1493,7 +1488,7 @@ func TestAuthLauncher(t *testing.T) {
 	hostname, key, err := s.authLauncher(request("pve-1", "acme~widget~12", "hub-secret", l.token, 1, ""))
 	require.NoError(t, err)
 	assert.Equal(t, "pve-1", hostname)
-	assert.Equal(t, host.Key{Owner: "acme", Name: "widget", Issue: 12}, key)
+	assert.Equal(t, hostapi.Key{Owner: "acme", Name: "widget", Issue: 12}, key)
 
 	for name, test := range map[string]struct {
 		req  *http.Request
@@ -1541,7 +1536,7 @@ func TestTaskEventByState(t *testing.T) {
 		}
 		s.mu.Lock()
 		s.jobs[job.Key] = job
-		s.hosts["a"] = &Host{HostInfo: host.HostInfo{Hostname: "a", URL: "http://192.0.2.1:3291"}}
+		s.hosts["a"] = &Host{HostInfo: hostapi.HostInfo{Hostname: "a", URL: "http://192.0.2.1:3291"}}
 		s.mu.Unlock()
 		s.taskEvent("a~acme~widget~1", "server-1", test.event, json.RawMessage(`{"duration_seconds": 3}`))
 		s.taskEvent("b~acme~widget~1", "server-1", "task.started", nil) // another instance's
@@ -1556,7 +1551,7 @@ func TestTaskEventByState(t *testing.T) {
 		job := &Job{Key: "acme/widget#1", Host: "a", State: state, Runs: []Run{{InstanceID: "a~acme~widget~1", ServerID: "server-1", StartedAt: now.Add(-time.Hour), EndedAt: now.Add(-time.Minute)}}}
 		s.mu.Lock()
 		s.jobs[job.Key] = job
-		s.hosts["a"] = &Host{HostInfo: host.HostInfo{Hostname: "a", URL: "http://192.0.2.1:3291"}}
+		s.hosts["a"] = &Host{HostInfo: hostapi.HostInfo{Hostname: "a", URL: "http://192.0.2.1:3291"}}
 		s.mu.Unlock()
 		s.taskEvent("a~acme~widget~1", "server-1", "task.started", nil)
 		s.taskEvent("a~acme~widget~1", "server-1", "task.completed", nil)
@@ -1576,8 +1571,8 @@ func TestTaskEventOnItsMachine(t *testing.T) {
 	job := &Job{Key: "acme/widget#1", Host: "a", State: JobWorking, UpdatedAt: now.Add(-time.Hour), Runs: []Run{{Host: "a", InstanceID: "a~acme~widget~1", ServerID: "server-1", StartedAt: now.Add(-time.Hour)}}}
 	s.mu.Lock()
 	s.jobs[job.Key] = job
-	s.hosts["a"] = &Host{HostInfo: host.HostInfo{Hostname: "a", URL: "http://192.0.2.1:3291"}}
-	s.hosts["b"] = &Host{HostInfo: host.HostInfo{Hostname: "b", URL: "http://192.0.2.2:3291"}}
+	s.hosts["a"] = &Host{HostInfo: hostapi.HostInfo{Hostname: "a", URL: "http://192.0.2.1:3291"}}
+	s.hosts["b"] = &Host{HostInfo: hostapi.HostInfo{Hostname: "b", URL: "http://192.0.2.2:3291"}}
 	s.mu.Unlock()
 	completed := json.RawMessage(`{"duration_seconds":100,"cost":{"usd":100}}`)
 
@@ -1687,7 +1682,7 @@ func TestReconcileByState(t *testing.T) {
 	for _, test := range []struct {
 		state JobState
 		// reported is the launcher's state of the job, "" for none.
-		reported host.JobState
+		reported hostapi.JobState
 		want     JobState
 		// stop is the launcher's stop the hub sends, "" for none.
 		stop string
@@ -1698,19 +1693,19 @@ func TestReconcileByState(t *testing.T) {
 		{JobFailed, "", JobFailed, ""},
 		{JobDone, "", JobDone, ""},
 		{JobStopped, "", JobDone, ""},
-		{JobWorking, host.JobRunning, JobWorking, ""},
-		{JobReview, host.JobRestarting, JobReview, ""},
-		{JobWorking, host.JobFailed, JobFailed, ""},
-		{JobReview, host.JobFailed, JobFailed, ""},
-		{JobFailed, host.JobRunning, JobFailed, ""},
-		{JobStopped, host.JobRunning, JobStopped, "acme~widget~1?"},
-		{JobDone, host.JobRunning, JobDone, "acme~widget~1?keep_worktree=true&keep_state=true"},
+		{JobWorking, hostapi.JobRunning, JobWorking, ""},
+		{JobReview, hostapi.JobRestarting, JobReview, ""},
+		{JobWorking, hostapi.JobFailed, JobFailed, ""},
+		{JobReview, hostapi.JobFailed, JobFailed, ""},
+		{JobFailed, hostapi.JobRunning, JobFailed, ""},
+		{JobStopped, hostapi.JobRunning, JobStopped, "acme~widget~1?"},
+		{JobDone, hostapi.JobRunning, JobDone, "acme~widget~1?keep_worktree=true&keep_state=true"},
 	} {
 		name := fmt.Sprintf("%s, reported %q", test.state, test.reported)
 		s, now := newService(t, nil)
 		l := newFakeLauncher(t, "a")
 		if test.reported != "" {
-			l.jobs[key] = host.JobInfo{Key: key, Agent: "claude", InstanceID: "a~acme~widget~1", State: test.reported, Error: "it exited"}
+			l.jobs[key] = hostapi.JobInfo{Key: key, Agent: "claude", InstanceID: "a~acme~widget~1", State: test.reported, Error: "it exited"}
 		}
 		s.mu.Lock()
 		s.jobs[key] = &Job{Key: key, Host: "a", Agent: "claude", State: test.state, UpdatedAt: now.Add(-time.Hour), Runs: []Run{{InstanceID: "a~acme~widget~1", StartedAt: now.Add(-time.Hour)}}}
@@ -1778,7 +1773,7 @@ func TestClearJobs(t *testing.T) {
 	for key, state := range map[string]JobState{"acme/widget#1": JobDone, "acme/widget#2": JobStopped, "acme/widget#3": JobStopped, "acme/widget#4": JobWorking, "acme/widget#5": JobFailed} {
 		s.jobs[key] = &Job{Key: key, Repo: "acme/widget", Host: "a", State: state, UpdatedAt: *now}
 	}
-	s.hosts["a"] = &Host{HostInfo: host.HostInfo{Hostname: "a", URL: "http://192.0.2.1:3291", Jobs: []host.JobInfo{{Key: "acme/widget#3", InstanceID: "x"}}}}
+	s.hosts["a"] = &Host{HostInfo: hostapi.HostInfo{Hostname: "a", URL: "http://192.0.2.1:3291", Jobs: []hostapi.JobInfo{{Key: "acme/widget#3", InstanceID: "x"}}}}
 	s.mu.Unlock()
 
 	r := chi.NewRouter()
@@ -1805,4 +1800,27 @@ func TestClearJobs(t *testing.T) {
 	data, _ := io.ReadAll(resp.Body)
 	_ = resp.Body.Close()
 	assert.JSONEq(t, `{"cleared": []}`, string(data))
+}
+
+// A dispatch.json that doesn't parse, or of another version, stops the
+// hub rather than lose its machines' tokens and its jobs (statePolicy).
+func TestStateFilePolicy(t *testing.T) {
+	for name, content := range map[string]string{
+		"newer":      `{"version": 2, "hosts": [], "jobs": []}`,
+		"no version": `{"hosts": [], "jobs": []}`,
+		"not json":   `{"version": 1, "hosts": [`,
+	} {
+		path := filepath.Join(t.TempDir(), "dispatch.json")
+		require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
+		_, err := New(Config{StatePath: path})
+		require.Error(t, err, name)
+		assert.Contains(t, err.Error(), "read "+path, name)
+		data, err := os.ReadFile(path)
+		require.NoError(t, err)
+		assert.Equal(t, content, string(data), "%s: left as it was", name)
+	}
+	path := filepath.Join(t.TempDir(), "dispatch.json")
+	require.NoError(t, os.WriteFile(path, []byte(`{"version": 2}`), 0o600))
+	_, err := New(Config{StatePath: path})
+	assert.EqualError(t, err, "read "+path+": version 2, this hub reads 1")
 }

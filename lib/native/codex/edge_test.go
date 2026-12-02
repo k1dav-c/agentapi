@@ -22,6 +22,7 @@ import (
 	"github.com/coder/agentapi/lib/agentstate"
 	"github.com/coder/agentapi/lib/native"
 	"github.com/coder/agentapi/lib/native/agentio"
+	"github.com/coder/agentapi/lib/native/jsonrpc"
 	"github.com/coder/agentapi/lib/native/nativetest"
 	"github.com/coder/agentapi/lib/native/procutil"
 	"github.com/coder/agentapi/lib/transcript"
@@ -556,7 +557,7 @@ func TestOfferedOptionsAnswerTheRequest(t *testing.T) {
 		{methodElicitation, `{"serverName":"echo","mode":"form","message":"Run?","requestedSchema":{"type":"object","properties":{}},"_meta":{"codex_approval_kind":"mcp_tool_call"}}`},
 		{methodElicitation, `{"serverName":"db","mode":"form","message":"Pick","requestedSchema":{"type":"object","properties":{"env":{"type":"string","enum":["dev","prod"]}}}}`},
 	} {
-		a.loop.serverRequest(rpcMessage{ID: json.RawMessage(strconv.Itoa(i)), Method: tc.method, Params: json.RawMessage(tc.params)})
+		a.loop.serverRequest(rpcMessage{Message: jsonrpc.Message{ID: json.RawMessage(strconv.Itoa(i)), Method: tc.method, Params: json.RawMessage(tc.params)}})
 	}
 	opened := snapshot(a.sink.(*recorder)).opened
 	require.Len(t, opened, 7)

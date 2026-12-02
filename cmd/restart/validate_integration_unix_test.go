@@ -134,7 +134,8 @@ func TestRestartRefusedByValidate(t *testing.T) {
 	after := awaitEntry(ctx, t, reg, pid, before.ServerID)
 	assert.Equal(t, "1.0.0-b", after.Version)
 	assert.Equal(t, after.ServerID, serverID(), "the generated token still signs in")
-	assert.Contains(t, logs.String(), "validated=true", "the new binary checked the settings")
+	// It restarts only once the new binary checked the settings.
+	assert.Contains(t, logs.String(), `msg="Restarting in place" reason=SIGUSR2`)
 	select {
 	case <-exited:
 		t.Fatalf("the process exited: %v", waitErr)

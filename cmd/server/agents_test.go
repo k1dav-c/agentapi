@@ -44,3 +44,35 @@ func TestAgyFactory(t *testing.T) {
 	_, err = nativeFactory(instanceapi.AgentTypeAgy, nativeAdapterConfig{Program: "agy", Args: []string{"-p", "hello"}})
 	assert.ErrorContains(t, err, "-p")
 }
+
+// Every agent type has a spec, and every spec an agent.
+func TestAgentSpecs(t *testing.T) {
+	t.Parallel()
+	agents := instanceapi.Agents()
+	require.Len(t, agentSpecs, len(agents))
+	for _, agent := range agents {
+		spec, ok := agentSpecs[agent.Type]
+		require.True(t, ok, agent.Name)
+		assert.Equal(t, agent.Demo(), spec.factory == nil, agent.Name)
+		assert.Equal(t, spec.update == nil, spec.cli == nil, agent.Name)
+	}
+	assert.Equal(t, "claude, codex, pi, agy, native-demo", agentNames)
+	assert.Equal(t, "Claude Code, Codex, Pi and Antigravity CLI", nativeAgents)
+}
+
+func TestIsCLI(t *testing.T) {
+	t.Parallel()
+	codex := agentSpecs[instanceapi.AgentTypeCodex]
+	for _, program := range []string{"codex", "/usr/local/bin/codex", "codex.exe"} {
+		assert.True(t, codex.isCLI(program), program)
+	}
+	for _, program := range []string{"python3", "codex-wrapper.sh", "/opt/codex/run", "npx"} {
+		assert.False(t, codex.isCLI(program), program)
+	}
+	pi := agentSpecs[instanceapi.AgentTypePi]
+	assert.True(t, pi.isCLI("pi"))
+	assert.True(t, pi.isCLI("/home/me/.local/bin/pi"))
+	assert.False(t, pi.isCLI("pi-wrapper"))
+	assert.False(t, pi.isCLI("/usr/bin/codex"))
+	assert.False(t, agentSpecs[instanceapi.AgentTypeClaude].isCLI("claude"))
+}

@@ -6,8 +6,8 @@ import {normalizeRichMessage, type RichMessage} from "./conversation";
 import type {HistoryPage} from "./history";
 import {normalizeTask} from "./server-tasks";
 import {parseLoginRequired, type LoginRetryOutcome} from "./login";
-import {ApiError} from "./error-utils";
 import type {components, paths} from "./api-schema";
+import {ApiError, jsonInit, refusal} from "./http";
 
 export interface UploadOptions {
   signal?: AbortSignal;
@@ -93,23 +93,6 @@ export function normalizeSubagent(subagent: Subagent): Subagent {
 }
 export type SubagentRun = Omit<Body<Schemas["SubagentResponseBody"]>, "messages"> & {messages: RichMessage[]};
 
-interface APIErrorDetail {
-  message: string;
-}
-
-interface APIErrorModel {
-  detail: string;
-  errors?: APIErrorDetail[];
-}
-
-// The server's error message (huma's detail plus field errors), or fallback.
-async function errorDetail(response: Response, fallback: string): Promise<string> {
-  const error = await response.json().catch(() => null) as APIErrorModel | null;
-  const details = error?.errors?.map((item) => item.message).filter(Boolean).join(", ");
-  if (!error?.detail) return details || fallback;
-  return details ? `${error.detail}: ${details}` : error.detail;
-}
-
 // What the chat reads of GET /status: the login the agent waits for, if
 // any.
 type StatusBody = Body<Schemas["StatusResponseBody"]>;
@@ -167,15 +150,11 @@ export function createChatAPI(baseURL: string) {
   // server's message and the status. A 401 that is left after authFetch
   // asked for the token means the user didn't sign in.
   const jsonRequest = async <T = unknown>({method, path}: APIRoute, {body, fallback}: RequestOptions): Promise<T> => {
-    const response = await authFetch(baseURL, `${baseURL}${path}`, {
-      method,
-      headers: body === undefined ? undefined : {"Content-Type": "application/json"},
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
+    const response = await authFetch(baseURL, `${baseURL}${path}`, body === undefined ? {method} : jsonInit(method, body));
     if (!response.ok) {
       const message = response.status === 401
         ? "Not signed in: this server needs its API token."
-        : await errorDetail(response, fallback);
+        : ((await refusal(response)) ?? fallback);
       throw new ApiError(message, response.status);
     }
     const text = await response.text();
@@ -389,7 +368,7 @@ export function createChatAPI(baseURL: string) {
           try {
             const data = JSON.parse(request.responseText) as
               | FileUploadResponse
-              | APIErrorModel;
+              | {detail: string};
             if (request.status >= 200 && request.status < 300) {
               options.onProgress?.(100);
               done(request.status, data as FileUploadResponse);
@@ -495,7 +474,7 @@ export function createChatAPI(baseURL: string) {
       const response = await authFetch(baseURL, `${baseURL}${path}`);
       if (response.ok) return response.text();
       if (response.status !== 404 && response.status !== 405) {
-        throw new ApiError(await errorDetail(response, "Failed to export the current session"), response.status);
+        throw new ApiError((await refusal(response)) ?? "Failed to export the current session", response.status);
       }
       const data = await jsonRequest<{events?: unknown[]} | undefined>(route("GET", "/timeline", undefined, {subagents: true}), {fallback: "Failed to export the current session"});
       if (!Array.isArray(data?.events)) {

@@ -8,12 +8,14 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+
+	"github.com/coder/agentapi/lib/hostapi"
 )
 
 // git's credential helper gives a job's token for its own repository
 // alone: a path of another one is refused before the launcher is asked.
 func TestGitCredentialPath(t *testing.T) {
-	key := Key{Owner: "acme", Name: "widget", Issue: 7}
+	key := hostapi.Key{Owner: "acme", Name: "widget", Issue: 7}
 	// No launcher listens here: a request that gets past the checks fails
 	// to reach it.
 	socket := filepath.Join(t.TempDir(), "host.sock")

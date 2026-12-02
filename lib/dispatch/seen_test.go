@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/coder/agentapi/lib/host"
+	"github.com/coder/agentapi/lib/hostapi"
 	"github.com/coder/agentapi/lib/instanceapi"
 )
 
@@ -30,7 +30,7 @@ func seenService(t *testing.T) (*Service, *time.Time) {
 	job := &Job{Key: "acme/widget#1", Host: "a", State: JobWorking, Round: 1, Runs: []Run{{Round: 1, Agent: "claude", Host: "a", InstanceID: "a~acme~widget~1", ServerID: "server-1", StartedAt: now.Add(-time.Hour)}}}
 	s.mu.Lock()
 	s.jobs[job.Key] = job
-	s.hosts["a"] = &Host{HostInfo: host.HostInfo{Hostname: "a", URL: "http://192.0.2.1:3291"}}
+	s.hosts["a"] = &Host{HostInfo: hostapi.HostInfo{Hostname: "a", URL: "http://192.0.2.1:3291"}}
 	s.mu.Unlock()
 	return s, now
 }

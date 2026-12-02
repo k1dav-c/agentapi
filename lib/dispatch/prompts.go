@@ -7,6 +7,8 @@ import (
 	"strings"
 	"text/template"
 	"time"
+
+	"github.com/coder/agentapi/lib/instanceapi"
 )
 
 // promptData fills in the prompts.
@@ -79,18 +81,10 @@ func render(name string, data promptData) string {
 	return strings.TrimSpace(b.String())
 }
 
-// agentNames are how the comments name the agents.
-var agentNames = map[string]string{
-	"claude":      "Claude Code",
-	"codex":       "Codex",
-	"pi":          "Pi",
-	"agy":         "Antigravity CLI",
-	"native-demo": "native-demo",
-}
-
+// agentName is how the comments name an agent.
 func agentName(agent string) string {
-	if name, ok := agentNames[agent]; ok {
-		return name
+	if a, ok := instanceapi.AgentNamed(agent); ok {
+		return a.DisplayName
 	}
 	return agent
 }

@@ -1,5 +1,6 @@
 // The list's filters: by state, by agent and by a search.
 
+import {knownAgentName, listedAgents, type ListedAgent} from "./agents";
 import {instanceState, type HubInstance} from "./hub";
 import {instanceVersion} from "./hub-version";
 
@@ -53,17 +54,17 @@ export function countFilters(instances: Iterable<HubInstance>): Record<HubFilter
   return counts;
 }
 
-// HubAgent is the agent an instance runs, as the list filters it: Claude
-// Code, Codex, Pi, Antigravity CLI (agy), or other (an agent an AgentAPI
-// 2 ran, e.g. aider, native-demo, or none reported).
-export type HubAgent = "claude" | "codex" | "pi" | "agy" | "other";
+// HubAgent is the agent an instance runs, as the list filters it: one of
+// the agents' table, or other (an agent an AgentAPI 2 ran, e.g. aider,
+// native-demo, or none reported).
+export type HubAgent = ListedAgent | "other";
 
 // hubAgents are the agents in the order the filter shows them.
-export const hubAgents: readonly HubAgent[] = ["claude", "codex", "pi", "agy", "other"];
+export const hubAgents: readonly HubAgent[] = [...listedAgents, "other"];
 
 export function agentOf(instance: HubInstance): HubAgent {
   const type = instance.agent_type;
-  return type === "claude" || type === "codex" || type === "pi" || type === "agy" ? type : "other";
+  return type && (listedAgents as readonly string[]).includes(type) ? (type as ListedAgent) : "other";
 }
 
 // matchesAgents tells whether the instance runs one of the agents; none
@@ -94,19 +95,12 @@ export function parseAgents(value: unknown): Set<HubAgent> {
   return new Set(hubAgents.filter((agent) => value.includes(agent)));
 }
 
-const agentNames: Record<HubAgent, string> = {claude: "Claude Code", codex: "Codex", pi: "Pi", agy: "Antigravity CLI", other: "other"};
-
-// agentLabel names an agent on its chip.
-export function agentLabel(agent: HubAgent): string {
-  return agent === "other" ? "Other" : agentNames[agent];
-}
-
 // nothingMatches says why the list is empty: the search, the agents picked
 // and the filter.
 export function nothingMatches(query: string, filter: HubFilter, agents: ReadonlySet<HubAgent>): string {
   const search = query.trim();
   if (search) return `No agent matches “${search}”${filter !== "all" || agents.size > 0 ? " with these filters" : ""}`;
-  const names = hubAgents.filter((agent) => agents.has(agent)).map((agent) => agentNames[agent]);
+  const names = hubAgents.filter((agent) => agents.has(agent)).map((agent) => knownAgentName(agent) ?? "other");
   const which = names.length === 0 ? "agent" : `${names.length > 1 ? `${names.slice(0, -1).join(", ")} or ${names.at(-1)}` : names[0]} agent`;
   return `No ${which} ${filter === "all" ? "is here" : "is in this state"} right now`;
 }
@@ -120,7 +114,7 @@ export function toggleAgent(picked: ReadonlySet<HubAgent>, agent: HubAgent): Set
 
 // countAgents counts the instances that pass the filter, by agent.
 export function countAgents(instances: Iterable<HubInstance>, filter: HubFilter): Record<HubAgent, number> {
-  const counts: Record<HubAgent, number> = {claude: 0, codex: 0, pi: 0, agy: 0, other: 0};
+  const counts = Object.fromEntries(hubAgents.map((agent) => [agent, 0])) as Record<HubAgent, number>;
   for (const instance of instances) if (matchesFilter(instance, filter)) counts[agentOf(instance)]++;
   return counts;
 }

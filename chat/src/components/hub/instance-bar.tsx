@@ -7,7 +7,7 @@ import {Button} from "@/components/ui/button";
 import {chatURL, displayName, instanceState, stateLabel, type HubInstance} from "@/lib/hub";
 import {instanceVersion} from "@/lib/hub-version";
 import type {Favorite} from "@/lib/hub-favorites";
-import {favoritesToFrame, frameInstance, shownToFrame, toFrame, type MachineAgent} from "@/lib/hub-frame";
+import {favoritesToFrame, frameInstance, shownToFrame, toFrame, type MachineAgent} from "@/lib/hub-frame-messages";
 import {shownUpdate} from "@/lib/hub-update";
 import {cn} from "@/lib/utils";
 import {agentName} from "./instance-row";

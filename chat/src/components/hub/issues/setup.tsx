@@ -4,7 +4,7 @@ import {useState} from "react";
 import {ArrowRight, Github, Play, Server} from "lucide-react";
 import {CopyCommand} from "@/components/copy-command";
 import {Button} from "@/components/ui/button";
-import {agentLabel, parseIssueRef, type DispatchHost, type GitHubStatus} from "@/lib/hub-dispatch";
+import {jobAgentName, parseIssueRef, type DispatchHost, type GitHubStatus} from "@/lib/hub-dispatch";
 import {connectURL} from "@/lib/hub-github";
 import {suggest} from "@/lib/hub-issues";
 import {cn} from "@/lib/utils";
@@ -137,7 +137,7 @@ export function StartByRef({hosts, busy, onStart}: {hosts: DispatchHost[]; busy:
         </Button>
       </div>
       <p className="mt-2 h-4 text-xs text-muted-foreground" aria-live="polite">
-        {ref.trim() && !parsed ? "That isn't an issue's reference." : parsed && pick ? `Goes to ${agentLabel(pick.agent)} on ${pick.host.hostname}.` : parsed ? "The hub picks a machine that has the repository or may clone it." : ""}
+        {ref.trim() && !parsed ? "That isn't an issue's reference." : parsed && pick ? `Goes to ${jobAgentName(pick.agent)} on ${pick.host.hostname}.` : parsed ? "The hub picks a machine that has the repository or may clone it." : ""}
       </p>
     </form>
   );

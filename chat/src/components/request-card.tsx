@@ -16,7 +16,6 @@ import {
 } from "./decision-card";
 import { QuestionSteps } from "./question-steps";
 import { Kbd } from "./ui/kbd";
-import { ApiError } from "@/lib/error-utils";
 import { isImeComposing } from "@/lib/keys";
 import { useNumberKeys } from "@/lib/use-number-keys";
 import {cn} from "@/lib/utils";
@@ -32,6 +31,7 @@ import {
   type RequestOption,
   type RequestResponse,
 } from "@/lib/native-requests";
+import {ApiError} from "@/lib/http";
 
 const KIND_META = {
   approval: { label: "Approval", icon: ShieldQuestion },

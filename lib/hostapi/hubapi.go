@@ -1,4 +1,4 @@
-package host
+package hostapi
 
 // The wire types between the launcher and the hub: the launcher's host.*
 // events, which it sends to the hub's /hooks signed like an AgentAPI's

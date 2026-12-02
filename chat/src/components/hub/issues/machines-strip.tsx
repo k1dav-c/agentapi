@@ -3,7 +3,7 @@
 import {useCallback, useEffect, useRef, useState} from "react";
 import {X} from "lucide-react";
 import {AgentMark} from "@/components/agent-mark";
-import {agentLabel, forgetBlocker, type DispatchHost, type DispatchJob} from "@/lib/hub-dispatch";
+import {jobAgentName, forgetBlocker, type DispatchHost, type DispatchJob} from "@/lib/hub-dispatch";
 import {formatAge} from "@/lib/format";
 import {cn} from "@/lib/utils";
 import {useHubTime} from "../clock";
@@ -19,12 +19,12 @@ function Machine({host, blocker, onForget}: {host: DispatchHost; blocker: string
   return (
     <li
       className={cn("flex shrink-0 snap-start items-center gap-2.5 rounded-full border bg-card py-1 pr-3 pl-2 text-xs shadow-xs", !host.online && "border-dashed bg-transparent shadow-none")}
-      title={[`${host.hostname}: ${host.online ? `${host.active} of ${host.max_jobs} jobs` : "offline"}`, `Runs ${agents.map(agentLabel).join(", ") || "no agent"}`, ...(host.repos ?? []).map((repo) => `· ${repo}`)].join("\n")}
+      title={[`${host.hostname}: ${host.online ? `${host.active} of ${host.max_jobs} jobs` : "offline"}`, `Runs ${agents.map(jobAgentName).join(", ") || "no agent"}`, ...(host.repos ?? []).map((repo) => `· ${repo}`)].join("\n")}
     >
       <span className={cn("size-1.5 rounded-full", host.online ? "bg-state-ready" : "bg-muted-foreground/40")} aria-hidden="true" />
       <span className={cn("font-mono text-[12px]", !host.online && "text-muted-foreground")}>{host.hostname}</span>
       <Capacity host={host} />
-      <span className="flex items-center gap-1" aria-label={`Runs ${agents.map(agentLabel).join(", ")}`}>
+      <span className="flex items-center gap-1" aria-label={`Runs ${agents.map(jobAgentName).join(", ")}`}>
         {agents.map((agent) => (
           <AgentMark key={agent} agentType={agent} className={cn("size-3", !host.online && "opacity-45 grayscale")} />
         ))}

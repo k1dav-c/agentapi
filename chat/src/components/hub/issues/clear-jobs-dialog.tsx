@@ -1,12 +1,12 @@
 "use client";
 
-import {useEffect, useState} from "react";
+import {useEffect} from "react";
 import {MessageSquare, RefreshCw, RotateCcw, Trash2, TriangleAlert} from "lucide-react";
 import {toast} from "sonner";
 import {Button} from "@/components/ui/button";
 import {Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle} from "@/components/ui/dialog";
-import {hubErrorText} from "@/lib/hub-api";
 import type {DispatchJob} from "@/lib/hub-dispatch";
+import {useAction} from "@/lib/use-action";
 import {Note} from "../github-dialogs";
 
 // clearJobsTitle is the title of the dialog that clears n ended jobs.
@@ -27,25 +27,17 @@ export function ClearJobsDialog({
   onClose: () => void;
   onClear: (keys: string[]) => Promise<number>;
 }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const {busy, error, run, reset} = useAction();
   useEffect(() => {
-    if (open) setError("");
-  }, [open]);
+    if (open) reset();
+  }, [open, reset]);
   const n = jobs.length;
-  const clear = async () => {
-    setBusy(true);
-    setError("");
-    try {
+  const clear = () =>
+    run(async () => {
       const cleared = await onClear(jobs.map((job) => job.key));
       toast.success(cleared === 1 ? "Cleared 1 job" : `Cleared ${cleared} jobs`);
       onClose();
-    } catch (e) {
-      setError(hubErrorText(e));
-    } finally {
-      setBusy(false);
-    }
-  };
+    });
   return (
     <Dialog open={open} onOpenChange={(next) => !next && !busy && onClose()}>
       <DialogContent role="alertdialog" className="grid-cols-[minmax(0,1fr)] sm:max-w-md">

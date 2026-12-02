@@ -6,6 +6,7 @@ import (
 	"net/netip"
 	"strconv"
 
+	"github.com/coder/agentapi/lib/jsonapi"
 	"github.com/coder/agentapi/lib/netaddr"
 )
 
@@ -75,5 +76,5 @@ func (h *Hub) getJoin(w http.ResponseWriter, _ *http.Request) {
 	}
 	// It may hold the secret: no cache keeps it.
 	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, http.StatusOK, info)
+	jsonapi.Write(w, http.StatusOK, info)
 }

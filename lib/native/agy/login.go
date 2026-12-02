@@ -5,6 +5,7 @@ import (
 
 	"github.com/coder/agentapi/lib/agentstate"
 	"github.com/coder/agentapi/lib/native"
+	"github.com/coder/agentapi/lib/native/jsonrpc"
 )
 
 // loginHint tells the user how to log agy in: `agy acp --login` signs in
@@ -21,7 +22,7 @@ var loginHint = agentstate.LoginRequired{
 // ACP's "Authentication required", or native.IsAuthError's words. agy
 // gives most of its other failures the same code, so the code alone
 // doesn't say.
-func isLoginError(err *rpcError) bool {
+func isLoginError(err *jsonrpc.Error) bool {
 	if native.IsAuthError(err.Message) {
 		return true
 	}

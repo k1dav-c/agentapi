@@ -12,7 +12,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
-	"github.com/coder/agentapi/lib/host"
+	"github.com/coder/agentapi/lib/hostapi"
 	"github.com/coder/agentapi/lib/util"
 )
 
@@ -102,7 +102,7 @@ type Response struct {
 
 // Host is a machine whose launcher reports to the hub.
 type Host struct {
-	host.HostInfo
+	hostapi.HostInfo
 	// Token is what the hub calls the launcher with: kept in
 	// dispatch.json (storedHost), never sent.
 	Token string `json:"-"`

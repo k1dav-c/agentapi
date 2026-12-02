@@ -2,9 +2,8 @@
 
 import {useCallback, useEffect, useMemo, useRef, useState} from "react";
 import {toast} from "sonner";
-import {HubAPIError, hubErrorText} from "@/lib/hub-api";
 import {
-  agentLabel,
+  jobAgentName,
   createDispatchAPI,
   jobKey,
   pendingAnswers,
@@ -16,8 +15,10 @@ import {
 } from "@/lib/hub-dispatch";
 import type {DispatchBoard} from "@/lib/hub";
 import {useHubSetting} from "@/lib/hub-settings";
-import type {Load} from "@/lib/load";
+import type {Loaded} from "@/lib/use-loaded";
 import {useHubGitHub} from "../use-hub-github";
+import {ApiError} from "@/lib/http";
+import {getErrorMessage} from "@/lib/error-utils";
 
 // The most repositories whose issues All reads: the latest pushed or
 // changed, as the hub lists them.
@@ -69,8 +70,8 @@ const refusals: Record<number, string> = {
 };
 
 function refusal(error: unknown): {title?: string; description: string} {
-  const description = hubErrorText(error);
-  return {title: error instanceof HubAPIError ? refusals[error.status] : undefined, description};
+  const description = getErrorMessage(error);
+  return {title: error instanceof ApiError ? refusals[error.status] : undefined, description};
 }
 
 // useDispatch reads the dispatch while the Issues view is open: the hub's
@@ -83,7 +84,7 @@ export function useDispatch(root: string, live?: DispatchBoard) {
   const [scope, setScope] = useHubSetting("issuesRepo");
   const [preferred, setPreferred] = useHubSetting("issuesAgent");
   const app = useHubGitHub(root);
-  const repos = useMemo(() => (app.repos.state === "ready" ? app.repos.value : []), [app.repos]);
+  const repos = useMemo(() => (app.repos.state === "ready" ? app.repos.data : []), [app.repos]);
   const [issues, setIssues] = useState<ReadonlyMap<string, GitHubIssue[]>>(new Map());
   // The repositories whose issues are being read, and those that failed.
   const [reading, setReading] = useState(false);
@@ -127,7 +128,7 @@ export function useDispatch(root: string, live?: DispatchBoard) {
       });
       return next;
     });
-    setIssuesFailed(results.flatMap((result, i) => (result.status === "rejected" ? [{repo: scoped[i], error: hubErrorText(result.reason)}] : [])));
+    setIssuesFailed(results.flatMap((result, i) => (result.status === "rejected" ? [{repo: scoped[i], error: getErrorMessage(result.reason)}] : [])));
     setReading(false);
   }, [api, scoped]);
 
@@ -137,7 +138,7 @@ export function useDispatch(root: string, live?: DispatchBoard) {
 
   // The same while the machines are: the cards' suggestions with them.
   const liveHosts = live?.hosts;
-  const hosts = useMemo<Load<DispatchHost[]>>(() => (liveHosts ? {state: "ready", value: liveHosts} : {state: "loading"}), [liveHosts]);
+  const hosts = useMemo<Loaded<DispatchHost[]>>(() => (liveHosts ? {state: "ready", data: liveHosts} : {state: "loading"}), [liveHosts]);
   const jobs = useMemo(() => withAnswers(streamed ?? [], answered), [streamed, answered]);
 
   // A job the hub answered with goes on the board at once, before the
@@ -174,14 +175,14 @@ export function useDispatch(root: string, live?: DispatchBoard) {
     () => ({
       assign: async ({repo, number}, agent, host) => {
         const key = jobKey(repo, number);
-        const response = await run({issue: key}, `assign ${key}`, `${key} went to ${agent ? agentLabel(agent) : "the machine's default agent"}${host ? ` on ${host}` : ""}`, () =>
+        const response = await run({issue: key}, `assign ${key}`, `${key} went to ${agent ? jobAgentName(agent) : "the machine's default agent"}${host ? ` on ${host}` : ""}`, () =>
           api.dispatch({action: "start", repo, issue: number, agent, host}),
         );
         merge(response?.job);
         return response !== undefined;
       },
       retry: async (job) => {
-        const response = await run({issue: job.key}, `retry ${job.key}`, `${agentLabel(job.agent)} starts ${job.key} again`, () =>
+        const response = await run({issue: job.key}, `retry ${job.key}`, `${jobAgentName(job.agent)} starts ${job.key} again`, () =>
           api.dispatch({action: "start", repo: job.repo, issue: job.issue, agent: job.agent}),
         );
         merge(response?.job);
@@ -189,7 +190,7 @@ export function useDispatch(root: string, live?: DispatchBoard) {
       },
       switchTo: async (job, agent) => {
         setPreferred(agent);
-        const response = await run({issue: job.key}, `switch ${job.key} to ${agentLabel(agent)}`, `${agentLabel(agent)} takes over ${job.key}`, () =>
+        const response = await run({issue: job.key}, `switch ${job.key} to ${jobAgentName(agent)}`, `${jobAgentName(agent)} takes over ${job.key}`, () =>
           api.dispatch({action: "start", repo: job.repo, issue: job.issue, agent}),
         );
         merge(response?.job);
@@ -201,7 +202,7 @@ export function useDispatch(root: string, live?: DispatchBoard) {
         return response !== undefined;
       },
       send: async (job, message) => {
-        const response = await run({issue: job.key}, `send ${job.key} a message`, `Sent to ${agentLabel(job.agent)}`, () =>
+        const response = await run({issue: job.key}, `send ${job.key} a message`, `Sent to ${jobAgentName(job.agent)}`, () =>
           api.dispatch({action: "send", repo: job.repo, issue: job.issue, message, author: "hub"}),
         );
         merge(response?.job);

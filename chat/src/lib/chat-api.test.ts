@@ -1,8 +1,8 @@
 import {afterEach, describe, expect, test} from "bun:test";
 import {createChatAPI, httpURL, mergeCost, route, type CostReport} from "./chat-api";
 import {resetAuthState, setSignInHandler} from "./auth";
-import {ApiError} from "./error-utils";
 import {json, mockFetch, restoreFetch} from "@/test/fetch";
+import {ApiError} from "./http";
 
 const BASE = "http://agentapi.test";
 

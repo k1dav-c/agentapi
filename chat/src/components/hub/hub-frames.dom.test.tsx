@@ -2,7 +2,7 @@ import {afterAll, beforeAll, describe, expect, mock, spyOn, test} from "bun:test
 import {act} from "react";
 import type {HubInstance} from "@/lib/hub";
 import {hubInstance} from "@/lib/hub-fixtures";
-import {fromFrame, type FromFrame} from "@/lib/hub-frame";
+import {fromFrame, type FromFrame} from "@/lib/hub-frame-messages";
 import {withDOM} from "@/test/dom";
 import {mount} from "@/test/render";
 import {HubFrames} from "./hub-frames";

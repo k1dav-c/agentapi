@@ -8,13 +8,6 @@ import (
 	"github.com/coder/agentapi/lib/instanceapi"
 )
 
-func TestIsPiCLI(t *testing.T) {
-	assert.True(t, isPiCLI("pi"))
-	assert.True(t, isPiCLI("/home/me/.local/bin/pi"))
-	assert.False(t, isPiCLI("pi-wrapper"))
-	assert.False(t, isPiCLI("/usr/bin/codex"))
-}
-
 func TestPiSessionDir(t *testing.T) {
 	assert.Equal(t, "/tmp/s", piSessionDir([]string{"--session-dir=/tmp/s", "--model", "x", "--session-id", "abc"}))
 	assert.Empty(t, piSessionDir([]string{"--continue"}))

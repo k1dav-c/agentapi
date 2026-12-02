@@ -5,7 +5,7 @@ import {Check, Copy, SendHorizontal} from "lucide-react";
 import TextareaAutosize from "react-textarea-autosize";
 import {AgentMark} from "@/components/agent-mark";
 import {Button} from "@/components/ui/button";
-import {agentLabel, type DispatchJob} from "@/lib/hub-dispatch";
+import {jobAgentName, type DispatchJob} from "@/lib/hub-dispatch";
 import {formatRunDuration, jobTotals} from "@/lib/hub-issues";
 import {formatTokens} from "@/lib/format";
 import {useCopy} from "@/lib/use-copy";
@@ -91,8 +91,8 @@ export function Composer({job, busy, onSend}: {job: DispatchJob; busy: boolean; 
             void submit();
           }
         }}
-        placeholder={`Message ${agentLabel(job.agent)}…`}
-        aria-label={`Message to ${agentLabel(job.agent)}`}
+        placeholder={`Message ${jobAgentName(job.agent)}…`}
+        aria-label={`Message to ${jobAgentName(job.agent)}`}
         // One row at least: a first measure taken before the panel is laid
         // out comes out short.
         className="min-h-9 min-w-0 flex-1 resize-none bg-transparent py-2 text-sm outline-none placeholder:text-muted-foreground/80"

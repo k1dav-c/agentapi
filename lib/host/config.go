@@ -12,6 +12,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/userconfig"
 )
 
@@ -76,18 +77,11 @@ type Config struct {
 // DefaultPort is the launcher API's port.
 const DefaultPort = 3291
 
-// defaultAgentCommands start each agent as the Coder templates do.
-var defaultAgentCommands = map[string][]string{
-	"claude":      {"claude"},
-	"codex":       {"codex"},
-	"pi":          {"pi", "--approve"},
-	"agy":         {"agy"},
-	"native-demo": {"native-demo"},
+// defaultAgentArgs are the arguments each agent starts with, as the Coder
+// templates start it; its command is its name.
+var defaultAgentArgs = map[string][]string{
+	"pi": {"--approve"},
 }
-
-// detectedAgents are the agents the launcher offers when their command is
-// installed; native-demo only when the config names it.
-var detectedAgents = []string{"claude", "codex", "pi", "agy"}
 
 // LoadConfig reads the host section of the config file at path (by default
 // ~/.agentapi/config.yaml) and fills in the defaults.
@@ -183,8 +177,8 @@ func (c Config) withDefaults(home string) (Config, error) {
 // installed, when none are listed) and the default agent (the first).
 func (c *Config) setAgents() error {
 	commands := map[string][]string{}
-	for agent, command := range defaultAgentCommands {
-		commands[agent] = command
+	for _, agent := range instanceapi.Agents() {
+		commands[agent.Name] = append([]string{agent.Name}, defaultAgentArgs[agent.Name]...)
 	}
 	for agent, command := range c.AgentCommands {
 		if len(command) == 0 {
@@ -193,10 +187,15 @@ func (c *Config) setAgents() error {
 		commands[agent] = command
 	}
 	c.AgentCommands = commands
+	// Without a list, the agents whose command is installed; native-demo
+	// only when the config names it.
 	if len(c.Agents) == 0 {
-		for _, agent := range detectedAgents {
-			if _, err := exec.LookPath(commands[agent][0]); err == nil {
-				c.Agents = append(c.Agents, agent)
+		for _, agent := range instanceapi.Agents() {
+			if agent.Demo() {
+				continue
+			}
+			if _, err := exec.LookPath(commands[agent.Name][0]); err == nil {
+				c.Agents = append(c.Agents, agent.Name)
 			}
 		}
 	}

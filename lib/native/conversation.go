@@ -190,21 +190,8 @@ type Conversation struct {
 	startErrors map[string]bool
 	// settings are the agent's session settings, kept while no agent runs.
 	settings agentstate.Settings
-	// providerCap: the last agent that started can switch providers (a
-	// ProviderRunner); provider is the one it runs on (provider.Default
-	// for its own).
-	providerCap bool
-	provider    string
-	// providerSince is when the agent started on provider, or switched
-	// to it; providerReported what ProviderUsed was last told.
-	providerSince    time.Time
-	providerReported ProviderUse
-	// providerUnsafe blocks turns after a failed switch left the adapter's
-	// provider/model unknown, until a new agent starts on a known configuration.
-	providerUnsafe bool
-	// ownModel is the model the agent ran on its own provider before it
-	// switched to another, which it goes back to.
-	ownModel string
+	// prov is the model provider the agent runs on (provider.go).
+	prov providerState
 	// chosen are the settings chosen through ApplySettings (or restored
 	// with Config.Settings), which every agent that starts gets; a setting
 	// the agent changes by itself is changed here too.
@@ -360,7 +347,7 @@ func (c *Conversation) stateChangedLocked() {
 func (c *Conversation) configurable() (Configurable, int, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if !c.started || c.adapter == nil || c.providerUnsafe {
+	if !c.started || c.adapter == nil || c.prov.unsafe {
 		return nil, 0, ErrNotStarted
 	}
 	configurable, ok := c.adapter.(Configurable)
@@ -409,7 +396,7 @@ func (c *Conversation) applySettings(ctx context.Context, s agentstate.Settings)
 		return err
 	}
 	c.mu.Lock()
-	running := c.provider
+	running := c.prov.id
 	c.mu.Unlock()
 	runner, canSwitch := configurable.(ProviderRunner)
 	switch {
@@ -557,7 +544,7 @@ func (c *Conversation) statusLocked() conv.Status {
 	if !c.started {
 		return conv.StatusInitializing
 	}
-	if c.compacting || c.providerUnsafe {
+	if c.compacting || c.prov.unsafe {
 		return conv.StatusChanging
 	}
 	if !c.turnActive || c.requests.waitingOnUser() {
@@ -600,7 +587,7 @@ func (c *Conversation) beginTurnLocked(input Input, continues hold) (pendingTurn
 	if text == "" {
 		return pendingTurn{}, conv.ErrMessageValidationEmpty
 	}
-	if !c.started || c.turnActive || c.compacting || c.providerUnsafe || c.adapter == nil {
+	if !c.started || c.turnActive || c.compacting || c.prov.unsafe || c.adapter == nil {
 		return pendingTurn{}, conv.ErrMessageValidationChanging
 	}
 	c.turnActive = true

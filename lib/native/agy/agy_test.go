@@ -12,6 +12,7 @@ import (
 
 	"github.com/coder/agentapi/lib/agentstate"
 	"github.com/coder/agentapi/lib/native"
+	"github.com/coder/agentapi/lib/native/jsonrpc"
 	"github.com/coder/agentapi/lib/transcript"
 )
 
@@ -387,7 +388,7 @@ func TestUnknownRequest(t *testing.T) {
 	h.g.send(map[string]any{"jsonrpc": "2.0", "id": 3, "method": "fs/read_text_file", "params": map[string]any{"path": "/etc/passwd"}})
 	answer := h.g.next()
 	assert.EqualValues(t, 3, answer["id"])
-	assert.EqualValues(t, codeMethodNotFound, answer["error"].(map[string]any)["code"])
+	assert.EqualValues(t, jsonrpc.CodeMethodNotFound, answer["error"].(map[string]any)["code"])
 }
 
 func TestTurnErrors(t *testing.T) {
@@ -485,9 +486,17 @@ func TestExitDuringTurn(t *testing.T) {
 	h := newHarness(t, nil, "")
 	h.handshake()
 	h.turn("hi")
+	h.g.chunk("agent_message_chunk", "Let me look.")
+	h.g.update(map[string]any{"sessionUpdate": "tool_call", "toolCallId": "call-1", "status": "in_progress", "title": "ls", "kind": "execute"})
 	h.g.exit()
-	h.waitFor("turn_completed:error")
-	assert.Contains(t, h.sink.State().Results[0].Error, "exited")
+	require.NoError(t, h.a.Wait())
+	// The conversation ends the turn of an agent that exited, and reports
+	// the exit once: the adapter doesn't end the turn too.
+	assert.Empty(t, h.sink.State().Results)
+	final := h.sink.Final()
+	require.Len(t, final, 3)
+	assert.Equal(t, "Let me look.", final[1].Content[0].Text)
+	assert.Equal(t, "failed", final[2].Content[0].Status, "the tool call didn't finish")
 	err := h.a.StartTurn(context.Background(), native.Input{Text: "again"})
 	assert.True(t, errors.Is(err, errExited), err)
 }
@@ -571,5 +580,54 @@ func TestNoQuota(t *testing.T) {
 	}, 5*time.Second, 5*time.Millisecond)
 	for _, u := range h.sink.State().Usage {
 		assert.Empty(t, u.RateLimits)
+	}
+}
+
+// quotaRunCount returns how many times the quota was read.
+func (h *harness) quotaRunCount() int {
+	h.quotaMu.Lock()
+	defer h.quotaMu.Unlock()
+	return h.quotaRuns
+}
+
+// A turn that ends while the adapter closes reads no quota: the loop it
+// would report to is going away.
+func TestNoQuotaAfterClose(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, nil, "")
+	h.handshake()
+	require.Eventually(t, func() bool { return h.quotaRunCount() == 1 && !h.a.quotaBusy.Load() }, 5*time.Second, 5*time.Millisecond)
+	prompt := h.turn("hi")
+	h.waitFor("turn_started")
+	closed := make(chan struct{})
+	go func() {
+		_ = h.a.Close()
+		close(closed)
+	}()
+	h.g.expect("session/cancel")
+	h.g.reply(prompt, map[string]any{"stopReason": "cancelled"})
+	<-closed
+	h.waitFor("turn_completed:interrupted")
+	// A read that started would still be busy, or counted.
+	assert.False(t, h.a.quotaBusy.Load())
+	assert.Equal(t, 1, h.quotaRunCount())
+}
+
+// Close stops a quota read under way.
+func TestCloseStopsTheQuotaRead(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, nil, "")
+	hang := make(chan error, 1)
+	h.quotaMu.Lock()
+	h.quotaHang = hang
+	h.quotaMu.Unlock()
+	h.handshake()
+	require.Eventually(t, func() bool { return h.quotaRunCount() == 1 }, 5*time.Second, 5*time.Millisecond)
+	require.NoError(t, h.a.Close())
+	select {
+	case err := <-hang:
+		assert.ErrorIs(t, err, context.Canceled)
+	case <-time.After(5 * time.Second):
+		t.Fatal("Close didn't stop the quota read")
 	}
 }

@@ -14,7 +14,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import {agentDisplayName, parseAgentType} from "@/lib/agents";
+import {knownAgentName} from "@/lib/agents";
 import {displayName, finishedAt, instanceState, stateLabel, usagePercent, type HubInstance} from "@/lib/hub";
 import {formatAge, formatUSDShort} from "@/lib/format";
 import {activity} from "@/lib/hub-format";
@@ -59,8 +59,7 @@ export function UsageBar({percent}: {percent: number}) {
 // (one an AgentAPI 2 ran, e.g. "aider") by its type.
 export function agentName(instance: HubInstance): string {
   if (!instance.agent_type) return "";
-  const type = parseAgentType(instance.agent_type);
-  return type === "custom" && instance.agent_type !== "custom" ? instance.agent_type : agentDisplayName(type, instance.agent_type);
+  return knownAgentName(instance.agent_type) ?? instance.agent_type;
 }
 
 export interface InstanceRowProps {

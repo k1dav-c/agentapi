@@ -13,6 +13,7 @@ import (
 	conv "github.com/coder/agentapi/lib/conversation"
 	"github.com/coder/agentapi/lib/native"
 	"github.com/coder/agentapi/lib/native/agentio"
+	"github.com/coder/agentapi/lib/native/jsonrpc"
 	"github.com/coder/agentapi/lib/transcript"
 )
 
@@ -52,8 +53,8 @@ func (s *loopState) warn(message string) { s.sink().Error(message, conv.ErrorLev
 
 // threadOpened returns the handler of a thread/start, thread/resume or
 // thread/fork result.
-func (s *loopState) threadOpened(resumed bool) func(json.RawMessage, *rpcError) {
-	return func(result json.RawMessage, rpcErr *rpcError) {
+func (s *loopState) threadOpened(resumed bool) func(json.RawMessage, *jsonrpc.Error) {
+	return func(result json.RawMessage, rpcErr *jsonrpc.Error) {
 		if rpcErr != nil {
 			return
 		}

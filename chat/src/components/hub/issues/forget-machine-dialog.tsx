@@ -1,11 +1,11 @@
 "use client";
 
-import {useEffect, useState} from "react";
+import {useEffect} from "react";
 import {KeyRound, RefreshCw, Server, Trash2, TriangleAlert} from "lucide-react";
 import {toast} from "sonner";
 import {Button} from "@/components/ui/button";
 import {Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle} from "@/components/ui/dialog";
-import {hubErrorText} from "@/lib/hub-api";
+import {useAction} from "@/lib/use-action";
 import {Note} from "../github-dialogs";
 
 // ForgetMachineDialog confirms forgetting a machine that is offline: the
@@ -22,24 +22,16 @@ export function ForgetMachineDialog({
   onClose: () => void;
   onForget: (hostname: string) => Promise<void>;
 }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const {busy, error, run, reset} = useAction();
   useEffect(() => {
-    if (open) setError("");
-  }, [open]);
-  const forget = async () => {
-    setBusy(true);
-    setError("");
-    try {
+    if (open) reset();
+  }, [open, reset]);
+  const forget = () =>
+    run(async () => {
       await onForget(hostname);
       toast.success(`Forgot ${hostname}`, {description: "Its launcher can join again, with any token."});
       onClose();
-    } catch (e) {
-      setError(hubErrorText(e));
-    } finally {
-      setBusy(false);
-    }
-  };
+    });
   return (
     <Dialog open={open} onOpenChange={(next) => !next && !busy && onClose()}>
       <DialogContent role="alertdialog" className="grid-cols-[minmax(0,1fr)] sm:max-w-md">

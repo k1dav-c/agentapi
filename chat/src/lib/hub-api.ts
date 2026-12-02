@@ -3,7 +3,7 @@
 // ones, the order of the pinned ones, the favorites, and the model
 // providers. Each change but the providers' comes back on the event stream
 // (/api/events), like any other; a call throws
-// HubAPIError when the hub refuses it or doesn't answer.
+// ApiError when the hub refuses it or doesn't answer.
 
 import type {HubWire} from "./hub";
 import {parseFavorites, type Favorite, type FavoriteDraft} from "./hub-favorites";
@@ -16,44 +16,24 @@ import {
   type ProviderRevision,
   type ProviderSnapshot,
 } from "./hub-providers";
-import type {Fetcher} from "./hub-update";
-
-// HubAPIError is a call the hub refused (status is its answer's) or didn't
-// answer (status 0); the message says which, in words for a toast.
-export class HubAPIError extends Error {
-  constructor(
-    message: string,
-    readonly status: number,
-  ) {
-    super(message);
-    this.name = "HubAPIError";
-  }
-}
+import {ApiError, call as httpCall, jsonInit as json, type Fetcher} from "./http";
 
 // InstanceChange is what PATCH /api/instances/{id} sets; the rest is left
 // as it is.
 export type InstanceChange = HubWire["InstanceChange"];
 
 // hubCall calls the hub's API at path, and returns its answer, or throws
-// HubAPIError: the hub's error ({code, message, error}; older hubs
-// answered {error} on their own routes) or huma's ({detail}, {title}).
+// ApiError with what the hub said (refusal in http.ts).
 export function hubCall(root: string, fetcher: Fetcher = (url, init) => fetch(url, init)) {
-  return async (path: string, init: RequestInit = {}): Promise<Response> => {
-    let response: Response;
-    try {
-      response = await fetcher(`${root}${path}`, {credentials: "same-origin", ...init});
-    } catch {
-      throw new HubAPIError("The hub didn't answer.", 0);
-    }
-    if (response.ok) return response;
-    const body = (await response.json().catch(() => null)) as (Partial<HubWire["ErrorBody"]> & {detail?: string; title?: string}) | null;
-    throw new HubAPIError(body?.error || body?.message || body?.detail || body?.title || `The hub answered ${response.status}.`, response.status);
-  };
+  return (path: string, init: RequestInit = {}): Promise<Response> =>
+    httpCall(fetcher, `${root}${path}`, {credentials: "same-origin", ...init}, {
+      unanswered: "The hub didn't answer.",
+      refused: (status) => `The hub answered ${status}.`,
+    });
 }
 
 export function createHubAPI(root: string, fetcher: Fetcher = (url, init) => fetch(url, init)) {
   const call = hubCall(root, fetcher);
-  const json = (method: string, body: unknown): RequestInit => ({method, headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
   const instance = (id: string) => `/api/instances/${encodeURIComponent(id)}`;
   const done = async (answer: Promise<unknown>): Promise<void> => {
     await answer;
@@ -69,7 +49,7 @@ export function createHubAPI(root: string, fetcher: Fetcher = (url, init) => fet
     addInstance: async (body: HubWire["AddInstanceBody"]): Promise<string> => {
       const response = await call("/api/instances", json("POST", body));
       const added = (await response.json().catch(() => null)) as Partial<Record<keyof HubWire["Instance"], unknown>> | null;
-      if (typeof added?.id !== "string" || !added.id) throw new HubAPIError("The hub's answer doesn't say which instance it added.", response.status);
+      if (typeof added?.id !== "string" || !added.id) throw new ApiError("The hub's answer doesn't say which instance it added.", response.status);
       return added.id;
     },
     // Pins, groups or mutes an instance (PATCH /api/instances/{id}).
@@ -82,7 +62,7 @@ export function createHubAPI(root: string, fetcher: Fetcher = (url, init) => fet
     forgetStopped: async (ids: string[]): Promise<string[]> => {
       const response = await call("/api/instances/forget", json("POST", {ids} satisfies HubWire["ForgetBody"]));
       const body = (await response?.json().catch(() => null)) as Partial<Record<keyof HubWire["ForgetBody"], unknown>> | null;
-      if (!Array.isArray(body?.ids)) throw new HubAPIError("The hub's answer doesn't say which it forgot.", response?.status ?? 0);
+      if (!Array.isArray(body?.ids)) throw new ApiError("The hub's answer doesn't say which it forgot.", response?.status ?? 0);
       return body.ids.filter((id): id is string => typeof id === "string");
     },
     // The order of all the pinned instances (PUT /api/pins).
@@ -93,7 +73,7 @@ export function createHubAPI(root: string, fetcher: Fetcher = (url, init) => fet
       const response = await call("/api/favorites", json("PUT", {favorites}));
       const body = (await response?.json().catch(() => null)) as Partial<Record<keyof HubWire["FavoritesBody"], unknown>> | null;
       const kept = parseFavorites(body?.favorites);
-      if (!kept) throw new HubAPIError("The hub's answer has no favorites.", response?.status ?? 0);
+      if (!kept) throw new ApiError("The hub's answer has no favorites.", response?.status ?? 0);
       return kept;
     },
     // The model providers and the revision of their list (GET
@@ -109,7 +89,7 @@ export function createHubAPI(root: string, fetcher: Fetcher = (url, init) => fet
     checkProvider: async (check: HubWire["ProviderCheck"]): Promise<ProviderCheckResult> => {
       const response = await call("/api/providers/check", json("POST", check));
       const body = (await response.json().catch(() => null)) as Partial<ProviderCheckResult> | null;
-      if (!Array.isArray(body?.models)) throw new HubAPIError("The hub's answer has no models.", response.status);
+      if (!Array.isArray(body?.models)) throw new ApiError("The hub's answer has no models.", response.status);
       return {models: body.models.filter((m) => typeof m?.id === "string"), latency_ms: Number(body.latency_ms) || 0};
     },
     // Has the hub get OpenRouter's prices again and the providers that list
@@ -121,7 +101,7 @@ export function createHubAPI(root: string, fetcher: Fetcher = (url, init) => fet
     searchOpenRouter: async (query: string): Promise<OpenRouterModel[]> => {
       const response = await call(`/api/providers/openrouter?q=${encodeURIComponent(query)}`);
       const body = (await response.json().catch(() => null)) as {models?: unknown} | null;
-      if (!Array.isArray(body?.models)) throw new HubAPIError("The hub's answer has no models.", response.status);
+      if (!Array.isArray(body?.models)) throw new ApiError("The hub's answer has no models.", response.status);
       return body.models.flatMap((entry: unknown): OpenRouterModel[] => {
         const {id, name, price} = (entry ?? {}) as {id?: unknown; name?: unknown; price?: unknown};
         const parsed = parsePrice(price);
@@ -138,10 +118,10 @@ export type ProviderCheckResult = HubWire["ProviderCheckResult"];
 async function providersOf(response: Response): Promise<ProviderSnapshot> {
   const body = (await response.json().catch(() => null)) as {providers?: unknown; revision?: unknown; prices?: unknown} | null;
   const providers = parseProviders(body?.providers);
-  if (!providers) throw new HubAPIError("The hub's answer has no providers.", response.status);
+  if (!providers) throw new ApiError("The hub's answer has no providers.", response.status);
   const revision = body?.revision;
   if ((typeof revision !== "string" && typeof revision !== "number") || (typeof revision === "number" && !Number.isFinite(revision))) {
-    throw new HubAPIError("The hub's answer has no providers revision.", response.status);
+    throw new ApiError("The hub's answer has no providers revision.", response.status);
   }
   const prices = parsePriceStatus(body?.prices);
   return prices ? {revision, providers, prices} : {revision, providers};
@@ -157,9 +137,4 @@ function parsePriceStatus(data: unknown): PriceStatus | undefined {
   if (typeof fetched_at === "string" && fetched_at) status.fetched_at = fetched_at;
   if (typeof error === "string" && error) status.error = error;
   return status;
-}
-
-// hubErrorText is what a toast says of error.
-export function hubErrorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }

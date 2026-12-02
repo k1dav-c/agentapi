@@ -2,7 +2,8 @@
 
 import type {ReactNode} from "react";
 import {AgentMark} from "@/components/agent-mark";
-import {agentLabel, toggleAgent, type HubAgent, type HubFilter} from "@/lib/hub-filter";
+import {knownAgentName} from "@/lib/agents";
+import {toggleAgent, type HubAgent, type HubFilter} from "@/lib/hub-filter";
 import {cn} from "@/lib/utils";
 
 const filters: {id: HubFilter; label: string}[] = [
@@ -100,7 +101,7 @@ export function AgentChips({
             <span className="-ml-1 flex size-5 items-center justify-center rounded-full bg-background">
               <AgentMark agentType={agent === "other" ? "" : agent} className="size-3" />
             </span>
-            {agentLabel(agent)}
+            {knownAgentName(agent) ?? "Other"}
           </Chip>
         );
       })}

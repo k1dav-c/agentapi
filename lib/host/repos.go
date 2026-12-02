@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/coder/agentapi/lib/hostapi"
 )
 
 // RepoFromRemote returns owner/name of a github.com remote URL: scp-like
@@ -34,7 +36,7 @@ func RepoFromRemote(remote string) (string, bool) {
 		}
 	}
 	path = strings.TrimSuffix(strings.TrimSuffix(path, "/"), ".git")
-	owner, name, err := ParseRepo(path)
+	owner, name, err := hostapi.ParseRepo(path)
 	if err != nil {
 		return "", false
 	}

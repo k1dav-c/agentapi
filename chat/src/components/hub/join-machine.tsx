@@ -1,9 +1,10 @@
 "use client";
 
-import {useEffect, useId, useState} from "react";
+import {useCallback, useEffect, useId, useState} from "react";
 import {Check, Copy, Eye, EyeOff} from "lucide-react";
 import {CopyCommand} from "@/components/copy-command";
 import {copyText} from "@/lib/clipboard";
+import {useLoaded} from "@/lib/use-loaded";
 import {JOIN_SINCE, fetchJoinInfo, joinChoices, joinCommand, joinPrompt, type JoinInfo} from "@/lib/hub-join";
 
 const selectClass =
@@ -48,21 +49,9 @@ function CopyPrompt({text, copy}: {text: string; copy: string}) {
 // JoinMachine shows how to join a machine to the hub, from where the hub
 // says machines reach it (GET /api/join), which it asks each time it shows.
 export function JoinMachine({root}: {root: string}) {
-  const [info, setInfo] = useState<JoinInfo | "failed">();
-  useEffect(() => {
-    let active = true;
-    fetchJoinInfo(root).then(
-      (value) => {
-        if (active) setInfo(value);
-      },
-      () => {
-        if (active) setInfo("failed");
-      },
-    );
-    return () => {
-      active = false;
-    };
-  }, [root]);
+  const [join, load] = useLoaded(useCallback(() => fetchJoinInfo(root), [root]));
+  useEffect(() => load(), [load]);
+  const info = join?.state === "error" ? "failed" : join?.data;
   if (info === undefined) {
     return (
       <p role="status" className="text-sm text-muted-foreground">

@@ -7,6 +7,7 @@ import type {GitHubStatus} from "@/lib/hub-dispatch";
 import {appSettingsURL, installationURL, ownerOrg, reposOf, selectionLabel, type GitHubInstallation} from "@/lib/hub-github";
 import type {ReposLoad} from "@/lib/hub-github-store";
 import {cn} from "@/lib/utils";
+import {getErrorMessage} from "@/lib/error-utils";
 
 // The hub settings' GitHub App: its card (the app, its owner, and each
 // installation with its repositories), the pill that says it is
@@ -140,7 +141,7 @@ function Avatar({src, name}: {src: string; name: string}) {
 }
 
 function InstallationRow({status, installation, repos}: {status: GitHubStatus; installation: GitHubInstallation; repos: ReposLoad}) {
-  const names = repos.state === "ready" ? reposOf(repos.value, installation.account) : undefined;
+  const names = repos.state === "ready" ? reposOf(repos.data, installation.account) : undefined;
   const label = selectionLabel(installation, names?.length);
   return (
     <li className="flex items-start gap-3 px-4 py-3">
@@ -151,9 +152,9 @@ function InstallationRow({status, installation, repos}: {status: GitHubStatus; i
           <span className="text-xs text-muted-foreground tabular-nums">{label}</span>
         </p>
         {repos.state === "loading" && <span className="mt-1.5 block h-5 w-44 animate-pulse rounded-md bg-muted" aria-hidden="true" />}
-        {repos.state === "failed" && (
-          <p className="mt-1 truncate text-xs text-state-fault" title={repos.error}>
-            Couldn&apos;t list its repositories · {repos.error}
+        {repos.state === "error" && (
+          <p className="mt-1 truncate text-xs text-state-fault" title={getErrorMessage(repos.error)}>
+            Couldn&apos;t list its repositories · {getErrorMessage(repos.error)}
           </p>
         )}
         {names && names.length > 0 && (

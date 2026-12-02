@@ -78,6 +78,26 @@ func Sign(secret, timestamp string, body []byte) string {
 	return "sha256=" + hex.EncodeToString(mac.Sum(nil))
 }
 
+// SignRequest makes req, which sends body, a JSON request signed with
+// secret now, as a launcher or the hub check sends its events: Content-Type,
+// X-AgentAPI-Timestamp and, with a secret, X-AgentAPI-Signature-256. The
+// caller sets the event and anything else.
+func SignRequest(req *http.Request, secret string, body []byte) {
+	SignRequestAt(req, secret, body, time.Now())
+}
+
+// SignRequestAt is SignRequest signed at the time given: a webhook event
+// is signed when it was made, on every attempt, so the receiver keeps its
+// ID for as long as a copy would pass.
+func SignRequestAt(req *http.Request, secret string, body []byte, at time.Time) {
+	timestamp := strconv.FormatInt(at.Unix(), 10)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set(HeaderTimestamp, timestamp)
+	if secret != "" {
+		req.Header.Set(HeaderSignature, Sign(secret, timestamp, body))
+	}
+}
+
 // Verify checks that body, received with header, was signed with secret
 // at most MaxSkew before or after now, and says why not.
 func Verify(secret string, header http.Header, body []byte, now time.Time) error {

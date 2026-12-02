@@ -4,7 +4,6 @@ import {useEffect, useRef, useState} from "react";
 import {ChevronRight, CircleDollarSign, LoaderCircle, RefreshCw, Search} from "lucide-react";
 import {Button} from "@/components/ui/button";
 import type {createHubAPI} from "@/lib/hub-api";
-import {hubErrorText} from "@/lib/hub-api";
 import {
   modelSearchText,
   openRouterName,
@@ -20,6 +19,7 @@ import {
 import {formatMessageTime} from "@/lib/format-time";
 import {cn} from "@/lib/utils";
 import {fieldClass} from "./styles";
+import {getErrorMessage} from "@/lib/error-utils";
 
 type HubAPI = ReturnType<typeof createHubAPI>;
 
@@ -134,7 +134,7 @@ function PricePicker({
         setFound(models);
         setError("");
       },
-      (failure: unknown) => generation.current === current && setError(hubErrorText(failure)),
+      (failure: unknown) => generation.current === current && setError(getErrorMessage(failure)),
     );
   }, [api, query]);
   useEffect(

@@ -20,6 +20,7 @@ import (
 	conv "github.com/coder/agentapi/lib/conversation"
 	"github.com/coder/agentapi/lib/native"
 	"github.com/coder/agentapi/lib/native/agentio"
+	"github.com/coder/agentapi/lib/native/jsonrpc"
 	"github.com/coder/agentapi/lib/native/procutil"
 	"github.com/coder/agentapi/lib/procenv"
 	"github.com/coder/agentapi/lib/providerproxy"
@@ -114,9 +115,9 @@ type Adapter struct {
 	host   *agentio.Host
 	sink   native.Sink
 	writer *agentio.Writer
-	// calls are the requests waiting for app-server's response.
-	calls  agentio.Calls[int64, callResult]
-	nextID atomic.Int64
+	// rpc sends the adapter's requests and matches app-server's responses
+	// to them.
+	rpc    *jsonrpc.Client
 	titles agentio.TitleUpdates
 
 	mu       sync.Mutex
@@ -159,18 +160,6 @@ var (
 	_ native.Compacter    = (*Adapter)(nil)
 )
 
-type callResult struct {
-	result json.RawMessage
-	err    *rpcError
-}
-
-func (r callResult) unpack() (json.RawMessage, error) {
-	if r.err != nil {
-		return nil, r.err
-	}
-	return r.result, nil
-}
-
 func newAdapter(cfg Config, opts launchOptions, resumeRef string) *Adapter {
 	logger := cfg.Logger
 	if logger == nil {
@@ -186,14 +175,16 @@ func newAdapter(cfg Config, opts launchOptions, resumeRef string) *Adapter {
 		cfg.Clock = quartz.NewReal()
 	}
 	logger = logger.With("agent", "codex")
+	writer := agentio.NewWriter("codex app-server")
 	a := &Adapter{
 		cfg:          cfg,
 		opts:         opts,
 		resumeRef:    resumeRef,
 		log:          logger,
 		drift:        agentio.NewDrift("Codex app-server", logger),
-		prefix:       native.RequestPrefix(),
-		writer:       agentio.NewWriter("codex app-server"),
+		prefix:       native.IDPrefix("codex"),
+		writer:       writer,
+		rpc:          jsonrpc.NewClient(writer),
 		interrupting: make(map[string]bool),
 		requests:     make(map[string]*pendingRequest),
 	}
@@ -243,7 +234,7 @@ func (a *Adapter) env(endpoint *providerproxy.Endpoint) []string {
 func (a *Adapter) Start(ctx context.Context, sink native.Sink) error {
 	endpoint, err := a.launchEndpoint()
 	if err != nil {
-		a.calls.Close(errExited)
+		a.rpc.Close(errExited)
 		return err
 	}
 	a.mu.Lock()
@@ -259,7 +250,7 @@ func (a *Adapter) Start(ctx context.Context, sink native.Sink) error {
 		Logger:  a.log,
 	}, agentio.Loop{Line: a.handleLine, NextWake: a.loop.nextWake, Wake: a.loop.wake, Ended: a.outputEnded})
 	if err != nil {
-		a.calls.Close(errExited)
+		a.rpc.Close(errExited)
 		return err
 	}
 
@@ -405,7 +396,7 @@ func (a *Adapter) startTurn(ctx context.Context, input native.Input, implement a
 		params.Summary = "detailed"
 	}
 	changes := a.takeChanges(&params, implement)
-	_, err = a.call(ctx, "turn/start", params, func(result json.RawMessage, rpcErr *rpcError) {
+	_, err = a.call(ctx, "turn/start", params, func(result json.RawMessage, rpcErr *jsonrpc.Error) {
 		if rpcErr != nil {
 			return
 		}
@@ -416,7 +407,7 @@ func (a *Adapter) startTurn(ctx context.Context, input native.Input, implement a
 	})
 	if err != nil {
 		a.restoreChanges(changes)
-		var rpcErr *rpcError
+		var rpcErr *jsonrpc.Error
 		if errors.As(err, &rpcErr) && a.busy(rpcErr) {
 			return native.ErrTurnActive
 		}
@@ -445,7 +436,7 @@ func (a *Adapter) Compact(ctx context.Context) error {
 // busy reports whether turn/start failed because app-server is working on
 // another turn: the error says so, or the turn started meanwhile (its
 // turn/started comes before the error).
-func (a *Adapter) busy(err *rpcError) bool {
+func (a *Adapter) busy(err *jsonrpc.Error) bool {
 	if isBusyError(err.Message) {
 		return true
 	}
@@ -500,7 +491,7 @@ func (a *Adapter) Interrupt(ctx context.Context) error {
 		return native.ErrNoActiveTurn
 	}
 	_, err = a.call(ctx, "turn/interrupt", turnInterruptParams{ThreadID: threadID, TurnID: turnID},
-		func(_ json.RawMessage, rpcErr *rpcError) {
+		func(_ json.RawMessage, rpcErr *jsonrpc.Error) {
 			if rpcErr == nil {
 				a.loop.interruptSent(turnID)
 			}
@@ -552,7 +543,7 @@ func turnCallError(what string, err error) error {
 	if err == nil {
 		return nil
 	}
-	var rpcErr *rpcError
+	var rpcErr *jsonrpc.Error
 	if errors.As(err, &rpcErr) && strings.Contains(strings.ToLower(rpcErr.Message), "no active turn") {
 		return native.ErrNoActiveTurn
 	}
@@ -584,7 +575,7 @@ func (a *Adapter) Wait() error {
 func (a *Adapter) Close() error {
 	a.host.Close(a.interruptForClose)
 	// The loop does so when the output ends, if it ran.
-	a.calls.Close(errExited)
+	a.rpc.Close(errExited)
 	return nil
 }
 
@@ -598,40 +589,21 @@ var errExited = errors.New("codex app-server exited")
 // may carry it out all the same.
 // onResult runs in the read loop before the caller sees the response, so
 // the loop's state is updated before later notifications.
-func (a *Adapter) call(ctx context.Context, method string, params any, onResult func(json.RawMessage, *rpcError)) (json.RawMessage, error) {
-	id := a.nextID.Add(1)
-	var then func(callResult, error)
+func (a *Adapter) call(ctx context.Context, method string, params any, onResult func(json.RawMessage, *jsonrpc.Error)) (json.RawMessage, error) {
+	var then func(jsonrpc.Reply, error)
 	if onResult != nil {
-		then = func(res callResult, _ error) { onResult(res.result, res.err) }
+		then = func(r jsonrpc.Reply, _ error) { onResult(r.Result, r.Err) }
 	}
-	c, err := a.calls.Add(id, then)
-	if err != nil {
-		return nil, err
-	}
-	if err := a.write(ctx, rpcRequest{JSONRPC: "2.0", ID: &id, Method: method, Params: params}); err != nil {
-		a.calls.WriteFailed(id, err)
-		return nil, err
-	}
-	res, err := a.calls.Await(ctx, id, c)
-	if err != nil {
-		return nil, err
-	}
-	return res.unpack()
+	return a.rpc.Call(ctx, method, params, then)
 }
 
 func (a *Adapter) notify(ctx context.Context, method string, params any) error {
-	return a.write(ctx, rpcRequest{JSONRPC: "2.0", Method: method, Params: params})
+	return a.rpc.Notify(ctx, method, params)
 }
 
-// write sends one message on app-server's stdin, unless ctx ends first
-// (see agentio.Writer.Write).
-func (a *Adapter) write(ctx context.Context, v any) error {
-	return a.writer.Write(ctx, v)
-}
-
-// writeAsync sends a message without blocking the read loop.
-func (a *Adapter) writeAsync(v any) {
-	a.writer.WriteAsync(v, a.log)
+// respondAsync answers a server request without blocking the read loop.
+func (a *Adapter) respondAsync(id json.RawMessage, result any, rpcErr *jsonrpc.Error) {
+	a.rpc.RespondAsync(id, result, rpcErr, a.log)
 }
 
 // inLoop runs f in the read loop, so it may call the sink. Unless it
@@ -662,7 +634,7 @@ func (a *Adapter) handleLine(line []byte) {
 // call: the process is gone.
 func (a *Adapter) outputEnded() {
 	a.loop.exited()
-	a.calls.Close(errExited)
+	a.rpc.Close(errExited)
 }
 
 // dispatch routes one message from app-server.
@@ -682,5 +654,5 @@ func (a *Adapter) handleResponse(msg rpcMessage) {
 	if json.Unmarshal(msg.ID, &id) != nil {
 		return
 	}
-	a.calls.Resolve(id, callResult{result: msg.Result, err: msg.Error}, nil)
+	a.rpc.Resolve(id, jsonrpc.Reply{Result: msg.Result, Err: msg.Error})
 }

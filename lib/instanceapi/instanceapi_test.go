@@ -40,6 +40,24 @@ func TestSignVerify(t *testing.T) {
 	assert.ErrorContains(t, instanceapi.Verify("s3cret", http.Header{}, body, now), "no timestamp")
 }
 
+// A request SignRequest signs is what Verify takes; without a secret it
+// has a timestamp and no signature.
+func TestSignRequest(t *testing.T) {
+	t.Parallel()
+	body := []byte(`{"type":"webhook.test"}`)
+	req, err := http.NewRequest(http.MethodPost, "http://hub/hooks", nil)
+	require.NoError(t, err)
+	instanceapi.SignRequest(req, "s3cret", body)
+	assert.Equal(t, "application/json", req.Header.Get("Content-Type"))
+	require.NoError(t, instanceapi.Verify("s3cret", req.Header, body, time.Now()))
+
+	req, err = http.NewRequest(http.MethodPost, "http://hub/hooks", nil)
+	require.NoError(t, err)
+	instanceapi.SignRequest(req, "", body)
+	assert.NotEmpty(t, req.Header.Get(instanceapi.HeaderTimestamp))
+	assert.Empty(t, req.Header.Get(instanceapi.HeaderSignature))
+}
+
 // What a hub shows of an instance, the most pressing first.
 func TestStateOf(t *testing.T) {
 	t.Parallel()
@@ -122,4 +140,23 @@ func TestAgentAPI2Summary(t *testing.T) {
 	assert.Equal(t, instanceapi.StateIdle, instanceapi.StateOf(instanceapi.ConnectionConnected, &summary, ""))
 	summary.Status = instanceapi.AgentStatusRunning
 	assert.Equal(t, instanceapi.StateWorking, instanceapi.StateOf(instanceapi.ConnectionConnected, &summary, ""))
+}
+
+// Each agent has its own name and type; native-demo is the only demo.
+func TestAgents(t *testing.T) {
+	t.Parallel()
+	names := map[string]bool{}
+	types := make(map[instanceapi.AgentType]bool)
+	for _, agent := range instanceapi.Agents() {
+		assert.False(t, names[agent.Name], agent.Name)
+		assert.False(t, types[agent.Type], agent.Type)
+		assert.NotEmpty(t, agent.DisplayName, agent.Name)
+		assert.Equal(t, agent.Name == "native-demo", agent.Demo(), agent.Name)
+		names[agent.Name], types[agent.Type] = true, true
+	}
+	agent, ok := instanceapi.AgentNamed("agy")
+	require.True(t, ok)
+	assert.Equal(t, "Antigravity CLI", agent.DisplayName)
+	_, ok = instanceapi.AgentNamed("custom")
+	assert.False(t, ok)
 }

@@ -2,6 +2,48 @@
 
 ## Unreleased
 
+### Fixes
+
+- Antigravity CLI no longer runs `agy -p /quota` after the agent exited or Tendyard closed it, and
+  an agy that exits during a turn is reported once, as the other agents are, rather than as a
+  failed turn and an exit.
+
+### Changes
+
+- The hub, the dispatch and the launcher keep their JSON files through one package: each file's
+  rule for a damaged file or another version is written in one place and unchanged, a failed
+  background write is tried again after a second (or its interval) instead of at the next change,
+  and a failure is logged once until a write succeeds. `push.json` and `providers.json` now carry a
+  `version`; files without one still read.
+- A state database AgentAPI 2 kept for a PTY agent is refused at startup with a message saying so,
+  instead of the agent starting a new session below it. A restart in place needs a program that
+  knows `--validate` (2.3.0 and later); the `--version`-only check for older ones is gone.
+- The hub no longer reads an `instances.json` from hubs before 3.8 (a bare list, or favorites
+  outside `settings`); a file like that is moved aside as damaged.
+- The overview's Providers card shows a provider's new name as soon as the settings save it, and
+  the settings show the list read earlier while they read it again.
+- Codex's request IDs start with `codex-`, like the other agents' (`agy-`, `demo-`).
+
+### Performance
+
+- The hub page loads its Issues page and its settings after the list: its own JavaScript went from
+  74 kB to 37 kB (first load 270 kB to 231 kB). The terminal's stylesheet loads with the terminal.
+
+### Internal
+
+- One table of agents per layer: `instanceapi.Agents` (names and display names, shared by the
+  server, the launcher and the dispatch), `cmd/server`'s `agentSpecs` (aliases, factory, providers,
+  the CLI's update) and the chat's `AGENTS` (names, marks, login commands).
+- New packages: `lib/native/jsonrpc` (the JSON-RPC client Codex's and agy's adapters share),
+  `lib/hostapi` (the launcher's wire types, so the hub doesn't build the launcher) and
+  `lib/jsonstate`; `agentio.TurnGate` (the turn bookkeeping of Pi's and agy's adapters),
+  `agentlog.MessageEvents`, `jsonapi.ReadLimit` and `jsonapi.Do`, `instanceapi.SignRequest`, and
+  the chat's `lib/http.ts` and one `Loaded` state for reads.
+- Large files split by concern: `lib/dispatch/service.go`, `lib/host/launcher.go`,
+  `lib/hub/hub.go`, `lib/native/claude/claude.go`, `lib/sessions/cost.go`, the demo,
+  `cmd/server/server.go`, `lib/statedb/statedb.go`, `lib/webhook/dispatcher.go`, and the chat's
+  providers settings and task timeline. The chat provider's actions moved into tested hooks.
+
 ## v5.11.0
 
 ### Features

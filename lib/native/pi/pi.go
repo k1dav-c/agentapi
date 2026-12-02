@@ -157,16 +157,12 @@ type Adapter struct {
 	nextID  int
 	// cmds are the commands waiting for their responses, by id, which
 	// calls has too.
-	cmds       map[string]*sentCmd
-	dialogs    map[string]*dialog
-	turnActive bool
-	runActive  bool
-	// turnSeq numbers the turns begun; it tells a late response or timer
-	// whether the turn it is about still runs.
-	turnSeq int
-	// interrupted is set by Interrupt and cleared when the turn ends.
-	interrupted bool
-	caps        agentstate.Capabilities
+	cmds      map[string]*sentCmd
+	dialogs   map[string]*dialog
+	runActive bool
+	// turn runs from the turn's start until it ended.
+	turn agentio.TurnGate
+	caps agentstate.Capabilities
 	// settings are Pi's model and thinking level; models are its models,
 	// nil until listed. See settings.go.
 	settings agentstate.Settings
@@ -362,7 +358,7 @@ func (a *Adapter) StartTurn(ctx context.Context, input native.Input) error {
 		return err
 	}
 	a.mu.Lock()
-	busy := a.turnActive || a.runActive
+	busy := a.turn.Active() || a.runActive
 	a.mu.Unlock()
 	if busy {
 		// Pi would refuse it.
@@ -415,14 +411,11 @@ func (a *Adapter) Interrupt(ctx context.Context) error {
 		return err
 	}
 	a.mu.Lock()
-	if !a.turnActive {
-		a.mu.Unlock()
+	turn, first, ok := a.turn.Interrupt()
+	a.mu.Unlock()
+	if !ok {
 		return native.ErrNoActiveTurn
 	}
-	first := !a.interrupted
-	a.interrupted = true
-	turn := a.turnSeq
-	a.mu.Unlock()
 	// Nobody waits for the response, which the loop handles.
 	id, _, err := a.register(cmdAbort)
 	if err == nil {
@@ -437,10 +430,8 @@ func (a *Adapter) Interrupt(ctx context.Context) error {
 	}
 	if err != nil {
 		a.mu.Lock()
-		if first && a.turnSeq == turn {
-			// The turn wasn't interrupted after all.
-			a.interrupted = false
-		}
+		// The turn wasn't interrupted after all.
+		a.turn.Unmark(turn, first)
 		a.mu.Unlock()
 		return err
 	}
@@ -507,9 +498,9 @@ func (a *Adapter) Close() error {
 // closed once Pi answered the abort.
 func (a *Adapter) abortForClose(ctx context.Context) <-chan struct{} {
 	a.mu.Lock()
-	busy := (a.turnActive || a.runActive) && !a.exited
+	busy := (a.turn.Active() || a.runActive) && !a.exited
 	if busy {
-		a.interrupted = true
+		a.turn.MarkInterrupted()
 	}
 	a.mu.Unlock()
 	if !busy {

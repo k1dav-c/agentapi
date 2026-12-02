@@ -11,6 +11,7 @@ import (
 	"github.com/coder/agentapi/lib/agentstate"
 	"github.com/coder/agentapi/lib/native"
 	"github.com/coder/agentapi/lib/native/agentio"
+	"github.com/coder/agentapi/lib/native/jsonrpc"
 	"github.com/coder/agentapi/lib/transcript"
 )
 
@@ -62,8 +63,8 @@ func (a *Adapter) handleRecord(line []byte) {
 }
 
 // nextWake returns when the loop has to act without output: to send a
-// snapshot the throttle held back, or to end an interrupted turn Gemini
-// CLI didn't end.
+// snapshot the throttle held back, or to end an interrupted turn
+// Antigravity CLI didn't end.
 func (a *Adapter) nextWake() time.Time {
 	return agentio.Earliest(a.loop.throttle.Next(), a.loop.interrupt.Next())
 }
@@ -90,23 +91,26 @@ func (a *Adapter) runOnLoop(fn func()) bool {
 	return a.host.RunOnLoop(fn)
 }
 
-// handleExit fails what waits on Antigravity CLI once its stdout closed, and
-// ends a running turn.
+// handleExit fails what waits on Antigravity CLI once its stdout closed,
+// and finishes the messages of a running turn. The turn isn't reported
+// ended: the conversation ends it when Wait returns, and reports the exit.
 func (a *Adapter) handleExit() {
 	a.mu.Lock()
 	a.exited = true
 	a.permissions = make(map[string]*permission)
 	a.mu.Unlock()
-	a.calls.Close(errExited)
-	if a.isTurnActive() {
-		a.endTurn(native.TurnResult{StopReason: native.StopReasonError, Error: "Antigravity CLI exited during the turn"})
+	a.rpc.Close(errExited)
+	if _, _, ok := a.stopTurn(); ok {
+		a.finishMessage()
+		a.finishTools()
+		a.loop.turn = 0
 	}
 	a.flushThrottled(true)
 	a.log.Info("Antigravity CLI closed its output")
 }
 
 func (a *Adapter) handleLine(line []byte) {
-	var msg rpcMessage
+	var msg jsonrpc.Message
 	if _, err := agentio.Decode(line, &msg); err != nil {
 		a.log.Warn("Antigravity CLI wrote a line that is not JSON", "error", err)
 		return
@@ -124,39 +128,39 @@ func (a *Adapter) handleLine(line []byte) {
 }
 
 // handleResponse hands a response to the request with its id.
-func (a *Adapter) handleResponse(msg rpcMessage) {
+func (a *Adapter) handleResponse(msg jsonrpc.Message) {
 	id, err := strconv.ParseInt(string(msg.ID), 10, 64)
 	if err != nil {
 		a.drift.Unexpected("a response to a request the adapter didn't make", "id", string(msg.ID))
 		return
 	}
-	if !a.calls.Resolve(id, rpcReply{result: msg.Result, err: msg.Error}, nil) {
+	if !a.rpc.Resolve(id, jsonrpc.Reply{Result: msg.Result, Err: msg.Error}) {
 		a.log.Debug("Antigravity CLI answered a request nobody waits for", "id", id)
 	}
 }
 
 // handleRequest handles a request of Antigravity CLI. The adapter offers no
 // file system or terminal, so only approvals are expected.
-func (a *Adapter) handleRequest(msg rpcMessage) {
+func (a *Adapter) handleRequest(msg jsonrpc.Message) {
 	switch msg.Method {
 	case "session/request_permission":
 		if p, ok := decodeParams[permissionParams](a, msg.Method, msg.Params); ok {
 			a.openPermission(msg.ID, p)
 			return
 		}
-		a.answer(msg.ID, nil, &rpcError{Code: -32602, Message: "invalid params"})
+		a.answer(msg.ID, nil, &jsonrpc.Error{Code: jsonrpc.CodeInvalidParams, Message: "invalid params"})
 	default:
 		a.drift.Unknown(msg.Method)
-		a.answer(msg.ID, nil, &rpcError{Code: codeMethodNotFound, Message: "method not found: " + msg.Method})
+		a.answer(msg.ID, nil, &jsonrpc.Error{Code: jsonrpc.CodeMethodNotFound, Message: "method not found: " + msg.Method})
 	}
 }
 
 // answer answers a request of Antigravity CLI, from the loop.
-func (a *Adapter) answer(id json.RawMessage, result any, err *rpcError) {
-	a.writer.WriteAsync(outResponse{JSONRPC: "2.0", ID: id, Result: result, Error: err}, a.log)
+func (a *Adapter) answer(id json.RawMessage, result any, err *jsonrpc.Error) {
+	a.rpc.RespondAsync(id, result, err, a.log)
 }
 
-func (a *Adapter) handleNotification(msg rpcMessage) {
+func (a *Adapter) handleNotification(msg jsonrpc.Message) {
 	if msg.Method != "session/update" {
 		a.drift.Unknown(msg.Method)
 		return
@@ -236,21 +240,21 @@ func (a *Adapter) handleOpened(sessionID string) {
 func (a *Adapter) isTurnActive() bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return a.turnActive
+	return a.turn.Active()
 }
 
 // isCurrentTurn reports whether turn is the one running.
 func (a *Adapter) isCurrentTurn(turn int) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return a.turnActive && a.turnSeq == turn
+	return a.turn.Current(turn)
 }
 
 // ensureTurn reports the running turn started, with its user message, if
 // it wasn't: Antigravity CLI may stream before StartTurn's post ran.
 func (a *Adapter) ensureTurn() {
 	a.mu.Lock()
-	turn, active, input := a.turnSeq, a.turnActive, a.prompt
+	turn, active, input := a.turn.Seq(), a.turn.Active(), a.prompt
 	a.mu.Unlock()
 	if active {
 		a.startTurn(turn, input)
@@ -260,7 +264,7 @@ func (a *Adapter) ensureTurn() {
 // beginTurn reports turn started, unless it ended or was reported.
 func (a *Adapter) beginTurn(turn int) {
 	a.mu.Lock()
-	current, input := a.turnActive && a.turnSeq == turn, a.prompt
+	current, input := a.turn.Current(turn), a.prompt
 	a.mu.Unlock()
 	if current {
 		a.startTurn(turn, input)
@@ -281,7 +285,7 @@ func (a *Adapter) startTurn(turn int, input native.Input) {
 
 // promptDone handles the response to prompt, of turn: the end of the
 // turn, unless a steer took over the turn (steerDone).
-func (a *Adapter) promptDone(turn, prompt int, r rpcReply, _ error) {
+func (a *Adapter) promptDone(turn, prompt int, r jsonrpc.Reply, _ error) {
 	if !a.isCurrentTurn(turn) {
 		a.log.Debug("Antigravity CLI answered the prompt of a turn that ended")
 		return
@@ -291,19 +295,19 @@ func (a *Adapter) promptDone(turn, prompt int, r rpcReply, _ error) {
 	}
 	a.startTurn(turn, a.currentPrompt())
 	result := native.TurnResult{StopReason: native.StopReasonEndTurn}
-	if r.err != nil {
+	if r.Err != nil {
 		result.StopReason = native.StopReasonError
-		result.Error = r.err.Message
+		result.Error = r.Err.Message
 		if result.Error == "" {
-			result.Error = r.err.Error()
+			result.Error = r.Err.Error()
 		}
-		auth := isLoginError(r.err)
+		auth := isLoginError(r.Err)
 		if auth {
 			a.reportLogin()
 		}
 		status := 0
-		if r.err.Code >= 400 && r.err.Code < 600 {
-			status = r.err.Code
+		if r.Err.Code >= 400 && r.Err.Code < 600 {
+			status = r.Err.Code
 		}
 		native.ClassifyFailure(&result, native.FailureHints{
 			Limit:     isLimitError(result.Error),
@@ -315,7 +319,7 @@ func (a *Adapter) promptDone(turn, prompt int, r rpcReply, _ error) {
 		return
 	}
 	var res promptResult
-	_ = a.drift.Decode("session/prompt result", r.result, &res)
+	_ = a.drift.Decode("session/prompt result", r.Result, &res)
 	switch res.StopReason {
 	case "end_turn", "":
 	case "cancelled":
@@ -345,9 +349,9 @@ func (a *Adapter) promptDone(turn, prompt int, r rpcReply, _ error) {
 // steer agy refused, and reports whether it was one. agy answers the
 // prompt before a steer it took with end_turn: the steer's message joins
 // the turn, whose end its own response brings.
-func (a *Adapter) steerDone(prompt int, r rpcReply) bool {
+func (a *Adapter) steerDone(prompt int, r jsonrpc.Reply) bool {
 	a.mu.Lock()
-	if s := a.steers[prompt]; s != nil && r.err == nil {
+	if s := a.steers[prompt]; s != nil && r.Err == nil {
 		// agy took the steer.
 		delete(a.steers, prompt)
 		a.prompt = s.input
@@ -358,12 +362,12 @@ func (a *Adapter) steerDone(prompt int, r rpcReply) bool {
 		return true
 	}
 	for before, s := range a.steers {
-		if s.prompt == prompt && r.err != nil {
+		if s.prompt == prompt && r.Err != nil {
 			// agy refused the steer; the prompt before still runs.
 			delete(a.steers, before)
 			a.livePrompt = before
 			a.mu.Unlock()
-			s.done <- fmt.Errorf("agy didn't take the message: %w", r.err)
+			s.done <- fmt.Errorf("agy didn't take the message: %w", r.Err)
 			return true
 		}
 	}
@@ -383,17 +387,34 @@ func (a *Adapter) currentPrompt() native.Input {
 
 // endTurn reports the end of the running turn, once.
 func (a *Adapter) endTurn(result native.TurnResult) {
-	a.mu.Lock()
-	if !a.turnActive {
-		a.mu.Unlock()
+	turn, interrupted, ok := a.stopTurn()
+	if !ok {
 		return
 	}
-	turn := a.turnSeq
-	a.turnActive = false
-	if a.interrupted && result.StopReason != native.StopReasonError {
+	if interrupted && result.StopReason != native.StopReasonError {
 		result = native.TurnResult{StopReason: native.StopReasonInterrupted}
 	}
-	a.interrupted = false
+	// A turn that ended before anything showed it began.
+	a.startTurn(turn, a.currentPrompt())
+	a.finishMessage()
+	a.finishTools()
+	// The conversation expires the requests of the turn.
+	a.cancelPermissions(false)
+	a.loop.turn = 0
+	a.loop.sink.TurnCompleted(result)
+	a.readQuota()
+}
+
+// stopTurn ends the running turn on the adapter's side: the steers that
+// wait fail and Close stops waiting. It returns the turn and whether it
+// was interrupted, and false without a running turn.
+func (a *Adapter) stopTurn() (turn int, interrupted, ok bool) {
+	a.mu.Lock()
+	turn, interrupted, ok = a.turn.End()
+	if !ok {
+		a.mu.Unlock()
+		return 0, false, false
+	}
 	ended := a.turnEnded
 	steers := a.steers
 	a.steers = nil
@@ -405,15 +426,7 @@ func (a *Adapter) endTurn(result native.TurnResult) {
 		close(ended)
 	}
 	a.loop.interrupt.Stop()
-	// A turn that ended before anything showed it began.
-	a.startTurn(turn, a.currentPrompt())
-	a.finishMessage()
-	a.finishTools()
-	// The conversation expires the requests of the turn.
-	a.cancelPermissions(false)
-	a.loop.turn = 0
-	a.loop.sink.TurnCompleted(result)
-	a.readQuota()
+	return turn, interrupted, true
 }
 
 // reportLogin tells the sink the login is missing, once per turn.
@@ -453,34 +466,7 @@ func (a *Adapter) flushThrottled(force bool) {
 func (a *Adapter) emitFinal(msg transcript.RichMessage) {
 	a.loop.throttle.Forget(msg.MessageID)
 	a.loop.sink.RichMessage(msg)
-	if events := messageEvents(a.loop.sessionID, msg); len(events) > 0 {
+	if events := agentlog.MessageEvents(a.loop.sessionID, msg); len(events) > 0 {
 		a.loop.sink.SessionEvents(events)
 	}
-}
-
-// messageEvents returns the timeline events of a message.
-func messageEvents(sessionID string, msg transcript.RichMessage) []transcript.SessionEvent {
-	session := agentlog.Optional(sessionID)
-	role := agentlog.Ptr(msg.Role)
-	source := agentlog.Optional(msg.MessageID)
-	var events []transcript.SessionEvent
-	for _, block := range msg.Content {
-		switch block.Type {
-		case "text":
-			events = append(events, agentlog.NewEvent("text", role, agentlog.Ptr(block.Text), msg.Timestamp, session, source))
-		case "thinking":
-			events = append(events, agentlog.NewEvent("thinking", role, agentlog.Ptr(block.Thinking), msg.Timestamp, session, source))
-		case "tool_use":
-			event := agentlog.NewEvent("tool_call", role, nil, msg.Timestamp, session, source)
-			event.ToolName = agentlog.Optional(block.ToolName)
-			event.ToolInput = agentlog.NormalizeJSON(block.ToolInput)
-			event.ToolUseID = agentlog.Optional(block.ToolUseID)
-			events = append(events, event)
-		case "tool_result":
-			event := agentlog.NewEvent("tool_result", role, agentlog.Ptr(block.Text), msg.Timestamp, session, source)
-			event.ToolUseID = agentlog.Optional(block.ToolUseID)
-			events = append(events, event)
-		}
-	}
-	return events
 }

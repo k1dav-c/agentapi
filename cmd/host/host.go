@@ -25,6 +25,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/coder/agentapi/lib/host"
+	"github.com/coder/agentapi/lib/hostapi"
 	"github.com/coder/agentapi/lib/httpmw"
 	"github.com/coder/agentapi/lib/logctx"
 )
@@ -135,7 +136,7 @@ func statusCmd() *cobra.Command {
 				body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 				return fmt.Errorf("the launcher answered %s: %s", resp.Status, strings.TrimSpace(string(body)))
 			}
-			var info host.HostInfo
+			var info hostapi.HostInfo
 			if err := json.NewDecoder(resp.Body).Decode(&info); err != nil {
 				return err
 			}
@@ -165,12 +166,12 @@ func statusCmd() *cobra.Command {
 
 // jobFromEnv is the job of the process git or gh runs in; outside a job
 // there is none.
-func jobFromEnv() (host.Key, bool) {
+func jobFromEnv() (hostapi.Key, bool) {
 	slug := os.Getenv(host.EnvJob)
 	if slug == "" {
-		return host.Key{}, false
+		return hostapi.Key{}, false
 	}
-	key, err := host.ParseKey(slug)
+	key, err := hostapi.ParseKey(slug)
 	return key, err == nil
 }
 

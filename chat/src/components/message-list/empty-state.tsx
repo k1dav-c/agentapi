@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import { ChevronRight } from "lucide-react";
 import {type DraftMessage, type Message} from "../chat-provider";
-import {AgentType} from "@/lib/agents";
+import {agentDisplayName, type AgentType} from "@/lib/agents";
 import {type ServerStatus} from "@/lib/agent-status";
 import { MessageItem } from "./message-item";
 
@@ -50,9 +50,7 @@ export function EmptyState({
   agentType: AgentType;
   startup?: (Message | DraftMessage)[];
 }) {
-  const name = agentType !== "unknown" && AgentType[agentType]
-    ? AgentType[agentType].displayName
-    : "The agent";
+  const name = agentDisplayName(agentType, "The agent");
   const heading =
     serverStatus === "offline" ? "The agent server is offline"
     : serverStatus === "stable" ? `${name} is ready`

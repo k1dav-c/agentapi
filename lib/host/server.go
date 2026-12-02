@@ -13,22 +13,12 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/coder/agentapi/lib/hostapi"
 	"github.com/coder/agentapi/lib/jsonapi"
 )
 
 // peerKey is the context key of the socket's peer process.
 type peerKey struct{}
-
-// StartResponse is POST /jobs's answer.
-type StartResponse struct {
-	Job     JobInfo `json:"job"`
-	Created bool    `json:"created"`
-}
-
-// JobsResponse is GET /jobs.
-type JobsResponse struct {
-	Jobs []JobInfo `json:"jobs"`
-}
 
 // Handler is the launcher's API for the hub, behind its token.
 func (l *Launcher) Handler() http.Handler {
@@ -38,10 +28,10 @@ func (l *Launcher) Handler() http.Handler {
 		jsonapi.Write(w, http.StatusOK, l.Info(r.Context()))
 	})
 	r.Get("/jobs", func(w http.ResponseWriter, _ *http.Request) {
-		jsonapi.Write(w, http.StatusOK, JobsResponse{Jobs: l.Jobs()})
+		jsonapi.Write(w, http.StatusOK, hostapi.JobsResponse{Jobs: l.Jobs()})
 	})
 	r.Post("/jobs", func(w http.ResponseWriter, r *http.Request) {
-		var req StartRequest
+		var req hostapi.StartRequest
 		if !jsonapi.Read(w, r, &req) {
 			return
 		}
@@ -54,14 +44,14 @@ func (l *Launcher) Handler() http.Handler {
 		if created {
 			status = http.StatusCreated
 		}
-		jsonapi.Write(w, status, StartResponse{Job: job, Created: created})
+		jsonapi.Write(w, status, hostapi.StartResponse{Job: job, Created: created})
 	})
 	r.Post("/jobs/{key}/message", func(w http.ResponseWriter, r *http.Request) {
 		key, ok := pathKey(w, r)
 		if !ok {
 			return
 		}
-		var req MessageRequest
+		var req hostapi.MessageRequest
 		if !jsonapi.Read(w, r, &req) {
 			return
 		}
@@ -123,7 +113,7 @@ func (l *Launcher) ServeSocket(ctx context.Context) error {
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET "+tokenPath, func(w http.ResponseWriter, r *http.Request) {
-		key, err := ParseKey(r.URL.Query().Get("job"))
+		key, err := hostapi.ParseKey(r.URL.Query().Get("job"))
 		if err != nil {
 			jsonapi.WriteError(w, jsonapi.Errorf(http.StatusBadRequest, "bad_request", "%v", err))
 			return
@@ -154,11 +144,11 @@ func (l *Launcher) ServeSocket(ctx context.Context) error {
 	return nil
 }
 
-func pathKey(w http.ResponseWriter, r *http.Request) (Key, bool) {
-	key, err := ParseKey(chi.URLParam(r, "key"))
+func pathKey(w http.ResponseWriter, r *http.Request) (hostapi.Key, bool) {
+	key, err := hostapi.ParseKey(chi.URLParam(r, "key"))
 	if err != nil {
 		jsonapi.WriteError(w, jsonapi.Errorf(http.StatusBadRequest, "bad_request", "%v", err))
-		return Key{}, false
+		return hostapi.Key{}, false
 	}
 	return key, true
 }

@@ -3,9 +3,10 @@
 import {toast} from "sonner";
 import {useChatActions, useChatSelector} from "./chat-provider";
 import type {PermissionMode} from "@/lib/chat-api";
+import {loginCommand} from "@/lib/agents";
 import {getErrorMessage} from "@/lib/error-utils";
 import {effortsOf, modeMeta} from "@/lib/session-settings";
-import {SLASH_COMMANDS, loginCommand, openSettings, openTerminal, pickChoice, type SlashCommand} from "@/lib/slash-commands";
+import {SLASH_COMMANDS, openSettings, openTerminal, pickChoice, type SlashCommand} from "@/lib/slash-commands";
 
 // Runs the chat's slash commands (lib/slash-commands) for a native agent.
 // handles says at once whether the chat runs a command (Claude Code

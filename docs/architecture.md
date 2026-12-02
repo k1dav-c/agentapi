@@ -80,8 +80,8 @@ emitter. Handlers call the conversation and read state from the emitter.
 | `lib/workspacefs/` | What the file viewer reads of the working directory (`Dir`): a file's text, its diff through git, an HTML preview, a file to serve, the search for a path; a refusal is an `Error` whose kind `lib/httpapi` turns into a status |
 | `lib/conversation/` | Shared types (imported as `conv`): messages, roles, status and error levels, and the `Emitter` the agent's conversation (`lib/native`) reports changes to |
 | `lib/transcript/` | The structured transcript's types: rich messages with their content blocks, and timeline events |
-| `lib/agentlog/` | The agents' session-log formats, one package each (`claudelog`, `codexlog`, `pilog`): their records, the parsers into rich messages and timeline events (the adapters use them too), prompts and injected context, model calls and file layout; plus line reading, the incremental file index and format-drift warnings |
-| `lib/sessions/` | A server-held `Store` reads earlier sessions and their conversations (`history.go`), subagents (`subagents.go`) and costs (`cost.go`) for a directory |
+| `lib/agentlog/` | The agents' session-log formats, one package each (`claudelog`, `codexlog`, `pilog`): their records, the parsers into rich messages and timeline events (the adapters use them too), prompts and injected context, model calls and file layout; plus `MessageEvents` (the timeline events of rich messages, which the `pi` and `agy` adapters use), line reading, the incremental file index and format-drift warnings |
+| `lib/sessions/` | A server-held `Store` reads earlier sessions and their conversations (`history.go`), subagents (`subagents.go`) and costs (`cost.go`; the sums in `cost_sum.go`, the prices of the calls in `cost_price.go`) for a directory |
 | `lib/pricing/` | Model prices per million tokens (built-in `prices.json` and a `--prices` file), and per-call cost calculation |
 | `lib/native/` | The native transport: `Conversation`, the `Adapter` and `Sink` contracts, requests, settings, usage, logins, the queue's hold (`hold.go`: a usage limit stop or a failed turn that waits to be tried again), its `Policy` (`policy.go`: continue, retry and restart delays), `ClassifyFailure` (a failed turn's stop reason) and the switch of model providers (`provider.go`) |
 | `lib/agentstate/` | The values a native agent reports and the API serves: capabilities, login, settings, usage, requests, the limit stop and the retry wait, and `ConversationState`, the conversation's state the observer gets whole, with the `StoredState` that survives a restart. A leaf package (huma and `lib/util` only), so the packages that serve them don't depend on `lib/native` |
@@ -89,24 +89,27 @@ emitter. Handlers call the conversation and read state from the emitter.
 | `lib/provider/` | The [model providers](#model-providers) an agent can run on instead of its own: `Provider` and its checks, its models' prices (`prices.go`: `ModelPrice`, `PriceTable`, `Source.Prices`), `Source` (the config file's `providers` section, read again when it changes, then the hub's; the models a provider lists, kept 10 minutes) and `HubSync`, which gets the hub's every minute, sealed with the hub's secret (`Seal`, `Open`) |
 | `lib/providerproxy/` | The [provider proxy](#model-providers) the agents call the model providers through, so they never get a key: on `127.0.0.1` from the first `Endpoint`, a token per process, `/<id>/anthropic/…` and `/<id>/openai/…` sent on to the provider with its key, and each provider's health over the last hour |
 | `lib/providerlog/` | The provider ledger, `provider-ledger.jsonl` beside the config file: which [model provider](#model-providers) each Claude Code or Codex session ran on, from when, which attributes Claude Code's calls to their provider |
-| `lib/native/agentio` | What those adapters share to run their agent: the process and its loop (`Host`), writing to its stdin, matching its responses to the requests waiting for them, where the answer to one of its requests stands (`Answer`), lenient decoding with drift warnings, the snapshot throttle |
+| `lib/native/agentio` | What those adapters share to run their agent: the process and its loop (`Host`), writing to its stdin, matching its responses to the requests waiting for them, where the answer to one of its requests stands (`Answer`), lenient decoding with drift warnings, the snapshot throttle, and `TurnGate`, the turn bookkeeping of the `pi` and `agy` adapters (whether a turn runs, its number, whether it was interrupted) |
+| `lib/native/jsonrpc` | The JSON-RPC 2.0 the `codex` and `agy` adapters speak: its messages, and a `Client` that sends requests, notifications and responses and matches the responses to the requests waiting for them |
 | `lib/native/demo` | `native-demo`, a simulated agent for working on the chat |
 | `lib/native/nativetest` | A scriptable fake adapter for tests |
 | `lib/native/procutil` | Child process groups and graceful shutdown |
 | `lib/statedb/` | SQLite persistence for `--state-db` |
-| `lib/instanceapi/` | The contract between a Tendyard instance and the clients that watch many: who it is (`WebhookInstance`, in its webhook events, summary and registry entry, with its `AgentType`), its summary, the webhook envelope with its signature (`Sign`, `Verify`), and the state a hub shows of each instance (`StateOf`). It imports only `lib/agentstate` and `lib/util` |
-| `lib/hub/` | `agentapi hub serve`, over `lib/instanceapi` and `lib/httpmw` rather than the server: the instances, the groups and pins set on its page, when each last changed what its row shows and when the hub saw each working (`store.go`, `work.go`, kept in a file by `persist.go`), the activity of the last year hour by hour (`activity.go`, `activity.json`, `GET /api/activity`: the work, and each scope's spend from the summaries' `spend.hours`), the favorite prompts (`favorites.go`, `GET`/`PUT /api/favorites`, among the hub's settings in the same file), the model providers (`providers.go`, `providers.json`, `GET`/`PUT /api/providers`, `POST /api/providers/check` for the editor's Check connection, and `POST /api/providers/sync` for the Tendyard instances) and their models' prices from OpenRouter (`prices.go`, `openrouter.go`, `openrouter.json`, `POST /api/providers/prices`, `GET /api/providers/openrouter`), the schema of its wire types (`schema.go`, `hub-schema.json`, for the page's types), the signed webhook receiver (`webhook.go`), each instance's summary stream (`watch.go`), sign-in, the browser's event stream and the proxy to the instances (`hub.go`, `proxy.go`), where machines join it (`join.go`: its addresses for `GET /api/join` and the startup log), and Web Push to the devices that subscribed (`push.go`, the pusher that sends; `push_store.go`, the devices in `push.json`; `push_api.go`, `/api/push` and `/api/push/devices`; each device's settings in `push_prefs.go`; the notifiers in `push_notify.go`: what needs you and the finished tasks from the store's changes, the issues' work from the dispatch's); the user guide is [hub.md](hub.md) |
+| `lib/instanceapi/` | The contract between a Tendyard instance and the clients that watch many: who it is (`WebhookInstance`, in its webhook events, summary and registry entry, with its `AgentType`), its summary, the webhook envelope with its signature (`Sign`, `Verify`, `SignRequest`, `SignRequestAt`), and the state a hub shows of each instance (`StateOf`), and the agents Tendyard runs with their names and display names (`Agents`), which `cmd/server`, `lib/host` and `lib/dispatch` share. It imports only `lib/agentstate` and `lib/util` |
+| `lib/hub/` | `agentapi hub serve`, over `lib/instanceapi` and `lib/httpmw` rather than the server: the instances, the groups and pins set on its page, when each last changed what its row shows and when the hub saw each working (`store.go`, `work.go`, kept in a file by `persist.go`), the activity of the last year hour by hour (`activity.go`, `activity.json`, `GET /api/activity`: the work, and each scope's spend from the summaries' `spend.hours`), the favorite prompts (`favorites.go`, `GET`/`PUT /api/favorites`, among the hub's settings in the same file), the model providers (`providers.go`, `providers.json`, `GET`/`PUT /api/providers`, `POST /api/providers/check` for the editor's Check connection, and `POST /api/providers/sync` for the Tendyard instances) and their models' prices from OpenRouter (`prices.go`, `openrouter.go`, `openrouter.json`, `POST /api/providers/prices`, `GET /api/providers/openrouter`), the schema of its wire types (`schema.go`, `hub-schema.json`, for the page's types), the signed webhook receiver (`webhook.go`), each instance's summary stream (`watch.go`), sign-in and the routes (`hub.go`), the instances' API (`instances_api.go`), the browser's event stream (`events.go`), the proxy to the instances (`proxy.go`), where machines join it (`join.go`: its addresses for `GET /api/join` and the startup log), and Web Push to the devices that subscribed (`push.go`, the pusher that sends; `push_store.go`, the devices in `push.json`; `push_api.go`, `/api/push` and `/api/push/devices`; each device's settings in `push_prefs.go`; the notifiers in `push_notify.go`: what needs you and the finished tasks from the store's changes, the issues' work from the dispatch's); the user guide is [hub.md](hub.md) |
 | `lib/dispatch/` | The hub's issue dispatch, which `lib/hub` mounts: the machines whose launchers report (`host.*` events; each name pinned to the launcher token it first came with), the jobs with their runs' costs (the tasks from `task.*` events; the spend and work time from what the hub reads of the run's Tendyard, `Saw`) and the last 50 messages their agents were sent (`send`, from the hub's page, a review or an `/agent` comment), `POST /api/dispatch` (a start answers once its job is `starting`; the hub calls the launcher in the background and keeps the start until it ends, adopting it from the machine's next report if the answer was lost), the GitHub App, kept in `dispatch.json` and `github-app.json`. `Subscribe` and `Board` give the hub's stream the machines and jobs after each change (its `dispatch` event); the spec is [issue-dispatch.zh-TW.md](specs/issue-dispatch.zh-TW.md) |
 | `lib/host/` | `agentapi host`, the launcher on each machine: its settings (the `host` section of the config file), the repositories it has or clones, a git worktree and a Tendyard instance for each job the hub starts (restarted after it exits, kept in `jobs.json`), its API for the hub behind its token (`server.go`), its `host.*` events and heartbeats to the hub (`hub.go`), and each job's GitHub token over a unix socket for its `git` and `gh` (`credentials.go`) |
+| `lib/hostapi/` | The contract between the launcher and the hub that calls it: a job's key, the launcher API's bodies, the jobs as the launcher tells of them, its `host.*` events and token requests; types and small pure functions that import only `lib/util` |
 | `lib/github/` | The hub's GitHub App, with no dependency beyond the standard library: registering it from a manifest, its JWT, installation tokens for one repository (kept until five minutes before they expire) or all, and the REST calls the dispatch makes as the app |
 | `lib/webpush/` | Web Push with the standard library only: a subscription's check, the payload encrypted for the browser (RFC 8291, `aes128gcm`), the VAPID key and its ES256 token (RFC 8292), and `Sender.Send`, which posts to the push service and tells an ended subscription (404, 410: `ErrGone`) from another refusal; `Decrypt` is the browser's side, for tests |
-| `lib/jsonapi/` | The JSON plumbing the hub, the dispatch and the launcher share: reading a body (1 MiB at most), writing an answer, and `Error`, a refusal with its status and a code, answered as `{"code", "message", "error"}` |
+| `lib/jsonapi/` | The JSON plumbing the hub, the dispatch and the launcher share: reading a body (1 MiB at most, or the endpoint's own limit), writing an answer, and `Error`, a refusal with its status and a code, answered as `{"code", "message", "error"}` |
 | `lib/hub/schemagen` | The command `go generate` runs to write `lib/hub/hub-schema.json` from `hub.Schema` |
 | `lib/sse/` | Server-sent events as the HTML standard defines them: a reader (data: lines joined, comments skipped, CR, LF or CRLF line ends) and a writer, used by the hub for the instances' summary streams and the browser's stream. `lib/httpapi` writes its streams with huma's `sse` |
 | `lib/netaddr/` | The machine's IPv4 addresses: those other machines may reach it at (the hub's join URLs), and the one it reaches a host from (`Resolver`, for `{ip}` in `--public-url`) |
 | `lib/userconfig/` | The user's settings file, `~/.agentapi/config.yaml`: flags by name, read by `agentapi server`, written by `agentapi hub` |
 | `lib/registry/` | The entries of the Tendyard instances running on a machine (`~/.agentapi/instances`): writing one atomically, listing them and removing those whose process is gone, or whose PID another process got (its start time differs, on Linux and macOS) |
-| `lib/atomicfile/` | Replacing a file at once so a crash leaves the old data or the new: a temporary file, synced, renamed into place, then the directory synced (the settings file, registry entries, the hub's file of instances) |
+| `lib/atomicfile/` | Replacing a file at once so a crash leaves the old data or the new: a temporary file, synced, renamed into place, then the directory synced (the settings file, registry entries, through `lib/jsonstate` the hub's, the dispatch's and the launcher's files, the GitHub App, the launcher's instance token, the hub's model providers an instance keeps, the provider ledger's rewrite) |
+| `lib/jsonstate/` | The JSON files the hub, the dispatch and the launcher keep: `Load` under each file's policy for a damaged file or another version, a background `Writer` that tries a failed write again, and `WriteFile` |
 | `lib/selfupdate/` | Installs the latest release of k1dav-c/agentapi in place of the program (`agentapi update`, `POST /update`): the lookup on GitHub, the binary for the platform, its check against the release's `checksums.txt` and that it runs as that version, and the rename under a lock file next to the program, the file and then the directory synced to disk (`Install`); whether the user can replace the program, with the one-time fix (`Program.Blocked`); `selfupdatetest` serves a fake release for tests |
 | `lib/shellterm/` | The shared shell terminal |
 | `lib/htmlpreview/` | Makes HTML previews self-contained for `GET /files/preview` by embedding resources referenced by relative paths as data: URLs |
@@ -126,14 +129,16 @@ The internal imports point one way, from the commands to the leaves:
 - `lib/convstate`, `lib/webhook` → `lib/instanceapi` → `lib/agentstate` → `lib/util`
 - `lib/native` and its adapters, `lib/statedb` → `lib/agentstate`: only the server reaches
   `lib/native`
-- `lib/native`, `lib/hub` → `lib/provider` → `lib/userconfig`, `lib/instanceapi`
+- `lib/native`, `lib/hub` → `lib/provider` → `lib/userconfig`, `lib/instanceapi`,
+  `lib/agentstate`, `lib/pricing`, `lib/atomicfile`
 - `lib/native` → `lib/providerproxy` → `lib/provider`, `lib/agentstate`
 - `cmd/hub`, `lib/hub` → `lib/instanceapi`, `lib/httpmw`, which imports no package of the
   repository: the hub doesn't build the server
-- `lib/hub` → `lib/dispatch` → `lib/host`, `lib/github`, `lib/jsonapi`: the dispatch uses the
-  launcher's types; `lib/github` and `lib/jsonapi` import no package of the repository
-- `cmd/host` → `lib/host` → `lib/instanceapi`, `lib/jsonapi`: the launcher doesn't build the
-  server or the hub
+- `lib/hub` → `lib/dispatch` → `lib/hostapi`, `lib/github`, `lib/jsonapi`: the dispatch uses the
+  launcher's types from `lib/hostapi`, so the hub doesn't build the launcher; `lib/github` and
+  `lib/jsonapi` import no package of the repository
+- `cmd/host` → `lib/host` → `lib/hostapi`, `lib/instanceapi`, `lib/jsonapi`, `lib/userconfig`,
+  `lib/procenv`, `lib/netaddr`, `lib/atomicfile`: the launcher doesn't build the server or the hub
 
 <a id="startup-and-shutdown"></a>
 
@@ -160,12 +165,15 @@ The internal imports point one way, from the commands to the leaves:
    The agent type is `--type`, else the agent command's name (`claude`,
    `codex`, `pi`, `agy` or `native-demo`); any other agent is refused.
 2. `nativeFactory` builds a `native.Factory` for the agent type (Claude
-   Code, Codex, Pi, Antigravity CLI or `native-demo`). Each adapter checks the agent's
+   Code, Codex, Pi, Antigravity CLI or `native-demo`) from its `agentSpec`
+   (`cmd/server/agents.go`), beside the agents of `instanceapi.Agents`
+   (their names and display names). Each adapter checks the agent's
    arguments first and refuses the ones that conflict with its protocol.
 3. With `--state-db`, `statedb.Open` opens the file, takes its exclusive
    lock and migrates its schema.
 4. `httpapi.NewServer` creates the emitter, restores the saved state (refusing
-   a file written for another agent type or working directory),
+   a file written for another agent type or working directory, or one
+   AgentAPI 2 kept for a PTY agent),
    creates the conversation, registers the routes, and starts the conversation,
    the queue loop and the webhook dispatcher.
    `Start` listens, then writes the registry entry (unless `--registry=false`)
@@ -202,10 +210,8 @@ The internal imports point one way, from the commands to the leaves:
    `ok state-db-schema=N` or exits non-zero with the reason. The state DB
    the server holds open can't be read by another process, so the new
    program skips it and the server checks it against N
-   (`statedb.DB.CheckWriter`). A program that predates `--validate`
-   refuses it as an unknown flag and is only run with `--version`. If a
-   check fails, the server logs why (the last line the program wrote) and
-   goes on. Otherwise the server stops as in step 5, keeps its PID file (the PID
+   (`statedb.DB.CheckWriter`). If a check fails, the server logs why (the
+   last line the program wrote) and goes on. Otherwise the server stops as in step 5, keeps its PID file (the PID
    stays), and `syscall.Exec` runs the program again with stdin, stdout and
    stderr; every other file Go opened closes on exec.
 
@@ -439,7 +445,7 @@ type Factory func(resume Resume) (Adapter, error)
 - **Usage limits.** When the account's usage limit stops a turn, the adapter
   ends it with the `limited` stop reason (Claude Code's limit messages and a
   `rejected` rate limit event, Codex's `usageLimitExceeded`, a quota error of
-  Pi's provider). The conversation keeps it as a `LimitStop` with the reset
+  Pi's provider, an agy error that says the quota is used up). The conversation keeps it as a `LimitStop` with the reset
   time until a turn starts: the server's queue waits while it holds
   (`HoldsQueue`), and a continuation scheduled for the reset
   (`ScheduleContinue`, `--auto-continue`) goes out on the queue's tick before
@@ -456,7 +462,7 @@ type Factory func(resume Resume) (Adapter, error)
   Codex's `codexErrorInfo`), Codex's `serverOverloaded`, a connection that
   failed, Pi's `auto_retry_end` without success, or text `IsTransientError`
   matches. Usage limits and login problems are classified first
-  (`ClassifyFailure`, which all three adapters call). The conversation
+  (`ClassifyFailure`, which all four adapters call). The conversation
   keeps a `RetryWait` with the next retry's time
   (`Policy.RetryDelays`, `--retry-delays`), warns instead of reporting an
   error, and holds the queue (`HoldsQueue`). `ContinueIfDue` sends
@@ -909,7 +915,7 @@ IDs of the webhook events it took, each until its signature no longer holds, go 
 
 Push keeps `push.json` next to `instances.json` (0600, `push_store.go`): the VAPID private key, made and
 written when the hub first starts so a browser's subscription outlives a restart, the devices, and
-the IDs of those removed from the settings (`revoked`, the last 200), written by a `persister`
+the IDs of those removed from the settings (`revoked`, the last 200), written by a `jsonstate.Writer`
 within a second of a change and on `Close`, so a push's answer costs no write of its own. A device is a subscription with its label, its settings
 (`PushPrefs`, `push_prefs.go`), when its push service last took a push or refused one, and
 `expires_at`. A page renews it on each load (`PUT /api/push/subscription`), and with the session
@@ -950,6 +956,23 @@ that adds the spans going on. A scope's spend stays apart (`recent`) while summa
 its hours (48 hours), and is set rather than added; past that, it folds into the hours' totals. A
 file that doesn't parse, or of another version, is moved aside and a new one starts: it holds
 statistics, not what the hub needs to run.
+
+Each of these files, and those of the dispatch and the launcher, goes through `lib/jsonstate`.
+`Load` reads a file under its policy, declared next to its type (the hub's in `persist.go`,
+`statePolicy` in `lib/dispatch/state.go`, `storePolicy` in `lib/host/jobs.go`); a file whose
+version isn't the one the program writes counts as damaged. The `Writer` writes a file in the
+background, and tries a write that failed again after a second (or its interval, if longer)
+without waiting for another change; `Close` tries it once more.
+
+| File | Damaged, or of another version | Of a newer version | Without a version |
+|---|---|---|---|
+| `instances.json` | Moved aside, the hub starts empty; `.bak` kept | Stops the hub | Damaged |
+| `activity.json` | Moved aside, a new one starts; `.bak` kept | As damaged | Damaged |
+| `instances.deliveries.json` | Dropped, the hub starts without them | As damaged | Read as version 1 |
+| `openrouter.json` | Ignored until the next refresh replaces it | As damaged | Read as version 1 |
+| `push.json`, `providers.json` | Stops the hub | As damaged | Read as version 1 (written by an earlier hub) |
+| `dispatch.json` | Stops the hub | As damaged | Damaged |
+| `jobs.json` | Stops the launcher | As damaged | Damaged |
 
 The provider ledger (`lib/providerlog`) is `provider-ledger.jsonl` beside the config file
 (`~/.agentapi/provider-ledger.jsonl` by default), mode 0600, shared by every instance of the user on
@@ -1252,7 +1275,7 @@ build into `lib/httpmw/chat/`, which `fileserver.go` embeds with `go:embed`. The
 placeholder base path that the server rewrites to `--chat-base-path` (default `/chat`). The UI also
 runs as a standalone development server (`bun run dev`, with `?url=<server>`), and `/chat/embed` is
 a variant for embedding in other pages (`hub=1`: in the hub's frame it draws the hub's bar for the
-instance, from what the hub sends it in window messages, `lib/hub-frame.ts`). The page and the frame
+instance, from what the hub sends it in window messages, `lib/hub-frame-messages.ts`). The page and the frame
 check each message's origin, window and `source: "agentapi.hub"`. The hub sends `instance` and
 `favorites` (all of them, for the composer's ☆, `components/message-input/favorites-menu.tsx`) when
 the chat says `ready` and when they change; the chat asks for `back`, `cancel-update`, `open` (another
@@ -1281,8 +1304,10 @@ the assign menu; `use-dispatch.ts` reads the issues and acts) works on the board
 dispatch's calls in `lib/hub-dispatch.ts`, which checks each answer as it comes. The hub's GitHub
 App is read once for Issues and the settings' GitHub tab (`lib/hub-github-store.ts`,
 `useHubGitHub`), and again whenever the page shows again. The settings' Providers tab
-(`components/hub/providers-settings.tsx`, its logic in `lib/hub-providers.ts`) edits the model
-providers, and `components/hub/provider-prices.tsx` shows and picks their models' prices. The machines and jobs come with the stream's
+(`components/hub/providers-settings.tsx`, its data in `use-providers.ts`, the editor and its
+connection check in `provider-editor.tsx`, its logic in `lib/hub-providers.ts`) edits the model
+providers, whose list it shares with the overview's Providers card (`lib/hub-providers-store.ts`,
+`useHubProviders`), and `components/hub/provider-prices.tsx` shows and picks their models' prices. The machines and jobs come with the stream's
 `dispatch` event, which also feeds the badge on the Issues button and the list rows' issue chips
 (`HubListContext.jobs`); an action's answer shows on the board until the stream has the
 job as new.
@@ -1304,7 +1329,10 @@ chat and `parseFromFrame` in the hub.
   `use-event-stream.ts`, `use-queue.ts`, `use-drafts.ts` and
   `use-session-cache.ts` dispatch the events, the cached conversation and a
   reset, follow the queued messages, send messages and keep their drafts until
-  the server has them, and cache the transcript.
+  the server has them, and cache the transcript; `use-earlier-tasks.ts` reads
+  the earlier tasks a page at a time, `use-session-reset.ts` starts the
+  conversation over unless the server's new epoch did, and
+  `use-agent-answers.ts` answers a request or checks a login again.
 - The event stream uses `/events?sync=1` and keeps the last sequence number
   for incremental replay (`lib/chat-stream.ts`). A long replay shows its
   progress every 1.5 seconds, but the requests and the tasks, which come
@@ -1342,7 +1370,8 @@ chat and `parseFromFrame` in the hub.
   first task shown where it was while the page renders. Search goes
   through the loaded tasks; its bar loads the rest. The session download
   reads `GET /timeline/export`.
-- `TimelineBuilder` in `lib/task-timeline.ts` groups messages into tasks.
+- `TimelineBuilder` in `lib/timeline-builder.ts` groups messages into tasks
+  (their status, steps and search are in `lib/task-timeline.ts`).
   It rebuilds from the first change and preserves unchanged objects, so
   memoized tasks and tool calls don't render again. A section is one of
   the server's tasks (`task_update`, held and cached like the requests):
@@ -1359,7 +1388,11 @@ chat and `parseFromFrame` in the hub.
   types generated from the OpenAPI schema. A request names its route and
   method of the generated `paths` (`route("POST", "/queue/{id}/steer", {id})`),
   so a route the server drops fails to typecheck, and the API's types are
-  aliases of the schema's. `lib/` never imports from `components/`.
+  aliases of the schema's. It shares `lib/http.ts` with the hub's clients
+  (`hub-api.ts`, `hub-dispatch.ts`, `hub-push.ts`, `hub-update.ts`): the
+  `Fetcher`, `ApiError` with the answer's status, what a refusal's body says
+  (`refusal`: the hub's error, or huma's detail and field errors) and a JSON
+  request. `lib/` never imports from `components/`.
 - `components/chat.tsx` lays out the page: the message list (tasks, tool rows,
   thinking), the dock above the composer (the status strip, the login card, request cards, the usage limit card,
   the retry card, the cold prompt cache note), the composer (`message-input.tsx`, with slash

@@ -4,7 +4,7 @@ import {memo} from "react";
 import {ArrowRight, ExternalLink, GitPullRequest, MessageSquare, RotateCcw} from "lucide-react";
 import {AgentMark} from "@/components/agent-mark";
 import type {HubInstance} from "@/lib/hub";
-import {agentLabel, jobCost, prNumber, type DispatchHost} from "@/lib/hub-dispatch";
+import {jobAgentName, jobCost, prNumber, type DispatchHost} from "@/lib/hub-dispatch";
 import {formatAge} from "@/lib/format";
 import {activity, formatElapsed} from "@/lib/hub-format";
 import {failureText, repoName, type Card, type Option} from "@/lib/hub-issues";
@@ -46,7 +46,7 @@ function Live({card, instance}: {card: Card; instance?: HubInstance}) {
     return (
       <div className="mt-2.5">
         <span className="hub-shimmer block h-[3px] rounded-full bg-state-working/12" aria-hidden="true" />
-        <p className="mt-1.5 text-[13px] text-muted-foreground">Starting {agentLabel(job.agent)} on its worktree…</p>
+        <p className="mt-1.5 text-[13px] text-muted-foreground">Starting {jobAgentName(job.agent)} on its worktree…</p>
       </div>
     );
   }
@@ -91,7 +91,7 @@ function Meta({card, showRepo}: {card: Card; showRepo: boolean}) {
         <>
           <span className="inline-flex items-center gap-1">
             <AgentMark agentType={job.agent} className="size-3" />
-            {agentLabel(job.agent)}
+            {jobAgentName(job.agent)}
           </span>
           {dot}
           <span className="font-mono">{job.host}</span>
@@ -164,7 +164,7 @@ function Action({card, hosts, suggested, disabledReason, busy, actions}: {card: 
           type="button"
           className={cn(quiet, "w-8 justify-center px-0 text-muted-foreground hover:text-foreground")}
           onClick={() => actions.openChat(job.instance_id)}
-          aria-label={`Open ${agentLabel(job.agent)}'s chat`}
+          aria-label={`Open ${jobAgentName(job.agent)}'s chat`}
           title="Open the chat"
         >
           <MessageSquare className="size-4" aria-hidden="true" />

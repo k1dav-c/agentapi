@@ -16,8 +16,8 @@ import {
   updateBadge,
   updateRequest,
   updateURL,
-  type Fetcher,
 } from "./hub-update";
+import type {Fetcher} from "./http";
 
 // An instance on host that runs version; its summary's update as given,
 // none (null) for an AgentAPI from before updates through the API.

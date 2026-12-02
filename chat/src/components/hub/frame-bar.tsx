@@ -5,7 +5,7 @@ import {ArrowLeft, ExternalLink, X} from "lucide-react";
 import {AgentMark} from "@/components/agent-mark";
 import {Button} from "@/components/ui/button";
 import {HEADER_ACTIONS_ID} from "@/app/header";
-import {fromFrame, messageFromHub, openFromFrame, type FrameInstance} from "@/lib/hub-frame";
+import {fromFrame, messageFromHub, openFromFrame, type FrameInstance} from "@/lib/hub-frame-messages";
 import {cn} from "@/lib/utils";
 import {HubClock} from "./clock";
 import {setFrameFavorites} from "./frame-favorites";

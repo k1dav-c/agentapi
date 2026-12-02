@@ -71,7 +71,7 @@ describe("useDispatch's jobs", () => {
     expect(calls.map((call) => new URL(call.url, "http://hub.test").pathname)).toEqual(["/hub/api/github"]);
 
     await hook.rerender({live: {hosts: [], jobs: [job()]}});
-    expect(hook.result.current.hosts).toEqual({state: "ready", value: []});
+    expect(hook.result.current.hosts).toEqual({state: "ready", data: []});
     expect(hook.result.current.jobs).toEqual([job()]);
   });
 });
@@ -90,7 +90,7 @@ describe("useDispatch's GitHub", () => {
     await settle();
     const installations = () => {
       const status = hook.result.current.github;
-      return status.state === "ready" ? (status.value.installations ?? []).length : -1;
+      return status.state === "ready" ? (status.data.installations ?? []).length : -1;
     };
     expect(installations()).toBe(0);
     installed = true;

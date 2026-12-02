@@ -4,7 +4,7 @@ import {useMemo, useState} from "react";
 import {richMessagesSince, type DraftMessage, type Message, type RichMessage} from "@/lib/conversation";
 import {computeTokenTotals, taskProgress, TokenCounter} from "@/lib/session-status";
 import {subagentCounts} from "@/lib/subagents";
-import {TimelineBuilder} from "@/lib/task-timeline";
+import {TimelineBuilder} from "@/lib/timeline-builder";
 
 // useTranscript works out from the messages what the transcript and the
 // views around it show: the tasks (steered: the user messages the server

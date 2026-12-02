@@ -13,21 +13,16 @@ import (
 	"strings"
 	"time"
 
+	"github.com/coder/agentapi/lib/hostapi"
 	"github.com/coder/agentapi/lib/jsonapi"
 )
-
-// Token is a GitHub token a job's git and gh use.
-type Token struct {
-	Value     string    `json:"token"`
-	ExpiresAt time.Time `json:"expires_at,omitzero"`
-}
 
 // Credentials hands out the GitHub token of a job.
 type Credentials interface {
 	// Available reports whether there are credentials to hand out: without
 	// them the jobs use the machine's own (an SSH key, gh's login).
 	Available() bool
-	Token(ctx context.Context, key Key) (Token, error)
+	Token(ctx context.Context, key hostapi.Key) (hostapi.Token, error)
 }
 
 // FileCredentials is one token for every job, read from a file each time:
@@ -41,16 +36,16 @@ func (f FileCredentials) Available() bool {
 	return err == nil && strings.TrimSpace(string(data)) != ""
 }
 
-func (f FileCredentials) Token(context.Context, Key) (Token, error) {
+func (f FileCredentials) Token(context.Context, hostapi.Key) (hostapi.Token, error) {
 	data, err := os.ReadFile(f.Path)
 	if err != nil {
-		return Token{}, fmt.Errorf("read the GitHub token: %w", err)
+		return hostapi.Token{}, fmt.Errorf("read the GitHub token: %w", err)
 	}
 	token := strings.TrimSpace(string(data))
 	if token == "" {
-		return Token{}, fmt.Errorf("the GitHub token file %s is empty", f.Path)
+		return hostapi.Token{}, fmt.Errorf("the GitHub token file %s is empty", f.Path)
 	}
-	return Token{Value: token}, nil
+	return hostapi.Token{Value: token}, nil
 }
 
 // EnvJob names the job of a process the launcher started: its git and gh
@@ -61,7 +56,7 @@ const EnvJob = "AGENTAPI_HOST_JOB"
 const tokenPath = "/v1/token"
 
 // RequestToken asks the launcher listening on socket for key's token.
-func RequestToken(ctx context.Context, socket string, key Key) (Token, error) {
+func RequestToken(ctx context.Context, socket string, key hostapi.Key) (hostapi.Token, error) {
 	client := &http.Client{
 		Timeout: 30 * time.Second,
 		Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
@@ -71,30 +66,30 @@ func RequestToken(ctx context.Context, socket string, key Key) (Token, error) {
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://launcher"+tokenPath+"?job="+url.QueryEscape(key.Slug()), nil)
 	if err != nil {
-		return Token{}, err
+		return hostapi.Token{}, err
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return Token{}, fmt.Errorf("ask the launcher (%s) for a token: %w", socket, err)
+		return hostapi.Token{}, fmt.Errorf("ask the launcher (%s) for a token: %w", socket, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<16))
 	if resp.StatusCode != http.StatusOK {
 		if _, message := jsonapi.ReadError(body); message != "" {
-			return Token{}, errors.New(message)
+			return hostapi.Token{}, errors.New(message)
 		}
-		return Token{}, fmt.Errorf("the launcher answered %s", resp.Status)
+		return hostapi.Token{}, fmt.Errorf("the launcher answered %s", resp.Status)
 	}
-	var token Token
+	var token hostapi.Token
 	if err := json.Unmarshal(body, &token); err != nil {
-		return Token{}, err
+		return hostapi.Token{}, err
 	}
 	return token, nil
 }
 
 // GitCredential answers git's credential helper protocol on in and out:
 // for get, the job's token for https://github.com, nothing else.
-func GitCredential(ctx context.Context, operation string, in io.Reader, out io.Writer, socket string, key Key) error {
+func GitCredential(ctx context.Context, operation string, in io.Reader, out io.Writer, socket string, key hostapi.Key) error {
 	if operation != "get" {
 		return nil
 	}

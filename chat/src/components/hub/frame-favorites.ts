@@ -2,7 +2,7 @@
 
 import {useSyncExternalStore} from "react";
 import type {Favorite} from "@/lib/hub-favorites";
-import {fromFrame} from "@/lib/hub-frame";
+import {fromFrame} from "@/lib/hub-frame-messages";
 
 // The favorites the hub told the chat in its frame of (FrameBar takes them
 // from its messages), for the composer. undefined until the hub sends them:

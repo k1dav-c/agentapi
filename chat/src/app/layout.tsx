@@ -1,6 +1,5 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
-import "@xterm/xterm/css/xterm.css";
 import "./globals.css";
 import "./hljs-theme.css";
 import { Toaster } from "@/components/ui/sonner";

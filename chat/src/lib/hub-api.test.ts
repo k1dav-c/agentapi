@@ -1,6 +1,6 @@
 import {describe, expect, test} from "bun:test";
-import {createHubAPI, HubAPIError} from "./hub-api";
-import type {Fetcher} from "./hub-update";
+import {createHubAPI} from "./hub-api";
+import {ApiError, type Fetcher} from "./http";
 
 function fetcher(...responses: (Response | Error)[]): Fetcher & {calls: {url: string; init: RequestInit}[]} {
   const calls: {url: string; init: RequestInit}[] = [];
@@ -34,7 +34,7 @@ describe("the hub's API", () => {
     const api = createHubAPI("", fetcher(json(404, {error: "no such instance"}), json(422, {title: "Unprocessable Entity"}), new Response("<html>", {status: 502})));
     const refused = (promise: Promise<void>) => promise.then(() => undefined, (error: unknown) => error);
     const notFound = await refused(api.forgetInstance("x"));
-    expect(notFound).toBeInstanceOf(HubAPIError);
+    expect(notFound).toBeInstanceOf(ApiError);
     expect(notFound).toMatchObject({message: "no such instance", status: 404});
     expect(await refused(api.changeInstance("x", {group: "g"}))).toMatchObject({message: "Unprocessable Entity", status: 422});
     expect(await refused(api.setPins([]))).toMatchObject({message: "The hub answered 502.", status: 502});

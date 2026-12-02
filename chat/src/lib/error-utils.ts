@@ -23,16 +23,8 @@ function toErrorWithMessage(maybeError: unknown): ErrorWithMessage {
   }
 }
 
+// getErrorMessage is what to tell people of error, in a toast or an alert:
+// its message, or what was thrown as JSON.
 export function getErrorMessage(error: unknown) {
   return toErrorWithMessage(error).message
-}
-
-// A request to AgentAPI that failed: the server's message, and the HTTP
-// status for callers that treat some specially (409: the state changed in
-// the meantime, 404: it is gone).
-export class ApiError extends Error {
-  constructor(message: string, readonly status: number) {
-    super(message);
-    this.name = "ApiError";
-  }
 }

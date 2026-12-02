@@ -13,7 +13,7 @@ import { groupConsecutiveTools, splitAtThinking } from "@/lib/activity-groups";
 import { ToolCallCard, ToolCallGroup } from "./tool-call";
 import { MessageItem } from "./message-item";
 import { AgentMark } from "../agent-mark";
-import {AgentType} from "@/lib/agents";
+import {knownAgentName} from "@/lib/agents";
 import type { TaskSection, TaskStatus } from "@/lib/task-timeline";
 import { TASK_STATUS_META, getTaskActivity, toSearchableTask } from "@/lib/task-timeline";
 import { splitThinking } from "@/lib/thinking";
@@ -329,7 +329,7 @@ export function isReplyLoading({replaying, deferred, live, waitingForUser, steps
 // The head of the agent's turn, so it doesn't read as part of your
 // message; and while its reply is still on its way, a row that says so.
 export function AgentTurn({agentType, replyLoading = false}: {agentType: string; replyLoading?: boolean}) {
-  const agentName = AgentType[agentType as keyof typeof AgentType]?.displayName ?? "Agent";
+  const agentName = knownAgentName(agentType) ?? "Agent";
   return (
     <>
       <div className="flex items-center gap-2 text-xs font-semibold text-foreground" data-agent-turn>

@@ -134,9 +134,9 @@ func (a *Adapter) Respond(ctx context.Context, requestID string, response agents
 	}
 	p.answer.Begin()
 	a.mu.Unlock()
-	err := a.writer.Write(ctx, outResponse{JSONRPC: "2.0", ID: p.rpcID, Result: permissionResult{
+	err := a.rpc.Respond(ctx, p.rpcID, permissionResult{
 		Outcome: permissionOutcome{Outcome: "selected", OptionID: response.OptionID},
-	}})
+	}, nil)
 	a.mu.Lock()
 	p.answer.Written(err)
 	if err == nil && a.permissions[requestID] == p {

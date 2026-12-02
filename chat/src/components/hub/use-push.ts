@@ -2,7 +2,7 @@
 
 import {useEffect, useMemo, useState} from "react";
 import {toast} from "sonner";
-import {createHubAPI, HubAPIError} from "@/lib/hub-api";
+import {createHubAPI} from "@/lib/hub-api";
 import {createHubPush, type HubPush} from "@/lib/hub-push";
 import {
   browserPush,
@@ -17,6 +17,7 @@ import {
 } from "@/lib/hub-push-browser";
 import {useHubSetting} from "@/lib/hub-settings";
 import {basePath} from "./instance-bar";
+import {ApiError} from "@/lib/http";
 
 export interface HubPushState {
   // This browser gets the hub's pushes.
@@ -54,7 +55,7 @@ export function usePush(root: string, signedIn: boolean, open: (target: OpenTarg
     if (!push || !signedIn || support !== "supported" || !label) return;
     api.sync().catch(async (error: unknown) => {
       // Removed in another device's Push settings: off here too.
-      if (error instanceof HubAPIError && error.status === 410) {
+      if (error instanceof ApiError && error.status === 410) {
         await api.forget().catch(() => {});
         setPush(false);
         toast("Push is off on this device", {description: "It was removed in the hub's Push settings."});
@@ -129,7 +130,7 @@ export function usePush(root: string, signedIn: boolean, open: (target: OpenTarg
     } catch (error) {
       // The hub forgot this browser (its push service ended the
       // subscription, or its session did): subscribe again.
-      if (error instanceof HubAPIError && (error.status === 404 || error.status === 410)) {
+      if (error instanceof ApiError && (error.status === 404 || error.status === 410)) {
         try {
           await api.enable();
           await api.test();

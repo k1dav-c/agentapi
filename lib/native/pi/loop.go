@@ -398,14 +398,14 @@ func (a *Adapter) setSessionName(name string) {
 func (a *Adapter) isTurnActive() bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return a.turnActive
+	return a.turn.Active()
 }
 
 // isCurrentTurn reports whether turn is the one running.
 func (a *Adapter) isCurrentTurn(turn int) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return a.turnActive && a.turnSeq == turn
+	return a.turn.Current(turn)
 }
 
 func (a *Adapter) isRunActive() bool {
@@ -431,7 +431,7 @@ func (a *Adapter) acceptPrompt() {
 		if p.kind != cmdTurn {
 			continue
 		}
-		p.turn = a.turnSeq
+		p.turn = a.turn.Seq()
 		accepted = append(accepted, id)
 	}
 	a.mu.Unlock()
@@ -444,12 +444,11 @@ func (a *Adapter) acceptPrompt() {
 // beginTurn reports a turn start unless one is running.
 func (a *Adapter) beginTurn() {
 	a.mu.Lock()
-	if a.turnActive {
+	if a.turn.Active() {
 		a.mu.Unlock()
 		return
 	}
-	a.turnActive = true
-	a.turnSeq++
+	a.turn.Begin()
 	a.mu.Unlock()
 	a.loop.stopReason = ""
 	a.loop.errMessage = ""
@@ -463,14 +462,11 @@ func (a *Adapter) beginTurn() {
 // endTurn reports the end of the running turn, once.
 func (a *Adapter) endTurn() {
 	a.mu.Lock()
-	if !a.turnActive {
-		a.mu.Unlock()
+	_, interrupted, ok := a.turn.End()
+	a.mu.Unlock()
+	if !ok {
 		return
 	}
-	a.turnActive = false
-	interrupted := a.interrupted
-	a.interrupted = false
-	a.mu.Unlock()
 
 	a.loop.interrupt.Stop()
 	a.loop.settleSince, a.loop.settlePaused = time.Time{}, false

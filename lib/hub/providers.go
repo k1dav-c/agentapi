@@ -7,14 +7,14 @@ import (
 	"io"
 	"maps"
 	"net/http"
-	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"sync"
 
-	"github.com/coder/agentapi/lib/atomicfile"
 	"github.com/coder/agentapi/lib/instanceapi"
+	"github.com/coder/agentapi/lib/jsonapi"
+	"github.com/coder/agentapi/lib/jsonstate"
 	"github.com/coder/agentapi/lib/provider"
 )
 
@@ -56,6 +56,9 @@ type providersChange struct {
 
 var errProviderRevision = errors.New("the model providers changed since the client read them")
 
+// providersVersion is the version of providers.json this hub writes.
+const providersVersion = 1
+
 // providerStore keeps the hub's model providers in providers.json beside
 // the instances (0600: it holds their keys), or in memory without a state
 // path.
@@ -75,19 +78,13 @@ func newProviderStore(statePath string) (*providerStore, error) {
 		return s, nil
 	}
 	s.path = filepath.Join(filepath.Dir(statePath), "providers.json")
-	data, err := os.ReadFile(s.path)
-	if errors.Is(err, os.ErrNotExist) {
-		return s, nil
-	}
-	if err != nil {
-		return nil, err
-	}
 	var stored struct {
 		Revision  string            `json:"revision"`
 		Providers []json.RawMessage `json:"providers"`
 	}
-	if err := json.Unmarshal(data, &stored); err != nil {
-		return nil, fmt.Errorf("read %s: %w", s.path, err)
+	res, err := jsonstate.Load(s.path, &stored, providersPolicy)
+	if err != nil || !res.Loaded {
+		return s, err
 	}
 	if stored.Revision != "" {
 		s.revision, err = strconv.ParseUint(stored.Revision, 10, 64)
@@ -212,9 +209,10 @@ func (s *providerStore) save(list []provider.Provider, choices map[string]map[st
 		OpenRouter map[string]string `json:"openrouter,omitempty"`
 	}
 	out := struct {
+		Version   int      `json:"version"`
 		Revision  string   `json:"revision"`
 		Providers []stored `json:"providers"`
-	}{Revision: strconv.FormatUint(revision, 10), Providers: []stored{}}
+	}{Version: providersVersion, Revision: strconv.FormatUint(revision, 10), Providers: []stored{}}
 	for _, p := range list {
 		out.Providers = append(out.Providers, stored{Provider: p, APIKey: p.APIKey, OpenRouter: choices[p.ID]})
 	}
@@ -222,7 +220,7 @@ func (s *providerStore) save(list []provider.Provider, choices map[string]map[st
 	if err != nil {
 		return err
 	}
-	return atomicfile.Write(s.path, ".providers.json-*", data)
+	return jsonstate.WriteFile(s.path, data)
 }
 
 func viewProviders(list []provider.Provider, choices map[string]map[string]string) providersBody {
@@ -241,7 +239,7 @@ func (h *Hub) getProviders(w http.ResponseWriter, _ *http.Request) {
 	body := viewProviders(list, choices)
 	body.Revision = revision
 	h.withPrices(&body)
-	writeJSON(w, http.StatusOK, body)
+	jsonapi.Write(w, http.StatusOK, body)
 }
 
 // setProviders replaces the model providers (PUT /api/providers) if the
@@ -250,7 +248,7 @@ func (h *Hub) getProviders(w http.ResponseWriter, _ *http.Request) {
 // change nothing.
 func (h *Hub) setProviders(w http.ResponseWriter, r *http.Request) {
 	var body providersChange
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil || body.Providers == nil || body.Revision == "" {
+	if err := jsonapi.ReadLimit(w, r, &body, 1<<20); err != nil || body.Providers == nil || body.Revision == "" {
 		writeError(w, http.StatusBadRequest, `send {"revision": ..., "providers": [{"id": ..., "base_url": ..., "api_key": ...}, ...]}`)
 		return
 	}
@@ -269,7 +267,7 @@ func (h *Hub) setProviders(w http.ResponseWriter, r *http.Request) {
 	}
 	h.logger.Info("The model providers changed", "providers", len(kept.Providers))
 	h.withPrices(&kept)
-	writeJSON(w, http.StatusOK, kept)
+	jsonapi.Write(w, http.StatusOK, kept)
 }
 
 // syncProviders answers an AgentAPI the model providers, keys and their
@@ -305,7 +303,7 @@ func (h *Hub) syncProviders(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	proof := instanceapi.Sign(h.config.Secret, request.Nonce, []byte(sealed))
-	writeJSON(w, http.StatusOK, provider.SyncResponse{Sealed: sealed, Nonce: request.Nonce, Proof: proof})
+	jsonapi.Write(w, http.StatusOK, provider.SyncResponse{Sealed: sealed, Nonce: request.Nonce, Proof: proof})
 }
 
 // providerCheck is the body of POST /api/providers/check: a provider as
@@ -328,7 +326,7 @@ type providerCheckResult struct {
 // models is 502, with the reason.
 func (h *Hub) checkProvider(w http.ResponseWriter, r *http.Request) {
 	var body providerCheck
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&body); err != nil {
+	if err := jsonapi.ReadLimit(w, r, &body, 64<<10); err != nil {
 		writeError(w, http.StatusBadRequest, `send {"base_url": ..., "api_key": ...}`)
 		return
 	}
@@ -353,5 +351,5 @@ func (h *Hub) checkProvider(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadGateway, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, providerCheckResult{Models: models, LatencyMS: h.clock.Since(started).Milliseconds()})
+	jsonapi.Write(w, http.StatusOK, providerCheckResult{Models: models, LatencyMS: h.clock.Since(started).Milliseconds()})
 }

@@ -152,7 +152,7 @@ func TestPushRoutes(t *testing.T) {
 	assert.Equal(t, "Tendyard Hub", payload.Title)
 
 	// A restarted hub keeps its key and the subscriptions.
-	require.NoError(t, h.push.devices.persist.flush())
+	require.NoError(t, h.push.devices.persist.Flush())
 	again, err := New(Config{Token: "t", Secret: "s", StatePath: state})
 	require.NoError(t, err)
 	assert.True(t, h.push.devices.key.Equal(again.push.devices.key))

@@ -1,7 +1,7 @@
 import {describe, expect, test} from "bun:test";
 import {computeTokenTotals, getAgentState, getStatusMeta, taskProgress, TokenCounter, waitingFor} from "./session-status";
 import type {RichMessage} from "./conversation";
-import {buildTranscript} from "./task-timeline";
+import {buildTranscript} from "./timeline-builder";
 
 const connected = {connectionStatus: "connected"} as const;
 

@@ -2,23 +2,21 @@ package hub
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"log/slog"
 	"maps"
 	"math"
 	"net/http"
-	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"sync"
 	"time"
-	// The page names its time zone; a machine without the zone database
-	// (Windows) knows the zones too.
-	_ "time/tzdata"
 
 	"github.com/coder/agentapi/lib/instanceapi"
+	"github.com/coder/agentapi/lib/jsonapi"
+	"github.com/coder/agentapi/lib/jsonstate"
+	_ "time/tzdata"
 )
 
 // The activity: what the agents did each hour of the last year, as the
@@ -96,7 +94,7 @@ type activity struct {
 	// a span is counted from there, never twice.
 	counted map[string]time.Time
 	// persist writes the file; nil keeps none.
-	persist *persister
+	persist *jsonstate.Writer
 }
 
 // activityPath is the activity's file next to the instances' file
@@ -117,40 +115,30 @@ type activityFile struct {
 	Counted map[string]int64        `json:"counted,omitempty"`
 }
 
-// newActivity returns the activity kept in path (empty keeps none), at now.
-// A file that doesn't parse is moved aside, and the hub starts a new one: it
-// holds statistics, not what the hub needs to run.
+// newActivity returns the activity kept in path (empty keeps none), at now
+// (activityPolicy).
 func newActivity(path string, logger *slog.Logger, now time.Time) *activity {
 	a := &activity{started: now.UTC().Truncate(time.Second), hours: map[int64]*activityHour{}, recent: map[string]map[int64]activitySpend{}, counted: map[string]time.Time{}}
 	if path == "" {
 		return a
 	}
-	data, err := os.ReadFile(path)
+	policy := activityPolicy
+	policy.Now = func() time.Time { return now }
+	var file activityFile
+	res, err := jsonstate.Load(path, &file, policy)
 	switch {
-	case errors.Is(err, os.ErrNotExist):
 	case err != nil:
 		logger.Warn("Failed to read the hub's activity; starting a new one", "file", path, "error", err)
-	default:
-		var file activityFile
-		err := json.Unmarshal(data, &file)
-		if err == nil && file.Version != activityVersion {
-			err = errors.New("a version this hub doesn't read")
-		}
-		if err != nil {
-			aside := path + ".corrupt-" + now.UTC().Format("20060102T150405Z")
-			if renameErr := os.Rename(path, aside); renameErr != nil {
-				logger.Warn("Failed to move the hub's activity aside", "file", path, "error", renameErr)
-			}
-			logger.Warn("The hub's activity doesn't parse; moved it aside and starting a new one", "file", path, "moved_to", aside, "error", err)
-			break
-		}
+	case res.Damaged != nil:
+		logger.Warn("The hub's activity doesn't parse; moved it aside and starting a new one", "file", path, "moved_to", res.MovedTo, "error", res.Damaged)
+	case res.Loaded:
 		a.load(file)
-		if err := writeFileAtomic(path+".bak", data); err != nil {
-			logger.Warn("Failed to keep a copy of the hub's activity", "file", path+".bak", "error", err)
+		if res.BakErr != nil {
+			logger.Warn("Failed to keep a copy of the hub's activity", "file", path+".bak", "error", res.BakErr)
 		}
 	}
 	a.foldLocked(now)
-	a.persist = newPersisterEvery(path, "activity", activityPersistInterval, logger, a.snapshot)
+	a.persist = jsonstate.NewWriter(path, "the hub's activity", a.snapshot, jsonstate.WriterOptions{Interval: activityPersistInterval, Logger: logger})
 	return a
 }
 
@@ -215,7 +203,7 @@ func (a *activity) snapshot() ([]byte, error) {
 // changedLocked says the file is behind. Caller holds a.mu.
 func (a *activity) changedLocked() {
 	if a.persist != nil {
-		a.persist.mark()
+		a.persist.Mark()
 	}
 }
 
@@ -425,14 +413,7 @@ func (a *activity) close() error {
 	if a.persist == nil {
 		return nil
 	}
-	return a.persist.close()
-}
-
-func (a *activity) flush() error {
-	if a.persist == nil {
-		return nil
-	}
-	return a.persist.flush()
+	return a.persist.Close()
 }
 
 // activityDays is the activity's days in loc: days of them to now, with
@@ -474,5 +455,5 @@ func (h *Hub) getActivity(w http.ResponseWriter, r *http.Request) {
 		}
 		days = n
 	}
-	writeJSON(w, http.StatusOK, h.store.activityDays(loc, days))
+	jsonapi.Write(w, http.StatusOK, h.store.activityDays(loc, days))
 }

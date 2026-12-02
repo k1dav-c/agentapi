@@ -1,8 +1,4 @@
-// Package host implements agentapi host: the launcher on a machine that
-// starts an AgentAPI for each GitHub issue a hub dispatches to it, in a git
-// worktree of its own, and stops it again. See
-// docs/specs/issue-dispatch.zh-TW.md.
-package host
+package hostapi
 
 import (
 	"fmt"

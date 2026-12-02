@@ -20,7 +20,6 @@ export type HubWire = hubSchema["schemas"];
 export type InstanceUpdate = Omit<components["schemas"]["UpdateStatus"], "state"> & {state: string};
 
 export type Summary = Omit<components["schemas"]["SummaryBody"], "update"> & {update?: InstanceUpdate};
-export type HubConnection = HubWire["Connection"];
 
 // InstanceState is what a row says of an instance, the most pressing
 // first: it needs you, works, finished a task you haven't seen, waits,

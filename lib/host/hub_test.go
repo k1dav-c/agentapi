@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/coder/agentapi/lib/hostapi"
 	"github.com/coder/agentapi/lib/instanceapi"
 )
 
@@ -21,7 +22,7 @@ import (
 type fakeHub struct {
 	mu     sync.Mutex
 	events []instanceapi.WebhookEvent
-	asked  []HubTokenRequest
+	asked  []hostapi.HubTokenRequest
 }
 
 func (f *fakeHub) handler(t *testing.T, secret string) http.Handler {
@@ -39,11 +40,11 @@ func (f *fakeHub) handler(t *testing.T, secret string) http.Handler {
 			require.NoError(t, json.Unmarshal(body, &e))
 			f.events = append(f.events, e)
 			w.WriteHeader(http.StatusNoContent)
-		case HubTokenPath:
-			var req HubTokenRequest
+		case hostapi.HubTokenPath:
+			var req hostapi.HubTokenRequest
 			require.NoError(t, json.Unmarshal(body, &req))
 			f.asked = append(f.asked, req)
-			_ = json.NewEncoder(w).Encode(Token{Value: "ghs_hub", ExpiresAt: time.Now().Add(time.Hour)})
+			_ = json.NewEncoder(w).Encode(hostapi.Token{Value: "ghs_hub", ExpiresAt: time.Now().Add(time.Hour)})
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}
@@ -55,13 +56,13 @@ func TestHubCredentials(t *testing.T) {
 	srv := httptest.NewServer(f.handler(t, "s3cret"))
 	defer srv.Close()
 	creds := &HubCredentials{URL: srv.URL + "/hooks", Secret: "s3cret", Hostname: "pve", Client: srv.Client()}
-	key := Key{Owner: "acme", Name: "widget", Issue: 4}
+	key := hostapi.Key{Owner: "acme", Name: "widget", Issue: 4}
 	for range 2 {
 		token, err := creds.Token(context.Background(), key)
 		require.NoError(t, err)
 		assert.Equal(t, "ghs_hub", token.Value)
 	}
-	assert.Equal(t, []HubTokenRequest{{Hostname: "pve", Job: "acme~widget~4"}}, f.asked, "kept until it nears expiry")
+	assert.Equal(t, []hostapi.HubTokenRequest{{Hostname: "pve", Job: "acme~widget~4"}}, f.asked, "kept until it nears expiry")
 
 	wrong := &HubCredentials{URL: srv.URL + "/hooks", Secret: "nope", Hostname: "pve", Client: srv.Client()}
 	_, err := wrong.Token(context.Background(), key)
@@ -87,11 +88,11 @@ func TestReportToHub(t *testing.T) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	require.Len(t, f.events, 2)
-	assert.Equal(t, EventHostStarted, f.events[0].Type)
-	assert.Equal(t, EventHostStopped, f.events[1].Type)
+	assert.Equal(t, hostapi.EventHostStarted, f.events[0].Type)
+	assert.Equal(t, hostapi.EventHostStopped, f.events[1].Type)
 	assert.Equal(t, "host~"+l.hostname, f.events[0].Instance.ID)
 	data, _ := json.Marshal(f.events[0].Data)
-	var d HostEventData
+	var d hostapi.HostEventData
 	require.NoError(t, json.Unmarshal(data, &d))
 	assert.Equal(t, l.hostToken, d.Token)
 	assert.Equal(t, []string{"native-demo"}, d.Agents)

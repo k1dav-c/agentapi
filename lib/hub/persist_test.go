@@ -7,9 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"sync/atomic"
 	"testing"
-	"time"
 
 	"github.com/coder/quartz"
 	"github.com/stretchr/testify/assert"
@@ -18,40 +16,12 @@ import (
 	"github.com/coder/agentapi/lib/instanceapi"
 )
 
-// Changes that come together are one write, within persistInterval; Close
-// writes what is pending at once.
-func TestPersisterGathersChanges(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "file.json")
-	var writes atomic.Int32
-	p := newPersister(path, "test", slog.New(slog.DiscardHandler), func() ([]byte, error) {
-		return []byte{byte('0' + writes.Add(1))}, nil
-	})
-	for range 100 {
-		p.mark()
-	}
-	require.Eventually(t, func() bool { return writes.Load() == 1 }, 3*persistInterval, 10*time.Millisecond)
-	time.Sleep(persistInterval / 2)
-	assert.Equal(t, int32(1), writes.Load(), "one write for all of them")
-
-	p.mark()
-	require.NoError(t, p.close())
-	assert.Equal(t, int32(2), writes.Load(), "close writes what is pending")
-	data, err := os.ReadFile(path)
-	require.NoError(t, err)
-	assert.Equal(t, "2", string(data))
-	info, err := os.Stat(path)
-	require.NoError(t, err)
-	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
-	require.NoError(t, p.close(), "a second close does nothing")
-	assert.Equal(t, int32(2), writes.Load())
-}
-
-// The file is an envelope with its version; the bare array of a hub of 2.2
-// or earlier reads the same.
+// The file is an envelope with its version, kept as the hub found it in
+// the .bak.
 func TestStateFileFormats(t *testing.T) {
 	logger := slog.New(slog.DiscardHandler)
 	path := filepath.Join(t.TempDir(), "instances.json")
-	legacy := `[{"id": "dev:1", "url": "http://dev:1", "source": "manual", "token": "its-own", "group": "Work", "last_seen": "2026-11-01T09:00:00Z"}]`
+	legacy := `{"version": 1, "instances": [{"id": "dev:1", "url": "http://dev:1", "source": "manual", "token": "its-own", "group": "Work", "last_seen": "2026-11-01T09:00:00Z"}]}`
 	require.NoError(t, os.WriteFile(path, []byte(legacy), 0o600))
 
 	s, err := newStore(path, logger, quartz.NewMock(t))
@@ -107,18 +77,31 @@ func TestStateFileOfANewerHub(t *testing.T) {
 	assert.Empty(t, aside)
 }
 
-func TestDecodeState(t *testing.T) {
+// A file that doesn't parse, or has no version, is moved aside and the
+// hub starts empty.
+func TestStateFileDamaged(t *testing.T) {
+	logger := slog.New(slog.DiscardHandler)
 	for name, content := range map[string]string{
-		"no version":  `{"instances": []}`,
+		"no version":  `{"instances": [{"id": "dev:1"}]}`,
 		"not json":    `{"version": 1, "instances": [`,
 		"wrong shape": `{"version": 1, "instances": {}}`,
+		// A hub of 2.2 or earlier wrote a bare array.
+		"bare array": `[{"id": "dev:1"}]`,
 	} {
-		_, err := decodeState("f", []byte(content))
-		assert.ErrorIs(t, err, errDamaged, name)
+		path := filepath.Join(t.TempDir(), "instances.json")
+		require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
+		s, err := newStore(path, logger, quartz.NewMock(t))
+		require.NoError(t, err, name)
+		_, ok := s.get("dev:1")
+		assert.False(t, ok, name)
+		require.NoError(t, s.close())
+		aside, err := filepath.Glob(path + ".corrupt-*")
+		require.NoError(t, err)
+		require.Len(t, aside, 1, name)
+		data, err := os.ReadFile(aside[0])
+		require.NoError(t, err)
+		assert.Equal(t, content, string(data), name)
 	}
-	file, err := decodeState("f", []byte(" \n[]"))
-	require.NoError(t, err)
-	assert.Empty(t, file.Instances)
 }
 
 // The file keeps where the hub last read an instance's summary; a hub
@@ -214,13 +197,13 @@ func TestStateKeepsTheSettings(t *testing.T) {
 		content   string
 		favorites []Favorite
 	}{
-		// A hub of 3.5 to 3.7 wrote it, or ran after this one.
-		"favorites only": {`{"version": 1, "instances": [{"id": "dev:1", "url": "http://dev:1"}], "favorites": [{"id": "b", "text": "Old"}]}`, []Favorite{{ID: "b", Text: "Old"}}},
-		"settings first": {`{"version": 1, "instances": [{"id": "dev:1", "url": "http://dev:1"}], "settings": {"favorites": [{"id": "c", "text": "New"}]}, "favorites": [{"id": "b", "text": "Old"}]}`, []Favorite{{ID: "c", Text: "New"}}},
-		"no favorites":   {`{"version": 1, "instances": [{"id": "dev:1", "url": "http://dev:1"}], "settings": {"favorites": []}, "favorites": [{"id": "b", "text": "Old"}]}`, []Favorite{}},
-		"refused":        {`{"version": 1, "instances": [{"id": "dev:1", "url": "http://dev:1"}], "favorites": [{"id": "a", "text": ""}]}`, []Favorite{}},
-		"refused too":    {`{"version": 1, "instances": [{"id": "dev:1", "url": "http://dev:1"}], "settings": {"favorites": [{"id": "a b", "text": "x"}]}}`, []Favorite{}},
-		"older":          {`{"version": 1, "instances": [{"id": "dev:1", "url": "http://dev:1"}]}`, []Favorite{}},
+		"settings":     {`{"version": 1, "instances": [{"id": "dev:1", "url": "http://dev:1"}], "settings": {"favorites": [{"id": "c", "text": "New"}]}}`, []Favorite{{ID: "c", Text: "New"}}},
+		"no favorites": {`{"version": 1, "instances": [{"id": "dev:1", "url": "http://dev:1"}], "settings": {"favorites": []}}`, []Favorite{}},
+		// A hub of 3.5 to 3.7 kept them at the top level; no hub reads
+		// them there now.
+		"top level":   {`{"version": 1, "instances": [{"id": "dev:1", "url": "http://dev:1"}], "favorites": [{"id": "b", "text": "Old"}]}`, []Favorite{}},
+		"refused":     {`{"version": 1, "instances": [{"id": "dev:1", "url": "http://dev:1"}], "settings": {"favorites": [{"id": "a b", "text": "x"}]}}`, []Favorite{}},
+		"no settings": {`{"version": 1, "instances": [{"id": "dev:1", "url": "http://dev:1"}]}`, []Favorite{}},
 	} {
 		require.NoError(t, os.WriteFile(path, []byte(test.content), 0o600))
 		s, err := newStore(path, logger, quartz.NewMock(t))

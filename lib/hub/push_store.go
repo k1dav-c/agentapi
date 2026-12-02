@@ -9,12 +9,12 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"os"
 	"path/filepath"
 	"slices"
 	"sync"
 	"time"
 
+	"github.com/coder/agentapi/lib/jsonstate"
 	"github.com/coder/agentapi/lib/webpush"
 )
 
@@ -80,7 +80,7 @@ func (s pushSubscription) expired(now time.Time) bool {
 // written in the background within a second (persister), and on close.
 type pushStore struct {
 	path    string
-	persist *persister
+	persist *jsonstate.Writer
 	mu      sync.Mutex
 	key     *ecdsa.PrivateKey
 	subs    []pushSubscription
@@ -89,8 +89,12 @@ type pushStore struct {
 	revoked []string
 }
 
+// pushVersion is the version of push.json this hub writes.
+const pushVersion = 1
+
 // pushFile is push.json.
 type pushFile struct {
+	Version       int                `json:"version"`
 	VAPIDKey      string             `json:"vapid_private_key"`
 	Subscriptions []pushSubscription `json:"subscriptions"`
 	Revoked       []string           `json:"revoked,omitempty"`
@@ -107,27 +111,27 @@ func newPushStore(statePath, tokenID string, logger *slog.Logger) (*pushStore, e
 		return s, err
 	}
 	s.path = filepath.Join(filepath.Dir(statePath), "push.json")
-	data, err := os.ReadFile(s.path)
-	switch {
-	case errors.Is(err, os.ErrNotExist):
+	newWriter := func() *jsonstate.Writer {
+		return jsonstate.NewWriter(s.path, "the hub's push devices", s.snapshot, jsonstate.WriterOptions{Interval: persistInterval, Logger: logger})
+	}
+	var stored pushFile
+	res, err := jsonstate.Load(s.path, &stored, pushPolicy)
+	if err != nil {
+		return nil, err
+	}
+	if !res.Loaded {
 		if s.key, err = webpush.GenerateKey(); err != nil {
 			return nil, err
 		}
 		// Kept now, so a browser that subscribes to it before any change
 		// still matches after a restart.
-		s.persist = newPersister(s.path, "push devices", logger, s.snapshot)
-		s.persist.mark()
-		if err := s.persist.flush(); err != nil {
-			_ = s.persist.close()
+		s.persist = newWriter()
+		s.persist.Mark()
+		if err := s.persist.Flush(); err != nil {
+			_ = s.persist.Close()
 			return nil, err
 		}
 		return s, nil
-	case err != nil:
-		return nil, err
-	}
-	var stored pushFile
-	if err := json.Unmarshal(data, &stored); err != nil {
-		return nil, fmt.Errorf("read %s: %w", s.path, err)
 	}
 	if s.key, err = webpush.ParsePrivateKey(stored.VAPIDKey); err != nil {
 		return nil, fmt.Errorf("read %s: %w", s.path, err)
@@ -141,9 +145,9 @@ func newPushStore(statePath, tokenID string, logger *slog.Logger) (*pushStore, e
 			s.subs = append(s.subs, sub)
 		}
 	}
-	s.persist = newPersister(s.path, "push devices", logger, s.snapshot)
+	s.persist = newWriter()
 	if len(s.subs) != len(stored.Subscriptions) {
-		s.persist.mark()
+		s.persist.Mark()
 	}
 	return s, nil
 }
@@ -155,13 +159,13 @@ func (s *pushStore) snapshot() ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return json.MarshalIndent(pushFile{VAPIDKey: encoded, Subscriptions: s.subs, Revoked: s.revoked}, "", "  ")
+	return json.MarshalIndent(pushFile{Version: pushVersion, VAPIDKey: encoded, Subscriptions: s.subs, Revoked: s.revoked}, "", "  ")
 }
 
 // changedLocked has the file written. Caller holds s.mu.
 func (s *pushStore) changedLocked() {
 	if s.persist != nil {
-		s.persist.mark()
+		s.persist.Mark()
 	}
 }
 
@@ -170,7 +174,7 @@ func (s *pushStore) close() error {
 	if s.persist == nil {
 		return nil
 	}
-	return s.persist.close()
+	return s.persist.Close()
 }
 
 // dropExpiredLocked forgets the devices whose session ended at now.

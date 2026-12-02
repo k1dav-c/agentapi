@@ -2,9 +2,9 @@
 // questions, plans), as served by GET /requests and the request_update
 // event, and the logic to answer them.
 
-import {ApiError} from "./error-utils";
 import {getToolCommand} from "./tool-format";
 import type {components} from "./api-schema";
+import {ApiError} from "./http";
 
 // The API's types, generated from openapi.json (lib/api-schema.ts).
 type Schemas = components["schemas"];

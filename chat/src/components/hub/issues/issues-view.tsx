@@ -25,6 +25,7 @@ import {ConnectGitHub, InstallApp, NoLaunchers, StartByRef} from "./setup";
 import {recentRepos, useDispatch} from "./use-dispatch";
 import {useFlashes} from "./use-flashes";
 import {useFlip} from "./use-flip";
+import {getErrorMessage} from "@/lib/error-utils";
 
 // How many done issues show before Show all.
 const doneShown = 3;
@@ -76,8 +77,8 @@ export function IssuesView({
   onGitHubSettings?: () => void;
 }) {
   const d = useDispatch(root, live);
-  const hosts: DispatchHost[] = useMemo(() => (d.hosts.state === "ready" ? d.hosts.value : []), [d.hosts]);
-  const status = d.github.state === "ready" ? d.github.value : undefined;
+  const hosts: DispatchHost[] = useMemo(() => (d.hosts.state === "ready" ? d.hosts.data : []), [d.hosts]);
+  const status = d.github.state === "ready" ? d.github.data : undefined;
   const connected = !!status?.connected;
   const repoNames = useMemo(() => d.repos.map((repo) => repo.full_name), [d.repos]);
   const cards = useMemo(() => boardCards(d.issues, d.jobs, d.scope, instances), [d.issues, d.jobs, d.scope, instances]);
@@ -332,8 +333,8 @@ export function IssuesView({
             )}
           </p>
 
-          {d.github.state === "failed" && (
-            <ReadError what="Couldn't read the hub's GitHub setup" error={d.github.error} onRetry={() => void d.retryGitHub()} className="mt-5 py-2.5" />
+          {d.github.state === "error" && (
+            <ReadError what="Couldn't read the hub's GitHub setup" error={getErrorMessage(d.github.error)} onRetry={() => void d.retryGitHub()} className="mt-5 py-2.5" />
           )}
 
           {loading ? (

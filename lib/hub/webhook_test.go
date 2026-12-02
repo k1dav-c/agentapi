@@ -19,7 +19,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/coder/agentapi/lib/dispatch"
-	"github.com/coder/agentapi/lib/host"
+	"github.com/coder/agentapi/lib/hostapi"
 	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/provider"
 )
@@ -152,7 +152,7 @@ func TestSignedBodyReadTimeout(t *testing.T) {
 	require.NoError(t, err)
 	srv := httptest.NewServer(h.Handler())
 	defer srv.Close()
-	for _, path := range []string{"/hooks", provider.SyncPath, host.HubTokenPath} {
+	for _, path := range []string{"/hooks", provider.SyncPath, hostapi.HubTokenPath} {
 		conn, err := net.Dial("tcp", srv.Listener.Addr().String())
 		require.NoError(t, err)
 		_, err = conn.Write([]byte("POST " + path + " HTTP/1.1\r\nHost: hub\r\nContent-Length: 100\r\n\r\n{"))

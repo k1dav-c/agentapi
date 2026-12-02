@@ -7,7 +7,7 @@ import {AgentMark} from "@/components/agent-mark";
 import {Button} from "@/components/ui/button";
 import {Dialog, DialogContent, DialogDescription, DialogTitle} from "@/components/ui/dialog";
 import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from "@/components/ui/dropdown-menu";
-import {agentLabel, hostAgents, hostsFor, type CreateIssueRequest, type DispatchHost} from "@/lib/hub-dispatch";
+import {jobAgentName, hostAgents, hostsFor, type CreateIssueRequest, type DispatchHost} from "@/lib/hub-dispatch";
 import {suggest} from "@/lib/hub-issues";
 import {cn} from "@/lib/utils";
 
@@ -140,16 +140,16 @@ export function NewIssueDialog({
               Assign to
             </label>
             <DropdownMenu>
-              <DropdownMenuTrigger className={chip} disabled={!assign || !canAssign} aria-label={`Agent: ${agentLabel(chosen)}`}>
+              <DropdownMenuTrigger className={chip} disabled={!assign || !canAssign} aria-label={`Agent: ${jobAgentName(chosen)}`}>
                 {chosen && <AgentMark agentType={chosen} className="size-3.5" />}
-                {canAssign ? agentLabel(chosen) : "no machine with room"}
+                {canAssign ? jobAgentName(chosen) : "no machine with room"}
                 <ChevronDown className="size-3.5 text-muted-foreground" aria-hidden="true" />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start" className="rounded-xl">
                 {agents.map((name) => (
                   <DropdownMenuItem key={name} onSelect={() => setAgent(name)} className="gap-2.5">
                     <AgentMark agentType={name} className="size-4" />
-                    {agentLabel(name)}
+                    {jobAgentName(name)}
                   </DropdownMenuItem>
                 ))}
               </DropdownMenuContent>

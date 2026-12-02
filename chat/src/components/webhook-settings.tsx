@@ -7,6 +7,7 @@ import {useChatActions} from "./chat-provider";
 import {Button} from "./ui/button";
 import type {WebhookChange, WebhookConfig, WebhookTest} from "@/lib/chat-api";
 import {getErrorMessage} from "@/lib/error-utils";
+import {useAction} from "@/lib/use-action";
 import {WEBHOOK_EVENT_GROUPS, otherPatterns, patternsFor, selectedGroups} from "@/lib/webhook-events";
 
 const inputClass = "h-8 w-full rounded-md border bg-card px-2.5 text-sm outline-none focus:ring-2 focus:ring-ring";
@@ -52,7 +53,7 @@ export function WebhookSettings({active}: {active: boolean}) {
   const [config, setConfig] = useState<WebhookConfig | null>(null);
   const [form, setForm] = useState<Form | null>(null);
   const [error, setError] = useState("");
-  const [saving, setSaving] = useState(false);
+  const {busy: saving, run} = useAction();
   const [testing, setTesting] = useState(false);
   const [test, setTest] = useState<WebhookTest | null>(null);
 
@@ -104,18 +105,16 @@ export function WebhookSettings({active}: {active: boolean}) {
     if (form.instanceID.trim() !== config.instance_id) change.instance_id = form.instanceID.trim();
     if (form.removeSecret) change.secret = "";
     else if (form.secret) change.secret = form.secret;
-    setSaving(true);
-    try {
-      const next = await updateWebhook(change);
-      setConfig(next);
-      setForm(formOf(next));
-      setTest(null);
-      toast.success(next.url ? "Webhook saved" : "Webhook turned off");
-    } catch (failure) {
-      toast.error("Couldn't save the webhook", {description: getErrorMessage(failure)});
-    } finally {
-      setSaving(false);
-    }
+    await run(
+      async () => {
+        const next = await updateWebhook(change);
+        setConfig(next);
+        setForm(formOf(next));
+        setTest(null);
+        toast.success(next.url ? "Webhook saved" : "Webhook turned off");
+      },
+      {failed: "Couldn't save the webhook"},
+    );
   };
 
   const sendTest = async () => {

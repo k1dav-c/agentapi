@@ -484,8 +484,9 @@ state-db: ~/.agentapi/state/{port}.db
   to is removed once it is 7 days old, which leaves time for a draft's
   attachments; this is checked on start, hourly and after a restart.
 - A file belongs to one agent type and working directory; Tendyard refuses to
-  start with another one's file. The file is locked while Tendyard runs,
-  so a second Tendyard (or `sqlite3`) can't open it.
+  start with another one's file, or with one AgentAPI 2 kept for a PTY agent.
+  The file is locked while Tendyard runs, so a second Tendyard (or `sqlite3`)
+  can't open it.
 - A new file is created readable and writable by its owner only (0600), and missing
   directories are created (0700).
 - An older Tendyard keeps using a file a newer one wrote, unless the newer one

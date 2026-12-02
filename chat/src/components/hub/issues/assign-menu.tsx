@@ -3,7 +3,7 @@
 import {Check, ChevronDown, FolderGit2, Play} from "lucide-react";
 import {AgentMark} from "@/components/agent-mark";
 import {DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger} from "@/components/ui/dropdown-menu";
-import {agentLabel, type DispatchHost} from "@/lib/hub-dispatch";
+import {jobAgentName, type DispatchHost} from "@/lib/hub-dispatch";
 import {assignOptions, type Option} from "@/lib/hub-issues";
 import {hostPrefix} from "@/lib/hub-machines";
 import {cn} from "@/lib/utils";
@@ -84,7 +84,7 @@ function AssignMenuItems({hosts, repo, suggested, onPick}: {hosts: DispatchHost[
       {i > 0 && <DropdownMenuSeparator />}
       <DropdownMenuLabel className="flex items-center gap-2 pt-2 text-xs font-medium">
         <AgentMark agentType={agent} className="size-3.5" />
-        {agentLabel(agent)}
+        {jobAgentName(agent)}
         {options.length === 0 && <span className="ml-auto font-normal text-muted-foreground">no machine can take it</span>}
       </DropdownMenuLabel>
       {options.map((option) => {
@@ -94,7 +94,7 @@ function AssignMenuItems({hosts, repo, suggested, onPick}: {hosts: DispatchHost[
             key={option.host.hostname}
             className="mx-1 gap-3 rounded-lg py-2 pr-2.5 pl-8"
             onSelect={() => onPick(agent, option.host.hostname)}
-            aria-label={`${agentLabel(agent)} on ${option.host.hostname}`}
+            aria-label={`${jobAgentName(agent)} on ${option.host.hostname}`}
           >
             <OptionLine option={option} suggested={isSuggested} prefix={prefix} />
           </DropdownMenuItem>
@@ -105,7 +105,7 @@ function AssignMenuItems({hosts, repo, suggested, onPick}: {hosts: DispatchHost[
           key={host.hostname}
           disabled
           className="mx-1 gap-3 rounded-lg py-1.5 pr-2.5 pl-8 data-[disabled]:opacity-100"
-          aria-label={`${agentLabel(agent)} on ${host.hostname}: ${reason}`}
+          aria-label={`${jobAgentName(agent)} on ${host.hostname}: ${reason}`}
         >
           <HostName hostname={host.hostname} prefix={prefix} className="flex-1 font-mono text-[12.5px] text-muted-foreground/70" />
           <span className="shrink-0 text-[11px] text-muted-foreground">{reason}</span>
@@ -146,8 +146,8 @@ export function AssignButton({
       <button
         type="button"
         disabled={disabled}
-        title={suggested ? `${label} to ${agentLabel(suggested.agent)} on ${suggested.host.hostname}` : disabledReason}
-        aria-label={suggested ? `${label} to ${agentLabel(suggested.agent)} on ${suggested.host.hostname}` : `${label}: ${disabledReason ?? "no machine can take it"}`}
+        title={suggested ? `${label} to ${jobAgentName(suggested.agent)} on ${suggested.host.hostname}` : disabledReason}
+        aria-label={suggested ? `${label} to ${jobAgentName(suggested.agent)} on ${suggested.host.hostname}` : `${label}: ${disabledReason ?? "no machine can take it"}`}
         onClick={() => suggested && onAssign(suggested.agent, suggested.host.hostname, false)}
         className={cn(
           "group/assign inline-flex items-center gap-2 rounded-l-lg bg-primary pr-3 pl-2.5 text-sm font-medium text-primary-foreground outline-none transition-[background-color,transform] hover:bg-primary/88 focus-visible:z-10 focus-visible:ring-[3px] focus-visible:ring-ring/50 active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground",
@@ -191,7 +191,7 @@ export function SwitchMenuItems({agents, onPick}: {agents: string[]; onPick: (ag
   return agents.map((agent) => (
     <DropdownMenuItem key={agent} className="gap-2.5 rounded-lg py-2" onSelect={() => onPick(agent)}>
       <AgentMark agentType={agent} className="size-4" />
-      <span className="flex-1">{agentLabel(agent)}</span>
+      <span className="flex-1">{jobAgentName(agent)}</span>
       <Check className="invisible size-3.5" aria-hidden="true" />
     </DropdownMenuItem>
   ));

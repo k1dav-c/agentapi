@@ -169,11 +169,7 @@ func (u *uploadStore) saveFrom(name string, r io.Reader, limit int64) (string, s
 // name, size and SHA-256.
 func writeRootTemp(root *os.Root, r io.Reader) (string, int64, [sha256.Size]byte, error) {
 	var sum [sha256.Size]byte
-	var suffix [8]byte
-	if _, err := rand.Read(suffix[:]); err != nil {
-		return "", 0, sum, err
-	}
-	name := ".upload-" + hex.EncodeToString(suffix[:])
+	name := ".upload-" + rand.Text()
 	f, err := root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 	if err != nil {
 		return "", 0, sum, err

@@ -4,11 +4,12 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/coder/agentapi/lib/jsonapi"
 )
 
 // The browser's session: a cookie with the time it was issued, signed with
@@ -106,17 +107,17 @@ type signInBody struct {
 }
 
 func (h *Hub) getSession(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, sessionBody{Authenticated: h.signedIn(r)})
+	jsonapi.Write(w, http.StatusOK, sessionBody{Authenticated: h.signedIn(r)})
 }
 
 func (h *Hub) createSession(w http.ResponseWriter, r *http.Request) {
 	var body signInBody
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&body); err != nil {
+	if err := jsonapi.ReadLimit(w, r, &body, 4<<10); err != nil {
 		writeError(w, http.StatusBadRequest, "send {\"token\": ...}")
 		return
 	}
 	if h.config.NoToken {
-		writeJSON(w, http.StatusOK, sessionBody{Authenticated: true})
+		jsonapi.Write(w, http.StatusOK, sessionBody{Authenticated: true})
 		return
 	}
 	if !hmac.Equal([]byte(body.Token), []byte(h.config.Token)) {
@@ -127,7 +128,7 @@ func (h *Hub) createSession(w http.ResponseWriter, r *http.Request) {
 		Name: sessionCookie, Value: h.sessionValue(h.clock.Now()), Path: "/", MaxAge: int(sessionMaxAge.Seconds()),
 		HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https",
 	})
-	writeJSON(w, http.StatusOK, sessionBody{Authenticated: true})
+	jsonapi.Write(w, http.StatusOK, sessionBody{Authenticated: true})
 }
 
 // signOutBody is DELETE /api/session, optionally: the browser's push
@@ -141,9 +142,9 @@ type signOutBody struct {
 // through.
 func (h *Hub) deleteSession(w http.ResponseWriter, r *http.Request) {
 	var body signOutBody
-	if r.ContentLength != 0 && json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<10)).Decode(&body) == nil && body.Endpoint != "" && h.signedIn(r) {
+	if r.ContentLength != 0 && jsonapi.ReadLimit(w, r, &body, 8<<10) == nil && body.Endpoint != "" && h.signedIn(r) {
 		h.push.devices.remove(body.Endpoint)
 	}
 	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, SameSite: http.SameSiteLaxMode})
-	writeJSON(w, http.StatusOK, sessionBody{Authenticated: false})
+	jsonapi.Write(w, http.StatusOK, sessionBody{Authenticated: false})
 }

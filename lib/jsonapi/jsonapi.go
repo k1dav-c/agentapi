@@ -54,6 +54,12 @@ func Read(w http.ResponseWriter, r *http.Request, v any) bool {
 	return true
 }
 
+// ReadLimit decodes the first JSON value of r's body, at most max bytes,
+// into v. It doesn't answer: the caller says what it expected.
+func ReadLimit(w http.ResponseWriter, r *http.Request, v any, max int64) error {
+	return json.NewDecoder(http.MaxBytesReader(w, r.Body, max)).Decode(v)
+}
+
 // Write answers v with status.
 func Write(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
@@ -84,6 +90,28 @@ func WriteError(w http.ResponseWriter, err error) {
 		e = &Error{Status: http.StatusInternalServerError, Code: "internal", Message: err.Error()}
 	}
 	Write(w, e.Status, ErrorBody{Code: e.Code, Message: e.Message, Error: e.Message})
+}
+
+// Do sends req with client and decodes the answer, at most MaxBody, into
+// out (nil, or an empty answer, decodes nothing). An answer that isn't 2xx
+// is an *Error with its status and its body's code and message
+// (ReadError); Message is empty when the body has none, for the caller to
+// say what failed. A request that got no answer returns client.Do's error.
+func Do(client *http.Client, req *http.Request, out any) error {
+	resp, err := client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	data, _ := io.ReadAll(io.LimitReader(resp.Body, MaxBody))
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		code, message := ReadError(data)
+		return &Error{Status: resp.StatusCode, Code: code, Message: message}
+	}
+	if out != nil && len(data) > 0 {
+		return json.Unmarshal(data, out)
+	}
+	return nil
 }
 
 // ReadError reads an error answer's message, from any of its shapes.

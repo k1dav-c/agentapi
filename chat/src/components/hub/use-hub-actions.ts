@@ -3,9 +3,10 @@
 import {useCallback, useMemo} from "react";
 import {toast} from "sonner";
 import {displayName, type HubInstance} from "@/lib/hub";
-import {createHubAPI, hubErrorText} from "@/lib/hub-api";
+import {createHubAPI} from "@/lib/hub-api";
 import {forgotText} from "@/lib/hub-filter";
 import {useLatest} from "@/lib/use-stable-callback";
+import {getErrorMessage} from "@/lib/error-utils";
 
 // useHubActions makes the changes the hub page asks for (lib/hub-api.ts).
 // Each comes back on the event stream, like any other; one the hub
@@ -20,7 +21,7 @@ export function useHubActions(root: string, instances: ReadonlyMap<string, HubIn
       return true;
     } catch (error) {
       const instance = instancesRef.current.get(id);
-      toast.error(failure(instance ? displayName(instance) : id), {description: hubErrorText(error)});
+      toast.error(failure(instance ? displayName(instance) : id), {description: getErrorMessage(error)});
       return false;
     }
   }, [instancesRef]);
@@ -44,7 +45,7 @@ export function useHubActions(root: string, instances: ReadonlyMap<string, HubIn
         try {
           forgot = await api.forgetStopped(ids);
         } catch (error) {
-          toast.error(`Couldn't forget ${ids.length} stopped ${ids.length === 1 ? "agent" : "agents"}`, {description: hubErrorText(error)});
+          toast.error(`Couldn't forget ${ids.length} stopped ${ids.length === 1 ? "agent" : "agents"}`, {description: getErrorMessage(error)});
           return [];
         }
         const {ok, title, description} = forgotText(ids.length, forgot.length);
@@ -62,7 +63,7 @@ export function useHubActions(root: string, instances: ReadonlyMap<string, HubIn
         const failed = results.flatMap((result) => (result.status === "rejected" ? [result.reason as unknown] : []));
         if (failed.length > 0) {
           toast.error(`Couldn't move ${failed.length} of ${members.length} ${members.length === 1 ? "agent" : "agents"} to ${to}`, {
-            description: hubErrorText(failed[0]),
+            description: getErrorMessage(failed[0]),
           });
         }
       },

@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,7 +12,6 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"strconv"
 	"time"
 
 	"github.com/coder/agentapi/lib/instanceapi"
@@ -61,13 +59,10 @@ func loopbackHost(host string) bool {
 func checkHub(ctx context.Context, hubURL, secret string) error {
 	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
 	defer cancel()
-	id := make([]byte, 8)
-	_, _ = rand.Read(id)
-	now := time.Now()
 	body, err := json.Marshal(map[string]any{
-		"id":         "hub-join-check-" + hex.EncodeToString(id),
+		"id":         "hub-join-check-" + rand.Text(),
 		"type":       instanceapi.EventWebhookTest,
-		"created_at": now.UTC(),
+		"created_at": time.Now().UTC(),
 		"instance":   map[string]any{"id": "agentapi-hub-join-check"},
 	})
 	if err != nil {
@@ -77,14 +72,9 @@ func checkHub(ctx context.Context, hubURL, secret string) error {
 	if err != nil {
 		return err
 	}
-	timestamp := strconv.FormatInt(now.Unix(), 10)
-	req.Header.Set("Content-Type", "application/json")
+	instanceapi.SignRequest(req, secret, body)
 	req.Header.Set("User-Agent", "AgentAPI-Webhook/1.0")
 	req.Header.Set(instanceapi.HeaderEvent, instanceapi.EventWebhookTest)
-	req.Header.Set(instanceapi.HeaderTimestamp, timestamp)
-	if secret != "" {
-		req.Header.Set(instanceapi.HeaderSignature, instanceapi.Sign(secret, timestamp, body))
-	}
 	client := &http.Client{
 		Transport: &http.Transport{Proxy: http.ProxyFromEnvironment},
 		// A redirect is the answer: the AgentAPIs don't follow one either.

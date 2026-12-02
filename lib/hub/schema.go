@@ -11,7 +11,7 @@ import (
 
 	"github.com/coder/agentapi/lib/dispatch"
 	"github.com/coder/agentapi/lib/github"
-	"github.com/coder/agentapi/lib/host"
+	"github.com/coder/agentapi/lib/hostapi"
 	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/jsonapi"
 	"github.com/coder/agentapi/lib/webpush"
@@ -79,13 +79,13 @@ var wireTypes = []reflect.Type{
 }
 
 // schemaPrefixes name the types of the dispatch's packages, and Web
-// Push's, apart from the hub's, whose names they share (host.Job and
-// dispatch.Job) or would say too little alone (webpush.Keys).
+// Push's, apart from the hub's, whose names they share (hostapi.JobInfo
+// and dispatch.Job's) or would say too little alone (webpush.Keys).
 var schemaPrefixes = map[string]string{
-	reflect.TypeFor[dispatch.Job]().PkgPath(): "Dispatch",
-	reflect.TypeFor[host.Job]().PkgPath():     "Launcher",
-	reflect.TypeFor[github.Issue]().PkgPath(): "GitHub",
-	reflect.TypeFor[webpush.Keys]().PkgPath(): "WebPush",
+	reflect.TypeFor[dispatch.Job]().PkgPath():    "Dispatch",
+	reflect.TypeFor[hostapi.JobInfo]().PkgPath(): "Launcher",
+	reflect.TypeFor[github.Issue]().PkgPath():    "GitHub",
+	reflect.TypeFor[webpush.Keys]().PkgPath():    "WebPush",
 }
 
 // schemaNamer is huma's namer, with the prefix of the type's package.

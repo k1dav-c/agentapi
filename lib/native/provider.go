@@ -6,12 +6,34 @@ import (
 	"fmt"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/coder/agentapi/lib/agentstate"
 	conv "github.com/coder/agentapi/lib/conversation"
 	"github.com/coder/agentapi/lib/provider"
 	"github.com/coder/agentapi/lib/providerproxy"
 )
+
+// providerState is the model provider of the conversation's agent. The
+// conversation's mu guards it.
+type providerState struct {
+	// capable: the last agent that started can switch providers (a
+	// ProviderRunner); id is the one it runs on (provider.Default for its
+	// own).
+	capable bool
+	id      string
+	// since is when the agent started on id, or switched to it; reported
+	// what ProviderUsed was last told.
+	since    time.Time
+	reported ProviderUse
+	// unsafe blocks turns after a failed switch left the adapter's
+	// provider/model unknown, until a new agent starts on a known
+	// configuration.
+	unsafe bool
+	// ownModel is the model the agent ran on its own provider before it
+	// switched to another, which it goes back to.
+	ownModel string
+}
 
 // ProviderProxy is where an agent on a model provider calls it: AgentAPI's
 // provider proxy (*providerproxy.Proxy), which adds the provider's key, so
@@ -71,7 +93,7 @@ func (c *Conversation) ApplySettingsAndRelaunch(ctx context.Context, change agen
 		// restarts, the previous provider is gone). The conversation
 		// recovers by itself, at once or when the turn ends.
 		c.mu.Lock()
-		deferred := c.providerUnsafe && c.started && c.adapter != nil
+		deferred := c.prov.unsafe && c.started && c.adapter != nil
 		c.recoverProviderLocked()
 		c.mu.Unlock()
 		if deferred {
@@ -88,7 +110,7 @@ func (c *Conversation) ApplySettingsAndRelaunch(ctx context.Context, change agen
 // what recovers when the server can't relaunch the agent itself. c.mu is
 // held.
 func (c *Conversation) recoverProviderLocked() {
-	if !c.providerUnsafe || !c.started || c.adapter == nil || c.turnActive || c.compacting {
+	if !c.prov.unsafe || !c.started || c.adapter == nil || c.turnActive || c.compacting {
 		return
 	}
 	c.cfg.Logger.Warn("Starting the agent again on its previous provider after a failed switch", "provider", c.chosen.Provider)
@@ -140,12 +162,12 @@ func (c *Conversation) launchProviderLocked() *ProviderRun {
 
 // startedOnLocked records the provider the agent of a launch started on.
 func (c *Conversation) startedOnLocked(adapter Adapter, run *ProviderRun) {
-	_, c.providerCap = adapter.(ProviderRunner)
-	c.provider = provider.Default
+	_, c.prov.capable = adapter.(ProviderRunner)
+	c.prov.id = provider.Default
 	if run != nil {
-		c.provider = run.Provider.ID
+		c.prov.id = run.Provider.ID
 	}
-	c.providerSince = c.cfg.Clock.Now()
+	c.prov.since = c.cfg.Clock.Now()
 }
 
 // reportProviderLocked tells Config.ProviderUsed the provider the session
@@ -153,14 +175,14 @@ func (c *Conversation) startedOnLocked(adapter Adapter, run *ProviderRun) {
 // session is known: not the session a fork copies, whose own the agent
 // reports later. The same report again is left out.
 func (c *Conversation) reportProviderLocked() {
-	if c.cfg.ProviderUsed == nil || !c.started || !c.providerCap || c.sessionRef == "" || c.forking {
+	if c.cfg.ProviderUsed == nil || !c.started || !c.prov.capable || c.sessionRef == "" || c.forking {
 		return
 	}
-	use := ProviderUse{At: c.providerSince, Session: c.sessionRef, Provider: c.provider}
-	if use == c.providerReported {
+	use := ProviderUse{At: c.prov.since, Session: c.sessionRef, Provider: c.prov.id}
+	if use == c.prov.reported {
 		return
 	}
-	c.providerReported = use
+	c.prov.reported = use
 	c.cfg.ProviderUsed(use)
 }
 
@@ -168,8 +190,8 @@ func (c *Conversation) reportProviderLocked() {
 // an agent that can switch providers.
 func (c *Conversation) withProviderLocked(settings agentstate.Settings) agentstate.Settings {
 	settings.Provider = ""
-	if c.providerCap {
-		settings.Provider = c.provider
+	if c.prov.capable {
+		settings.Provider = c.prov.id
 	}
 	return settings
 }
@@ -203,7 +225,7 @@ func (c *Conversation) providerTarget(ctx context.Context, change agentstate.Set
 		model := change.Model
 		if model == "" {
 			c.mu.Lock()
-			model = c.ownModel
+			model = c.prov.ownModel
 			c.mu.Unlock()
 		}
 		return nil, model, nil
@@ -256,7 +278,7 @@ func (c *Conversation) switchProvider(ctx context.Context, gen int, runner Provi
 			// one, or a mixture. No turn runs until a new process has a known
 			// one, and every start from here (a recovery, a restart, an exit)
 			// is on the previous configuration.
-			c.providerUnsafe = true
+			c.prov.unsafe = true
 			chosen := c.chosen
 			chosen.Provider, chosen.Model = relaunch.Recovery.Provider, relaunch.Recovery.Model
 			c.chooseLocked(chosen)
@@ -275,8 +297,8 @@ func (c *Conversation) switchProvider(ctx context.Context, gen int, runner Provi
 		return ErrNotStarted
 	}
 	c.leaveOwnLocked(change.Provider)
-	c.provider = change.Provider
-	c.providerSince = c.cfg.Clock.Now()
+	c.prov.id = change.Provider
+	c.prov.since = c.cfg.Clock.Now()
 	chosen := c.chosen
 	chosen.Provider = change.Provider
 	chosen.Model = settings.Model
@@ -321,7 +343,7 @@ func (c *Conversation) beginProviderSwitch(ctx context.Context, change agentstat
 	if c.turnActive || c.compacting {
 		return nil, ErrTurnActive
 	}
-	if !c.providerCap {
+	if !c.prov.capable {
 		return nil, fmt.Errorf("%w: the agent can't switch providers", ErrInvalidSetting)
 	}
 	chosen := c.chosen.Merge(change)
@@ -341,7 +363,7 @@ func (c *Conversation) beginProviderSwitch(ctx context.Context, change agentstat
 	c.setHoldLocked(hold{})
 	c.clearSessionUsageLocked()
 	c.leaveOwnLocked(change.Provider)
-	c.provider = change.Provider
+	c.prov.id = change.Provider
 	c.setSettingsLocked(c.settings)
 	return r, nil
 }
@@ -349,7 +371,7 @@ func (c *Conversation) beginProviderSwitch(ctx context.Context, change agentstat
 // leaveOwnLocked remembers the model the agent runs on its own provider
 // when it switches to another.
 func (c *Conversation) leaveOwnLocked(to string) {
-	if c.provider == provider.Default && to != provider.Default {
-		c.ownModel = c.settings.Model
+	if c.prov.id == provider.Default && to != provider.Default {
+		c.prov.ownModel = c.settings.Model
 	}
 }
