@@ -1,7 +1,6 @@
 package hub
 
 import (
-	"encoding/json"
 	"errors"
 	"net/http"
 	"slices"
@@ -10,6 +9,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/coder/agentapi/lib/jsonapi"
 	"github.com/coder/agentapi/lib/webpush"
 )
 
@@ -80,7 +80,7 @@ func (s pushSubscription) device() pushDevice {
 }
 
 func (h *Hub) getPush(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, pushInfo{PublicKey: webpush.PublicKey(h.push.devices.key)})
+	jsonapi.Write(w, http.StatusOK, pushInfo{PublicKey: webpush.PublicKey(h.push.devices.key)})
 }
 
 // putPushSubscription adds the browser to the devices the hub pushes to,
@@ -90,7 +90,7 @@ func (h *Hub) getPush(w http.ResponseWriter, _ *http.Request) {
 // unless the page turns push on again (enable).
 func (h *Hub) putPushSubscription(w http.ResponseWriter, r *http.Request) {
 	var body pushSubscribeBody
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<10)).Decode(&body); err != nil {
+	if err := jsonapi.ReadLimit(w, r, &body, 8<<10); err != nil {
 		writeError(w, http.StatusBadRequest, "send a push subscription: {\"endpoint\": ..., \"keys\": {\"p256dh\": ..., \"auth\": ...}}")
 		return
 	}
@@ -116,12 +116,12 @@ func (h *Hub) putPushSubscription(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusGone, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, kept.device())
+	jsonapi.Write(w, http.StatusOK, kept.device())
 }
 
 func readEndpoint(w http.ResponseWriter, r *http.Request) (string, bool) {
 	var body pushEndpointBody
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<10)).Decode(&body); err != nil || body.Endpoint == "" {
+	if err := jsonapi.ReadLimit(w, r, &body, 8<<10); err != nil || body.Endpoint == "" {
 		writeError(w, http.StatusBadRequest, "send {\"endpoint\": ...}")
 		return "", false
 	}
@@ -143,14 +143,14 @@ func (h *Hub) listPushDevices(w http.ResponseWriter, _ *http.Request) {
 	for _, sub := range subs {
 		body.Devices = append(body.Devices, sub.device())
 	}
-	writeJSON(w, http.StatusOK, body)
+	jsonapi.Write(w, http.StatusOK, body)
 }
 
 // patchPushDevice changes a device's settings (PATCH
 // /api/push/devices/{id}): those sent, the rest left as they are.
 func (h *Hub) patchPushDevice(w http.ResponseWriter, r *http.Request) {
 	var change pushPrefsChange
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<10)).Decode(&change); err != nil {
+	if err := jsonapi.ReadLimit(w, r, &change, 8<<10); err != nil {
 		writeError(w, http.StatusBadRequest, "send the settings to change: {\"finished\", \"issues\", \"quiet_hours\", \"groups\", \"pinned\"}")
 		return
 	}
@@ -163,7 +163,7 @@ func (h *Hub) patchPushDevice(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "no such device")
 		return
 	}
-	writeJSON(w, http.StatusOK, sub.device())
+	jsonapi.Write(w, http.StatusOK, sub.device())
 }
 
 // deletePushDevice stops pushing to a device (DELETE

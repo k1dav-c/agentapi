@@ -10,7 +10,6 @@ package hub
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"log/slog"
 	"net"
@@ -325,12 +324,6 @@ func (h *Hub) checkHost(next http.Handler) http.Handler {
 		h.logger.Warn("Refused a request for a name not in --allowed-hosts", "host", r.Host, "path", r.URL.Path)
 		writeError(w, http.StatusMisdirectedRequest, "the hub doesn't answer to "+host+"; add it to --allowed-hosts")
 	})
-}
-
-func writeJSON(w http.ResponseWriter, status int, body any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(body)
 }
 
 // writeError answers jsonapi.ErrorBody, with the status's code.

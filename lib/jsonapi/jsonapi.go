@@ -54,6 +54,12 @@ func Read(w http.ResponseWriter, r *http.Request, v any) bool {
 	return true
 }
 
+// ReadLimit decodes the first JSON value of r's body, at most max bytes,
+// into v. It doesn't answer: the caller says what it expected.
+func ReadLimit(w http.ResponseWriter, r *http.Request, v any, max int64) error {
+	return json.NewDecoder(http.MaxBytesReader(w, r.Body, max)).Decode(v)
+}
+
 // Write answers v with status.
 func Write(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")

@@ -34,7 +34,7 @@ func newInstanceList(instances []Instance, now time.Time) instanceList {
 }
 
 func (h *Hub) listInstances(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, newInstanceList(h.store.list(), h.clock.Now()))
+	jsonapi.Write(w, http.StatusOK, newInstanceList(h.store.list(), h.clock.Now()))
 }
 
 // addInstanceBody is POST /api/instances: the instance's URL, and its own
@@ -48,7 +48,7 @@ type addInstanceBody struct {
 // asks it for its summary, which says its ID and name.
 func (h *Hub) addInstance(w http.ResponseWriter, r *http.Request) {
 	var body addInstanceBody
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&body); err != nil {
+	if err := jsonapi.ReadLimit(w, r, &body, 16<<10); err != nil {
 		writeError(w, http.StatusBadRequest, "send {\"url\": ..., \"token\": ...}")
 		return
 	}
@@ -89,7 +89,7 @@ func (h *Hub) addInstance(w http.ResponseWriter, r *http.Request) {
 		i.answeredBy = ""
 	})
 	h.watch(instance)
-	writeJSON(w, http.StatusOK, instance.sent(h.clock.Now()))
+	jsonapi.Write(w, http.StatusOK, instance.sent(h.clock.Now()))
 }
 
 func (h *Hub) fetchSummary(ctx context.Context, base, token string) (*instanceapi.SummaryBody, error) {
@@ -142,7 +142,7 @@ type instanceChange struct {
 // pinned ones, and {"pinned": false} unpins it.
 func (h *Hub) updateInstance(w http.ResponseWriter, r *http.Request) {
 	var body instanceChange
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&body); err != nil || (body.Group == nil && body.Muted == nil && body.Pinned == nil) {
+	if err := jsonapi.ReadLimit(w, r, &body, 4<<10); err != nil || (body.Group == nil && body.Muted == nil && body.Pinned == nil) {
 		writeError(w, http.StatusBadRequest, "send {\"group\": ...}, {\"muted\": ...} or {\"pinned\": ...}")
 		return
 	}
@@ -186,7 +186,7 @@ func (h *Hub) updateInstance(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "it doesn't need you now: nothing to mute")
 		return
 	}
-	writeJSON(w, http.StatusOK, updated.sent(h.clock.Now()))
+	jsonapi.Write(w, http.StatusOK, updated.sent(h.clock.Now()))
 }
 
 // pinsBody is PUT /api/pins and its answer: the pinned instances' IDs,
@@ -209,7 +209,7 @@ type pinsConflict struct {
 // ones in their order.
 func (h *Hub) setPins(w http.ResponseWriter, r *http.Request) {
 	var body pinsBody
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&body); err != nil || body.IDs == nil {
+	if err := jsonapi.ReadLimit(w, r, &body, 64<<10); err != nil || body.IDs == nil {
 		writeError(w, http.StatusBadRequest, "send {\"ids\": [...]}: the pinned instances, from the top")
 		return
 	}
@@ -228,10 +228,10 @@ func (h *Hub) setPins(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, err.Error())
 		return
 	case errors.Is(err, errPinsDiffer):
-		writeJSON(w, http.StatusConflict, pinsConflict{ErrorBody: jsonapi.ErrorBody{Code: jsonapi.StatusCode(http.StatusConflict), Message: err.Error(), Error: err.Error()}, IDs: pins})
+		jsonapi.Write(w, http.StatusConflict, pinsConflict{ErrorBody: jsonapi.ErrorBody{Code: jsonapi.StatusCode(http.StatusConflict), Message: err.Error(), Error: err.Error()}, IDs: pins})
 		return
 	}
-	writeJSON(w, http.StatusOK, pinsBody{IDs: pins})
+	jsonapi.Write(w, http.StatusOK, pinsBody{IDs: pins})
 }
 
 func (h *Hub) removeInstance(w http.ResponseWriter, r *http.Request) {
@@ -257,7 +257,7 @@ type forgetBody struct {
 // it is. Each one forgotten is a removed event, as with DELETE.
 func (h *Hub) forgetStopped(w http.ResponseWriter, r *http.Request) {
 	var body forgetBody
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&body); err != nil || body.IDs == nil {
+	if err := jsonapi.ReadLimit(w, r, &body, 64<<10); err != nil || body.IDs == nil {
 		writeError(w, http.StatusBadRequest, "send {\"ids\": [...]}: the stopped instances to forget")
 		return
 	}
@@ -269,5 +269,5 @@ func (h *Hub) forgetStopped(w http.ResponseWriter, r *http.Request) {
 		h.cancelWatchLocked(id)
 	}
 	h.watchMu.Unlock()
-	writeJSON(w, http.StatusOK, forgetBody{IDs: forgot})
+	jsonapi.Write(w, http.StatusOK, forgetBody{IDs: forgot})
 }

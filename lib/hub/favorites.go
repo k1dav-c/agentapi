@@ -3,12 +3,13 @@ package hub
 import (
 	"crypto/rand"
 	"encoding/hex"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/coder/agentapi/lib/jsonapi"
 )
 
 // Favorite is a prompt someone keeps on the hub: the chat of an agent the
@@ -106,7 +107,7 @@ func normalizeFavorites(list []Favorite) ([]Favorite, error) {
 
 // getFavorites answers the favorites, in their order (GET /api/favorites).
 func (h *Hub) getFavorites(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, favoritesBody{Favorites: h.store.getSettings().Favorites})
+	jsonapi.Write(w, http.StatusOK, favoritesBody{Favorites: h.store.getSettings().Favorites})
 }
 
 // setFavorites replaces the favorites (PUT /api/favorites): {"favorites":
@@ -116,7 +117,7 @@ func (h *Hub) getFavorites(w http.ResponseWriter, _ *http.Request) {
 // changes nothing.
 func (h *Hub) setFavorites(w http.ResponseWriter, r *http.Request) {
 	var body favoritesBody
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxFavoritesBody)).Decode(&body); err != nil || body.Favorites == nil {
+	if err := jsonapi.ReadLimit(w, r, &body, maxFavoritesBody); err != nil || body.Favorites == nil {
 		writeError(w, http.StatusBadRequest, "send {\"favorites\": [{\"title\": ..., \"text\": ...}, ...]}")
 		return
 	}
@@ -129,5 +130,5 @@ func (h *Hub) setFavorites(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, favoritesBody{Favorites: settings.Favorites})
+	jsonapi.Write(w, http.StatusOK, favoritesBody{Favorites: settings.Favorites})
 }

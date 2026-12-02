@@ -13,6 +13,7 @@ import (
 	"sync"
 
 	"github.com/coder/agentapi/lib/instanceapi"
+	"github.com/coder/agentapi/lib/jsonapi"
 	"github.com/coder/agentapi/lib/jsonstate"
 	"github.com/coder/agentapi/lib/provider"
 )
@@ -238,7 +239,7 @@ func (h *Hub) getProviders(w http.ResponseWriter, _ *http.Request) {
 	body := viewProviders(list, choices)
 	body.Revision = revision
 	h.withPrices(&body)
-	writeJSON(w, http.StatusOK, body)
+	jsonapi.Write(w, http.StatusOK, body)
 }
 
 // setProviders replaces the model providers (PUT /api/providers) if the
@@ -247,7 +248,7 @@ func (h *Hub) getProviders(w http.ResponseWriter, _ *http.Request) {
 // change nothing.
 func (h *Hub) setProviders(w http.ResponseWriter, r *http.Request) {
 	var body providersChange
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil || body.Providers == nil || body.Revision == "" {
+	if err := jsonapi.ReadLimit(w, r, &body, 1<<20); err != nil || body.Providers == nil || body.Revision == "" {
 		writeError(w, http.StatusBadRequest, `send {"revision": ..., "providers": [{"id": ..., "base_url": ..., "api_key": ...}, ...]}`)
 		return
 	}
@@ -266,7 +267,7 @@ func (h *Hub) setProviders(w http.ResponseWriter, r *http.Request) {
 	}
 	h.logger.Info("The model providers changed", "providers", len(kept.Providers))
 	h.withPrices(&kept)
-	writeJSON(w, http.StatusOK, kept)
+	jsonapi.Write(w, http.StatusOK, kept)
 }
 
 // syncProviders answers an AgentAPI the model providers, keys and their
@@ -302,7 +303,7 @@ func (h *Hub) syncProviders(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	proof := instanceapi.Sign(h.config.Secret, request.Nonce, []byte(sealed))
-	writeJSON(w, http.StatusOK, provider.SyncResponse{Sealed: sealed, Nonce: request.Nonce, Proof: proof})
+	jsonapi.Write(w, http.StatusOK, provider.SyncResponse{Sealed: sealed, Nonce: request.Nonce, Proof: proof})
 }
 
 // providerCheck is the body of POST /api/providers/check: a provider as
@@ -325,7 +326,7 @@ type providerCheckResult struct {
 // models is 502, with the reason.
 func (h *Hub) checkProvider(w http.ResponseWriter, r *http.Request) {
 	var body providerCheck
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&body); err != nil {
+	if err := jsonapi.ReadLimit(w, r, &body, 64<<10); err != nil {
 		writeError(w, http.StatusBadRequest, `send {"base_url": ..., "api_key": ...}`)
 		return
 	}
@@ -350,5 +351,5 @@ func (h *Hub) checkProvider(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadGateway, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, providerCheckResult{Models: models, LatencyMS: h.clock.Since(started).Milliseconds()})
+	jsonapi.Write(w, http.StatusOK, providerCheckResult{Models: models, LatencyMS: h.clock.Since(started).Milliseconds()})
 }

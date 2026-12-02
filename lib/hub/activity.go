@@ -18,6 +18,7 @@ import (
 	_ "time/tzdata"
 
 	"github.com/coder/agentapi/lib/instanceapi"
+	"github.com/coder/agentapi/lib/jsonapi"
 	"github.com/coder/agentapi/lib/jsonstate"
 )
 
@@ -464,5 +465,5 @@ func (h *Hub) getActivity(w http.ResponseWriter, r *http.Request) {
 		}
 		days = n
 	}
-	writeJSON(w, http.StatusOK, h.store.activityDays(loc, days))
+	jsonapi.Write(w, http.StatusOK, h.store.activityDays(loc, days))
 }

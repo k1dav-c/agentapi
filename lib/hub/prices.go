@@ -16,6 +16,7 @@ import (
 	"github.com/coder/quartz"
 	"golang.org/x/sync/singleflight"
 
+	"github.com/coder/agentapi/lib/jsonapi"
 	"github.com/coder/agentapi/lib/jsonstate"
 	"github.com/coder/agentapi/lib/provider"
 )
@@ -405,5 +406,5 @@ func (h *Hub) refreshPrices(w http.ResponseWriter, r *http.Request) {
 // ID or name has every word of q (GET /api/providers/openrouter?q=), for
 // the editor's picker.
 func (h *Hub) searchOpenRouter(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, h.prices.search(r.URL.Query().Get("q")))
+	jsonapi.Write(w, http.StatusOK, h.prices.search(r.URL.Query().Get("q")))
 }
