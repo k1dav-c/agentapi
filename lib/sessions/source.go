@@ -239,6 +239,26 @@ func claudeSubagentLogs(id, path string) []Subagent {
 	return subs
 }
 
+// claudeCostLogs is costLogs for Claude Code, which keeps a session's
+// subagents in a directory named after it next to its log.
+func (s *Store) claudeCostLogs() ([]string, func(id, path string) []Subagent, error) {
+	files, dirs, err := claudeLogs(s)
+	if err != nil {
+		return nil, nil, err
+	}
+	sessionDirs := make(map[string]bool, len(dirs))
+	for _, dir := range dirs {
+		sessionDirs[dir] = true
+	}
+	return files, func(id, path string) []Subagent {
+		// Most sessions ran none, and have no directory.
+		if !sessionDirs[filepath.Join(filepath.Dir(path), id)] {
+			return nil
+		}
+		return claudeSubagentLogs(id, path)
+	}, nil
+}
+
 // --- Codex ---
 
 // codexThread is one of Codex's session logs, with its first line.
@@ -301,6 +321,30 @@ func codexLogsByID(_ *Store, id string) (own, elsewhere []string) {
 		return []string{path}, nil
 	}
 	return nil, nil
+}
+
+// codexCostLogs is costLogs for Codex, which keeps every thread in one
+// tree: one walk finds the sessions and their subagents.
+func (s *Store) codexCostLogs() ([]string, func(id, path string) []Subagent, error) {
+	threads, err := s.codexThreads()
+	if err != nil {
+		return nil, nil, err
+	}
+	byParent := make(map[string][]Subagent)
+	for _, t := range threads {
+		if !t.meta.IsSubAgent() {
+			continue
+		}
+		// As Subagents finds them: those of the thread, and those of the
+		// subagents its session ran.
+		sub := Subagent{ID: t.meta.Payload.ID, path: t.path, kind: "codex", from: t.meta.Payload.HistoryStart}
+		for _, parent := range slices.Compact([]string{t.meta.Payload.ParentThreadID, t.meta.Payload.SessionID}) {
+			if parent != "" && parent != sub.ID {
+				byParent[parent] = append(byParent[parent], sub)
+			}
+		}
+	}
+	return codexSessionLogs(s, threads), func(id, _ string) []Subagent { return byParent[id] }, nil
 }
 
 // --- Pi ---
