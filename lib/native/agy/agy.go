@@ -178,7 +178,7 @@ func newAdapter(cfg Config, args []string, resumeRef string) *Adapter {
 		log:              log,
 		drift:            agentio.NewDrift("Antigravity CLI", log),
 		resumeRef:        resumeRef,
-		idPrefix:         "agy-" + native.RequestPrefix(),
+		idPrefix:         native.IDPrefix("agy"),
 		interruptTimeout: interruptTimeout,
 		clock:            cfg.Clock,
 		writer:           writer,

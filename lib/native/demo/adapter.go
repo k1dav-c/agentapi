@@ -200,7 +200,7 @@ func newAdapter(resumeRef string, opts Options, login *loginState, broken *broke
 		resumeRef: resumeRef,
 		login:     login,
 		broken:    broken,
-		prefix:    "demo-" + native.RequestPrefix(),
+		prefix:    native.IDPrefix("demo"),
 		settings:  defaultSettings,
 		done:      make(chan struct{}),
 	}

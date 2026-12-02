@@ -182,7 +182,7 @@ func newAdapter(cfg Config, opts launchOptions, resumeRef string) *Adapter {
 		resumeRef:    resumeRef,
 		log:          logger,
 		drift:        agentio.NewDrift("Codex app-server", logger),
-		prefix:       native.RequestPrefix(),
+		prefix:       native.IDPrefix("codex"),
 		writer:       writer,
 		rpc:          jsonrpc.NewClient(writer),
 		interrupting: make(map[string]bool),
