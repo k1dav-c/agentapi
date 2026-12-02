@@ -3,6 +3,7 @@ package agy
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -71,7 +72,7 @@ func TestStartWithoutLogin(t *testing.T) {
 	var login *native.LoginRequiredError
 	require.ErrorAs(t, err, &login)
 	assert.Equal(t, "agy acp --login", login.Login.Command)
-	assert.Contains(t, login.Login.Detail, "Authentication required")
+	assert.True(t, strings.HasPrefix(login.Login.Detail, "Authentication required. Run agy acp --login"), login.Login.Detail)
 }
 
 func TestResumeResumesTheSession(t *testing.T) {

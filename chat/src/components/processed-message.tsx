@@ -97,7 +97,10 @@ function CodeBlockCopy({ children }: { children: React.ReactNode }) {
   const handleCopy = () => copy(getCodeString(children));
 
   return (
-    <div className="group/code relative my-3">
+    // flow-root: beside the message's floated actions the block narrows as
+    // a whole (the pre scrolls, so it would narrow alone), and its buttons
+    // stay on it.
+    <div className="group/code relative my-3 flow-root">
       <pre className="max-w-full overflow-x-auto rounded-lg border border-code-block-border bg-code-block-bg p-4 text-code-block-text shadow-inner whitespace-pre [&>code]:border-0 [&>code]:bg-transparent [&>code]:p-0 [&>code]:font-normal [&>code]:text-inherit">
         {children}
       </pre>

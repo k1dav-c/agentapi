@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"sync"
 	"time"
 
@@ -245,7 +246,7 @@ func (a *Adapter) Start(ctx context.Context, sink native.Sink) error {
 		var rpcErr *rpcError
 		if errors.As(err, &rpcErr) && isLoginError(rpcErr) {
 			login := loginHint
-			login.Detail = rpcErr.Message + " " + loginHint.Detail
+			login.Detail = strings.TrimRight(rpcErr.Message, ".") + ". " + loginHint.Detail
 			return &native.LoginRequiredError{Login: login}
 		}
 		return a.startError(err)
