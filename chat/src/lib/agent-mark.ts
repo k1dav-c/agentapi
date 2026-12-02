@@ -35,6 +35,8 @@ export const CLAUDE_MARK = {
 // for the page; the tab icon can't read them and uses the literal.
 const SQUARE_TINTS: Record<string, {css: string; literal: string}> = {
   claude: {css: "var(--agent-claude)", literal: "#d97757"},
+  // Antigravity's blue.
+  agy: {css: "#4285f4", literal: "#4285f4"},
 };
 const DEFAULT_TINT = {css: "var(--foreground)", literal: "#e8eaf0"};
 

@@ -84,6 +84,7 @@ var agentNames = map[string]string{
 	"claude":      "Claude Code",
 	"codex":       "Codex",
 	"pi":          "Pi",
+	"agy":         "Antigravity CLI",
 	"native-demo": "native-demo",
 }
 

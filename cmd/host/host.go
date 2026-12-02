@@ -81,7 +81,7 @@ func serveCmd() *cobra.Command {
 			go func() { errs <- launcher.ServeSocket(ctx) }()
 			go launcher.Run(ctx)
 			if len(config.Agents) == 0 {
-				logger.Warn("No agent is installed: install claude, codex or pi, or list them in agents")
+				logger.Warn("No agent is installed: install claude, codex, pi or agy, or list them in agents")
 			}
 			logger.Info("Serving the launcher", "address", ln.Addr().String(), "url", launcher.PublicURL(ctx),
 				"token_file", config.TokenFile, "agents", config.Agents, "workdir", config.Workdir)

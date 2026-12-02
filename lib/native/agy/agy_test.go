@@ -1,0 +1,445 @@
+package agy
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/coder/agentapi/lib/agentstate"
+	"github.com/coder/agentapi/lib/native"
+	"github.com/coder/agentapi/lib/transcript"
+)
+
+func TestStartOpensASession(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, []string{"--sandbox"}, "")
+	init := h.g.expect("initialize")
+	params := init["params"].(map[string]any)
+	assert.EqualValues(t, 1, params["protocolVersion"])
+	assert.Equal(t, "agentapi", params["clientInfo"].(map[string]any)["name"])
+	h.g.reply(init, map[string]any{
+		"protocolVersion":   1,
+		"agentCapabilities": map[string]any{"loadSession": true, "promptCapabilities": map[string]any{"image": true}},
+	})
+	open := h.g.expect("session/new")
+	assert.Equal(t, "/work", open["params"].(map[string]any)["cwd"])
+	h.g.reply(open, testSessionResult)
+	h.started()
+
+	h.g.mu.Lock()
+	argv := h.g.argv
+	h.g.mu.Unlock()
+	assert.Equal(t, []string{"acp", "--sandbox"}, argv)
+	state := h.sink.State()
+	assert.Equal(t, []string{testSession}, state.Refs)
+	assert.Equal(t, agentstate.Capabilities{Interrupt: true, Resume: true, Images: true, Settings: true}, h.a.Capabilities())
+	// agy starts in default, where the adapter approves for it.
+	assert.Equal(t, agentstate.Settings{PermissionMode: agentstate.PermissionModeBypass, Model: "gemini-3.5-pro", Effort: "high"}, h.a.Settings())
+	options, err := h.a.SettingOptions(context.Background())
+	require.NoError(t, err)
+	assert.Equal(t, []agentstate.PermissionMode{agentstate.PermissionModeBypass, agentstate.PermissionModeAsk, agentstate.PermissionModePlan, agentstate.PermissionModeAuto}, options.PermissionModes)
+	require.Len(t, options.Models, 2)
+	assert.Equal(t, native.ModelOption{ID: "gemini-3.5-pro", Name: "Gemini 3.5 Pro", Efforts: []string{"low", "medium", "high"}, DefaultEffort: "high"}, options.Models[0])
+}
+
+func TestSkipPermissions(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, []string{"--dangerously-skip-permissions"}, "")
+	h.handshake()
+	options, err := h.a.SettingOptions(context.Background())
+	require.NoError(t, err)
+	assert.Equal(t, []agentstate.PermissionMode{agentstate.PermissionModeBypass}, options.PermissionModes)
+	assert.Equal(t, agentstate.PermissionModeBypass, h.a.Settings().PermissionMode)
+	assert.ErrorIs(t, h.a.ApplySettings(context.Background(), agentstate.Settings{PermissionMode: agentstate.PermissionModeAsk}), native.ErrInvalidSetting)
+}
+
+func TestStartWithoutLogin(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, nil, "")
+	h.g.reply(h.g.expect("initialize"), map[string]any{"protocolVersion": 1})
+	h.g.fail(h.g.expect("session/new"), -32000, "Authentication required")
+	var err error
+	select {
+	case err = <-h.startErr:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Start didn't return")
+	}
+	var login *native.LoginRequiredError
+	require.ErrorAs(t, err, &login)
+	assert.Equal(t, "agy acp --login", login.Login.Command)
+	assert.Contains(t, login.Login.Detail, "Authentication required")
+}
+
+func TestResumeResumesTheSession(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, nil, testSession)
+	h.g.reply(h.g.expect("initialize"), map[string]any{"protocolVersion": 1,
+		"agentCapabilities": map[string]any{"loadSession": true, "sessionCapabilities": map[string]any{"resume": map[string]any{}}}})
+	resume := h.g.expect("session/resume")
+	assert.Equal(t, testSession, resume["params"].(map[string]any)["sessionId"])
+	h.g.reply(resume, map[string]any{"modes": testSessionResult["modes"]})
+	h.started()
+	assert.Equal(t, []string{testSession}, h.sink.State().Refs)
+	assert.True(t, h.a.Capabilities().Resume)
+}
+
+func TestResumeLoadsTheSession(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, nil, testSession)
+	h.g.reply(h.g.expect("initialize"), map[string]any{"protocolVersion": 1, "agentCapabilities": map[string]any{"loadSession": true}})
+	load := h.g.expect("session/load")
+	assert.Equal(t, testSession, load["params"].(map[string]any)["sessionId"])
+	// The replay of the session the conversation has already.
+	h.g.chunk("user_message_chunk", "earlier")
+	h.g.chunk("agent_message_chunk", "earlier answer")
+	h.g.reply(load, map[string]any{"modes": testSessionResult["modes"]})
+	h.started()
+	state := h.sink.State()
+	assert.Equal(t, []string{testSession}, state.Refs)
+	assert.Empty(t, state.Rich)
+	assert.Zero(t, state.Started)
+}
+
+func TestFork(t *testing.T) {
+	t.Parallel()
+	factory, err := NewFactory(Config{})
+	require.NoError(t, err)
+	_, err = factory(native.Resume{Ref: testSession, Fork: true})
+	assert.ErrorIs(t, err, native.ErrUnsupported)
+}
+
+func TestTurn(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, nil, "")
+	h.handshake()
+	prompt := h.turn("list the files")
+	blocks := prompt["params"].(map[string]any)["prompt"].([]any)
+	assert.Equal(t, map[string]any{"type": "text", "text": "list the files"}, blocks[0])
+
+	h.g.chunk("agent_thought_chunk", "**Listing**\nI will list them.")
+	h.g.chunk("agent_thought_chunk", "**Done**\nThat's it.")
+	h.g.chunk("agent_message_chunk", "Let me ")
+	h.g.chunk("agent_message_chunk", "look.")
+	callID := "call-1"
+	h.g.update(map[string]any{"sessionUpdate": "tool_call", "toolCallId": callID, "status": "in_progress", "title": "ls -la", "kind": "execute"})
+	h.g.update(map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": callID, "status": "completed",
+		"content": []any{map[string]any{"type": "content", "content": map[string]any{"type": "text", "text": "a.go\nb.go"}}}})
+	h.g.update(map[string]any{"sessionUpdate": "usage_update", "used": 1200, "size": 1048576})
+	h.g.chunk("agent_message_chunk", "Two files.")
+	h.g.reply(prompt, map[string]any{"stopReason": "end_turn", "usage": map[string]any{"inputTokens": 1000, "outputTokens": 50, "cachedReadTokens": 400}})
+	h.waitFor("turn_completed:end_turn")
+
+	final := h.sink.Final()
+	require.Len(t, final, 4)
+	assert.Equal(t, "user", final[0].Role)
+	assert.Equal(t, "list the files", final[0].Content[0].Text)
+
+	assert.Equal(t, "assistant", final[1].Role)
+	require.Len(t, final[1].Content, 3)
+	assert.Equal(t, "**Listing**\nI will list them.\n\n**Done**\nThat's it.", final[1].Content[0].Thinking)
+	assert.Equal(t, "Let me look.", final[1].Content[1].Text)
+	use := final[1].Content[2]
+	assert.Equal(t, "tool_use", use.Type)
+	assert.Equal(t, "execute", use.ToolName)
+	assert.Equal(t, callID, use.ToolUseID)
+	assert.JSONEq(t, `{"title":"ls -la","kind":"execute"}`, string(use.ToolInput))
+
+	result := final[2].Content[0]
+	assert.Equal(t, "tool_result", result.Type)
+	assert.Equal(t, "a.go\nb.go", result.Text)
+	assert.Equal(t, "completed", result.Status)
+
+	assert.Equal(t, "Two files.", final[3].Content[0].Text)
+	assert.Equal(t, &transcript.Usage{InputTokens: 600, OutputTokens: 50, CacheReadInputTokens: 400}, final[3].Usage)
+
+	state := h.sink.State()
+	assert.Equal(t, 1, state.Started)
+	require.NotEmpty(t, state.Usage)
+	assert.Equal(t, &agentstate.ContextUsage{Used: 1200, Size: 1048576}, state.Usage[len(state.Usage)-1].Context)
+	assert.NotEmpty(t, state.Events)
+
+	// The next turn can start.
+	h.g.reply(h.turn("again"), map[string]any{"stopReason": "end_turn"})
+	require.Eventually(t, func() bool { return len(h.sink.State().Results) == 2 }, 5*time.Second, 5*time.Millisecond)
+}
+
+func TestTurnActive(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, nil, "")
+	h.handshake()
+	h.turn("one")
+	assert.ErrorIs(t, h.a.StartTurn(context.Background(), native.Input{Text: "two"}), native.ErrTurnActive)
+	assert.ErrorIs(t, h.a.Steer(context.Background(), native.Input{Text: "two"}), native.ErrUnsupported)
+}
+
+func TestInterrupt(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, nil, "")
+	h.handshake()
+	prompt := h.turn("work")
+	h.g.chunk("agent_message_chunk", "Working")
+	require.NoError(t, h.a.Interrupt(context.Background()))
+	cancel := h.g.expect("session/cancel")
+	assert.Nil(t, cancel["id"])
+	h.g.reply(prompt, map[string]any{"stopReason": "cancelled"})
+	h.waitFor("turn_completed:interrupted")
+	assert.ErrorIs(t, h.a.Interrupt(context.Background()), native.ErrNoActiveTurn)
+}
+
+func TestInterruptDeadline(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, nil, "")
+	h.handshake()
+	h.turn("work")
+	require.NoError(t, h.a.Interrupt(context.Background()))
+	h.g.expect("session/cancel")
+	// Antigravity CLI never answers the prompt.
+	require.Eventually(t, func() bool {
+		h.clock.Advance(time.Second)
+		return len(h.sink.State().Results) == 1
+	}, 5*time.Second, 10*time.Millisecond)
+	assert.Equal(t, native.StopReasonInterrupted, h.sink.State().Results[0].StopReason)
+}
+
+// permissionRequest is agy asking to edit main.go.
+func permissionRequest(id int, callID string) map[string]any {
+	return map[string]any{"jsonrpc": "2.0", "id": id, "method": "session/request_permission", "params": map[string]any{
+		"sessionId": testSession,
+		"toolCall":  map[string]any{"toolCallId": callID, "status": "pending", "title": "Edit main.go", "kind": "edit"},
+		"options": []any{
+			map[string]any{"optionId": "always", "name": "Always allow", "kind": "allow_always"},
+			map[string]any{"optionId": "once", "name": "Allow", "kind": "allow_once"},
+			map[string]any{"optionId": "deny", "name": "Deny", "kind": "reject_once"},
+		},
+	}}
+}
+
+func TestBypassApproves(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, nil, "")
+	h.handshake()
+	prompt := h.turn("edit it")
+	h.g.send(permissionRequest(4, "call-4"))
+	answer := h.g.next()
+	assert.EqualValues(t, 4, answer["id"])
+	assert.Equal(t, map[string]any{"outcome": map[string]any{"outcome": "selected", "optionId": "once"}}, answer["result"])
+	h.g.reply(prompt, map[string]any{"stopReason": "end_turn"})
+	h.waitFor("turn_completed:end_turn")
+	assert.Empty(t, h.sink.State().Requests)
+}
+
+func TestSwitchToBypassApprovesWhatWaits(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, nil, "")
+	h.handshake()
+	h.ask()
+	h.turn("edit it")
+	h.g.send(permissionRequest(5, "call-5"))
+	require.Eventually(t, func() bool { return len(h.sink.State().Requests) == 1 }, 5*time.Second, 5*time.Millisecond)
+	done := make(chan error, 1)
+	go func() {
+		done <- h.a.ApplySettings(context.Background(), agentstate.Settings{PermissionMode: agentstate.PermissionModeBypass})
+	}()
+	mode := h.g.expect("session/set_mode")
+	assert.Equal(t, "default", mode["params"].(map[string]any)["modeId"])
+	h.g.reply(mode, map[string]any{})
+	require.NoError(t, <-done)
+	answer := h.g.next()
+	assert.EqualValues(t, 5, answer["id"])
+	assert.Equal(t, map[string]any{"outcome": map[string]any{"outcome": "selected", "optionId": "once"}}, answer["result"])
+	assert.Contains(t, h.sink.State().Closed, h.sink.State().Requests[0].ID)
+}
+
+func TestPermission(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, nil, "")
+	h.handshake()
+	h.ask()
+	prompt := h.turn("edit it")
+	callID := "call-2"
+	h.g.send(map[string]any{"jsonrpc": "2.0", "id": 0, "method": "session/request_permission", "params": map[string]any{
+		"sessionId": testSession,
+		"toolCall": map[string]any{"toolCallId": callID, "status": "pending", "title": "main.go: old => new", "kind": "edit",
+			"locations": []any{map[string]any{"path": "/work/main.go"}},
+			"content":   []any{map[string]any{"type": "diff", "path": "/work/main.go", "oldText": "old", "newText": "new"}}},
+		"options": []any{
+			map[string]any{"optionId": "proceed_always", "name": "Allow for this session", "kind": "allow_always"},
+			map[string]any{"optionId": "proceed_once", "name": "Allow", "kind": "allow_once"},
+			map[string]any{"optionId": "cancel", "name": "Reject", "kind": "reject_once"},
+		},
+	}})
+	require.Eventually(t, func() bool { return len(h.sink.State().Requests) == 1 }, 5*time.Second, 5*time.Millisecond)
+	req := h.sink.State().Requests[0]
+	assert.Equal(t, agentstate.RequestKindApproval, req.Kind)
+	assert.Equal(t, "main.go: old => new", req.Title)
+	assert.Equal(t, "edit", req.ToolName)
+	assert.Equal(t, callID, req.ToolUseID)
+	assert.Equal(t, []agentstate.RequestOption{
+		{ID: "proceed_always", Label: "Allow for this session", Kind: agentstate.OptionKindAllowAlways},
+		{ID: "proceed_once", Label: "Allow", Kind: agentstate.OptionKindAllow},
+		{ID: "cancel", Label: "Reject", Kind: agentstate.OptionKindDeny},
+	}, req.Options)
+
+	assert.ErrorIs(t, h.a.Respond(context.Background(), req.ID, agentstate.Response{OptionID: "nope"}), native.ErrInvalidResponse)
+	require.NoError(t, h.a.Respond(context.Background(), req.ID, agentstate.Response{OptionID: "proceed_once"}))
+	answer := h.g.next()
+	assert.EqualValues(t, 0, answer["id"])
+	assert.Equal(t, map[string]any{"outcome": map[string]any{"outcome": "selected", "optionId": "proceed_once"}}, answer["result"])
+	assert.ErrorIs(t, h.a.Respond(context.Background(), req.ID, agentstate.Response{OptionID: "proceed_once"}), native.ErrRequestNotFound)
+
+	h.g.update(map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": callID, "status": "completed",
+		"content": []any{map[string]any{"type": "diff", "path": "/work/main.go", "oldText": "old", "newText": "new"}}})
+	h.g.reply(prompt, map[string]any{"stopReason": "end_turn"})
+	h.waitFor("turn_completed:end_turn")
+	final := h.sink.Final()
+	result := final[len(final)-1].Content[0]
+	assert.Equal(t, "Edited /work/main.go", result.Text)
+}
+
+func TestInterruptCancelsPermissions(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, nil, "")
+	h.handshake()
+	h.ask()
+	prompt := h.turn("run it")
+	h.g.send(map[string]any{"jsonrpc": "2.0", "id": 7, "method": "session/request_permission", "params": map[string]any{
+		"sessionId": testSession,
+		"toolCall":  map[string]any{"toolCallId": "call-3", "title": "rm -rf build"},
+		"options":   []any{map[string]any{"optionId": "proceed_once", "name": "Allow", "kind": "allow_once"}},
+	}})
+	require.Eventually(t, func() bool { return len(h.sink.State().Requests) == 1 }, 5*time.Second, 5*time.Millisecond)
+	require.NoError(t, h.a.Interrupt(context.Background()))
+	// The cancel and the cancelled answer, in either order.
+	got := map[string]map[string]any{}
+	for range 2 {
+		m := h.g.next()
+		if m["method"] == "session/cancel" {
+			got["cancel"] = m
+		} else {
+			got["answer"] = m
+		}
+	}
+	require.Contains(t, got, "cancel")
+	assert.Equal(t, map[string]any{"outcome": map[string]any{"outcome": "cancelled"}}, got["answer"]["result"])
+	h.g.reply(prompt, map[string]any{"stopReason": "cancelled"})
+	h.waitFor("turn_completed:interrupted")
+	assert.Contains(t, h.sink.State().Closed, h.sink.State().Requests[0].ID)
+}
+
+func TestUnknownRequest(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, nil, "")
+	h.handshake()
+	h.g.send(map[string]any{"jsonrpc": "2.0", "id": 3, "method": "fs/read_text_file", "params": map[string]any{"path": "/etc/passwd"}})
+	answer := h.g.next()
+	assert.EqualValues(t, 3, answer["id"])
+	assert.EqualValues(t, codeMethodNotFound, answer["error"].(map[string]any)["code"])
+}
+
+func TestTurnErrors(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		name    string
+		code    int
+		message string
+		want    native.StopReason
+		login   bool
+	}{
+		{"rate limit", 429, "Rate limit exceeded. Try again later.", native.StopReasonTransient, false},
+		{"quota", 429, "You have exhausted your capacity on this model. Your quota will reset after 2h.", native.StopReasonLimited, false},
+		{"login", -32000, "Authentication required.", native.StopReasonError, true},
+		{"other", 500, "Unknown stream execution error.", native.StopReasonTransient, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			h := newHarness(t, nil, "")
+			h.handshake()
+			h.g.fail(h.turn("hi"), test.code, test.message)
+			require.Eventually(t, func() bool { return len(h.sink.State().Results) == 1 }, 5*time.Second, 5*time.Millisecond)
+			state := h.sink.State()
+			assert.Equal(t, test.want, state.Results[0].StopReason)
+			assert.Equal(t, test.message, state.Results[0].Error)
+			assert.Equal(t, test.login, len(state.Logins) == 1)
+			assert.Equal(t, 1, state.Started)
+		})
+	}
+}
+
+func TestApplySettings(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, nil, "")
+	h.handshake()
+	done := make(chan error, 1)
+	go func() {
+		done <- h.a.ApplySettings(context.Background(), agentstate.Settings{PermissionMode: agentstate.PermissionModePlan, Model: "gemini-3.5-flash", Effort: "low"})
+	}()
+	mode := h.g.expect("session/set_mode")
+	assert.Equal(t, "plan", mode["params"].(map[string]any)["modeId"])
+	h.g.reply(mode, map[string]any{})
+	model := h.g.expect("session/set_model")
+	assert.Equal(t, "gemini-3.5-flash", model["params"].(map[string]any)["modelId"])
+	h.g.reply(model, map[string]any{})
+	effort := h.g.expect("session/set_config_option")
+	assert.Equal(t, map[string]any{"sessionId": testSession, "configId": "thinking", "value": "low"}, effort["params"])
+	h.g.reply(effort, map[string]any{})
+	require.NoError(t, <-done)
+	assert.Equal(t, agentstate.Settings{PermissionMode: agentstate.PermissionModePlan, Model: "gemini-3.5-flash", Effort: "low"}, h.a.Settings())
+
+	assert.ErrorIs(t, h.a.ApplySettings(context.Background(), agentstate.Settings{Effort: "max"}), native.ErrInvalidSetting)
+	assert.ErrorIs(t, h.a.ApplySettings(context.Background(), agentstate.Settings{Model: "gpt-5"}), native.ErrInvalidSetting)
+
+	// agy reports a mode it switched to itself.
+	h.g.update(map[string]any{"sessionUpdate": "current_mode_update", "currentModeId": "accept-edits"})
+	h.waitFor("settings:")
+	assert.Equal(t, agentstate.PermissionMode(""), h.a.Settings().PermissionMode)
+}
+
+func TestModelAsConfigOption(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, nil, "")
+	h.g.reply(h.g.expect("initialize"), map[string]any{"protocolVersion": 1})
+	result := map[string]any{"sessionId": testSession, "modes": testSessionResult["modes"], "configOptions": testSessionResult["configOptions"]}
+	h.g.reply(h.g.expect("session/new"), result)
+	h.started()
+	assert.Equal(t, "gemini-3.5-pro", h.a.Settings().Model)
+	done := make(chan error, 1)
+	go func() {
+		done <- h.a.ApplySettings(context.Background(), agentstate.Settings{Model: "gemini-3.5-flash"})
+	}()
+	set := h.g.expect("session/set_config_option")
+	assert.Equal(t, "model", set["params"].(map[string]any)["configId"])
+	options := testSessionResult["configOptions"].([]any)
+	changed := map[string]any{}
+	for k, v := range options[0].(map[string]any) {
+		changed[k] = v
+	}
+	changed["currentValue"] = "gemini-3.5-flash"
+	h.g.reply(set, map[string]any{"configOptions": []any{changed, options[1]}})
+	require.NoError(t, <-done)
+	assert.Equal(t, "gemini-3.5-flash", h.a.Settings().Model)
+
+	// The thinking level agy changed itself.
+	effort := map[string]any{}
+	for k, v := range options[1].(map[string]any) {
+		effort[k] = v
+	}
+	effort["currentValue"] = "medium"
+	h.g.update(map[string]any{"sessionUpdate": "config_option_update", "configOptions": []any{changed, effort}})
+	require.Eventually(t, func() bool { return h.a.Settings().Effort == "medium" }, 5*time.Second, 5*time.Millisecond)
+}
+
+func TestExitDuringTurn(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, nil, "")
+	h.handshake()
+	h.turn("hi")
+	h.g.exit()
+	h.waitFor("turn_completed:error")
+	assert.Contains(t, h.sink.State().Results[0].Error, "exited")
+	err := h.a.StartTurn(context.Background(), native.Input{Text: "again"})
+	assert.True(t, errors.Is(err, errExited), err)
+}

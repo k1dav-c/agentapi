@@ -81,12 +81,13 @@ var defaultAgentCommands = map[string][]string{
 	"claude":      {"claude"},
 	"codex":       {"codex"},
 	"pi":          {"pi", "--approve"},
+	"agy":         {"agy"},
 	"native-demo": {"native-demo"},
 }
 
 // detectedAgents are the agents the launcher offers when their command is
 // installed; native-demo only when the config names it.
-var detectedAgents = []string{"claude", "codex", "pi"}
+var detectedAgents = []string{"claude", "codex", "pi", "agy"}
 
 // LoadConfig reads the host section of the config file at path (by default
 // ~/.agentapi/config.yaml) and fills in the defaults.

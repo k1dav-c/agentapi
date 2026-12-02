@@ -54,16 +54,16 @@ export function countFilters(instances: Iterable<HubInstance>): Record<HubFilter
 }
 
 // HubAgent is the agent an instance runs, as the list filters it: Claude
-// Code, Codex, Pi, or other (an agent an AgentAPI 2 ran, e.g. aider,
-// native-demo, or none reported).
-export type HubAgent = "claude" | "codex" | "pi" | "other";
+// Code, Codex, Pi, Antigravity CLI (agy), or other (an agent an AgentAPI
+// 2 ran, e.g. aider, native-demo, or none reported).
+export type HubAgent = "claude" | "codex" | "pi" | "agy" | "other";
 
 // hubAgents are the agents in the order the filter shows them.
-export const hubAgents: readonly HubAgent[] = ["claude", "codex", "pi", "other"];
+export const hubAgents: readonly HubAgent[] = ["claude", "codex", "pi", "agy", "other"];
 
 export function agentOf(instance: HubInstance): HubAgent {
   const type = instance.agent_type;
-  return type === "claude" || type === "codex" || type === "pi" ? type : "other";
+  return type === "claude" || type === "codex" || type === "pi" || type === "agy" ? type : "other";
 }
 
 // matchesAgents tells whether the instance runs one of the agents; none
@@ -94,7 +94,7 @@ export function parseAgents(value: unknown): Set<HubAgent> {
   return new Set(hubAgents.filter((agent) => value.includes(agent)));
 }
 
-const agentNames: Record<HubAgent, string> = {claude: "Claude Code", codex: "Codex", pi: "Pi", other: "other"};
+const agentNames: Record<HubAgent, string> = {claude: "Claude Code", codex: "Codex", pi: "Pi", agy: "Antigravity CLI", other: "other"};
 
 // agentLabel names an agent on its chip.
 export function agentLabel(agent: HubAgent): string {
@@ -120,7 +120,7 @@ export function toggleAgent(picked: ReadonlySet<HubAgent>, agent: HubAgent): Set
 
 // countAgents counts the instances that pass the filter, by agent.
 export function countAgents(instances: Iterable<HubInstance>, filter: HubFilter): Record<HubAgent, number> {
-  const counts: Record<HubAgent, number> = {claude: 0, codex: 0, pi: 0, other: 0};
+  const counts: Record<HubAgent, number> = {claude: 0, codex: 0, pi: 0, agy: 0, other: 0};
   for (const instance of instances) if (matchesFilter(instance, filter)) counts[agentOf(instance)]++;
   return counts;
 }

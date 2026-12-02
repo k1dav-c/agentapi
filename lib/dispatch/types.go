@@ -63,7 +63,7 @@ type Request struct {
 	DeliveryID string `json:"delivery_id,omitempty"`
 	Repo       string `json:"repo"`
 	Issue      int    `json:"issue"`
-	// Agent is claude, codex or pi; empty is the machine's default.
+	// Agent is claude, codex, pi or agy; empty is the machine's default.
 	Agent string `json:"agent,omitempty"`
 	// Host picks the machine; empty lets the hub pick.
 	Host string `json:"host,omitempty"`

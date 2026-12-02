@@ -117,7 +117,7 @@ func installCmd() *cobra.Command {
 			}
 			warnHub(out, configPath)
 			if len(config.Agents) == 0 {
-				_, _ = fmt.Fprintln(out, "Warning: no agent is installed (claude, codex or pi): jobs can't start until one is")
+				_, _ = fmt.Fprintln(out, "Warning: no agent is installed (claude, codex, pi or agy): jobs can't start until one is")
 			}
 			program, err := host.Executable()
 			if err != nil {
