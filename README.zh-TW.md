@@ -81,6 +81,7 @@ Tendyard 在 [`k1dav-c/agentapi`](https://github.com/k1dav-c/agentapi) 開發；
   先前工作階段、Restart 與 webhook 設定。
 - 用[決策卡片](docs/chat-ui.zh-TW.md#請求與決策卡片)回覆核准、問題與計畫。在工作階段內調整
   [權限、模型與推理強度](docs/agents.zh-TW.md#工作階段設定)：bypass 為預設，另有 auto、ask 與 plan。
+- 把訊息中的 `mermaid` 程式區塊開成[圖表](docs/chat-ui.zh-TW.md#訊息與較長的任務)，自動符合視窗並可縮放。
 - 在[檔案檢視器](docs/chat-ui.zh-TW.md#檔案)查看原始內容、git 差異，以及 HTML、Markdown、Mermaid 與圖片預覽。
   它能尋找工作目錄下其他 repo 中的路徑；共用[終端機](docs/agents.zh-TW.md#終端機)處理登入與指令，手機也能用。
 - 用 [Lineage](docs/chat-ui.zh-TW.md#lineage) 追蹤各 subagent 的步驟，執行中也能查看。
@@ -154,7 +155,8 @@ agentapi server --bind 127.0.0.1 -- claude
 ```
 
 開啟 http://localhost:3284/chat，送出一個任務。同一個頁面就能追蹤工具呼叫、查看檔案 diff 和回答問題。
-要用其他 agent，把 `claude` 換成 `codex` 或 `pi`。
+要用其他 agent，把 `claude` 換成 `codex`、`pi` 或 `agy`；Antigravity CLI 以 `agy acp --login` 登入，
+主機上不需要瀏覽器。
 
 還沒安裝 agent，也可以用 `agentapi server --bind 127.0.0.1 -- native-demo` 試用介面；
 它的工作和回覆都是模擬的。實際工作若要在重新啟動後保留，請在 `--` 前加上
@@ -219,6 +221,7 @@ Tendyard 透過 Claude Code、Codex、Pi 和 Antigravity CLI 自己的協定驅�
 agentapi server -- claude
 agentapi server --state-db ~/.agentapi/myproject.db -- codex
 agentapi server --type pi -- ./my-pi-wrapper
+agentapi server -- agy --sandbox
 ```
 
 其他 agent 會讓 Tendyard 在啟動時停止並顯示錯誤；不支援 Aider、Goose、Gemini CLI 等其他終端機程式。

@@ -93,6 +93,7 @@ has the complete commit history.
 - Answer approvals, questions and plans with [decision cards](docs/chat-ui.md#requests-and-decision-cards).
   Change [permissions, model and effort](docs/agents.md#settings-permission-mode-model-and-effort)
   during the session: bypass is the default, with auto, ask and plan also available.
+- Open a `mermaid` code block in a message as a [diagram](docs/chat-ui.md#messages-and-long-tasks), fitted to the window and zoomable.
 - Inspect source, git diffs and HTML, Markdown, Mermaid or image previews in the [file viewer](docs/chat-ui.md#files).
   It resolves paths inside repositories below the working directory; the shared
   [terminal](docs/agents.md#terminal) handles logins and commands, on phones too.
@@ -175,7 +176,8 @@ agentapi server --bind 127.0.0.1 -- claude
 ```
 
 Open http://localhost:3284/chat and send a task. Follow tool calls, read file diffs and answer
-questions in the same page. Use `codex` or `pi` in place of `claude` for another agent.
+questions in the same page. Use `codex`, `pi` or `agy` in place of `claude` for another agent;
+Antigravity CLI logs in with `agy acp --login`, which works without a browser on the machine.
 
 To try the interface without an agent installed, use `agentapi server --bind 127.0.0.1 -- native-demo`.
 Its work and replies are simulated. For real work that should survive a restart, add
@@ -243,6 +245,7 @@ Tendyard runs Claude Code, Codex, Pi and Antigravity CLI through their own proto
 agentapi server -- claude
 agentapi server --state-db ~/.agentapi/myproject.db -- codex
 agentapi server --type pi -- ./my-pi-wrapper
+agentapi server -- agy --sandbox
 ```
 
 Any other agent stops Tendyard at startup with an error; Aider, Goose, Gemini CLI and other
