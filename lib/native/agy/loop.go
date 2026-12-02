@@ -90,16 +90,19 @@ func (a *Adapter) runOnLoop(fn func()) bool {
 	return a.host.RunOnLoop(fn)
 }
 
-// handleExit fails what waits on Antigravity CLI once its stdout closed, and
-// ends a running turn.
+// handleExit fails what waits on Antigravity CLI once its stdout closed,
+// and finishes the messages of a running turn. The turn isn't reported
+// ended: the conversation ends it when Wait returns, and reports the exit.
 func (a *Adapter) handleExit() {
 	a.mu.Lock()
 	a.exited = true
 	a.permissions = make(map[string]*permission)
 	a.mu.Unlock()
 	a.calls.Close(errExited)
-	if a.isTurnActive() {
-		a.endTurn(native.TurnResult{StopReason: native.StopReasonError, Error: "Antigravity CLI exited during the turn"})
+	if _, _, ok := a.stopTurn(); ok {
+		a.finishMessage()
+		a.finishTools()
+		a.loop.turn = 0
 	}
 	a.flushThrottled(true)
 	a.log.Info("Antigravity CLI closed its output")
@@ -383,16 +386,35 @@ func (a *Adapter) currentPrompt() native.Input {
 
 // endTurn reports the end of the running turn, once.
 func (a *Adapter) endTurn(result native.TurnResult) {
+	turn, interrupted, ok := a.stopTurn()
+	if !ok {
+		return
+	}
+	if interrupted && result.StopReason != native.StopReasonError {
+		result = native.TurnResult{StopReason: native.StopReasonInterrupted}
+	}
+	// A turn that ended before anything showed it began.
+	a.startTurn(turn, a.currentPrompt())
+	a.finishMessage()
+	a.finishTools()
+	// The conversation expires the requests of the turn.
+	a.cancelPermissions(false)
+	a.loop.turn = 0
+	a.loop.sink.TurnCompleted(result)
+	a.readQuota()
+}
+
+// stopTurn ends the running turn on the adapter's side: the steers that
+// wait fail and Close stops waiting. It returns the turn and whether it
+// was interrupted, and false without a running turn.
+func (a *Adapter) stopTurn() (turn int, interrupted, ok bool) {
 	a.mu.Lock()
 	if !a.turnActive {
 		a.mu.Unlock()
-		return
+		return 0, false, false
 	}
-	turn := a.turnSeq
+	turn, interrupted = a.turnSeq, a.interrupted
 	a.turnActive = false
-	if a.interrupted && result.StopReason != native.StopReasonError {
-		result = native.TurnResult{StopReason: native.StopReasonInterrupted}
-	}
 	a.interrupted = false
 	ended := a.turnEnded
 	steers := a.steers
@@ -405,15 +427,7 @@ func (a *Adapter) endTurn(result native.TurnResult) {
 		close(ended)
 	}
 	a.loop.interrupt.Stop()
-	// A turn that ended before anything showed it began.
-	a.startTurn(turn, a.currentPrompt())
-	a.finishMessage()
-	a.finishTools()
-	// The conversation expires the requests of the turn.
-	a.cancelPermissions(false)
-	a.loop.turn = 0
-	a.loop.sink.TurnCompleted(result)
-	a.readQuota()
+	return turn, interrupted, true
 }
 
 // reportLogin tells the sink the login is missing, once per turn.

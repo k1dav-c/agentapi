@@ -485,9 +485,17 @@ func TestExitDuringTurn(t *testing.T) {
 	h := newHarness(t, nil, "")
 	h.handshake()
 	h.turn("hi")
+	h.g.chunk("agent_message_chunk", "Let me look.")
+	h.g.update(map[string]any{"sessionUpdate": "tool_call", "toolCallId": "call-1", "status": "in_progress", "title": "ls", "kind": "execute"})
 	h.g.exit()
-	h.waitFor("turn_completed:error")
-	assert.Contains(t, h.sink.State().Results[0].Error, "exited")
+	require.NoError(t, h.a.Wait())
+	// The conversation ends the turn of an agent that exited, and reports
+	// the exit once: the adapter doesn't end the turn too.
+	assert.Empty(t, h.sink.State().Results)
+	final := h.sink.Final()
+	require.Len(t, final, 3)
+	assert.Equal(t, "Let me look.", final[1].Content[0].Text)
+	assert.Equal(t, "failed", final[2].Content[0].Status, "the tool call didn't finish")
 	err := h.a.StartTurn(context.Background(), native.Input{Text: "again"})
 	assert.True(t, errors.Is(err, errExited), err)
 }

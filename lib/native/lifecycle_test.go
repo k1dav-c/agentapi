@@ -359,10 +359,12 @@ func TestExitStartsTheAgentAgainOnItsSession(t *testing.T) {
 	assert.Equal(t, 2*time.Second, call.Duration)
 	r1, _ := c.Request("r1")
 	assert.Equal(t, agentstate.RequestStatusExpired, r1.Status, "the agent that asked is gone")
+	// The adapter doesn't end the turn of an agent that exited; the
+	// conversation does, and reports the exit once.
 	assert.False(t, c.TurnActive())
 	assert.Equal(t, conv.StatusInitializing, c.Status())
 	assert.Equal(t, []native.AgentExit{{Err: crash, Attempt: 1, Attempts: 3, Delay: 2 * time.Second}}, rec.get().exits)
-	assert.Contains(t, rec.get().errors, "The agent exited: exit status 1: out of memory. AgentAPI starts it again on its session in 2s (attempt 1 of 3).")
+	assert.Equal(t, []string{"The agent exited: exit status 1: out of memory. AgentAPI starts it again on its session in 2s (attempt 1 of 3)."}, rec.get().errors)
 	require.Eventually(t, first.Closed, 5*time.Second, time.Millisecond)
 	call.Release()
 	clock.Advance(2 * time.Second).MustWait(ctx)
