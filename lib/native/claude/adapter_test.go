@@ -48,6 +48,7 @@ func resumed(t *testing.T, cfg Config, resumeRef string, proc *fakeProcess) (*Ad
 	require.Equal(t, "control_request:initialize", signature(init))
 	proc.answer(t, init, `{"claude_code_version":"2.1.299"}`)
 	require.NoError(t, <-errCh)
+	proc.waitUsageAsked(t)
 	return a, sink
 }
 
@@ -148,10 +149,10 @@ func TestClose(t *testing.T) {
 
 	t.Run("a write is blocked", func(t *testing.T) {
 		t.Parallel()
-		// The CLI reads the initialize and get_settings requests, then
-		// hangs.
+		// The CLI reads the initialize, get_settings and get_usage
+		// requests, then hangs.
 		proc := newFakeProcess("")
-		proc.stallAfter = 2
+		proc.stallAfter = 3
 		a, _ := started(t, Config{StopTimeout: 10 * time.Millisecond}, proc)
 		turnErr := make(chan error, 1)
 		go func() { turnErr <- a.StartTurn(context.Background(), native.Input{Text: "hi"}) }()
@@ -175,9 +176,10 @@ func TestClose(t *testing.T) {
 // unconfirmed.
 func TestStartTurnGivesUpWithTheContext(t *testing.T) {
 	t.Parallel()
-	// The CLI reads the initialize and get_settings requests, then hangs.
+	// The CLI reads the initialize, get_settings and get_usage requests,
+	// then hangs.
 	proc := newFakeProcess("")
-	proc.stallAfter = 2
+	proc.stallAfter = 3
 	a, _ := started(t, Config{StopTimeout: 10 * time.Millisecond}, proc)
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
