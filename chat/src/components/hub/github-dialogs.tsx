@@ -5,9 +5,9 @@ import {ArrowRight, Building2, Github, KeyRound, ListChecks, RefreshCw, RotateCc
 import {toast} from "sonner";
 import {Button} from "@/components/ui/button";
 import {Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle} from "@/components/ui/dialog";
-import {hubErrorText} from "@/lib/hub-api";
 import type {GitHubStatus} from "@/lib/hub-dispatch";
 import {appSettingsURL, connectURL, orgName, ownerOrg} from "@/lib/hub-github";
+import {useAction} from "@/lib/use-action";
 import {cn} from "@/lib/utils";
 import {GitHubLink} from "./github-app-card";
 import {fieldClass} from "./styles";
@@ -149,24 +149,16 @@ export function DisconnectDialog({
   onClose: () => void;
   onDisconnect: () => Promise<void>;
 }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const {busy, error, run, reset} = useAction();
   useEffect(() => {
-    if (open) setError("");
-  }, [open]);
-  const disconnect = async () => {
-    setBusy(true);
-    setError("");
-    try {
+    if (open) reset();
+  }, [open, reset]);
+  const disconnect = () =>
+    run(async () => {
       await onDisconnect();
       toast.success(`Disconnected ${status.slug}`, {description: "It is still on GitHub."});
       onClose();
-    } catch (e) {
-      setError(hubErrorText(e));
-    } finally {
-      setBusy(false);
-    }
-  };
+    });
   const jobs = activeJobs === 1 ? "The job at work" : activeJobs > 1 ? `The ${activeJobs} jobs at work` : "Jobs at work";
   return (
     <Dialog open={open} onOpenChange={(next) => !next && !busy && onClose()}>

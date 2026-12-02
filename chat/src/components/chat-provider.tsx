@@ -63,6 +63,7 @@ import {useSessionCost} from "./use-session-cost";
 import {useTranscript} from "./use-transcript";
 import {Store, useStoreSelector} from "@/lib/store";
 import {useLatest, useStableCallback} from "@/lib/use-stable-callback";
+import {useLoaded} from "@/lib/use-loaded";
 
 export type {DraftMessage, Message, RichContentBlock, RichMessage, Usage} from "@/lib/conversation";
 
@@ -273,7 +274,6 @@ function ChatSession({ agentAPIUrl, children }: PropsWithChildren<{agentAPIUrl: 
   const customTitle = searchParams.get("title") ?? undefined;
   const workspaceValue = searchParams.get("workspace");
   const workspaceParam = workspaceValue ? httpURL(workspaceValue, window.location.origin) : undefined;
-  const [serverWorkspaceUrl, setServerWorkspaceUrl] = useState<string>();
   // The conversation: messages, rich messages, requests, the server's
   // tasks, and the point of the server's conversation it is at
   // (lib/conversation-state).
@@ -363,19 +363,10 @@ function ChatSession({ agentAPIUrl, children }: PropsWithChildren<{agentAPIUrl: 
 
   // The Coder workspace link, when the URL doesn't give one: asked on every
   // connection, so it also shows once the user signed in.
+  const [serverWorkspace, loadWorkspace] = useLoaded(useCallback(() => api.getWorkspaceUrl(), [api]));
   useEffect(() => {
-    if (workspaceParam || connectionStatus !== "connected") return;
-    let active = true;
-    api.getWorkspaceUrl().then(
-      (url) => {
-        if (active) setServerWorkspaceUrl(url);
-      },
-      () => undefined,
-    );
-    return () => {
-      active = false;
-    };
-  }, [api, connectionStatus, workspaceParam]);
+    if (!workspaceParam && connectionStatus === "connected") loadWorkspace();
+  }, [connectionStatus, loadWorkspace, workspaceParam]);
 
   const {loading, sendMessage, retryFailedMessage, dismissFailedMessage} = useDrafts({agentAPIUrl, api, messages, dispatch: dispatchConversation, queueChanged});
 
@@ -539,7 +530,7 @@ function ChatSession({ agentAPIUrl, children }: PropsWithChildren<{agentAPIUrl: 
     sessionName,
     agentSessionId: agentSessionId || sessionCost?.agent_session_id || "",
     customTitle,
-    workspaceUrl: workspaceParam ?? serverWorkspaceUrl,
+    workspaceUrl: workspaceParam ?? serverWorkspace?.data,
   };
   // Components read a part of the state with useChatSelector and render
   // again only when that part changes; the state is handed over once this

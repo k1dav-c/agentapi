@@ -50,6 +50,7 @@ import {
 } from "@/lib/hub-providers";
 import {providerPeriod, providerTitle, providerTotals, type ProviderTotal} from "@/lib/hub-spend";
 import {providerHealthTotals, type ProviderHealthTotal} from "@/lib/provider-health";
+import {useAction} from "@/lib/use-action";
 import {cn} from "@/lib/utils";
 import {PricesNote, ProviderPrices, RefreshPrices} from "./provider-prices";
 import {ProviderHealthLine} from "./provider-health";
@@ -85,7 +86,7 @@ export function ProvidersSettings({
   const [editing, setEditing] = useState<Editing | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
+  const {busy: refreshing, run: runRefresh} = useAction();
   // A save may close only the operation that started it, not an editor or
   // confirmation opened while its request was under way.
   const operation = useRef(0);
@@ -157,18 +158,15 @@ export function ProvidersSettings({
     save(list.map((each) => (each.id === provider.id ? withPriceChoice(each, model, choice) : keptChange(each))));
   // refreshPrices has the hub get OpenRouter's prices again; it answers the
   // providers, with why OpenRouter failed if it did.
-  const refreshPrices = async () => {
-    setRefreshing(true);
-    try {
-      const answer = await api.refreshPrices();
-      setSnapshot(answer);
-      if (answer.prices?.error) toast.error("Couldn't get OpenRouter's prices", {description: `${answer.prices.error}. The hub keeps those it had.`});
-    } catch (error) {
-      toast.error("Couldn't refresh the prices", {description: hubErrorText(error)});
-    } finally {
-      setRefreshing(false);
-    }
-  };
+  const refreshPrices = () =>
+    runRefresh(
+      async () => {
+        const answer = await api.refreshPrices();
+        setSnapshot(answer);
+        if (answer.prices?.error) toast.error("Couldn't get OpenRouter's prices", {description: `${answer.prices.error}. The hub keeps those it had.`});
+      },
+      {failed: "Couldn't refresh the prices"},
+    );
   const remove = async (provider: Provider) => {
     const started = operation.current;
     if ((await save(list.filter((each) => each.id !== provider.id).map(keptChange))) && operation.current === started) setDeleting(null);

@@ -5,8 +5,9 @@ import {Plus, RefreshCw, Trash2, TriangleAlert} from "lucide-react";
 import {Button} from "@/components/ui/button";
 import {Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle} from "@/components/ui/dialog";
 import {displayName, type HubInstance} from "@/lib/hub";
-import {createHubAPI, hubErrorText} from "@/lib/hub-api";
+import {createHubAPI} from "@/lib/hub-api";
 import {hubLimits} from "@/lib/hub-schema";
+import {useAction} from "@/lib/use-action";
 import {JoinMachine} from "./join-machine";
 import {fieldClass, sectionClass} from "./styles";
 
@@ -22,25 +23,18 @@ export type Naming = {mode: "new"; id: string} | {mode: "rename"; from: string};
 export function AddInstance({root, open, onOpenChange, onAdded}: {root: string; open: boolean; onOpenChange: (open: boolean) => void; onAdded: (id: string) => void}) {
   const [url, setURL] = useState("");
   const [token, setToken] = useState("");
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
+  // A failure shows why not, as the hub said it.
+  const {busy, error, run} = useAction();
   const api = useMemo(() => createHubAPI(root), [root]);
-  const submit = async (event: React.FormEvent) => {
+  const submit = (event: React.FormEvent) => {
     event.preventDefault();
-    setBusy(true);
-    setError("");
-    try {
+    void run(async () => {
       const id = await api.addInstance({url: url.trim(), token: token.trim()});
       setURL("");
       setToken("");
       onOpenChange(false);
       onAdded(id);
-    } catch (error) {
-      // Why not, as the hub said it.
-      setError(hubErrorText(error));
-    } finally {
-      setBusy(false);
-    }
+    });
   };
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -178,16 +172,11 @@ export function ForgetStopped({
   onClose: () => void;
   onForget: (ids: string[]) => Promise<void>;
 }) {
-  const [busy, setBusy] = useState(false);
+  // onForget says how it went.
+  const {busy, run} = useAction();
   const n = instances?.length ?? 0;
   const forget = async () => {
-    if (!instances) return;
-    setBusy(true);
-    try {
-      await onForget(instances.map((instance) => instance.id));
-    } finally {
-      setBusy(false);
-    }
+    if (instances) await run(() => onForget(instances.map((instance) => instance.id)));
   };
   return (
     <Dialog open={instances !== null} onOpenChange={(open) => !open && !busy && onClose()}>
