@@ -518,6 +518,13 @@ func TestPIDFileOperations(t *testing.T) {
 			_ = foreignProcess.Process.Kill()
 			_ = foreignProcess.Wait()
 		})
+		// Until it execs, the child runs this test's executable.
+		self, err := os.Executable()
+		require.NoError(t, err)
+		require.Eventually(t, func() bool {
+			exe, err := os.Readlink(fmt.Sprintf("/proc/%d/exe", foreignProcess.Process.Pid))
+			return err == nil && exe != self
+		}, 5*time.Second, time.Millisecond)
 
 		require.NoError(t, os.WriteFile(pidFile, []byte(fmt.Sprintf("%d\n", foreignProcess.Process.Pid)), 0o600))
 		require.NoError(t, writePIDFile(pidFile, discardLogger))
