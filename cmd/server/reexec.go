@@ -3,6 +3,8 @@ package server
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -16,6 +18,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/selfupdate"
 )
 
@@ -325,4 +328,122 @@ func (s *selfExec) markInitialPromptSent() {
 	if s != nil {
 		s.promptSent.Store(true)
 	}
+}
+
+// initialPromptSentEnv tells the program a restart in place runs that
+// the initial prompt went out already: it gets the same arguments
+// (--initial-prompt, or AGENTAPI_INITIAL_PROMPT), and without a state
+// database it starts a new session, which would get the prompt again.
+const initialPromptSentEnv = "AGENTAPI_INITIAL_PROMPT_SENT"
+
+// initialPromptOnce returns the initial prompt to send: prompt, or none if
+// the program that restarted in place into this one sent it, in which case
+// self carries that on to the next restart. Otherwise self carries it once
+// the agent got the prompt (markInitialPromptSent). With a state database
+// it returns prompt: the restored conversation has it, so it isn't sent
+// again.
+func initialPromptOnce(prompt string, stateDB bool, logger *slog.Logger, self *selfExec) string {
+	_, sent := os.LookupEnv(initialPromptSentEnv)
+	_ = os.Unsetenv(initialPromptSentEnv)
+	self.setEnv(initialPromptSentEnv, "")
+	if prompt == "" || stateDB {
+		return prompt
+	}
+	if self != nil {
+		self.carryPromptSent = true
+	}
+	if sent {
+		self.markInitialPromptSent()
+		logger.Info("Not sending the initial prompt again after the restart in place")
+		return ""
+	}
+	return prompt
+}
+
+// resumeSessionEnv carries the agent's session to the program a restart in
+// place runs when there is no state database, which would restore the
+// conversation and resume the session itself: "<agent type>:<session>".
+// The new program resumes the session and reads its conversation from the
+// session's log, as the Sessions resume does. It is internal: AgentAPI
+// sets it for itself only, and removes it before it starts the agent.
+const resumeSessionEnv = "AGENTAPI_RESUME_SESSION"
+
+// carrySession is the value of resumeSessionEnv for the session ref of an
+// agent of agentType; empty, which sets nothing, without a session.
+func carrySession(agentType instanceapi.AgentType, ref string) string {
+	if ref == "" {
+		return ""
+	}
+	return string(agentType) + ":" + ref
+}
+
+// carriedSession returns the session the program that restarted in place
+// into this one carried over (resumeSessionEnv), for the agent to resume:
+// none with a state database, which restores the session itself, or for
+// another agent. The variable is removed, from this process and from what
+// self runs again with, so that neither the agent nor a later restart sees
+// it; the next restart sets the session then open.
+func carriedSession(opts serverOptions, logger *slog.Logger, self *selfExec) string {
+	carried, ok := os.LookupEnv(resumeSessionEnv)
+	_ = os.Unsetenv(resumeSessionEnv)
+	self.setEnv(resumeSessionEnv, "")
+	if !ok || opts.printOpenAPI {
+		return ""
+	}
+	agentType, ref, _ := strings.Cut(carried, ":")
+	switch {
+	case opts.stateDB != "":
+		return ""
+	case ref == "" || agentType != string(opts.agentType):
+		logger.Warn("Not resuming the session carried over the restart in place: it isn't this agent's", "carried", carried, "agentType", opts.agentType)
+		return ""
+	}
+	return ref
+}
+
+// generatedAPITokenEnv carries a generated API token to the program a
+// restart in place runs: it gets the same arguments, and --api-token
+// without a value would generate another token, signing every client out.
+// procenv keeps it from the agent, as every AGENTAPI_*_TOKEN.
+const generatedAPITokenEnv = "AGENTAPI_GENERATED_API_TOKEN"
+
+// resolveAPIToken returns the token the API asks for: none, the given one,
+// or a random one, which it prints with the chat's sign-in URL. A random
+// one is kept for self to run again with (generatedAPITokenEnv); after a
+// restart in place, it is the one generated before.
+func resolveAPIToken(opts serverOptions, logger *slog.Logger, self *selfExec) (string, error) {
+	kept := os.Getenv(generatedAPITokenEnv)
+	_ = os.Unsetenv(generatedAPITokenEnv)
+	self.setEnv(generatedAPITokenEnv, "")
+	switch opts.apiToken {
+	case "":
+		return "", nil
+	case "generate":
+		token := kept
+		if isGeneratedAPIToken(token) {
+			logger.Info("Kept the generated API token across the restart in place")
+		} else {
+			var tokenBytes [32]byte
+			if _, err := rand.Read(tokenBytes[:]); err != nil {
+				return "", fmt.Errorf("generate API token: %w", err)
+			}
+			token = hex.EncodeToString(tokenBytes[:])
+		}
+		self.setEnv(generatedAPITokenEnv, token)
+		fmt.Fprintf(os.Stderr, "API token: %s\n", token)
+		// The token goes in the URL fragment, which the browser never sends
+		// to a server or proxy; the chat UI trades it for a session cookie.
+		fmt.Fprintf(os.Stderr, "Chat UI: %s\n", chatSignInURL(opts.bind, opts.port, token))
+		return token, nil
+	default:
+		logger.Info("API token authentication enabled")
+		return opts.apiToken, nil
+	}
+}
+
+// isGeneratedAPIToken reports whether token is one resolveAPIToken
+// generates: 32 random bytes in hex.
+func isGeneratedAPIToken(token string) bool {
+	decoded, err := hex.DecodeString(token)
+	return err == nil && len(decoded) == 32
 }
