@@ -137,7 +137,7 @@ poses as that agent.
    arguments the launcher starts it with go in `defaultAgentArgs` (`lib/host/config.go`)
 4. If it keeps session logs, add their format in `lib/agentlog/<agent>log` and read them in
    `lib/sessions`
-5. Add its display name in `chat/src/lib/agents.ts`
+5. Add its entry to `AGENTS` in `chat/src/lib/agents.ts` (name, mark, login command, whether a restart updates it); the chat and the hub page derive the rest from it
 
 The `exhaustive` linter checks every switch and map over `AgentType`.
 

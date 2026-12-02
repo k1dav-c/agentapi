@@ -1,34 +1,17 @@
-import { CLAUDE_MARK, CODEX_MARK, GEMINI_MARK, PI_MARK, squareTint } from "@/lib/agent-mark";
+import { agentInfo } from "@/lib/agents";
+import { fillOf, squareTint } from "@/lib/agent-mark";
 
 // The agent's mark: its logo when it has one, otherwise a tinted square.
-// A logo has more detail than a square, so it is drawn a little larger.
+// A logo has more detail than a square, so it is drawn a little larger. A
+// mark in currentColor takes the text's.
 export function AgentMark({ agentType, className }: { agentType: string; className?: string }) {
-  if (agentType === "codex") {
+  const mark = agentInfo(agentType)?.mark;
+  if (mark) {
+    const text = mark.paths.some((path) => fillOf(path, "css") === "currentColor");
     return (
-      <svg aria-hidden="true" viewBox={CODEX_MARK.viewBox} className={`shrink-0 text-foreground ${className ?? "size-3.5"}`} data-agent-mark={agentType}>
-        <path fill="currentColor" d={CODEX_MARK.d} />
-      </svg>
-    );
-  }
-  if (agentType === "claude") {
-    return (
-      <svg aria-hidden="true" viewBox={CLAUDE_MARK.viewBox} className={`shrink-0 ${className ?? "size-3.5"}`} data-agent-mark={agentType}>
-        <path fill={squareTint(agentType).css} d={CLAUDE_MARK.d} />
-      </svg>
-    );
-  }
-  if (agentType === "agy") {
-    return (
-      <svg aria-hidden="true" viewBox={GEMINI_MARK.viewBox} className={`shrink-0 ${className ?? "size-3.5"}`} data-agent-mark={agentType}>
-        <path fill={GEMINI_MARK.fill} d={GEMINI_MARK.d} />
-      </svg>
-    );
-  }
-  if (agentType === "pi") {
-    return (
-      <svg aria-hidden="true" viewBox={PI_MARK.viewBox} className={`shrink-0 ${className ?? "size-3.5"}`} data-agent-mark={agentType}>
-        {PI_MARK.paths.map((path) => (
-          <path key={path.d} fill={path.fill} d={path.d} />
+      <svg aria-hidden="true" viewBox={mark.viewBox} className={`shrink-0 ${text ? "text-foreground " : ""}${className ?? "size-3.5"}`} data-agent-mark={agentType}>
+        {mark.paths.map((path) => (
+          <path key={path.d} fill={fillOf(path, "css")} d={path.d} />
         ))}
       </svg>
     );

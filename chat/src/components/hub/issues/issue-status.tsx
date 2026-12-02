@@ -5,7 +5,7 @@ import {ArrowRight, ChevronDown, ExternalLink, MessageSquare, RotateCcw, Square}
 import {Button} from "@/components/ui/button";
 import {DropdownMenu, DropdownMenuContent, DropdownMenuTrigger} from "@/components/ui/dropdown-menu";
 import type {HubInstance} from "@/lib/hub";
-import {active, agentLabel, prNumber, type DispatchHost, type DispatchJob} from "@/lib/hub-dispatch";
+import {active, jobAgentName, prNumber, type DispatchHost, type DispatchJob} from "@/lib/hub-dispatch";
 import {activity, formatElapsed} from "@/lib/hub-format";
 import {failureText, logPath, switchAgents, type Card, type Option} from "@/lib/hub-issues";
 import {cn} from "@/lib/utils";
@@ -37,7 +37,7 @@ function Sentence({card, instance, look}: {card: Card; instance?: HubInstance; l
   const since = (job?.runs ?? []).at(-1)?.started_at || job?.created_at;
   const elapsed = useHubTime((now) => formatElapsed(since, now));
   if (!job) return <>Nobody works on it yet.</>;
-  const who = <span className="font-medium text-foreground">{agentLabel(job.agent)}</span>;
+  const who = <span className="font-medium text-foreground">{jobAgentName(job.agent)}</span>;
   const where = <span className="font-mono text-[0.92em] text-foreground">{job.host}</span>;
   const previous = (job.runs ?? []).at(-2);
   switch (look) {
@@ -45,7 +45,7 @@ function Sentence({card, instance, look}: {card: Card; instance?: HubInstance; l
       return (
         <>
           {who} is starting on {where}
-          {previous && previous.agent !== job.agent ? <>, taking over from {agentLabel(previous.agent)} on the same branch.</> : "."}
+          {previous && previous.agent !== job.agent ? <>, taking over from {jobAgentName(previous.agent)} on the same branch.</> : "."}
         </>
       );
     case "working":
@@ -105,11 +105,11 @@ function ConfirmStrip({confirming, job, busy, onCancel, onConfirm}: {confirming:
       <p className="text-sm text-pretty">
         {confirming.kind === "stop" ? (
           <>
-            Stop {agentLabel(job.agent)}? Its worktree and the branch <code className="font-mono text-[0.92em]">agent/issue-{job.issue}</code> are deleted, on {job.host} and on GitHub.
+            Stop {jobAgentName(job.agent)}? Its worktree and the branch <code className="font-mono text-[0.92em]">agent/issue-{job.issue}</code> are deleted, on {job.host} and on GitHub.
           </>
         ) : (
           <>
-            Stop {agentLabel(job.agent)} and have <span className="font-medium">{agentLabel(confirming.agent)}</span> take over on {job.host}? The branch, the worktree and the pull request stay.
+            Stop {jobAgentName(job.agent)} and have <span className="font-medium">{jobAgentName(confirming.agent)}</span> take over on {job.host}? The branch, the worktree and the pull request stay.
           </>
         )}
       </p>
@@ -118,7 +118,7 @@ function ConfirmStrip({confirming, job, busy, onCancel, onConfirm}: {confirming:
           Cancel
         </Button>
         <Button size="sm" variant={confirming.kind === "stop" ? "destructive" : "default"} disabled={busy} onClick={onConfirm}>
-          {confirming.kind === "stop" ? "Stop and delete the branch" : `Switch to ${agentLabel(confirming.agent)}`}
+          {confirming.kind === "stop" ? "Stop and delete the branch" : `Switch to ${jobAgentName(confirming.agent)}`}
         </Button>
       </div>
     </div>
@@ -257,7 +257,7 @@ export function Status({
           ) : look === "failed" ? (
             <>
               <Button size="sm" disabled={busy} className="max-sm:h-10 max-sm:w-full" onClick={() => void actions.retry(job)}>
-                <RotateCcw className="size-3.5" /> Retry with {agentLabel(job.agent)}
+                <RotateCcw className="size-3.5" /> Retry with {jobAgentName(job.agent)}
               </Button>
             </>
           ) : look === "waiting" ? (
@@ -293,7 +293,7 @@ export function Status({
       )}
       {!job && suggested && (
         <p className="mt-2.5 text-xs text-muted-foreground">
-          Goes to {agentLabel(suggested.agent)} on <span className="font-mono">{suggested.host.hostname}</span>, which {suggested.hasRepo ? "has the repository" : "clones it"} and runs {suggested.host.active} of {suggested.host.max_jobs} jobs. The arrow picks another.
+          Goes to {jobAgentName(suggested.agent)} on <span className="font-mono">{suggested.host.hostname}</span>, which {suggested.hasRepo ? "has the repository" : "clones it"} and runs {suggested.host.active} of {suggested.host.max_jobs} jobs. The arrow picks another.
         </p>
       )}
       {!job && !suggested && disabledReason && <p className="mt-2.5 text-xs text-muted-foreground">{disabledReason}.</p>}

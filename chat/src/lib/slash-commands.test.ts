@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { SLASH_COMMANDS, loginCommand, matchingCommands, parseSlashCommand, pickChoice, runsHere } from "./slash-commands";
+import { SLASH_COMMANDS, matchingCommands, parseSlashCommand, pickChoice, runsHere } from "./slash-commands";
+import { loginCommand } from "./agents";
 
 describe("slash commands", () => {
   test("parses the chat's commands", () => {

@@ -3,7 +3,6 @@
 // terminal and the login. Anything else is sent to the agent as typed (its
 // own commands, e.g. Claude Code's /code-review, still work).
 
-import type {AgentType} from "@/lib/agents";
 import type {Features} from "./features";
 
 export type SlashCommandKind = "model" | "effort" | "mode" | "plan" | "compact" | "clear" | "terminal" | "login" | "help";
@@ -114,24 +113,4 @@ export function pickChoice<T>(arg: string, choices: T[], keys: (choice: T) => st
   if (exact) return exact;
   const prefixed = choices.filter((choice) => keys(choice).some((key) => key.toLowerCase().startsWith(wanted)));
   return prefixed.length === 1 ? prefixed[0] : undefined;
-}
-
-// The command that logs the agent in, in a terminal, when the agent isn't
-// asking for one (then its login card says).
-export function loginCommand(agentType: AgentType): string | undefined {
-  switch (agentType) {
-    case "claude":
-      return "claude auth login";
-    case "codex":
-      // A device code: AgentAPI usually runs without a browser of its own.
-      return "codex login --device-auth";
-    case "pi":
-      // Pi logs in from its own UI: /login once it runs.
-      return "pi";
-    case "agy":
-      // A code to paste: AgentAPI usually runs without a browser of its own.
-      return "agy acp --login";
-    default:
-      return undefined;
-  }
 }

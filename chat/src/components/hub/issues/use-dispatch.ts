@@ -4,7 +4,7 @@ import {useCallback, useEffect, useMemo, useRef, useState} from "react";
 import {toast} from "sonner";
 import {HubAPIError, hubErrorText} from "@/lib/hub-api";
 import {
-  agentLabel,
+  jobAgentName,
   createDispatchAPI,
   jobKey,
   pendingAnswers,
@@ -174,14 +174,14 @@ export function useDispatch(root: string, live?: DispatchBoard) {
     () => ({
       assign: async ({repo, number}, agent, host) => {
         const key = jobKey(repo, number);
-        const response = await run({issue: key}, `assign ${key}`, `${key} went to ${agent ? agentLabel(agent) : "the machine's default agent"}${host ? ` on ${host}` : ""}`, () =>
+        const response = await run({issue: key}, `assign ${key}`, `${key} went to ${agent ? jobAgentName(agent) : "the machine's default agent"}${host ? ` on ${host}` : ""}`, () =>
           api.dispatch({action: "start", repo, issue: number, agent, host}),
         );
         merge(response?.job);
         return response !== undefined;
       },
       retry: async (job) => {
-        const response = await run({issue: job.key}, `retry ${job.key}`, `${agentLabel(job.agent)} starts ${job.key} again`, () =>
+        const response = await run({issue: job.key}, `retry ${job.key}`, `${jobAgentName(job.agent)} starts ${job.key} again`, () =>
           api.dispatch({action: "start", repo: job.repo, issue: job.issue, agent: job.agent}),
         );
         merge(response?.job);
@@ -189,7 +189,7 @@ export function useDispatch(root: string, live?: DispatchBoard) {
       },
       switchTo: async (job, agent) => {
         setPreferred(agent);
-        const response = await run({issue: job.key}, `switch ${job.key} to ${agentLabel(agent)}`, `${agentLabel(agent)} takes over ${job.key}`, () =>
+        const response = await run({issue: job.key}, `switch ${job.key} to ${jobAgentName(agent)}`, `${jobAgentName(agent)} takes over ${job.key}`, () =>
           api.dispatch({action: "start", repo: job.repo, issue: job.issue, agent}),
         );
         merge(response?.job);
@@ -201,7 +201,7 @@ export function useDispatch(root: string, live?: DispatchBoard) {
         return response !== undefined;
       },
       send: async (job, message) => {
-        const response = await run({issue: job.key}, `send ${job.key} a message`, `Sent to ${agentLabel(job.agent)}`, () =>
+        const response = await run({issue: job.key}, `send ${job.key} a message`, `Sent to ${jobAgentName(job.agent)}`, () =>
           api.dispatch({action: "send", repo: job.repo, issue: job.issue, message, author: "hub"}),
         );
         merge(response?.job);

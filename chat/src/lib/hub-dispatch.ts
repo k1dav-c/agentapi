@@ -6,6 +6,7 @@
 // hub's API does, and for an answer that isn't what its route sends (each
 // is checked at the door, as the stream's events are).
 
+import {knownAgentName} from "./agents";
 import {objectsWith, type HubWire} from "./hub";
 import {HubAPIError, hubCall} from "./hub-api";
 import type {Fetcher} from "./hub-update";
@@ -24,11 +25,11 @@ export type CreateIssueResponse = HubWire["DispatchCreateIssueResponse"];
 export type JobState = DispatchJob["state"];
 export type ClearJobsBody = HubWire["DispatchClearJobsBody"];
 
-const agentLabels: Record<string, string> = {claude: "Claude Code", codex: "Codex", pi: "Pi", agy: "Antigravity CLI", "native-demo": "Demo"};
-
-// agentLabel names an agent for people; "" is the machine's default.
-export function agentLabel(agent: string): string {
-  return agent === "" ? "Machine's default" : (agentLabels[agent] ?? agent);
+// jobAgentName names the agent a launcher runs, as a job or a machine
+// gives it: "" is the machine's default, and one this build doesn't know
+// goes by its program.
+export function jobAgentName(agent: string): string {
+  return agent === "" ? "Machine's default" : (knownAgentName(agent) ?? agent);
 }
 
 // jobKey is a job's key, owner/repo#issue.

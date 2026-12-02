@@ -115,7 +115,7 @@ Tendyard speaks Claude Code's stream-json, `codex app-server` JSON-RPC, `pi --mo
 2. Add the `AgentType` constant and its `Agent` in `agents` (`lib/instanceapi/instance.go`): the name `--type`, the launcher and the dispatch know it by, and its display name
 3. Add its `agentSpec` in `agentSpecs` (`cmd/server/agents.go`): the adapter's factory, `providers` if the adapter is a `native.ProviderRunner`, and the command that updates its CLI if the CLI only updates when asked. Help, `--type` and the launcher's agents follow from these two tables; arguments the launcher starts it with go in `defaultAgentArgs` (`lib/host/config.go`)
 4. If it keeps session logs, add their format in `lib/agentlog/<agent>log` and read them in `lib/sessions`
-5. Add display name in `chat/src/lib/agents.ts`
+5. Add its entry to `AGENTS` in `chat/src/lib/agents.ts` (name, mark, login command, whether a restart updates it); the chat and the hub page derive the rest from it
 
 ### Exhaustive switch/map enforcement
 

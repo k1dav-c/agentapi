@@ -1,7 +1,6 @@
 import {describe, expect, test} from "bun:test";
 import {idleInstance as instance, summary} from "./hub-fixtures";
 import {
-  agentLabel,
   agentOf,
   agentsIn,
   countAgents,
@@ -53,7 +52,6 @@ describe("agent filter", () => {
   test("Claude Code, Codex and Pi by type; any other agent, or none reported, is other", () => {
     expect(rows.map(agentOf)).toEqual(["claude", "codex", "codex", "pi", "other", "other", "other"]);
     expect(agentOf(instance("x", {agent_type: "toString"}))).toBe("other");
-    expect(["claude", "codex", "pi", "other"].map((agent) => agentLabel(agent as never))).toEqual(["Claude Code", "Codex", "Pi", "Other"]);
   });
 
   test("none picked is every agent; the ones picked, any of them", () => {

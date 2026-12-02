@@ -5,7 +5,7 @@
 
 import type {HubInstance} from "./hub";
 import {instanceState} from "./hub";
-import {active, agentLabel, hostAgents, hostsFor, jobKey, type DispatchHost, type DispatchJob, type DispatchMessage, type DispatchRun, type GitHubIssue} from "./hub-dispatch";
+import {active, jobAgentName, hostAgents, hostsFor, jobKey, type DispatchHost, type DispatchJob, type DispatchMessage, type DispatchRun, type GitHubIssue} from "./hub-dispatch";
 
 // Stage is where an issue is in its pipeline.
 export type Stage = "todo" | "working" | "review" | "failed" | "done";
@@ -169,7 +169,7 @@ interface Unavailable {
 // undefined when it can.
 export function whyNot(host: DispatchHost, repo: string, agent: string): string | undefined {
   if (!host.online) return "offline";
-  if (!(host.agents ?? []).includes(agent)) return `doesn't run ${agentLabel(agent)}`;
+  if (!(host.agents ?? []).includes(agent)) return `doesn't run ${jobAgentName(agent)}`;
   if (host.active >= host.max_jobs) return `full, ${host.active} of ${host.max_jobs} jobs`;
   if (!(host.repos ?? []).includes(repo) && !host.clone) return "no repo, doesn't clone";
   return undefined;
@@ -272,7 +272,7 @@ export function endReason(run: Pick<DispatchRun, "end_reason" | "ended_at" | "mi
   if (!run.ended_at) return "";
   switch (run.end_reason) {
     case "replaced":
-      return next ? `Handed over to ${agentLabel(next.agent)}` : "Handed over";
+      return next ? `Handed over to ${jobAgentName(next.agent)}` : "Handed over";
     case "failed":
       return "Failed";
     case "done":

@@ -2,7 +2,7 @@
 
 import {CircleDot, Github, MessageSquareText} from "lucide-react";
 import {AgentMark} from "@/components/agent-mark";
-import {agentLabel, type DispatchJob} from "@/lib/hub-dispatch";
+import {jobAgentName, type DispatchJob} from "@/lib/hub-dispatch";
 import {formatTimeAndDay} from "@/lib/hub-format";
 import {endReason, formatRunDuration, messageFrom, runSeconds, timeline} from "@/lib/hub-issues";
 import {cn} from "@/lib/utils";
@@ -31,7 +31,7 @@ export function RunTimeline({job, onOpenChat}: {job: DispatchJob; onOpenChat: (i
               <div className="min-w-0 flex-1 pt-0.5">
                 <p className="flex items-baseline gap-2 text-xs text-muted-foreground">
                   <span className="min-w-0">
-                    <span className="font-medium text-foreground">{messageFrom(message)}</span> to {agentLabel(message.agent)}
+                    <span className="font-medium text-foreground">{messageFrom(message)}</span> to {jobAgentName(message.agent)}
                   </span>
                   <span className="ml-auto shrink-0 tabular-nums">{formatTimeAndDay(entry.at, now)}</span>
                 </p>
@@ -54,7 +54,7 @@ export function RunTimeline({job, onOpenChat}: {job: DispatchJob; onOpenChat: (i
             </span>
             <div className="min-w-0 flex-1 pt-0.5">
               <p className="flex items-baseline gap-2 text-sm">
-                <span className="font-medium">{agentLabel(run.agent)}</span>
+                <span className="font-medium">{jobAgentName(run.agent)}</span>
                 <span className="min-w-0 truncate font-mono text-xs text-muted-foreground">{run.host}</span>
                 <span className="ml-auto shrink-0 text-sm tabular-nums">{(run.cost?.usd ?? 0) > 0 ? <Money usd={run.cost.usd} /> : <span className="text-muted-foreground/60">—</span>}</span>
               </p>

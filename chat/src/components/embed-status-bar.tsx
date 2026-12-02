@@ -2,7 +2,7 @@
 
 import { Hash } from "lucide-react";
 import {useChatSelector} from "./chat-provider";
-import {AgentType} from "@/lib/agents";
+import {agentDisplayName} from "@/lib/agents";
 import {sameValue} from "@/lib/agent-status";
 import { formatTokens } from "@/lib/format";
 import { getStatusMeta } from "@/lib/session-status";
@@ -17,10 +17,7 @@ export function EmbedStatusBar() {
 
   const status = getStatusMeta(agentState, waitingFor);
   const StatusIcon = status.icon;
-  const agentName = customTitle
-    ?? (agentType !== "unknown" && AgentType[agentType]
-      ? AgentType[agentType].displayName
-      : "Remote agent");
+  const agentName = customTitle ?? agentDisplayName(agentType, "Remote agent");
 
   return (
     <div className="flex h-8 shrink-0 items-center justify-between border-b bg-background/90 px-3 text-xs backdrop-blur-xl">
