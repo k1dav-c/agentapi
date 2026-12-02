@@ -1,13 +1,21 @@
 package dispatch
 
 import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/netip"
 	"net/url"
+	"strings"
 	"syscall"
 	"time"
+
+	"github.com/coder/agentapi/lib/jsonapi"
 )
 
 // A launcher's URL comes from its host.* events, which any machine with the
@@ -88,4 +96,59 @@ func newLauncherClient(allowLoopback bool) *http.Client {
 			return http.ErrUseLastResponse
 		},
 	}
+}
+
+// callLauncher calls h's launcher; an error answer becomes an Error with
+// its status and code.
+func (s *Service) callLauncher(ctx context.Context, h Host, method, path string, body, out any) error {
+	var reader io.Reader
+	if body != nil {
+		data, err := json.Marshal(body)
+		if err != nil {
+			return err
+		}
+		reader = bytes.NewReader(data)
+	}
+	// Also a URL kept before the hub checked it in HostEvent.
+	if err := checkLauncherURL(h.URL, s.config.AllowLoopback); err != nil {
+		return jsonapi.Errorf(http.StatusBadGateway, "host_unreachable", "the machine %s: %v", h.Hostname, err)
+	}
+	u, err := url.JoinPath(h.URL, "/")
+	if err != nil {
+		return err
+	}
+	if _, ok := ctx.Deadline(); !ok {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, callTimeout)
+		defer cancel()
+	}
+	req, err := http.NewRequestWithContext(ctx, method, strings.TrimSuffix(u, "/")+path, reader)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+h.Token)
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	resp, err := s.config.HTTP.Do(req)
+	if err != nil {
+		// A call that never reached the launcher did nothing there; one
+		// that got no answer may have.
+		if op := (*net.OpError)(nil); errors.As(err, &op) && op.Op == "dial" {
+			return jsonapi.Errorf(http.StatusBadGateway, "host_unreachable", "the machine %s: %v", h.Hostname, err)
+		}
+		return jsonapi.Errorf(http.StatusGatewayTimeout, "host_no_answer", "the machine %s didn't answer: %v", h.Hostname, err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	data, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if resp.StatusCode >= 300 {
+		if code, message := jsonapi.ReadError(data); message != "" {
+			return &jsonapi.Error{Status: resp.StatusCode, Code: code, Message: h.Hostname + ": " + message}
+		}
+		return jsonapi.Errorf(http.StatusBadGateway, "host_failed", "the machine %s answered %s", h.Hostname, resp.Status)
+	}
+	if out != nil && len(data) > 0 {
+		return json.Unmarshal(data, out)
+	}
+	return nil
 }
