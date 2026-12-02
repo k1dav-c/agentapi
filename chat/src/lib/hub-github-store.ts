@@ -5,8 +5,8 @@
 // all that came before it: an earlier one that answers late is dropped.
 
 import {createDispatchAPI, type GitHubRepo, type GitHubStatus} from "./hub-dispatch";
-import {hubErrorText} from "./hub-api";
 import type {Loaded} from "./use-loaded";
+import {getErrorMessage} from "./error-utils";
 
 // The repositories the hub lists for the app: not asked (no installation),
 // on their way, listed, or the hub couldn't.
@@ -75,7 +75,7 @@ export function createGitHubStore(api: GitHubAPI): GitHubStore {
     } catch (error) {
       if (seq !== latest) return undefined;
       set({status: state.status.state === "ready" ? state.status : {state: "error", error}, reading: false});
-      return hubErrorText(error);
+      return getErrorMessage(error);
     }
   };
 

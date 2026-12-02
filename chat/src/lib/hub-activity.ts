@@ -8,7 +8,7 @@ import {formatTokens, formatUSD} from "./format";
 import type {HubWire} from "./hub";
 import {hubCall} from "./hub-api";
 import {formatWork} from "./hub-work";
-import type {Fetcher} from "./hub-update";
+import type {Fetcher} from "./http";
 
 export type ActivityDay = HubWire["ActivityDay"];
 export type Activity = HubWire["ActivityBody"];
@@ -167,7 +167,7 @@ export function browserTimeZone(): string {
   }
 }
 
-// fetchActivity reads the activity in timeZone; it throws HubAPIError.
+// fetchActivity reads the activity in timeZone; it throws ApiError.
 export async function fetchActivity(root: string, timeZone: string, fetcher?: Fetcher): Promise<Activity> {
   const response = await hubCall(root, fetcher)(`/api/activity?tz=${encodeURIComponent(timeZone)}`);
   const activity = parseActivity(await response.json().catch(() => null));

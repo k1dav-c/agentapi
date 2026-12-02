@@ -4,11 +4,11 @@ import {useCallback, useEffect, useState} from "react";
 import {toast} from "sonner";
 import {Moon, Pin, Smartphone, Trash2} from "lucide-react";
 import {Button} from "@/components/ui/button";
-import {hubErrorText} from "@/lib/hub-api";
 import {formatTimeAndDay} from "@/lib/hub-format";
 import type {PushDevice, PushPrefsChange} from "@/lib/hub-push";
 import {cn} from "@/lib/utils";
 import type {HubPushState} from "./use-push";
+import {getErrorMessage} from "@/lib/error-utils";
 
 // The quiet hours a device gets when they are turned on, in the browser's
 // time zone.
@@ -28,7 +28,7 @@ export function PushSettings({push, groups, headingRef}: {push: HubPushState; gr
       setThisDevice(id);
       setError("");
     } catch (failed) {
-      setError(hubErrorText(failed));
+      setError(getErrorMessage(failed));
     }
   }, [api]);
   useEffect(() => {
@@ -40,7 +40,7 @@ export function PushSettings({push, groups, headingRef}: {push: HubPushState; gr
       const changed = await api.change(id, prefs);
       setDevices((all) => all?.map((device) => (device.id === id ? changed : device)));
     } catch (failed) {
-      toast.error("Couldn't change the device", {description: hubErrorText(failed)});
+      toast.error("Couldn't change the device", {description: getErrorMessage(failed)});
     }
   };
   const remove = async (id: string) => {
@@ -51,7 +51,7 @@ export function PushSettings({push, groups, headingRef}: {push: HubPushState; gr
       else await api.remove(id);
       await read();
     } catch (failed) {
-      toast.error("Couldn't remove the device", {description: hubErrorText(failed)});
+      toast.error("Couldn't remove the device", {description: getErrorMessage(failed)});
     }
   };
 

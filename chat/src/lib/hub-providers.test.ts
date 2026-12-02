@@ -17,7 +17,7 @@ import {
   type Provider,
   type ProviderDraft,
 } from "./hub-providers";
-import type {Fetcher} from "./hub-update";
+import type {Fetcher} from "./http";
 
 const gateway: Provider = {
   id: "gateway",

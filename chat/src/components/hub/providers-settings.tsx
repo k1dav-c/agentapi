@@ -26,7 +26,7 @@ import {toast} from "sonner";
 import {Button} from "@/components/ui/button";
 import {Kbd} from "@/components/ui/kbd";
 import type {HubInstance} from "@/lib/hub";
-import {createHubAPI, HubAPIError, hubErrorText} from "@/lib/hub-api";
+import {createHubAPI} from "@/lib/hub-api";
 import {
   changeOf,
   checkFailureText,
@@ -55,6 +55,8 @@ import {cn} from "@/lib/utils";
 import {PricesNote, ProviderPrices, RefreshPrices} from "./provider-prices";
 import {ProviderHealthLine} from "./provider-health";
 import {fieldClass} from "./styles";
+import {ApiError} from "@/lib/http";
+import {getErrorMessage} from "@/lib/error-utils";
 
 // What the editor edits: a provider by its ID, or a new one (null).
 type Editing = {id: string | null};
@@ -95,7 +97,7 @@ export function ProvidersSettings({
     let current = true;
     api.getProviders().then(
       (answer) => current && setSnapshot(answer),
-      (error: unknown) => current && setLoadError(hubErrorText(error)),
+      (error: unknown) => current && setLoadError(getErrorMessage(error)),
     );
     return () => {
       current = false;
@@ -129,15 +131,15 @@ export function ProvidersSettings({
       setSnapshot(await api.setProviders(snapshot.revision, next));
       return true;
     } catch (error) {
-      if (error instanceof HubAPIError && error.status === 409) {
+      if (error instanceof ApiError && error.status === 409) {
         toast.error("The providers changed elsewhere", {description: "Your draft is still open. Review the latest list before saving again."});
         try {
           setSnapshot(await api.getProviders());
         } catch (refreshError) {
-          toast.error("Couldn't read the latest providers", {description: hubErrorText(refreshError)});
+          toast.error("Couldn't read the latest providers", {description: getErrorMessage(refreshError)});
         }
       } else {
-        toast.error("Couldn't save the providers", {description: hubErrorText(error)});
+        toast.error("Couldn't save the providers", {description: getErrorMessage(error)});
       }
       return false;
     } finally {
@@ -553,7 +555,7 @@ function ProviderEditor({
       });
       if (checkGeneration.current === generation) setCheck({state: "ok", models: result.models, latency: result.latency_ms});
     } catch (error) {
-      if (checkGeneration.current === generation) setCheck({state: "failed", reason: hubErrorText(error)});
+      if (checkGeneration.current === generation) setCheck({state: "failed", reason: getErrorMessage(error)});
     }
   };
   const picked = new Set(parseModelIDs(draft.models));

@@ -1382,7 +1382,11 @@ chat and `parseFromFrame` in the hub.
   types generated from the OpenAPI schema. A request names its route and
   method of the generated `paths` (`route("POST", "/queue/{id}/steer", {id})`),
   so a route the server drops fails to typecheck, and the API's types are
-  aliases of the schema's. `lib/` never imports from `components/`.
+  aliases of the schema's. It shares `lib/http.ts` with the hub's clients
+  (`hub-api.ts`, `hub-dispatch.ts`, `hub-push.ts`, `hub-update.ts`): the
+  `Fetcher`, `ApiError` with the answer's status, what a refusal's body says
+  (`refusal`: the hub's error, or huma's detail and field errors) and a JSON
+  request. `lib/` never imports from `components/`.
 - `components/chat.tsx` lays out the page: the message list (tasks, tool rows,
   thinking), the dock above the composer (the status strip, the login card, request cards, the usage limit card,
   the retry card, the cold prompt cache note), the composer (`message-input.tsx`, with slash

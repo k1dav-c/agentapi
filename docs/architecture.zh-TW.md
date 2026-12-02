@@ -1028,8 +1028,10 @@ service worker、web app manifest 和圖示在 `public/hub/`，由 `scripts/hub-
   render 出錯時會顯示 `chat-error-boundary.tsx`，可以清除快取的對話後重新載入。
 - `lib/chat-api.ts` 是型別化的 HTTP 用戶端，`lib/api-schema.ts` 保存由 OpenAPI schema 產生的型別。
   每個請求都以產生的 `paths` 裡的路由和方法指定（`route("POST", "/queue/{id}/steer", {id})`），
-  伺服器拿掉的路由就無法通過型別檢查；API 的型別都是 schema 型別的別名。`lib/` 不從 `components/`
-  匯入。
+  伺服器拿掉的路由就無法通過型別檢查；API 的型別都是 schema 型別的別名。它和 hub 的用戶端
+  （`hub-api.ts`、`hub-dispatch.ts`、`hub-push.ts`、`hub-update.ts`）共用 `lib/http.ts`：
+  `Fetcher`、帶著回應狀態碼的 `ApiError`、拒絕的回應內容說了什麼（`refusal`：hub 的錯誤，或 huma
+  的 detail 與欄位錯誤），以及送出 JSON 的請求。`lib/` 不從 `components/` 匯入。
 - `components/chat.tsx` 負責頁面版面：訊息清單（任務、工具呼叫列、思考）、輸入框上方的停靠區
   （狀態列、登入卡片、請求卡片、用量限制卡片、重試卡片、prompt cache 過期提醒）、
   輸入框（`message-input.tsx`，含斜線指令、工作階段設定和用量指示；模型選單把 agent 自己的模型和

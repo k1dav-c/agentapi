@@ -3,9 +3,11 @@
 import {useMemo, useState} from "react";
 import {ArrowRight, Eye, EyeOff, TriangleAlert} from "lucide-react";
 import {Button} from "@/components/ui/button";
-import {createHubAPI, HubAPIError, hubErrorText} from "@/lib/hub-api";
+import {createHubAPI} from "@/lib/hub-api";
 import {cn} from "@/lib/utils";
 import {ConstellationScene, HubMark} from "./brand";
+import {ApiError} from "@/lib/http";
+import {getErrorMessage} from "@/lib/error-utils";
 
 // SignIn trades the hub token for the hub's session cookie.
 export function SignIn({root, onSignedIn}: {root: string; onSignedIn: () => void}) {
@@ -30,8 +32,8 @@ export function SignIn({root, onSignedIn}: {root: string; onSignedIn: () => void
       return onSignedIn();
     } catch (error) {
       setBusy(false);
-      const status = error instanceof HubAPIError ? error.status : 0;
-      setError(status === 401 ? "That token doesn't open this hub." : status === 0 ? "The hub didn't answer. Is it still running?" : hubErrorText(error));
+      const status = error instanceof ApiError ? error.status : 0;
+      setError(status === 401 ? "That token doesn't open this hub." : status === 0 ? "The hub didn't answer. Is it still running?" : getErrorMessage(error));
       setAttempt((n) => n + 1);
     }
   };

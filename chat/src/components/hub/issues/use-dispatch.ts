@@ -2,7 +2,6 @@
 
 import {useCallback, useEffect, useMemo, useRef, useState} from "react";
 import {toast} from "sonner";
-import {HubAPIError, hubErrorText} from "@/lib/hub-api";
 import {
   jobAgentName,
   createDispatchAPI,
@@ -18,6 +17,8 @@ import type {DispatchBoard} from "@/lib/hub";
 import {useHubSetting} from "@/lib/hub-settings";
 import type {Loaded} from "@/lib/use-loaded";
 import {useHubGitHub} from "../use-hub-github";
+import {ApiError} from "@/lib/http";
+import {getErrorMessage} from "@/lib/error-utils";
 
 // The most repositories whose issues All reads: the latest pushed or
 // changed, as the hub lists them.
@@ -69,8 +70,8 @@ const refusals: Record<number, string> = {
 };
 
 function refusal(error: unknown): {title?: string; description: string} {
-  const description = hubErrorText(error);
-  return {title: error instanceof HubAPIError ? refusals[error.status] : undefined, description};
+  const description = getErrorMessage(error);
+  return {title: error instanceof ApiError ? refusals[error.status] : undefined, description};
 }
 
 // useDispatch reads the dispatch while the Issues view is open: the hub's
@@ -127,7 +128,7 @@ export function useDispatch(root: string, live?: DispatchBoard) {
       });
       return next;
     });
-    setIssuesFailed(results.flatMap((result, i) => (result.status === "rejected" ? [{repo: scoped[i], error: hubErrorText(result.reason)}] : [])));
+    setIssuesFailed(results.flatMap((result, i) => (result.status === "rejected" ? [{repo: scoped[i], error: getErrorMessage(result.reason)}] : [])));
     setReading(false);
   }, [api, scoped]);
 

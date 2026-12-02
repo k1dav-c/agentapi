@@ -5,9 +5,10 @@ import {ArrowDown, ArrowUp, Check, Clock3, CornerDownRight, Pencil, X} from "luc
 import {toast} from "sonner";
 import {Button} from "../ui/button";
 import {useChatActions, type QueuedMessage} from "../chat-provider";
-import {ApiError, getErrorMessage} from "@/lib/error-utils";
+import {getErrorMessage} from "@/lib/error-utils";
 import {isImeComposing} from "@/lib/keys";
 import {moveInQueue} from "@/lib/dispatch";
+import {ApiError} from "@/lib/http";
 
 // The tasks waiting for the agent: each can be edited, moved, removed, or
 // (steerable) added to the turn the agent works on now. held says what

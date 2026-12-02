@@ -1,7 +1,8 @@
 import {describe, expect, test} from "bun:test";
-import {HubAPIError, hubErrorText} from "./hub-api";
 import type {GitHubRepo, GitHubStatus} from "./hub-dispatch";
 import {createGitHubStore, type GitHubAPI, type ShowEvents} from "./hub-github-store";
+import {ApiError} from "./http";
+import {getErrorMessage} from "./error-utils";
 
 const installed: GitHubStatus = {connected: true, slug: "app", installations: [{id: 1, account: "acme", repository_selection: "all", avatar_url: ""}]};
 const nowhere: GitHubStatus = {connected: true, slug: "app", installations: []};
@@ -104,16 +105,16 @@ describe("the hub's GitHub App, shared", () => {
     const {api, github} = fakeAPI();
     const store = createGitHubStore(api);
     const first = store.read();
-    github[0].reject(new HubAPIError("The hub didn't answer.", 0));
+    github[0].reject(new ApiError("The hub didn't answer.", 0));
     expect(await first).toBe("The hub didn't answer.");
     const status = store.get().status;
-    expect(status.state === "error" && hubErrorText(status.error)).toBe("The hub didn't answer.");
+    expect(status.state === "error" && getErrorMessage(status.error)).toBe("The hub didn't answer.");
 
     const second = store.read();
     github[1].resolve(nowhere);
     expect(await second).toBeUndefined();
     const third = store.read();
-    github[2].reject(new HubAPIError("GitHub said no", 502));
+    github[2].reject(new ApiError("GitHub said no", 502));
     expect(await third).toBe("GitHub said no");
     expect(store.get().status).toEqual({state: "ready", data: nowhere});
   });

@@ -1,7 +1,7 @@
 import {describe, expect, test} from "bun:test";
-import {HubAPIError} from "./hub-api";
 import {applicationServerKey, createHubPush, deviceID, sameKey} from "./hub-push";
 import {PushPermissionError, type PushBrowser} from "./hub-push-browser";
+import {ApiError} from "./http";
 
 // The hub's key of lib/webpush's tests (RFC 8291's sender).
 const hubKey = "BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8";
@@ -114,8 +114,8 @@ describe("createHubPush", () => {
     const error = await createHubPush("https://hub", browser, "Pixel · Chrome", gone.fetcher)
       .test()
       .catch((e: unknown) => e);
-    expect(error).toBeInstanceOf(HubAPIError);
-    expect((error as HubAPIError).status).toBe(410);
+    expect(error).toBeInstanceOf(ApiError);
+    expect((error as ApiError).status).toBe(410);
   });
 });
 
@@ -157,7 +157,7 @@ describe("renewing", () => {
       .sync()
       .catch((e: unknown) => e);
     expect(gone.calls.at(-1)?.body).toEqual({endpoint: "https://push.example/kept", keys: {p256dh: "p256", auth: "auth"}, label: "Mac · Safari", enable: false});
-    expect((error as HubAPIError).status).toBe(410);
+    expect((error as ApiError).status).toBe(410);
   });
 
   test("forget unsubscribes without telling the hub", async () => {

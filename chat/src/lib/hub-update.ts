@@ -5,6 +5,7 @@
 
 import type {HubInstance, InstanceUpdate} from "./hub";
 import {currentSummary, olderThanHub} from "./hub-version";
+import {ApiError, call, jsonInit, type Fetcher} from "./http";
 
 // When an AgentAPI updates: once its agent is idle (the task finished and
 // nothing waits for an answer), or now, which interrupts the task.
@@ -142,14 +143,12 @@ export function updateURL(root: string, id: string): string {
 // updateRequest asks an instance to update; cancelRequest cancels an update
 // that waits for the agent to be idle.
 export function updateRequest(when: UpdateWhen): RequestInit {
-  return {method: "POST", credentials: "same-origin", headers: {"Content-Type": "application/json"}, body: JSON.stringify({when})};
+  return {...jsonInit("POST", {when}), credentials: "same-origin"};
 }
 
 export function cancelRequest(): RequestInit {
   return {method: "DELETE", credentials: "same-origin"};
 }
-
-export type Fetcher = (url: string, init: RequestInit) => Promise<Response>;
 
 // UpdateAnswer is what an instance answered: the state its update is in
 // (upToDate: it runs the latest release already), or why it refused (403:
@@ -165,27 +164,24 @@ export function cancelUpdate(root: string, id: string, fetcher: Fetcher = fetch)
   return send(fetcher, updateURL(root, id), cancelRequest());
 }
 
-// An answer's body: the update's state, or huma's error, or the hub's own
-// (its proxy, the session).
+// An answer's body: the update's state. A refusal is huma's error, or the
+// hub's own (its proxy, the session).
 interface AnswerBody {
   state?: string;
   target?: string;
   up_to_date?: boolean;
-  detail?: string;
-  title?: string;
-  error?: string;
 }
 
 async function send(fetcher: Fetcher, url: string, init: RequestInit): Promise<UpdateAnswer> {
   let response: Response;
   try {
-    response = await fetcher(url, init);
-  } catch {
-    return {ok: false, status: 0, error: "The hub didn't answer."};
+    response = await call(fetcher, url, init, {unanswered: "The hub didn't answer.", refused: (status) => `It answered ${status}.`});
+  } catch (error) {
+    const {status, message} = error as ApiError;
+    return {ok: false, status, error: message};
   }
   const body = (await response.json().catch(() => null)) as AnswerBody | null;
-  if (response.ok) return {ok: true, state: body?.state || "idle", target: body?.target || undefined, upToDate: body?.up_to_date === true};
-  return {ok: false, status: response.status, error: body?.detail || body?.error || body?.title || `It answered ${response.status}.`};
+  return {ok: true, state: body?.state || "idle", target: body?.target || undefined, upToDate: body?.up_to_date === true};
 }
 
 // OlderUpdates sorts the instances older than the hub by what the Versions

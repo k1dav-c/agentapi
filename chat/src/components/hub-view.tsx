@@ -4,7 +4,6 @@ import {useMemo, useRef, useState} from "react";
 import {toast} from "sonner";
 import {Button} from "@/components/ui/button";
 import {hubRoot, type HubInstance} from "@/lib/hub";
-import {hubErrorText} from "@/lib/hub-api";
 import type {OpenTarget} from "@/lib/hub-push-browser";
 import {active, rowJobs, type RowJob} from "@/lib/hub-dispatch";
 import {stoppedOf} from "@/lib/hub-filter";
@@ -38,6 +37,7 @@ import {useHubRoute} from "./hub/use-hub-route";
 import {useHubStream} from "./hub/use-hub-stream";
 import {useListFilters} from "./hub/use-list-filters";
 import {useHubAlerts} from "./hub/use-hub-alerts";
+import {getErrorMessage} from "@/lib/error-utils";
 
 // HubView is the hub's page: sign in, the instances in a sidebar (what
 // needs you first), and on the right either the overview or the chat of
@@ -104,7 +104,7 @@ export function HubView() {
     try {
       await push.signOut();
     } catch (error) {
-      toast.error("Couldn't sign out", {description: hubErrorText(error)});
+      toast.error("Couldn't sign out", {description: getErrorMessage(error)});
       return;
     }
     setSettings(null);

@@ -4,7 +4,7 @@ import {useEffect, useLayoutEffect, useMemo, useRef, useState} from "react";
 import {ArrowDown, ArrowUp, Pencil, Plus, Star, Trash2} from "lucide-react";
 import {toast} from "sonner";
 import {Button} from "@/components/ui/button";
-import {createHubAPI, hubErrorText} from "@/lib/hub-api";
+import {createHubAPI} from "@/lib/hub-api";
 import {
   favoriteName,
   favoritePreview,
@@ -16,6 +16,7 @@ import {
 } from "@/lib/hub-favorites";
 import {cn} from "@/lib/utils";
 import {fieldClass} from "./styles";
+import {getErrorMessage} from "@/lib/error-utils";
 
 // newFavoriteID is the ID of a favorite added here: the hub keeps the IDs it
 // is sent, so the list keeps its keys while it saves. getRandomValues works
@@ -65,7 +66,7 @@ export function FavoritesSettings({
       try {
         onSaved(await api.setFavorites(next));
       } catch (error) {
-        toast.error("Couldn't save the favorites", {description: hubErrorText(error)});
+        toast.error("Couldn't save the favorites", {description: getErrorMessage(error)});
       } finally {
         inFlight.current--;
         if (inFlight.current === 0) setPending(null);

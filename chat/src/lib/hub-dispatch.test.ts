@@ -1,6 +1,6 @@
 import {describe, expect, test} from "bun:test";
-import {HubAPIError} from "./hub-api";
 import {active, clearable, createDispatchAPI, forgetBlocker, hostAgents, hostsFor, jobCost, parseIssueRef, pendingAnswers, prNumber, rowJobs, withAnswers, type DispatchHost, type DispatchJob, type DispatchRun, type RowJob} from "./hub-dispatch";
+import {ApiError} from "./http";
 
 const host = (over: Partial<DispatchHost>): DispatchHost => ({
   hostname: "pve",
@@ -129,7 +129,7 @@ describe("createDispatchAPI", () => {
     await api.forgetHost("old box");
     const refused = api.dispatch({action: "start", repo: "acme/widget", issue: 12, agent: "codex"});
     await expect(refused).rejects.toThrow("no machine online runs codex");
-    await expect(refused).rejects.toBeInstanceOf(HubAPIError);
+    await expect(refused).rejects.toBeInstanceOf(ApiError);
     expect(calls).toEqual([
       "GET http://hub/api/github/repos ",
       "GET http://hub/api/github/issues?repo=acme%2Fmy%20repo ",
@@ -152,7 +152,7 @@ describe("createDispatchAPI", () => {
     // No job: not a dispatch's answer.
     const odd = api.dispatch({action: "stop", repo: "acme/widget", issue: 3});
     await expect(odd).rejects.toThrow("The hub's answer to /api/dispatch isn't one the page can read.");
-    await expect(odd).rejects.toBeInstanceOf(HubAPIError);
+    await expect(odd).rejects.toBeInstanceOf(ApiError);
     answers["/api/github"] = {slug: "no connected"};
     await expect(api.github()).rejects.toThrow("isn't one the page can read");
     answers["/api/github/issues"] = {issue: {number: 24, title: "New"}, job: {key: ""}};

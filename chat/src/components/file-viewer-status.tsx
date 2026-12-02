@@ -6,8 +6,9 @@ import {Button} from "./ui/button";
 import {useChatActions} from "./chat-provider";
 import {useFileViewer, type FileViewerRequest} from "./file-viewer-context";
 import type {FileMatches} from "@/lib/chat-api";
-import {ApiError, getErrorMessage} from "@/lib/error-utils";
+import {getErrorMessage} from "@/lib/error-utils";
 import {cn} from "@/lib/utils";
+import {ApiError} from "@/lib/http";
 
 // What the file viewer's panes show instead of a file: that it loads, a
 // notice, or why it couldn't read it.

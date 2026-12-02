@@ -7,7 +7,7 @@
 import {hubCall} from "./hub-api";
 import type {HubWire} from "./hub";
 import {PushPermissionError, type PushBrowser} from "./hub-push-browser";
-import type {Fetcher} from "./hub-update";
+import {jsonInit, type Fetcher} from "./http";
 
 // applicationServerKey is the hub's VAPID key (base64url) as a browser
 // subscribes with it.
@@ -46,7 +46,7 @@ export async function deviceID(endpoint: string): Promise<string> {
 // pushes to with their settings.
 export function createHubPush(root: string, browser: PushBrowser, label: string, fetcher: Fetcher = (url, init) => fetch(url, init)) {
   const call = hubCall(root, fetcher);
-  const json = (method: string, body: unknown): RequestInit => ({method, headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+  const json = jsonInit;
   const publicKey = async (): Promise<string> => {
     const info = (await (await call("/api/push")).json()) as Partial<HubWire["PushInfo"]>;
     if (typeof info.public_key !== "string" || !info.public_key) throw new Error("The hub's answer has no push key.");
@@ -80,7 +80,7 @@ export function createHubPush(root: string, browser: PushBrowser, label: string,
     // sync tells the hub this browser's subscription again: the hub keeps
     // a device while the session of the page that last told it holds, and
     // forgets one its push service ended or a new key replaced. One the
-    // browser dropped is made again. It throws HubAPIError 410 for a
+    // browser dropped is made again. It throws ApiError 410 for a
     // device removed from the settings: forget it then.
     sync: async (): Promise<void> => {
       if (typeof Notification === "undefined" || Notification.permission !== "granted") return;

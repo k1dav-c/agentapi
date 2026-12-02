@@ -3,11 +3,11 @@
 import {useState} from "react";
 import {ArrowUpRight, Building2, Github, ListChecks, User} from "lucide-react";
 import {Button} from "@/components/ui/button";
-import {hubErrorText} from "@/lib/hub-api";
 import type {GitHubStatus} from "@/lib/hub-dispatch";
 import {appSettingsURL, installationURL, ownerOrg, reposOf, selectionLabel, type GitHubInstallation} from "@/lib/hub-github";
 import type {ReposLoad} from "@/lib/hub-github-store";
 import {cn} from "@/lib/utils";
+import {getErrorMessage} from "@/lib/error-utils";
 
 // The hub settings' GitHub App: its card (the app, its owner, and each
 // installation with its repositories), the pill that says it is
@@ -153,8 +153,8 @@ function InstallationRow({status, installation, repos}: {status: GitHubStatus; i
         </p>
         {repos.state === "loading" && <span className="mt-1.5 block h-5 w-44 animate-pulse rounded-md bg-muted" aria-hidden="true" />}
         {repos.state === "error" && (
-          <p className="mt-1 truncate text-xs text-state-fault" title={hubErrorText(repos.error)}>
-            Couldn&apos;t list its repositories · {hubErrorText(repos.error)}
+          <p className="mt-1 truncate text-xs text-state-fault" title={getErrorMessage(repos.error)}>
+            Couldn&apos;t list its repositories · {getErrorMessage(repos.error)}
           </p>
         )}
         {names && names.length > 0 && (

@@ -55,7 +55,7 @@ describe("GitHubSettingsView", () => {
 
   test("the repositories while listed, or when the hub couldn't", () => {
     expect(render({state: "ready", data: connected}, {state: "loading"})).toContain("animate-pulse");
-    expect(text(render({state: "ready", data: connected}, {state: "error", error: "GitHub said no"}))).toContain("Couldn't list its repositories · GitHub said no");
+    expect(text(render({state: "ready", data: connected}, {state: "error", error: new Error("GitHub said no")}))).toContain("Couldn't list its repositories · GitHub said no");
     expect(text(render({state: "ready", data: connected}))).toContain("acme Selected repositories");
   });
 
@@ -68,7 +68,7 @@ describe("GitHubSettingsView", () => {
   });
 
   test("the hub couldn't read it: why, and Try again", () => {
-    const shown = text(render({state: "error", error: "The hub didn't answer."}));
+    const shown = text(render({state: "error", error: new Error("The hub didn't answer.")}));
     expect(shown).toContain("Couldn't read the hub's GitHub setup · The hub didn't answer.");
     expect(shown).toContain("Try again");
   });

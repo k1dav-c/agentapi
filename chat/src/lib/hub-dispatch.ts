@@ -2,14 +2,14 @@
 // report to the hub, the jobs (an issue an agent works on), the hub's
 // GitHub App and its repositories' issues, and POST /api/dispatch, which
 // starts, messages and stops the work on an issue. The types are the
-// hub's (hub-schema.ts); the calls throw HubAPIError as the rest of the
+// hub's (hub-schema.ts); the calls throw ApiError as the rest of the
 // hub's API does, and for an answer that isn't what its route sends (each
 // is checked at the door, as the stream's events are).
 
 import {knownAgentName} from "./agents";
 import {objectsWith, type HubWire} from "./hub";
-import {HubAPIError, hubCall} from "./hub-api";
-import type {Fetcher} from "./hub-update";
+import {hubCall} from "./hub-api";
+import {ApiError, jsonInit, type Fetcher} from "./http";
 
 export type DispatchHost = HubWire["DispatchHost"];
 export type DispatchJob = HubWire["DispatchJob"];
@@ -205,10 +205,10 @@ export function createDispatchAPI(root: string, fetcher: Fetcher = (url, init) =
   const call = async <T>(path: string, parse: (body: unknown) => T | undefined, init: RequestInit = {}): Promise<T> => {
     const response = await fetchHub(path, init);
     const value = parse(await response.json().catch(() => undefined));
-    if (value === undefined) throw new HubAPIError(`The hub's answer to ${path.split("?")[0]} isn't one the page can read.`, response.status);
+    if (value === undefined) throw new ApiError(`The hub's answer to ${path.split("?")[0]} isn't one the page can read.`, response.status);
     return value;
   };
-  const post = (body: unknown): RequestInit => ({method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+  const post = (body: unknown): RequestInit => jsonInit("POST", body);
   return {
     github: () => call("/api/github", read.github),
     repos: () => call("/api/github/repos", read.repos),

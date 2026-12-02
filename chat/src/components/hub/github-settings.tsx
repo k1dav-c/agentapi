@@ -4,7 +4,6 @@ import {useState} from "react";
 import {RefreshCw, RotateCcw, Unplug} from "lucide-react";
 import {toast} from "sonner";
 import {Button} from "@/components/ui/button";
-import {hubErrorText} from "@/lib/hub-api";
 import type {GitHubStatus} from "@/lib/hub-dispatch";
 import type {ReposLoad} from "@/lib/hub-github-store";
 import type {Loaded} from "@/lib/use-loaded";
@@ -14,6 +13,7 @@ import {DisconnectDialog, ReconnectDialog} from "./github-dialogs";
 import {ConnectGitHub} from "./issues/setup";
 import {ReadError} from "./read-error";
 import {useHubGitHub} from "./use-hub-github";
+import {getErrorMessage} from "@/lib/error-utils";
 
 // GitHubSettings is the GitHub section of the hub's settings: the hub's
 // GitHub App, where it is installed and on which repositories, and the
@@ -91,7 +91,7 @@ export function GitHubSettingsView({
 
       {status.state === "loading" && <AppSkeleton />}
 
-      {status.state === "error" && <ReadError what="Couldn't read the hub's GitHub setup" error={hubErrorText(status.error)} disabled={reading} onRetry={onRetry} />}
+      {status.state === "error" && <ReadError what="Couldn't read the hub's GitHub setup" error={getErrorMessage(status.error)} disabled={reading} onRetry={onRetry} />}
 
       {status.state === "ready" && !app && <ConnectGitHub root={root} compact />}
 

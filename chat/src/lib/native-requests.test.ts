@@ -1,5 +1,4 @@
 import {describe, expect, test} from "bun:test";
-import {ApiError} from "./error-utils";
 import {
   answerByMessageHint,
   approvalCommand,
@@ -19,6 +18,7 @@ import {
   type NativeRequest,
   type RequestQuestion,
 } from "./native-requests";
+import {ApiError} from "./http";
 
 const approval = (overrides: Partial<NativeRequest> = {}): NativeRequest => ({
   id: "req-1",

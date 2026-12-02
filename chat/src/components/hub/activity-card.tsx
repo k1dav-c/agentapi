@@ -21,12 +21,12 @@ import {
   type ActivityCell,
   type ActivityMetric,
 } from "@/lib/hub-activity";
-import {HubAPIError} from "@/lib/hub-api";
 import {formatTokens, formatUSD} from "@/lib/format";
 import {formatWork} from "@/lib/hub-work";
 import {useHubSetting} from "@/lib/hub-settings";
 import {cn} from "@/lib/utils";
 import {FoldHeading, type Fold} from "./overview-cards";
+import {ApiError} from "@/lib/http";
 
 // How often the card reads the activity again while it shows.
 const REFRESH_MS = 10 * 60 * 1000;
@@ -47,7 +47,7 @@ export function useActivity(root: string): {activity?: Activity; error?: string}
       try {
         activity = await fetchActivity(root, zone);
       } catch (error) {
-        if (!(error instanceof HubAPIError && error.status === 400) || zone === "UTC") throw error;
+        if (!(error instanceof ApiError && error.status === 400) || zone === "UTC") throw error;
         activity = await fetchActivity(root, "UTC");
       }
       setState({activity});

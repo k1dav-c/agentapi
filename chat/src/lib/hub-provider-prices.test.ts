@@ -14,7 +14,7 @@ import {
   type Provider,
   type ProviderModelPrice,
 } from "./hub-providers";
-import type {Fetcher} from "./hub-update";
+import type {Fetcher} from "./http";
 
 const kimi: ProviderModelPrice = {
   model: "Kimi-K3-NVFP4",

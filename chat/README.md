@@ -122,7 +122,8 @@ the hub above.
   `composer-actions.tsx`, attachments, slash command suggestions, favorites) is the composer;
   `message-list/` the transcript; `hub-view.tsx` with `hub/` the hub's page.
 - `src/lib/`: the logic as plain modules with bun tests beside them, and the API client
-  (`chat-api.ts`, its types and routes from the generated `api-schema.ts`). `lib/` never imports
+  (`chat-api.ts`, its types and routes from the generated `api-schema.ts`), with what it shares
+  with the hub's clients in `http.ts` (`ApiError`, `refusal`, `jsonInit`). `lib/` never imports
   from `components/`.
 - Hooks: one that reads the chat's state, or serves one component, sits beside what uses it in
   `src/components/`; one that knows nothing of the chat (`use-loaded.ts`, `use-copy.ts`,

@@ -5,7 +5,6 @@ import * as DialogPrimitive from "@radix-ui/react-dialog";
 import {ArrowLeft, Plus, RefreshCw, Settings2, TriangleAlert} from "lucide-react";
 import {Button} from "@/components/ui/button";
 import type {DispatchBoard, HubInstance} from "@/lib/hub";
-import {hubErrorText} from "@/lib/hub-api";
 import {clearable, jobCost, type DispatchHost} from "@/lib/hub-dispatch";
 import {boardCards, bySection, headline, sections, stageCounts, suggest, whyNoOption, type Card, type Option, type SectionID} from "@/lib/hub-issues";
 import {prefersReducedMotion} from "@/lib/reduced-motion";
@@ -26,6 +25,7 @@ import {ConnectGitHub, InstallApp, NoLaunchers, StartByRef} from "./setup";
 import {recentRepos, useDispatch} from "./use-dispatch";
 import {useFlashes} from "./use-flashes";
 import {useFlip} from "./use-flip";
+import {getErrorMessage} from "@/lib/error-utils";
 
 // How many done issues show before Show all.
 const doneShown = 3;
@@ -334,7 +334,7 @@ export function IssuesView({
           </p>
 
           {d.github.state === "error" && (
-            <ReadError what="Couldn't read the hub's GitHub setup" error={hubErrorText(d.github.error)} onRetry={() => void d.retryGitHub()} className="mt-5 py-2.5" />
+            <ReadError what="Couldn't read the hub's GitHub setup" error={getErrorMessage(d.github.error)} onRetry={() => void d.retryGitHub()} className="mt-5 py-2.5" />
           )}
 
           {loading ? (
