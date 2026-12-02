@@ -38,7 +38,7 @@ demo 的回覆、工具結果、模型和用量都是模擬的。動畫會
 
 ![聊天介面中的兩個已完成任務：提示詞、工具呼叫、思考旁註和輸入框](screenshots/chat-desktop.png)
 
-- **標頭。** agent 的標誌（Claude、OpenAI（Codex）或 Pi 的 logo，其他 agent 則是色塊）和類型、工作階段名稱和 Tendyard 版本。右側是狀態（Ready、附計時器的
+- **標頭。** agent 的標誌（Claude、OpenAI（Codex）、Pi 的 logo，Antigravity CLI 則是 Gemini 的星芒，其他 agent 是色塊）和類型、工作階段名稱和 Tendyard 版本。右側是狀態（Ready、附計時器的
   Working 或 Needs you；點一下會開啟[工作階段詳細資訊](#工作階段詳細資訊與提醒)）、到目前為止
   用掉的 token 數，以及[搜尋會尋找已載入任務中的文字](#搜尋)、[shell 終端機](#shell-終端機)、[Explorer 集中提供工作階段紀錄、檔案與整合設定](#工作階段瀏覽器)和淺色或深色主題的按鈕。
 - **對話紀錄。** 每個任務一個區塊，由舊到新排列。左欄顯示每個任務的開始時間和花了多久。

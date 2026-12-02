@@ -38,7 +38,7 @@ reproduce the captures, use [scripts/capture-docs.mjs](../scripts/capture-docs.m
 
 ![The chat with two finished tasks: prompts, tool calls, thinking notes and the composer](screenshots/chat-desktop.png)
 
-- **Header.** The agent's mark (the logo of Claude, of OpenAI for Codex, or of Pi; a square for other agents) and type, the session name and the Tendyard version. On the right:
+- **Header.** The agent's mark (the logo of Claude, of OpenAI for Codex, of Pi, or Gemini's sparkle for Antigravity CLI; a square for other agents) and type, the session name and the Tendyard version. On the right:
   the status (Ready, Working with a timer, or Needs you; click it for the
   [session details](#session-details-and-alerts)), the tokens used so far, and buttons for
   [search](#search), the [shell terminal](#shell-terminal), the [Explorer brings session history, files and integrations together](#session-explorer)
