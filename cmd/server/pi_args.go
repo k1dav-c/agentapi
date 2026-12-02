@@ -1,15 +1,6 @@
 package server
 
-import (
-	"path/filepath"
-	"strings"
-)
-
-// isPiCLI reports whether program is the Pi coding agent CLI itself rather
-// than a wrapper started with --type pi.
-func isPiCLI(program string) bool {
-	return filepath.Base(program) == "pi"
-}
+import "strings"
 
 // piSessionDir returns the --session-dir Pi was started with, where its
 // session logs are.

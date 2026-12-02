@@ -77,7 +77,7 @@ Claude Code, Codex, Pi and Antigravity CLI (`agy`) through their structured prot
 - `lib/providerlog/` - The provider ledger, `provider-ledger.jsonl` beside the config file: which provider each Claude Code or Codex session ran on, from when (JSON lines appended under a lock file, entries older than 90 days dropped at most daily, read incrementally); `lib/httpapi` appends what `native.Config.ProviderUsed` reports
 - `lib/pricing/` - Model prices per million tokens (built-in `prices.json`, `--prices` file) and per-call cost calculation; `scripts/prices.mjs` compares `prices.json` with Pi's model registry
 - `lib/statedb/` - SQLite persistence of conversations (`--state-db`), which loads the latest tasks' rich messages and timeline and reads earlier pages on demand; the stored state is one versioned (currently 2) meta value, `conversation_state` (`state.go`), with newer or unreadable envelopes preserved through later writes; the per-part keys of 3.7.2 and earlier aren't read
-- `lib/instanceapi/` - The contract with clients that watch many Tendyard instances: who an instance is (with its `AgentType`), its summary (its `spend` split by provider in `providers`, and `provider_health`), the webhook envelope and signature, and the state a hub shows; it imports only `lib/agentstate` and `lib/util`
+- `lib/instanceapi/` - The contract with clients that watch many Tendyard instances: who an instance is (with its `AgentType`; `Agents` names the agents for `cmd/server`, `lib/host` and `lib/dispatch`), its summary (its `spend` split by provider in `providers`, and `provider_health`), the webhook envelope and signature, and the state a hub shows; it imports only `lib/agentstate` and `lib/util`
 - `lib/hub/` - `agentapi hub serve`: a server that watches many Tendyard instances, built on `lib/instanceapi` and `lib/httpmw` rather than `lib/httpapi` (signed webhooks, summary streams, a proxy that opens any of them in the chat, the addresses machines join it by, the activity of the last year hour by hour (`activity.json`, `GET /api/activity`, the overview's heatmap), the favorite prompts among the settings its page keeps, the model providers (`providers.go`, `providers.json`, `GET`/`PUT /api/providers`, `POST /api/providers/check` (the editor's Check connection) with write-only keys inherited only at unchanged endpoints and conditional whole-list revisions (a stale PUT is 409), `POST /api/providers/sync` for the Tendyard instances, with their models' prices from OpenRouter (`prices.go`, `openrouter.go`: the public list fetched daily and on `POST /api/providers/prices`, kept in `openrouter.json`, matched by normalized name unless `providers.json` picks a model or `none`; `GET /api/providers/openrouter` searches it); the page's Providers tab, `chat/src/components/hub/providers-settings.tsx` with its logic in `chat/src/lib/hub-providers.ts` and the prices in `hub/provider-prices.tsx`), and `hub-schema.json`, the generated schema of its wire types, and Web Push to the devices that subscribed (`push.go` sends through a pusher, `push_store.go` keeps the devices in `push.json`, `push_api.go` serves `/api/push` and `/api/push/devices`; each device's settings in `push_prefs.go`, the notifiers in `push_notify.go`; the page's Push settings in `chat/src/components/hub/push-settings.tsx`, its service worker, manifest and icons in `chat/public/hub/`))
 - `lib/sse/` - Server-sent events as the HTML standard defines them (`Reader`, `Write`), for the hub's streams
 - `lib/netaddr/` - The machine's IPv4 addresses: those other machines may reach (the hub's join URLs), and the one on the route to a host (`{ip}` in `--public-url`)
@@ -118,17 +118,21 @@ emitter, which streams them to clients. See [the architecture guide](docs/archit
 
 ## Supported agents
 
-`--type` takes `claude`, `codex`, `pi` or `native-demo`; without it, the agent command's name picks
-the type. Use `--type` for wrapper scripts. Any other agent is refused at startup. `native-demo` is
-a simulated agent for development; with `--type claude`, `codex` or `pi` it poses as that agent.
+`--type` takes `claude`, `codex`, `pi`, `agy` or `native-demo`; without it, the agent command's name
+picks the type. Use `--type` for wrapper scripts. Any other agent is refused at startup.
+`native-demo` is a simulated agent for development; with `--type claude`, `codex`, `pi` or `agy` it
+poses as that agent.
 
 ### Adding an agent
 
 1. Write its native adapter under `lib/native/<agent>`: a `native.Factory` and an `Adapter` that
    follows the `Sink` contract in `lib/native/types.go`
-2. Add its `AgentType` constant in `lib/instanceapi/instance.go`
-3. Add its case in `nativeFactory` (`cmd/server/native.go`) and its alias in `agentTypeAliases`
-   (`cmd/server/server.go`)
+2. Add its `AgentType` constant and its `Agent` in `agents` (`lib/instanceapi/instance.go`): the
+   name `--type`, the launcher and the dispatch know it by, and its display name
+3. Add its `agentSpec` in `agentSpecs` (`cmd/server/agents.go`): the adapter's factory, `providers`
+   if the adapter is a `native.ProviderRunner`, and the command that updates its CLI if the CLI only
+   updates when asked. Help, `--type` and the launcher's agents follow from these two tables;
+   arguments the launcher starts it with go in `defaultAgentArgs` (`lib/host/config.go`)
 4. If it keeps session logs, add their format in `lib/agentlog/<agent>log` and read them in
    `lib/sessions`
 5. Add its display name in `chat/src/lib/agents.ts`

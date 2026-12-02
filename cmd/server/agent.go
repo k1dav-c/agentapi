@@ -38,7 +38,7 @@ func startAgent(opts serverOptions, cwd string, logger *slog.Logger) (*runningAg
 		return &runningAgent{}, nil
 	}
 	agent := &runningAgent{updateNative: agentUpdater(opts.agentType, opts.agent, logger)}
-	if opts.agentType == instanceapi.AgentTypeClaude || opts.agentType == instanceapi.AgentTypeCodex {
+	if agentSpecs[opts.agentType].providers {
 		agent.providers = provider.NewSource(userConfigPath(viper.GetViper()), nil)
 		agent.proxy = providerproxy.New(agent.providers, providerproxy.Options{Logger: logger})
 	}
@@ -66,19 +66,15 @@ const agentUpdateTimeout = 3 * time.Minute
 // agentUpdater returns a function that updates the agent CLI, or nil when
 // AgentAPI doesn't update this agent. Codex and Pi only update when asked
 // (they just announce a new version at startup), so a restart runs `codex
-// update` or `pi update --self` to start the latest release. Claude Code
-// updates itself in the background, so restarting already starts its
-// latest version.
+// update` or `pi update --self` (agentSpec.update) to start the latest
+// release. Claude Code updates itself in the background, so restarting
+// already starts its latest version.
 func agentUpdater(agentType instanceapi.AgentType, program string, logger *slog.Logger) func(context.Context) {
-	var args, env []string
-	switch {
-	case agentType == instanceapi.AgentTypeCodex && isCodexCLI(program):
-		args, env = []string{"update"}, []string{"CODEX_NON_INTERACTIVE=1"}
-	case agentType == instanceapi.AgentTypePi && isPiCLI(program):
-		args = []string{"update", "--self"}
-	default:
+	spec := agentSpecs[agentType]
+	if spec.update == nil || !spec.isCLI(program) {
 		return nil
 	}
+	args, env := spec.update, spec.updateEnv
 	return func(ctx context.Context) {
 		ctx, cancel := context.WithTimeout(ctx, agentUpdateTimeout)
 		defer cancel()

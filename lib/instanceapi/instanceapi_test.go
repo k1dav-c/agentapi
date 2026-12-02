@@ -123,3 +123,22 @@ func TestAgentAPI2Summary(t *testing.T) {
 	summary.Status = instanceapi.AgentStatusRunning
 	assert.Equal(t, instanceapi.StateWorking, instanceapi.StateOf(instanceapi.ConnectionConnected, &summary, ""))
 }
+
+// Each agent has its own name and type; native-demo is the only demo.
+func TestAgents(t *testing.T) {
+	t.Parallel()
+	names := map[string]bool{}
+	types := map[instanceapi.AgentType]bool{}
+	for _, agent := range instanceapi.Agents() {
+		assert.False(t, names[agent.Name], agent.Name)
+		assert.False(t, types[agent.Type], agent.Type)
+		assert.NotEmpty(t, agent.DisplayName, agent.Name)
+		assert.Equal(t, agent.Name == "native-demo", agent.Demo(), agent.Name)
+		names[agent.Name], types[agent.Type] = true, true
+	}
+	agent, ok := instanceapi.AgentNamed("agy")
+	require.True(t, ok)
+	assert.Equal(t, "Antigravity CLI", agent.DisplayName)
+	_, ok = instanceapi.AgentNamed("custom")
+	assert.False(t, ok)
+}

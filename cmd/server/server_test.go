@@ -59,10 +59,10 @@ func TestParseAgentType(t *testing.T) {
 		})
 	}
 
-	// AgentAPI 3 runs only native agents; the others need v2.5.1.
+	// AgentAPI runs only native agents; the others need v2.5.1.
 	for _, test := range []struct{ program, typeFlag, want string }{
-		{"claude", "aider", "AgentAPI 3 runs Claude Code, Codex, Pi and Antigravity CLI natively, not aider (--type claude, codex, pi, agy, native-demo); for other agents, use AgentAPI v2.5.1, the last release with the PTY transport"},
-		{"goose", "", "unknown agent goose: set --type (claude, codex, pi, agy, native-demo); AgentAPI 3 runs Claude Code, Codex, Pi and Antigravity CLI natively, and for other agents AgentAPI v2.5.1 is the last release with the PTY transport"},
+		{"claude", "aider", "AgentAPI runs Claude Code, Codex, Pi and Antigravity CLI natively, not aider (--type claude, codex, pi, agy, native-demo); for other agents, use AgentAPI v2.5.1, the last release with the PTY transport"},
+		{"goose", "", "unknown agent goose: set --type (claude, codex, pi, agy, native-demo); AgentAPI runs Claude Code, Codex, Pi and Antigravity CLI natively, and for other agents AgentAPI v2.5.1 is the last release with the PTY transport"},
 		{"bash", "custom", "not a custom agent"},
 	} {
 		t.Run("refuses "+test.program+"-"+test.typeFlag, func(t *testing.T) {

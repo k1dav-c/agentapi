@@ -24,55 +24,10 @@ import (
 	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/logctx"
 	"github.com/coder/agentapi/lib/native"
-	"github.com/coder/agentapi/lib/native/demo"
 	"github.com/coder/agentapi/lib/pricing"
 	"github.com/coder/agentapi/lib/providerlog"
 	"github.com/coder/agentapi/lib/statedb"
 )
-
-// agentTypeAliases are the agent types --type takes, and the programs
-// whose type is known without it. custom is native-demo's type
-// (lib/native/demo), which it reports.
-var agentTypeAliases = map[string]instanceapi.AgentType{
-	"claude":      instanceapi.AgentTypeClaude,
-	"codex":       instanceapi.AgentTypeCodex,
-	"pi":          instanceapi.AgentTypePi,
-	"agy":         instanceapi.AgentTypeAgy,
-	"native-demo": instanceapi.AgentTypeCustom,
-	"custom":      instanceapi.AgentTypeCustom,
-}
-
-// agentNames are the agent types --type takes, as help names them.
-const agentNames = "claude, codex, pi, agy, native-demo"
-
-// lastPTYRelease is the last release that drives other agents (through
-// their terminal UI).
-const lastPTYRelease = "v2.5.1"
-
-// unsupportedAgent is the error for an agent AgentAPI can't run.
-func unsupportedAgent(name string) error {
-	return fmt.Errorf("AgentAPI 3 runs Claude Code, Codex, Pi and Antigravity CLI natively, not %s (--type %s); for other agents, use AgentAPI %s, the last release with the PTY transport", name, agentNames, lastPTYRelease)
-}
-
-// parseAgentType returns the agent type --type (typeFlag) names, or
-// without it the type of program, the agent's command. The custom type
-// runs native-demo only.
-func parseAgentType(program, typeFlag string) (instanceapi.AgentType, error) {
-	name := typeFlag
-	if name == "" {
-		name = strings.TrimSuffix(filepath.Base(program), ".exe")
-	}
-	agentType, ok := agentTypeAliases[name]
-	switch {
-	case !ok && typeFlag == "":
-		return "", fmt.Errorf("unknown agent %s: set --type (%s); AgentAPI 3 runs Claude Code, Codex, Pi and Antigravity CLI natively, and for other agents AgentAPI %s is the last release with the PTY transport", program, agentNames, lastPTYRelease)
-	case !ok:
-		return "", unsupportedAgent(name)
-	case agentType == instanceapi.AgentTypeCustom && program != demo.Program:
-		return "", unsupportedAgent("a custom agent")
-	}
-	return agentType, nil
-}
 
 // runServer runs the server for args until it stops. It returns errRestart
 // once SIGUSR2 stopped it to run self again.

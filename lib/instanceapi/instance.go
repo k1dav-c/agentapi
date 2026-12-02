@@ -11,6 +11,7 @@ package instanceapi
 
 import (
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -19,10 +20,10 @@ import (
 	"github.com/coder/agentapi/lib/util"
 )
 
-// AgentType is the agent an AgentAPI runs. A new one needs a native
-// adapter (lib/native, cmd/server/native.go) and a display name in
-// chat/src/lib/agents.ts. An AgentAPI 2 may report others (aider, goose,
-// ...), which ran on the PTY transport.
+// AgentType is the agent an AgentAPI runs. A new one needs an entry in
+// agents, a native adapter (lib/native, agentSpecs in cmd/server) and a
+// display name in chat/src/lib/agents.ts. An AgentAPI 2 may report others
+// (aider, goose, ...), which ran on the PTY transport.
 type AgentType string
 
 const (
@@ -33,6 +34,45 @@ const (
 	// AgentTypeCustom is native-demo's (lib/native/demo).
 	AgentTypeCustom AgentType = "custom"
 )
+
+// Agent is an agent AgentAPI runs.
+type Agent struct {
+	// Name is what --type, the launcher and the dispatch call it, and its
+	// command's usual name.
+	Name string
+	Type AgentType
+	// DisplayName is how messages and comments name it.
+	DisplayName string
+}
+
+// Demo reports whether the agent is native-demo, the simulated agent for
+// developing clients, rather than a real one.
+func (a Agent) Demo() bool {
+	return a.Type == AgentTypeCustom
+}
+
+// agents are the agents AgentAPI runs, in the order help lists them.
+var agents = []Agent{
+	{Name: "claude", Type: AgentTypeClaude, DisplayName: "Claude Code"},
+	{Name: "codex", Type: AgentTypeCodex, DisplayName: "Codex"},
+	{Name: "pi", Type: AgentTypePi, DisplayName: "Pi"},
+	{Name: "agy", Type: AgentTypeAgy, DisplayName: "Antigravity CLI"},
+	{Name: "native-demo", Type: AgentTypeCustom, DisplayName: "native-demo"},
+}
+
+// Agents returns the agents AgentAPI runs, native-demo last.
+func Agents() []Agent {
+	return slices.Clone(agents)
+}
+
+// AgentNamed returns the agent called name.
+func AgentNamed(name string) (Agent, bool) {
+	i := slices.IndexFunc(agents, func(a Agent) bool { return a.Name == name })
+	if i < 0 {
+		return Agent{}, false
+	}
+	return agents[i], true
+}
 
 // Transport is how AgentAPI talks to its agent: natively since AgentAPI 3.
 // An AgentAPI 2 may report "pty", which a client shows as it came.
