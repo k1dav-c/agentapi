@@ -130,8 +130,16 @@ func (s *Service) callLauncher(ctx context.Context, h Host, method, path string,
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	resp, err := s.config.HTTP.Do(req)
-	if err != nil {
+	err = jsonapi.Do(s.config.HTTP, req, out)
+	var refused *jsonapi.Error
+	var failed *url.Error
+	switch {
+	case errors.As(err, &refused) && refused.Message != "":
+		refused.Message = h.Hostname + ": " + refused.Message
+		return refused
+	case errors.As(err, &refused):
+		return jsonapi.Errorf(http.StatusBadGateway, "host_failed", "the machine %s answered %d %s", h.Hostname, refused.Status, http.StatusText(refused.Status))
+	case errors.As(err, &failed):
 		// A call that never reached the launcher did nothing there; one
 		// that got no answer may have.
 		if op := (*net.OpError)(nil); errors.As(err, &op) && op.Op == "dial" {
@@ -139,16 +147,5 @@ func (s *Service) callLauncher(ctx context.Context, h Host, method, path string,
 		}
 		return jsonapi.Errorf(http.StatusGatewayTimeout, "host_no_answer", "the machine %s didn't answer: %v", h.Hostname, err)
 	}
-	defer func() { _ = resp.Body.Close() }()
-	data, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-	if resp.StatusCode >= 300 {
-		if code, message := jsonapi.ReadError(data); message != "" {
-			return &jsonapi.Error{Status: resp.StatusCode, Code: code, Message: h.Hostname + ": " + message}
-		}
-		return jsonapi.Errorf(http.StatusBadGateway, "host_failed", "the machine %s answered %s", h.Hostname, resp.Status)
-	}
-	if out != nil && len(data) > 0 {
-		return json.Unmarshal(data, out)
-	}
-	return nil
+	return err
 }

@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -43,13 +42,10 @@ func signedPost(ctx context.Context, client *http.Client, url, secret, eventType
 	if err != nil {
 		return nil, err
 	}
-	timestamp := strconv.FormatInt(time.Now().Unix(), 10)
-	req.Header.Set("Content-Type", "application/json")
+	instanceapi.SignRequest(req, secret, body)
 	req.Header.Set(instanceapi.HeaderDelivery, randomID())
 	req.Header.Set(instanceapi.HeaderEvent, eventType)
 	req.Header.Set(instanceapi.HeaderInstance, instanceID)
-	req.Header.Set(instanceapi.HeaderTimestamp, timestamp)
-	req.Header.Set(instanceapi.HeaderSignature, instanceapi.Sign(secret, timestamp, body))
 	if bearer != "" {
 		req.Header.Set("Authorization", "Bearer "+bearer)
 	}

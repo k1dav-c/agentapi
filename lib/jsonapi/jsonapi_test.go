@@ -1,6 +1,7 @@
 package jsonapi
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -30,4 +31,41 @@ func TestReadLimit(t *testing.T) {
 	assert.ErrorAs(t, err, &tooLarge)
 	_, err = read(`{"a": `, 64)
 	assert.Error(t, err)
+}
+
+func TestDo(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/ok":
+			Write(w, http.StatusOK, map[string]int{"a": 1})
+		case "/empty":
+			w.WriteHeader(http.StatusNoContent)
+		case "/refused":
+			WriteError(w, Errorf(http.StatusConflict, "job_ended", "the job ended"))
+		default:
+			http.Error(w, "plain text", http.StatusInternalServerError)
+		}
+	}))
+	defer srv.Close()
+	do := func(path string, out any) error {
+		req, err := http.NewRequest(http.MethodGet, srv.URL+path, nil)
+		require.NoError(t, err)
+		return Do(srv.Client(), req, out)
+	}
+	var v map[string]int
+	require.NoError(t, do("/ok", &v))
+	assert.Equal(t, map[string]int{"a": 1}, v)
+	require.NoError(t, do("/ok", nil))
+	require.NoError(t, do("/empty", &v))
+
+	var refused *Error
+	require.ErrorAs(t, do("/refused", &v), &refused)
+	assert.Equal(t, Error{Status: http.StatusConflict, Code: "job_ended", Message: "the job ended"}, *refused)
+	require.ErrorAs(t, do("/plain", &v), &refused)
+	assert.Equal(t, Error{Status: http.StatusInternalServerError}, *refused, "no message of its own")
+
+	srv.Close()
+	err := do("/ok", &v)
+	require.Error(t, err)
+	assert.False(t, errors.As(err, &refused), "no answer")
 }

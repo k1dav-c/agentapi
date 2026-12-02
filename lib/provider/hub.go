@@ -18,7 +18,6 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
-	"strconv"
 	"strings"
 	"time"
 
@@ -244,11 +243,8 @@ func (h *HubSync) Sync(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	timestamp := strconv.FormatInt(time.Now().Unix(), 10)
-	req.Header.Set("Content-Type", "application/json")
+	instanceapi.SignRequest(req, secret, body)
 	req.Header.Set(instanceapi.HeaderEvent, SyncEvent)
-	req.Header.Set(instanceapi.HeaderTimestamp, timestamp)
-	req.Header.Set(instanceapi.HeaderSignature, instanceapi.Sign(secret, timestamp, body))
 	resp, err := h.Client.Do(req)
 	if err != nil {
 		return err

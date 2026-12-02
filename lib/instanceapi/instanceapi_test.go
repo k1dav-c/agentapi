@@ -40,6 +40,24 @@ func TestSignVerify(t *testing.T) {
 	assert.ErrorContains(t, instanceapi.Verify("s3cret", http.Header{}, body, now), "no timestamp")
 }
 
+// A request SignRequest signs is what Verify takes; without a secret it
+// has a timestamp and no signature.
+func TestSignRequest(t *testing.T) {
+	t.Parallel()
+	body := []byte(`{"type":"webhook.test"}`)
+	req, err := http.NewRequest(http.MethodPost, "http://hub/hooks", nil)
+	require.NoError(t, err)
+	instanceapi.SignRequest(req, "s3cret", body)
+	assert.Equal(t, "application/json", req.Header.Get("Content-Type"))
+	require.NoError(t, instanceapi.Verify("s3cret", req.Header, body, time.Now()))
+
+	req, err = http.NewRequest(http.MethodPost, "http://hub/hooks", nil)
+	require.NoError(t, err)
+	instanceapi.SignRequest(req, "", body)
+	assert.NotEmpty(t, req.Header.Get(instanceapi.HeaderTimestamp))
+	assert.Empty(t, req.Header.Get(instanceapi.HeaderSignature))
+}
+
 // What a hub shows of an instance, the most pressing first.
 func TestStateOf(t *testing.T) {
 	t.Parallel()
