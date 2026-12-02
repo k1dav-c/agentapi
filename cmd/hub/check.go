@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -61,11 +60,9 @@ func loopbackHost(host string) bool {
 func checkHub(ctx context.Context, hubURL, secret string) error {
 	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
 	defer cancel()
-	id := make([]byte, 8)
-	_, _ = rand.Read(id)
 	now := time.Now()
 	body, err := json.Marshal(map[string]any{
-		"id":         "hub-join-check-" + hex.EncodeToString(id),
+		"id":         "hub-join-check-" + rand.Text(),
 		"type":       instanceapi.EventWebhookTest,
 		"created_at": now.UTC(),
 		"instance":   map[string]any{"id": "agentapi-hub-join-check"},

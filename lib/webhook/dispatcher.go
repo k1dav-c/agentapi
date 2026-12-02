@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -264,12 +263,10 @@ func (d *Dispatcher) wants(eventType string) bool {
 	return config.URL != "" && slices.ContainsFunc(config.Events, func(pattern string) bool { return webhookEventMatches(pattern, eventType) })
 }
 
+// randomWebhookID returns a random ID for an event or, until SetServerID,
+// the run of the server.
 func randomWebhookID() string {
-	var value [16]byte
-	if _, err := rand.Read(value[:]); err != nil {
-		return strconv.FormatInt(time.Now().UnixNano(), 16)
-	}
-	return hex.EncodeToString(value[:])
+	return rand.Text()
 }
 
 // StatusChanged queues run.status_changed, for the emitter's status change
