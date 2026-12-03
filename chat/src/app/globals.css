@@ -317,6 +317,13 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+
+  /* Inside an SVG the transform attribute is a CSS property too, so a
+     transition of 0.01ms delays it: Mermaid measures a node right after
+     placing it and lays the diagram out from the old position. */
+  svg * {
+    transition-duration: 0s !important;
+  }
 }
 
 /* iOS Safari zooms the page into any focused field whose text is smaller
