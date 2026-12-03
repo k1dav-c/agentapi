@@ -11,7 +11,7 @@
 - **檢查工作區：**開啟檔案、差異、先前工作階段與共用 shell 終端機。
 - **保持連線：**透過提醒、對話快取與 hub 跨主機追蹤 agent。
 
-截圖和動畫是 Tendyard v5.7.0 搭配內建 `native-demo` agent 處理一個小型範例網站的畫面；
+截圖和動畫是 Tendyard v5.11.2 搭配內建 `native-demo` agent 處理一個小型範例網站的畫面；
 demo 的回覆、工具結果、模型和用量都是模擬的。動畫會
 在滑鼠指標所在及點擊的位置畫上藍點。[scripts/capture-docs.mjs](../scripts/capture-docs.mjs)
 可以重新擷取所有截圖和動畫（見[截圖說明](screenshots/README.md)）。
@@ -101,6 +101,8 @@ Claude Code、Codex 和 Pi 另會顯示任務執行期間的模型呼叫花費�
 搜尋，以及複製；你的提示詞則有複製按鈕。比欄位寬的表格可以左右捲動，右側還有內容時邊緣會
 出現陰影；點選表格右上角的按鈕（觸控螢幕上一律顯示）可在與視窗同寬的彈出視窗中開啟表格。
 步驟很多的任務只會顯示最近的 40 個步驟，**Show *n* earlier steps** 會顯示其餘步驟。
+
+![mermaid 程式碼區塊的預覽：部署流程圖符合視窗大小，並有 − Fit + 可縮放](screenshots/mermaid-preview.png)
 
 `mermaid`（或 `mmd`）的程式碼區塊在複製按鈕旁有一個一律顯示的 **Preview diagram** 按鈕，你的
 訊息、agent 的訊息和[檔案檢視器](#檔案)中的 Markdown 檔案都有。它會在彈出視窗中以聊天介面的
@@ -407,8 +409,12 @@ cookie 也只在預覽開著的期間保留。頁面的 Content-Security-Policy 
 ![Markdown 檔案的預覽，包含標題、圖片、清單、表格和程式碼](screenshots/file-markdown.png)
 
 Markdown 檔案會直接開在預覽。相對路徑的圖片會從工作目錄載入，相對連結會在檢視器中
-開啟該檔案（`#L12` 會開在那一行）。PNG、JPEG、GIF、WebP、BMP、ICO 和 SVG 檔案會以圖片顯示（`GET /files/image`）。Mermaid 檔案也會先開在預覽，畫出符合
-檢視器大小的圖表；行內程式碼寫出這類檔名（`flow.mmd`）時也能點開。
+開啟該檔案（`#L12` 會開在那一行）。PNG、JPEG、GIF、WebP、BMP、ICO 和 SVG 檔案會以圖片顯示（`GET /files/image`）。
+
+![docs/flow.mmd 的預覽：圖表符合檔案檢視器大小](screenshots/file-mermaid.png)
+
+Mermaid 檔案也會先開在預覽，畫出符合檢視器大小的圖表；行內程式碼寫出這類檔名（`flow.mmd`）時
+也能點開。
 
 <a id="差異"></a>
 

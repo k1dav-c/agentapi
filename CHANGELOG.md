@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Fixes
+
+- Mermaid diagrams draw right with reduced motion: the chat's 0.01 ms transitions delayed SVG
+  transforms, so Mermaid measured each node before its move and spread the diagram about eight
+  times too wide.
+
+### Documentation
+
+- Screenshots and animations retaken from 5.11.2, with Antigravity CLI in the hub and the new
+  `mermaid-preview.png` and `file-mermaid.png`.
+
 ## v5.11.1
 
 ### Fixes

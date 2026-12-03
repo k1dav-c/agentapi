@@ -11,7 +11,7 @@ desktop or phone, through the same [HTTP API](api.md#http-api-reference) other c
 - **Inspect the workspace:** open files, diffs, earlier sessions and the shared shell terminal.
 - **Stay connected:** use alerts, cached transcripts and the hub to follow agents across machines.
 
-Screenshots and animations show Tendyard v5.7.0 running `native-demo` on a sample site. The demo's
+Screenshots and animations show Tendyard v5.11.2 running `native-demo` on a sample site. The demo's
 replies, tool results, models and usage are simulated. In the animations, a blue dot marks the pointer and clicks. To
 reproduce the captures, use [scripts/capture-docs.mjs](../scripts/capture-docs.mjs) as described in the
 [screenshot guide](screenshots/README.md).
@@ -114,6 +114,8 @@ to search inside it, and to copy it; your prompt has a copy button. A table wide
 scrolls sideways, with a shade at the right edge while there is more; its button at the top right
 (always shown on a touch screen) opens it in a popup as wide as the window. A task with many steps
 shows its latest 40; **Show *n* earlier steps** brings back the rest.
+
+![A mermaid block's preview: the deploy flow fitted to the window, with − Fit + to zoom](screenshots/mermaid-preview.png)
 
 A fenced `mermaid` (or `mmd`) code block has a **Preview diagram** button beside Copy, always shown,
 in your messages, the agent's and Markdown files in the [file viewer](#files). It opens the diagram
@@ -447,8 +449,12 @@ form submissions. Script modules that import other files don't load.
 
 A Markdown file opens on its preview. Relative images load from the working directory, and relative
 links open their file in the viewer (`#L12` at its line). PNG, JPEG, GIF, WebP, BMP, ICO and SVG
-files show as images (`GET /files/image`). A Mermaid file opens on its preview too, which draws the
-diagram fitted to the viewer; inline code that names one (`flow.mmd`) opens it.
+files show as images (`GET /files/image`).
+
+![The preview of docs/flow.mmd: the diagram fitted to the file viewer](screenshots/file-mermaid.png)
+
+A Mermaid file opens on its preview too, which draws the diagram fitted to the viewer; inline code
+that names one (`flow.mmd`) opens it.
 
 <a id="the-diff"></a>
 

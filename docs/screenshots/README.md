@@ -7,7 +7,7 @@ views show real work on github.com. They support the [chat UI guide](../chat-ui.
 - **Issue dispatch and settings:** `capture-dispatch.mjs` combines real pages with fixed test data.
 - **GitHub results:** the public demo repository supplies the issue, review and merged-PR views.
 
-Chromium captured the views from Tendyard 5.7.0, built from source with `make build VERSION=5.7.0`
+Chromium captured the views from Tendyard 5.11.2, built from source with `make build VERSION=5.11.2`
 and serving the production chat UI and API. `capture-docs.mjs` captures the chat and the hub's list and overview.
 `capture-dispatch.mjs` captures Issues, an issue's chat, GitHub App setup, Activity, GitHub and
 Providers settings, and the model menu with the hub's providers.
@@ -28,12 +28,12 @@ uncommitted changes):
   Tendyard reads Claude Code's logs for it, which the script writes into a temporary home
   directory: three earlier sessions, and the log of the subagent the demo's Agent tool call starts;
 - `agentapi hub serve` with nine `native-demo` instances that join it with `agentapi hub join`,
-  posing as Claude Code, Codex and Pi, for the hub: one asks for an approval, one asks questions,
+  posing as Claude Code, Codex, Pi and Antigravity CLI, for the hub: one asks for an approval, one asks questions,
   one needs a login, one hit its usage limit, one works, one finished a task, one is idle, one
   stopped and one was killed, so the hub can't reach it. Six are in two groups, and two of those
   are pinned to the top. The one that asks questions can run a binary stamped with an older
-  version (`AGENTAPI_OLDER_BINARY`), so that it shows as older than the hub: 5.6.1 beside the
-  hub's 5.7.0 in the screenshots. The hub starts on a file that says how long each instance
+  version (`AGENTAPI_OLDER_BINARY`), so that it shows as older than the hub: 5.10.1 beside the
+  hub's 5.11.2 in the screenshots. The hub starts on a file that says how long each instance
   worked over the last week, as a hub that watched them would keep it, since a demo doesn't run
   for hours. A second, empty hub shows the guide for the first agents. The instances all run on
   one machine, so the hub's page gets them as if they ran on three, named `dev-1` to `dev-3`: the
@@ -100,6 +100,8 @@ device scale factor of 1.
 | [file-viewer.png](file-viewer.png) | The file viewer's File tab on `index.html` |
 | [file-preview.png](file-preview.png) | The preview of `index.html` |
 | [file-markdown.png](file-markdown.png) | The preview of a Markdown file |
+| [file-mermaid.png](file-mermaid.png) | The preview of a Mermaid file, `docs/flow.mmd` |
+| [mermaid-preview.png](mermaid-preview.png) | A message's mermaid block opened in its preview, fitted to the window |
 | [file-diff.png](file-diff.png) | The uncommitted changes to `README.md` |
 | [terminal.png](terminal.png) | The shell terminal and its key bar |
 | [chat-mobile.png](chat-mobile.png) | The chat on a phone |
@@ -237,7 +239,7 @@ scenes.
    ```bash
    export AGENTAPI_PLAYWRIGHT_MODULE=/tmp/agentapi-docs-browser/node_modules/playwright-core/index.mjs
    export AGENTAPI_BINARY=out/agentapi        # the default; or a downloaded release binary
-   export AGENTAPI_OLDER_BINARY=/tmp/agentapi-5.6.1  # optional: one hub instance runs it
+   export AGENTAPI_OLDER_BINARY=/tmp/agentapi-5.10.1  # optional: one hub instance runs it
    export CHROMIUM_PATH=/absolute/path/to/chromium   # optional: Playwright's own Chromium otherwise
    node scripts/capture-docs.mjs
    ```
@@ -270,7 +272,7 @@ version, browser, capture time, viewports and images. It stops the servers and r
 files even if a step fails. The run takes about 25 minutes; a chat error fails it.
 
 The binary's version shows in the chat's header. To show the version a merge will release, build
-with it: `make build VERSION=5.7.0`.
+with it: `make build VERSION=5.11.2`.
 
 Review the new images before updating the [chat UI guide](../chat-ui.md), its
 [Traditional Chinese translation](../chat-ui.zh-TW.md) and the READMEs.

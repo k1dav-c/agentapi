@@ -28,8 +28,8 @@ say AgentAPI.
 [![A 90-second overview of Tendyard: the hub, Issues, the chat, a phone, the queue and the API](docs/videos/tendyard-overview.png)](docs/videos/tendyard-overview.mp4)
 
 The [overview video](docs/videos/tendyard-overview.mp4) (1 min 33 s, also with
-[Traditional Chinese captions](docs/videos/tendyard-overview.zh-TW.mp4)) and the screenshots show
-Tendyard v5.7.0 running the built-in `native-demo` agent. Its replies, tool results, models and usage
+[Traditional Chinese captions](docs/videos/tendyard-overview.zh-TW.mp4)) shows Tendyard v5.7.0 and
+the screenshots v5.11.2, both running the built-in `native-demo` agent. Its replies, tool results, models and usage
 are simulated. See the [chat UI guide](docs/chat-ui.md) for features and
 animations, or the [screenshot guide](docs/screenshots/README.md) to reproduce the captures.
 
