@@ -97,6 +97,12 @@ button.addEventListener('click', () => {
   apply(dark);
 });
 `,
+  'docs/flow.mmd': `flowchart LR
+  push[Push to main] --> test{Tests pass?}
+  test -- yes --> build[Build the site]
+  test -- no --> fix[Fix and push again]
+  build --> deploy[Copy to the static host]
+`,
   'docs/logo.svg': `<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 40 40"><rect width="40" height="40" rx="9" fill="#2563eb"/><path d="M11 27V13l9 9 9-9v14" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
 `,
 };
@@ -257,7 +263,7 @@ export const contextOptions = {deviceScaleFactor: 1, colorScheme: 'light', local
 export const hubSetup = [
   {name: 'checkout-api', type: 'claude', group: 'Client work', message: 'Deploy the release: approve', wait: 'approval', calls: 60},
   {name: 'marketing-site', type: 'codex', group: 'Client work', message: 'ask me about the launch copy', wait: 'question', older: true},
-  {name: 'mobile-app', type: 'codex', group: 'Client work', message: 'Check the login'},
+  {name: 'mobile-app', type: 'agy', group: 'Client work', message: 'Check the login'},
   {name: 'data-pipeline', type: 'claude', group: 'Internal', message: 'Rebuild the nightly aggregates; limit', calls: 180},
   {name: 'billing-service', type: 'claude', group: 'Internal', calls: 25},
   {name: 'design-system', type: 'pi', group: 'Internal', message: 'Refactor the button tokens and update the docs', idle: true},
