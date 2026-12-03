@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v5.11.2
+
 ### Fixes
 
 - Mermaid diagrams draw right with reduced motion: the chat's 0.01 ms transitions delayed SVG
