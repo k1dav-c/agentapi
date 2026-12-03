@@ -474,6 +474,22 @@ try {
   await demo.request('/messages', 'DELETE');
   await demo.idle();
 
+  // A Mermaid diagram: a message's mermaid block opened in its preview, and a .mmd file's preview.
+  await demo.send('Draw the deploy flow in `docs/flow.mmd`:\n\n```mermaid\nflowchart LR\n  push[Push to main] --> test{Tests pass?}\n  test -- yes --> build[Build the site]\n  test -- no --> fix[Fix and push again]\n  build --> deploy[Copy to the static host]\n```');
+  await demo.idle();
+  await page.getByRole('button', {name: 'Preview diagram'}).last().click();
+  await page.locator('[data-mermaid-diagram] svg').waitFor();
+  await elementShot(page, page.getByRole('dialog').last(), 'mermaid-preview.png');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(300);
+  await page.getByRole('button', {name: 'Open file: docs/flow.mmd', exact: true}).first().click();
+  await page.locator('[data-mermaid-diagram] svg').waitFor();
+  await elementShot(page, page.getByRole('dialog').last(), 'file-mermaid.png');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(300);
+  await demo.request('/messages', 'DELETE');
+  await demo.idle();
+
   // GIFs of the main flows, on a smaller window with a visible pointer.
   const openGifPage = async (options = {viewport: {width: 1100, height: 720}}) => {
     const context = await browser.newContext({...contextOptions, ...options});
