@@ -1,7 +1,7 @@
 // Saves content as a file called name, the browser's way: through a link
 // to a blob.
-export function downloadFile(name: string, content: string, type: string) {
-  const url = URL.createObjectURL(new Blob([content], {type}));
+export function downloadFile(name: string, content: string | Blob, type: string) {
+  const url = URL.createObjectURL(content instanceof Blob ? content : new Blob([content], {type}));
   const link = document.createElement("a");
   link.href = url;
   link.download = name;
