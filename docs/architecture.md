@@ -258,7 +258,8 @@ in order:
 4. CORS for the allowed origins, with credentials, so the chat's cookie works
    from another origin.
 5. Cross-origin protection (`lib/httpmw.CrossOriginProtection`): reject state-changing browser
-   requests unless their origin is trusted.
+   requests unless their origin is trusted. A WebSocket upgrade counts as one, though it is a GET:
+   the page that opens a socket can write to it and read it whatever CORS says.
 6. Token auth, with `--api-token`: a Bearer token or the chat's session
    cookie. It runs after CORS, so preflights pass and a 401 carries the CORS
    headers the chat needs to read it.
@@ -274,7 +275,7 @@ The handlers are grouped by file:
 | `summary_api.go`, `spend.go`, `registry.go` | `GET /summary` and `POST /tasks/seen`, the summary the emitter keeps for clients that watch many Tendyard instances; the spend worked out once a minute; the server's registry entry (`instanceRegistry`) |
 | `native.go` | Delivering a message, requests, settings, interrupt, compaction, login retry; the observer (`nativeObserver`) |
 | `limit.go`, `retry.go`, `sessions.go`, `subagents.go` | A turn a usage limit stopped (`/limit`); a failed turn that waits to be tried again (`/retry`); the agent's earlier sessions and what they cost (`/sessions`, `/cost`); its subagents (`/subagents`) |
-| `terminal.go`, `files_api.go` | The shell terminal (`terminalAPI`); the file viewer and the search for a file the agent named relative to a repository (`fileAPI`, over `lib/workspacefs`) |
+| `terminal.go`, `terminal_ws.go`, `files_api.go` | The shell terminal (`terminalAPI`), also over a WebSocket; the file viewer and the search for a file the agent named relative to a repository (`fileAPI`, over `lib/workspacefs`) |
 | `webhook_api.go`, `handoff.go` | The webhook's configuration (`GET`/`PUT /webhook`, `POST /webhook/test`), the instance it describes and its start (`lib/webhook` delivers); the human-reply API |
 | `auth.go` | Token auth and the chat's sign-in (`authAPI`) |
 | `restart.go`, `statedb.go` | Restarts (`beginRestart`); restoring and persisting the state |
@@ -1084,7 +1085,13 @@ behind is dropped and reconnects for the scrollback. `GET /terminal` streams bas
 and `exit` events. `POST /terminal/input` sends input, one request at a time; when a program
 doesn't read it and the terminal's buffers are full, the request waits 10 seconds, then gives up
 with 503 (also when the client leaves). `/terminal/resize` changes the
-dimensions; the most recent resize applies. Closing hangs up the terminal and kills the shell's
+dimensions; the most recent resize applies. `GET /terminal/ws` (`terminal_ws.go`, a chi route,
+since huma serves no WebSockets, with `github.com/coder/websocket`) carries all three on one
+connection as JSON messages, for clients behind a proxy that makes every request slow. It reads
+the same watcher channel as the stream, so a slow socket never holds up the shell; a reader
+goroutine types the input in order, and the server pings every 25 seconds. The chat
+(`lib/terminal-connection.ts`) uses the socket and falls back to the stream and requests when the
+socket closes before its first message. Closing hangs up the terminal and kills the shell's
 process group after 2 seconds.
 
 <a id="files"></a>
@@ -1136,7 +1143,9 @@ of the content's SHA-256, so a path never changes; unused ones are removed after
   browser. A request that changes something (not GET, HEAD or OPTIONS) from
   a page of another origin is refused unless that origin is listed; `*`
   trusts none (`lib/httpmw/crossorigin.go`: net/http's
-  `CrossOriginProtection`, and the listed origins that hold a `*`).
+  `CrossOriginProtection`, and the listed origins that hold a `*`). A
+  WebSocket upgrade is checked the same way, on the server and on the hub,
+  whose session cookie is only SameSite=Lax.
 - The server, the hub and the launcher give a client 10 seconds to send a
   request's headers and close a keep-alive connection after 2 idle minutes.
   Nothing limits how long an answer takes to write, as the event streams stay
@@ -1357,7 +1366,7 @@ chat and `parseFromFrame` in the hub.
   an earlier task, and each rich message goes with the task it came with,
   `richOrder`). `EventSourceConnection`
   (`lib/event-source.ts`, and the `use-event-source.ts` hook) keeps it, the
-  hub page's stream and the shell terminal's open: a stream that ends is opened
+  hub page's stream and the shell terminal's fallback stream open: a stream that ends is opened
   again at once, without a notice, unless that keeps failing; one that fails
   (a 401, a proxy's 502), after a backoff; one with heartbeats that goes
   quiet, by a watchdog; and any when the browser comes back online or to the
@@ -1413,7 +1422,7 @@ chat and `parseFromFrame` in the hub.
   earlier sessions and what they cost, `session-history.tsx`, and the webhook,
   `webhook-settings.tsx`), the Lineage panel of the
   subagents (`lineage.tsx`), the file viewer and the shell terminal
-  (`shell-view.tsx`, from `/terminal`). Mermaid code blocks and `.mmd` files draw their
+  (`shell-view.tsx`, from `/terminal/ws`, else `/terminal`, `lib/terminal-connection.ts`). Mermaid code blocks and `.mmd` files draw their
   diagram in `mermaid-preview.tsx`, which imports Mermaid only when a diagram opens.
 - `lib/` holds the logic in plain modules with bun tests: task grouping, tool
   formatting, file references, diffs, slash commands, settings, usage, costs

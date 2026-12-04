@@ -568,6 +568,12 @@ Web links in the terminal open on a click, even when they run over several lines
 a command printed (such as a login link) shows above the terminal, shortened, to open or copy with
 one tap. Start Tendyard with `--terminal=false` to turn the terminal off.
 
+The terminal talks to the server over one WebSocket, so a key costs a message each way rather than
+a request. Behind a proxy that checks every request, such as a Coder workspace app, that is what
+keeps typing quick. When the socket can't open (a server older than 5.13, or a proxy that doesn't
+pass WebSockets), the terminal falls back to an event stream and a request per key for the rest of
+the page's life.
+
 ![The terminal: git status, a link that shows above the terminal, and a held Ctrl clearing the screen](screenshots/demo-terminal.gif)
 
 <a id="session-details-and-alerts"></a>
@@ -665,5 +671,5 @@ every 30 s; a bar says when, with **Reconnect now**. The server sends a heartbea
 stream silent for 45 s counts as lost even while the tab is in front (a phone that switched
 networks). Going back online or back to the tab reconnects at once. The page title and the header show
 the current task, the agent's status and the connection state. On reopening, the chat shows the IndexedDB-cached transcript immediately
-(the tasks it had loaded), then fetches changes. The terminal reconnects the same way, and like the chat, a terminal whose
+(the tasks it had loaded), then fetches changes. The terminal reconnects the same way, its WebSocket included, and like the chat, a terminal whose
 sign-in ended asks for the token again.

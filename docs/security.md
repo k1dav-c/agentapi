@@ -148,7 +148,7 @@ AGENTAPI_ALLOWED_ORIGINS='https://example.com http://localhost:3000' agentapi se
 ```
 
 The server blocks changes from a page on another origin unless that origin is listed. This
-covers methods other than GET, HEAD and OPTIONS. CORS alone would only stop the page from reading
+covers methods other than GET, HEAD and OPTIONS, and WebSocket upgrades such as the terminal's. CORS alone would only stop the page from reading
 the response: browsers can send forms or `fetch` requests in `no-cors` mode without a preflight.
 The server therefore checks the `Sec-Fetch-Site` and `Origin` headers as well. Without that check
 or `--api-token`, a site you open could send the agent a task or type into the terminal.

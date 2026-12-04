@@ -131,7 +131,7 @@ AGENTAPI_ALLOWED_ORIGINS='https://example.com http://localhost:3000' agentapi se
 ```
 
 除非來源列在清單上，伺服器會拒絕其他來源的網頁送出改動狀態的請求，也就是 GET、HEAD、OPTIONS
-以外的方法。單靠 CORS 只能擋住網頁讀取回應；瀏覽器送出表單或 `no-cors` 模式的 `fetch` 時，
+以外的方法，以及終端機這類 WebSocket 升級請求。單靠 CORS 只能擋住網頁讀取回應；瀏覽器送出表單或 `no-cors` 模式的 `fetch` 時，
 不需要先做 preflight。因此伺服器還會檢查 `Sec-Fetch-Site` 和 `Origin` 標頭。
 若沒有這項檢查，也沒有 `--api-token`，你開過的網站就可能替 agent 送任務，或在終端機裡打字。
 `*` 讓每個網頁都能讀取回應，但不允許這類改動；需要改動的來源要明確列出。

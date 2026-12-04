@@ -93,7 +93,7 @@ Claude Code, Codex, Pi and Antigravity CLI (`agy`) through their structured prot
 - `lib/atomicfile/` - Replaces a file at once, synced so a crash leaves the old data or the new (settings, registry entries, through `lib/jsonstate` the hub's, the dispatch's and the launcher's files, the GitHub App, the launcher's instance token, the hub's providers an instance keeps, the provider ledger)
 - `lib/jsonstate/` - The JSON files the hub, the dispatch and the launcher keep: `Load` under each file's policy for a damaged file or another version (fail, move aside, or drop), a background `Writer` that retries a failed write after a second, and `WriteFile`
 - `lib/selfupdate/` - Installs the latest release in place of the program (`agentapi update`, `POST /update`): the GitHub lookup, the binary for the platform, checksum verification and the rename under a lock file; whether the user can replace the program (`Program.Blocked`)
-- `lib/shellterm/` - The shared shell terminal (`GET /terminal`)
+- `lib/shellterm/` - The shared shell terminal (`GET /terminal`, or `GET /terminal/ws` over a WebSocket)
 - `lib/htmlpreview/` - An HTML file as a page that shows by itself, for the file viewer's preview
 - `lib/handoff/` - The types of the human reply protocol (`GET /handoff`, `POST /handoff/reply`)
 - `lib/filelock/` - An exclusive file lock, taken in turn by Tendyard instances on one machine that update the program or an agent CLI

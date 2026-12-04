@@ -212,6 +212,7 @@ flowchart TB
    的檔案都會壓縮；圖片則照原樣傳送。hub 使用同一個中介層，它的代理會把實例已壓縮的回應原樣轉送。
 4. 允許來源的 CORS，並允許憑證，讓聊天介面的 cookie 在其他來源也能使用。
 5. 跨來源保護（`lib/httpmw.CrossOriginProtection`）：拒絕來自未受信任來源、會改動狀態的瀏覽器請求。
+   WebSocket 的升級請求雖然是 GET，也算在內：開啟 socket 的網頁不管 CORS 怎麼說，都能寫入和讀取它。
 6. 使用 `--api-token` 時的 token 驗證：Bearer token 或聊天介面的 session cookie。它在 CORS
    之後執行，所以 preflight 可以通過，401 回應也會帶有聊天介面讀取它所需的 CORS 標頭。
 
@@ -226,7 +227,7 @@ flowchart TB
 | `summary_api.go`、`spend.go`、`registry.go` | `GET /summary` 與 `POST /tasks/seen`，也就是 emitter 為監看多個實例的用戶端保存的摘要；每分鐘計算的花費；伺服器的登記檔（`instanceRegistry`） |
 | `native.go` | 送出訊息、請求、設定、中斷、壓縮、重試登入；observer（`nativeObserver`） |
 | `limit.go`、`retry.go`、`sessions.go`、`subagents.go` | 因用量限制停下的回合（`/limit`）；等待重試的失敗回合（`/retry`）；agent 先前的工作階段和它們的花費（`/sessions`、`/cost`）；它的 sub agent（`/subagents`） |
-| `terminal.go`、`files_api.go` | Shell 終端機（`terminalAPI`）；檔案檢視器與搜尋 agent 用 repo 相對路徑提到的檔案（`fileAPI`，底層是 `lib/workspacefs`） |
+| `terminal.go`、`terminal_ws.go`、`files_api.go` | Shell 終端機（`terminalAPI`），也可走 WebSocket；檔案檢視器與搜尋 agent 用 repo 相對路徑提到的檔案（`fileAPI`，底層是 `lib/workspacefs`） |
 | `webhook_api.go`、`handoff.go` | Webhook 設定（`GET`／`PUT /webhook`、`POST /webhook/test`）、它描述的實例與啟動（由 `lib/webhook` 傳送）；人工回覆 API |
 | `auth.go` | Token 驗證與聊天介面登入（`authAPI`） |
 | `restart.go`、`statedb.go` | 重新啟動（`beginRestart`）；還原與保存狀態 |
@@ -818,7 +819,11 @@ SIGUSR1 會把排隊中的變更寫入狀態資料庫。
 512 個區塊的觀看者會斷線，重新連線後再取得捲動緩衝區。`GET /terminal` 串流 `output`
 （base64）和 `exit` 事件，`POST /terminal/input` 輸入按鍵，一次一個請求；程式不讀輸入、終端機的緩衝區滿了時，
 請求最多等 10 秒，之後以 503 放棄（用戶端離開時也會放棄）。`/terminal/resize` 調整大小，
-以最後一次調整為準。關閉時會掛斷終端機，2 秒後終止 shell 的 process group。
+以最後一次調整為準。`GET /terminal/ws`（`terminal_ws.go`；huma 不支援 WebSocket，所以是 chi 的路由，
+使用 `github.com/coder/websocket`）在一條連線上以 JSON 訊息處理這三件事，給位在「每個請求都很慢」的
+proxy 後面的用戶端使用。它讀取和串流相同的觀看者 channel，所以慢的 socket 不會拖住 shell；一個負責讀取
+的 goroutine 依序輸入按鍵，伺服器每 25 秒 ping 一次。聊天介面（`lib/terminal-connection.ts`）使用
+socket，socket 在第一則訊息前就關閉時，改用串流和請求。關閉時會掛斷終端機，2 秒後終止 shell 的 process group。
 
 <a id="檔案"></a>
 
@@ -861,7 +866,8 @@ Content-Security-Policy。
   IP 位址，用來防範 DNS rebinding），`--allowed-origins` 決定哪些來源可以從
   瀏覽器呼叫 API。其他來源的網頁送出會造成改動的請求（GET、HEAD、OPTIONS 以外）時，除非那個來源
   列在清單上，否則一律拒絕；`*` 不信任任何來源（`lib/httpmw/crossorigin.go`：net/http 的
-  `CrossOriginProtection`，加上清單裡含 `*` 的來源）。
+  `CrossOriginProtection`，加上清單裡含 `*` 的來源）。server 和 hub 都以同樣方式檢查 WebSocket
+  的升級請求；hub 的 session cookie 只是 SameSite=Lax。
 - server、hub 和 launcher 給用戶端 10 秒送完請求的標頭，閒置 2 分鐘的 keep-alive 連線會關閉。
   回應寫多久則不設限，因為事件串流會一直開著。hub 以 secret 簽章、不需要 session 的路由（`/hooks`、
   `POST /api/providers/sync`、launcher 換 token）也只給 10 秒送完 body（`boundBodyRead`）。
@@ -1019,7 +1025,7 @@ service worker、web app manifest 和圖示在 `public/hub/`，由 `scripts/hub-
   （`PendingEvents`：ID 比前一則小的訊息代表較早的任務開始了，每則結構化訊息跟著它所屬的任務，
   即 `richOrder`）。
   `EventSourceConnection`（`lib/event-source.ts`，以及 hook `use-event-source.ts`）讓它、hub 頁面
-  的串流和 shell 終端機的串流保持連線：結束的串流會立刻重新開啟、不顯示提示，除非一直失敗；失敗的串流
+  的串流和 shell 終端機的備用串流保持連線：結束的串流會立刻重新開啟、不顯示提示，除非一直失敗；失敗的串流
   （401、proxy 的 502）在退避後重試；有心跳的串流沒了動靜，由 watchdog 重新連線；瀏覽器恢復連網
   或回到分頁時也會重新連線。事件內容的型別來自產生的 schema（`lib/events.ts`），null 的清單在
   事件抵達時就換成空清單。chat 不認得的任務或 sub agent 狀態（來自較新的伺服器；hub 會用自己的
@@ -1052,7 +1058,7 @@ service worker、web app manifest 和圖示在 `public/hub/`，由 `scripts/hub-
   每個供應商的模型分組列出，`lib/session-settings.ts`）、Explorer（含先前的工作階段和
   它們的花費，`session-history.tsx`，以及 webhook 設定，`webhook-settings.tsx`）、sub agent 的
   Lineage 面板（`lineage.tsx`）、檔案檢視器以及 shell
-  終端機（`shell-view.tsx`，來自 `/terminal`）。Mermaid 程式碼區塊和 `.mmd` 檔案由
+  終端機（`shell-view.tsx`，來自 `/terminal/ws`，否則 `/terminal`，`lib/terminal-connection.ts`）。Mermaid 程式碼區塊和 `.mmd` 檔案由
   `mermaid-preview.tsx` 畫出圖表，開啟圖表時才載入 Mermaid。
 - `lib/` 將邏輯封裝為獨立模組，並附有 Bun 測試：任務分組、工具格式化、檔案參照、diff、斜線
   指令、設定、用量、花費（`cost.ts`：任務在工作階段呼叫中的份額、各期間的加總）、chat 和 hub
