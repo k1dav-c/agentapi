@@ -4,13 +4,15 @@
 // of the last year, as the hub saw it (GET /api/activity), shaded by the
 // work time, the tokens or the spend. A cell's tooltip says all three.
 
-import {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from "react";
+import {lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from "react";
+import {Sparkles} from "lucide-react";
 import {
   activityGrid,
   activityMetrics,
   activityTotal,
   browserTimeZone,
   cellText,
+  defaultWrappedYear,
   fetchActivity,
   formatDate,
   formatMetric,
@@ -27,6 +29,10 @@ import {useHubSetting} from "@/lib/hub-settings";
 import {cn} from "@/lib/utils";
 import {FoldHeading, type Fold} from "./overview-cards";
 import {ApiError} from "@/lib/http";
+
+// The year in review loads when first opened, with its card and the
+// drawing of its picture, so neither adds to the hub's first load.
+const WrappedDialog = lazy(() => import("./wrapped-dialog").then((module) => ({default: module.WrappedDialog})));
 
 // How often the card reads the activity again while it shows.
 const REFRESH_MS = 10 * 60 * 1000;
@@ -92,7 +98,36 @@ export function ActivityCard({root, fold}: {root: string; fold?: Fold}) {
       </section>
     );
   }
-  return <ActivityView activity={activity} metric={metric} onMetric={setMetric} fold={fold} />;
+  return <ActivityView activity={activity} metric={metric} onMetric={setMetric} fold={fold} wrapped={<WrappedButton root={root} />} />;
+}
+
+// WrappedButton opens the year in review: this year's, or in January the
+// one that just ended.
+function WrappedButton({root}: {root: string}) {
+  const [year] = useState(() => defaultWrappedYear(new Date()));
+  // Mounted from the first opening on, so the dialog closes as it should.
+  const [opened, setOpened] = useState(false);
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => {
+          setOpened(true);
+          setOpen(true);
+        }}
+        className="flex items-center gap-1.5 rounded-lg border bg-muted/40 px-2.5 py-1 text-xs font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+      >
+        <Sparkles aria-hidden="true" className="size-3.5" />
+        Your {year}
+      </button>
+      {opened && (
+        <Suspense fallback={null}>
+          <WrappedDialog root={root} year={year} open={open} onOpenChange={setOpen} />
+        </Suspense>
+      )}
+    </>
+  );
 }
 
 // ActivityView is the card of activity, shaded by metric.
@@ -101,11 +136,14 @@ export function ActivityView({
   metric,
   onMetric,
   fold,
+  wrapped,
 }: {
   activity: Activity;
   metric: ActivityMetric;
   onMetric: (metric: ActivityMetric) => void;
   fold?: Fold;
+  // What opens the year in review, beside the measures.
+  wrapped?: React.ReactNode;
 }) {
   const grid = useMemo(() => activityGrid(activity), [activity]);
   const thresholds = useMemo(() => levelThresholds(activity.days.filter((day) => day.date >= activity.since).map((day) => metricValue(day, metric))), [activity, metric]);
@@ -178,6 +216,7 @@ export function ActivityView({
             </button>
           ))}
         </div>
+        {wrapped}
       </FoldHeading>
       {!fold?.folded && (
         <div id="hub-activity-body" className="mt-3 rounded-2xl border bg-card p-5 shadow-xs">

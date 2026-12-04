@@ -194,6 +194,7 @@ func (h *Hub) Run(ctx context.Context) {
 	h.watchWG.Go(func() { h.notifyPush(ctx) })
 	if d := h.config.Dispatch; d != nil {
 		h.watchWG.Go(func() { h.notifyIssues(ctx, d) })
+		h.watchWG.Go(func() { h.countIssues(ctx, d) })
 	}
 	<-ctx.Done()
 	h.watchWG.Wait()
@@ -282,6 +283,7 @@ func (h *Hub) routes(r chi.Router) {
 		r.Get("/api/events", h.streamEvents)
 		r.Get("/api/join", h.getJoin)
 		r.Get("/api/activity", h.getActivity)
+		r.Get("/api/wrapped", h.getWrapped)
 		r.Get("/api/push", h.getPush)
 		r.Put("/api/push/subscription", h.putPushSubscription)
 		r.Delete("/api/push/subscription", h.deletePushSubscription)

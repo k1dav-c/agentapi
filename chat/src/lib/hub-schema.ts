@@ -745,6 +745,178 @@ export interface components {
             /** Format: date-time */
             working_since?: string;
         };
+        WrappedAgent: {
+            /** @description The agent type: claude, codex, pi, agy, custom, or other for one the hub doesn't know. */
+            agent: string;
+            /**
+             * Format: double
+             * @description Its instances' spend.
+             */
+            usd: number;
+            /**
+             * Format: int64
+             * @description Its instances' work.
+             */
+            work_seconds: number;
+        };
+        WrappedBestMonth: {
+            /**
+             * Format: int64
+             * @description The month, 1 for January.
+             */
+            month: number;
+            /**
+             * Format: int64
+             * @description Its work.
+             */
+            work_seconds: number;
+        };
+        WrappedBestWeekday: {
+            /**
+             * Format: int64
+             * @description The day of the week, 0 for Sunday.
+             */
+            weekday: number;
+            /**
+             * Format: int64
+             * @description Its work.
+             */
+            work_seconds: number;
+        };
+        WrappedBody: {
+            /**
+             * Format: int64
+             * @description The days with work.
+             */
+            active_days: number;
+            /** @description Each agent type's work and spend from the breakdown, the most work first. */
+            agents: components["schemas"]["WrappedAgent"][];
+            /** @description The month with the most work, the earliest of equal ones; null without work. */
+            best_month: components["schemas"]["WrappedBestMonth"] | null;
+            /** @description The day of the week with the most work, the earliest of equal ones from Sunday; null without work. */
+            best_weekday: components["schemas"]["WrappedBestWeekday"] | null;
+            /** @description The first day of the breakdown by agent, project and dispatch, as YYYY-MM-DD; empty before the hub recorded any. */
+            breakdown_since: string;
+            /** @description The day with the most work, the earliest of equal ones; null without work. */
+            busiest_day: components["schemas"]["WrappedDay"] | null;
+            /**
+             * Format: int64
+             * @description The days with work in a row up to today, or up to yesterday while today has none; 0 for a year past.
+             */
+            current_streak: number;
+            /** @description Each day counted, from from to to. */
+            days: components["schemas"]["WrappedDay"][];
+            /** @description What the issue dispatch did in the breakdown's days. */
+            dispatch: components["schemas"]["WrappedDispatch"];
+            /** @description The first day counted, as YYYY-MM-DD: January 1st, or the day the hub began keeping its activity if later. Empty when no day of the year is counted. */
+            from: string;
+            /**
+             * Format: int64
+             * @description How many projects worked in the breakdown's days.
+             */
+            instances: number;
+            /** @description The longest run of days with work, the earliest of equal ones. */
+            longest_streak: components["schemas"]["WrappedStreak"];
+            /** @description Each month's totals, January first: always 12. */
+            months: components["schemas"]["WrappedMonth"][];
+            /** @description The projects (instances by name) with the most work from the breakdown, at most 5. */
+            projects: components["schemas"]["WrappedProject"][];
+            /** @description The first day the hub kept its activity, as GET /api/activity has it. */
+            since: string;
+            /** @description The time zone of the days. */
+            time_zone: string;
+            /** @description The last day counted, as YYYY-MM-DD: December 31st, or today in the current year. Empty when no day of the year is counted. */
+            to: string;
+            /** @description The tokens of the calls usd adds up. */
+            tokens: components["schemas"]["SummaryTokens"];
+            /**
+             * Format: double
+             * @description What the agents' sessions spent in the days counted, API-equivalent at list prices.
+             */
+            usd: number;
+            /** @description Each day of the week's work, Sunday first: always 7. */
+            weekdays: components["schemas"]["WrappedWeekday"][];
+            /**
+             * Format: int64
+             * @description How long the agents worked in the days counted, each one's time added up.
+             */
+            work_seconds: number;
+            /**
+             * Format: int64
+             * @description The year.
+             */
+            year: number;
+        };
+        WrappedDay: {
+            /** @description The day, as YYYY-MM-DD. */
+            date: string;
+            /**
+             * Format: int64
+             * @description Its work.
+             */
+            work_seconds: number;
+        };
+        WrappedDispatch: {
+            /**
+             * Format: int64
+             * @description The jobs that started work on an issue (each round once).
+             */
+            issues: number;
+            /**
+             * Format: int64
+             * @description The jobs that ended done with a pull request: a pull request closed, which the hub can't tell from merged, or a job stopped from the hub.
+             */
+            merged: number;
+            /**
+             * Format: int64
+             * @description The pull requests the jobs opened.
+             */
+            pull_requests: number;
+        };
+        WrappedMonth: {
+            /**
+             * Format: double
+             * @description Its spend.
+             */
+            usd: number;
+            /**
+             * Format: int64
+             * @description Its work.
+             */
+            work_seconds: number;
+        };
+        WrappedProject: {
+            /** @description The instances' name, or the ID of one without. */
+            name: string;
+            /**
+             * Format: double
+             * @description Its spend.
+             */
+            usd: number;
+            /**
+             * Format: int64
+             * @description Its work.
+             */
+            work_seconds: number;
+        };
+        WrappedStreak: {
+            /**
+             * Format: int64
+             * @description How many days in a row; 0 for none.
+             */
+            days: number;
+            /** @description Its first day, as YYYY-MM-DD; empty for none. */
+            from: string;
+            /** @description Its last day, as YYYY-MM-DD; empty for none. */
+            to: string;
+        };
+        WrappedWeekday: {
+            /**
+             * Format: int64
+             * @description Its work.
+             */
+            work_seconds: number;
+        };
     };
     responses: never;
     parameters: never;

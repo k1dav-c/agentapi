@@ -56,6 +56,7 @@ var wireTypes = []reflect.Type{
 	reflect.TypeFor[signOutBody](),
 	reflect.TypeFor[joinInfo](),
 	reflect.TypeFor[activityBody](),
+	reflect.TypeFor[wrappedBody](),
 	reflect.TypeFor[pushInfo](),
 	reflect.TypeFor[pushSubscribeBody](),
 	reflect.TypeFor[pushEndpointBody](),

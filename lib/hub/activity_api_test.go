@@ -3,6 +3,7 @@ package hub_test
 import (
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"testing"
 	"time"
 
@@ -68,5 +69,62 @@ func TestHubActivity(t *testing.T) {
 		assert.Equal(t, http.StatusBadRequest, resp.StatusCode, query)
 		assert.Equal(t, "bad_request", refusal["code"], query)
 		assert.Equal(t, refusal["message"], refusal["error"], query)
+	}
+}
+
+// GET /api/wrapped: the year in the time zone asked for, its totals those
+// of /api/activity; a year or time zone it doesn't take is 400.
+func TestHubWrapped(t *testing.T) {
+	now := time.Now().UTC()
+	instance := startFakeAgentAPI(t, "dev-1:3284", "run-1", "4.2.0")
+	instance.spend = &instanceapi.SummarySpend{
+		DayUSD: 1.5, WeekUSD: 1.5, Scope: "s1", UpdatedAt: now.Truncate(time.Second),
+		Hours: []instanceapi.SummaryHour{{Hour: now.Truncate(time.Hour), USD: 1.5, Tokens: instanceapi.SummaryTokens{Output: 7, Total: 7}}},
+	}
+	hubSrv := startHubWith(t, following(""), true)
+	require.Equal(t, http.StatusOK, request(t, http.MethodPost, hubSrv.URL+"/api/instances", hubToken, map[string]string{"url": instance.URL}, nil))
+
+	var body struct {
+		Year           int     `json:"year"`
+		TimeZone       string  `json:"time_zone"`
+		From           string  `json:"from"`
+		To             string  `json:"to"`
+		Since          string  `json:"since"`
+		BreakdownSince string  `json:"breakdown_since"`
+		USD            float64 `json:"usd"`
+		Tokens         struct {
+			Total int `json:"total"`
+		} `json:"tokens"`
+		BestMonth *struct{}  `json:"best_month"`
+		Months    []struct{} `json:"months"`
+		Days      []struct{} `json:"days"`
+		Dispatch  struct {
+			Issues int `json:"issues"`
+		} `json:"dispatch"`
+	}
+	require.Equal(t, http.StatusOK, request(t, http.MethodGet, hubSrv.URL+"/api/wrapped", hubToken, nil, &body))
+	today := now.Format(time.DateOnly)
+	assert.Equal(t, now.Year(), body.Year)
+	assert.Equal(t, "UTC", body.TimeZone)
+	assert.Equal(t, today, body.From)
+	assert.Equal(t, today, body.To)
+	assert.Equal(t, today, body.Since)
+	assert.InDelta(t, 1.5, body.USD, 1e-9)
+	assert.Equal(t, 7, body.Tokens.Total)
+	assert.Nil(t, body.BestMonth, "no work")
+	assert.Len(t, body.Months, 12)
+	assert.Len(t, body.Days, 1)
+
+	require.Equal(t, http.StatusOK, request(t, http.MethodGet, hubSrv.URL+"/api/wrapped?tz=Asia/Taipei&year="+strconv.Itoa(now.Year()-1), hubToken, nil, &body))
+	assert.Equal(t, "Asia/Taipei", body.TimeZone)
+	assert.Equal(t, now.Year()-1, body.Year)
+
+	for _, query := range []string{"?tz=Mars/Olympus", "?tz=Local", "?year=x", "?year=1969", "?year=" + strconv.Itoa(now.Year()+2)} {
+		resp, err := http.Get(hubSrv.URL + "/api/wrapped" + query)
+		require.NoError(t, err)
+		_ = resp.Body.Close()
+		assert.Equal(t, http.StatusUnauthorized, resp.StatusCode, "signed in only")
+
+		assert.Equal(t, http.StatusBadRequest, request(t, http.MethodGet, hubSrv.URL+"/api/wrapped"+query, hubToken, nil, nil), query)
 	}
 }

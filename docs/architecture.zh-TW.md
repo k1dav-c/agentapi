@@ -96,7 +96,7 @@ flowchart TB
 | `lib/native/procutil` | 子行程：行程群組（process group）與正常關閉流程 |
 | `lib/statedb/` | `--state-db` 的 SQLite 持久保存 |
 | `lib/instanceapi/` | Tendyard 和同時監看多個實例的用戶端之間的約定：它是誰（`WebhookInstance`，出現在 webhook 事件、摘要和登記檔中，含它的 `AgentType`）、它的摘要、webhook 的外層格式和簽章（`Sign`、`Verify`、`SignRequest`、`SignRequestAt`），hub 對每個實例顯示的狀態（`StateOf`），以及 Tendyard 執行的 agent 和它們的名稱與顯示名稱（`Agents`），由 `cmd/server`、`lib/host` 和 `lib/dispatch` 共用。它只匯入 `lib/agentstate` 和 `lib/util` |
-| `lib/hub/` | `agentapi hub serve`，建立在 `lib/instanceapi` 和 `lib/httpmw` 上，不經過伺服器：實例、頁面上設定的群組和釘選、每個實例這一列顯示的內容最近一次變動的時間，以及 hub 看到它工作的區段（`store.go`、`work.go`，由 `persist.go` 保存在檔案中）、最近一年逐小時的活動（`activity.go`、`activity.json`、`GET /api/activity`：工作時間，以及摘要 `spend.hours` 裡每個 scope 的花費）、我的最愛提示（`favorites.go`，`GET`／`PUT /api/favorites`，屬於 hub 的設定，保存在同一個檔案）、模型供應商（`providers.go`、`providers.json`、`GET`／`PUT /api/providers`、給編輯器 Check connection 用的 `POST /api/providers/check`，以及給 Tendyard 用的 `POST /api/providers/sync`）和來自 OpenRouter 的模型價格（`prices.go`、`openrouter.go`、`openrouter.json`、`POST /api/providers/prices`、`GET /api/providers/openrouter`）、傳輸型別的 schema（`schema.go`、`hub-schema.json`，給頁面的型別用）、有簽章的 webhook 接收端（`webhook.go`）、每個實例的摘要串流（`watch.go`）、登入與路由（`hub.go`）、實例的 API（`instances_api.go`）、瀏覽器的事件串流（`events.go`），以及到實例的代理（`proxy.go`），主機怎麼加入（`join.go`：`GET /api/join` 和啟動 log 列出的位址），以及對已訂閱裝置的 Web Push（`push.go`，負責送出的 pusher；`push_store.go`，`push.json` 裡的裝置；`push_api.go`，`/api/push` 和 `/api/push/devices`；每台裝置的設定在 `push_prefs.go`；notifier 在 `push_notify.go`：依 store 的變動推播需要你處理的事和完成的任務，依派工的變動推播 issue 的工作）；使用說明見 [hub.zh-TW.md](hub.zh-TW.md) |
+| `lib/hub/` | `agentapi hub serve`，建立在 `lib/instanceapi` 和 `lib/httpmw` 上，不經過伺服器：實例、頁面上設定的群組和釘選、每個實例這一列顯示的內容最近一次變動的時間，以及 hub 看到它工作的區段（`store.go`、`work.go`，由 `persist.go` 保存在檔案中）、最近一年逐小時的活動（`activity.go`、`activity.json`、`GET /api/activity`：工作時間，以及摘要 `spend.hours` 裡每個 scope 的花費），連同依 agent 種類、專案和派工數字的細目（`activity_by.go`）與年度回顧（`wrapped.go`、`GET /api/wrapped`）、我的最愛提示（`favorites.go`，`GET`／`PUT /api/favorites`，屬於 hub 的設定，保存在同一個檔案）、模型供應商（`providers.go`、`providers.json`、`GET`／`PUT /api/providers`、給編輯器 Check connection 用的 `POST /api/providers/check`，以及給 Tendyard 用的 `POST /api/providers/sync`）和來自 OpenRouter 的模型價格（`prices.go`、`openrouter.go`、`openrouter.json`、`POST /api/providers/prices`、`GET /api/providers/openrouter`）、傳輸型別的 schema（`schema.go`、`hub-schema.json`，給頁面的型別用）、有簽章的 webhook 接收端（`webhook.go`）、每個實例的摘要串流（`watch.go`）、登入與路由（`hub.go`）、實例的 API（`instances_api.go`）、瀏覽器的事件串流（`events.go`），以及到實例的代理（`proxy.go`），主機怎麼加入（`join.go`：`GET /api/join` 和啟動 log 列出的位址），以及對已訂閱裝置的 Web Push（`push.go`，負責送出的 pusher；`push_store.go`，`push.json` 裡的裝置；`push_api.go`，`/api/push` 和 `/api/push/devices`；每台裝置的設定在 `push_prefs.go`；notifier 在 `push_notify.go`：依 store 的變動推播需要你處理的事和完成的任務，依派工的變動推播 issue 的工作）；使用說明見 [hub.zh-TW.md](hub.zh-TW.md) |
 | `lib/dispatch/` | hub 的 issue 派工，由 `lib/hub` 掛上：有 launcher 回報的主機（`host.*` 事件；主機名稱綁定第一次帶來的 launcher token）、job 與各次 run 的花費（任務數來自 `task.*` 事件；金額與工作時間來自 hub 讀到的 run 的 Tendyard，`Saw`）和最近 50 則送給 agent 的訊息（`send`，來自 hub 的頁面、review 或 `/agent` 留言）、`POST /api/dispatch`（`start` 在 job 進入 `starting` 時就回應，hub 在背景呼叫 launcher，並記下這次啟動直到有結果；沒收到回應時從主機下一次回報接回）、GitHub App，保存在 `dispatch.json` 和 `github-app.json`。`Subscribe` 與 `Board` 讓 hub 的串流在每次變動後送出主機和 job（`dispatch` 事件）；規格見 [issue-dispatch.zh-TW.md](specs/issue-dispatch.zh-TW.md) |
 | `lib/host/` | `agentapi host`，每台主機上的 launcher：設定（設定檔的 `host` 區段）、它有或會 clone 的 repo、hub 每啟動一個 job 就建一個 git worktree 和一個實例（結束後重新啟動，記在 `jobs.json`）、給 hub 呼叫且需要 token 的 API（`server.go`）、送給 hub 的 `host.*` 事件與 heartbeat（`hub.go`），以及經由 unix socket 交給 job 的 `git`、`gh` 的 GitHub token（`credentials.go`） |
 | `lib/hostapi/` | launcher 與呼叫它的 hub 之間的約定：job 的 key、launcher API 的 body、launcher 回報的 job、它的 `host.*` 事件與 token 請求；只有型別和小型純函式，只匯入 `lib/util` |
@@ -726,6 +726,16 @@ issue（`usePush`）；沒有開著的頁面時，以 `#<id>` 或 `?issue=<key>`
 啟動時從實例的區段補算，或請求時加上進行中的區段，都不會重複。摘要還可能列出的 48 小時內，每個 scope
 的花費分開保存（`recent`），寫入時取代舊值，不累加；超過 48 小時就併入各小時的合計。無法解析或版本
 不同的檔案會移到一旁，重新開始記錄：裡面是統計數字，不是 hub 執行時需要的資料。
+
+除了各小時，活動還依 UTC 日期保存一份細目（`activity_by.go`，檔案裡的 `by`，從 `by_since` 開始）：
+`agent/<種類>`、`project/<名稱>` 以及 `dispatch/issues`、`dispatch/pull_requests`、`dispatch/merged`
+這些鍵下，每天一列工作秒數、USD 和次數。工作時間和合計一起加入（`addWork` 收到實例的
+`activityWho`）；scope 的花費在併入合計時加入，算給最後設定那些小時的實例所屬的 agent 和專案
+（`scopes`，scope 還在 `recent` 時一起存在檔案裡）。`Hub.countIssues` 和 `notifyIssues` 一樣跟著
+派工的看板，每個 job 的每一輪只算一次（`countJob`）；它以啟動時看板上的 job 為基準，所以重新啟動不會
+重複計算。細目最多保留 500 個鍵（`maxActivityKeys`；agent 和派工的鍵一定保留），保留期間和各小時
+相同。`GET /api/wrapped`（`wrapped.go`）和 `GET /api/activity` 一樣用 `activity.totals` 算出那一年
+每天的合計，加總那些日子的細目（UTC 日期算在它中午所在的當地日期），其餘交給純函式 `summarizeYear`。
 
 上面這些檔案，以及派工和 launcher 的檔案，都經由 `lib/jsonstate` 讀寫。`Load` 依每個檔案的規則讀取，
 規則寫在檔案型別旁（hub 的在 `persist.go`，派工的是 `lib/dispatch/state.go` 的 `statePolicy`，launcher

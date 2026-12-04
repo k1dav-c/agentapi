@@ -2169,6 +2169,363 @@
           "last_7d_seconds"
         ],
         "type": "object"
+      },
+      "WrappedAgent": {
+        "additionalProperties": false,
+        "properties": {
+          "agent": {
+            "description": "The agent type: claude, codex, pi, agy, custom, or other for one the hub doesn't know.",
+            "type": "string"
+          },
+          "usd": {
+            "description": "Its instances' spend.",
+            "format": "double",
+            "type": "number"
+          },
+          "work_seconds": {
+            "description": "Its instances' work.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "agent",
+          "work_seconds",
+          "usd"
+        ],
+        "type": "object"
+      },
+      "WrappedBestMonth": {
+        "additionalProperties": false,
+        "properties": {
+          "month": {
+            "description": "The month, 1 for January.",
+            "format": "int64",
+            "maximum": 12,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "work_seconds": {
+            "description": "Its work.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "month",
+          "work_seconds"
+        ],
+        "type": "object"
+      },
+      "WrappedBestWeekday": {
+        "additionalProperties": false,
+        "properties": {
+          "weekday": {
+            "description": "The day of the week, 0 for Sunday.",
+            "format": "int64",
+            "maximum": 6,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "work_seconds": {
+            "description": "Its work.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "weekday",
+          "work_seconds"
+        ],
+        "type": "object"
+      },
+      "WrappedBody": {
+        "additionalProperties": false,
+        "properties": {
+          "active_days": {
+            "description": "The days with work.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "agents": {
+            "description": "Each agent type's work and spend from the breakdown, the most work first.",
+            "items": {
+              "$ref": "#/components/schemas/WrappedAgent"
+            },
+            "type": "array"
+          },
+          "best_month": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WrappedBestMonth"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The month with the most work, the earliest of equal ones; null without work."
+          },
+          "best_weekday": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WrappedBestWeekday"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day of the week with the most work, the earliest of equal ones from Sunday; null without work."
+          },
+          "breakdown_since": {
+            "description": "The first day of the breakdown by agent, project and dispatch, as YYYY-MM-DD; empty before the hub recorded any.",
+            "type": "string"
+          },
+          "busiest_day": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WrappedDay"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day with the most work, the earliest of equal ones; null without work."
+          },
+          "current_streak": {
+            "description": "The days with work in a row up to today, or up to yesterday while today has none; 0 for a year past.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "days": {
+            "description": "Each day counted, from from to to.",
+            "items": {
+              "$ref": "#/components/schemas/WrappedDay"
+            },
+            "type": "array"
+          },
+          "dispatch": {
+            "$ref": "#/components/schemas/WrappedDispatch",
+            "description": "What the issue dispatch did in the breakdown's days."
+          },
+          "from": {
+            "description": "The first day counted, as YYYY-MM-DD: January 1st, or the day the hub began keeping its activity if later. Empty when no day of the year is counted.",
+            "type": "string"
+          },
+          "instances": {
+            "description": "How many projects worked in the breakdown's days.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "longest_streak": {
+            "$ref": "#/components/schemas/WrappedStreak",
+            "description": "The longest run of days with work, the earliest of equal ones."
+          },
+          "months": {
+            "description": "Each month's totals, January first: always 12.",
+            "items": {
+              "$ref": "#/components/schemas/WrappedMonth"
+            },
+            "type": "array"
+          },
+          "projects": {
+            "description": "The projects (instances by name) with the most work from the breakdown, at most 5.",
+            "items": {
+              "$ref": "#/components/schemas/WrappedProject"
+            },
+            "type": "array"
+          },
+          "since": {
+            "description": "The first day the hub kept its activity, as GET /api/activity has it.",
+            "type": "string"
+          },
+          "time_zone": {
+            "description": "The time zone of the days.",
+            "type": "string"
+          },
+          "to": {
+            "description": "The last day counted, as YYYY-MM-DD: December 31st, or today in the current year. Empty when no day of the year is counted.",
+            "type": "string"
+          },
+          "tokens": {
+            "$ref": "#/components/schemas/SummaryTokens",
+            "description": "The tokens of the calls usd adds up."
+          },
+          "usd": {
+            "description": "What the agents' sessions spent in the days counted, API-equivalent at list prices.",
+            "format": "double",
+            "type": "number"
+          },
+          "weekdays": {
+            "description": "Each day of the week's work, Sunday first: always 7.",
+            "items": {
+              "$ref": "#/components/schemas/WrappedWeekday"
+            },
+            "type": "array"
+          },
+          "work_seconds": {
+            "description": "How long the agents worked in the days counted, each one's time added up.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "year": {
+            "description": "The year.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "year",
+          "time_zone",
+          "from",
+          "to",
+          "since",
+          "breakdown_since",
+          "work_seconds",
+          "usd",
+          "tokens",
+          "active_days",
+          "longest_streak",
+          "current_streak",
+          "best_month",
+          "best_weekday",
+          "busiest_day",
+          "months",
+          "weekdays",
+          "days",
+          "agents",
+          "projects",
+          "instances",
+          "dispatch"
+        ],
+        "type": "object"
+      },
+      "WrappedDay": {
+        "additionalProperties": false,
+        "properties": {
+          "date": {
+            "description": "The day, as YYYY-MM-DD.",
+            "type": "string"
+          },
+          "work_seconds": {
+            "description": "Its work.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "date",
+          "work_seconds"
+        ],
+        "type": "object"
+      },
+      "WrappedDispatch": {
+        "additionalProperties": false,
+        "properties": {
+          "issues": {
+            "description": "The jobs that started work on an issue (each round once).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "merged": {
+            "description": "The jobs that ended done with a pull request: a pull request closed, which the hub can't tell from merged, or a job stopped from the hub.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "pull_requests": {
+            "description": "The pull requests the jobs opened.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "issues",
+          "pull_requests",
+          "merged"
+        ],
+        "type": "object"
+      },
+      "WrappedMonth": {
+        "additionalProperties": false,
+        "properties": {
+          "usd": {
+            "description": "Its spend.",
+            "format": "double",
+            "type": "number"
+          },
+          "work_seconds": {
+            "description": "Its work.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "work_seconds",
+          "usd"
+        ],
+        "type": "object"
+      },
+      "WrappedProject": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "description": "The instances' name, or the ID of one without.",
+            "type": "string"
+          },
+          "usd": {
+            "description": "Its spend.",
+            "format": "double",
+            "type": "number"
+          },
+          "work_seconds": {
+            "description": "Its work.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "work_seconds",
+          "usd"
+        ],
+        "type": "object"
+      },
+      "WrappedStreak": {
+        "additionalProperties": false,
+        "properties": {
+          "days": {
+            "description": "How many days in a row; 0 for none.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "from": {
+            "description": "Its first day, as YYYY-MM-DD; empty for none.",
+            "type": "string"
+          },
+          "to": {
+            "description": "Its last day, as YYYY-MM-DD; empty for none.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "days",
+          "from",
+          "to"
+        ],
+        "type": "object"
+      },
+      "WrappedWeekday": {
+        "additionalProperties": false,
+        "properties": {
+          "work_seconds": {
+            "description": "Its work.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "work_seconds"
+        ],
+        "type": "object"
       }
     }
   },

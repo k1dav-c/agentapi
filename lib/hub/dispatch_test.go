@@ -99,6 +99,20 @@ func TestHubDispatch(t *testing.T) {
 	assert.Equal(t, int32(1), starts.Load())
 	// A signed-in browser dispatches too.
 	require.Equal(t, http.StatusOK, request(t, http.MethodPost, srv.URL+"/api/dispatch", hubToken, start, &resp))
+	// The year in review counts the job once, and its pull request.
+	link := dispatch.Request{Action: dispatch.ActionLinkPR, Repo: "acme/widget", Issue: 3, PRURL: "https://github.com/acme/widget/pull/4"}
+	require.Equal(t, http.StatusOK, request(t, http.MethodPost, srv.URL+"/api/dispatch", "dispatch-token", link, nil))
+	require.EventuallyWithT(t, func(c *assert.CollectT) {
+		var wrapped struct {
+			Dispatch struct {
+				Issues       int `json:"issues"`
+				PullRequests int `json:"pull_requests"`
+			} `json:"dispatch"`
+		}
+		require.Equal(c, http.StatusOK, request(t, http.MethodGet, srv.URL+"/api/wrapped", hubToken, nil, &wrapped))
+		assert.Equal(c, 1, wrapped.Dispatch.Issues)
+		assert.Equal(c, 1, wrapped.Dispatch.PullRequests)
+	}, 5*time.Second, 20*time.Millisecond)
 	assert.Equal(t, http.StatusUnauthorized, request(t, http.MethodGet, srv.URL+"/api/instances", "dispatch-token", nil, nil))
 
 	task := func(id string) map[string]any {
