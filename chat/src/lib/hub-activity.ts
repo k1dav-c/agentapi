@@ -174,3 +174,9 @@ export async function fetchActivity(root: string, timeZone: string, fetcher?: Fe
   if (!activity) throw new Error("The hub's answer has no activity.");
   return activity;
 }
+
+// defaultWrappedYear is the year the year in review (hub-wrapped.ts) opens
+// on: this one, or in January, the one that just ended.
+export function defaultWrappedYear(now: Date): number {
+  return now.getMonth() === 0 ? now.getFullYear() - 1 : now.getFullYear();
+}
