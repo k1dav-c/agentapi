@@ -373,6 +373,22 @@ round of a job counts once in each. A scope's spend goes to the agent and projec
 that last reported its hours, once they are final. The breakdown keeps 500 keys at most (the
 agents' and the dispatch's always) and the same 366 days.
 
+#### Year in review
+
+**Your <year>** beside the Activity card's measures opens the year as one card to share: a dark
+portrait card of colored blocks for every agent and machine the hub watches. It has the year's
+work hours with a bar per month, the longest streak of days with work, the best month and
+weekday, the spend with its tokens, each agent's share of the work, the top three projects, the
+GitHub issues the dispatch took on and the pull requests it opened, a power level that grows with
+the work hours (from Seedling to Forest Maker), and the year's days as a heatmap. **Download PNG**
+saves it as `tendyard-wrapped-<year>.png`, at twice its size; **Copy image** puts it on the
+clipboard where the browser allows. The card opens on this year, and in January on the year that
+just ended; a switch shows the year before when it has any work.
+
+The card counts what the hub kept: a hub that kept its activity from later than January 1 says
+**Since** that day, and the agents and projects, which the hub records apart, say since when when
+that started later. A hub without work in the year says so instead of a card of zeros.
+
 ### Versions
 
 ![The Tendyard versions the agents run, on which machines, and how to update the older ones](screenshots/hub-versions.png)

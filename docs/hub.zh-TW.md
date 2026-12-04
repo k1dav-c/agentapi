@@ -330,6 +330,19 @@ job、它們開的 pull request，以及帶著 pull request 結束為 done 的 j
 一次。scope 的花費在那些小時不再變動後，算給最後回報它的實例所屬的 agent 和專案。細目最多保留
 500 個鍵（agent 和派工的鍵一定保留），同樣保留 366 天。
 
+#### 年度回顧
+
+Activity 卡片的上色選項旁有 **Your <year>** 按鈕，會把這一年整理成一張可以分享的卡片：深色直式卡片，
+用彩色區塊呈現 hub 看到的所有 agent 和機器。卡片上有這一年的工作時數和每月長條圖、連續有工作的最長
+天數、最忙的月份和星期幾、花費和 token、各 agent 的工作占比、前三名的專案、派工接下的 GitHub issue
+和開出的 pull request、隨工作時數升級的等級（從 Seedling 到 Forest Maker），以及這一年每天的熱度圖。
+**Download PNG** 會以兩倍大小存成 `tendyard-wrapped-<year>.png`；瀏覽器允許的話，**Copy image** 會把它
+複製到剪貼簿。卡片預設是今年，一月時則是剛過完的那一年；前一年有工作的話，會多一個切換年份的按鈕。
+
+卡片只算 hub 記錄到的部分：hub 在 1 月 1 日之後才開始記錄活動時，卡片會標出 **Since** 那一天；agent 和
+專案是另外記錄的，開始得比較晚時也會寫出從哪天開始。這一年沒有任何工作的 hub 會直接說明，而不是
+顯示一張全是零的卡片。
+
 ### 版本
 
 ![agent 執行的 Tendyard 版本、所在的主機，以及怎麼更新較舊的](screenshots/hub-versions.png)
