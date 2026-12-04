@@ -7,6 +7,7 @@ import (
 	"maps"
 	"math"
 	"net/http"
+	"net/url"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -377,18 +378,26 @@ type activityDay struct {
 // it starts in, with the spans of work going on (ongoing: since when each
 // instance works) up to now.
 func (a *activity) days(loc *time.Location, days int, now time.Time, ongoing map[string]time.Time) activityBody {
-	local := now.In(loc)
-	year, month, day := local.Date()
-	body := activityBody{Days: make([]activityDay, days), TimeZone: loc.String()}
+	year, month, day := now.In(loc).Date()
+	first := time.Date(year, month, day-(days-1), 0, 0, 0, 0, loc)
+	totals, earliest := a.totals(loc, first, days, now, ongoing)
+	return activityBody{Days: totals, Since: earliest.In(loc).Format(time.DateOnly), TimeZone: loc.String()}
+}
+
+// totals is the totals of the days days from the day of first in loc, as
+// days has them, and the start of the first hour the hub kept.
+func (a *activity) totals(loc *time.Location, first time.Time, days int, now time.Time, ongoing map[string]time.Time) ([]activityDay, time.Time) {
+	year, month, day := first.In(loc).Date()
+	list := make([]activityDay, days)
 	index := make(map[string]int, days)
 	for n := range days {
-		date := time.Date(year, month, day-(days-1-n), 0, 0, 0, 0, loc).Format(time.DateOnly)
-		body.Days[n].Date = date
+		date := time.Date(year, month, day+n, 0, 0, 0, 0, loc).Format(time.DateOnly)
+		list[n].Date = date
 		index[date] = n
 	}
 	dayOf := func(at int64) *activityDay {
 		if n, ok := index[time.Unix(at, 0).In(loc).Format(time.DateOnly)]; ok {
-			return &body.Days[n]
+			return &list[n]
 		}
 		return nil
 	}
@@ -436,11 +445,10 @@ func (a *activity) days(loc *time.Location, days int, now time.Time, ongoing map
 	}
 	a.mu.Unlock()
 
-	for n := range body.Days {
-		body.Days[n].USD = math.Round(body.Days[n].USD*1e6) / 1e6
+	for n := range list {
+		list[n].USD = math.Round(list[n].USD*1e6) / 1e6
 	}
-	body.Since = earliest.In(loc).Format(time.DateOnly)
-	return body
+	return list, earliest
 }
 
 // close stops writing the file, after it writes what is pending.
@@ -454,32 +462,48 @@ func (a *activity) close() error {
 // activityDays is the activity's days in loc: days of them to now, with
 // the spans of work going on.
 func (s *store) activityDays(loc *time.Location, days int) activityBody {
+	now, ongoing := s.ongoingWork()
+	return s.activity.days(loc, days, now, ongoing)
+}
+
+// ongoingWork is the hub's clock now and since when each instance at work
+// works. A span that ends meanwhile is counted up to where it ended once:
+// the activity counts each instance's work from where it stopped.
+func (s *store) ongoingWork() (time.Time, map[string]time.Time) {
 	s.mu.Lock()
-	now := s.clock.Now()
+	defer s.mu.Unlock()
 	ongoing := map[string]time.Time{}
 	for id, i := range s.instances {
 		if !i.work.since.IsZero() {
 			ongoing[id] = i.work.since
 		}
 	}
-	s.mu.Unlock()
-	// A span that ends meanwhile is counted up to where it ended once:
-	// the activity counts each instance's work from where it stopped.
-	return s.activity.days(loc, days, now, ongoing)
+	return s.clock.Now(), ongoing
+}
+
+// timeZone is the time zone ?tz= names in query (an IANA name such as
+// Asia/Taipei; UTC by default); it answers 400 for one it doesn't take.
+func timeZone(w http.ResponseWriter, query url.Values) (*time.Location, bool) {
+	tz := query.Get("tz")
+	if tz == "" {
+		return time.UTC, true
+	}
+	loc, err := time.LoadLocation(tz)
+	if err != nil || tz == "Local" {
+		writeError(w, http.StatusBadRequest, "tz must name a time zone, such as Asia/Taipei")
+		return nil, false
+	}
+	return loc, true
 }
 
 // getActivity answers GET /api/activity: the totals of each day of the
 // last days (?days=, maxActivityDays by default and at most) in the time
-// zone ?tz= names (an IANA name such as Asia/Taipei; UTC by default).
+// zone ?tz= names (timeZone).
 func (h *Hub) getActivity(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
-	loc := time.UTC
-	if tz := query.Get("tz"); tz != "" {
-		var err error
-		if loc, err = time.LoadLocation(tz); err != nil || tz == "Local" {
-			writeError(w, http.StatusBadRequest, "tz must name a time zone, such as Asia/Taipei")
-			return
-		}
+	loc, ok := timeZone(w, query)
+	if !ok {
+		return
 	}
 	days := maxActivityDays
 	if given := query.Get("days"); given != "" {
