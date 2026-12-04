@@ -142,7 +142,7 @@ func TestActivitySpend(t *testing.T) {
 func TestActivityTimeZone(t *testing.T) {
 	a := newActivity("", slog.New(slog.DiscardHandler), time.Date(2026, 11, 3, 0, 0, 0, 0, time.UTC))
 	now := time.Date(2026, 11, 3, 20, 30, 0, 0, time.UTC)
-	a.setSpend("s", []instanceapi.SummaryHour{
+	a.setSpend("s", activityWho{}, []instanceapi.SummaryHour{
 		spendHour(time.Date(2026, 11, 3, 15, 0, 0, 0, time.UTC), 1, 1),
 		spendHour(time.Date(2026, 11, 3, 16, 0, 0, 0, time.UTC), 2, 2),
 	}, now)
@@ -162,15 +162,15 @@ func TestActivityTimeZone(t *testing.T) {
 func TestActivityPrune(t *testing.T) {
 	start := time.Date(2025, 11, 1, 0, 0, 0, 0, time.UTC)
 	a := newActivity("", slog.New(slog.DiscardHandler), start)
-	a.addWork("dev:1", start, start.Add(time.Hour), start)
-	a.setSpend("s", []instanceapi.SummaryHour{spendHour(start, 1, 1)}, start)
+	a.addWork(activityWho{id: "dev:1"}, start, start.Add(time.Hour), start)
+	a.setSpend("s", activityWho{}, []instanceapi.SummaryHour{spendHour(start, 1, 1)}, start)
 	later := start.Add(activityKeep + 2*time.Hour)
-	a.addWork("dev:1", later.Add(-time.Hour), later, later)
+	a.addWork(activityWho{id: "dev:1"}, later.Add(-time.Hour), later, later)
 	assert.Len(t, a.hours, 1, "the year-old hours went")
 	assert.Empty(t, a.recent)
 
 	for n := range maxActivityScopes + 5 {
-		a.setSpend(string(rune('a'+n%26))+time.Duration(n).String(), []instanceapi.SummaryHour{spendHour(later.Truncate(time.Hour), 1, 1)}, later)
+		a.setSpend(string(rune('a'+n%26))+time.Duration(n).String(), activityWho{}, []instanceapi.SummaryHour{spendHour(later.Truncate(time.Hour), 1, 1)}, later)
 	}
 	assert.Len(t, a.recent, maxActivityScopes)
 }
@@ -182,9 +182,9 @@ func TestActivityFile(t *testing.T) {
 	path := filepath.Join(dir, "activity.json")
 	now := time.Date(2026, 11, 3, 9, 30, 0, 0, time.UTC)
 	a := newActivity(path, slog.New(slog.DiscardHandler), now)
-	a.addWork("dev:1", now.Add(-2*time.Hour), now, now)
-	a.setSpend("s", []instanceapi.SummaryHour{spendHour(now.Truncate(time.Hour), 1.25, 40)}, now)
-	a.setSpend("old", []instanceapi.SummaryHour{spendHour(now.Add(-47*time.Hour).Truncate(time.Hour), 2, 2)}, now)
+	a.addWork(activityWho{id: "dev:1"}, now.Add(-2*time.Hour), now, now)
+	a.setSpend("s", activityWho{}, []instanceapi.SummaryHour{spendHour(now.Truncate(time.Hour), 1.25, 40)}, now)
+	a.setSpend("old", activityWho{}, []instanceapi.SummaryHour{spendHour(now.Add(-47*time.Hour).Truncate(time.Hour), 2, 2)}, now)
 	require.NoError(t, a.close())
 	info, err := os.Stat(path)
 	require.NoError(t, err)

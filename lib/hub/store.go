@@ -359,7 +359,7 @@ func newStore(path string, logger *slog.Logger, clock quartz.Clock) (*store, err
 	s.activity = newActivity(activityPath(path), logger, now)
 	for _, i := range s.instances {
 		for _, span := range i.work.spans {
-			s.activity.addWork(i.ID, span.start, span.end, now)
+			s.activity.addWork(whoOf(i), span.start, span.end, now)
 		}
 	}
 	return s, nil
@@ -394,7 +394,7 @@ func (s *store) close() error {
 	for _, i := range s.instances {
 		if since := i.work.since; !since.IsZero() {
 			i.work.end(now, now)
-			s.activity.addWork(i.ID, since, now, now)
+			s.activity.addWork(whoOf(i), since, now, now)
 			s.changedLocked()
 		}
 	}
@@ -489,10 +489,10 @@ func (s *store) update(id string, create bool, change func(*Instance)) (Instance
 	if worked && !since.IsZero() && i.work.since.IsZero() && len(i.work.spans) > 0 {
 		// The span that ended: the last, unless it was empty.
 		span := i.work.spans[len(i.work.spans)-1]
-		s.activity.addWork(i.ID, span.start, span.end, now)
+		s.activity.addWork(whoOf(i), span.start, span.end, now)
 	}
 	if spend := spendHours(i.Summary); spend != nil && (summary == nil || summary.Spend == nil || !summary.Spend.Equal(*spend)) {
-		s.activity.setSpend(spend.Scope, spend.Hours, now)
+		s.activity.setSpend(spend.Scope, whoOf(i), spend.Hours, now)
 	}
 	if !ok || worked || i.kept() != before {
 		s.changedLocked()
@@ -521,7 +521,7 @@ func (s *store) remove(id string) bool {
 	delete(s.instances, id)
 	if since := i.work.since; !since.IsZero() {
 		now := s.clock.Now()
-		s.activity.addWork(id, since, now, now)
+		s.activity.addWork(whoOf(i), since, now, now)
 	}
 	var renumbered []*Instance
 	if i.Pin > 0 {

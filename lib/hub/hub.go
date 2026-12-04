@@ -194,6 +194,7 @@ func (h *Hub) Run(ctx context.Context) {
 	h.watchWG.Go(func() { h.notifyPush(ctx) })
 	if d := h.config.Dispatch; d != nil {
 		h.watchWG.Go(func() { h.notifyIssues(ctx, d) })
+		h.watchWG.Go(func() { h.countIssues(ctx, d) })
 	}
 	<-ctx.Done()
 	h.watchWG.Wait()
