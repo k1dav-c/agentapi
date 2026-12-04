@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v5.12.0
+
 ### Features
 
 - The hub records, beside its activity, a breakdown by day: each agent type's and each project's
