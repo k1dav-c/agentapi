@@ -8,77 +8,17 @@ import {formatTokens} from "./format";
 import {hubCall} from "./hub-api";
 import {levelOf, levelThresholds} from "./hub-activity";
 import type {Fetcher} from "./http";
+import type {HubWire} from "./hub";
 
-// TODO(integration): replace with hub-schema.ts Wrapped types
-export interface WrappedTokens {
-  input: number;
-  output: number;
-  cache_write: number;
-  cache_read: number;
-  total: number;
-}
-
-export interface WrappedStreak {
-  days: number;
-  from: string;
-  to: string;
-}
-
-export interface WrappedMonth {
-  work_seconds: number;
-  usd: number;
-}
-
-export interface WrappedDay {
-  date: string;
-  work_seconds: number;
-}
-
-export interface WrappedAgent {
-  agent: string;
-  work_seconds: number;
-  usd: number;
-}
-
-export interface WrappedProject {
-  name: string;
-  work_seconds: number;
-  usd: number;
-}
-
-export interface WrappedDispatch {
-  issues: number;
-  pull_requests: number;
-  merged: number;
-}
-
-export interface Wrapped {
-  year: number;
-  time_zone: string;
-  // The first and last days counted, YYYY-MM-DD: from is after January 1
-  // when the hub kept its activity later, to is today in the year under way.
-  from: string;
-  to: string;
-  since: string;
-  // The first day of the per-agent and per-project breakdown; "" if none.
-  breakdown_since: string;
-  work_seconds: number;
-  usd: number;
-  tokens: WrappedTokens;
-  active_days: number;
-  longest_streak: WrappedStreak;
-  current_streak: number;
-  best_month: {month: number; work_seconds: number} | null;
-  best_weekday: {weekday: number; work_seconds: number} | null;
-  busiest_day: {date: string; work_seconds: number} | null;
-  months: WrappedMonth[];
-  weekdays: {work_seconds: number}[];
-  days: WrappedDay[];
-  agents: WrappedAgent[];
-  projects: WrappedProject[];
-  instances: number;
-  dispatch: WrappedDispatch;
-}
+// The answer's types, from the hub's schema (lib/hub/wrapped.go).
+export type WrappedTokens = HubWire["SummaryTokens"];
+export type WrappedStreak = HubWire["WrappedStreak"];
+export type WrappedMonth = HubWire["WrappedMonth"];
+export type WrappedDay = HubWire["WrappedDay"];
+export type WrappedAgent = HubWire["WrappedAgent"];
+export type WrappedProject = HubWire["WrappedProject"];
+export type WrappedDispatch = HubWire["WrappedDispatch"];
+export type Wrapped = HubWire["WrappedBody"];
 
 // parseWrapped checks the hub's answer; undefined when it isn't one.
 export function parseWrapped(body: unknown): Wrapped | undefined {
