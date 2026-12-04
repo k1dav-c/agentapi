@@ -1,4 +1,5 @@
-// Helpers for the shell terminal (GET /terminal), streamed to xterm.
+// Helpers for the shell terminal (GET /terminal/ws or GET /terminal), shown
+// in xterm.
 
 // The bytes of a base64 string, as the terminal stream sends its output.
 export function decodeBase64(data: string): Uint8Array {
@@ -18,9 +19,10 @@ export function terminalSize(width: number, height: number, cellWidth: number, c
   };
 }
 
-// Sends keystrokes one request at a time so they reach the terminal in the
+// Sends keystrokes one chunk at a time so they reach the terminal in the
 // order they were typed. Keys typed while a request is in flight are
-// batched into the next one.
+// batched into the next one; on the terminal's WebSocket a send resolves
+// at once, and each chunk goes as it is typed.
 export class OrderedInput {
   private pending = "";
   private sending = false;
