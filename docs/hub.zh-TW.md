@@ -332,6 +332,8 @@ job、它們開的 pull request，以及帶著 pull request 結束為 done 的 j
 
 #### 年度回顧
 
+![年度回顧：862 小時的工作與每月長條圖、連續 12 天、November 與星期四、$1,939 和 2.5B token、各 agent 的占比、前幾名專案、115 個 issue 到 87 個 pull request，以及這一年的熱度圖](screenshots/hub-wrapped.png)
+
 Activity 卡片的上色選項旁有 **Your <year>** 按鈕，會把這一年整理成一張可以分享的卡片：深色直式卡片，
 用彩色區塊呈現 hub 看到的所有 agent 和機器。卡片上有這一年的工作時數和每月長條圖、連續有工作的最長
 天數、最忙的月份和星期幾、花費和 token、各 agent 的工作占比、前三名的專案、派工接下的 GitHub issue

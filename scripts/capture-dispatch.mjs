@@ -396,7 +396,38 @@ const activityFile = realNow => {
         Math.round(tokens * 0.008), Math.round(tokens * 0.02), Math.round(tokens * 0.05), Math.round(tokens * 0.922)]);
     });
   }
-  return {version: 1, started: started.toISOString(), hours};
+  // The breakdown the year in review reads, a row per UTC day (its start, the work seconds, USD
+  // and a count): the day's work and spend shared between the agents and the projects, and the
+  // dispatch's jobs, pull requests and merges.
+  const by = {};
+  const add = (key, day, work, usd, count = 0) => {
+    const rows = by[key] ??= [];
+    const row = rows.find(r => r[0] === day);
+    if (row) { row[1] += work; row[2] += usd; row[3] += count; } else rows.push([day, work, usd, count]);
+  };
+  const share = (shares, day, work, usd, prefix) => {
+    const weights = Object.entries(shares).map(([key, w]) => [key, w * (0.7 + random() * 0.6)]);
+    const total = weights.reduce((sum, [, w]) => sum + w, 0);
+    for (const [key, w] of weights) add(`${prefix}/${key}`, day, Math.round(work * w / total), Math.round(usd * w / total * 1e4) / 1e4);
+  };
+  const dayTotals = new Map();
+  for (const [at, seconds, usd] of hours) {
+    const day = at - at % 86400;
+    const total = dayTotals.get(day) ?? [0, 0];
+    dayTotals.set(day, [total[0] + seconds, total[1] + usd]);
+  }
+  for (const [day, [work, usd]] of dayTotals) {
+    share({claude: 0.5, codex: 0.28, pi: 0.13, agy: 0.09}, day, work, usd, 'agent');
+    share({'acme/web': 0.34, 'acme/api': 0.27, agentapi: 0.2, 'acme/infra': 0.11, notes: 0.08}, day, work, usd, 'project');
+    if (work > 3 * 3600) {
+      const issues = random() < 0.55 ? 1 + Math.floor(random() * 2) : 0;
+      const pulls = Math.min(issues, random() < 0.85 ? issues : issues - 1);
+      add('dispatch/issues', day, 0, 0, issues);
+      add('dispatch/pull_requests', day, 0, 0, pulls);
+      add('dispatch/merged', day, 0, 0, random() < 0.8 ? pulls : Math.max(0, pulls - 1));
+    }
+  }
+  return {version: 1, started: started.toISOString(), hours, by, by_since: started.toISOString()};
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -657,6 +688,15 @@ try {
   await page.waitForTimeout(300);
   await save(page, activityCard, 'hub-activity.png');
   await page.mouse.move(0, 0);
+
+  // The year in review the Activity card opens, from the same year of work.
+  await activityCard.getByRole('button', {name: /^Your \d{4}$/}).click();
+  const wrappedCard = page.locator('[data-wrapped-card]');
+  await wrappedCard.waitFor();
+  await page.waitForTimeout(500);
+  await save(page, wrappedCard, 'hub-wrapped.png');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(300);
 
   await openIssues(page);
   await shot(page, 'dispatch-issues.png');

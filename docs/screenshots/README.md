@@ -47,7 +47,9 @@ one model), priced from an OpenRouter list the script writes as the hub's copy, 
 App the script writes (a key made on the spot, `acme-agents`, installed on the organization `acme`
 with selected repositories and on a user, `dave`). The overview's Activity card reads the hub's own
 `/api/activity`, from an `activity.json` the script writes before the hub starts: a year of work,
-hour by hour, mostly on weekdays, more of it lately, with two weeks off. At the end, the script disconnects
+hour by hour, mostly on weekdays, more of it lately, with two weeks off, and each day's breakdown by agent
+and project with the dispatch's issues and pull requests, which the year in review (`/api/wrapped`)
+adds up. At the end, the script disconnects
 the app so `/github/connect` shows the setup page. Machine, agent and GitHub responses are supplied
 as fixed test data: the hub's stream gives it the script's agents and its board of three
 machines (`pve-dev` and `mac-mini` online, `gpu-box` offline) and the issues and jobs of
@@ -136,6 +138,7 @@ device scale factor of 1.
 | [hub-recent.png](hub-recent.png) | The hub's list by the agents' latest changes: the pinned agents, then one list without group headers, the most recent first, and each row's group where it has room |
 | [hub-machines.png](hub-machines.png) | The hub's list By machine in the groups: the pinned agents, then each group with a card per machine: the machine with its version and spend once, a tab per agent with its state's dot, and the picked agent below, one older than the hub |
 | [hub-machines-recent.png](hub-machines-recent.png) | The hub's list By machine in the recent order: the pinned agents, then a card per machine without group headers, the machine of the latest change first, each with the age of that change and the agent that changed last |
+| [hub-wrapped.png](hub-wrapped.png) | The year in review the Activity card opens: a year of the dispatch hub's seeded work, broken down by agent and project, with the dispatch's issues and pull requests |
 | [hub-agent-filter.png](hub-agent-filter.png) | The hub's list filtered by agent and state: Claude Code and Codex, those that need you |
 | [hub-phone.png](hub-phone.png) | The hub's list on a phone: the pinned agents, then the groups |
 | [hub-phone-menu.png](hub-phone-menu.png) | A row's menu on a phone: Pin to top, its group, a new one, and Forget |
