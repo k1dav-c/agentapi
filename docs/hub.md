@@ -364,6 +364,15 @@ each of the last 25 hours (`hours`). The hub sets each scope's hours to the late
 scope counts once however many Tendyard instances report it, and an hour still under way keeps
 growing. An hour more than 48 hours old is final: no summary lists it any more, and the hub adds it into the day's totals.
 
+For the year in review (`GET /api/wrapped`), the hub also keeps a breakdown by UTC day, from the
+day it first ran a release with it (`by_since`): the work time and spend of each agent type
+(`claude`, `codex`, `pi`, `agy`, `custom`, or `other`) and of each project (the instances of one
+name; the ID of one without), and three counts of the [issue dispatch](#issues): the jobs that
+started, the pull requests they opened, and the jobs that ended done with a pull request. Each
+round of a job counts once in each. A scope's spend goes to the agent and project of the instance
+that last reported its hours, once they are final. The breakdown keeps 500 keys at most (the
+agents' and the dispatch's always) and the same 366 days.
+
 ### Versions
 
 ![The Tendyard versions the agents run, on which machines, and how to update the older ones](screenshots/hub-versions.png)
@@ -1328,6 +1337,7 @@ running Tendyard instances, which then no longer follow their conversation for t
 | `GET /api/github/issues?repo=` | A repository's open issues; `POST` opens one, and with `assign`, starts work on it |
 | `POST /api/dispatch` | Starts, messages, links and stops the work on an issue (`action`: `start`, `send`, `link_pr`, `stop`); also takes `--dispatch-token`. A start answers once its job is `starting` on a machine; the job's state then follows on the stream and in `GET /api/jobs` |
 | `GET /api/activity?tz=&days=` | The [activity](#activity) of each of the last `days` days (1 to 371, 371 by default: 53 weeks), the earliest first, in the time zone `tz` names (an IANA name such as `Asia/Taipei`; UTC by default): `{"days": [{"date": "2026-11-10", "work_seconds", "usd", "tokens": {"input", "output", "cache_write", "cache_read", "total"}}, …], "since", "time_zone"}`. `since` is the first day the hub kept, in that zone; an hour counts in the day it starts in there. 400 for a time zone or a count it doesn't take |
+| `GET /api/wrapped?year=&tz=` | The year in review: the [activity](#activity) of `year` (the current one in `tz` by default; 1970 to the current one) in the time zone `tz` names, as `GET /api/activity` counts it, from January 1st or `since`, whichever is later (`from`), to December 31st or today (`to`; both empty for a year before `since`): `{"year", "time_zone", "from", "to", "since", "breakdown_since", "work_seconds", "usd", "tokens", "active_days", "longest_streak": {"days", "from", "to"}, "current_streak", "best_month": {"month", "work_seconds"}, "best_weekday": {"weekday", "work_seconds"}, "busiest_day": {"date", "work_seconds"}, "months": [{"work_seconds", "usd"}, …12], "weekdays": [{"work_seconds"}, …7, Sunday first], "days": [{"date", "work_seconds"}, …], "agents": [{"agent", "work_seconds", "usd"}, …], "projects": [{"name", "work_seconds", "usd"}, …5], "instances", "dispatch": {"issues", "pull_requests", "merged"}}`. A day with work is active; `current_streak` runs up to today, or yesterday while today has none (0 for a year past); ties go to the earliest; `best_month`, `best_weekday` and `busiest_day` are `null` without work. `agents`, `projects` (the five with the most work), `instances` (the projects with work) and `dispatch` come from the breakdown, which starts on `breakdown_since` (empty before it); its UTC days count in the local day of their noon. `merged` counts the jobs that ended done with a pull request: the hub can't tell a merged pull request from a closed one. 400 for a year or time zone it doesn't take |
 | `GET /api/push` | The hub's [push](#push) key, which a browser subscribes with: `{"public_key"}` (VAPID, base64url) |
 | `PUT /api/push/subscription` | `{"endpoint", "keys": {"p256dh", "auth"}, "label", "enable"}` (a browser's `PushSubscription.toJSON()`, what the device is, and `enable` when push is being turned on there) adds the browser to the devices the hub pushes to, or renews it, keeping its settings, and answers the device as `GET /api/push/devices` lists it. The endpoint is https, at a browser's push service (or `--push-service-hosts`), else 400. A device removed with `DELETE /api/push/devices/{id}` is 410 unless `enable` is true. With the session cookie, the device stays until that session ends; the page sends it again on each load. At most 50: a new one past them replaces the oldest |
 | `GET /api/push/devices` | The devices the hub pushes to, without their endpoints and keys: `{"devices": [{"id", "label", "created_at", "renewed_at", "expires_at", "last_sent_at", "last_error", "last_error_at", "finished", "issues", "groups", "pinned", "quiet_hours"}]}`. `id` is the start of the endpoint's SHA-256 in hex; `quiet_hours` is `{"start", "end", "time_zone"}` (`HH:MM`, an IANA zone), missing for none |
@@ -1354,7 +1364,7 @@ A refused or failed request answers `{"code": …, "message": …, "error": …}
 | `~/.agentapi/instances/` | `agentapi server` | The Tendyard instances running on this machine, for `join` and `agentapi list` |
 | `~/.agentapi/hub/instances.json` | `agentapi hub serve` | The instances the hub knows, their groups and pins, when each last changed, when each worked in the last 7 days, the URL where the hub last read each one's summary, and tokens of the ones added by hand; and the [favorites](#favorites) |
 | `~/.agentapi/hub/instances.json.bak` | `agentapi hub serve` | The file of instances as the hub found it when it last started |
-| `~/.agentapi/hub/activity.json` | `agentapi hub serve` | The [activity](#activity) of the last 366 days, hour by hour (UTC): the work time, and each scope's spend and tokens; written at most every 15 seconds. `activity.json.bak` is the file as the hub found it when it last started; one that doesn't parse is moved aside (`.corrupt-<time>`) and the hub starts a new one |
+| `~/.agentapi/hub/activity.json` | `agentapi hub serve` | The [activity](#activity) of the last 366 days, hour by hour (UTC): the work time, and each scope's spend and tokens; and its breakdown by UTC day (`by`, since `by_since`): each agent type's and project's work and spend, and the dispatch's counts; written at most every 15 seconds. `activity.json.bak` is the file as the hub found it when it last started; one that doesn't parse is moved aside (`.corrupt-<time>`) and the hub starts a new one |
 | `~/.agentapi/hub/instances.deliveries.json` | `agentapi hub serve` | The delivery IDs of the events the hub took whose signature still holds, to refuse copies |
 | `~/.agentapi/hub/dispatch.json` | `agentapi hub serve` | The [issue dispatch's](#issues) machines with their launchers' tokens, and the jobs: their runs, costs and last 50 messages |
 | `~/.agentapi/hub/github-app.json` | `agentapi hub serve` | The hub's GitHub App and its private key |
@@ -1376,7 +1386,9 @@ A refused or failed request answers `{"code": …, "message": …, "error": …}
 - [Work time](#work-time) is what the hub saw: not before it had the feature, nor while it was down
   or couldn't reach an agent. One hub doesn't know what another counted.
 - The [Activity](#activity) card starts on the day the hub first ran a release with it. An agent's spend in hours the hub didn't hear of
-  (it was down, or couldn't reach the agent, for more than a day) is missing.
+  (it was down, or couldn't reach the agent, for more than a day) is missing. The breakdown by
+  agent, project and dispatch starts later still, on the day the hub first ran a release with it,
+  and counts a pull request closed without merging as merged.
 - The instance list monitors manually started instances, opens their chat and updates them when
   their machine allows it; it cannot start or stop them. The Issues page starts and stops issue
   jobs through the machines' launchers.

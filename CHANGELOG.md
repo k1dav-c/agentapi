@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Features
+
+- The hub records, beside its activity, a breakdown by day: each agent type's and each project's
+  work time and spend, and the issue dispatch's jobs started, pull requests opened and jobs done
+  with a pull request. `GET /api/wrapped?year=&tz=` sums up a year from it and from the activity:
+  work, spend and tokens, active days and streaks, the best month, weekday and day, each month and
+  weekday, the agents, the top five projects and the dispatch's counts, for the year in review.
+  The breakdown starts with this release; `activity.json` stays version 1 and older files load.
+
 ## v5.11.2
 
 ### Fixes
