@@ -46,6 +46,8 @@ describe("the hub's side", () => {
       hubVersion: "2.2.0",
       lastKnown: false,
       update: undefined,
+      agentVersion: undefined,
+      agentUpdate: undefined,
       tab: "/chat/?url=x",
     });
     const stopped = frameInstance({...instance, connection: "stopped", state: "stopped", hostname: ""}, {hubVersion: "", agent: "", tab: "t"});
@@ -65,6 +67,13 @@ describe("the hub's side", () => {
     expect(frameInstance(instance, {hubVersion: "", agent: "", tab: "t", machine: agents.slice(0, 1)}).machine).toBeUndefined();
   });
 
+  test("its agent's CLI version and an update of it under way", () => {
+    const update = {state: "updating", when: "now", from: "2.1.300", to: "", at: "t"};
+    const told = frameInstance({...instance, summary: {...instance.summary!, agent_cli: {version: "2.1.300", updatable: true, update}} as typeof instance.summary}, {hubVersion: "", agent: "", tab: "t"});
+    expect(told.agentVersion).toBe("2.1.300");
+    expect(told.agentUpdate).toEqual(update);
+  });
+
 });
 
 describe("the hub's messages to the chat (FrameBar)", () => {
@@ -78,6 +87,8 @@ describe("the hub's messages to the chat (FrameBar)", () => {
       ...told,
       lastKnown: true,
       update: {allowed: true, state: "failed", keeps_conversation: true, keeps_session: true, error: "no network"},
+      agentVersion: "2.1.302",
+      agentUpdate: {state: "waiting", when: "idle", from: "2.1.300", to: "2.1.302", at: "2026-12-05T10:00:00Z"},
       machine: [
         {id: "a", name: "home", state: "working", label: "Working", ran: true, agentType: "claude", agent: "Claude Code"},
         {id: "b", name: "home", state: "idle", label: "Idle"},

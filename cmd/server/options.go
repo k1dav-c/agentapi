@@ -57,7 +57,8 @@ type serverOptions struct {
 	// registryDir is where the server keeps its entry while it serves;
 	// empty without --registry.
 	registryDir string
-	// allowUpdate lets API clients update AgentAPI (POST /update).
+	// allowUpdate lets API clients update AgentAPI (POST /update) and the
+	// agent's CLI (POST /agent/update).
 	allowUpdate bool
 }
 

@@ -86,6 +86,8 @@ type StatusChangeBody struct {
 	RetryWait *agentstate.RetryWait `json:"retry_wait,omitempty" doc:"Set when the agent's last turn failed on an upstream error that may pass (an HTTP 5xx or 429, an overloaded API) and AgentAPI tries it again at retry_at, until a turn starts or the retry is cancelled (DELETE /retry)."`
 	// Terminal says whether GET /terminal has a shell.
 	Terminal bool `json:"terminal,omitempty" doc:"A shell terminal in the agent's working directory is available at GET /terminal."`
+	// AgentCLI is the agent's CLI, once the server set it.
+	AgentCLI *instanceapi.AgentCLI `json:"agent_cli,omitempty" doc:"The agent's CLI: its version, whether POST /agent/update can update it, and how far an update is. Missing from earlier releases."`
 }
 
 type ErrorBody struct {
@@ -178,6 +180,7 @@ type EventEmitter struct {
 	limitStop          *agentstate.LimitStop
 	retryWait          *agentstate.RetryWait
 	terminal           bool
+	agentCLI           *instanceapi.AgentCLI // as the server last set it (SetAgentCLI)
 	sessionEvents      []transcript.SessionEvent
 	nextSessionEventID int
 	status             instanceapi.AgentStatus

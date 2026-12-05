@@ -39,8 +39,8 @@ const (
 //   - AgentAPI stops: the queue is stored for after the restart.
 //   - An update restarts AgentAPI: the messages wait for the new program.
 //   - The agent restarts: they wait for the new agent.
-//   - An update waits for the agent to be idle (turnContinuation,
-//     turnQueued): a turn AgentAPI starts by itself would keep it waiting;
+//   - An update of AgentAPI or of the agent's CLI waits for the agent to
+//     be idle (turnContinuation, turnQueued): a turn AgentAPI starts by itself would keep it waiting;
 //     it goes out after the restart, the hold being stored too.
 //   - The agent can't take a turn, or a usage limit stop or a failed turn
 //     holds the queue (turnQueued; see agentGateLocked).
@@ -56,7 +56,7 @@ func (s *Server) turnGateLocked(source turnSource, now time.Time) error {
 		return errRestarting
 	case source == turnUser:
 		return nil
-	case s.updater.holdsQueue():
+	case s.updater.holdsQueue(), s.agentCLI.holdsQueue():
 		return errUpdateWaits
 	case source == turnContinuation:
 		return nil

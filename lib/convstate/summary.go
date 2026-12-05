@@ -33,6 +33,7 @@ func (e *EventEmitter) summaryLocked() instanceapi.SummaryBody {
 		PendingRequests: status.PendingRequests, QueuedMessages: len(e.queue),
 		Tasks:         len(e.tasks.tasks),
 		LoginRequired: status.LoginRequired, LimitStop: status.LimitStop, RetryWait: status.RetryWait, Usage: status.Usage,
+		AgentCLI: status.AgentCLI,
 	}
 	if e.instance != nil {
 		summary.Instance = e.instance()

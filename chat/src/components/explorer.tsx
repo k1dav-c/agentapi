@@ -24,6 +24,7 @@ import {
 import {Tabs, TabsContent, TabsList, TabsTrigger} from "./ui/tabs";
 import {WebhookSettings} from "./webhook-settings";
 import {SessionHistory} from "./session-history";
+import {AgentUpdate} from "./agent-update";
 import {Empty} from "./explorer-empty";
 
 interface ExplorerProps {
@@ -240,6 +241,7 @@ export function Explorer({onNavigateTask}: ExplorerProps) {
                 <SessionHistory active={shown === "session"} onOpened={() => setOpen(false)} />
               </div>
             )}
+            <AgentUpdate active={shown === "session"} />
             <div className="space-y-3">
               <h3 className="text-sm font-semibold">Restart the agent</h3>
               <p className="text-sm text-muted-foreground">

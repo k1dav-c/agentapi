@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+### Features
+
+- Tendyard reports the agent CLI's version and updates it in place. `agent_cli` in `GET /status`,
+  `status_change` and the summary (so the hub has it) gives the `version` (from `<program> --version`
+  at start and after an update), whether the CLI is `updatable`, and how far an update is. With
+  `--allow-update`, `POST /agent/update` runs the CLI's own update command (`claude update`,
+  `codex update`, `pi update --self`, `agy update`), then restarts the agent on its session,
+  the conversation kept: once the agent is idle, queued messages waiting for it, or `now`. A CLI
+  that was up to date isn't restarted, a failed update leaves the agent running with the end of the
+  command's output, and `DELETE /agent/update` cancels one that waits. The hub passes it on through
+  `/i/{id}/agent/update`, and an update under way counts as a change of the row.
+- Explorer → Restart (`DELETE /messages`) now runs `claude update` for Claude Code and
+  `agy update` for Antigravity CLI before it starts the new session, as it does for Codex and Pi.
+
 ## v5.13.0
 
 ### Features

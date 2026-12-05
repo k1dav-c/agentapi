@@ -614,6 +614,39 @@ them cost today, in the last 7 and 30 days and in all, by your time zone.
 
 ![A task's time rail: its start time, duration and cost](screenshots/task-cost.png)
 
+<a id="updating-the-agent-cli"></a>
+
+## Update the agent CLI without losing the conversation
+
+Tendyard reports the agent CLI's version and can update it in place. The version comes from the
+CLI's `--version`, read when Tendyard starts and again after an update. The Explorer's Session tab
+and the hub show it. The update runs the CLI's own update command, and only when Tendyard runs the
+CLI itself, not a wrapper:
+
+| Agent | Update command |
+| --- | --- |
+| Claude Code | `claude update` |
+| Codex | `codex update` (with `CODEX_NON_INTERACTIVE=1`) |
+| Pi | `pi update --self` |
+| Antigravity CLI | `agy update` |
+
+There are two ways to update it:
+
+- **Restart** (Explorer → Restart, `DELETE /messages`) runs the update command first, then starts
+  the agent in a new session. The conversation is cleared.
+- **Update** (the Explorer's and the hub's update, `POST /agent/update`) runs the update command at
+  once, waits until the agent is idle, then restarts the agent on its session. The conversation
+  stays. Queued messages wait for the restarted agent. **Update now** doesn't wait and interrupts
+  the turn. A CLI that was up to date isn't restarted. A failed update leaves the agent running,
+  and shows the end of the command's output. An update that waits can be cancelled; the new
+  version stays installed and starts with the agent's next restart.
+
+The update needs the machine's opt-in, as updating Tendyard does: `--allow-update`, or
+`allow-update: true` in `~/.agentapi/config.yaml`. Tendyard instances that run one CLI update it
+one at a time, under a lock in `~/.cache/agentapi`; an update that takes over 3 minutes fails.
+See [Opted-in instances update their agent CLI through the API](api.md#updating-the-agent-cli) for
+the API.
+
 ## Claude Code
 
 Tendyard runs `claude -p` headless with stream-json on stdin and stdout. Tool calls carry their
@@ -867,7 +900,7 @@ JSON-RPC over stdin and stdout). Start it with `agentapi server -- agy` (or
 - Restart (Explorer → Restart or `DELETE /messages`) replaces the agent with a
   new one in a new session and clears the conversation and the queue; requests
   still open become `not_resumable`. The `--initial-prompt` is sent to the new
-  session again, and Codex and Pi are updated first.
+  session again, and Claude Code, Codex and Pi are [updated](#updating-the-agent-cli) first.
 - Without `--state-db`, the next start of Tendyard is a new session; the
   agent's earlier session isn't resumed. A [restart in place](cli.md#agentapi-restart)
   is the exception: it resumes the session.

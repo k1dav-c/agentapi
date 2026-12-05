@@ -74,5 +74,12 @@ func TestIsCLI(t *testing.T) {
 	assert.True(t, pi.isCLI("/home/me/.local/bin/pi"))
 	assert.False(t, pi.isCLI("pi-wrapper"))
 	assert.False(t, pi.isCLI("/usr/bin/codex"))
-	assert.False(t, agentSpecs[instanceapi.AgentTypeClaude].isCLI("claude"))
+	claude := agentSpecs[instanceapi.AgentTypeClaude]
+	assert.True(t, claude.isCLI("claude"))
+	assert.True(t, claude.isCLI("/home/me/.local/bin/claude"))
+	assert.False(t, claude.isCLI("fakeclaude"))
+	agyCLI := agentSpecs[instanceapi.AgentTypeAgy]
+	assert.True(t, agyCLI.isCLI("agy"))
+	assert.True(t, agyCLI.isCLI("/home/me/.local/bin/agy"))
+	assert.False(t, agyCLI.isCLI("agy-wrapper"))
 }

@@ -155,7 +155,7 @@ AGENTAPI_ALLOWED_ORIGINS='https://example.com http://localhost:3000' agentapi se
 - 上傳最大 100 MB 的檔案；只有圖片會回傳。
 - 修改 webhook，以及重新啟動 agent。webhook 可以把對話（`message.created`、
   `tool.completed`）送到任何網址；`GET /webhook` 不會回傳它的 secret。
-- 開啟 `--allow-update` 時，把 Tendyard [更新](api.zh-TW.md#透過-api-更新)到最新正式發行版並重新啟動。用戶端
-  無法指定版本或來源。
+- 開啟 `--allow-update` 時，把 Tendyard [更新](api.zh-TW.md#透過-api-更新)到最新正式發行版並重新啟動，
+  也能以 agent CLI 自己的更新指令[更新 agent 的 CLI](api.zh-TW.md#更新-agent-cli)。用戶端無法指定版本或來源。
 
 只要有其他人連得到伺服器，就請使用 `--api-token`，並搭配 `--bind` 或反向代理。

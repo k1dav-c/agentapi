@@ -181,7 +181,8 @@ need them. Non-browser clients (curl, SDKs, the hub) aren't affected by this bro
   conversation (`message.created`, `tool.completed`) to any URL; `GET /webhook` never returns its
   secret.
 - With `--allow-update`, [update Tendyard](api.md#updating-through-the-api) to the latest official
-  release and restart it. A client can't choose the version or where it comes from.
+  release and restart it, and [update the agent's CLI](api.md#updating-the-agent-cli) with its own
+  update command. A client can't choose the version or where it comes from.
 
 Use `--api-token` together with `--bind` or a reverse proxy whenever someone else can reach the
 server.

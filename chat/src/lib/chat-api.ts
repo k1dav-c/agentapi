@@ -8,6 +8,7 @@ import {normalizeTask} from "./server-tasks";
 import {parseLoginRequired, type LoginRetryOutcome} from "./login";
 import type {components, paths} from "./api-schema";
 import {ApiError, jsonInit, refusal} from "./http";
+import {parseAgentCLI, type AgentCLI, type AgentUpdateWhen} from "./agent-cli";
 
 export interface UploadOptions {
   signal?: AbortSignal;
@@ -280,6 +281,23 @@ export function createChatAPI(baseURL: string) {
       return {
         login_required: parseLoginRequired(data.login_required),
       };
+    },
+
+    // The agent's CLI: its version and update (GET /status's agent_cli);
+    // undefined from a server from before it.
+    async getAgentCLI(): Promise<AgentCLI | undefined> {
+      const data = await jsonRequest<{agent_cli?: unknown} | undefined>(route("GET", "/status"), {fallback: "Failed to read the agent's version"});
+      return parseAgentCLI(data?.agent_cli);
+    },
+
+    // Updates the agent's CLI and restarts the agent into it, once it is
+    // idle or now; cancelAgentUpdate cancels one that waits.
+    async updateAgent(when: AgentUpdateWhen): Promise<AgentCLI | undefined> {
+      return parseAgentCLI(await jsonRequest(route("POST", "/agent/update"), {body: {when}, fallback: "Failed to update the agent"}));
+    },
+
+    async cancelAgentUpdate(): Promise<AgentCLI | undefined> {
+      return parseAgentCLI(await jsonRequest(route("DELETE", "/agent/update"), {fallback: "Failed to cancel the agent's update"}));
     },
 
     // The Coder workspace the agent runs in, if any.

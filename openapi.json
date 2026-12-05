@@ -1,6 +1,74 @@
 {
   "components": {
     "schemas": {
+      "AgentCLI": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "example": "https://example.com/schemas/AgentCLI.json",
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "updatable": {
+            "description": "The agent's CLI has a command that updates it (Claude Code: claude update, Codex: codex update, Pi: pi update --self) and AgentAPI runs that CLI itself, not a wrapper, so POST /agent/update can update it. Whether updates through the API are on is the summary's update.allowed.",
+            "type": "boolean"
+          },
+          "update": {
+            "$ref": "#/components/schemas/AgentCLIUpdate",
+            "description": "The last update of the agent's CLI asked for (POST /agent/update) since AgentAPI started; missing before any."
+          },
+          "version": {
+            "description": "The version of the agent's CLI, as its --version says, read when AgentAPI starts and after an update or a restart that updates it; empty when unknown (native-demo, a wrapper that doesn't say).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "updatable",
+          "version"
+        ],
+        "type": "object"
+      },
+      "AgentCLIUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "description": "When the state last changed.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "error": {
+            "description": "Why the update failed (state failed): the end of the update command's output, or why the agent didn't restart; empty otherwise.",
+            "type": "string"
+          },
+          "from": {
+            "description": "The version before the update; empty when unknown.",
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/AgentUpdateState",
+            "description": "updating (the CLI's update command runs), waiting (for the agent to be idle to restart it), restarting (the agent, on its session), done or failed. done with from equal to to: the CLI was up to date, and the agent wasn't restarted."
+          },
+          "to": {
+            "description": "The version the update installed; empty until it is known.",
+            "type": "string"
+          },
+          "when": {
+            "$ref": "#/components/schemas/AgentUpdateWhen",
+            "description": "When the update restarts the agent: idle (once no turn runs and no request is open) or now (interrupting it)."
+          }
+        },
+        "required": [
+          "at",
+          "error",
+          "from",
+          "state",
+          "to",
+          "when"
+        ],
+        "type": "object"
+      },
       "AgentStatus": {
         "enum": [
           "running",
@@ -8,6 +76,44 @@
         ],
         "example": "stable",
         "title": "AgentStatus",
+        "type": "string"
+      },
+      "AgentUpdateRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "example": "https://example.com/schemas/AgentUpdateRequestBody.json",
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "when": {
+            "$ref": "#/components/schemas/AgentUpdateWhen",
+            "description": "When the agent restarts into the updated CLI. idle (the default): once no turn runs and no request (approval, question, plan) is open; queued messages stay queued and go out after the restart. now: at once, interrupting the agent."
+          }
+        },
+        "type": "object"
+      },
+      "AgentUpdateState": {
+        "enum": [
+          "done",
+          "failed",
+          "restarting",
+          "updating",
+          "waiting"
+        ],
+        "example": "updating",
+        "title": "AgentUpdateState",
+        "type": "string"
+      },
+      "AgentUpdateWhen": {
+        "enum": [
+          "idle",
+          "now"
+        ],
+        "example": "idle",
+        "title": "AgentUpdateWhen",
         "type": "string"
       },
       "AgentUsage": {
@@ -2337,6 +2443,10 @@
       "StatusChangeBody": {
         "additionalProperties": false,
         "properties": {
+          "agent_cli": {
+            "$ref": "#/components/schemas/AgentCLI",
+            "description": "The agent's CLI: its version, whether POST /agent/update can update it, and how far an update is. Missing from earlier releases."
+          },
           "agent_session_id": {
             "description": "The agent's own session ID, which GET /sessions lists and resuming opens, once the agent reports it.",
             "type": "string"
@@ -2429,6 +2539,10 @@
             "format": "uri",
             "readOnly": true,
             "type": "string"
+          },
+          "agent_cli": {
+            "$ref": "#/components/schemas/AgentCLI",
+            "description": "The agent's CLI: its version, whether POST /agent/update can update it, and how far an update is. Missing from earlier releases."
           },
           "agent_session_id": {
             "description": "The agent's own session ID, which GET /sessions lists and resuming opens, once the agent reports it.",
@@ -2636,6 +2750,10 @@
             "format": "uri",
             "readOnly": true,
             "type": "string"
+          },
+          "agent_cli": {
+            "$ref": "#/components/schemas/AgentCLI",
+            "description": "The agent's CLI: its version, whether POST /agent/update can update it, and how far an update is, as in GET /status. Missing from earlier releases."
           },
           "agent_session_id": {
             "description": "The agent's own session, as in GET /status.",
@@ -2981,6 +3099,10 @@
       "SummaryUpdateBody": {
         "additionalProperties": false,
         "properties": {
+          "agent_cli": {
+            "$ref": "#/components/schemas/AgentCLI",
+            "description": "The agent's CLI: its version, whether POST /agent/update can update it, and how far an update is, as in GET /status. Missing from earlier releases."
+          },
           "agent_session_id": {
             "description": "The agent's own session, as in GET /status.",
             "type": "string"
@@ -3548,7 +3670,7 @@
         "additionalProperties": false,
         "properties": {
           "allowed": {
-            "description": "Updates through the API are on: --allow-update, AGENTAPI_ALLOW_UPDATE, or allow-update: true in ~/.agentapi/config.yaml. Off by default.",
+            "description": "Updates through the API (POST /update, and POST /agent/update for the agent's CLI) are on: --allow-update, AGENTAPI_ALLOW_UPDATE, or allow-update: true in ~/.agentapi/config.yaml. Off by default.",
             "type": "boolean"
           },
           "blocked": {
@@ -3881,6 +4003,121 @@
   },
   "openapi": "3.0.3",
   "paths": {
+    "/agent/update": {
+      "delete": {
+        "description": "Cancels the update of the agent's CLI that waits for the agent to be idle: the state is failed, saying it was cancelled. The updated CLI stays installed, and the agent starts it when it restarts. 409 when no update waits (one that runs the update command or restarts the agent can't be cancelled); 403 unless AgentAPI runs with --allow-update.",
+        "operationId": "delete-agent-update",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentCLI"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Cancel an update of the agent's CLI"
+      },
+      "post": {
+        "description": "Runs the agent CLI's own update command (Claude Code: `claude update`, Codex: `codex update`, Pi: `pi update --self`, Antigravity CLI: `agy update`), under a lock the AgentAPIs that run the CLI take in turn, then restarts the agent on its session into the new version: once it is idle (`when`: `idle`, the default: no turn runs and no request is open; queued messages wait for the restarted agent) or at once (`now`, interrupting it). A CLI whose version didn't change isn't restarted; an update command that fails leaves the agent running, and the state failed with the end of its output. Returns 202 with `agent_cli`, which GET /status, status_change and the summary follow. 403 unless AgentAPI runs with --allow-update; 409 when the agent's CLI isn't updatable (`agent_cli.updatable`) or an update of it is under way (its state says how far; `now` hurries one that waits, with 202), or AgentAPI stops.",
+        "operationId": "post-agent-update",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentUpdateRequestBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentCLI"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Update the agent's CLI"
+      }
+    },
     "/auth/session": {
       "delete": {
         "description": "Removes the session cookie. Reachable without credentials.",

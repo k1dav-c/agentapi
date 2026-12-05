@@ -471,6 +471,19 @@ func (c *Conversation) BeginRestart(reset func()) *Replacement {
 	return r
 }
 
+// BeginRelaunch retires the agent for a new one that opens its session, as
+// one started again after an exit does: the conversation stays as it is,
+// and the initial prompt isn't sent again. Unlike BeginSwitch it doesn't
+// wait for a turn, which retiring the agent cuts short: the caller checks
+// that the agent is idle first, unless it is meant to interrupt it (an
+// update of the agent's CLI that restarts it now).
+func (c *Conversation) BeginRelaunch() *Replacement {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	resume := c.restartResumeLocked()
+	return c.replaceLocked(resume)
+}
+
 // Switch replaces the agent with a new one that opens the session resume
 // says (an earlier one, or a copy of it), and the conversation with
 // messages, that session's so far; the initial prompt is not sent. It

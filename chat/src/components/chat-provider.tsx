@@ -97,6 +97,11 @@ const API_CALLS = [
   // Typing into and resizing the shell terminal (GET /terminal).
   "terminalInput",
   "terminalResize",
+  // The agent's CLI: its version, and updating it (GET /status's
+  // agent_cli, POST and DELETE /agent/update; the Explorer's Session tab).
+  "getAgentCLI",
+  "updateAgent",
+  "cancelAgentUpdate",
   // POST /tasks/seen: the user saw the conversation (SeenMarker).
   "markSeen",
   // GET, PUT /webhook and POST /webhook/test: pushing events to a receiver.

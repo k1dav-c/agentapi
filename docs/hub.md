@@ -405,7 +405,8 @@ last, dimmed and unmarked. After an update and a restart, the row shows the new 
 the instance is back.
 
 At the bottom of the overview, the **Versions** card counts the agents the hub follows by version,
-with their machines, and says how many run an older version than the hub.
+with their machines, and says how many run an older version than the hub. Below, it counts the
+agents' CLIs by agent type and version ([Updating the agents' CLIs](#updating-the-agents-clis)).
 
 #### Updating from the hub
 
@@ -465,6 +466,28 @@ On the machine:
   instances into it in place (without `sudo` when the binary is yours).
 - To let the hub update them from then on, add `--allow-update`, which writes
   `allow-update: true` into the config file first.
+
+#### Updating the agents' CLIs
+
+Each row, agent card and the bar above an open agent show the version of the agent's CLI next to
+the agent (`Claude Code 2.1.302`), as its Tendyard reports it. Tendyard updates the CLIs that have
+an update command (Claude Code, Codex and Pi, when it starts their CLI directly), on a machine that
+allows updates (the same `allow-update: true` as above).
+
+**Update <agent>…** in the row's **⋯** menu asks first, as **Update Tendyard…** does. The Tendyard
+runs the CLI's own update now, then restarts the agent into it on the same session: once the agent
+is idle, or at once with **Update now**, which interrupts the task. If the CLI was the latest
+already, the agent doesn't restart. The row shows how far it got (updating, waiting for the task,
+restarting); while it waits, **Cancel the <agent> update** in the menu calls the restart off (the
+installed release stays, and the agent runs it from its next start). A failed update says so, with
+the installer's error.
+
+On the **Versions** card, **Update the older agents** updates every connected agent whose CLI is
+older than the newest version the hub sees of that agent type and that can update this way. It asks
+first, then updates them one at a time: the next only after the one before installed, with a 2 s
+gap, since the installers download from npm and GitHub, which limit the rate. **Stop after this one**
+ends the queue. Then the card says how many it updated, which failed and why, and which it can't
+update (updates off on their machine, or a CLI Tendyard can't update).
 
 <a id="the-list"></a>
 
@@ -556,7 +579,7 @@ change; the open one stays selected. Each browser remembers its order.
 
 These count as changes: a new state (it needs you, works, finishes, waits, stops, or the hub loses
 or finds it), a new task, something new to wait for (a request, a login, a usage limit), a new
-title, a change in the queue, an update under way and a new version. These don't: heartbeats, what
+title, a change in the queue, an update of Tendyard or of the agent CLI under way and a new version. These don't: heartbeats, what
 people do (a group, a pin, a mute, reading a finished task), the spend, work time and usage
 figures, the agent's messages while it works, and a summary stream that drops and comes back
 within 10 s.
@@ -1364,7 +1387,7 @@ running Tendyard instances, which then no longer follow their conversation for t
 | `DELETE /api/push/subscription` | `{"endpoint"}` stops pushing to that browser; 204 |
 | `POST /api/push/test` | `{"endpoint"}` pushes a test notification to that browser, and answers 204 once its push service took it; 404 for a browser the hub doesn't push to, 410 when the push service ended the subscription (the hub forgets it), 502 for another refusal |
 | `GET /api/join` | Where machines join the hub: `urls`, each a webhook URL (`url`) with the interface of its address (`interface`; none for `--bind`'s), in the order the startup log has them; and the secret (`secret`, with `secret_shown: true`) only on a hub with a token |
-| `/i/{id}/…` | The instance's own API and chat, through the hub; the page updates an instance with `POST /i/{id}/update` and cancels with `DELETE` |
+| `/i/{id}/…` | The instance's own API and chat, through the hub; the page updates an instance with `POST /i/{id}/update` and cancels with `DELETE`, and updates its agent CLI with `POST /i/{id}/agent/update` and cancels with `DELETE` ([the agent CLI](api.md#updating-the-agent-cli)). The summary in `GET /api/instances` has each one's `agent_cli`: the CLI's version, whether it is updatable, and how far an update is |
 
 Browser API routes need the session cookie or `Authorization: Bearer <hub token>`;
 `/api/session` handles sign-in. Machine requests to `/hooks`, `/api/providers/sync` and

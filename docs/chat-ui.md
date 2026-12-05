@@ -508,9 +508,20 @@ and queue, and require a second click.
 
 ![The Explorer's Session tab asking for a second click to restart the agent](screenshots/explorer-session.png)
 
+The tab names the agent with the version of its CLI (`Claude Code 2.1.302`). When Tendyard can
+update that CLI (Claude Code, Codex and Pi, when Tendyard starts their CLI directly), **Update
+<agent>** installs its latest release and restarts the agent into it on the same session, once the
+agent is idle: its task finished and nothing waits for an answer. **Update now** doesn't wait: it
+interrupts the task. The tab shows how far it got (updating, waiting for the task, restarting,
+updated or already the latest), **Cancel the update** while it waits (the installed release stays,
+and the agent runs it from its next start), and a failure with the installer's error. The server
+must allow updates from clients (`--allow-update`, the same opt-in that lets the hub update
+Tendyard); otherwise the tab says so.
+
 **Restart agent** stops the agent, clears the conversation and starts it again in a new session; it
 asks for a second click. When Tendyard has given up on an agent that kept exiting, this starts it
-again. Codex and Pi, when Tendyard starts their CLI directly, update to their latest release first.
+again. Claude Code, Codex and Pi, when Tendyard starts their CLI directly, update to their latest
+release first.
 **Download conversation JSONL** saves every message, tool call and result of the session, one event per line, followed by those of the subagents the agent ran; the session
 details menu has it too. The server streams it, including earlier tasks the chat may not have
 loaded.

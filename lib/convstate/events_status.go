@@ -111,8 +111,20 @@ func (e *EventEmitter) statusChangeBody() StatusChangeBody {
 		SessionName: e.sessionName, PendingRequests: pending, Capabilities: e.capabilities,
 		LoginRequired: e.loginRequired, Settings: e.settings, Usage: e.usage,
 		LimitStop: e.limitStop, RetryWait: e.retryWait,
-		Terminal: e.terminal,
+		Terminal: e.terminal, AgentCLI: e.agentCLI.Clone(),
 	}
+}
+
+// SetAgentCLI records the agent's CLI: its version and how far an update
+// of it is. A change is sent as a status update and in the summary.
+func (e *EventEmitter) SetAgentCLI(cli instanceapi.AgentCLI) {
+	e.mu.Lock()
+	defer e.unlock()
+	if e.agentCLI != nil && reflect.DeepEqual(*e.agentCLI, cli) {
+		return
+	}
+	e.agentCLI = cli.Clone()
+	e.notifyStatusLocked()
 }
 
 // SetSessionRef records the session the agent resumes, which a restart or

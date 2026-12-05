@@ -13,6 +13,7 @@ import {setFrameShown} from "./frame-shown";
 import {MachineSwitch} from "./machine-tabs";
 import {StatusGlyph, stateTone} from "./status-glyph";
 import {UpdateStatus} from "./update-chip";
+import {AgentUpdateChip} from "./agent-update";
 import {VersionTag} from "./version-tag";
 
 // FrameBar heads a chat the hub opens: back to the hub's list or overview,
@@ -56,8 +57,14 @@ export function FrameBar() {
               <span aria-hidden="true" className="text-muted-foreground/40 max-[400px]:hidden">·</span>
               {instance.agentType && <AgentMark agentType={instance.agentType} className="size-3 shrink-0 max-[400px]:hidden" />}
               <span className="shrink-0 max-[400px]:hidden">{instance.agent}</span>
+              {instance.agentVersion && (
+                <span className="hidden shrink-0 tabular-nums sm:inline" data-agent-version>
+                  {instance.agentVersion}
+                </span>
+              )}
             </>
           )}
+          {instance?.agentUpdate && <AgentUpdateChip update={instance.agentUpdate} name={instance.agent ?? "The agent"} compact className="shrink-0" />}
           {instance?.hostname && (
             <>
               <span aria-hidden="true" className="hidden text-muted-foreground/40 lg:inline">·</span>

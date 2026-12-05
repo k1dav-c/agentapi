@@ -35,17 +35,18 @@ using the built-in chat.
   requests, tasks, timeline, errors and the queue) and restarts the agent
   in a new session. While the agent restarts, messages wait in the queue;
   another restart and opening a session get 409, and so does a restart while Tendyard is stopping. Before the
-  restart Tendyard updates Codex (`codex update`) and Pi (`pi update --self`)
-  when it launches those CLIs directly, one Tendyard at a time; an update that
-  fails or takes over 3 minutes leaves the installed version. Claude Code
-  updates itself.
+  restart Tendyard updates Claude Code (`claude update`), Codex (`codex update`), Pi
+  (`pi update --self`) and Antigravity CLI (`agy update`) when it launches those CLIs directly, one Tendyard at a time; an update that
+  fails or takes over 3 minutes leaves the installed version. To update the CLI without clearing
+  the conversation, use [`POST /agent/update`](#updating-the-agent-cli).
 - `GET /status` returns the backward-compatible `stable`/`running` status,
   the detailed lifecycle, the transport, `server_id` (a random identifier of
   this instance run, new at every start), `turn` (how many times the agent
   started working), the conversation's `epoch`, the session name, the
   Tendyard version, `agent_session_id` (the agent's own session, which
   [`GET /sessions`](agents.md#earlier-sessions) lists), `capabilities`,
-  `pending_requests`, `settings`, `usage`, `terminal` and `login_required`.
+  `pending_requests`, `settings`, `usage`, `terminal`, `login_required` and `agent_cli` (the
+  agent CLI's version and [its update](#updating-the-agent-cli)).
   The lifecycle is `starting`, `ready`, `running`, `restarting`, `exited` or
   `failed`. An agent that exits is `restarting` while Tendyard starts
   it again, until the new agent accepts turns, and `failed` once it gives
@@ -206,7 +207,8 @@ instance:
   [activity](hub.md#activity) keeps them for a year). Tendyard instances of one agent in one directory
   of a machine report the same sessions, with the same `scope`: a client that adds up many counts each scope
   once. Its `update` says whether a client can [update the instance](#updating-through-the-api), and
-  how far an update is. For Claude Code and Codex, `provider_health` says how each
+  how far an update is; `agent_cli` has the agent CLI's version and how far
+  [an update of it](#updating-the-agent-cli) is. For Claude Code and Codex, `provider_health` says how each
   [model provider](providers.md) the agent called in the last hour answered, through Tendyard's
   proxy: its `provider`, `requests`, `failures` (no answer, 5xx, 429, an answer that broke off),
   `client_errors` (another 4xx), `first_byte_p50_ms` and `first_byte_p95_ms` (of the latest 100
@@ -392,6 +394,41 @@ Until then the summary's `blocked` says why and gives this command with the actu
 Tendyard instances notice the move within a minute, without a restart, and `agentapi update` no longer needs
 `sudo`.
 
+<a id="updating-the-agent-cli"></a>
+
+#### Opted-in instances update their agent CLI through the API
+
+The same opt-in (`--allow-update`) lets a client update the agent's CLI, Claude Code, Codex or Pi,
+and restart the agent on its session into the new version. Tendyard runs the CLI's own update
+command; it never chooses a version.
+
+```bash
+curl -X POST localhost:3284/agent/update -H 'Content-Type: application/json' -d '{"when": "idle"}'
+```
+
+- `agent_cli` in `GET /status`, `status_change` and the [summary](#watching-many-instances) says
+  the `version` of the CLI (from its `--version`, read when Tendyard starts and after an update or
+  a restart that updates it; empty when unknown, as for `native-demo`) and whether it is
+  `updatable`: the agent has an update command (`claude update`, `codex update`,
+  `pi update --self`, `agy update`) and Tendyard runs the CLI itself, not a wrapper.
+- `POST /agent/update` runs the update command at once, under the lock that the Tendyard instances
+  running that CLI take in turn (up to 3 minutes). With `"when": "idle"`, the default, it then
+  waits until no turn runs and no request is open, and queued messages wait for the restarted agent;
+  `"now"` restarts at once and interrupts the agent. The restart keeps the conversation and resumes
+  the agent's session; the update isn't run again for it. A CLI whose version didn't change isn't
+  restarted, and an agent restarted meanwhile (Explorer → Restart, a resumed session) already runs
+  the new version.
+- It answers 202 with `agent_cli`. Its `update` follows the update: `state` (`updating`, `waiting`,
+  `restarting`, `done`, or `failed` with an `error`: the end of the update command's output, or why
+  the agent didn't restart), `when`, the versions `from` and `to` (`to` is empty until known; `done`
+  with `from` equal to `to` means the CLI was up to date) and `at`, when the state last changed.
+  Every change sends `status_change` and `summary_update`.
+- 403 means updates are off; 409 that the agent isn't updatable, Tendyard stops, or an update is
+  under way. A `"now"` while one waits for the agent hurries it instead (202).
+- `DELETE /agent/update` cancels an update that waits for the agent: its state is `failed`, saying
+  it was cancelled. The new version stays installed, and the agent starts it when it next restarts.
+  An update that runs the command or restarts the agent can't be cancelled (409).
+
 <a id="webhooks"></a>
 
 ### Signed webhooks deliver agent events to a receiver
@@ -560,7 +597,7 @@ default.
 | `GET /rich-messages` | The structured conversation: thinking, tool calls with results, usage; paged as `GET /messages` |
 | `GET /timeline` | Normalized session events, for export or another UI, paged as `GET /messages`; `?subagents=true` adds the subagents' |
 | `GET /timeline/export` | The whole timeline as JSON Lines, streamed; `?subagents=true` adds the subagents' |
-| `GET /status` | Status, lifecycle, server ID, turn, epoch, session name, version, the agent's session ID, capabilities, pending requests, settings, usage, usage limit stop, retry wait, terminal, login |
+| `GET /status` | Status, lifecycle, server ID, turn, epoch, session name, version, the agent's session ID, capabilities, pending requests, settings, usage, usage limit stop, retry wait, terminal, login, the agent CLI's version and update |
 | `GET /title` | The session's human-readable title |
 | `GET /events` | Server-sent events; `?sync=1` for incremental replay on reconnect, and task and queue updates; `?only=summary` for the summary alone |
 | `GET /summary` | What a client that watches many Tendyard instances shows of this one: instance, status, attention, title, latest task, requests, queue, usage; see [One summary stream per instance supports fleet monitoring](#watching-many-instances) |
@@ -594,6 +631,7 @@ default.
 | `GET /cost` | What the open session cost, and its model calls (Claude Code, Codex, Pi) |
 | `GET /subagents`, `GET /subagents/{id}` | The subagents the agent ran in its session, and one's task and messages (Claude Code, Codex) |
 | `POST /sessions/{id}/resume` | Open one of them, or a copy of it (`{"fork": true}`), in place of the conversation |
+| `POST /agent/update`, `DELETE /agent/update` | [Update the agent's CLI](#updating-the-agent-cli) and restart the agent on its session, once it is idle or now (`--allow-update`); cancel an update that waits |
 
 ### Terminal and files
 

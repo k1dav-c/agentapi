@@ -49,6 +49,10 @@ var agentSpecs = map[instanceapi.AgentType]agentSpec{
 			})
 		},
 		providers: true,
+		// Claude Code updates itself in the background, but only while it
+		// runs long enough; `claude update` checks and installs at once.
+		cli:    []string{"claude", "claude.exe"},
+		update: []string{"update"},
 	},
 	instanceapi.AgentTypeCodex: {
 		factory: func(cfg nativeAdapterConfig) (native.Factory, error) {
@@ -89,6 +93,11 @@ var agentSpecs = map[instanceapi.AgentType]agentSpec{
 				Logger:  cfg.Logger,
 			})
 		},
+		// agy updates only when asked; `agy update` prints plain lines
+		// when its output isn't a terminal (agy's changelog), so it runs
+		// without one.
+		cli:    []string{"agy"},
+		update: []string{"update"},
 	},
 	instanceapi.AgentTypeCustom: {aliases: []string{"custom"}},
 }

@@ -23,11 +23,13 @@ import {spendTitle, spendTotals, tokenTotals} from "@/lib/hub-spend";
 import {instanceVersion, olderThanHub} from "@/lib/hub-version";
 import {formatWork, workSeconds, workTitle} from "@/lib/hub-work";
 import {changedAt, type ListOrder} from "@/lib/hub-order";
-import {shownUpdate, updateBadge} from "@/lib/hub-update";
+import {shownUpdate, updateAction, updateBadge} from "@/lib/hub-update";
+import {agentCLIVersion, agentUpdateBadge, cliName, shownAgentUpdate} from "@/lib/agent-cli";
 import {cn} from "@/lib/utils";
 import {StatusGlyph, stateTone} from "./status-glyph";
 import {UpdateDialog, UpdateMenuItems, cancelFromHub} from "./update";
 import {UpdateChip} from "./update-chip";
+import {AgentUpdateChip, AgentUpdateDialog, AgentUpdateMenuItems, cancelAgentFromHub} from "./agent-update";
 import {useHubTime} from "./clock";
 import {useHubList, type PinPlace} from "./list-context";
 import {JobChip} from "./issues/job-chip";
@@ -94,6 +96,8 @@ export const InstanceRow = memo(function InstanceRow({instance, order, selected,
   const lastKnown = instance.connection !== "connected";
   const version = instanceVersion(instance);
   const update = shownUpdate(instance);
+  const cliVersion = agentCLIVersion(instance);
+  const agentUpdate = shownAgentUpdate(instance);
   const id = instance.id;
   return (
     <li className="group/row relative px-2">
@@ -109,7 +113,7 @@ export const InstanceRow = memo(function InstanceRow({instance, order, selected,
           data-hub-row={instance.id}
           onClick={() => actions.select(id)}
           aria-current={selected ? "true" : undefined}
-          aria-label={`${displayName(instance)}, ${stateLabel(instance)}${ago ? `, ${ago}` : ""}: ${doing.text}${olderThanHub(instance, hubVersion) ? ". Older than the hub" : ""}${update ? `. ${updateBadge(update).title}` : ""}${pinned ? ". Pinned" : ""}${group ? `. Group: ${group}` : ""}`}
+          aria-label={`${displayName(instance)}, ${stateLabel(instance)}${ago ? `, ${ago}` : ""}: ${doing.text}${olderThanHub(instance, hubVersion) ? ". Older than the hub" : ""}${update ? `. ${updateBadge(update).title}` : ""}${agentUpdate ? `. ${agentUpdateBadge(agentUpdate, cliName(instance.agent_type)).title}` : ""}${pinned ? ". Pinned" : ""}${group ? `. Group: ${group}` : ""}`}
           className="flex min-w-0 flex-1 items-start gap-3 rounded-xl py-3 pr-1 pl-3.5 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
         >
           <StatusGlyph state={state} finished={finishedAt(instance)} className="mt-[3px]" />
@@ -133,6 +137,12 @@ export const InstanceRow = memo(function InstanceRow({instance, order, selected,
             <span className="mt-1.5 flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
               {instance.agent_type && <AgentMark agentType={instance.agent_type} className="size-3" />}
               {agent && <span className="shrink-0">{agent}</span>}
+              {/* The version is short and whole; the machine's name truncates. */}
+              {cliVersion && (
+                <span className={cn("shrink-0 tabular-nums", lastKnown && "opacity-55")} title={`${agent || "The agent"} ${cliVersion}`} data-agent-version>
+                  {cliVersion}
+                </span>
+              )}
               {instance.hostname && (
                 <>
                   <span aria-hidden="true" className="text-muted-foreground/40">·</span>
@@ -166,9 +176,10 @@ export const InstanceRow = memo(function InstanceRow({instance, order, selected,
               )}
             </span>
             {/* A line of its own, so the line above keeps the machine's name. */}
-            {update && (
-              <span className="mt-1.5 flex text-xs">
-                <UpdateChip update={update} />
+            {(update || agentUpdate) && (
+              <span className="mt-1.5 flex min-w-0 flex-wrap gap-1.5 text-xs">
+                {update && <UpdateChip update={update} />}
+                {agentUpdate && <AgentUpdateChip update={agentUpdate} name={cliName(instance.agent_type)} />}
               </span>
             )}
           </span>
@@ -181,8 +192,8 @@ export const InstanceRow = memo(function InstanceRow({instance, order, selected,
   );
 });
 
-// RowMenu is a row's ⋯ menu: pin, mute, its group, update and forget, and
-// the update's dialog. pinned is the row's place among the pinned ones, as
+// RowMenu is a row's ⋯ menu: pin, mute, its group, update (Tendyard's and
+// the agent's) and forget, and the updates' dialogs. pinned is the row's place among the pinned ones, as
 // InstanceRow has it; className sizes its button.
 export function RowMenu({instance, pinned, className}: Pick<InstanceRowProps, "instance" | "pinned"> & {className?: string}) {
   const {hubVersion, root, groups, actions} = useHubList();
@@ -190,6 +201,7 @@ export function RowMenu({instance, pinned, className}: Pick<InstanceRowProps, "i
   const gone = state === "stopped" || state === "unreachable";
   const id = instance.id;
   const [updating, setUpdating] = useState(false);
+  const [updatingAgent, setUpdatingAgent] = useState(false);
   return (
     <>
       {/* Not modal: a modal menu that opens the naming dialog leaves the page
@@ -250,6 +262,7 @@ export function RowMenu({instance, pinned, className}: Pick<InstanceRowProps, "i
             <FolderPlus /> New group…
           </DropdownMenuItem>
           <UpdateMenuItems instance={instance} onOpen={() => setUpdating(true)} onCancel={() => void cancelFromHub(root, instance.id)} />
+          <AgentUpdateMenuItems instance={instance} separate={!updateAction(instance)} onOpen={() => setUpdatingAgent(true)} onCancel={() => void cancelAgentFromHub(root, instance.id)} />
           {gone && (
             <>
               <DropdownMenuSeparator />
@@ -261,6 +274,7 @@ export function RowMenu({instance, pinned, className}: Pick<InstanceRowProps, "i
         </DropdownMenuContent>
       </DropdownMenu>
       <UpdateDialog instance={instance} hubVersion={hubVersion} root={root} open={updating} onOpenChange={setUpdating} />
+      <AgentUpdateDialog instance={instance} root={root} open={updatingAgent} onOpenChange={setUpdatingAgent} />
     </>
   );
 }

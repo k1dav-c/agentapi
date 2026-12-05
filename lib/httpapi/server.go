@@ -84,9 +84,11 @@ type Server struct {
 	webhook           *webhook.Dispatcher
 	registry          *instanceRegistry // nil without a registry directory
 	updater           *updater
+	agentCLI          *agentCLI
 	handoff           handoffState
 	updateAgent       func(context.Context)
 	terminal          *shellterm.Terminal // nil without a terminal
+	replacements      atomic.Uint64       // the agent's replacements that started it (runRestartLocked)
 }
 
 type ServerConfig struct {
@@ -156,8 +158,12 @@ type NativeConfig struct {
 	// /terminal).
 	Terminal bool
 	// UpdateAgent, if set, updates the agent's CLI before a restart starts
-	// a new one (Codex, Pi).
+	// a new one (Claude Code, Codex, Pi).
 	UpdateAgent func(context.Context)
+	// AgentCLI tells the version of the agent's CLI and updates it through
+	// the API (agent_cli, POST /agent/update); the zero value does
+	// neither.
+	AgentCLI AgentCLIConfig
 	// Prices price the model calls of the agent's sessions; nil is the
 	// built-in prices.
 	Prices *pricing.Table
@@ -329,6 +335,7 @@ func NewServer(ctx context.Context, config ServerConfig) (*Server, error) {
 	// session, which the next run resumes if it can read its log.
 	s.updater = newUpdater(config.Update, logger, emitter, stateDB != nil, stateDB != nil || s.sessions != nil)
 	s.updater.watchBlocked(s)
+	s.agentCLI = newAgentCLI(config.Native.AgentCLI, logger, emitter)
 
 	// Register API routes
 	s.registerRoutes()
@@ -347,6 +354,7 @@ func NewServer(ctx context.Context, config ServerConfig) (*Server, error) {
 	if config.Native.Factory != nil {
 		s.syncProviders(config.Native.Providers)
 		s.native.Start(ctx)
+		go s.agentCLI.readVersion(s.shutdownCtx)
 		s.startMessageQueue()
 		s.startUploadPruning()
 	}

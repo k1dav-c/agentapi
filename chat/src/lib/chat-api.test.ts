@@ -98,6 +98,32 @@ describe("getStatus", () => {
   });
 });
 
+describe("the agent's CLI", () => {
+  test("reads agent_cli from the status, none from an older server", async () => {
+    mockFetch(json({status: "stable", agent_cli: {version: "2.1.302", updatable: true}}), json({status: "stable"}));
+    const api = createChatAPI(BASE);
+    expect(await api.getAgentCLI()).toEqual({version: "2.1.302", updatable: true});
+    expect(await api.getAgentCLI()).toBeUndefined();
+  });
+
+  test("asks for an update with when, and cancels one", async () => {
+    const update = {state: "updating", when: "now", from: "2.1.300", to: "", at: "t"};
+    const calls = mockFetch(json({version: "2.1.300", updatable: true, update}, 202), json({version: "2.1.300", updatable: true}));
+    const api = createChatAPI(BASE);
+    expect(await api.updateAgent("now")).toEqual({version: "2.1.300", updatable: true, update});
+    expect(calls[0].url).toBe(`${BASE}/agent/update`);
+    expect(calls[0].init.method).toBe("POST");
+    expect(JSON.parse(String(calls[0].init.body))).toEqual({when: "now"});
+    await api.cancelAgentUpdate();
+    expect(calls[1].init.method).toBe("DELETE");
+  });
+
+  test("a refusal keeps its status", async () => {
+    mockFetch(json({detail: "updates are off"}, 403));
+    expect(await failure(createChatAPI(BASE).updateAgent("idle"))).toMatchObject({status: 403, message: "updates are off"});
+  });
+});
+
 describe("retryLogin", () => {
   test("checking, or the agent no longer waits (409)", async () => {
     mockFetch(json({ok: true}), json({detail: "the agent is not waiting for a login"}, 409));

@@ -9,12 +9,14 @@ import {instanceVersion} from "@/lib/hub-version";
 import type {Favorite} from "@/lib/hub-favorites";
 import {favoritesToFrame, frameInstance, shownToFrame, toFrame, type MachineAgent} from "@/lib/hub-frame-messages";
 import {shownUpdate} from "@/lib/hub-update";
+import {agentCLIVersion, cliName, shownAgentUpdate} from "@/lib/agent-cli";
 import {cn} from "@/lib/utils";
 import {agentName} from "./instance-row";
 import {MachineSwitch} from "./machine-tabs";
 import {StatusGlyph, stateTone} from "./status-glyph";
 import {cancelFromHub} from "./update";
 import {UpdateStatus} from "./update-chip";
+import {AgentUpdateStatus, cancelAgentFromHub} from "./agent-update";
 import {VersionTag} from "./version-tag";
 
 // Where the chat is served, below the hub.
@@ -89,6 +91,8 @@ export function InstanceBar({
   const agent = agentName(instance);
   const version = instanceVersion(instance);
   const update = shownUpdate(instance);
+  const cliVersion = agentCLIVersion(instance);
+  const agentUpdate = shownAgentUpdate(instance);
   return (
     <div className="box-content flex h-12 shrink-0 items-center gap-1 border-b bg-background px-1.5 pt-[env(safe-area-inset-top)] sm:h-14 md:gap-2 md:px-3">
       <Button variant="ghost" size="icon" className="size-10 shrink-0 rounded-full md:hidden" onClick={onBack} aria-label="Back to Agents">
@@ -103,11 +107,17 @@ export function InstanceBar({
         <p className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
           <span className={cn("shrink-0 font-medium", stateTone[state])}>{stateLabel(instance)}</span>
           {update && <UpdateStatus update={update} onCancel={() => void cancelFromHub(root, instance.id)} />}
+          {agentUpdate && <AgentUpdateStatus update={agentUpdate} name={cliName(instance.agent_type)} onCancel={() => void cancelAgentFromHub(root, instance.id)} />}
           {agent && (
             <>
               <span aria-hidden="true" className="text-muted-foreground/40">·</span>
               {instance.agent_type && <AgentMark agentType={instance.agent_type} className="size-3" />}
               <span className="shrink-0">{agent}</span>
+              {cliVersion && (
+                <span className="hidden shrink-0 tabular-nums sm:inline" data-agent-version>
+                  {cliVersion}
+                </span>
+              )}
             </>
           )}
           {instance.hostname && (
