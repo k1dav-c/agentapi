@@ -63,6 +63,8 @@ export const AGENTS = {
     },
     tint: CLAUDE_TINT,
     login: "claude auth login",
+    // `claude update`.
+    updatesOnRestart: true,
   },
   codex: {
     name: "Codex",
@@ -73,7 +75,7 @@ export const AGENTS = {
     },
     // A device code: Tendyard usually runs without a browser of its own.
     login: "codex login --device-auth",
-    // `codex update`; Claude Code updates itself.
+    // `codex update`.
     updatesOnRestart: true,
   },
   pi: {
