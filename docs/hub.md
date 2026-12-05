@@ -405,7 +405,8 @@ last, dimmed and unmarked. After an update and a restart, the row shows the new 
 the instance is back.
 
 At the bottom of the overview, the **Versions** card counts the agents the hub follows by version,
-with their machines, and says how many run an older version than the hub.
+with their machines, and says how many run an older version than the hub. Below, it counts the
+agents' CLIs by agent type and version ([Updating the agents' CLIs](#updating-the-agents-clis)).
 
 #### Updating from the hub
 
@@ -465,6 +466,28 @@ On the machine:
   instances into it in place (without `sudo` when the binary is yours).
 - To let the hub update them from then on, add `--allow-update`, which writes
   `allow-update: true` into the config file first.
+
+#### Updating the agents' CLIs
+
+Each row, agent card and the bar above an open agent show the version of the agent's CLI next to
+the agent (`Claude Code 2.1.302`), as its Tendyard reports it. Tendyard updates the CLIs that have
+an update command (Claude Code, Codex and Pi, when it starts their CLI directly), on a machine that
+allows updates (the same `allow-update: true` as above).
+
+**Update <agent>…** in the row's **⋯** menu asks first, as **Update Tendyard…** does. The Tendyard
+runs the CLI's own update now, then restarts the agent into it on the same session: once the agent
+is idle, or at once with **Update now**, which interrupts the task. If the CLI was the latest
+already, the agent doesn't restart. The row shows how far it got (updating, waiting for the task,
+restarting); while it waits, **Cancel the <agent> update** in the menu calls the restart off (the
+installed release stays, and the agent runs it from its next start). A failed update says so, with
+the installer's error.
+
+On the **Versions** card, **Update the older agents** updates every connected agent whose CLI is
+older than the newest version the hub sees of that agent type and that can update this way. It asks
+first, then updates them one at a time: the next only after the one before installed, with a 2 s
+gap, since the installers download from npm and GitHub, which limit the rate. **Stop after this one**
+ends the queue. Then the card says how many it updated, which failed and why, and which it can't
+update (updates off on their machine, or a CLI Tendyard can't update).
 
 <a id="the-list"></a>
 

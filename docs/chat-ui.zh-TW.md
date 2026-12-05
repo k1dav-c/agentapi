@@ -463,9 +463,17 @@ agent 用過自己以外的[模型供應商](providers.zh-TW.md)之後，卡片�
 
 ![Explorer 的 Session 分頁要求再點一次才會重新啟動 agent](screenshots/explorer-session.png)
 
+這個分頁會寫出 agent 和它 CLI 的版本（`Claude Code 2.1.302`）。Tendyard 能更新這個 CLI 時
+（Tendyard 直接啟動的 Claude Code、Codex 和 Pi），**Update <agent>** 會安裝最新的發行版，等 agent
+閒置（手上的任務做完，也沒有東西在等回覆）後，在同一個工作階段重新啟動到新版。**Update now** 不等，
+會直接中斷任務。分頁會顯示進度（更新中、等任務結束、重新啟動中、已更新或已是最新版），等待期間
+可以按 **Cancel the update** 取消（已安裝的新版會留著，agent 下次啟動時就會用它），失敗時會附上
+安裝程式的錯誤。伺服器必須允許用戶端更新（`--allow-update`，也就是讓 hub 更新 Tendyard 的同一個
+設定），否則分頁會說明。
+
 **Restart agent** 會停止 agent、清除對話，並在新的工作階段中重新啟動；需要再點一次。
 agent 一再結束、Tendyard 已放棄重新啟動時，也用這個按鈕重新啟動。
-Tendyard 直接啟動 Codex 和 Pi 的 CLI 時，它們會先更新到最新的發行版。
+Tendyard 直接啟動 Claude Code、Codex 和 Pi 的 CLI 時，它們會先更新到最新的發行版。
 **Download conversation JSONL** 會儲存這個工作階段的每則訊息、工具呼叫和結果，每行一個事件，
 後面接著 agent 執行過的 sub agent 事件；工作階段詳細資訊的選單裡也有。檔案由伺服器串流回傳，
 也包含聊天介面可能還沒載入的較早任務。

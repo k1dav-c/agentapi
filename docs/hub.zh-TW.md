@@ -357,7 +357,7 @@ Activity 卡片的上色選項旁有 **Your <year>** 按鈕，會把這一年整
 執行的版本，不加標記。更新並重新啟動之後，Tendyard 一回來，那一列就會顯示新版本。
 
 總覽最下方的 **Versions** 卡片依版本統計 hub 正在追蹤的 agent 和它們所在的主機，並寫出有幾個比
-hub 舊。
+hub 舊。下方再依 agent 類型和版本統計各 agent 的 CLI（見[更新 agent 的 CLI](#更新-agent-的-cli)）。
 
 #### 從 hub 更新
 
@@ -409,6 +409,24 @@ hub 舊。
 - 執行 `sudo agentapi update --restart`，更新 binary 後，這台主機的 Tendyard 會原地重新啟動到
   新版（binary 屬於你自己時不必加 `sudo`）。
 - 想讓之後都能從 hub 更新，就加上 `--allow-update`，它會先把 `allow-update: true` 寫進設定檔。
+
+#### 更新 agent 的 CLI
+
+每一列、agent 卡片和開啟的 agent 上方那一列，會在 agent 旁顯示它 CLI 的版本（`Claude Code 2.1.302`），
+以它的 Tendyard 回報的為準。有更新指令的 CLI（Tendyard 直接啟動的 Claude Code、Codex 和 Pi），
+Tendyard 會在允許更新的主機上（也就是上面的 `allow-update: true`）更新。
+
+那一列 **⋯** 選單的 **Update <agent>…** 會先請你確認，就像 **Update Tendyard…**。Tendyard 會立刻
+執行 CLI 自己的更新，再於同一個工作階段把 agent 重新啟動到新版：預設等 agent 閒置，**Update now**
+則立刻重新啟動並中斷任務。CLI 原本就是最新版時，agent 不會重新啟動。那一列會顯示進度（更新中、等
+任務結束、重新啟動中）；等待期間，選單的 **Cancel the <agent> update** 可以取消重新啟動（已安裝的
+新版會留著，agent 下次啟動時就會用它）。更新失敗時會標示出來，並附上安裝程式的錯誤。
+
+**Versions** 卡片上的 **Update the older agents**，會更新所有已連線、CLI 比 hub 看到的同類型
+最新版舊、又能這樣更新的 agent。送出前會先確認，接著一次只更新一個：前一個安裝完，再隔 2 秒才
+換下一個，因為安裝程式從 npm 和 GitHub 下載，那裡會限制頻率。**Stop after this one** 會在目前這個
+之後停止。最後卡片會寫出更新了幾個、哪些失敗以及原因，還有哪些無法更新（主機關閉了更新，或
+Tendyard 無法更新那個 CLI）。
 
 <a id="清單"></a>
 
