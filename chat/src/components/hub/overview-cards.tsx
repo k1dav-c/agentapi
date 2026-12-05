@@ -31,6 +31,7 @@ import {olderUpdates} from "@/lib/hub-update";
 import {cn} from "@/lib/utils";
 import {useHubTime} from "./clock";
 import {UpdateOlder} from "./update";
+import {AgentVersions} from "./agent-update";
 import {OlderMark} from "./version-tag";
 
 // CardHeading is a card's title, with a note on what it counts.
@@ -519,7 +520,7 @@ const RESTARTS_IN_PLACE = "v2.1.0";
 // VersionsCard is the AgentAPI versions of the agents the hub follows: how
 // many run each, on which machines, and how many run an older one than the
 // hub, with a button that updates those it can and how to update the
-// others.
+// others; then their agents' CLI versions (AgentVersions).
 export function VersionsCard({root, instances, hubVersion}: {root: string; instances: HubInstance[]; hubVersion: string}) {
   const totals = versionTotals(instances, hubVersion);
   if (totals.counted === 0) return null;
@@ -585,6 +586,7 @@ export function VersionsCard({root, instances, hubVersion}: {root: string; insta
             )}
           </div>
         )}
+        <AgentVersions root={root} instances={instances} />
       </div>
     </section>
   );

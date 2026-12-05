@@ -417,10 +417,12 @@ export async function waitUntil(check: () => boolean, {intervalMs = 1000, timeou
 export type AgentUpdateOutcome = {instance: HubInstance; result: "asked" | "upToDate"} | {instance: HubInstance; result: "failed"; error: string};
 
 // outcomeOf reads how an update ended from the agent_cli it ended with:
-// undefined while it still installs.
-export function outcomeOf(instance: HubInstance, cli: AgentCLI | undefined): AgentUpdateOutcome | undefined {
+// undefined while it still installs, and for an update from before since
+// (the at of the one asked for), which a summary may still have.
+export function outcomeOf(instance: HubInstance, cli: AgentCLI | undefined, since = ""): AgentUpdateOutcome | undefined {
   const update = cli?.update;
   if (!update || update.state === "updating") return undefined;
+  if (since && Date.parse(update.at) < Date.parse(since)) return undefined;
   if (update.state === "failed") return {instance, result: "failed", error: update.error || "It didn't say why."};
   return {instance, result: upToDate(update) ? "upToDate" : "asked"};
 }

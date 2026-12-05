@@ -191,6 +191,10 @@ describe("the Versions card", () => {
     expect(outcomeOf(one, {version: "2.1.300", updatable: true, update: cliUpdate({state: "waiting", to: "2.1.302"})})).toEqual({instance: one, result: "asked"});
     expect(outcomeOf(one, {version: "2.1.300", updatable: true, update: cliUpdate({state: "done", to: "2.1.300"})})).toEqual({instance: one, result: "upToDate"});
     expect(outcomeOf(one, {version: "2.1.300", updatable: true, update: cliUpdate({state: "failed", error: "EACCES"})})).toEqual({instance: one, result: "failed", error: "EACCES"});
+    // A summary that still has an earlier update.
+    const earlier = {version: "2.1.300", updatable: true, update: cliUpdate({state: "done", to: "2.1.302", at: "2026-12-05T09:00:00Z"})};
+    expect(outcomeOf(one, earlier, "2026-12-05T10:00:00Z")).toBeUndefined();
+    expect(outcomeOf(one, earlier, "2026-12-05T09:00:00Z")).toEqual({instance: one, result: "asked"});
     expect(
       agentResultsText([
         {instance: one, result: "asked"},

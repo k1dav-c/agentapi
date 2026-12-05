@@ -2,6 +2,7 @@ import {displayName, instanceState, stateLabel, stateRank, type HubInstance, typ
 import {instanceVersion} from "./hub-version";
 import {parseFavorites, type Favorite} from "./hub-favorites";
 import {shownUpdate} from "./hub-update";
+import {agentCLIVersion, parseAgentCLI, shownAgentUpdate, type AgentCLIUpdate} from "./agent-cli";
 
 // The hub's page and the chat of the instance it opens in a frame talk with
 // window messages. The chat draws the bar above itself (one bar, with its
@@ -29,6 +30,10 @@ export type FrameInstance = {
   lastKnown?: boolean;
   // An update under way, or one that failed, for its chip.
   update?: InstanceUpdate;
+  // Its agent's CLI version, and an update of it under way or one that
+  // failed (the chat's Session tab cancels one).
+  agentVersion?: string;
+  agentUpdate?: AgentCLIUpdate;
   // The chat without the hub, for a tab of its own.
   tab: string;
   // The agents of its machine, itself among them, for the bar's switch;
@@ -106,6 +111,8 @@ export function frameInstance(
     hubVersion: hubVersion || undefined,
     lastKnown: instance.connection !== "connected",
     update: shownUpdate(instance),
+    agentVersion: agentCLIVersion(instance) || undefined,
+    agentUpdate: shownAgentUpdate(instance),
     tab,
     ...(machine && machine.length > 1 ? {machine} : {}),
   };
@@ -171,6 +178,7 @@ function parseFrameInstance(value: unknown): FrameInstance | undefined {
   const optional = (key: keyof FrameInstance) => (text(instance[key]) ? {[key]: text(instance[key])} : {});
   const machine = Array.isArray(instance.machine) ? instance.machine.map(parseMachineAgent).filter((agent) => agent !== undefined) : [];
   const update = parseUpdate(instance.update);
+  const agentUpdate = parseAgentCLI({update: instance.agentUpdate})?.update;
   return {
     id,
     name: text(instance.name)!,
@@ -183,6 +191,8 @@ function parseFrameInstance(value: unknown): FrameInstance | undefined {
     ...optional("hubVersion"),
     ...(typeof instance.lastKnown === "boolean" ? {lastKnown: instance.lastKnown} : {}),
     ...(update ? {update} : {}),
+    ...optional("agentVersion"),
+    ...(agentUpdate ? {agentUpdate} : {}),
     tab: text(instance.tab)!,
     ...(machine.length > 1 ? {machine} : {}),
   };

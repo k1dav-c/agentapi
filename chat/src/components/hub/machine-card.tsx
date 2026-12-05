@@ -12,6 +12,7 @@ import {instanceVersion, olderThanHub} from "@/lib/hub-version";
 import {changedAt, recentAgent, type ListOrder} from "@/lib/hub-order";
 import {MAX_TAB_PICKS, readHubSetting, writeHubSetting, type TabPick} from "@/lib/hub-settings";
 import {shownUpdate, updateBadge} from "@/lib/hub-update";
+import {agentCLIVersion, agentUpdateBadge, cliName, shownAgentUpdate} from "@/lib/agent-cli";
 import {useStableCallback} from "@/lib/use-stable-callback";
 import {cn} from "@/lib/utils";
 import {useHubTime} from "./clock";
@@ -21,6 +22,7 @@ import {AgentTabMark, shortAgent} from "./machine-tabs";
 import {stateTone} from "./status-glyph";
 import {JobChip} from "./issues/job-chip";
 import {UpdateChip} from "./update-chip";
+import {AgentUpdateChip} from "./agent-update";
 import {VersionTag} from "./version-tag";
 
 export interface MachineCardProps {
@@ -244,6 +246,8 @@ const AgentPanel = memo(function AgentPanel({instance, named, versioned, selecte
   const lastKnown = instance.connection !== "connected";
   const version = instanceVersion(instance);
   const update = shownUpdate(instance);
+  const cliVersion = agentCLIVersion(instance);
+  const agentUpdate = shownAgentUpdate(instance);
   const id = instance.id;
   return (
     <div className="group/row relative">
@@ -259,7 +263,7 @@ const AgentPanel = memo(function AgentPanel({instance, named, versioned, selecte
             onStep(event.key === "ArrowLeft" ? -1 : 1);
           }}
           aria-current={selected ? "true" : undefined}
-          aria-label={`${agent}, ${displayName(instance)}, ${stateLabel(instance)}${ago ? `, ${ago}` : ""}: ${doing.text}${olderThanHub(instance, hubVersion) ? ". Older than the hub" : ""}${update ? `. ${updateBadge(update).title}` : ""}`}
+          aria-label={`${agent}, ${displayName(instance)}, ${stateLabel(instance)}${ago ? `, ${ago}` : ""}: ${doing.text}${olderThanHub(instance, hubVersion) ? ". Older than the hub" : ""}${update ? `. ${updateBadge(update).title}` : ""}${agentUpdate ? `. ${agentUpdateBadge(agentUpdate, cliName(instance.agent_type)).title}` : ""}`}
           className="flex min-w-0 flex-1 flex-col rounded-lg py-1.5 pr-1 pl-2.5 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
         >
           <span className={cn("block w-full truncate text-[13px] leading-5", activityTone[doing.tone])}>
@@ -278,6 +282,11 @@ const AgentPanel = memo(function AgentPanel({instance, named, versioned, selecte
               </span>
             )}
             {versioned && version && <VersionTag version={version} hubVersion={hubVersion} lastKnown={lastKnown} />}
+            {cliVersion && (
+              <span className={cn("min-w-0 shrink-[2] truncate tabular-nums", lastKnown && "opacity-55")} title={`${agent} ${cliVersion}`} data-agent-version>
+                {cliVersion}
+              </span>
+            )}
             {summary && summary.queued_messages > 0 && (
               <span className="shrink-0 rounded-full bg-muted px-1.5 py-px font-medium text-foreground/80">{summary.queued_messages} queued</span>
             )}
@@ -304,9 +313,10 @@ const AgentPanel = memo(function AgentPanel({instance, named, versioned, selecte
             )}
             {ago && <span className="ml-auto shrink-0 tabular-nums">{ago}</span>}
           </span>
-          {update && (
-            <span className="mt-1 flex text-xs">
-              <UpdateChip update={update} />
+          {(update || agentUpdate) && (
+            <span className="mt-1 flex min-w-0 flex-wrap gap-1.5 text-xs">
+              {update && <UpdateChip update={update} />}
+              {agentUpdate && <AgentUpdateChip update={agentUpdate} name={cliName(instance.agent_type)} />}
             </span>
           )}
         </button>
