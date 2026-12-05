@@ -370,6 +370,15 @@ press. The Ctrl and Alt buttons hold the modifier for the next key.
   time, and `POST /terminal/resize` (`{"cols": 120, "rows": 40}`) sizes it.
   Input a busy program doesn't read gets 503 after 10 seconds; part of it may
   have been typed.
+- `GET /terminal/ws` carries all of that over one WebSocket, which the chat uses: a key costs a
+  message, not a request. Each message is JSON text. The client sends
+  `{"type": "input", "data": "..."}` and `{"type": "resize", "cols": 120, "rows": 40}`; the server
+  sends `{"type": "output", "data": "<base64>"}` (the first one the recent output, maybe empty),
+  `{"type": "error", "message": "..."}` when input or a resize failed, and
+  `{"type": "exit", "reason": "..."}` before it closes the socket. A client that falls too far
+  behind is closed with 1013 and connects again. A message holds at most 64 KiB, and the server
+  pings every 25 seconds so that proxies keep an idle socket open. A browser's upgrade passes the
+  same origin check as a POST.
 - It is on by default; `--terminal=false` turns it off. It has the same protection as the rest of
   the API, so use `--api-token` when others can reach the server.
 

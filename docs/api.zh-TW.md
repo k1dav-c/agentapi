@@ -530,6 +530,7 @@ webhook，也能在這裡設定。
 | --- | --- |
 | `GET /terminal` | 以 server-sent events 送出 shell 的輸出（除非 `--terminal=false`） |
 | `POST /terminal/input`、`POST /terminal/resize` | 在 shell 中輸入按鍵；設定它的大小 |
+| `GET /terminal/ws` | 透過 WebSocket 使用 shell：輸出、按鍵和大小都以 JSON 訊息傳送（聊天介面的終端機；見[終端機](agents.zh-TW.md#終端機)） |
 | `GET /files/content` | agent 工作目錄中的檔案，超過 1 MiB 會截斷 |
 | `GET /files/diff` | 檔案相對於 HEAD 尚未 commit 的變更 |
 | `GET /files/preview` | 內嵌了引用檔案的 HTML 檔，供有 sandbox 的 iframe 顯示 |

@@ -145,4 +145,18 @@ func (s *Server) registerTerminalRoutes() {
 		o.Description = "Sets the terminal's size in cells; the last client to resize decides it."
 		o.Errors = []int{404}
 	})
+	// huma doesn't serve WebSockets: the route is chi's, and the document
+	// only describes it.
+	s.router.Get(terminalSocketPath, t.serveTerminalSocket)
+	s.api.OpenAPI().AddOperation(&huma.Operation{
+		OperationID: "terminalSocket",
+		Method:      http.MethodGet,
+		Path:        terminalSocketPath,
+		Tags:        []string{"Terminal"},
+		Summary:     "The terminal over a WebSocket",
+		Description: "Upgrades to a WebSocket that carries what GET /terminal, POST /terminal/input and POST /terminal/resize do, one JSON text message each: the client sends `{\"type\":\"input\",\"data\":\"<keys>\"}` and `{\"type\":\"resize\",\"cols\":N,\"rows\":N}`; the server sends `{\"type\":\"output\",\"data\":\"<base64>\"}` (the first message the recent output, maybe empty), `{\"type\":\"error\",\"message\":\"...\"}` when input or a resize failed, and `{\"type\":\"exit\",\"reason\":\"...\"}` before it closes the socket. A connection that falls too far behind is closed without one (1013), and connects again. A message may hold 64 KiB; the server pings every 25 seconds. A browser's upgrade passes the same origin check as a POST.",
+		Responses: map[string]*huma.Response{
+			"101": {Description: "Switching to the WebSocket protocol."},
+		},
+	})
 }

@@ -751,6 +751,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/terminal/ws": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The terminal over a WebSocket
+         * @description Upgrades to a WebSocket that carries what GET /terminal, POST /terminal/input and POST /terminal/resize do, one JSON text message each: the client sends `{"type":"input","data":"<keys>"}` and `{"type":"resize","cols":N,"rows":N}`; the server sends `{"type":"output","data":"<base64>"}` (the first message the recent output, maybe empty), `{"type":"error","message":"..."}` when input or a resize failed, and `{"type":"exit","reason":"..."}` before it closes the socket. A connection that falls too far behind is closed without one (1013), and connects again. A message may hold 64 KiB; the server pings every 25 seconds. A browser's upgrade passes the same origin check as a POST.
+         */
+        get: operations["terminalSocket"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/timeline": {
         parameters: {
             query?: never;
@@ -5018,6 +5038,24 @@ export interface operations {
                 content: {
                     "application/problem+json": components["schemas"]["ErrorModel"];
                 };
+            };
+        };
+    };
+    terminalSocket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Switching to the WebSocket protocol. */
+            101: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

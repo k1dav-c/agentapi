@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+### Features
+
+- The chat's terminal runs over one WebSocket, `GET /terminal/ws`: keys, resizes and output are
+  JSON messages on it, so a key costs a message each way instead of a request. Behind a proxy that
+  authenticates every request, such as a Coder workspace app (300 to 600 ms each), a key no longer
+  waits for one; with 150 ms added per request and 75 ms each way, a key echoes in about 150 ms instead of
+  230 ms. The chat falls back to `GET /terminal` and a request per key when the socket can't open
+  (an older server, a proxy without WebSockets), and the hub passes the socket on through
+  `/i/{id}/`. The event stream and the POST endpoints stay for API clients.
+
+### Changes
+
+- Cross-origin protection checks a WebSocket upgrade, a GET, as a request that changes something,
+  on the server and on the hub: a page of another origin can't open the terminal's socket with the
+  browser's cookie. The hub's session cookie is only SameSite=Lax, so a page of another port of
+  the hub's host would otherwise reach it.
+
 ## v5.12.0
 
 ### Features

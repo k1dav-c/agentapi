@@ -310,6 +310,13 @@ Ctrl 和 Alt 按鈕會按住修飾鍵，套用到下一個輸入的按鍵。
 - `POST /terminal/input`（`{"data": "..."}`）輸入按鍵，一次一個請求；`POST /terminal/resize`
   （`{"cols": 120, "rows": 40}`）調整大小。忙碌的程式 10 秒內沒讀走輸入時回傳 503，這時
   輸入可能已經送出一部分。
+- `GET /terminal/ws` 在一條 WebSocket 上做到以上所有事，聊天介面就是用它：每個按鍵是一則訊息，
+  不是一個請求。每則訊息都是 JSON 文字。用戶端送出 `{"type": "input", "data": "..."}` 和
+  `{"type": "resize", "cols": 120, "rows": 40}`；伺服器送出 `{"type": "output", "data": "<base64>"}`
+  （第一則是最近的輸出，可能是空的）、輸入或調整大小失敗時的 `{"type": "error", "message": "..."}`，
+  以及關閉前的 `{"type": "exit", "reason": "..."}`。落後太多的用戶端會以 1013 關閉，再自行重新連線。
+  一則訊息最多 64 KiB；伺服器每 25 秒 ping 一次，讓 proxy 不會關掉閒置的連線。瀏覽器的升級請求
+  和 POST 一樣要通過來源檢查。
 - 預設開啟，`--terminal=false` 可以關閉。它和 API 的其他部分受到相同
   的保護，所以別人連得到伺服器時，請使用 `--api-token`。
 

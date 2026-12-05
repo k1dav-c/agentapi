@@ -601,6 +601,7 @@ default.
 | --- | --- |
 | `GET /terminal` | The shell's output as server-sent events (unless `--terminal=false`) |
 | `POST /terminal/input`, `POST /terminal/resize` | Type into the shell; set its size |
+| `GET /terminal/ws` | The shell over a WebSocket: its output, keys and size, as JSON messages (the chat's terminal; see [Terminal](agents.md#terminal)) |
 | `GET /files/content` | A file in the agent's working directory, cut at 1 MiB |
 | `GET /files/diff` | The file's uncommitted changes against HEAD |
 | `GET /files/preview` | An HTML file with the files it refers to inlined, for a sandboxed iframe |

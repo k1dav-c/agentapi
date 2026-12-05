@@ -21,6 +21,10 @@ import (
 // "*" as --allowed-origins does (https://*.example.com), in any case. "*"
 // alone trusts none: it lets pages read the answers, which a server
 // without a token gives anyone already.
+//
+// A WebSocket upgrade is a GET, but the page that opens the socket can
+// send on it and read it whatever CORS says, with the cookies of the
+// server's site: it is checked as a request that changes something.
 func CrossOriginProtection(trusted []string, refused http.Handler) func(http.Handler) http.Handler {
 	protection := http.NewCrossOriginProtection()
 	var patterns originPatterns
@@ -39,7 +43,13 @@ func CrossOriginProtection(trusted []string, refused http.Handler) func(http.Han
 	}
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if protection.Check(r) == nil || patterns.match(r.Header.Get("Origin")) {
+			checked := r
+			if isWebSocketUpgrade(r) {
+				unsafe := *r
+				unsafe.Method = http.MethodPost
+				checked = &unsafe
+			}
+			if protection.Check(checked) == nil || patterns.match(r.Header.Get("Origin")) {
 				next.ServeHTTP(w, r)
 				return
 			}
@@ -60,6 +70,25 @@ func (p originPatterns) match(origin string) bool {
 	for _, pattern := range p {
 		if len(origin) >= len(pattern[0])+len(pattern[1]) && strings.HasPrefix(origin, pattern[0]) && strings.HasSuffix(origin, pattern[1]) {
 			return true
+		}
+	}
+	return false
+}
+
+// isWebSocketUpgrade reports whether r asks to switch to the WebSocket
+// protocol.
+func isWebSocketUpgrade(r *http.Request) bool {
+	return headerHasToken(r.Header, "Connection", "upgrade") && headerHasToken(r.Header, "Upgrade", "websocket")
+}
+
+// headerHasToken reports whether one of the comma-separated values of the
+// header name is token, in any case.
+func headerHasToken(h http.Header, name, token string) bool {
+	for _, value := range h.Values(name) {
+		for v := range strings.SplitSeq(value, ",") {
+			if strings.EqualFold(strings.TrimSpace(v), token) {
+				return true
+			}
 		}
 	}
 	return false
