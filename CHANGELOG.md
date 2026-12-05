@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v5.14.0
+
 ### Features
 
 - Tendyard reports the agent CLI's version and updates it in place. `agent_cli` in `GET /status`,
