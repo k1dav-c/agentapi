@@ -28,14 +28,15 @@ HTTP API 讓用戶端直接交辦工作、追蹤 agent 狀態與回答請求，�
 - `DELETE /messages` 清除對話（訊息、結構化訊息、請求、任務、時間軸、錯誤和佇列），並重新
   啟動 agent，開始新的工作階段。agent 重新啟動期間，訊息會在佇列中等待；
   另一次重新啟動和開啟工作階段會回傳 409，Tendyard 停止期間的重新啟動也一樣。
-  重新啟動前，Tendyard 會先更新 Codex（`codex update`）和 Pi（`pi update --self`），限直接
-  啟動這些 CLI 的情況，多個實例會輪流更新；更新失敗或超過 3 分鐘時，仍會啟動已安裝的
-  版本。Claude Code 會自行更新。
+  重新啟動前，Tendyard 會先更新 Claude Code（`claude update`）、Codex（`codex update`）和 Pi
+  （`pi update --self`），限直接啟動這些 CLI 的情況，多個實例會輪流更新；更新失敗或超過 3 分鐘時，
+  仍會啟動已安裝的版本。想更新 CLI 又不清除對話，請用 [`POST /agent/update`](#更新-agent-cli)。
 - `GET /status` 回傳向下相容的 `stable`/`running` 狀態、詳細的生命週期、transport、`server_id`（這次
   Tendyard 執行的隨機識別碼，每次啟動都會不同）、`turn`（agent 開始工作的次數）、對話的
   `epoch`、工作階段名稱、Tendyard 版本、`agent_session_id`（agent 自己的
   工作階段，即 [`GET /sessions`](agents.zh-TW.md#先前的工作階段) 列出的那些）、`capabilities`、
-  `pending_requests`、`settings`、`usage`、`terminal` 和 `login_required`。生命週期為 `starting`、
+  `pending_requests`、`settings`、`usage`、`terminal`、`login_required` 和 `agent_cli`（agent CLI 的版本與
+  [它的更新](#更新-agent-cli)）。生命週期為 `starting`、
   `ready`、`running`、`restarting`、`exited` 或 `failed`。agent 結束後，Tendyard 重新啟動
   期間為 `restarting`（直到新的 agent 可以接受回合），放棄後為 `failed`。`restarting`、`exited` 和
   `failed` 在 agent 回來之前不會隨 agent 的狀態改變。
@@ -171,7 +172,8 @@ Tendyard，用[Handoff 把待處理請求交給其他用戶端回覆](#人工回
   25 小時中有呼叫的每一小時，含 UTC 的開始時間、`usd` 和 `tokens`；hub 的[活動](hub.zh-TW.md#活動)
   會保留一年）。同一台主機上，同一個 agent 在同一個目錄的 Tendyard 回報的是同一批
   工作階段，`scope` 也相同：加總多個實例的用戶端每個 scope 只算一次。`update` 則說明用戶端
-  能不能[更新這個實例](#透過-api-更新)，以及更新進行到哪裡。Claude Code 和 Codex 的摘要還有
+  能不能[更新這個實例](#透過-api-更新)，以及更新進行到哪裡；`agent_cli` 則有 agent CLI 的版本，以及
+  [它的更新](#更新-agent-cli)進行到哪裡。Claude Code 和 Codex 的摘要還有
   `provider_health`，說明 agent 過去一小時呼叫過的每個[模型供應商](providers.zh-TW.md)透過 Tendyard 的
   代理回應得如何：`provider`、`requests`、`failures`（沒有回應、5xx、429、回應中途斷掉）、
   `client_errors`（其他 4xx）、`first_byte_p50_ms` 與 `first_byte_p95_ms`（最近 100 次非失敗的回應）、
@@ -328,6 +330,37 @@ mkdir -p ~/.local/bin && cp /usr/local/bin/agentapi ~/.local/bin/agentapi && sud
 
 搬好之前，摘要的 `blocked` 會說明原因，並以實際路徑列出這行指令。執行中的實例不必重新啟動，
 一分鐘內就會發現；之後 `agentapi update` 也不再需要 `sudo`。
+
+<a id="更新-agent-cli"></a>
+
+#### 允許更新的實例可透過 API 更新 agent CLI
+
+同樣的開放設定（`--allow-update`）也讓用戶端可以更新 agent 的 CLI（Claude Code、Codex 或 Pi），
+並在 agent 原本的工作階段上把它重新啟動成新版本。Tendyard 執行的是 CLI 自己的更新指令，
+從不指定版本。
+
+```bash
+curl -X POST localhost:3284/agent/update -H 'Content-Type: application/json' -d '{"when": "idle"}'
+```
+
+- `GET /status`、`status_change` 和[摘要](#監看多個實例)的 `agent_cli` 會列出 CLI 的 `version`（取自它的
+  `--version`，在 Tendyard 啟動時、更新後，以及會順便更新的重新啟動後讀取；不知道時為空字串，例如
+  `native-demo`），以及是否 `updatable`：agent 有更新指令（`claude update`、`codex update`、
+  `pi update --self`），而且 Tendyard 直接執行這個 CLI，不是透過包裝程式。Antigravity CLI 無法更新：
+  `agy update` 沒有說明它能否在沒有終端機的情況下執行。
+- `POST /agent/update` 會立刻執行更新指令，期間持有執行同一個 CLI 的實例輪流使用的鎖（最多 3 分鐘）。
+  預設的 `"when": "idle"` 接著會等到沒有進行中的回合、也沒有待回覆的請求，排隊中的訊息會等重新啟動後
+  的 agent；`"now"` 會立刻重新啟動，中斷 agent 手上的工作。重新啟動會保留對話並接續 agent 的工作階段，
+  不會為此再更新一次。版本沒變的 CLI 不會重新啟動；這段期間 agent 若已經重新啟動過（Explorer →
+  Restart、開啟先前的工作階段），它執行的就已經是新版本。
+- 回應 202 和 `agent_cli`。其中的 `update` 會跟著更新變化：`state`（`updating`、`waiting`、
+  `restarting`、`done`，或附上 `error` 的 `failed`：更新指令輸出的最後幾行，或 agent 沒有重新啟動的
+  原因）、`when`、版本 `from` 和 `to`（知道之前 `to` 為空字串；`done` 且 `from` 等於 `to` 表示 CLI 原本
+  就是最新版），以及狀態最後變動的時間 `at`。每次變化都會送出 `status_change` 和 `summary_update`。
+- 403 表示沒有開放更新；409 表示 agent 無法更新、Tendyard 正在關閉，或已有更新在進行。更新正在等待
+  agent 時送出 `"now"`，則會讓它不再等待（202）。
+- `DELETE /agent/update` 會取消正在等待 agent 的更新：狀態變成 `failed`，並說明已取消。新版本會留在
+  磁碟上，agent 下次重新啟動時就會使用。正在執行更新指令或重新啟動 agent 的更新無法取消（409）。
 
 <a id="webhook"></a>
 
@@ -489,7 +522,7 @@ webhook，也能在這裡設定。
 | `GET /rich-messages` | 結構化的對話：思考內容、工具呼叫與結果、用量；分頁方式同 `GET /messages` |
 | `GET /timeline` | 正規化的工作階段事件，可用於匯出或其他介面，分頁方式同 `GET /messages`；`?subagents=true` 會加上 sub agent 的事件 |
 | `GET /timeline/export` | 以 JSON Lines 串流整條時間軸；`?subagents=true` 會加上 sub agent 的事件 |
-| `GET /status` | 狀態、生命週期、server ID、回合數、epoch、工作階段名稱、版本、agent 的工作階段 ID、能力、待處理請求、設定、用量、用量限制停止、等待重試、終端機、登入 |
+| `GET /status` | 狀態、生命週期、server ID、回合數、epoch、工作階段名稱、版本、agent 的工作階段 ID、能力、待處理請求、設定、用量、用量限制停止、等待重試、終端機、登入、agent CLI 的版本與更新 |
 | `GET /title` | 工作階段的可讀標題 |
 | `GET /events` | Server-sent events；`?sync=1` 會在重新連線時增量重播，並送出任務與佇列的更新；`?only=summary` 只送摘要 |
 | `GET /summary` | 監看多個實例的用戶端要顯示的內容：instance、狀態、attention、標題、最新任務、請求、佇列、用量；見[每個實例一條摘要串流即可集中監看](#監看多個實例) |
@@ -523,6 +556,7 @@ webhook，也能在這裡設定。
 | `GET /cost` | 目前開啟的工作階段的花費和它的模型呼叫（Claude Code、Codex、Pi） |
 | `GET /subagents`、`GET /subagents/{id}` | agent 在工作階段中執行過的 sub agent，以及其中一個的任務和訊息（Claude Code、Codex） |
 | `POST /sessions/{id}/resume` | 開啟其中一個，或它的副本（`{"fork": true}`），取代目前的對話 |
+| `POST /agent/update`、`DELETE /agent/update` | [更新 agent 的 CLI](#更新-agent-cli)，並在 agent 閒置時或立刻在原本的工作階段上重新啟動它（需要 `--allow-update`）；取消正在等待的更新 |
 
 ### 終端機與檔案
 

@@ -556,7 +556,7 @@ change; the open one stays selected. Each browser remembers its order.
 
 These count as changes: a new state (it needs you, works, finishes, waits, stops, or the hub loses
 or finds it), a new task, something new to wait for (a request, a login, a usage limit), a new
-title, a change in the queue, an update under way and a new version. These don't: heartbeats, what
+title, a change in the queue, an update of Tendyard or of the agent CLI under way and a new version. These don't: heartbeats, what
 people do (a group, a pin, a mute, reading a finished task), the spend, work time and usage
 figures, the agent's messages while it works, and a summary stream that drops and comes back
 within 10 s.
@@ -1364,7 +1364,7 @@ running Tendyard instances, which then no longer follow their conversation for t
 | `DELETE /api/push/subscription` | `{"endpoint"}` stops pushing to that browser; 204 |
 | `POST /api/push/test` | `{"endpoint"}` pushes a test notification to that browser, and answers 204 once its push service took it; 404 for a browser the hub doesn't push to, 410 when the push service ended the subscription (the hub forgets it), 502 for another refusal |
 | `GET /api/join` | Where machines join the hub: `urls`, each a webhook URL (`url`) with the interface of its address (`interface`; none for `--bind`'s), in the order the startup log has them; and the secret (`secret`, with `secret_shown: true`) only on a hub with a token |
-| `/i/{id}/…` | The instance's own API and chat, through the hub; the page updates an instance with `POST /i/{id}/update` and cancels with `DELETE` |
+| `/i/{id}/…` | The instance's own API and chat, through the hub; the page updates an instance with `POST /i/{id}/update` and cancels with `DELETE`, and updates its agent CLI with `POST /i/{id}/agent/update` and cancels with `DELETE` ([the agent CLI](api.md#updating-the-agent-cli)). The summary in `GET /api/instances` has each one's `agent_cli`: the CLI's version, whether it is updatable, and how far an update is |
 
 Browser API routes need the session cookie or `Authorization: Bearer <hub token>`;
 `/api/session` handles sign-in. Machine requests to `/hooks`, `/api/providers/sync` and

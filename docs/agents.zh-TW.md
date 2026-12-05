@@ -517,6 +517,34 @@ context 後綴（`[1m]`）和發布日期；找不到時取最長的已知前綴
 
 ![任務的時間軸：開始時間、耗時和花費](screenshots/task-cost.png)
 
+<a id="更新-agent-cli"></a>
+
+## 更新 agent CLI 而不中斷對話
+
+Tendyard 會回報 agent CLI 的版本，也能直接更新它。版本取自 CLI 的 `--version`，在 Tendyard 啟動時
+讀取，更新後再讀一次；Explorer 的 Session 分頁和 hub 都會顯示。更新時執行的是 CLI 自己的更新指令，
+而且只在 Tendyard 直接執行這個 CLI、而不是透過包裝程式時才會執行：
+
+| Agent | 更新指令 |
+| --- | --- |
+| Claude Code | `claude update` |
+| Codex | `codex update`（加上 `CODEX_NON_INTERACTIVE=1`） |
+| Pi | `pi update --self` |
+| Antigravity CLI | 無：`agy update` 沒有說明能否在沒有終端機的情況下執行，所以 Tendyard 不執行它 |
+
+有兩種更新方式：
+
+- **重新啟動**（Explorer → Restart、`DELETE /messages`）會先執行更新指令，再以新的工作階段啟動
+  agent，對話會被清除。
+- **更新**（Explorer 和 hub 的更新、`POST /agent/update`）會立刻執行更新指令，等 agent 閒置後，
+  在原本的工作階段上重新啟動 agent，對話會保留，排隊中的訊息會等重新啟動後的 agent。**立刻更新**
+  不等待，會中斷進行中的回合。CLI 原本就是最新版時不會重新啟動。更新失敗時 agent 繼續執行，並顯示
+  指令輸出的最後幾行。正在等待的更新可以取消；新版本會留在磁碟上，agent 下次重新啟動時就會使用。
+
+更新需要主機開放，和更新 Tendyard 一樣：`--allow-update`，或在 `~/.agentapi/config.yaml` 加上
+`allow-update: true`。執行同一個 CLI 的多個實例會輪流更新，鎖放在 `~/.cache/agentapi`；超過 3 分鐘
+的更新會失敗。API 見[允許更新的實例可透過 API 更新 agent CLI](api.zh-TW.md#更新-agent-cli)。
+
 ## Claude Code
 
 Tendyard 會以 headless 模式執行 `claude -p`，stdin 和 stdout 都使用 stream-json。工具
@@ -717,7 +745,7 @@ Tendyard 透過 Agent Client Protocol 執行 Antigravity CLI（`agy acp`，經�
   除外。[共用 shell 處理登入與 agent 以外的指令](#終端機)是另一個獨立的 shell。
 - 重新啟動（Explorer → Restart 或 `DELETE /messages`）會換成新的 agent 並開始新的工作階段，
   同時清除對話和佇列；尚未回覆的請求會變成 `not_resumable`。`--initial-prompt` 會再送給新的
-  工作階段，Codex 和 Pi 也會先更新。
+  工作階段，Claude Code、Codex 和 Pi 也會先[更新](#更新-agent-cli)。
 - 沒有 `--state-db` 時，Tendyard 下次啟動就是新的工作階段，不會接續 agent 先前的工作階段。
   [原地重新啟動](cli.zh-TW.md#agentapi-restart)是例外：它會接續工作階段。
 - 圖片只能當成訊息附件（`@"<路徑>"`）交給 agent，不能用命令列旗標（`codex -i` 和 Pi

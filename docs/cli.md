@@ -76,7 +76,7 @@ state-db: ~/.agentapi/state/{port}.db
 | `--registry-dir` | `~/.agentapi/instances` | Registry directory |
 | `--public-url` | | URL this instance is reached at, in `GET /summary` and every webhook event; `{port}` and `{hostname}` are filled in, and `{ip}` with the machine's IPv4 address on the route to the webhook URL (without one, its first private, then CGNAT, address), looked up again at most every 30 seconds while it runs; when none is found the last one stays |
 | `--config` | `~/.agentapi/config.yaml` | Settings file: flags by name, below flags and variables |
-| `--allow-update` | `false` | Let API clients, such as the hub, update Tendyard to the latest release, which then restarts in place; see [Updating through the API](api.md#updating-through-the-api) |
+| `--allow-update` | `false` | Let API clients, such as the hub, update Tendyard to the latest release, which then restarts in place, and update the agent's CLI, which restarts the agent on its session; see [Updating through the API](api.md#updating-through-the-api) and [the agent CLI](api.md#updating-the-agent-cli) |
 | `--webhook-timeout` | `10s` | Timeout of each delivery attempt |
 | `--webhook-max-attempts` | `3` | Delivery attempts |
 | `--webhook-payload-template` | | Go `text/template` for the POST body |

@@ -59,7 +59,7 @@ Claude Code, Codex, Pi and Antigravity CLI (`agy`) through their structured prot
 
 - `main.go` - Entry point using the Cobra CLI framework
 - `cmd/` - CLI command definitions, including server, list, hub, host (the launcher, and the systemd user service `agentapi host install` writes), restart (registered Tendyard instances restart in place, e.g. into an updated binary), and update
-- `lib/httpapi/` - HTTP server: routes, OpenAPI schema, auth, event streams, instance summaries for monitoring multiple Tendyard instances (`GET /summary`, `/events?only=summary`), the webhook's configuration, and updates through the API (`POST /update`, with `--allow-update`); it wires the three packages below and uses their types under their own names (huma names a schema after the Go type)
+- `lib/httpapi/` - HTTP server: routes, OpenAPI schema, auth, event streams, instance summaries for monitoring multiple Tendyard instances (`GET /summary`, `/events?only=summary`), the webhook's configuration, and updates through the API (`POST /update`, and the agent's CLI with `POST /agent/update`, with `--allow-update`); it wires the three packages below and uses their types under their own names (huma names a schema after the Go type)
 - `lib/httpmw/` - The HTTP pieces the server and the hub share: the Host and cross-origin checks, gzip, the host/origin/bind flag parsing, and the file server of the chat UI embedded from `lib/httpmw/chat/`
 - `lib/convstate/` - The conversation state clients read, without HTTP: the `EventEmitter`, the tasks and summary it derives, the window it holds (with a state database, the latest 100 tasks' rich messages and timeline) and the pages of the lists, the queue it reports, the `Persister` interface
 - `lib/webhook/` - Webhooks that push events (tasks, requests, messages, heartbeats) to a receiver: delivery, and the observer that reads the emitter
@@ -132,8 +132,8 @@ poses as that agent.
 2. Add its `AgentType` constant and its `Agent` in `agents` (`lib/instanceapi/instance.go`): the
    name `--type`, the launcher and the dispatch know it by, and its display name
 3. Add its `agentSpec` in `agentSpecs` (`cmd/server/agents.go`): the adapter's factory, `providers`
-   if the adapter is a `native.ProviderRunner`, and the command that updates its CLI if the CLI only
-   updates when asked. Help, `--type` and the launcher's agents follow from these two tables;
+   if the adapter is a `native.ProviderRunner`, and the command that updates its CLI (`update`, run
+   before a restart and by `POST /agent/update`; the version comes from `<program> --version`). Help, `--type` and the launcher's agents follow from these two tables;
    arguments the launcher starts it with go in `defaultAgentArgs` (`lib/host/config.go`)
 4. If it keeps session logs, add their format in `lib/agentlog/<agent>log` and read them in
    `lib/sessions`

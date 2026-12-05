@@ -232,6 +232,7 @@ flowchart TB
 | `auth.go` | Token 驗證與聊天介面登入（`authAPI`） |
 | `restart.go`、`statedb.go` | 重新啟動（`beginRestart`）；還原與保存狀態 |
 | `update.go` | 透過 API 更新 Tendyard（`POST /update`、`DELETE /update`、`updater`）與摘要的 `update`；見[重新啟動前先驗證替換程式，再交接工作](#重新啟動與更新) |
+| `agent_update.go` | agent CLI 的版本與透過 API 更新它（`POST /agent/update`、`DELETE /agent/update`、`agentCLI`），以及狀態與摘要的 `agent_cli` |
 | `models.go` | API 的型別 |
 | `uploads.go` | 上傳的檔案（`uploadAPI`：`POST /upload`，以及 `GET /uploads` 送出的圖片） |
 
@@ -768,11 +769,11 @@ SIGUSR1 會把排隊中的變更寫入狀態資料庫。
 
 ## 重新啟動前先驗證替換程式，再交接工作
 
-- `DELETE /messages` 會清除對話、請求和佇列並重新啟動 agent；新的 agent 啟動前，Tendyard 會為
-  Codex 和 Pi 執行 `codex update` 或 `pi update --self`，最多 3 分鐘，在獨立的 process group
-  中執行，並持有使用者快取目錄裡的鎖（Linux 為 `~/.cache/agentapi/codex-update.lock`），所以
-  執行同一個 CLI 的多個實例會輪流更新。agent 關閉後，由 `Restart`
-  開始新的工作階段。
+- `DELETE /messages` 會清除對話、請求和佇列並重新啟動 agent；新的 agent 啟動前，Tendyard 會執行
+  `claude update`、`codex update` 或 `pi update --self`（`cmd/server/agents.go` 的 `agentSpec.update`，
+  只在直接執行 CLI、不是包裝程式時），最多 3 分鐘，在獨立的 process group 中執行，並持有使用者
+  快取目錄裡的鎖（Linux 為 `~/.cache/agentapi/codex-update.lock`），所以執行同一個 CLI 的多個實例
+  會輪流更新。agent 關閉後，由 `Restart` 開始新的工作階段，並重新讀取 CLI 的 `--version`。
 - 替換 agent（重新啟動、開啟另一個工作階段）分成兩步。`BeginRestart` 和
   `BeginSwitch` 在 `s.mu` 底下讓舊 agent 退役：之後忽略它的事件；有回合在
   執行或正在壓縮 context 時，`BeginSwitch` 會以 `ErrTurnActive` 拒絕，而且不改動任何東西。
@@ -803,6 +804,17 @@ SIGUSR1 會把排隊中的變更寫入狀態資料庫。
   啟動前的檢查：新發行版無法以目前的設定或狀態資料庫啟動），狀態變成 `failed` 並附上錯誤，伺服器
   繼續提供服務。每一步都會改變摘要的 `update`，`summary_update` 會把它帶給 hub。每次請求都會
   重新解析程式路徑，`blocked` 也每分鐘重新檢查，所以中途設好的 symlink 會馬上生效。
+- 同樣開啟 `--allow-update` 時，`POST /agent/update`（`agent_update.go`）會更新 agent 的 CLI，並在
+  原本的工作階段上重新啟動 agent。伺服器的 `agentCLI` 保存 `agent_cli`：版本取自 CLI 的 `--version`，
+  在啟動時、更新後，以及會順便更新的重新啟動後讀取（`httpapi.AgentCLIConfig.Version`，一次只跑一個，
+  10 秒）；更新的進度以 `SetAgentCLI` 發布，會送出 `status_change` 並改變摘要。一個跟著伺服器生命週期
+  的 goroutine 執行 CLI 的更新指令（`AgentCLIConfig.Update`：`cmd/server` 的 `agentUpdate`，指令和鎖都
+  與重新啟動時相同），再讀取版本；版本沒變就以 `done` 結束，不重新啟動。`waiting` 和更新 Tendyard
+  時一樣會暫停佇列，直到 agent 不再 `Busy`、也沒有其他替換在進行，每次狀態變化時和每秒檢查一次；
+  `"now"` 會略過等待。`restarting` 以 `native.Conversation.BeginRelaunch` 讓 agent 退役（對話保留，
+  新的 agent 會像結束後再啟動那樣接續工作階段），只以 `Replacement.Start` 執行 `runRestartLocked`，
+  所以不會再更新一次 CLI。這段期間若有其他替換啟動了 agent（`s.replacements`），它執行的就已經是
+  新的 CLI，更新直接以 `done` 結束。`DELETE /agent/update` 只能在 `waiting` 時取消。
 - `/status` 會回報生命週期：`starting`、`ready`、`running`、`restarting`、`exited` 或
   `failed`。前三種由 `EmitStatus` 依對話的狀態推得；其他的由伺服器設定（`SetLifecycle`），
   狀態不會取代它們（舊 agent 在重新啟動期間可能仍會回報），直到 `ReleaseLifecycle`：
@@ -924,7 +936,7 @@ Content-Security-Policy。
 ### 子程序保留登入設定，但移除父工作階段的秘密資訊
 
 Tendyard 從另一個 agent 工作階段中啟動時，會先清除繼承的工作階段標記與機密資訊，再啟動
-子 agent；重新啟動前的 CLI 更新（`codex update`、`pi update --self`）
+子 agent；CLI 的更新（`claude update`、`codex update`、`pi update --self`）和它的 `--version`
 也一樣。這可避免子 agent 沿用上層的工作階段識別或沙箱標記。
 實作見 [lib/procenv/procenv.go](../lib/procenv/procenv.go)。
 

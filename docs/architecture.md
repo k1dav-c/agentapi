@@ -280,6 +280,7 @@ The handlers are grouped by file:
 | `auth.go` | Token auth and the chat's sign-in (`authAPI`) |
 | `restart.go`, `statedb.go` | Restarts (`beginRestart`); restoring and persisting the state |
 | `update.go` | Updating Tendyard through its API (`POST /update`, `DELETE /update`, the `updater`) and the summary's `update`; see [Restarts validate the replacement before handing work over](#restarts-and-updates) |
+| `agent_update.go` | The agent CLI's version and its update through the API (`POST /agent/update`, `DELETE /agent/update`, `agentCLI`), the status's and summary's `agent_cli` |
 | `models.go` | The API's types |
 | `uploads.go` | Uploaded files (`uploadAPI`: `POST /upload`, and the images `GET /uploads` serves) |
 
@@ -1006,12 +1007,13 @@ SIGUSR1 flushes the state database.
 ## Restarts validate the replacement before handing work over
 
 - `DELETE /messages` clears the conversation, requests and queue and restarts
-  the agent; before the new agent starts, Tendyard runs `codex update` or
-  `pi update --self` for Codex and Pi, for up to 3 minutes, in its own
-  process group, and under a lock in the user's cache directory
-  (`~/.cache/agentapi/codex-update.lock` on Linux), so the Tendyard instances that
-  run one CLI update it one at a time. The agent is closed and `Restart`
-  starts a new session.
+  the agent; before the new agent starts, Tendyard runs `claude update`,
+  `codex update` or `pi update --self` (`agentSpec.update` in
+  `cmd/server/agents.go`, only for the CLI itself, not a wrapper), for up to
+  3 minutes, in its own process group, and under a lock in the user's cache
+  directory (`~/.cache/agentapi/codex-update.lock` on Linux), so the Tendyard
+  instances that run one CLI update it one at a time. The agent is closed and
+  `Restart` starts a new session; the CLI's `--version` is read again.
 - A replacement of the agent (a restart, opening another session)
   has two steps. `BeginRestart` and `BeginSwitch` retire the agent under `s.mu`, and its events are ignored from then on.
   While a turn runs or the context is compacted, `BeginSwitch` refuses with
@@ -1064,6 +1066,25 @@ SIGUSR1 flushes the state database.
   hub. The program's path is resolved
   again on each request, and once a minute for `blocked`, so a symlink set
   up meanwhile counts at once.
+- With `--allow-update` too, `POST /agent/update` (`agent_update.go`)
+  updates the agent's CLI and restarts the agent on its session. The
+  server's `agentCLI` keeps `agent_cli`: the version, read from the CLI's
+  `--version` at start, after an update and after a restart that updated it
+  (`httpapi.AgentCLIConfig.Version`, one run at a time, 10 s), and the update,
+  published with `SetAgentCLI`, which sends `status_change` and changes the
+  summary. A goroutine bound to the server's life runs the CLI's update
+  command (`AgentCLIConfig.Update`: `agentUpdate` in `cmd/server`, the same
+  command and lock as the restart's), reads the version, and ends `done`
+  without a restart when it didn't change. `waiting` holds the queue, as the
+  update of Tendyard does, until the agent isn't `Busy` and no other
+  replacement runs, checked at each status change and every second;
+  `"now"` skips the wait. `restarting` retires the agent with
+  `native.Conversation.BeginRelaunch` (the conversation stays, and the new
+  agent resumes its session, as one started again after an exit) and runs
+  `runRestartLocked` with `Replacement.Start` alone, so the CLI isn't
+  updated twice. A replacement that started the agent meanwhile
+  (`s.replacements`) runs the new CLI already: the update ends `done`.
+  `DELETE /agent/update` cancels only while `waiting`.
 - `/status` reports the lifecycle: `starting`, `ready`, `running`,
   `restarting`, `exited` or `failed`. `EmitStatus` derives the first three
   from the conversation's status; the server sets the others
@@ -1238,7 +1259,7 @@ of the content's SHA-256, so a path never changes; unused ones are removed after
 
 When Tendyard starts inside another agent session, it removes inherited session
 markers and secrets before launching the agent, and before the
-CLI update that precedes a restart (`codex update`, `pi update --self`), so a
+CLI's update (`claude update`, `codex update`, `pi update --self`) and its `--version`, so a
 child agent doesn't inherit the parent session's identity or sandbox markers.
 The filter is in [lib/procenv/procenv.go](../lib/procenv/procenv.go).
 
