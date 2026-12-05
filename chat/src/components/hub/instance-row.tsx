@@ -137,9 +137,9 @@ export const InstanceRow = memo(function InstanceRow({instance, order, selected,
             <span className="mt-1.5 flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
               {instance.agent_type && <AgentMark agentType={instance.agent_type} className="size-3" />}
               {agent && <span className="shrink-0">{agent}</span>}
-              {/* The machine's name has the room first. */}
+              {/* The version is short and whole; the machine's name truncates. */}
               {cliVersion && (
-                <span className={cn("min-w-0 shrink-[2] truncate tabular-nums", lastKnown && "opacity-55")} title={`${agent || "The agent"} ${cliVersion}`} data-agent-version>
+                <span className={cn("shrink-0 tabular-nums", lastKnown && "opacity-55")} title={`${agent || "The agent"} ${cliVersion}`} data-agent-version>
                   {cliVersion}
                 </span>
               )}

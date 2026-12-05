@@ -283,7 +283,7 @@ const AgentPanel = memo(function AgentPanel({instance, named, versioned, selecte
             )}
             {versioned && version && <VersionTag version={version} hubVersion={hubVersion} lastKnown={lastKnown} />}
             {cliVersion && (
-              <span className={cn("min-w-0 shrink-[2] truncate tabular-nums", lastKnown && "opacity-55")} title={`${agent} ${cliVersion}`} data-agent-version>
+              <span className={cn("shrink-0 tabular-nums", lastKnown && "opacity-55")} title={`${agent} ${cliVersion}`} data-agent-version>
                 {cliVersion}
               </span>
             )}

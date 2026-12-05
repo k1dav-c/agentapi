@@ -71,7 +71,7 @@ function Meta({instance, hubVersion}: {instance: HubInstance; hubVersion: string
       {instance.agent_type && <AgentMark agentType={instance.agent_type} className="size-3" />}
       <span className="shrink-0">{agent}</span>
       {cliVersion && (
-        <span className="min-w-0 shrink-[2] truncate tabular-nums" title={`${agent} ${cliVersion}`} data-agent-version>
+        <span className="shrink-0 tabular-nums" title={`${agent} ${cliVersion}`} data-agent-version>
           {cliVersion}
         </span>
       )}
