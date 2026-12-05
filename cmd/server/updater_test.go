@@ -29,8 +29,9 @@ func TestAgentUpdater(t *testing.T) {
 	// Claude Code updates with `claude update`; built here, not run.
 	require.NotNil(t, agentUpdater(instanceapi.AgentTypeClaude, "/usr/local/bin/claude", logger))
 	require.Nil(t, agentUpdater(instanceapi.AgentTypeClaude, "claude-wrapper", logger))
-	// Antigravity CLI's update isn't run.
-	require.Nil(t, agentUpdater(instanceapi.AgentTypeAgy, "agy", logger))
+	// Antigravity CLI updates with `agy update`; built here, not run.
+	require.NotNil(t, agentUpdater(instanceapi.AgentTypeAgy, "/home/me/.local/bin/agy", logger))
+	require.Nil(t, agentUpdater(instanceapi.AgentTypeAgy, "agy-wrapper", logger))
 	// Codex-type wrappers aren't the Codex CLI and have no update command.
 	require.Nil(t, agentUpdater(instanceapi.AgentTypeCodex, "python3", logger))
 

@@ -28,8 +28,8 @@ HTTP API 讓用戶端直接交辦工作、追蹤 agent 狀態與回答請求，�
 - `DELETE /messages` 清除對話（訊息、結構化訊息、請求、任務、時間軸、錯誤和佇列），並重新
   啟動 agent，開始新的工作階段。agent 重新啟動期間，訊息會在佇列中等待；
   另一次重新啟動和開啟工作階段會回傳 409，Tendyard 停止期間的重新啟動也一樣。
-  重新啟動前，Tendyard 會先更新 Claude Code（`claude update`）、Codex（`codex update`）和 Pi
-  （`pi update --self`），限直接啟動這些 CLI 的情況，多個實例會輪流更新；更新失敗或超過 3 分鐘時，
+  重新啟動前，Tendyard 會先更新 Claude Code（`claude update`）、Codex（`codex update`）、Pi
+  （`pi update --self`）和 Antigravity CLI（`agy update`），限直接啟動這些 CLI 的情況，多個實例會輪流更新；更新失敗或超過 3 分鐘時，
   仍會啟動已安裝的版本。想更新 CLI 又不清除對話，請用 [`POST /agent/update`](#更新-agent-cli)。
 - `GET /status` 回傳向下相容的 `stable`/`running` 狀態、詳細的生命週期、transport、`server_id`（這次
   Tendyard 執行的隨機識別碼，每次啟動都會不同）、`turn`（agent 開始工作的次數）、對話的
@@ -346,8 +346,7 @@ curl -X POST localhost:3284/agent/update -H 'Content-Type: application/json' -d 
 - `GET /status`、`status_change` 和[摘要](#監看多個實例)的 `agent_cli` 會列出 CLI 的 `version`（取自它的
   `--version`，在 Tendyard 啟動時、更新後，以及會順便更新的重新啟動後讀取；不知道時為空字串，例如
   `native-demo`），以及是否 `updatable`：agent 有更新指令（`claude update`、`codex update`、
-  `pi update --self`），而且 Tendyard 直接執行這個 CLI，不是透過包裝程式。Antigravity CLI 無法更新：
-  `agy update` 沒有說明它能否在沒有終端機的情況下執行。
+  `pi update --self`、`agy update`），而且 Tendyard 直接執行這個 CLI，不是透過包裝程式。
 - `POST /agent/update` 會立刻執行更新指令，期間持有執行同一個 CLI 的實例輪流使用的鎖（最多 3 分鐘）。
   預設的 `"when": "idle"` 接著會等到沒有進行中的回合、也沒有待回覆的請求，排隊中的訊息會等重新啟動後
   的 agent；`"now"` 會立刻重新啟動，中斷 agent 手上的工作。重新啟動會保留對話並接續 agent 的工作階段，

@@ -1008,7 +1008,7 @@ SIGUSR1 flushes the state database.
 
 - `DELETE /messages` clears the conversation, requests and queue and restarts
   the agent; before the new agent starts, Tendyard runs `claude update`,
-  `codex update` or `pi update --self` (`agentSpec.update` in
+  `codex update`, `pi update --self` or `agy update` (`agentSpec.update` in
   `cmd/server/agents.go`, only for the CLI itself, not a wrapper), for up to
   3 minutes, in its own process group, and under a lock in the user's cache
   directory (`~/.cache/agentapi/codex-update.lock` on Linux), so the Tendyard
@@ -1259,7 +1259,7 @@ of the content's SHA-256, so a path never changes; unused ones are removed after
 
 When Tendyard starts inside another agent session, it removes inherited session
 markers and secrets before launching the agent, and before the
-CLI's update (`claude update`, `codex update`, `pi update --self`) and its `--version`, so a
+CLI's update (`claude update`, `codex update`, `pi update --self`, `agy update`) and its `--version`, so a
 child agent doesn't inherit the parent session's identity or sandbox markers.
 The filter is in [lib/procenv/procenv.go](../lib/procenv/procenv.go).
 

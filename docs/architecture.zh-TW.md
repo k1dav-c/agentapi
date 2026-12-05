@@ -770,7 +770,7 @@ SIGUSR1 會把排隊中的變更寫入狀態資料庫。
 ## 重新啟動前先驗證替換程式，再交接工作
 
 - `DELETE /messages` 會清除對話、請求和佇列並重新啟動 agent；新的 agent 啟動前，Tendyard 會執行
-  `claude update`、`codex update` 或 `pi update --self`（`cmd/server/agents.go` 的 `agentSpec.update`，
+  `claude update`、`codex update`、`pi update --self` 或 `agy update`（`cmd/server/agents.go` 的 `agentSpec.update`，
   只在直接執行 CLI、不是包裝程式時），最多 3 分鐘，在獨立的 process group 中執行，並持有使用者
   快取目錄裡的鎖（Linux 為 `~/.cache/agentapi/codex-update.lock`），所以執行同一個 CLI 的多個實例
   會輪流更新。agent 關閉後，由 `Restart` 開始新的工作階段，並重新讀取 CLI 的 `--version`。
@@ -936,7 +936,7 @@ Content-Security-Policy。
 ### 子程序保留登入設定，但移除父工作階段的秘密資訊
 
 Tendyard 從另一個 agent 工作階段中啟動時，會先清除繼承的工作階段標記與機密資訊，再啟動
-子 agent；CLI 的更新（`claude update`、`codex update`、`pi update --self`）和它的 `--version`
+子 agent；CLI 的更新（`claude update`、`codex update`、`pi update --self`、`agy update`）和它的 `--version`
 也一樣。這可避免子 agent 沿用上層的工作階段識別或沙箱標記。
 實作見 [lib/procenv/procenv.go](../lib/procenv/procenv.go)。
 

@@ -530,7 +530,7 @@ Tendyard 會回報 agent CLI 的版本，也能直接更新它。版本取自 CL
 | Claude Code | `claude update` |
 | Codex | `codex update`（加上 `CODEX_NON_INTERACTIVE=1`） |
 | Pi | `pi update --self` |
-| Antigravity CLI | 無：`agy update` 沒有說明能否在沒有終端機的情況下執行，所以 Tendyard 不執行它 |
+| Antigravity CLI | `agy update` |
 
 有兩種更新方式：
 

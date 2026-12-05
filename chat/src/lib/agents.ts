@@ -104,6 +104,7 @@ export const AGENTS = {
     },
     // A code to paste: Tendyard usually runs without a browser of its own.
     login: "agy acp --login",
+    updatesOnRestart: true,
   },
   custom: {
     name: "Custom",

@@ -395,7 +395,7 @@ func (s *Server) registerAgentUpdateRoutes() {
 	huma.Post(s.api, "/agent/update", s.postAgentUpdate, func(o *huma.Operation) {
 		o.Summary = "Update the agent's CLI"
 		o.Description = "Runs the agent CLI's own update command (Claude Code: `claude update`, Codex: " +
-			"`codex update`, Pi: `pi update --self`), under a lock the AgentAPIs that run the CLI take in turn, " +
+			"`codex update`, Pi: `pi update --self`, Antigravity CLI: `agy update`), under a lock the AgentAPIs that run the CLI take in turn, " +
 			"then restarts the agent on its session into the new version: once it is idle (`when`: `idle`, " +
 			"the default: no turn runs and no request is open; queued messages wait for the restarted agent) " +
 			"or at once (`now`, interrupting it). A CLI whose version didn't change isn't restarted; an update " +

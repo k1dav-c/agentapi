@@ -20,7 +20,7 @@ describe("agent types", () => {
   test("a restart updates Claude Code, Codex and Pi first", () => {
     expect(updatesOnRestart("codex")).toBe(true);
     expect(updatesOnRestart("pi")).toBe(true);
-    expect(updatesOnRestart("agy")).toBe(false);
+    expect(updatesOnRestart("agy")).toBe(true);
     expect(updatesOnRestart("claude")).toBe(true);
     expect(updatesOnRestart("custom")).toBe(false);
     expect(updatesOnRestart("unknown")).toBe(false);

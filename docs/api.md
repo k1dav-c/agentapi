@@ -35,8 +35,8 @@ using the built-in chat.
   requests, tasks, timeline, errors and the queue) and restarts the agent
   in a new session. While the agent restarts, messages wait in the queue;
   another restart and opening a session get 409, and so does a restart while Tendyard is stopping. Before the
-  restart Tendyard updates Claude Code (`claude update`), Codex (`codex update`) and Pi
-  (`pi update --self`) when it launches those CLIs directly, one Tendyard at a time; an update that
+  restart Tendyard updates Claude Code (`claude update`), Codex (`codex update`), Pi
+  (`pi update --self`) and Antigravity CLI (`agy update`) when it launches those CLIs directly, one Tendyard at a time; an update that
   fails or takes over 3 minutes leaves the installed version. To update the CLI without clearing
   the conversation, use [`POST /agent/update`](#updating-the-agent-cli).
 - `GET /status` returns the backward-compatible `stable`/`running` status,
@@ -410,8 +410,7 @@ curl -X POST localhost:3284/agent/update -H 'Content-Type: application/json' -d 
   the `version` of the CLI (from its `--version`, read when Tendyard starts and after an update or
   a restart that updates it; empty when unknown, as for `native-demo`) and whether it is
   `updatable`: the agent has an update command (`claude update`, `codex update`,
-  `pi update --self`) and Tendyard runs the CLI itself, not a wrapper. Antigravity CLI isn't
-  updatable: `agy update` says nothing of running without a terminal.
+  `pi update --self`, `agy update`) and Tendyard runs the CLI itself, not a wrapper.
 - `POST /agent/update` runs the update command at once, under the lock that the Tendyard instances
   running that CLI take in turn (up to 3 minutes). With `"when": "idle"`, the default, it then
   waits until no turn runs and no request is open, and queued messages wait for the restarted agent;

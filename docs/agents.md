@@ -628,7 +628,7 @@ CLI itself, not a wrapper:
 | Claude Code | `claude update` |
 | Codex | `codex update` (with `CODEX_NON_INTERACTIVE=1`) |
 | Pi | `pi update --self` |
-| Antigravity CLI | None: `agy update` says nothing of running without a terminal, so Tendyard doesn't run it |
+| Antigravity CLI | `agy update` |
 
 There are two ways to update it:
 

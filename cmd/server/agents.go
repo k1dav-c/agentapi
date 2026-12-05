@@ -93,8 +93,11 @@ var agentSpecs = map[instanceapi.AgentType]agentSpec{
 				Logger:  cfg.Logger,
 			})
 		},
-		// `agy update` says nothing of how it runs (no options, no
-		// non-interactive mode), so AgentAPI doesn't run it.
+		// agy updates only when asked; `agy update` prints plain lines
+		// when its output isn't a terminal (agy's changelog), so it runs
+		// without one.
+		cli:    []string{"agy"},
+		update: []string{"update"},
 	},
 	instanceapi.AgentTypeCustom: {aliases: []string{"custom"}},
 }
