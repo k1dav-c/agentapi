@@ -111,9 +111,16 @@ func startInstance(t *testing.T) (*httptest.Server, *httpapi.Server) {
 // instance ID id (empty is <hostname>:<port>).
 func startInstanceOn(t *testing.T, listener net.Listener, id string) (*httptest.Server, *httpapi.Server) {
 	t.Helper()
+	return startInstanceConfig(t, listener, id, nil)
+}
+
+// startInstanceConfig is startInstanceOn with change applied to the
+// server's config.
+func startInstanceConfig(t *testing.T, listener net.Listener, id string, change func(*httpapi.ServerConfig)) (*httptest.Server, *httpapi.Server) {
+	t.Helper()
 	ctx, cancel := context.WithCancel(logctx.WithLogger(context.Background(), slog.New(slog.NewTextHandler(io.Discard, nil))))
 	factory := &nativetest.Factory{}
-	srv, err := httpapi.NewServer(ctx, httpapi.ServerConfig{
+	config := httpapi.ServerConfig{
 		AgentType:      instanceapi.AgentTypeClaude,
 		Native:         httpapi.NativeConfig{Factory: factory.New},
 		ChatBasePath:   "/chat",
@@ -122,7 +129,11 @@ func startInstanceOn(t *testing.T, listener net.Listener, id string) (*httptest.
 		CWD:            "/work/api",
 		APIToken:       instanceToken,
 		Webhook:        webhook.Config{InstanceID: id},
-	})
+	}
+	if change != nil {
+		change(&config)
+	}
+	srv, err := httpapi.NewServer(ctx, config)
 	require.NoError(t, err)
 	ts := httptest.NewUnstartedServer(srv.Handler())
 	if listener != nil {
@@ -170,6 +181,50 @@ func instances(t *testing.T, hubURL string) []hub.Instance {
 	}
 	require.Equal(t, http.StatusOK, request(t, http.MethodGet, hubURL+"/api/instances", hubToken, nil, &body))
 	return body.Instances
+}
+
+// The hub has each instance's agent CLI from its summary, and the page
+// updates it through the hub's proxy.
+func TestHubAgentCLI(t *testing.T) {
+	var version atomic.Value
+	version.Store("2.1.300")
+	instSrv, _ := startInstanceConfig(t, nil, "", func(config *httpapi.ServerConfig) {
+		config.Update.Allowed = true
+		config.Native.AgentCLI = httpapi.AgentCLIConfig{
+			Version: func(context.Context) string { return version.Load().(string) },
+			Update: func(context.Context) error {
+				version.Store("2.1.302")
+				return nil
+			},
+		}
+	})
+	hubSrv := startHubWith(t, following(filepath.Join(t.TempDir(), "instances.json")), true)
+	joined := joinInstance(t, hubSrv.URL, instSrv.URL)
+	agentCLI := func() *instanceapi.AgentCLI {
+		for _, instance := range instances(t, hubSrv.URL) {
+			if instance.ID == joined.ID && instance.Summary != nil {
+				return instance.Summary.AgentCLI
+			}
+		}
+		return nil
+	}
+	require.Eventually(t, func() bool {
+		cli := agentCLI()
+		return cli != nil && cli.Version == "2.1.300"
+	}, 10*time.Second, 20*time.Millisecond)
+	assert.True(t, agentCLI().Updatable)
+
+	var answered instanceapi.AgentCLI
+	require.Equal(t, http.StatusAccepted, request(t, http.MethodPost, hubSrv.URL+"/i/"+joined.ID+"/agent/update", hubToken, map[string]string{"when": "idle"}, &answered))
+	require.NotNil(t, answered.Update)
+	assert.Equal(t, "2.1.300", answered.Update.From)
+	require.Eventually(t, func() bool {
+		cli := agentCLI()
+		return cli != nil && cli.Update != nil && cli.Update.State == instanceapi.AgentUpdateStateDone
+	}, 10*time.Second, 20*time.Millisecond)
+	assert.Equal(t, "2.1.302", agentCLI().Version)
+	assert.Equal(t, "2.1.302", agentCLI().Update.To)
+	assert.Equal(t, http.StatusConflict, request(t, http.MethodDelete, hubSrv.URL+"/i/"+joined.ID+"/agent/update", hubToken, nil, nil), "the instance's answer")
 }
 
 // The instances join with their webhook; the hub follows their summaries

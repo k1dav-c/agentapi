@@ -159,8 +159,8 @@ func (i Instance) state() instanceapi.State {
 
 // activityKey stands for what the instance's row shows it does, which
 // ChangedAt follows: whether the hub reaches it, its state, its latest
-// task starting or ending, what it waits for, its title, queue, update
-// and version. Not what someone did on the hub's page (a group, a mute,
+// task starting or ending, what it waits for, its title, queue, the
+// updates of it and of its agent's CLI, and its version. Not what someone did on the hub's page (a group, a mute,
 // reading a finished task), what moves on its own (spend, usage, the
 // agent's latest message), a stream that drops and comes back, or when it
 // was last heard of. Empty while the hub doesn't know what it does: it
@@ -175,21 +175,23 @@ func (i Instance) activityKey() string {
 	}
 	s := i.Summary
 	activity := struct {
-		Status          instanceapi.AgentStatus    `json:"status"`
-		Lifecycle       instanceapi.LifecycleState `json:"lifecycle"`
-		Attention       instanceapi.Attention      `json:"attention"`
-		Title           string                     `json:"title"`
-		PendingRequests int                        `json:"pending_requests"`
-		Request         string                     `json:"request,omitempty"`
-		QueuedMessages  int                        `json:"queued_messages"`
-		Task            int                        `json:"task,omitempty"`
-		TaskStatus      instanceapi.TaskStatus     `json:"task_status,omitempty"`
-		Login           string                     `json:"login,omitempty"`
-		LimitStop       time.Time                  `json:"limit_stop,omitzero"`
-		RetryWait       time.Time                  `json:"retry_wait,omitzero"`
-		Update          instanceapi.UpdateState    `json:"update,omitempty"`
-		UpdateError     string                     `json:"update_error,omitempty"`
-		Version         string                     `json:"version,omitempty"`
+		Status          instanceapi.AgentStatus      `json:"status"`
+		Lifecycle       instanceapi.LifecycleState   `json:"lifecycle"`
+		Attention       instanceapi.Attention        `json:"attention"`
+		Title           string                       `json:"title"`
+		PendingRequests int                          `json:"pending_requests"`
+		Request         string                       `json:"request,omitempty"`
+		QueuedMessages  int                          `json:"queued_messages"`
+		Task            int                          `json:"task,omitempty"`
+		TaskStatus      instanceapi.TaskStatus       `json:"task_status,omitempty"`
+		Login           string                       `json:"login,omitempty"`
+		LimitStop       time.Time                    `json:"limit_stop,omitzero"`
+		RetryWait       time.Time                    `json:"retry_wait,omitzero"`
+		Update          instanceapi.UpdateState      `json:"update,omitempty"`
+		UpdateError     string                       `json:"update_error,omitempty"`
+		Version         string                       `json:"version,omitempty"`
+		AgentUpdate     instanceapi.AgentUpdateState `json:"agent_update,omitempty"`
+		AgentUpdateErr  string                       `json:"agent_update_error,omitempty"`
 	}{
 		Status: s.Status, Lifecycle: s.Lifecycle, Attention: s.Attention, Title: s.Title,
 		PendingRequests: s.PendingRequests, QueuedMessages: s.QueuedMessages, Version: s.Instance.Version,
@@ -211,6 +213,9 @@ func (i Instance) activityKey() string {
 	}
 	if s.Update != nil {
 		activity.Update, activity.UpdateError = s.Update.State, s.Update.Error
+	}
+	if s.AgentCLI != nil && s.AgentCLI.Update != nil {
+		activity.AgentUpdate, activity.AgentUpdateErr = s.AgentCLI.Update.State, s.AgentCLI.Update.Error
 	}
 	data, _ := json.Marshal(activity)
 	sum := sha256.Sum256(data)
