@@ -8,12 +8,16 @@ import {agentInfo} from "./agents";
 import type {HubInstance} from "./hub";
 import {currentSummary} from "./hub-version";
 import {ApiError, call, jsonInit, type Fetcher} from "./http";
-
-// TODO(integration): replace with api-schema.ts / hub-schema.ts types
+import type {components} from "./api-schema";
 
 // When the agent restarts into the installed CLI: once it is idle (no turn
 // runs and nothing waits for an answer), or now, which interrupts the turn.
-export type AgentUpdateWhen = "idle" | "now";
+export type AgentUpdateWhen = components["schemas"]["AgentUpdateWhen"];
+
+// The types below are the server's (AgentCLI, AgentCLIUpdate in
+// api-schema.ts) as parseAgentCLI reads them: its state stays a string, as
+// a newer AgentAPI may add states, and an instance the hub follows may be
+// older than this page.
 
 // AgentCLIUpdate is the update asked for since the AgentAPI started. Its
 // state stays open, as a newer AgentAPI may add states: updating (the
@@ -146,6 +150,9 @@ export function agentUpdateBadge(update: AgentCLIUpdate, name: string): AgentUpd
         ? {label: `${name} is up to date`, short: "Up to date", title: `${name} ${update.from} is the latest release`, tone: "done"}
         : {label: `Updated ${name}${to}`, short: "Updated", title: `Updated ${name}${update.from ? ` from ${update.from}` : ""}${to ? ` to${to}` : ""}`, tone: "done"};
     case "failed":
+      if (agentUpdateCancelled(update)) {
+        return {label: `${name} update cancelled`, short: "Cancelled", title: `The ${name} update was cancelled: the new release stays installed, and the agent starts it when it restarts`, tone: "waiting"};
+      }
       return {
         label: `${name} update failed`,
         short: "Update failed",
@@ -175,7 +182,7 @@ export function refusalText(status: number, message: string): string {
 export function instanceAgentCLI(instance: HubInstance, lastKnown = false): AgentCLI | undefined {
   if (!currentSummary(instance)) return undefined;
   if (!lastKnown && instance.connection !== "connected") return undefined;
-  return parseAgentCLI((instance.summary as {agent_cli?: unknown} | undefined)?.agent_cli);
+  return parseAgentCLI(instance.summary?.agent_cli);
 }
 
 // agentCLIVersion is the version an instance's agent CLI ran last, "" when
@@ -188,7 +195,7 @@ export function agentCLIVersion(instance: HubInstance): string {
 // or one that failed, while the hub follows the instance.
 export function shownAgentUpdate(instance: HubInstance): AgentCLIUpdate | undefined {
   const update = instanceAgentCLI(instance)?.update;
-  return update && (agentUpdateBusy(update) || update.state === "failed") ? update : undefined;
+  return update && (agentUpdateBusy(update) || (update.state === "failed" && !agentUpdateCancelled(update))) ? update : undefined;
 }
 
 // AgentUpdateAction is what an instance's ⋯ menu offers for its agent's
@@ -214,7 +221,7 @@ export function agentUpdateAction(instance: HubInstance): AgentUpdateAction | un
   const update = cli.update;
   if (update?.state === "waiting") return {kind: "cancel", update};
   if (update && agentUpdateBusy(update)) return {kind: "busy", update};
-  if (update?.state === "failed") return {kind: "update", failed: update.error || "It didn't say why."};
+  if (update?.state === "failed" && !agentUpdateCancelled(update)) return {kind: "update", failed: update.error || "It didn't say why."};
   return {kind: "update"};
 }
 
@@ -448,4 +455,11 @@ export function agentResultsText(outcomes: AgentUpdateOutcome[]): string {
 // agentConfirmText asks before the hub updates targets.
 export function agentConfirmText(targets: HubInstance[]): string {
   return `Update the CLI of ${count(targets.length, "agent", "agents")}, one at a time? Each restarts into it once its task ends.`;
+}
+
+// agentUpdateCancelled reports whether a failed update was cancelled while
+// it waited (DELETE /agent/update), which the server reports as failed
+// with an error that starts "cancelled:".
+export function agentUpdateCancelled(update: AgentCLIUpdate): boolean {
+  return update.state === "failed" && (update.error ?? "").startsWith("cancelled:");
 }

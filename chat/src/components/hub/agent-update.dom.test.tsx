@@ -4,7 +4,7 @@ import {renderToStaticMarkup} from "react-dom/server";
 import {Dialog} from "@/components/ui/dialog";
 import * as DropdownMenuPrimitive from "@radix-ui/react-dropdown-menu";
 import type {AgentCLI, AgentCLIUpdate} from "@/lib/agent-cli";
-import type {HubInstance} from "@/lib/hub";
+import type {HubInstance, Summary} from "@/lib/hub";
 import {hubInstance, summary, update} from "@/lib/hub-fixtures";
 import {withDOM} from "@/test/dom";
 import {json, restoreFetch, routeFetch} from "@/test/fetch";
@@ -35,7 +35,7 @@ function agent(id: string, type: string, cli: Partial<AgentCLI> | null, allowed 
     agentapi_version: "5.13.0",
     summary: {
       ...summary({instance: {id, server_id: "", agent_type: type, transport: "native", agentapi_version: "5.13.0"}, update: update({allowed})}),
-      ...(cli ? {agent_cli: {version: "2.1.300", updatable: true, ...cli}} : {}),
+      ...(cli ? {agent_cli: {version: "2.1.300", updatable: true, ...cli} as Summary["agent_cli"]} : {}),
     },
     ...overrides,
   });

@@ -292,13 +292,12 @@ export function createChatAPI(baseURL: string) {
 
     // Updates the agent's CLI and restarts the agent into it, once it is
     // idle or now; cancelAgentUpdate cancels one that waits.
-    // TODO(integration): route("POST"/"DELETE", "/agent/update") once api-schema.ts has it.
     async updateAgent(when: AgentUpdateWhen): Promise<AgentCLI | undefined> {
-      return parseAgentCLI(await jsonRequest({method: "POST", path: "/agent/update"}, {body: {when}, fallback: "Failed to update the agent"}));
+      return parseAgentCLI(await jsonRequest(route("POST", "/agent/update"), {body: {when}, fallback: "Failed to update the agent"}));
     },
 
     async cancelAgentUpdate(): Promise<AgentCLI | undefined> {
-      return parseAgentCLI(await jsonRequest({method: "DELETE", path: "/agent/update"}, {fallback: "Failed to cancel the agent's update"}));
+      return parseAgentCLI(await jsonRequest(route("DELETE", "/agent/update"), {fallback: "Failed to cancel the agent's update"}));
     },
 
     // The Coder workspace the agent runs in, if any.

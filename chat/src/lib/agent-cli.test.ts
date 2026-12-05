@@ -22,7 +22,7 @@ import {
   type AgentCLI,
   type AgentCLIUpdate,
 } from "./agent-cli";
-import type {HubInstance} from "./hub";
+import type {HubInstance, Summary} from "./hub";
 import {hubInstance, summary, update} from "./hub-fixtures";
 
 const cliUpdate = (overrides: Partial<AgentCLIUpdate> = {}): AgentCLIUpdate => ({state: "updating", when: "idle", from: "2.1.300", to: "", at: "2026-12-05T10:00:00Z", ...overrides});
@@ -32,7 +32,7 @@ function agent(id: string, type: string, cli: Partial<AgentCLI> | null, override
   return hubInstance(id, {
     agent_type: type,
     hostname: id.split(":")[0],
-    summary: {...summary({update: update({allowed})}), ...(cli ? {agent_cli: {version: "", updatable: true, ...cli}} : {})},
+    summary: {...summary({update: update({allowed})}), ...(cli ? {agent_cli: {version: "", updatable: true, ...cli} as Summary["agent_cli"]} : {})},
     ...overrides,
   });
 }
@@ -82,6 +82,9 @@ describe("agentUpdateBadge", () => {
     expect(agentUpdateBadge(cliUpdate({state: "done", to: "2.1.300"}), "Pi").label).toBe("Pi is up to date");
     expect(agentUpdateBadge(cliUpdate({state: "failed", error: "npm: 429"}), "Codex")).toMatchObject({title: "The Codex update failed: npm: 429", tone: "fault"});
     expect(agentUpdateBadge(cliUpdate({state: "brand-new"}), "Codex").title).toBe("Updating Codex: brand-new");
+    // As the server reports DELETE /agent/update while the update waited.
+    const cancelled = cliUpdate({state: "failed", error: "cancelled: the updated CLI stays installed, and the agent starts it when it restarts"});
+    expect(agentUpdateBadge(cancelled, "Codex")).toMatchObject({label: "Codex update cancelled", short: "Cancelled", tone: "waiting"});
   });
 });
 
@@ -108,6 +111,10 @@ describe("an instance's agent CLI", () => {
     expect(agentUpdateAction(agent("a:1", "claude", {update: cliUpdate({state: "restarting"})}))?.kind).toBe("busy");
     expect(agentUpdateAction(agent("a:1", "claude", {update: cliUpdate({state: "failed", error: "no network"})}))).toEqual({kind: "update", failed: "no network"});
     expect(agentUpdateAction(agent("a:1", "claude", {update: cliUpdate({state: "done"})}))).toEqual({kind: "update"});
+    // A cancelled update is no failure: the menu offers the update again, and the row shows no chip.
+    const cancelled = agent("a:1", "claude", {update: cliUpdate({state: "failed", error: "cancelled: the updated CLI stays installed"})});
+    expect(agentUpdateAction(cancelled)).toEqual({kind: "update"});
+    expect(shownAgentUpdate(cancelled)).toBeUndefined();
   });
 
   test("the row shows an update under way or one that failed", () => {
