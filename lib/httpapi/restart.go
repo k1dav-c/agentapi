@@ -120,6 +120,7 @@ func (s *Server) beginRestart() agentRestart {
 			// The new agent is the latest release; a failed update (e.g.
 			// offline) still restarts the installed one.
 			s.updateAgent(ctx)
+			s.agentCLI.readVersion(ctx)
 		}
 		// The conversation reports the new agent's status itself.
 		return replacement.Start(ctx)
@@ -151,6 +152,7 @@ func (s *Server) runRestartLocked(r agentRestart) error {
 		s.emitter.SetLifecycle(instanceapi.LifecycleFailed)
 		return err
 	}
+	s.replacements.Add(1)
 	if r.done != nil {
 		r.done()
 	}

@@ -4,6 +4,30 @@
  */
 
 export interface paths {
+    "/agent/update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Update the agent's CLI
+         * @description Runs the agent CLI's own update command (Claude Code: `claude update`, Codex: `codex update`, Pi: `pi update --self`), under a lock the AgentAPIs that run the CLI take in turn, then restarts the agent on its session into the new version: once it is idle (`when`: `idle`, the default: no turn runs and no request is open; queued messages wait for the restarted agent) or at once (`now`, interrupting it). A CLI whose version didn't change isn't restarted; an update command that fails leaves the agent running, and the state failed with the end of its output. Returns 202 with `agent_cli`, which GET /status, status_change and the summary follow. 403 unless AgentAPI runs with --allow-update; 409 when the agent's CLI isn't updatable (`agent_cli.updatable`) or an update of it is under way (its state says how far; `now` hurries one that waits, with 202), or AgentAPI stops.
+         */
+        post: operations["post-agent-update"];
+        /**
+         * Cancel an update of the agent's CLI
+         * @description Cancels the update of the agent's CLI that waits for the agent to be idle: the state is failed, saying it was cancelled. The updated CLI stays installed, and the agent starts it when it restarts. 409 when no update waits (one that runs the update command or restarts the agent can't be cancelled); 403 unless AgentAPI runs with --allow-update.
+         */
+        delete: operations["delete-agent-update"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/session": {
         parameters: {
             query?: never;
@@ -943,12 +967,65 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AgentCLI: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/AgentCLI.json
+             */
+            readonly $schema?: string;
+            /** @description The agent's CLI has a command that updates it (Claude Code: claude update, Codex: codex update, Pi: pi update --self) and AgentAPI runs that CLI itself, not a wrapper, so POST /agent/update can update it. Whether updates through the API are on is the summary's update.allowed. */
+            updatable: boolean;
+            /** @description The last update of the agent's CLI asked for (POST /agent/update) since AgentAPI started; missing before any. */
+            update?: components["schemas"]["AgentCLIUpdate"];
+            /** @description The version of the agent's CLI, as its --version says, read when AgentAPI starts and after an update or a restart that updates it; empty when unknown (native-demo, a wrapper that doesn't say). */
+            version: string;
+        };
+        AgentCLIUpdate: {
+            /**
+             * Format: date-time
+             * @description When the state last changed.
+             */
+            at: string;
+            /** @description Why the update failed (state failed): the end of the update command's output, or why the agent didn't restart; empty otherwise. */
+            error: string;
+            /** @description The version before the update; empty when unknown. */
+            from: string;
+            /** @description updating (the CLI's update command runs), waiting (for the agent to be idle to restart it), restarting (the agent, on its session), done or failed. done with from equal to to: the CLI was up to date, and the agent wasn't restarted. */
+            state: components["schemas"]["AgentUpdateState"];
+            /** @description The version the update installed; empty until it is known. */
+            to: string;
+            /** @description When the update restarts the agent: idle (once no turn runs and no request is open) or now (interrupting it). */
+            when: components["schemas"]["AgentUpdateWhen"];
+        };
         /**
          * AgentStatus
          * @example stable
          * @enum {string}
          */
         AgentStatus: "running" | "stable";
+        AgentUpdateRequestBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/AgentUpdateRequestBody.json
+             */
+            readonly $schema?: string;
+            /** @description When the agent restarts into the updated CLI. idle (the default): once no turn runs and no request (approval, question, plan) is open; queued messages stay queued and go out after the restart. now: at once, interrupting the agent. */
+            when?: components["schemas"]["AgentUpdateWhen"];
+        };
+        /**
+         * AgentUpdateState
+         * @example updating
+         * @enum {string}
+         */
+        AgentUpdateState: "done" | "failed" | "restarting" | "updating" | "waiting";
+        /**
+         * AgentUpdateWhen
+         * @example idle
+         * @enum {string}
+         */
+        AgentUpdateWhen: "idle" | "now";
         AgentUsage: {
             /** @description How full the model's context window is, after the last turn. */
             context?: components["schemas"]["ContextUsage"];
@@ -2101,6 +2178,8 @@ export interface components {
             settings: components["schemas"]["Settings"];
         };
         StatusChangeBody: {
+            /** @description The agent's CLI: its version, whether POST /agent/update can update it, and how far an update is. Missing from earlier releases. */
+            agent_cli?: components["schemas"]["AgentCLI"];
             /** @description The agent's own session ID, which GET /sessions lists and resuming opens, once the agent reports it. */
             agent_session_id?: string;
             /** @description Type of the agent being used by the server. */
@@ -2149,6 +2228,8 @@ export interface components {
              * @example https://example.com/schemas/StatusResponseBody.json
              */
             readonly $schema?: string;
+            /** @description The agent's CLI: its version, whether POST /agent/update can update it, and how far an update is. Missing from earlier releases. */
+            agent_cli?: components["schemas"]["AgentCLI"];
             /** @description The agent's own session ID, which GET /sessions lists and resuming opens, once the agent reports it. */
             agent_session_id?: string;
             /** @description Type of the agent being used by the server. */
@@ -2251,6 +2332,8 @@ export interface components {
              * @example https://example.com/schemas/SummaryBody.json
              */
             readonly $schema?: string;
+            /** @description The agent's CLI: its version, whether POST /agent/update can update it, and how far an update is, as in GET /status. Missing from earlier releases. */
+            agent_cli?: components["schemas"]["AgentCLI"];
             /** @description The agent's own session, as in GET /status. */
             agent_session_id?: string;
             /** @description Why the agent waits for the user: login, request (an approval, question or plan), limit (a usage limit stopped its turn), exited, or none. */
@@ -2442,6 +2525,8 @@ export interface components {
             total: number;
         };
         SummaryUpdateBody: {
+            /** @description The agent's CLI: its version, whether POST /agent/update can update it, and how far an update is, as in GET /status. Missing from earlier releases. */
+            agent_cli?: components["schemas"]["AgentCLI"];
             /** @description The agent's own session, as in GET /status. */
             agent_session_id?: string;
             /** @description Why the agent waits for the user: login, request (an approval, question or plan), limit (a usage limit stopped its turn), exited, or none. */
@@ -2745,7 +2830,7 @@ export interface components {
          */
         UpdateState: "checking" | "downloading" | "failed" | "idle" | "restarting" | "waiting";
         UpdateStatus: {
-            /** @description Updates through the API are on: --allow-update, AGENTAPI_ALLOW_UPDATE, or allow-update: true in ~/.agentapi/config.yaml. Off by default. */
+            /** @description Updates through the API (POST /update, and POST /agent/update for the agent's CLI) are on: --allow-update, AGENTAPI_ALLOW_UPDATE, or allow-update: true in ~/.agentapi/config.yaml. Off by default. */
             allowed: boolean;
             /** @description Set when updates are on but this AgentAPI can't replace its program: why, and the command to run once to fix it (the program's directory must be writable by the user AgentAPI runs as). */
             blocked?: string;
@@ -2913,6 +2998,113 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    "post-agent-update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["AgentUpdateRequestBody"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentCLI"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "delete-agent-update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentCLI"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "get-auth-session": {
         parameters: {
             query?: never;

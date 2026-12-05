@@ -144,6 +144,7 @@ func serverConfig(opts serverOptions, agent *runningAgent, stateDB *statedb.DB, 
 		config.Native = httpapi.NativeConfig{
 			Factory:     agent.factory,
 			UpdateAgent: agent.updateNative,
+			AgentCLI:    agent.cli,
 			Terminal:    opts.terminal,
 			Policy:      opts.policy,
 			Prices:      prices,

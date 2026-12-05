@@ -156,6 +156,6 @@ func serverFlagSpecs() []flagSpec {
 		{FlagAPIToken, "", "", "API token for Bearer authentication. If set without a value, a random token is generated. Empty (default) disables authentication.", "string"},
 		{FlagBind, "", "", "Address to listen on: an IP address or hostname without a port (e.g. 127.0.0.1 or ::1). Empty (default) listens on all interfaces", "string"},
 		{FlagLogLevel, "", "info", "Least important level to log: " + logctx.LevelNames, "string"},
-		{FlagAllowUpdate, "", false, "Let API clients, such as a hub, update AgentAPI to the latest release (POST /update), which then restarts in place; the program's directory must be writable by the user AgentAPI runs as", "bool"},
+		{FlagAllowUpdate, "", false, "Let API clients, such as a hub, update AgentAPI to the latest release (POST /update), which then restarts in place, and update the agent's CLI (POST /agent/update), which restarts the agent; for AgentAPI, the program's directory must be writable by the user AgentAPI runs as", "bool"},
 	}
 }

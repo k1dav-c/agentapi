@@ -81,6 +81,7 @@ func (s *Server) registerRoutes() {
 	s.registerTaskRoutes()
 	s.registerSummaryRoutes()
 	s.registerUpdateRoutes()
+	s.registerAgentUpdateRoutes()
 	s.registerWebhookRoutes()
 	s.registerQueueRoutes()
 	s.registerUploadRoutes()

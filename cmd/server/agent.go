@@ -2,17 +2,21 @@ package server
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
 	"github.com/spf13/viper"
 
 	"github.com/coder/agentapi/lib/filelock"
+	"github.com/coder/agentapi/lib/httpapi"
 	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/native"
+	"github.com/coder/agentapi/lib/native/demo"
 	"github.com/coder/agentapi/lib/native/procutil"
 	"github.com/coder/agentapi/lib/procenv"
 	"github.com/coder/agentapi/lib/provider"
@@ -25,6 +29,9 @@ type runningAgent struct {
 	factory native.Factory
 	// updateNative updates the agent's CLI before a restart.
 	updateNative func(context.Context)
+	// cli tells the version of the agent's CLI and updates it through the
+	// API.
+	cli httpapi.AgentCLIConfig
 	// providers are the model providers the agent can run on (Claude
 	// Code, Codex), which it calls through proxy; nil for the others.
 	providers *provider.Source
@@ -37,7 +44,13 @@ func startAgent(opts serverOptions, cwd string, logger *slog.Logger) (*runningAg
 	if opts.printOpenAPI {
 		return &runningAgent{}, nil
 	}
-	agent := &runningAgent{updateNative: agentUpdater(opts.agentType, opts.agent, logger)}
+	agent := &runningAgent{
+		updateNative: agentUpdater(opts.agentType, opts.agent, logger),
+		cli: httpapi.AgentCLIConfig{
+			Version: agentVersion(opts.agent, logger),
+			Update:  agentUpdate(opts.agentType, opts.agent, logger),
+		},
+	}
 	if agentSpecs[opts.agentType].providers {
 		agent.providers = provider.NewSource(userConfigPath(viper.GetViper()), nil)
 		agent.proxy = providerproxy.New(agent.providers, providerproxy.Options{Logger: logger})
@@ -63,19 +76,38 @@ func startAgent(opts serverOptions, cwd string, logger *slog.Logger) (*runningAg
 // update itself before starting the installed version anyway.
 const agentUpdateTimeout = 3 * time.Minute
 
-// agentUpdater returns a function that updates the agent CLI, or nil when
-// AgentAPI doesn't update this agent. Codex and Pi only update when asked
-// (they just announce a new version at startup), so a restart runs `codex
-// update` or `pi update --self` (agentSpec.update) to start the latest
-// release. Claude Code updates itself in the background, so restarting
-// already starts its latest version.
+// agentUpdater returns a function that updates the agent CLI before a
+// restart, or nil when AgentAPI doesn't update this agent. Claude Code,
+// Codex and Pi only update when asked or in the background of a session
+// (Codex and Pi just announce a new version at startup), so a restart runs
+// `claude update`, `codex update` or `pi update --self` (agentSpec.update)
+// to start the latest release. A failed update is logged, and the restart
+// starts the installed version.
 func agentUpdater(agentType instanceapi.AgentType, program string, logger *slog.Logger) func(context.Context) {
+	update := agentUpdate(agentType, program, logger)
+	if update == nil {
+		return nil
+	}
+	return func(ctx context.Context) {
+		if err := update(ctx); err != nil {
+			logger.Warn("Failed to update the agent CLI before restarting; starting the installed version",
+				"program", program, "error", err)
+		}
+	}
+}
+
+// agentUpdate returns a function that runs the agent CLI's update command
+// (agentSpec.update) and returns why it failed, with the end of its
+// output; nil when the agent has none, or the program isn't the CLI
+// itself. The update through the API (POST /agent/update) and a restart
+// run it.
+func agentUpdate(agentType instanceapi.AgentType, program string, logger *slog.Logger) func(context.Context) error {
 	spec := agentSpecs[agentType]
 	if spec.update == nil || !spec.isCLI(program) {
 		return nil
 	}
 	args, env := spec.update, spec.updateEnv
-	return func(ctx context.Context) {
+	return func(ctx context.Context) error {
 		ctx, cancel := context.WithTimeout(ctx, agentUpdateTimeout)
 		defer cancel()
 		start := time.Now()
@@ -83,9 +115,7 @@ func agentUpdater(agentType instanceapi.AgentType, program string, logger *slog.
 		// npm installs of one package at once can leave it broken.
 		unlock, err := lockAgentUpdate(ctx, program)
 		if err != nil {
-			logger.Warn("Failed to take the agent CLI's update lock; starting the installed version",
-				"program", program, "error", err)
-			return
+			return fmt.Errorf("take the agent CLI's update lock: %w", err)
 		}
 		defer unlock()
 		// In its own process group, which is killed when ctx ends; npm's
@@ -97,13 +127,57 @@ func agentUpdater(agentType instanceapi.AgentType, program string, logger *slog.
 			Env:     procenv.ForAgent(nil, env...),
 		}, agentUpdateOutputBytes)
 		if err != nil {
-			logger.Warn("Failed to update the agent CLI before restarting; starting the installed version",
-				"program", program, "error", err, "output", tailLines(string(output), 10))
-			return
+			if tail := tailLines(string(output), agentUpdateErrorLines); tail != "" {
+				return fmt.Errorf("%s %s: %w:\n%s", filepath.Base(program), strings.Join(args, " "), err, tail)
+			}
+			return fmt.Errorf("%s %s: %w", filepath.Base(program), strings.Join(args, " "), err)
 		}
-		logger.Info("Updated the agent CLI before restarting", "program", program,
+		logger.Info("Updated the agent CLI", "program", program,
 			"duration", time.Since(start).Round(time.Millisecond), "output", tailLines(string(output), 3))
+		return nil
 	}
+}
+
+// agentUpdateErrorLines is how many lines of the end of a failed update's
+// output its error carries.
+const agentUpdateErrorLines = 10
+
+// agentVersion returns a function that tells the version of the agent's
+// CLI from its --version, "" when it can't tell; nil for native-demo,
+// which has none.
+func agentVersion(program string, logger *slog.Logger) func(context.Context) string {
+	if program == demo.Program {
+		return nil
+	}
+	return func(ctx context.Context) string {
+		output, err := procutil.Output(ctx, procutil.Command{
+			Program: program,
+			Args:    []string{"--version"},
+			Env:     procenv.ForAgent(nil),
+		}, agentVersionOutputBytes)
+		if err != nil {
+			logger.Debug("Can't tell the version of the agent CLI", "program", program, "error", err)
+			return ""
+		}
+		return parseAgentVersion(string(output))
+	}
+}
+
+// agentVersionOutputBytes is how much of --version's output is read.
+const agentVersionOutputBytes = 4 << 10
+
+// versionPattern is a version: digits, a dot and more, with a prerelease
+// or build after them.
+var versionPattern = regexp.MustCompile(`\bv?(\d+\.\d+(?:\.\d+)?(?:[-+][0-9A-Za-z.+-]*[0-9A-Za-z])?)`)
+
+// parseAgentVersion returns the first version in what an agent CLI's
+// --version prints ("2.1.302 (Claude Code)", "codex-cli 0.172.0"), ""
+// without one.
+func parseAgentVersion(output string) string {
+	if m := versionPattern.FindStringSubmatch(output); m != nil {
+		return m[1]
+	}
+	return ""
 }
 
 // agentUpdateOutputBytes is how much of the end of an agent CLI update's

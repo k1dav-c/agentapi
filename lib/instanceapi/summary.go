@@ -158,6 +158,8 @@ type SummaryBody struct {
 	ProviderHealth []SummaryProviderHealth `json:"provider_health,omitempty" doc:"How each model provider the agent called over the last hour answered, through AgentAPI's provider proxy, by provider ID; worked out every 30 seconds. Missing without such calls, and from earlier releases."`
 	// Update is nil from AgentAPIs that can't update through their API.
 	Update *UpdateStatus `json:"update,omitempty" doc:"Whether a client can update this AgentAPI to the latest release through its API (POST /update), and how far an update is. Missing from AgentAPIs that can't update through their API: earlier releases."`
+	// AgentCLI is nil from earlier releases.
+	AgentCLI *AgentCLI `json:"agent_cli,omitempty" doc:"The agent's CLI: its version, whether POST /agent/update can update it, and how far an update is, as in GET /status. Missing from earlier releases."`
 }
 
 // UpdateState is where an update through the API (POST /update) is.
@@ -186,7 +188,7 @@ func (u UpdateState) Schema(r huma.Registry) *huma.Schema {
 // UpdateStatus says whether a client can update an AgentAPI through its
 // API, and how far an update is.
 type UpdateStatus struct {
-	Allowed bool `json:"allowed" doc:"Updates through the API are on: --allow-update, AGENTAPI_ALLOW_UPDATE, or allow-update: true in ~/.agentapi/config.yaml. Off by default."`
+	Allowed bool `json:"allowed" doc:"Updates through the API (POST /update, and POST /agent/update for the agent's CLI) are on: --allow-update, AGENTAPI_ALLOW_UPDATE, or allow-update: true in ~/.agentapi/config.yaml. Off by default."`
 	// Blocked is why an AgentAPI that may update can't replace its program.
 	Blocked string      `json:"blocked,omitempty" doc:"Set when updates are on but this AgentAPI can't replace its program: why, and the command to run once to fix it (the program's directory must be writable by the user AgentAPI runs as)."`
 	State   UpdateState `json:"state" doc:"idle, checking (looks up the latest release), downloading, waiting (for the agent to be idle), restarting (into the new version) or failed."`
