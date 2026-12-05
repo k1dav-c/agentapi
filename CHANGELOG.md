@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v5.13.0
+
 ### Features
 
 - The chat's terminal runs over one WebSocket, `GET /terminal/ws`: keys, resizes and output are
