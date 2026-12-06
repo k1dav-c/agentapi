@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v5.15.0
+
 ### Features
 
 - The chat's terminal has a **Paste** key in its key bar, for phones, where the long-press Paste
