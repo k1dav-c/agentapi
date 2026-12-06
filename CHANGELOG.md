@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Features
+
+- The chat's terminal has a **Paste** key in its key bar, for phones, where the long-press Paste
+  seldom reaches the terminal. It reads the clipboard and pastes it as the terminal's own paste
+  does (bracketed when the program asks). Where the page can't read the clipboard (plain http, as on
+  a hub opened at its LAN address, or a refusal), it opens a field to paste into, with **Send** and
+  **Send and press Enter**. The hub's chat frames may read and write the clipboard
+  (`allow="clipboard-read; clipboard-write"`).
+
 ## v5.14.0
 
 ### Features

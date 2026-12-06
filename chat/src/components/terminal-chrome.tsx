@@ -5,6 +5,7 @@ import {Keyboard, KeyboardOff} from "lucide-react";
 import type {Terminal} from "@xterm/xterm";
 import {terminalShortcuts, type StickyModifier, type TerminalShortcut} from "@/lib/terminal-keys";
 import {useMediaQuery} from "@/lib/use-media-query";
+import {focusTerminal, PasteKey} from "./terminal-paste";
 
 // The look both terminals share.
 export const TERMINAL_OPTIONS = {
@@ -38,9 +39,9 @@ export function prepareTerminalInput(container: HTMLElement, onFocusChange: (foc
   textarea.addEventListener("blur", () => onFocusChange(false));
 }
 
-// Keys a phone keyboard can't send, under the terminal. Buttons don't take
-// focus, so the terminal (and the on-screen keyboard) stays active. A risky
-// key (Ctrl+D, Ctrl+Z) needs a second press.
+// Keys a phone keyboard can't send, under the terminal, and Paste. Buttons
+// don't take focus, so the terminal (and the on-screen keyboard) stays
+// active. A risky key (Ctrl+D, Ctrl+Z) needs a second press.
 export function TerminalKeyBar({
   termRef,
   touch,
@@ -83,10 +84,7 @@ export function TerminalKeyBar({
       term.blur();
       return;
     }
-    // Focus without scrolling the terminal sideways to the cursor.
-    const textarea = term.textarea;
-    if (textarea) textarea.focus({preventScroll: true});
-    else term.focus();
+    focusTerminal(term);
   };
   return (
     <div className="flex shrink-0 items-start gap-1.5 border-t bg-background/95 px-3 pb-[calc(var(--safe-bottom,env(safe-area-inset-bottom))+0.5rem)] pt-2">
@@ -106,6 +104,7 @@ export function TerminalKeyBar({
           {keyboardOpen ? "Hide" : "Keyboard"}
         </button>
       )}
+      <PasteKey termRef={termRef} touch={touch} keyboardOpen={keyboardOpen} onKeys={onKeys} onModifier={onModifier} />
       {(["ctrl", "alt"] as const).map((held) => (
         <button
           key={held}

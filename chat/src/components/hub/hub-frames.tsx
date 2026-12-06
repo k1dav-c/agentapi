@@ -78,8 +78,9 @@ export function HubFrames({
 
 // KeptFrame is one agent's chat in its frame, shown or out of sight: inert
 // and hidden from screen readers then, so neither the keyboard nor a
-// pointer reaches it. Once its chat is ready, it is told the instance, the
-// favorites and whether it shows, whichever shows.
+// pointer reaches it. It may read and write the clipboard, for the
+// terminal's Paste and the copy buttons. Once its chat is ready, it is told
+// the instance, the favorites and whether it shows, whichever shows.
 function KeptFrame({
   instance,
   all,
@@ -123,6 +124,7 @@ function KeptFrame({
         data-instance={id}
         title={`${displayName(instance)} chat`}
         src={chatURL(basePath, root, id, true)}
+        allow="clipboard-read; clipboard-write"
         inert={!shown}
         aria-hidden={shown ? undefined : true}
         tabIndex={shown ? undefined : -1}
