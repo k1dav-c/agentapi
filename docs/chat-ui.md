@@ -575,6 +575,16 @@ and Ctrl+W, Home, End, Page up and Page down, / - | ~, Alt+↑ and Ctrl+L. Its *
 buttons hold the modifier for the next key you type, for any other combination. Ctrl+D and Ctrl+Z
 ask for a second press.
 
+**Paste** (the clipboard icon on a phone) pastes the clipboard into the terminal, as Ctrl+V or
+Cmd+V does on a desktop: a program that asks for bracketed paste gets the text as one paste, so a
+shell runs nothing until you press Enter. It is there because a phone's long-press Paste seldom
+reaches the terminal. Reading the clipboard takes a secure page (https or localhost) and, in a chat
+the hub opens, the frame's permission, which the hub gives it. Where the browser can't read the
+clipboard, as on a hub or chat opened over plain http on the LAN, or refuses to, Paste opens a field
+to paste into with the system's own Paste, and counts its lines and characters. **Send** pastes the
+text into the terminal and **Send and press Enter** runs it too; with several lines, each may run as
+a command.
+
 Web links in the terminal open on a click, even when they run over several lines, and the last link
 a command printed (such as a login link) shows above the terminal, shortened, to open or copy with
 one tap. Start Tendyard with `--terminal=false` to turn the terminal off.
