@@ -10,7 +10,7 @@ const tableClass = "border-collapse text-left text-sm";
 // at the right edge says there is more, and a button opens the table in a
 // popup, as wide as the window lets it be. The popup's table is the same
 // rows, not another MarkdownTable, so it has no button of its own.
-export function MarkdownTable({children}: {children: React.ReactNode}) {
+export function MarkdownTable({children, ...props}: {children: React.ReactNode; "data-md"?: string}) {
   const scroller = useRef<HTMLDivElement>(null);
   const [more, setMore] = useState(false);
   const measure = useCallback(() => {
@@ -33,7 +33,7 @@ export function MarkdownTable({children}: {children: React.ReactNode}) {
     <div className="group/table relative my-3">
       <div ref={scroller} onScroll={measure} className="max-w-full overflow-x-auto rounded-lg border">
         {/* The last header cell leaves room for the button. */}
-        <table className={`w-full ${tableClass} [&_th:last-child]:pr-10`}>{children}</table>
+        <table {...props} className={`w-full ${tableClass} [&_th:last-child]:pr-10`}>{children}</table>
       </div>
       {more && (
         <div

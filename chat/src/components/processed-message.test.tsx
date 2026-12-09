@@ -75,7 +75,7 @@ describe("ProcessedMessage links", () => {
         renderMode="markdown"
       />,
     );
-    expect(html).toContain("<strong>Completed</strong>");
+    expect(html).toMatch(/<strong[^>]*>Completed<\/strong>/);
   });
 
   test("renders GFM tables with readable table structure", () => {

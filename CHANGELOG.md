@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Features
+
+- Copying a selection from rendered Markdown in the chat (messages, a task's Markdown preview, a
+  Markdown file's preview) copies the Markdown source, so lists keep their markers and indentation
+  and code its fences, instead of the plain text. A selection that ends inside a link, emphasis, a
+  code block or a table takes all of it. The clipboard still has the HTML for rich editors.
+
 ## v5.15.0
 
 ### Features

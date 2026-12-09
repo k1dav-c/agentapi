@@ -115,6 +115,11 @@ scrolls sideways, with a shade at the right edge while there is more; its button
 (always shown on a touch screen) opens it in a popup as wide as the window. A task with many steps
 shows its latest 40; **Show *n* earlier steps** brings back the rest.
 
+Copying a selection from rendered Markdown (a message, a task's Markdown preview, a Markdown file's
+preview) copies its Markdown: list markers and indentation, code fences, emphasis and links stay as
+the source has them. A selection that starts or ends inside a link, emphasis, a code block or a
+table takes all of it. Rich editors paste the formatted text instead.
+
 ![A mermaid block's preview: the deploy flow fitted to the window, with − Fit + to zoom](screenshots/mermaid-preview.png)
 
 A fenced `mermaid` (or `mmd`) code block has a **Preview diagram** button beside Copy, always shown,
