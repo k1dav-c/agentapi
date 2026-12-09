@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v5.16.0
+
 ### Features
 
 - Copying a selection from rendered Markdown in the chat (messages, a task's Markdown preview, a
