@@ -14,6 +14,7 @@ import {MarkdownTable} from "./markdown-table";
 import {MermaidPreviewButton} from "./mermaid-preview";
 import {isMermaidLanguage} from "@/lib/mermaid";
 import {useFileViewer} from "./file-viewer-context";
+import {copyMarkdown, rehypeSourceRanges, sourceProps} from "@/lib/markdown/source-copy";
 
 // Set inside a link, where code that names a file stays plain: a click
 // would open the file and follow the link, and a control can't sit in a
@@ -25,7 +26,9 @@ const InsideLink = React.createContext(false);
 // Markdown file (MarkdownDocument) renders as Markdown does.
 const MESSAGE_REMARK_PLUGINS: Options["remarkPlugins"] = [remarkLinkify, remarkGfm, remarkBreaks];
 const DOCUMENT_REMARK_PLUGINS: Options["remarkPlugins"] = [remarkLinkify, remarkGfm];
-const REHYPE_PLUGINS: Options["rehypePlugins"] = [[rehypeHighlight, {languages: common}]];
+// rehypeSourceRanges marks each element with where it came from, so a copy
+// takes the Markdown (copyMarkdown).
+const REHYPE_PLUGINS: Options["rehypePlugins"] = [rehypeSourceRanges, [rehypeHighlight, {languages: common}]];
 
 interface ProcessedMessageProps {
   messageContent: string;
@@ -89,7 +92,7 @@ const codeButtonClass =
 
 // A fenced code block with a copy button; a mermaid block also gets a
 // button that opens the diagram.
-function CodeBlockCopy({ children }: { children: React.ReactNode }) {
+function CodeBlockCopy({children, ...props}: {children: React.ReactNode; "data-md"?: string}) {
   const {copied, copy} = useCopy();
   const mermaid = isMermaidLanguage(codeClassName(children));
 
@@ -101,7 +104,7 @@ function CodeBlockCopy({ children }: { children: React.ReactNode }) {
     // a whole (the pre scrolls, so it would narrow alone), and its buttons
     // stay on it.
     <div className="group/code relative my-3 flow-root">
-      <pre className="max-w-full overflow-x-auto rounded-lg border border-code-block-border bg-code-block-bg p-4 text-code-block-text shadow-inner whitespace-pre [&>code]:border-0 [&>code]:bg-transparent [&>code]:p-0 [&>code]:font-normal [&>code]:text-inherit">
+      <pre {...props} className="max-w-full overflow-x-auto rounded-lg border border-code-block-border bg-code-block-bg p-4 text-code-block-text shadow-inner whitespace-pre [&>code]:border-0 [&>code]:bg-transparent [&>code]:p-0 [&>code]:font-normal [&>code]:text-inherit">
         {children}
       </pre>
       <div className="absolute right-2 top-2 flex gap-1">
@@ -146,7 +149,7 @@ export const ProcessedMessage = React.memo(function ProcessedMessage({
   }
 
   return (
-    <div className="prose-transcript min-w-0 text-left text-[15px] leading-[1.7]">
+    <div className="prose-transcript min-w-0 text-left text-[15px] leading-[1.7]" onCopy={(event) => copyMarkdown(event, messageContent)}>
       <ReactMarkdown
         remarkPlugins={MESSAGE_REMARK_PLUGINS}
         rehypePlugins={REHYPE_PLUGINS}
@@ -166,7 +169,7 @@ function markdownComponents(linkFilePaths: boolean): Components {
       const {children, ...anchorProps} = properties;
       delete anchorProps.node;
       const fileRef = linkFilePaths && typeof anchorProps.href === "string" ? fileLinkRef(anchorProps.href) : null;
-      if (fileRef) return <FileLink fileRef={fileRef}>{children}</FileLink>;
+      if (fileRef) return <FileLink {...sourceProps(anchorProps)} fileRef={fileRef}>{children}</FileLink>;
       return (
         <a
           {...anchorProps}
@@ -178,48 +181,48 @@ function markdownComponents(linkFilePaths: boolean): Components {
         </a>
       );
     },
-    p: ({children}) => <p className="my-2.5 first:mt-0 last:mb-0">{children}</p>,
-    blockquote: ({children}) => (
-      <blockquote className="my-3 border-l-2 border-border pl-4 text-muted-foreground [&>p]:my-1">
+    p: ({children, ...props}) => <p {...sourceProps(props)} className="my-2.5 first:mt-0 last:mb-0">{children}</p>,
+    blockquote: ({children, ...props}) => (
+      <blockquote {...sourceProps(props)} className="my-3 border-l-2 border-border pl-4 text-muted-foreground [&>p]:my-1">
         {children}
       </blockquote>
     ),
-    ul: ({children}) => (
-      <ul className="my-3 list-outside list-disc space-y-1 pl-6 marker:text-muted-foreground">
+    ul: ({children, ...props}) => (
+      <ul {...sourceProps(props)} className="my-3 list-outside list-disc space-y-1 pl-6 marker:text-muted-foreground">
         {children}
       </ul>
     ),
-    ol: ({children}) => (
-      <ol className="my-3 list-outside list-decimal space-y-1 pl-6 marker:font-mono marker:text-[0.8em] marker:text-muted-foreground">
+    ol: ({children, ...props}) => (
+      <ol {...sourceProps(props)} className="my-3 list-outside list-decimal space-y-1 pl-6 marker:font-mono marker:text-[0.8em] marker:text-muted-foreground">
         {children}
       </ol>
     ),
-    li: ({children}) => (
-      <li className="pl-1 [&>p]:my-0">{children}</li>
+    li: ({children, ...props}) => (
+      <li {...sourceProps(props)} className="pl-1 [&>p]:my-0">{children}</li>
     ),
-    code: ({children, className}) => (
-      <InlineCode className={className} linkFilePaths={linkFilePaths}>
+    code: ({children, className, ...props}) => (
+      <InlineCode {...sourceProps(props)} className={className} linkFilePaths={linkFilePaths}>
         {children}
       </InlineCode>
     ),
-    table: ({children}) => <MarkdownTable>{children}</MarkdownTable>,
-    thead: ({children}) => (
-      <thead className="bg-muted/70">{children}</thead>
+    table: ({children, ...props}) => <MarkdownTable {...sourceProps(props)}>{children}</MarkdownTable>,
+    thead: ({children, ...props}) => (
+      <thead {...sourceProps(props)} className="bg-muted/70">{children}</thead>
     ),
-    th: ({children}) => (
-      <th className="border-b border-r px-3 py-2 font-semibold last:border-r-0">
+    th: ({children, ...props}) => (
+      <th {...sourceProps(props)} className="border-b border-r px-3 py-2 font-semibold last:border-r-0">
         {children}
       </th>
     ),
-    td: ({children}) => (
-      <td className="border-b border-r px-3 py-2 align-top last:border-r-0">
+    td: ({children, ...props}) => (
+      <td {...sourceProps(props)} className="border-b border-r px-3 py-2 align-top last:border-r-0">
         {children}
       </td>
     ),
-    tr: ({children}) => (
-      <tr className="last:[&>td]:border-b-0">{children}</tr>
+    tr: ({children, ...props}) => (
+      <tr {...sourceProps(props)} className="last:[&>td]:border-b-0">{children}</tr>
     ),
-    pre: ({children}) => <CodeBlockCopy>{children}</CodeBlockCopy>,
+    pre: ({children, ...props}) => <CodeBlockCopy {...sourceProps(props)}>{children}</CodeBlockCopy>,
   };
 }
 
@@ -245,20 +248,21 @@ export const MarkdownDocument = React.memo(function MarkdownDocument({
   const components = React.useMemo<Components>(
     () => ({
       ...linkingComponents,
-      h1: ({children}) => <h1 className={`mb-3 mt-7 border-b pb-2 text-2xl ${headingClass}`}>{children}</h1>,
-      h2: ({children}) => <h2 className={`mb-3 mt-7 border-b pb-1.5 text-xl ${headingClass}`}>{children}</h2>,
-      h3: ({children}) => <h3 className={`mb-2 mt-6 text-lg ${headingClass}`}>{children}</h3>,
-      h4: ({children}) => <h4 className={`mb-2 mt-5 text-base ${headingClass}`}>{children}</h4>,
-      h5: ({children}) => <h5 className={`mb-2 mt-5 text-sm ${headingClass}`}>{children}</h5>,
-      h6: ({children}) => <h6 className={`mb-2 mt-5 text-sm text-muted-foreground ${headingClass}`}>{children}</h6>,
-      hr: () => <hr className="my-6 border-border" />,
-      img: ({src, alt, title}) => {
+      h1: ({children, ...props}) => <h1 {...sourceProps(props)} className={`mb-3 mt-7 border-b pb-2 text-2xl ${headingClass}`}>{children}</h1>,
+      h2: ({children, ...props}) => <h2 {...sourceProps(props)} className={`mb-3 mt-7 border-b pb-1.5 text-xl ${headingClass}`}>{children}</h2>,
+      h3: ({children, ...props}) => <h3 {...sourceProps(props)} className={`mb-2 mt-6 text-lg ${headingClass}`}>{children}</h3>,
+      h4: ({children, ...props}) => <h4 {...sourceProps(props)} className={`mb-2 mt-5 text-base ${headingClass}`}>{children}</h4>,
+      h5: ({children, ...props}) => <h5 {...sourceProps(props)} className={`mb-2 mt-5 text-sm ${headingClass}`}>{children}</h5>,
+      h6: ({children, ...props}) => <h6 {...sourceProps(props)} className={`mb-2 mt-5 text-sm text-muted-foreground ${headingClass}`}>{children}</h6>,
+      hr: (props) => <hr {...sourceProps(props)} className="my-6 border-border" />,
+      img: ({src, alt, title, ...props}) => {
         const url = typeof src === "string" ? (imageURL(src) ?? src) : undefined;
         // eslint-disable-next-line @next/next/no-img-element -- served by AgentAPI, not optimizable
-        return <img src={url} alt={alt ?? ""} title={title} loading="lazy" className="inline-block max-w-full rounded-sm align-middle" />;
+        return <img {...sourceProps(props)} src={url} alt={alt ?? ""} title={title} loading="lazy" className="inline-block max-w-full rounded-sm align-middle" />;
       },
-      a: ({children, href, title}) => (
+      a: ({children, href, title, ...props}) => (
         <a
+          {...sourceProps(props)}
           href={href}
           title={title}
           target="_blank"
@@ -275,7 +279,7 @@ export const MarkdownDocument = React.memo(function MarkdownDocument({
     [imageURL, openLink],
   );
   return (
-    <div className="prose-transcript min-w-0 text-left text-[15px] leading-[1.7]">
+    <div className="prose-transcript min-w-0 text-left text-[15px] leading-[1.7]" onCopy={(event) => copyMarkdown(event, content)}>
       <ReactMarkdown
         remarkPlugins={DOCUMENT_REMARK_PLUGINS}
         rehypePlugins={REHYPE_PLUGINS}
@@ -296,14 +300,15 @@ function highlightTerminalText(content: string, query: string) {
 // FileLink is a Markdown link to a file (fileLinkRef), which opens it in
 // the file viewer; without one it stays plain text, the target being no
 // page to go to.
-function FileLink({fileRef, children}: {fileRef: FilePathRef; children: React.ReactNode}) {
+function FileLink({fileRef, children, ...props}: {fileRef: FilePathRef; children: React.ReactNode; "data-md"?: string}) {
   const viewer = useFileViewer();
-  if (!viewer) return <>{children}</>;
+  if (!viewer) return <span {...props}>{children}</span>;
   const open = () => viewer.open(fileRef.line ? {path: fileRef.path, line: fileRef.line, tab: "file"} : {path: fileRef.path});
   // A button, not a link: opened in a tab of its own, its target would be
   // the page's address again.
   return (
     <button
+      {...props}
       type="button"
       onClick={open}
       aria-haspopup="dialog"
@@ -315,11 +320,11 @@ function FileLink({fileRef, children}: {fileRef: FilePathRef; children: React.Re
   );
 }
 
-function InlineCode({children, className, linkFilePaths}: {children?: React.ReactNode; className?: string; linkFilePaths?: boolean}) {
+function InlineCode({children, className, linkFilePaths, ...props}: {children?: React.ReactNode; className?: string; linkFilePaths?: boolean; "data-md"?: string}) {
   const insideLink = React.useContext(InsideLink);
   // Only inline code: a fenced block has a language class or ends in a
   // newline, which no path has.
   const fileRef = linkFilePaths && !insideLink && !className && typeof children === "string" ? parseFilePathRef(children) : null;
-  if (fileRef) return <FilePathCode text={children as string} fileRef={fileRef} />;
-  return <code className={`${className ?? ""} ${inlineCodeClass}`}>{children}</code>;
+  if (fileRef) return <FilePathCode {...props} text={children as string} fileRef={fileRef} />;
+  return <code {...props} className={`${className ?? ""} ${inlineCodeClass}`}>{children}</code>;
 }

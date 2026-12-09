@@ -33,9 +33,9 @@ export const inlineCodeClass = "rounded-[5px] border border-border bg-muted px-1
 // Inline code in an agent's message that names a file: opens the file
 // viewer at its line. Inline (not a <button>) so a long path wraps with the
 // text around it.
-export function FilePathCode({text, fileRef}: {text: string; fileRef: FilePathRef}) {
+export function FilePathCode({text, fileRef, ...props}: {text: string; fileRef: FilePathRef; "data-md"?: string}) {
   const viewer = useFileViewer();
-  if (!viewer) return <code className={inlineCodeClass}>{text}</code>;
+  if (!viewer) return <code {...props} className={inlineCodeClass}>{text}</code>;
   // A line is on the File tab; without one the viewer picks the tab (a
   // Markdown file opens on its preview).
   const open = () => viewer.open(fileRef.line ? {path: fileRef.path, line: fileRef.line, tab: "file"} : {path: fileRef.path});
@@ -44,6 +44,7 @@ export function FilePathCode({text, fileRef}: {text: string; fileRef: FilePathRe
     <Tooltip>
       <TooltipTrigger asChild>
         <code
+          {...props}
           role="button"
           tabIndex={0}
           aria-haspopup="dialog"
