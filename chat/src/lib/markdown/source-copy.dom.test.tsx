@@ -145,10 +145,15 @@ describe("markdownForSelection", () => {
     expect(markdownForSelection(root, select(root, "Done", "Todo"), source)).toBe("- [x] Done\n- [ ] Todo");
   });
 
-  test("escapes in the source", async () => {
-    const source = "Use 1\\. not \\*this\\*.\n\nNext.";
+  test("escapes lose their backslashes, except in code", async () => {
+    const source = ["Use 1\\. not \\*this\\* in `a\\_b` and file\\_name.", "", "```", "x = \\*y", "```", "", "Next \\#1."].join("\n");
     const root = await message(source);
-    expect(markdownForSelection(root, select(root, "Use", "Next."), source)).toBe(source);
+    expect(markdownForSelection(root, select(root, "Use", "Next"), source)).toBe(
+      ["Use 1. not *this* in `a\\_b` and file_name.", "", "```", "x = \\*y", "```", "", "Next"].join("\n"),
+    );
+    // Inside the code block the selection is the code.
+    expect(markdownForSelection(root, select(root, "x = ", "y"), source)).toBe("x = \\*y");
+    expect(markdownForSelection(root, select(root, "Next", "#1."), source)).toBe("Next #1.");
   });
 
   test("a selection reaching outside the Markdown is left to the browser", async () => {
