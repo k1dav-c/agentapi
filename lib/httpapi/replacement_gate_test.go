@@ -154,9 +154,8 @@ func TestUpdateWaitsOutAReplacement(t *testing.T) {
 // is under way, and returns whether it began to restart AgentAPI.
 func startWaitingUpdate(t *testing.T, srv *Server) <-chan bool {
 	t.Helper()
-	ctx, cancel := context.WithCancel(srv.shutdownCtx)
-	t.Cleanup(cancel)
-	run := &updateRun{ctx: ctx, cancel: cancel, now: make(chan struct{}), checked: make(chan updateCheck, 1)}
+	run := &updateRun{idleRun: newIdleRun(srv.shutdownCtx, false), checked: make(chan updateCheck, 1)}
+	t.Cleanup(run.cancel)
 	srv.updater.mu.Lock()
 	srv.updater.run = run
 	srv.updater.mu.Unlock()

@@ -115,24 +115,9 @@ type updater struct {
 // updateRun is one update, from the request that starts it until it
 // restarts the server, fails or is cancelled.
 type updateRun struct {
-	ctx    context.Context
-	cancel context.CancelFunc
-	// now, once closed, has it restart without waiting for the agent.
-	now     chan struct{}
-	nowOnce sync.Once
+	*idleRun
 	// checked gets what the check found, for the request that started it.
 	checked chan updateCheck
-}
-
-func (r *updateRun) restartNow() { r.nowOnce.Do(func() { close(r.now) }) }
-
-func (r *updateRun) isNow() bool {
-	select {
-	case <-r.now:
-		return true
-	default:
-		return false
-	}
 }
 
 // updateCheck is what the check of an update found.
@@ -325,11 +310,7 @@ func (s *Server) postUpdate(ctx context.Context, input *UpdateRequest) (*UpdateR
 		u.mu.Unlock()
 		return nil, huma.Error409Conflict(blocked)
 	}
-	runCtx, cancel := context.WithCancel(s.shutdownCtx)
-	run := &updateRun{ctx: runCtx, cancel: cancel, now: make(chan struct{}), checked: make(chan updateCheck, 1)}
-	if when == UpdateWhenNow {
-		run.restartNow()
-	}
+	run := &updateRun{idleRun: newIdleRun(s.shutdownCtx, when == UpdateWhenNow), checked: make(chan updateCheck, 1)}
 	u.run = run
 	u.status.State, u.status.Target, u.status.Error = instanceapi.UpdateStateChecking, "", ""
 	u.publishLocked()
@@ -413,41 +394,29 @@ func (s *Server) runUpdate(run *updateRun, program selfupdate.Program) {
 
 // awaitUpdateRestart begins the restart of run into version
 // (beginUpdateRestart) once the agent is idle, or at once if run restarts
-// now; meanwhile the state says it waits. moved is called once the state
-// moved on. It reports false when run was cancelled or the server stops.
+// now; meanwhile the state says it waits (awaitIdle). moved is called once
+// the state moved on. It reports false when run was cancelled or the
+// server stops.
 func (s *Server) awaitUpdateRestart(run *updateRun, version string, moved func()) bool {
-	// Subscribed first, so no change goes unseen.
-	statusChanges := func(t convstate.EventType) bool { return t == convstate.EventTypeStatusChange }
-	id, changes, _ := s.emitter.SubscribeTo(statusChanges, 0, "")
-	defer func() { s.emitter.Unsubscribe(id) }()
-	waiting := false
-	for {
-		began, current := s.beginUpdateRestart(run, version)
-		switch {
+	waiting := func() bool {
+		if !s.updater.advance(run, instanceapi.UpdateStateWaiting, version) {
+			return false
+		}
+		moved()
+		s.logger.Info("Waiting for the agent to be idle to restart", "version", version)
+		return true
+	}
+	err := s.awaitIdle(run.idleRun, waiting, func() (bool, error) {
+		switch began, current := s.beginUpdateRestart(run, version); {
 		case began:
 			moved()
-			return true
+			return true, nil
 		case !current:
-			return false
-		case !waiting:
-			if !s.updater.advance(run, instanceapi.UpdateStateWaiting, version) {
-				return false
-			}
-			moved()
-			s.logger.Info("Waiting for the agent to be idle to restart", "version", version)
-			waiting = true
+			return true, errRunCancelled
 		}
-		select {
-		case <-run.ctx.Done():
-			return false
-		case <-run.now:
-		case _, ok := <-changes:
-			if !ok {
-				// The emitter drops a subscription that falls behind.
-				id, changes, _ = s.emitter.SubscribeTo(statusChanges, 0, "")
-			}
-		}
-	}
+		return false, nil
+	})
+	return err == nil
 }
 
 // beginUpdateRestart begins the restart of run into version once the

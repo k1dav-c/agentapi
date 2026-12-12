@@ -16,13 +16,8 @@ import (
 	"github.com/coder/agentapi/lib/instanceapi"
 )
 
-const (
-	// agentVersionTimeout bounds a run of the agent CLI's --version.
-	agentVersionTimeout = 10 * time.Second
-	// agentUpdatePollInterval is how often an update that waits for the
-	// agent checks it again without a status change.
-	agentUpdatePollInterval = time.Second
-)
+// agentVersionTimeout bounds a run of the agent CLI's --version.
+const agentVersionTimeout = 10 * time.Second
 
 // AgentCLIConfig is how the server tells the version of the agent's CLI
 // and updates it (agent_cli, POST /agent/update).
@@ -81,24 +76,7 @@ type agentCLI struct {
 
 // agentUpdateRun is one update of the agent's CLI, from the request that
 // starts it until it is done, fails or is cancelled.
-type agentUpdateRun struct {
-	ctx    context.Context
-	cancel context.CancelFunc
-	// now, once closed, has it restart without waiting for the agent.
-	now     chan struct{}
-	nowOnce sync.Once
-}
-
-func (r *agentUpdateRun) restartNow() { r.nowOnce.Do(func() { close(r.now) }) }
-
-func (r *agentUpdateRun) isNow() bool {
-	select {
-	case <-r.now:
-		return true
-	default:
-		return false
-	}
-}
+type agentUpdateRun = idleRun
 
 // newAgentCLI returns what follows the agent's CLI, which reports it in
 // the status from now on.
@@ -189,7 +167,7 @@ func (a *agentCLI) end(run *agentUpdateRun, to string, err error, now time.Time)
 
 // errAgentNotUpdatable answers an update of an agent whose CLI AgentAPI
 // can't update.
-var errAgentNotUpdatable = errors.New("AgentAPI can't update this agent's CLI: the agent has no update command (Antigravity CLI updates itself), or AgentAPI runs a wrapper or a test double rather than the CLI itself")
+var errAgentNotUpdatable = errors.New("AgentAPI can't update this agent's CLI: AgentAPI runs a wrapper or a test double rather than the CLI itself, or the agent has no update command")
 
 // postAgentUpdate handles POST /agent/update.
 func (s *Server) postAgentUpdate(_ context.Context, input *AgentUpdateRequest) (*AgentCLIResponse, error) {
@@ -222,11 +200,7 @@ func (s *Server) postAgentUpdate(_ context.Context, input *AgentUpdateRequest) (
 		}
 		return nil, huma.Error409Conflict(fmt.Sprintf("an update of the agent's CLI is under way (%s)", a.status.Update.State))
 	}
-	runCtx, cancel := context.WithCancel(s.shutdownCtx)
-	run := &agentUpdateRun{ctx: runCtx, cancel: cancel, now: make(chan struct{})}
-	if when == instanceapi.AgentUpdateWhenNow {
-		run.restartNow()
-	}
+	run := newIdleRun(s.shutdownCtx, when == instanceapi.AgentUpdateWhenNow)
 	a.run = run
 	a.status.Update = &instanceapi.AgentCLIUpdate{
 		State: instanceapi.AgentUpdateStateUpdating, When: when,
@@ -286,49 +260,15 @@ var errAgentReplaced = errors.New("the agent was replaced")
 // launches (Supervisor.Launches) and no replacement is under way, and an
 // error when run was cancelled, the server stops or the restart failed.
 func (s *Server) awaitAgentUpdateRestart(run *agentUpdateRun, launches uint64) error {
-	// Subscribed first, so no change goes unseen.
-	statusChanges := func(t convstate.EventType) bool { return t == convstate.EventTypeStatusChange }
-	id, changes, _ := s.emitter.SubscribeTo(statusChanges, 0, "")
-	defer func() { s.emitter.Unsubscribe(id) }()
-	// Also now and then: the end of another restart, which the agent
-	// waits for, may change no status.
-	ticker := s.clock.NewTicker(agentUpdatePollInterval, "agentUpdate", "wait")
-	defer ticker.Stop()
-	waiting := false
-	now := run.now
-	for {
-		done, err := s.restartForAgentUpdate(run, launches)
-		switch {
-		case done:
-			return err
-		case !waiting:
-			if !s.agentCLI.advance(run, instanceapi.AgentUpdateStateWaiting, s.clock.Now()) {
-				return errAgentUpdateCancelled
-			}
-			s.logger.Info("Waiting for the agent to be idle to restart it into the updated CLI")
-			waiting = true
+	waiting := func() bool {
+		if !s.agentCLI.advance(run, instanceapi.AgentUpdateStateWaiting, s.clock.Now()) {
+			return false
 		}
-		select {
-		case <-run.ctx.Done():
-			if s.shutdownCtx.Err() != nil {
-				return errStopping
-			}
-			return errAgentUpdateCancelled
-		case <-now:
-			// Once: it stays closed.
-			now = nil
-		case <-ticker.C:
-		case _, ok := <-changes:
-			if !ok {
-				// The emitter drops a subscription that falls behind.
-				id, changes, _ = s.emitter.SubscribeTo(statusChanges, 0, "")
-			}
-		}
+		s.logger.Info("Waiting for the agent to be idle to restart it into the updated CLI")
+		return true
 	}
+	return s.awaitIdle(run, waiting, func() (bool, error) { return s.restartForAgentUpdate(run, launches) })
 }
-
-// errAgentUpdateCancelled: DELETE /agent/update cancelled the update.
-var errAgentUpdateCancelled = errors.New("the update was cancelled")
 
 // restartForAgentUpdate restarts the agent of run on its session once the
 // agent is idle, or at once if run restarts now: the state says
@@ -360,7 +300,7 @@ func (s *Server) restartForAgentUpdate(run *agentUpdateRun, launches uint64) (bo
 		return false, nil
 	}
 	if !s.agentCLI.advance(run, instanceapi.AgentUpdateStateRestarting, s.clock.Now()) {
-		return true, errAgentUpdateCancelled
+		return true, errRunCancelled
 	}
 	s.logger.Info("Restarting the agent on its session into the updated CLI")
 	replacement, err := s.native.BeginRelaunch()
