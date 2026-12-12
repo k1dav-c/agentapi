@@ -3,7 +3,6 @@ package hub_test
 import (
 	"encoding/json"
 	"net/http"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -83,18 +82,7 @@ func TestHubFavorites(t *testing.T) {
 
 	code, _ = putFavorites(t, hubURL, reordered)
 	require.Equal(t, http.StatusOK, code)
-	flushHub(t, hubURL)
-	data, err := os.ReadFile(statePath)
-	require.NoError(t, err)
-	var file struct {
-		Version  int `json:"version"`
-		Settings struct {
-			Favorites []hub.Favorite `json:"favorites"`
-		} `json:"settings"`
-	}
-	require.NoError(t, json.Unmarshal(data, &file))
-	assert.Equal(t, 1, file.Version, "an older hub still reads it")
-	assert.Equal(t, reordered, file.Settings.Favorites)
+	killHub(t, hubURL)
 
 	again := startHubWith(t, hub.Config{StatePath: statePath}, false).URL
 	assert.Equal(t, reordered, getFavorites(t, again), "kept through a restart")

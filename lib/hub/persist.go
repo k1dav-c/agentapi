@@ -1,22 +1,17 @@
 package hub
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
-	"time"
 
 	"github.com/coder/agentapi/lib/jsonstate"
 )
 
-// persistInterval is how long the hub gathers changes before it writes a
-// file: a summary stream that changes many times a second costs one write,
-// not one per change.
-const persistInterval = time.Second
-
-// The policies of the hub's files (jsonstate.Load): what each does when it
-// doesn't parse or is of another version.
+// The policies of the files of a hub before its database (jsonstate.Load),
+// which it imports once (storage.go), and of the documents that keep what
+// some of them kept: what each does when it doesn't parse or is of another
+// version.
 var (
 	// instances.json: moved aside, the hub starts empty (joined instances
 	// come back with their next heartbeat); one of a newer hub stops the
@@ -38,7 +33,7 @@ var (
 	providersPolicy = jsonstate.Options{Version: providersVersion, Unversioned: true, Program: "hub"}
 )
 
-// stateVersion is the version of the file of instances this hub writes.
+// stateVersion is the version of the file of instances a hub before the database wrote, which it imports.
 const stateVersion = 1
 
 // stateFile is the file of instances, and of the hub's settings.
@@ -61,26 +56,17 @@ func (e newerStateError) Error() string {
 	return fmt.Sprintf("%s is of a newer hub (file version %d; this hub reads %d): run that hub, or start from %s.bak", e.path, e.version, stateVersion, e.path)
 }
 
-// encodeState is the file of instances, with the settings.
-func encodeState(stored []storedInstance, settings hubSettings) ([]byte, error) {
-	if stored == nil {
-		stored = []storedInstance{}
-	}
-	settings = settings.clone()
-	return json.MarshalIndent(stateFile{Version: stateVersion, Instances: stored, Settings: &settings}, "", "  ")
-}
-
-// readState returns the file kept in path, and keeps a copy of the
-// file as it was in path.bak (instancesPolicy).
-func readState(path string, logger *slog.Logger) (stateFile, error) {
+// readState returns the file kept in path and whether it loaded, and
+// keeps a copy of the file as it was in path.bak (instancesPolicy).
+func readState(path string, logger *slog.Logger) (stateFile, bool, error) {
 	var file stateFile
 	res, err := jsonstate.Load(path, &file, instancesPolicy)
 	var version *jsonstate.VersionError
 	if errors.As(err, &version) && version.Newer() {
-		return stateFile{}, newerStateError{path: path, version: version.Version}
+		return stateFile{}, false, newerStateError{path: path, version: version.Version}
 	}
 	if err != nil {
-		return stateFile{}, err
+		return stateFile{}, false, err
 	}
 	if res.Damaged != nil {
 		logger.Warn("The hub's file of instances doesn't parse; moved it aside and starting empty. "+
@@ -91,5 +77,5 @@ func readState(path string, logger *slog.Logger) (stateFile, error) {
 	if res.BakErr != nil {
 		logger.Warn("Failed to keep a copy of the hub's file of instances", "file", path+".bak", "error", res.BakErr)
 	}
-	return file, nil
+	return file, res.Loaded, nil
 }

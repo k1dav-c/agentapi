@@ -81,8 +81,8 @@ func TestHubProviders(t *testing.T) {
 	assert.False(t, saved[1].HasKey)
 	assert.Equal(t, saved, getProviders(t, hubURL))
 
-	// The file holds the keys, for its owner only.
-	file := filepath.Join(filepath.Dir(statePath), "providers.json")
+	// The database holds the keys, for its owner only.
+	file := filepath.Join(filepath.Dir(statePath), "hub.db")
 	info, err := os.Stat(file)
 	require.NoError(t, err)
 	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
@@ -132,6 +132,7 @@ func TestHubProviders(t *testing.T) {
 
 	// The keys and revision outlive a restart of the hub.
 	revision, providers := providerSnapshot(t, hubURL)
+	stopHub(t, hubURL)
 	restarted := startHubWith(t, hub.Config{StatePath: statePath}, false).URL
 	restartedRevision, restartedProviders := providerSnapshot(t, restarted)
 	assert.Equal(t, revision, restartedRevision)
@@ -144,7 +145,7 @@ func TestHubProviders(t *testing.T) {
 
 	// The browser's list needs a session.
 	var body json.RawMessage
-	assert.Equal(t, http.StatusUnauthorized, request(t, http.MethodGet, hubURL+"/api/providers", "", nil, &body))
+	assert.Equal(t, http.StatusUnauthorized, request(t, http.MethodGet, restarted+"/api/providers", "", nil, &body))
 }
 
 // A whole-list replacement is conditional: two clients holding the same
@@ -175,6 +176,7 @@ func TestHubProvidersRevisionConflict(t *testing.T) {
 	code, _, _ = putProvidersAtRevision(t, hubURL, initial, []any{})
 	assert.Equal(t, http.StatusConflict, code)
 
+	stopHub(t, hubURL)
 	restarted := startHubWith(t, hub.Config{StatePath: statePath}, false).URL
 	code, _, _ = putProvidersAtRevision(t, restarted, initial, []any{})
 	assert.Equal(t, http.StatusConflict, code, "the old token stays stale across the restart")

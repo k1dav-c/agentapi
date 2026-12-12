@@ -1,8 +1,10 @@
 package hub
 
 import (
+	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -11,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/coder/agentapi/lib/hubdb"
 	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/jsonstate"
 )
@@ -18,9 +21,6 @@ import (
 const (
 	// maxWebhookBody is the largest event the hub reads.
 	maxWebhookBody = 1 << 20
-	// seenDeliveries is the most delivery IDs the hub remembers, to drop
-	// an event sent again (a retry, or a replay of one it got).
-	seenDeliveries = 4096
 	// badSignatureLogEvery is how often the hub logs the events it refuses
 	// for their signature: a sender with a wrong --secret, or one probing
 	// the hub, would fill the log.
@@ -93,19 +93,22 @@ type webhookEvent struct {
 
 // deliveries remembers the IDs of the events the hub took, each until its
 // signature no longer holds: a copy of one is refused until then. It keeps
-// them in a file next to the instances', so a hub that restarts still
-// refuses a copy of an event it took just before.
+// them in the database, so a hub that restarts still refuses a copy of an
+// event it took just before. Each goes when it expires, not to make room:
+// a count-capped list would forget one whose signature still holds.
 type deliveries struct {
 	mu sync.Mutex
 	// seen is when each ID's signature stops holding.
-	seen  map[string]time.Time
-	order []string
-	// persist writes the file; nil keeps none.
-	persist *jsonstate.Writer
+	seen map[string]time.Time
+	// added are the IDs the database doesn't have yet; marker has them
+	// written (nil keeps none).
+	added  map[string]struct{}
+	marker *hubdb.Marker
+	now    func() time.Time
 }
 
-// deliveriesVersion is the version of the file of delivery IDs this hub
-// writes.
+// deliveriesVersion is the version of the file of delivery IDs a hub
+// before the database wrote.
 const deliveriesVersion = 1
 
 // deliveriesFile is the file of delivery IDs.
@@ -125,29 +128,29 @@ func deliveriesPath(statePath string) string {
 	return strings.TrimSuffix(statePath, ".json") + ".deliveries.json"
 }
 
-// newDeliveries returns the delivery IDs kept in path (empty keeps none)
-// whose signature still holds at now (deliveriesPolicy).
-func newDeliveries(path string, logger *slog.Logger, now time.Time) *deliveries {
-	d := &deliveries{seen: map[string]time.Time{}}
-	if path == "" {
-		return d
+// newDeliveries returns the delivery IDs kept in db (nil keeps none) whose
+// signature still holds at now.
+func newDeliveries(db *hubdb.DB, now func() time.Time) (*deliveries, error) {
+	d := &deliveries{seen: map[string]time.Time{}, added: map[string]struct{}{}, now: now}
+	if db == nil {
+		return d, nil
 	}
-	var file deliveriesFile
-	res, err := jsonstate.Load(path, &file, deliveriesPolicy)
-	if err != nil {
-		logger.Warn("Failed to read the delivery IDs the hub took", "file", path, "error", err)
-	}
-	if res.Damaged != nil {
-		logger.Warn("The file of delivery IDs the hub took doesn't parse; starting without them", "file", path, "error", res.Damaged)
-	}
-	for _, delivery := range file.Deliveries {
-		if _, ok := d.seen[delivery.ID]; !ok && delivery.Expires.After(now) {
-			d.seen[delivery.ID] = delivery.Expires
-			d.order = append(d.order, delivery.ID)
+	err := each(db.SQL(), "SELECT id, expires FROM deliveries", func(scan func(...any) error) error {
+		var id string
+		var expires int64
+		if err := scan(&id, &expires); err != nil {
+			return err
 		}
+		if at := time.Unix(expires, 0); at.After(now()) {
+			d.seen[id] = at
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("the hub's database %s: read the delivery IDs: %w", db.Path(), err)
 	}
-	d.persist = jsonstate.NewWriter(path, "the hub's delivery IDs", d.snapshot, jsonstate.WriterOptions{Interval: persistInterval, Logger: logger})
-	return d
+	d.marker = db.Register("the hub's delivery IDs", d, persistInterval)
+	return d, nil
 }
 
 // add reports whether id is new at now, and remembers it until expires.
@@ -157,37 +160,83 @@ func (d *deliveries) add(id string, expires, now time.Time) bool {
 	if until, ok := d.seen[id]; ok && until.After(now) {
 		return false
 	}
-	if _, ok := d.seen[id]; !ok {
-		d.order = append(d.order, id)
+	for other, until := range d.seen {
+		if !until.After(now) {
+			delete(d.seen, other)
+		}
 	}
 	d.seen[id] = expires
-	// The oldest go first: once their signature no longer holds, and
-	// beyond seenDeliveries.
-	for len(d.order) > 0 && (len(d.order) > seenDeliveries || !d.seen[d.order[0]].After(now)) {
-		delete(d.seen, d.order[0])
-		d.order = d.order[1:]
-	}
-	if d.persist != nil {
-		d.persist.Mark()
+	if d.marker != nil {
+		d.added[id] = struct{}{}
+		d.marker.Mark()
 	}
 	return true
 }
 
-func (d *deliveries) snapshot() ([]byte, error) {
+// Persist writes the IDs taken since, and forgets those expired, in tx (a
+// hubdb.Part).
+func (d *deliveries) Persist(tx *sql.Tx) (func(bool), error) {
 	d.mu.Lock()
-	file := deliveriesFile{Version: deliveriesVersion, Deliveries: make([]storedDelivery, 0, len(d.order))}
-	for _, id := range d.order {
-		file.Deliveries = append(file.Deliveries, storedDelivery{ID: id, Expires: d.seen[id]})
+	added := make([]storedDelivery, 0, len(d.added))
+	for id := range d.added {
+		if until, ok := d.seen[id]; ok {
+			added = append(added, storedDelivery{ID: id, Expires: until})
+		}
 	}
+	clear(d.added)
 	d.mu.Unlock()
-	return json.Marshal(file)
+	done := func(committed bool) {
+		if !committed {
+			d.mu.Lock()
+			for _, delivery := range added {
+				d.added[delivery.ID] = struct{}{}
+			}
+			d.mu.Unlock()
+		}
+	}
+	for _, delivery := range added {
+		if err := putDelivery(tx, delivery); err != nil {
+			return done, err
+		}
+	}
+	_, err := tx.Exec("DELETE FROM deliveries WHERE expires <= ?", d.now().Unix())
+	return done, err
+}
+
+func putDelivery(tx *sql.Tx, delivery storedDelivery) error {
+	_, err := tx.Exec("INSERT INTO deliveries (id, expires) VALUES (?, ?) ON CONFLICT (id) DO UPDATE SET expires = excluded.expires",
+		delivery.ID, delivery.Expires.Unix())
+	return err
+}
+
+// importDeliveries imports the file of delivery IDs of a hub before the
+// database (deliveriesPolicy): one that doesn't parse is dropped.
+func importDeliveries(tx *sql.Tx, path string, logger *slog.Logger, now time.Time) (bool, error) {
+	var file deliveriesFile
+	res, err := jsonstate.Load(path, &file, deliveriesPolicy)
+	if err != nil {
+		logger.Warn("Failed to read the delivery IDs the hub took; not imported", "file", path, "error", err)
+		return false, nil
+	}
+	if res.Damaged != nil {
+		logger.Warn("The file of delivery IDs the hub took doesn't parse; not imported", "file", path, "error", res.Damaged)
+		return false, nil
+	}
+	if !res.Loaded {
+		return false, nil
+	}
+	for _, delivery := range file.Deliveries {
+		if delivery.ID != "" && delivery.Expires.After(now) {
+			if err := putDelivery(tx, delivery); err != nil {
+				return false, err
+			}
+		}
+	}
+	return true, nil
 }
 
 func (d *deliveries) close() error {
-	if d.persist == nil {
-		return nil
-	}
-	return d.persist.Close()
+	return d.marker.Flush()
 }
 
 // receiveWebhook takes an AgentAPI's webhook event (POST /hooks): its

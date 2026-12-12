@@ -56,11 +56,22 @@ const stateVersion = 1
 // tokens and its jobs.
 var statePolicy = jsonstate.Options{Version: stateVersion, Program: "hub"}
 
-// loadState reads dispatch.json at path (statePolicy); a missing one is
-// none.
-func (s *Service) loadState(path string) error {
+// CheckState checks data, dispatch.json as named, as the dispatch would
+// read it (statePolicy): for the hub's database, which imports the file of
+// a hub before it only if it reads.
+func CheckState(name string, data []byte) error {
 	var file stateFile
-	if _, err := jsonstate.Load(path, &file, statePolicy); err != nil {
+	return jsonstate.Decode(name, data, &file, statePolicy)
+}
+
+// loadState takes data, dispatch.json as named (statePolicy); nil is
+// none.
+func (s *Service) loadState(name string, data []byte) error {
+	if data == nil {
+		return nil
+	}
+	var file stateFile
+	if err := jsonstate.Decode(name, data, &file, statePolicy); err != nil {
 		return err
 	}
 	for _, h := range file.Hosts {
@@ -105,12 +116,17 @@ func LoadApp(path string) (*github.App, error) {
 	if err != nil {
 		return nil, err
 	}
+	return parseApp(path, data)
+}
+
+// parseApp reads a GitHub App, named name.
+func parseApp(name string, data []byte) (*github.App, error) {
 	var app github.App
 	if err := json.Unmarshal(data, &app); err != nil {
-		return nil, fmt.Errorf("read the GitHub App %s: %w", path, err)
+		return nil, fmt.Errorf("read the GitHub App %s: %w", name, err)
 	}
 	if app.ID == 0 || app.PEM == "" {
-		return nil, fmt.Errorf("the GitHub App %s has no app_id or pem", path)
+		return nil, fmt.Errorf("the GitHub App %s has no app_id or pem", name)
 	}
 	return &app, nil
 }

@@ -222,6 +222,7 @@ func TestHubProviderPrices(t *testing.T) {
 	// And after a restart, offline.
 	openRouter.Close()
 	gateway.Close()
+	stopHub(t, hubURL)
 	restarted := startHubWith(t, config, false).URL
 	again := pricesOf(t, http.MethodGet, restarted)
 	assert.Equal(t, summary(body.Providers[0]), summary(again.Providers[0]))
@@ -240,6 +241,7 @@ func TestHubProviderPricesRefresh(t *testing.T) {
 	assert.False(t, pricesOf(t, http.MethodGet, hubURL).Prices.Enabled)
 	assert.Equal(t, http.StatusConflict, request(t, http.MethodPost, hubURL+"/api/providers/prices", hubToken, nil, nil))
 
+	stopHub(t, hubURL)
 	running := startHubWith(t, hub.Config{StatePath: statePath, OpenRouterURL: openRouter.URL + "/api/v1/models"}, true).URL
 	require.Eventually(t, func() bool {
 		return pricesOf(t, http.MethodGet, running).Prices.FetchedAt != nil
@@ -248,6 +250,7 @@ func TestHubProviderPricesRefresh(t *testing.T) {
 	assert.Equal(t, []string{"Kimi-K3-NVFP4 auto moonshotai/kimi-k3 0.192/16 openrouter:moonshotai/kimi-k3"}, summary(pricesOf(t, http.MethodGet, running).Providers[0]))
 
 	// A copy less than a day old isn't fetched again at the start.
+	stopHub(t, running)
 	startHubWith(t, hub.Config{StatePath: statePath, OpenRouterURL: openRouter.URL + "/api/v1/models"}, true)
 	time.Sleep(50 * time.Millisecond)
 	assert.EqualValues(t, 1, openRouter.requests.Load())

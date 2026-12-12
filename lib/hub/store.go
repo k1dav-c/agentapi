@@ -17,8 +17,8 @@ import (
 	"github.com/coder/quartz"
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/coder/agentapi/lib/hubdb"
 	"github.com/coder/agentapi/lib/instanceapi"
-	"github.com/coder/agentapi/lib/jsonstate"
 	"github.com/coder/agentapi/lib/util"
 )
 
@@ -59,7 +59,7 @@ type Instance struct {
 	// may move the instance (refuseMove).
 	failed bool
 	// confirmedURL is the URL at which the hub last read the instance's
-	// summary, kept in the file: after a restart the hub follows it there
+	// summary, kept in the database: after a restart the hub follows it there
 	// first, not at a URL an event moved it to that never answered.
 	confirmedURL string
 	// confirmedRun is the server ID of the summary the hub last read at
@@ -69,10 +69,10 @@ type Instance struct {
 	// refusedRun is the server ID of the last run whose URL change the hub
 	// refused, to log it once.
 	refusedRun string
-	// activity is the last activityKey the hub knew of it, kept in the file:
+	// activity is the last activity key (trackActivity) the hub knew of it, kept in the database:
 	// ChangedAt moves when that changes. Empty before the hub knew one.
 	activity string
-	// work is when the hub saw it working, kept in the file.
+	// work is when the hub saw it working, kept in the database.
 	work workLog
 	// workSent is the work time the hub last told the subscribers of, to
 	// tell them again once its windows moved (refreshWork).
@@ -86,6 +86,9 @@ type Instance struct {
 	// activityOf is what activity stands for, to hash it again only once
 	// that changes (trackActivity).
 	activityOf activityFields
+	// spansSaved is the end, in Unix seconds, of the latest span of work
+	// the database has: the store adds those after it.
+	spansSaved int64
 }
 
 // Record is what the hub keeps of an instance in its file: not its
@@ -100,7 +103,7 @@ type Record struct {
 	// its events and its summaries.
 	LastSeen time.Time `json:"last_seen"`
 	// ChangedAt is when the hub last saw the instance change what its row
-	// shows it does (activityKey), or first saw it. Zero for one a hub
+	// shows it does (trackActivity), or first saw it. Zero for one a hub
 	// kept before it recorded this, until its next change.
 	ChangedAt time.Time `json:"changed_at,omitzero"`
 	// HeartbeatSeconds is how often the current run sends
@@ -162,26 +165,17 @@ func (i Instance) state() instanceapi.State {
 	return instanceapi.StateOf(i.Connection, i.Summary, i.Muted)
 }
 
-// activityKey stands for what the instance's row shows it does, which
-// ChangedAt follows: whether the hub reaches it, its state, its latest
-// task starting or ending, what it waits for, its title, queue, the
-// updates of it and of its agent's CLI, and its version. Not what someone did on the hub's page (a group, a mute,
-// reading a finished task), what moves on its own (spend, usage, the
-// agent's latest message), a stream that drops and comes back, or when it
-// was last heard of. Empty while the hub doesn't know what it does: it
-// hasn't read a summary of it since the hub started. A hash, so the file
-// keeps no titles or commands.
-func (i Instance) activityKey() string {
-	fields, known := i.activityFields()
-	if !known {
-		return ""
-	}
-	return fields.key()
-}
-
-// trackActivity is activityKey, hashed only when what it stands for
-// changed since the store last looked: most summaries change only what it
-// leaves out.
+// trackActivity returns the key of what the instance's row shows it does,
+// which ChangedAt follows: whether the hub reaches it, its state, its
+// latest task starting or ending, what it waits for, its title, queue, the
+// updates of it and of its agent's CLI, and its version. Not what someone
+// did on the hub's page (a group, a mute, reading a finished task), what
+// moves on its own (spend, usage, the agent's latest message), a stream
+// that drops and comes back, or when it was last heard of. Empty while the
+// hub doesn't know what it does: it hasn't read a summary of it since the
+// hub started. A hash, so the database keeps no titles or commands; hashed
+// only when what it stands for changed since the store last looked: most
+// summaries change only what it leaves out.
 func (i *Instance) trackActivity() string {
 	fields, known := i.activityFields()
 	switch {
@@ -194,7 +188,7 @@ func (i *Instance) trackActivity() string {
 	return fields.key()
 }
 
-// activityFields is what activityKey stands for: the connection while the
+// activityFields is what trackActivity stands for: the connection while the
 // hub doesn't reach the instance, else what its summary says. known is
 // false while the hub doesn't know what it does.
 type activityFields struct {
@@ -254,8 +248,8 @@ func (i Instance) activityFields() (activityFields, bool) {
 	return f, true
 }
 
-// key is the activityKey of f: the connection of an instance the hub
-// doesn't reach, else a hash, the same as the file kept since 3.x.
+// key is the activity key of f (trackActivity): the connection of an instance the hub
+// doesn't reach, else a hash, the same as the hub kept since 3.x.
 func (f activityFields) key() string {
 	if f.connection != "" {
 		return string(f.connection)
@@ -304,13 +298,16 @@ func instanceURL(instance instanceapi.WebhookInstance) string {
 // store holds the instances, keeps them in a file and tells subscribers
 // of changes.
 type store struct {
-	// persist writes the file of instances; nil keeps none.
-	persist *jsonstate.Writer
-	clock   quartz.Clock
+	// marker has the database write the instances that changed (dirty)
+	// and the settings (settingsDirty) soon after; nil keeps none.
+	marker *hubdb.Marker
+	clock  quartz.Clock
 
-	mu        sync.Mutex
-	instances map[string]*Instance
-	settings  hubSettings
+	mu            sync.Mutex
+	instances     map[string]*Instance
+	settings      hubSettings
+	dirty         map[string]struct{}
+	settingsDirty bool
 	// seq numbers the changes; queue holds those recorded and not handed
 	// to the subscribers yet, which a goroutine does while delivering
 	// (unlockAndDeliver).
@@ -346,11 +343,11 @@ func (s hubSettings) equal(other hubSettings) bool {
 	return slices.Equal(s.Favorites, other.Favorites)
 }
 
-// storedInstance is an instance in the file.
+// storedInstance is an instance in the database (its record) and in instances.json of a hub before it.
 type storedInstance struct {
 	Record
 	Stopped bool `json:"stopped,omitempty"`
-	// Activity is its activityKey: after a restart, a summary that says
+	// Activity is its activity key (trackActivity): after a restart, a summary that says
 	// what the last one did isn't a change.
 	Activity string `json:"activity,omitempty"`
 	// ConfirmedURL is its confirmedURL. A hub before 3.0.1 ignores it.
@@ -364,7 +361,7 @@ func (i Instance) stored() storedInstance {
 	return storedInstance{Record: i.Record, Stopped: i.Connection == instanceapi.ConnectionStopped, Activity: i.activity, ConfirmedURL: i.confirmedURL, Work: i.work.stored()}
 }
 
-// kept is what the file keeps of the instance, but when it was last seen
+// kept is what the database keeps of the instance, but when it was last seen
 // and its work, to compare.
 func (i Instance) kept() storedInstance {
 	stored := storedInstance{Record: i.Record, Stopped: i.Connection == instanceapi.ConnectionStopped, Activity: i.activity, ConfirmedURL: i.confirmedURL}
@@ -372,19 +369,22 @@ func (i Instance) kept() storedInstance {
 	return stored
 }
 
-// newStore returns the store that keeps the instances in path (empty keeps
+// newStore returns the store that keeps the instances in db (nil keeps
 // none), with those it kept, on clock.
-func newStore(path string, logger *slog.Logger, clock quartz.Clock) (*store, error) {
-	s := &store{clock: clock, instances: map[string]*Instance{}, settings: hubSettings{}.clone(), subs: map[chan storeEvent]uint64{}}
-	if path == "" {
+func newStore(db *hubdb.DB, logger *slog.Logger, clock quartz.Clock) (*store, error) {
+	s := &store{
+		clock: clock, instances: map[string]*Instance{}, settings: hubSettings{}.clone(),
+		subs: map[chan storeEvent]uint64{}, dirty: map[string]struct{}{},
+	}
+	if db == nil {
 		return s, nil
 	}
-	file, err := readState(path, logger)
+	file, err := readStateDB(db)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("the hub's database %s: %w", db.Path(), err)
 	}
-	// A file edited by hand may have favorites the API refuses: the hub
-	// starts without them.
+	// Favorites edited by hand may be some the API refuses: the hub starts
+	// without them.
 	var settings hubSettings
 	if file.Settings != nil {
 		settings = *file.Settings
@@ -392,7 +392,7 @@ func newStore(path string, logger *slog.Logger, clock quartz.Clock) (*store, err
 	if favorites, err := normalizeFavorites(settings.Favorites); err == nil {
 		s.settings.Favorites = favorites
 	} else if len(settings.Favorites) > 0 {
-		logger.Warn("The hub's favorites in its file aren't valid; starting without them. The file as it was is in the .bak next to it", "file", path, "error", err)
+		logger.Warn("The hub's favorites in its database aren't valid; starting without them", "database", db.Path(), "error", err)
 	}
 	now := clock.Now()
 	for _, si := range file.Instances {
@@ -401,6 +401,14 @@ func newStore(path string, logger *slog.Logger, clock quartz.Clock) (*store, err
 			connection = instanceapi.ConnectionStopped
 		}
 		i := &Instance{Record: si.Record, Connection: connection, activity: si.Activity, confirmedURL: si.ConfirmedURL, work: si.Work.log(si.LastSeen, now)}
+		for _, span := range si.Work.Spans {
+			i.spansSaved = max(i.spansSaved, span[1])
+		}
+		if si.Work != nil && si.Work.Since > 0 {
+			// The span a hub that was killed didn't end ended where it
+			// last kept the instance: written as a span now.
+			s.dirty[si.ID] = struct{}{}
+		}
 		i.Pin = max(i.Pin, 0)
 		if i.confirmedURL != "" && i.Source != SourceManual {
 			// Moved by an event to a URL that never answered: the hub
@@ -410,33 +418,48 @@ func newStore(path string, logger *slog.Logger, clock quartz.Clock) (*store, err
 		i.State = i.state()
 		s.instances[si.ID] = i
 	}
-	// A file edited by hand may have gaps or twins.
-	s.numberPinsLocked()
-	s.persist = jsonstate.NewWriter(path, "the hub's instances", s.snapshot, jsonstate.WriterOptions{Interval: persistInterval, Logger: logger})
+	// Rows edited by hand may have gaps or twins.
+	for _, i := range s.numberPinsLocked() {
+		s.dirty[i.ID] = struct{}{}
+	}
+	s.marker = db.Register("the hub's instances", s, persistInterval)
+	if len(s.dirty) > 0 {
+		s.marker.Mark()
+	}
 	return s, nil
 }
 
-// snapshot is the file of the instances as they are.
-func (s *store) snapshot() ([]byte, error) {
-	s.mu.Lock()
-	stored := make([]storedInstance, 0, len(s.instances))
-	for _, i := range s.sortedLocked() {
-		stored = append(stored, i.stored())
-	}
-	settings := s.settings.clone()
-	s.mu.Unlock()
-	return encodeState(stored, settings)
-}
-
-// changedLocked says the file is behind; it is written soon after. Caller
-// holds s.mu.
-func (s *store) changedLocked() {
-	if s.persist != nil {
-		s.persist.Mark()
+// touchLocked says the database is behind on the instance id, which it
+// writes with the next change: when the hub last heard of an instance
+// isn't worth a write of its own. Caller holds s.mu.
+func (s *store) touchLocked(id string) {
+	if s.marker != nil {
+		s.dirty[id] = struct{}{}
 	}
 }
 
-// close ends the spans of work going on, writes what the file is behind
+// changedLocked says the database is behind on the instances ids; it
+// writes them soon after. Caller holds s.mu.
+func (s *store) changedLocked(ids ...string) {
+	if s.marker == nil {
+		return
+	}
+	for _, id := range ids {
+		s.dirty[id] = struct{}{}
+	}
+	s.marker.Mark()
+}
+
+// idsOf are the IDs of instances.
+func idsOf(instances []*Instance) []string {
+	ids := make([]string, len(instances))
+	for n, i := range instances {
+		ids[n] = i.ID
+	}
+	return ids
+}
+
+// close ends the spans of work going on, writes what the database is behind
 // on, and stops writing it. The hub saw the instances work until it
 // stopped; after it starts again, they count from their next summary.
 func (s *store) close() error {
@@ -446,14 +469,11 @@ func (s *store) close() error {
 		if since := i.work.since; !since.IsZero() {
 			i.work.end(now, now)
 			s.emitLocked(change{kind: changeWork, at: now, who: whoOf(i), start: since, end: now})
-			s.changedLocked()
+			s.changedLocked(i.ID)
 		}
 	}
 	s.unlockAndDeliver()
-	if s.persist == nil {
-		return nil
-	}
-	return s.persist.Close()
+	return s.marker.Flush()
 }
 
 // workLogs calls add with each span of work the instances' logs have, for
@@ -512,7 +532,7 @@ const pinLast = math.MaxInt
 // set, and reports whether it did. The file is written (soon after) when
 // what it keeps changed; when the instance was last seen isn't worth a
 // write of its own and goes with the next one. ChangedAt moves when the
-// change is one its row shows of what it does (activityKey), and for a new
+// change is one its row shows of what it does (trackActivity), and for a new
 // instance. A change of its Pin numbers the pinned ones again. A span of
 // work starts or ends when the instance starts or stops working
 // (workLog.track); its ChangedAt doesn't move for that.
@@ -567,8 +587,9 @@ func (s *store) update(id string, create bool, apply func(*Instance)) (Instance,
 	if spend := spendHours(i.Summary); spend != nil && (summary == nil || summary.Spend == nil || !summary.Spend.Equal(*spend)) {
 		s.emitLocked(storeChange(changeSpend, now, i, func(c *change) { c.spend = spend }))
 	}
+	s.touchLocked(id)
 	if !ok || worked || i.kept() != before {
-		s.changedLocked()
+		s.changedLocked(idsOf(renumbered)...)
 	}
 	changed := *i
 	s.emitLocked(change{kind: changeInstance, at: now, instance: changed, before: previous, worked: worked, readAt: readAt})
@@ -602,7 +623,7 @@ func (s *store) remove(id string) bool {
 	if i.Pin > 0 {
 		renumbered = s.numberPinsLocked()
 	}
-	s.changedLocked()
+	s.changedLocked(append(idsOf(renumbered), id)...)
 	s.emitLocked(change{kind: changeRemoved, instance: *i})
 	s.emitEachLocked(renumbered, nil)
 	return true
@@ -633,7 +654,7 @@ func (s *store) removeStopped(ids []string) []string {
 	if repin {
 		renumbered = s.numberPinsLocked()
 	}
-	s.changedLocked()
+	s.changedLocked(append(idsOf(renumbered), forgot...)...)
 	for _, i := range removed {
 		s.emitLocked(change{kind: changeRemoved, instance: *i})
 	}
@@ -708,7 +729,7 @@ func (s *store) setPins(ids []string) ([]string, error) {
 	if len(renumbered) == 0 {
 		return current, nil
 	}
-	s.changedLocked()
+	s.changedLocked(idsOf(renumbered)...)
 	s.emitEachLocked(renumbered, nil)
 	return slices.Clone(ids), nil
 }
@@ -751,7 +772,7 @@ func (s *store) getSettings() hubSettings {
 
 // updateSettings changes the settings with change, which gets a copy of
 // them, and returns them as the store keeps them after it. An error from
-// change changes nothing; a change keeps them in the file and tells the
+// change changes nothing; a change keeps them in the database and tells the
 // subscribers.
 func (s *store) updateSettings(change func(*hubSettings) error) (hubSettings, error) {
 	s.mu.Lock()
@@ -765,6 +786,7 @@ func (s *store) updateSettings(change func(*hubSettings) error) (hubSettings, er
 		return next, nil
 	}
 	s.settings = next
+	s.settingsDirty = s.marker != nil
 	s.changedLocked()
 	s.emitLocked(changeOfSettings(next.clone()))
 	return next.clone(), nil

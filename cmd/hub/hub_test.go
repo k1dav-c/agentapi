@@ -21,6 +21,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/coder/agentapi/lib/hub"
+	"github.com/coder/agentapi/lib/hubdb"
 	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/registry"
 	"github.com/coder/agentapi/lib/userconfig"
@@ -392,8 +393,8 @@ func TestServeRefusesAnUnknownLogLevel(t *testing.T) {
 	}
 }
 
-// The hub writes its file a moment after a change, and once more when it
-// stops: a change just before it stops is kept.
+// The hub writes its database a moment after a change, and once more when
+// it stops: a change just before it stops is kept.
 func TestServeKeepsTheLastChangeOnStop(t *testing.T) {
 	t.Setenv("AGENTAPI_HUB_LOG_LEVEL", "")
 	ctx, cancel := context.WithCancel(context.Background())
@@ -430,7 +431,10 @@ func TestServeKeepsTheLastChangeOnStop(t *testing.T) {
 	cancel()
 	require.NoError(t, <-served)
 
-	data, err := os.ReadFile(statePath)
+	db, err := hubdb.Open(filepath.Join(filepath.Dir(statePath), hubdb.FileName), nil)
 	require.NoError(t, err)
-	assert.Contains(t, string(data), `"dev:1"`)
+	defer func() { _ = db.Close() }()
+	var n int
+	require.NoError(t, db.SQL().QueryRow("SELECT COUNT(*) FROM instances WHERE id = 'dev:1'").Scan(&n))
+	assert.Equal(t, 1, n)
 }

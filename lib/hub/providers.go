@@ -7,14 +7,13 @@ import (
 	"io"
 	"maps"
 	"net/http"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"sync"
 
+	"github.com/coder/agentapi/lib/hubdb"
 	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/jsonapi"
-	"github.com/coder/agentapi/lib/jsonstate"
 	"github.com/coder/agentapi/lib/provider"
 )
 
@@ -59,11 +58,10 @@ var errProviderRevision = errors.New("the model providers changed since the clie
 // providersVersion is the version of providers.json this hub writes.
 const providersVersion = 1
 
-// providerStore keeps the hub's model providers in providers.json beside
-// the instances (0600: it holds their keys), or in memory without a state
-// path.
+// providerStore keeps the hub's model providers in the database, as
+// providers.json had them (with their keys), or in memory without one.
 type providerStore struct {
-	path     string
+	db       *hubdb.DB
 	mu       sync.Mutex
 	list     []provider.Provider
 	revision uint64
@@ -71,25 +69,25 @@ type providerStore struct {
 	openrouter map[string]map[string]string
 }
 
-// newProviderStore reads the providers kept beside statePath.
-func newProviderStore(statePath string) (*providerStore, error) {
-	s := &providerStore{revision: 1}
-	if statePath == "" {
-		return s, nil
-	}
-	s.path = filepath.Join(filepath.Dir(statePath), "providers.json")
-	var stored struct {
-		Revision  string            `json:"revision"`
-		Providers []json.RawMessage `json:"providers"`
-	}
-	res, err := jsonstate.Load(s.path, &stored, providersPolicy)
-	if err != nil || !res.Loaded {
+// providersFile is the providers' document (providers.json of a hub
+// before the database).
+type providersFile struct {
+	Revision  string            `json:"revision"`
+	Providers []json.RawMessage `json:"providers"`
+}
+
+// newProviderStore reads the providers kept in db (nil keeps none).
+func newProviderStore(db *hubdb.DB) (*providerStore, error) {
+	s := &providerStore{revision: 1, db: db}
+	var stored providersFile
+	loaded, err := loadDocument(db, docProviders, &stored, providersPolicy)
+	if err != nil || !loaded {
 		return s, err
 	}
 	if stored.Revision != "" {
 		s.revision, err = strconv.ParseUint(stored.Revision, 10, 64)
 		if err != nil {
-			return nil, fmt.Errorf("read %s revision: %w", s.path, err)
+			return nil, fmt.Errorf("read the providers' revision: %w", err)
 		}
 	}
 	for _, raw := range stored.Providers {
@@ -99,7 +97,7 @@ func newProviderStore(statePath string) (*providerStore, error) {
 			OpenRouter map[string]string `json:"openrouter"`
 		}
 		if err := json.Unmarshal(raw, &p); err != nil {
-			return nil, fmt.Errorf("read %s: %w", s.path, err)
+			return nil, fmt.Errorf("read the providers: %w", err)
 		}
 		p.Provider.APIKey = p.APIKey
 		s.list = append(s.list, p.Provider)
@@ -198,9 +196,9 @@ func (s *providerStore) replace(expected string, change []providerChange) (provi
 	return body, nil
 }
 
-// save writes list and its next revision, keys included, in one atomic file.
+// save writes list and its next revision, keys included, at once.
 func (s *providerStore) save(list []provider.Provider, choices map[string]map[string]string, revision uint64) error {
-	if s.path == "" {
+	if s.db == nil {
 		return nil
 	}
 	type stored struct {
@@ -220,7 +218,7 @@ func (s *providerStore) save(list []provider.Provider, choices map[string]map[st
 	if err != nil {
 		return err
 	}
-	return jsonstate.WriteFile(s.path, data)
+	return saveDocument(s.db, docProviders, providersVersion, data)
 }
 
 func viewProviders(list []provider.Provider, choices map[string]map[string]string) providersBody {

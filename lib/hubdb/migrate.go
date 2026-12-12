@@ -1,0 +1,94 @@
+package hubdb
+
+import (
+	"database/sql"
+	"errors"
+	"fmt"
+)
+
+// migrations take the schema from version i to i+1, so migrations[0]
+// creates it; PRAGMA user_version holds the version, in place of the
+// versions the hub's JSON files had. A change to the schema is a new
+// migration at the end: one that ran never changes.
+var migrations = []string{
+	`CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+-- Small documents, written whole: the settings, the push devices, the
+-- providers, OpenRouter's models, the dispatch's machines and jobs, the
+-- GitHub App. Each is the JSON its file had, with that file's version.
+CREATE TABLE documents (name TEXT PRIMARY KEY, version INTEGER NOT NULL, data BLOB NOT NULL);
+-- The instances: record is the JSON of what the file kept of each (hub.Record).
+CREATE TABLE instances (
+	id TEXT PRIMARY KEY,
+	record TEXT NOT NULL,
+	stopped INTEGER NOT NULL DEFAULT 0,
+	activity TEXT NOT NULL DEFAULT '',
+	confirmed_url TEXT NOT NULL DEFAULT '',
+	work_since INTEGER NOT NULL DEFAULT 0
+);
+-- The spans of work the hub saw of each, in Unix seconds.
+CREATE TABLE work_spans (
+	instance_id TEXT NOT NULL REFERENCES instances(id) ON DELETE CASCADE,
+	start INTEGER NOT NULL,
+	end INTEGER NOT NULL,
+	PRIMARY KEY (instance_id, start)
+) WITHOUT ROWID;
+-- The activity: the hours' totals, each scope's hours that may still
+-- change, how far each instance's work is counted, the breakdown by UTC day,
+-- whose each scope is, and what the dispatch's counter last counted of each
+-- job.
+CREATE TABLE activity_hours (
+	at INTEGER PRIMARY KEY, work INTEGER NOT NULL, usd REAL NOT NULL,
+	input INTEGER NOT NULL, output INTEGER NOT NULL, cache_write INTEGER NOT NULL, cache_read INTEGER NOT NULL
+);
+CREATE TABLE activity_recent (
+	scope TEXT NOT NULL, at INTEGER NOT NULL, usd REAL NOT NULL,
+	input INTEGER NOT NULL, output INTEGER NOT NULL, cache_write INTEGER NOT NULL, cache_read INTEGER NOT NULL,
+	PRIMARY KEY (scope, at)
+) WITHOUT ROWID;
+CREATE TABLE activity_counted (instance_id TEXT PRIMARY KEY, end INTEGER NOT NULL);
+CREATE TABLE activity_by (
+	key TEXT NOT NULL, day INTEGER NOT NULL, work INTEGER NOT NULL, usd REAL NOT NULL, count INTEGER NOT NULL,
+	PRIMARY KEY (key, day)
+) WITHOUT ROWID;
+CREATE TABLE activity_scopes (scope TEXT PRIMARY KEY, agent TEXT NOT NULL, project TEXT NOT NULL);
+CREATE TABLE activity_jobs (job TEXT PRIMARY KEY, round INTEGER NOT NULL, state TEXT NOT NULL, pr TEXT NOT NULL);
+-- The webhook deliveries the hub took, until their signature expires.
+CREATE TABLE deliveries (id TEXT PRIMARY KEY, expires INTEGER NOT NULL);
+CREATE INDEX deliveries_expires ON deliveries (expires);`,
+}
+
+// Schema is the newest schema this hub knows.
+func Schema() int { return len(migrations) }
+
+// errNewer is a database a newer hub migrated further.
+var errNewer = errors.New("of a newer hub")
+
+// migrate runs the migrations the database hasn't had; one of a newer hub
+// is refused, rather than written by a hub that doesn't know its tables.
+func migrate(db *sql.DB) error {
+	var schema int
+	if err := db.QueryRow("PRAGMA user_version").Scan(&schema); err != nil {
+		return fmt.Errorf("read the schema version: %w", err)
+	}
+	if schema > len(migrations) {
+		return fmt.Errorf("%w (schema %d; this hub knows %d): run that hub, or move the database aside", errNewer, schema, len(migrations))
+	}
+	for ; schema < len(migrations); schema++ {
+		tx, err := db.Begin()
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(migrations[schema]); err != nil {
+			_ = tx.Rollback()
+			return fmt.Errorf("migrate to schema %d: %w", schema+1, err)
+		}
+		if _, err := tx.Exec(fmt.Sprintf("PRAGMA user_version = %d", schema+1)); err != nil {
+			_ = tx.Rollback()
+			return err
+		}
+		if err := tx.Commit(); err != nil {
+			return err
+		}
+	}
+	return nil
+}

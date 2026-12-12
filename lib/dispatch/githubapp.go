@@ -193,7 +193,15 @@ func (s *Service) setup(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Service) saveApp(app *github.App) error {
-	if s.config.AppPath != "" {
+	if s.config.Store != nil {
+		data, err := json.MarshalIndent(app, "", "  ")
+		if err != nil {
+			return err
+		}
+		if err := s.config.Store.SaveApp(data); err != nil {
+			return err
+		}
+	} else if s.config.AppPath != "" {
 		data, err := json.MarshalIndent(app, "", "  ")
 		if err != nil {
 			return err

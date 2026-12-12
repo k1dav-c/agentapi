@@ -15,47 +15,69 @@ import (
 	"github.com/coder/agentapi/lib/webpush"
 )
 
-// The policies of the hub's files other than instances.json (persist.go),
-// each with a file of a hub before it had a version.
+// The policies of the files of a hub before the database other than
+// instances.json (persist.go), as the database imports them, each with a
+// file of a hub before it had a version.
 
-func fileVersion(t *testing.T, path string) int {
+// openStorage opens the database in dir, which imports the files there,
+// closed at the end of the test.
+func openStorage(t *testing.T, dir string) (*Storage, error) {
 	t.Helper()
-	data, err := os.ReadFile(path)
-	require.NoError(t, err)
-	var head struct {
-		Version int `json:"version"`
+	s, err := OpenStorage(filepath.Join(dir, "instances.json"), StorageOptions{Logger: slog.New(slog.DiscardHandler)})
+	if err == nil {
+		t.Cleanup(func() { _ = s.Close() })
 	}
-	require.NoError(t, json.Unmarshal(data, &head))
-	return head.Version
+	return s, err
 }
 
-// push.json has a version since this hub; one without reads, and a
-// damaged or newer one stops the hub rather than lose its VAPID key.
+// assertImported checks that the database imported path: renamed for a
+// downgrade, as it was.
+func assertImported(t *testing.T, path, content string) {
+	t.Helper()
+	_, err := os.Stat(path)
+	assert.ErrorIs(t, err, os.ErrNotExist, "%s: renamed", path)
+	data, err := os.ReadFile(path + preSQLiteSuffix)
+	require.NoError(t, err)
+	assert.Equal(t, content, string(data))
+}
+
+// push.json has a version since 5.8; one without imports, and a damaged
+// or newer one stops the hub rather than lose its VAPID key.
 func TestPushFilePolicy(t *testing.T) {
 	logger := slog.New(slog.DiscardHandler)
 	key, err := webpush.GenerateKey()
 	require.NoError(t, err)
 	encoded, err := webpush.EncodePrivateKey(key)
 	require.NoError(t, err)
-	state := filepath.Join(t.TempDir(), "instances.json")
-	path := filepath.Join(filepath.Dir(state), "push.json")
+	dir := t.TempDir()
+	path := filepath.Join(dir, "push.json")
 	old, err := json.Marshal(map[string]any{"vapid_private_key": encoded, "subscriptions": []any{}})
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(path, old, 0o600))
 
-	s, err := newPushStore(state, "tok", logger)
+	storage, err := openStorage(t, dir)
+	require.NoError(t, err)
+	s, err := newPushStore(storage.db, "tok", logger)
 	require.NoError(t, err)
 	assert.True(t, s.key.Equal(key), "the key of the file without a version")
+	assertImported(t, path, string(old))
 	s.persist.Mark()
 	require.NoError(t, s.close())
-	assert.Equal(t, pushVersion, fileVersion(t, path))
+	require.NoError(t, storage.Close())
+	again, err := openStorage(t, dir)
+	require.NoError(t, err)
+	s, err = newPushStore(again.db, "tok", logger)
+	require.NoError(t, err)
+	assert.True(t, s.key.Equal(key), "kept")
 
 	for name, content := range map[string]string{
 		"newer":    `{"version": 2, "vapid_private_key": "` + encoded + `", "subscriptions": []}`,
 		"not json": `{"vapid_private_key": `,
 	} {
+		dir := t.TempDir()
+		path := filepath.Join(dir, "push.json")
 		require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
-		_, err := newPushStore(state, "tok", logger)
+		_, err := openStorage(t, dir)
 		require.Error(t, err, name)
 		data, err := os.ReadFile(path)
 		require.NoError(t, err)
@@ -63,15 +85,18 @@ func TestPushFilePolicy(t *testing.T) {
 	}
 }
 
-// providers.json has a version since this hub; one without reads, and a
+// providers.json has a version since 4.4; one without imports, and a
 // damaged or newer one stops the hub rather than lose the providers' keys.
 func TestProvidersFilePolicy(t *testing.T) {
-	state := filepath.Join(t.TempDir(), "instances.json")
-	path := filepath.Join(filepath.Dir(state), "providers.json")
+	dir := t.TempDir()
+	path := filepath.Join(dir, "providers.json")
 	old := `{"revision": "3", "providers": [{"id": "gw", "name": "Gateway", "base_url": "https://gw.example/v1", "api_key": "sk-1"}]}`
 	require.NoError(t, os.WriteFile(path, []byte(old), 0o600))
 
-	s, err := newProviderStore(state)
+	storage, err := openStorage(t, dir)
+	require.NoError(t, err)
+	assertImported(t, path, old)
+	s, err := newProviderStore(storage.db)
 	require.NoError(t, err)
 	list, _, revision := s.state()
 	assert.Equal(t, "3", revision)
@@ -79,29 +104,31 @@ func TestProvidersFilePolicy(t *testing.T) {
 	assert.Equal(t, "sk-1", list[0].APIKey)
 	_, err = s.replace("3", []providerChange{{Provider: list[0]}})
 	require.NoError(t, err)
-	assert.Equal(t, providersVersion, fileVersion(t, path))
-	again, err := newProviderStore(state)
+	again, err := newProviderStore(storage.db)
 	require.NoError(t, err)
 	list, _, revision = again.state()
 	assert.Equal(t, "4", revision)
 	assert.Equal(t, "sk-1", list[0].APIKey)
 
 	for name, content := range map[string]string{
-		"newer":    `{"version": 2, "revision": "1", "providers": []}`,
-		"not json": `{"revision": `,
+		"newer":      `{"version": 2, "revision": "1", "providers": []}`,
+		"not json":   `{"revision": `,
+		"wrong type": `{"version": 1, "revision": 3, "providers": []}`,
 	} {
+		dir := t.TempDir()
+		path := filepath.Join(dir, "providers.json")
 		require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
-		_, err := newProviderStore(state)
+		_, err := openStorage(t, dir)
 		require.Error(t, err, name)
+		_, err = os.Stat(path)
+		assert.NoError(t, err, "%s: left in place for the next start", name)
 	}
 }
 
-// The delivery IDs of a file without a version read; a damaged or newer
+// The delivery IDs of a file without a version import; a damaged or newer
 // file is dropped and the hub starts without them.
 func TestDeliveriesFilePolicy(t *testing.T) {
-	logger := slog.New(slog.DiscardHandler)
-	now := time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC)
-	expires := now.Add(time.Hour).Format(time.RFC3339)
+	expires := time.Now().Add(time.Hour).UTC().Format(time.RFC3339)
 	for name, test := range map[string]struct {
 		content string
 		kept    bool
@@ -111,18 +138,23 @@ func TestDeliveriesFilePolicy(t *testing.T) {
 		"newer":      {`{"version": 2, "deliveries": [{"id": "a", "expires": "` + expires + `"}]}`, false},
 		"not json":   {`{"version": 1, "deliveries": [`, false},
 	} {
-		path := filepath.Join(t.TempDir(), "instances.deliveries.json")
+		dir := t.TempDir()
+		path := filepath.Join(dir, "instances.deliveries.json")
 		require.NoError(t, os.WriteFile(path, []byte(test.content), 0o600))
-		d := newDeliveries(path, logger, now)
+		storage, err := openStorage(t, dir)
+		require.NoError(t, err, name)
+		d, err := newDeliveries(storage.db, time.Now)
+		require.NoError(t, err)
+		now := time.Now()
 		assert.Equal(t, !test.kept, d.add("a", now.Add(time.Hour), now), "%s: whether the ID was kept", name)
 		require.NoError(t, d.close())
-		if !test.kept {
-			assert.Equal(t, deliveriesVersion, fileVersion(t, path), "%s: written again", name)
+		if test.kept {
+			assertImported(t, path, test.content)
 		}
 	}
 }
 
-// openrouter.json without a version reads; a damaged or newer one is
+// openrouter.json without a version imports; a damaged or newer one is
 // ignored until the next refresh replaces it.
 func TestOpenRouterFilePolicy(t *testing.T) {
 	logger := slog.New(slog.DiscardHandler)
@@ -136,11 +168,17 @@ func TestOpenRouterFilePolicy(t *testing.T) {
 		"newer":      {`{"version": 2, "fetched_at": "2026-12-01T09:00:00Z", ` + models + `}`, 0},
 		"not json":   {`{"version": 1, ` + models, 0},
 	} {
-		state := filepath.Join(t.TempDir(), "instances.json")
-		path := filepath.Join(filepath.Dir(state), "openrouter.json")
+		dir := t.TempDir()
+		path := filepath.Join(dir, "openrouter.json")
 		require.NoError(t, os.WriteFile(path, []byte(test.content), 0o600))
-		b := newPriceBook(state, "", nil, logger, quartz.NewMock(t))
+		storage, err := openStorage(t, dir)
+		require.NoError(t, err, name)
+		b := newPriceBook(storage.db, "", nil, logger, quartz.NewMock(t))
 		assert.Equal(t, test.models, b.status().Models, name)
+		if test.models > 0 {
+			assertImported(t, path, test.content)
+			continue
+		}
 		data, err := os.ReadFile(path)
 		require.NoError(t, err)
 		assert.Equal(t, test.content, string(data), "%s: left as it was", name)

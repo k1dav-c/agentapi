@@ -31,8 +31,9 @@ var (
 )
 
 // summarize has the store take summary of the instance id, connected.
-func summarize(t *testing.T, s *store, id string, summary instanceapi.SummaryBody) Instance {
+func summarize(t *testing.T, of storeOf, id string, summary instanceapi.SummaryBody) Instance {
 	t.Helper()
+	s := of.base()
 	instance, ok := s.update(id, false, func(i *Instance) {
 		i.Connection = instanceapi.ConnectionConnected
 		i.Summary = &summary
@@ -41,8 +42,9 @@ func summarize(t *testing.T, s *store, id string, summary instanceapi.SummaryBod
 	return instance
 }
 
-func workOf(t *testing.T, s *store, clock quartz.Clock, id string) WorkTime {
+func workOf(t *testing.T, of storeOf, clock quartz.Clock, id string) WorkTime {
 	t.Helper()
+	s := of.base()
 	instance, ok := s.get(id)
 	require.True(t, ok)
 	return *instance.sent(clock.Now()).Work
@@ -53,7 +55,7 @@ func workOf(t *testing.T, s *store, clock quartz.Clock, id string) WorkTime {
 // is the spans that ended, and since when it works now.
 func TestWorkTime(t *testing.T) {
 	clock := workClock(t)
-	s, err := newStore("", slog.New(slog.DiscardHandler), clock)
+	s, err := newStore(nil, slog.New(slog.DiscardHandler), clock)
 	require.NoError(t, err)
 	_, _ = s.update("dev:1", true, func(i *Instance) { i.URL = "http://dev:1" })
 	summarize(t, s, "dev:1", idleSummary)
@@ -99,7 +101,7 @@ func TestWorkTime(t *testing.T) {
 // last said anything, and muting doesn't apply to working.
 func TestWorkTimeLostConnection(t *testing.T) {
 	clock := workClock(t)
-	s, err := newStore("", slog.New(slog.DiscardHandler), clock)
+	s, err := newStore(nil, slog.New(slog.DiscardHandler), clock)
 	require.NoError(t, err)
 	_, _ = s.update("dev:1", true, func(i *Instance) { i.URL = "http://dev:1" })
 	changed := summarize(t, s, "dev:1", workingSummary).ChangedAt
@@ -126,14 +128,14 @@ func TestWorkTimeLostConnection(t *testing.T) {
 	assert.Equal(t, WorkTime{Day: 660, Week: 660}, workOf(t, s, clock, "dev:1"))
 }
 
-// A restart ends the spans going on when the hub stopped; the file keeps
-// them. One a killed hub left going on ends when the hub last kept the
-// instance.
+// A restart ends the spans going on when the hub stopped; the database
+// keeps them, a row each. One a killed hub left going on ends when the hub
+// last kept the instance.
 func TestWorkTimeAcrossRestarts(t *testing.T) {
 	clock := workClock(t)
 	logger := slog.New(slog.DiscardHandler)
 	path := filepath.Join(t.TempDir(), "instances.json")
-	s, err := newStore(path, logger, clock)
+	s, err := newTrackedStore(path, logger, clock)
 	require.NoError(t, err)
 	_, _ = s.update("dev:1", true, func(i *Instance) { i.URL = "http://dev:1" })
 	summarize(t, s, "dev:1", workingSummary)
@@ -141,67 +143,44 @@ func TestWorkTimeAcrossRestarts(t *testing.T) {
 	require.NoError(t, s.close())
 
 	clock.Advance(time.Hour)
-	again, err := newStore(path, logger, clock)
+	again, err := newTrackedStore(path, logger, clock)
 	require.NoError(t, err)
 	assert.Equal(t, WorkTime{Day: 1200, Week: 1200}, workOf(t, again, clock, "dev:1"), "not the hour it was down")
 	summarize(t, again, "dev:1", workingSummary)
+	clock.Advance(30 * time.Minute)
+	_, _ = again.update("dev:1", false, func(i *Instance) { i.LastSeen = clock.Now() })
 	require.NoError(t, again.flush())
 
-	// Killed: the file says it worked, as of when it last saw it.
-	data, err := os.ReadFile(path)
-	require.NoError(t, err)
-	var file struct {
-		Instances []map[string]any `json:"instances"`
-	}
-	require.NoError(t, json.Unmarshal(data, &file))
-	first := float64(clock.Now().Add(-80 * time.Minute).Unix())
-	assert.Equal(t, map[string]any{"spans": []any{[]any{first, first + 1200}}, "since": float64(clock.Now().Unix())}, file.Instances[0]["work"])
-	clock.Advance(time.Hour)
-	var kept []storedInstance
-	require.NoError(t, json.Unmarshal(data, &struct {
-		Instances *[]storedInstance `json:"instances"`
-	}{&kept}))
-	kept[0].LastSeen = clock.Now().Add(-30 * time.Minute)
-	killed, err := encodeState(kept, hubSettings{})
-	require.NoError(t, err)
-	require.NoError(t, os.WriteFile(path, killed, 0o600))
-	after, err := newStore(path, logger, clock)
+	// Killed: the database says it worked, as of when it last saw it.
+	var spans, since int64
+	require.NoError(t, again.storage.db.SQL().QueryRow("SELECT COUNT(*) FROM work_spans WHERE instance_id = 'dev:1'").Scan(&spans))
+	require.NoError(t, again.storage.db.SQL().QueryRow("SELECT work_since FROM instances WHERE id = 'dev:1'").Scan(&since))
+	assert.EqualValues(t, 1, spans)
+	assert.Equal(t, clock.Now().Add(-30*time.Minute).Unix(), since)
+	require.NoError(t, again.kill())
+	clock.Advance(30 * time.Minute)
+	after, err := newTrackedStore(path, logger, clock)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = after.close() })
 	assert.Equal(t, WorkTime{Day: 1200 + 1800, Week: 1200 + 1800}, workOf(t, after, clock, "dev:1"))
+	require.NoError(t, after.flush())
+	require.NoError(t, after.storage.db.SQL().QueryRow("SELECT COUNT(*) FROM work_spans WHERE instance_id = 'dev:1'").Scan(&spans))
+	assert.EqualValues(t, 2, spans, "the span the killed hub left ended, and is kept")
 }
 
-// A file without work time (an earlier hub's) reads as none; a hub that
-// doesn't know the field (2.4) reads a file with it as before.
+// A file of instances without work time (an earlier hub's) imports as
+// none; one with spans imports them, a row each; damaged spans are left
+// out.
 func TestWorkTimeFiles(t *testing.T) {
 	clock := workClock(t)
 	logger := slog.New(slog.DiscardHandler)
 	path := filepath.Join(t.TempDir(), "instances.json")
 	earlier := `{"version": 1, "instances": [{"id": "dev:1", "url": "http://dev:1", "source": "webhook", "last_seen": "2026-11-01T09:00:00Z", "group": "Work"}]}`
 	require.NoError(t, os.WriteFile(path, []byte(earlier), 0o600))
-	s, err := newStore(path, logger, clock)
+	s, err := newTrackedStore(path, logger, clock)
 	require.NoError(t, err)
 	assert.Equal(t, WorkTime{}, workOf(t, s, clock, "dev:1"))
-	summarize(t, s, "dev:1", workingSummary)
-	clock.Advance(time.Minute)
 	require.NoError(t, s.close())
-
-	data, err := os.ReadFile(path)
-	require.NoError(t, err)
-	// The file as a 2.4 hub reads it: its envelope and instance, without
-	// the fields it doesn't know.
-	var old struct {
-		Version   int `json:"version"`
-		Instances []struct {
-			Record
-			Stopped  bool   `json:"stopped,omitempty"`
-			Activity string `json:"activity,omitempty"`
-		} `json:"instances"`
-	}
-	require.NoError(t, json.Unmarshal(data, &old))
-	assert.Equal(t, 1, old.Version)
-	require.Len(t, old.Instances, 1)
-	assert.Equal(t, "Work", old.Instances[0].Group)
 
 	// Damaged spans (by hand): one that ends before it starts, or
 	// overlaps the one before, is dropped.
@@ -227,7 +206,7 @@ func TestWorkTimeBounded(t *testing.T) {
 // the span going on, which the page adds itself.
 func TestRefreshWork(t *testing.T) {
 	clock := workClock(t)
-	s, err := newStore("", slog.New(slog.DiscardHandler), clock)
+	s, err := newStore(nil, slog.New(slog.DiscardHandler), clock)
 	require.NoError(t, err)
 	_, _ = s.update("dev:1", true, func(i *Instance) { i.URL = "http://dev:1" })
 	summarize(t, s, "dev:1", workingSummary)
@@ -263,7 +242,7 @@ func TestRefreshWork(t *testing.T) {
 // works; the token stays out.
 func TestWorkTimeSent(t *testing.T) {
 	clock := workClock(t)
-	s, err := newStore("", slog.New(slog.DiscardHandler), clock)
+	s, err := newStore(nil, slog.New(slog.DiscardHandler), clock)
 	require.NoError(t, err)
 	_, _ = s.update("dev:1", true, func(i *Instance) { i.URL = "http://dev:1"; i.Token = "secret" })
 	instance := summarize(t, s, "dev:1", workingSummary)

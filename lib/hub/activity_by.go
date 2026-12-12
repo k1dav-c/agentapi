@@ -3,7 +3,6 @@ package hub
 import (
 	"cmp"
 	"context"
-	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -93,6 +92,7 @@ func (a *activity) rowLocked(key string, at int64, now time.Time) *activityRow {
 	}
 	if a.bySince.IsZero() {
 		a.bySince = now.UTC().Truncate(time.Second)
+		a.dirty.meta = true
 	}
 	day := dayOfUTC(at)
 	row, ok := rows[day]
@@ -100,6 +100,7 @@ func (a *activity) rowLocked(key string, at int64, now time.Time) *activityRow {
 		row = &activityRow{}
 		rows[day] = row
 	}
+	a.dirty.by[byDay{key: key, day: day}] = struct{}{}
 	return row
 }
 
@@ -120,10 +121,8 @@ func (a *activity) addByLocked(who activityWho, at, work int64, usd float64, now
 	}
 }
 
-// addCount counts one under key at now.
-func (a *activity) addCount(key string, now time.Time) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
+// addCountLocked counts one under key at now. Caller holds a.mu.
+func (a *activity) addCountLocked(key string, now time.Time) {
 	a.foldLocked(now)
 	if row := a.rowLocked(key, now.Unix(), now); row != nil {
 		row.count++
@@ -140,6 +139,7 @@ func (a *activity) pruneByLocked(keep time.Time) bool {
 		for day := range rows {
 			if day+86400 <= keep.Unix() {
 				delete(rows, day)
+				a.dirty.by[byDay{key: key, day: day}] = struct{}{}
 				changed = true
 			}
 		}
@@ -150,6 +150,7 @@ func (a *activity) pruneByLocked(keep time.Time) bool {
 	for scope := range a.scopes {
 		if _, ok := a.recent[scope]; !ok {
 			delete(a.scopes, scope)
+			a.dirty.scopes[scope] = struct{}{}
 		}
 	}
 	return changed
@@ -169,28 +170,6 @@ func (a *activity) loadBy(file activityFile) {
 	}
 	for scope, who := range file.Scopes {
 		a.scopes[scope] = activityWho{agent: who.Agent, project: who.Project}
-	}
-}
-
-// snapshotBy puts the breakdown in file. Caller holds a.mu.
-func (a *activity) snapshotBy(file *activityFile) {
-	file.BySince = a.bySince
-	if len(a.by) > 0 {
-		file.By = make(map[string][][4]float64, len(a.by))
-	}
-	for key, rows := range a.by {
-		list := make([][4]float64, 0, len(rows))
-		for _, day := range slices.Sorted(maps.Keys(rows)) {
-			row := rows[day]
-			list = append(list, [4]float64{float64(day), float64(row.work), row.usd, float64(row.count)})
-		}
-		file.By[key] = list
-	}
-	if len(a.scopes) > 0 {
-		file.Scopes = make(map[string]activityScopeWho, len(a.scopes))
-	}
-	for scope, who := range a.scopes {
-		file.Scopes[scope] = activityScopeWho{Agent: who.agent, Project: who.project}
 	}
 }
 
@@ -229,48 +208,82 @@ type jobRound struct {
 	pr    string
 }
 
-// countJob counts in the activity, at now, what a job did from before
-// (zero for a job new to the board) to now: a round that started, its
-// pull request opened, the round done with a pull request. Each round's
-// counts once: a new round starts with no pull request.
-func (a *activity) countJob(before, after jobRound, now time.Time) {
+// countJobLocked counts in the activity, at now, what a job did from
+// before (zero for a job new to the board) to now: a round that started,
+// its pull request opened, the round done with a pull request. Each
+// round's counts once: a new round starts with no pull request. Caller
+// holds a.mu.
+func (a *activity) countJobLocked(before, after jobRound, now time.Time) {
 	newRound := after.round != before.round
 	if newRound {
-		a.addCount(byIssues, now)
+		a.addCountLocked(byIssues, now)
 	}
 	if after.pr != "" && (before.pr == "" || newRound) {
-		a.addCount(byPullRequests, now)
+		a.addCountLocked(byPullRequests, now)
 	}
 	if after.state == dispatch.JobDone && after.pr != "" && (before.state != dispatch.JobDone || newRound) {
-		a.addCount(byMerged, now)
+		a.addCountLocked(byMerged, now)
 	}
 }
 
+// countJobs counts, at now, what the jobs (the board's, by key) did since
+// the activity last counted them, and keeps where each stands: the counts
+// and where they count to are written in one transaction, so a hub that
+// stops at any moment counts each round once, from where the database has
+// it. A job the board has that the activity doesn't know started since,
+// unless the counter never ran on this database (the first start after a
+// hub before it, which counted from the board as it started): then the
+// jobs only tell it where they stand.
+func (a *activity) countJobs(jobs map[string]jobRound, now time.Time) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	tracked := a.jobsTracked
+	if !tracked {
+		a.jobsTracked = true
+		a.dirty.meta = true
+	}
+	for key, after := range jobs {
+		before, known := a.jobs[key]
+		if before == after && known {
+			continue
+		}
+		if tracked {
+			a.countJobLocked(before, after, now)
+		}
+		a.jobs[key] = after
+		a.dirty.jobs[key] = struct{}{}
+	}
+	for key := range a.jobs {
+		if _, ok := jobs[key]; !ok {
+			delete(a.jobs, key)
+			a.dirty.jobs[key] = struct{}{}
+		}
+	}
+	a.changedLocked()
+}
+
+// jobRounds is where the board's jobs stand, for the counter.
+func jobRounds(board dispatch.Board) map[string]jobRound {
+	jobs := make(map[string]jobRound, len(board.Jobs))
+	for _, job := range board.Jobs {
+		jobs[job.Key] = jobRound{round: job.Round, state: job.State, pr: job.PRURL}
+	}
+	return jobs
+}
+
 // countIssues follows the dispatch's jobs until ctx ends and counts what
-// they do in the activity (countJob). The jobs the board has when it
-// starts are where it counts from: a hub that starts again counts nothing
-// twice, and the dispatch changes only within the hub.
+// they do in the activity (countJobs), from where the database last
+// counted them: what they did while the hub didn't run, or after the
+// count it last wrote, counts too, once.
 func (h *Hub) countIssues(ctx context.Context, d *dispatch.Service) {
 	changed, cancel := d.Subscribe()
 	defer cancel()
-	seen := map[string]jobRound{}
-	for _, job := range d.Board().Jobs {
-		seen[job.Key] = jobRound{round: job.Round, state: job.State, pr: job.PRURL}
-	}
 	for {
+		h.activity.countJobs(jobRounds(d.Board()), h.clock.Now())
 		select {
 		case <-ctx.Done():
 			return
 		case <-changed:
 		}
-		jobs := d.Board().Jobs
-		next := make(map[string]jobRound, len(jobs))
-		now := h.store.clock.Now()
-		for _, job := range jobs {
-			after := jobRound{round: job.Round, state: job.State, pr: job.PRURL}
-			next[job.Key] = after
-			h.activity.countJob(seen[job.Key], after, now)
-		}
-		seen = next
 	}
 }

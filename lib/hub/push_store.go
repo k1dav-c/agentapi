@@ -9,12 +9,11 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"path/filepath"
 	"slices"
 	"sync"
 	"time"
 
-	"github.com/coder/agentapi/lib/jsonstate"
+	"github.com/coder/agentapi/lib/hubdb"
 	"github.com/coder/agentapi/lib/webpush"
 )
 
@@ -79,8 +78,7 @@ func (s pushSubscription) expired(now time.Time) bool {
 // the instances (0600), or in memory without a state path. A change is
 // written in the background within a second (persister), and on close.
 type pushStore struct {
-	path    string
-	persist *jsonstate.Writer
+	persist *hubdb.DocumentWriter
 	mu      sync.Mutex
 	key     *ecdsa.PrivateKey
 	subs    []pushSubscription
@@ -100,26 +98,25 @@ type pushFile struct {
 	Revoked       []string           `json:"revoked,omitempty"`
 }
 
-// newPushStore reads push.json beside statePath, or makes the key. It
-// forgets the devices renewed under another hub token than tokenID's;
-// those of 5.8, which kept no token, take this one.
-func newPushStore(statePath, tokenID string, logger *slog.Logger) (*pushStore, error) {
+// newPushStore reads the push devices kept in db (as push.json had them),
+// or makes the key. It forgets the devices renewed under another hub token
+// than tokenID's; those of 5.8, which kept no token, take this one.
+func newPushStore(db *hubdb.DB, tokenID string, logger *slog.Logger) (*pushStore, error) {
 	s := &pushStore{}
-	if statePath == "" {
+	if db == nil {
 		key, err := webpush.GenerateKey()
 		s.key = key
 		return s, err
 	}
-	s.path = filepath.Join(filepath.Dir(statePath), "push.json")
-	newWriter := func() *jsonstate.Writer {
-		return jsonstate.NewWriter(s.path, "the hub's push devices", s.snapshot, jsonstate.WriterOptions{Interval: persistInterval, Logger: logger})
+	newWriter := func() *hubdb.DocumentWriter {
+		return db.Document(docPush, pushVersion, s.snapshot, persistInterval)
 	}
 	var stored pushFile
-	res, err := jsonstate.Load(s.path, &stored, pushPolicy)
+	loaded, err := loadDocument(db, docPush, &stored, pushPolicy)
 	if err != nil {
 		return nil, err
 	}
-	if !res.Loaded {
+	if !loaded {
 		if s.key, err = webpush.GenerateKey(); err != nil {
 			return nil, err
 		}
@@ -134,7 +131,7 @@ func newPushStore(statePath, tokenID string, logger *slog.Logger) (*pushStore, e
 		return s, nil
 	}
 	if s.key, err = webpush.ParsePrivateKey(stored.VAPIDKey); err != nil {
-		return nil, fmt.Errorf("read %s: %w", s.path, err)
+		return nil, fmt.Errorf("read the push devices' key: %w", err)
 	}
 	s.revoked = stored.Revoked
 	for _, sub := range stored.Subscriptions {
@@ -162,14 +159,14 @@ func (s *pushStore) snapshot() ([]byte, error) {
 	return json.MarshalIndent(pushFile{Version: pushVersion, VAPIDKey: encoded, Subscriptions: s.subs, Revoked: s.revoked}, "", "  ")
 }
 
-// changedLocked has the file written. Caller holds s.mu.
+// changedLocked has the database write the push document soon. Caller holds s.mu.
 func (s *pushStore) changedLocked() {
 	if s.persist != nil {
 		s.persist.Mark()
 	}
 }
 
-// close writes what the file doesn't have yet.
+// close writes what the database doesn't have yet.
 func (s *pushStore) close() error {
 	if s.persist == nil {
 		return nil

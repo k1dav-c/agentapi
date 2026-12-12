@@ -17,7 +17,7 @@ import (
 // the one it got, in order.
 func TestSubscriberCallsBackIntoTheStore(t *testing.T) {
 	clock := workClock(t)
-	s, err := newStore("", slog.New(slog.DiscardHandler), clock)
+	s, err := newStore(nil, slog.New(slog.DiscardHandler), clock)
 	require.NoError(t, err)
 	var got []string
 	s.onChange(func(c change) {
@@ -49,7 +49,7 @@ func TestSubscriberCallsBackIntoTheStore(t *testing.T) {
 // Changes of many goroutines reach every subscriber once each, in the
 // order of their seq.
 func TestChangesInOrder(t *testing.T) {
-	s, err := newStore("", slog.New(slog.DiscardHandler), workClock(t))
+	s, err := newStore(nil, slog.New(slog.DiscardHandler), workClock(t))
 	require.NoError(t, err)
 	var mu sync.Mutex
 	var seqs []uint64
@@ -78,7 +78,7 @@ func TestChangesInOrder(t *testing.T) {
 // gets none of the changes the instances it got at first have.
 func TestChannelSubscribersGetVisibleChanges(t *testing.T) {
 	clock := workClock(t)
-	s, err := newStore("", slog.New(slog.DiscardHandler), clock)
+	s, err := newStore(nil, slog.New(slog.DiscardHandler), clock)
 	require.NoError(t, err)
 	_, _ = s.update("dev:1", true, func(i *Instance) { i.URL = "http://dev:1" })
 	instances, _, events := s.subscribe()
@@ -100,7 +100,7 @@ func TestChannelSubscribersGetVisibleChanges(t *testing.T) {
 // instance's replaces one the dispatch hasn't taken yet.
 func TestSightings(t *testing.T) {
 	clock := workClock(t)
-	s, err := newStore("", slog.New(slog.DiscardHandler), clock)
+	s, err := newStore(nil, slog.New(slog.DiscardHandler), clock)
 	require.NoError(t, err)
 	q := newSightings()
 	s.onChange(q.see)

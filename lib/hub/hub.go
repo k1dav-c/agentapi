@@ -21,6 +21,7 @@ import (
 
 	"github.com/coder/agentapi/lib/dispatch"
 	"github.com/coder/agentapi/lib/httpmw"
+	"github.com/coder/agentapi/lib/hubdb"
 	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/jsonapi"
 	"github.com/coder/agentapi/lib/netaddr"
@@ -52,7 +53,11 @@ type Config struct {
 	// interface), which the URLs machines join it by name (GET /api/join).
 	Bind string
 	Port int
-	// StatePath keeps the instances across restarts; empty keeps none.
+	// Storage is the hub's database (OpenStorage), which the caller closes
+	// after the hub. Without it, StatePath names where the hub opens one of
+	// its own (hub.db next to it, importing the files a hub before it kept
+	// there); empty keeps nothing across restarts.
+	Storage   *Storage
 	StatePath string
 	// ChatBasePath is where the hub serves the chat UI, by default /chat.
 	ChatBasePath string
@@ -84,8 +89,10 @@ type Config struct {
 
 // Hub is the server.
 type Hub struct {
-	config     Config
-	logger     *slog.Logger
+	config Config
+	logger *slog.Logger
+	// ownStorage is the database New opened, which Close closes.
+	ownStorage *Storage
 	store      *store
 	activity   *activity
 	sightings  *sightings
@@ -136,15 +143,52 @@ func New(config Config) (*Hub, error) {
 	if client == nil {
 		client = &http.Client{Transport: newTransport()}
 	}
-	st, err := newStore(config.StatePath, config.Logger, config.Clock)
+	// The database: the caller's (agentapi hub serve, whose dispatch keeps
+	// its state in it too), else one of the hub's own next to StatePath.
+	storage, owned := config.Storage, false
+	if storage == nil && config.StatePath != "" {
+		var err error
+		if storage, err = OpenStorage(config.StatePath, StorageOptions{Logger: config.Logger}); err != nil {
+			return nil, err
+		}
+		owned = true
+	}
+	h, err := newHub(config, storage, client)
+	if err != nil {
+		if owned {
+			_ = storage.Close()
+		}
+		return nil, err
+	}
+	if owned {
+		h.ownStorage = storage
+	}
+	return h, nil
+}
+
+// newHub is New's hub on storage (nil keeps nothing).
+func newHub(config Config, storage *Storage, client *http.Client) (*Hub, error) {
+	var db *hubdb.DB
+	if storage != nil {
+		db = storage.db
+	}
+	st, err := newStore(db, config.Logger, config.Clock)
 	if err != nil {
 		return nil, err
 	}
-	providers, err := newProviderStore(config.StatePath)
+	activity, err := newActivity(db, config.Clock.Now())
 	if err != nil {
 		return nil, err
 	}
-	devices, err := newPushStore(config.StatePath, pushTokenID(config.Token), config.Logger)
+	deliveries, err := newDeliveries(db, func() time.Time { return config.Clock.Now() })
+	if err != nil {
+		return nil, err
+	}
+	providers, err := newProviderStore(db)
+	if err != nil {
+		return nil, err
+	}
+	devices, err := newPushStore(db, pushTokenID(config.Token), config.Logger)
 	if err != nil {
 		return nil, err
 	}
@@ -152,24 +196,14 @@ func New(config Config) (*Hub, error) {
 	if pushClient == nil {
 		pushClient = newPushClient()
 	}
-	prices := newPriceBook(config.StatePath, config.OpenRouterURL, &http.Client{Transport: newTransport()}, config.Logger, config.Clock)
-	var deliveriesFile string
-	if config.StatePath != "" {
-		deliveriesFile = deliveriesPath(config.StatePath)
-	}
+	prices := newPriceBook(db, config.OpenRouterURL, &http.Client{Transport: newTransport()}, config.Logger, config.Clock)
 	h := &Hub{
-		config: config, logger: config.Logger, store: st, providers: providers, prices: prices, client: client,
-		clock:      config.Clock,
-		deliveries: newDeliveries(deliveriesFile, config.Logger, config.Clock.Now()),
+		config: config, logger: config.Logger, store: st, activity: activity, providers: providers, prices: prices, client: client,
+		clock: config.Clock, deliveries: deliveries,
 		interfaces: netaddr.Interfaces, watchers: map[string]context.CancelFunc{},
 		streamWriteTimeout: streamWriteTimeout,
 	}
 	// What the store's changes set off elsewhere.
-	if config.StatePath != "" {
-		h.activity = newActivity(activityPath(config.StatePath), config.Logger, config.Clock.Now())
-	} else {
-		h.activity = newActivity("", config.Logger, config.Clock.Now())
-	}
 	h.activity.follow(st)
 	h.sightings = newSightings()
 	if config.Dispatch != nil {
@@ -240,12 +274,16 @@ func (h *Hub) maintain(ctx context.Context) {
 	}
 }
 
-// Close writes the changes the hub's files haven't kept yet, and stops
-// writing them: it writes a change within a second, and on Close. Call it
-// once the hub stops, after Run returned.
+// Close writes the changes the database doesn't have yet (it writes a
+// change within a second, and on Close), and closes the database if New
+// opened it. Call it once the hub stops, after Run returned.
 func (h *Hub) Close() error {
 	// The store first: the spans of work it ends go to the activity.
-	return errors.Join(h.store.close(), h.activity.close(), h.deliveries.close(), h.push.devices.close())
+	err := errors.Join(h.store.close(), h.activity.close(), h.deliveries.close(), h.push.devices.close())
+	if h.ownStorage != nil {
+		err = errors.Join(err, h.ownStorage.Close())
+	}
+	return err
 }
 
 // tokenFor is the API token the hub sends to instance.

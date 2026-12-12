@@ -62,7 +62,6 @@ func startHubWith(t *testing.T, config hub.Config, run bool) *httptest.Server {
 	h, err := hub.New(config)
 	require.NoError(t, err)
 	srv := httptest.NewServer(h.Handler())
-	hubs.Store(srv.URL, h)
 	stop := func() {}
 	if run {
 		ctx, cancel := context.WithCancel(context.Background())
@@ -76,12 +75,43 @@ func startHubWith(t *testing.T, config hub.Config, run bool) *httptest.Server {
 			<-done
 		}
 	}
-	t.Cleanup(func() {
-		srv.Close()
-		stop()
-		_ = h.Close()
-	})
+	var once sync.Once
+	closeHub := func() {
+		once.Do(func() {
+			srv.Close()
+			stop()
+			_ = h.Close()
+		})
+	}
+	hubs.Store(srv.URL, &testHub{hub: h, close: closeHub})
+	t.Cleanup(closeHub)
 	return srv
+}
+
+// killHub has the hub at hubURL write its database, then closes it as a
+// hub that is killed leaves it, for a test that starts another hub on it
+// while the first one's goroutines go on.
+func killHub(t *testing.T, hubURL string) {
+	t.Helper()
+	flushHub(t, hubURL)
+	h, ok := hubs.Load(hubURL)
+	require.True(t, ok)
+	require.NoError(t, h.(*testHub).hub.Kill())
+}
+
+// testHub is a hub startHubWith started, and what stops it.
+type testHub struct {
+	hub   *hub.Hub
+	close func()
+}
+
+// stopHub stops the hub at hubURL as agentapi hub serve does when it
+// stops, for a test that starts another on its database.
+func stopHub(t *testing.T, hubURL string) {
+	t.Helper()
+	h, ok := hubs.Load(hubURL)
+	require.True(t, ok)
+	h.(*testHub).close()
 }
 
 // following is the config of a hub that keeps its instances in statePath
@@ -91,13 +121,13 @@ func following(statePath string) hub.Config {
 	return hub.Config{InstanceToken: instanceToken, StatePath: statePath, ConnectGrace: 200 * time.Millisecond}
 }
 
-// flushHub has the hub at hubURL write its files now: it writes a change
-// within a second.
+// flushHub has the hub at hubURL write its database now: it writes a
+// change within a second.
 func flushHub(t *testing.T, hubURL string) {
 	t.Helper()
 	h, ok := hubs.Load(hubURL)
 	require.True(t, ok)
-	require.NoError(t, h.(*hub.Hub).Flush())
+	require.NoError(t, h.(*testHub).hub.Flush())
 }
 
 // startInstance runs an AgentAPI with a fake native agent that needs
@@ -284,9 +314,9 @@ func TestHub(t *testing.T) {
 	escaped := strings.ReplaceAll(url.PathEscape(id), ":", "%3A")
 	require.Equal(t, http.StatusOK, request(t, http.MethodGet, hubSrv.URL+"/i/"+escaped+"/status", hubToken, nil, nil))
 
-	// The file keeps the instance, readable by its owner only.
+	// The database keeps the instance, readable by its owner only.
 	flushHub(t, hubSrv.URL)
-	info, err := os.Stat(statePath)
+	info, err := os.Stat(filepath.Join(filepath.Dir(statePath), "hub.db"))
 	require.NoError(t, err)
 	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
 
@@ -311,7 +341,7 @@ func TestHub(t *testing.T) {
 	}
 
 	// A hub that starts again knows the instance.
-	flushHub(t, hubSrv.URL)
+	killHub(t, hubSrv.URL)
 	again := startHubWith(t, following(statePath), true)
 	require.Eventually(t, func() bool {
 		list := instances(t, again.URL)
@@ -708,7 +738,7 @@ func TestHubRestartRefusesAMove(t *testing.T) {
 	first := startHubWith(t, following(statePath), true)
 	joined := joinInstance(t, first.URL, inst.URL)
 	otherURL, got := elsewhere(t)
-	flushHub(t, first.URL)
+	killHub(t, first.URL)
 
 	inst.hold.Store(true)
 	again := startHubWith(t, hub.Config{InstanceToken: instanceToken, StatePath: statePath, ConnectGrace: 5 * time.Second}, true)
@@ -1002,7 +1032,7 @@ func TestHubGroups(t *testing.T) {
 	assert.Equal(t, "Client work", instances(t, hubSrv.URL)[0].Group)
 
 	// A hub that starts again knows it.
-	flushHub(t, hubSrv.URL)
+	killHub(t, hubSrv.URL)
 	again := startHubWith(t, following(statePath), true)
 	assert.Equal(t, "Client work", instances(t, again.URL)[0].Group)
 	var ungrouped hub.Instance
@@ -1065,15 +1095,12 @@ func TestHubDamagedState(t *testing.T) {
 			}
 			require.Equal(t, http.StatusNoContent, postEvent(t, srv.URL, started, hubSecret, time.Now()))
 			require.NoError(t, h.Close())
-			data, err := os.ReadFile(statePath)
+			again, err := hub.New(hub.Config{Token: hubToken, Secret: hubSecret, StatePath: statePath})
 			require.NoError(t, err)
-			var stored struct {
-				Version   int              `json:"version"`
-				Instances []map[string]any `json:"instances"`
-			}
-			require.NoError(t, json.Unmarshal(data, &stored))
-			assert.Equal(t, 1, stored.Version)
-			assert.Len(t, stored.Instances, 1)
+			t.Cleanup(func() { _ = again.Close() })
+			againSrv := httptest.NewServer(again.Handler())
+			t.Cleanup(againSrv.Close)
+			assert.Len(t, instances(t, againSrv.URL), 1, "kept in the database")
 		})
 	}
 }
@@ -1224,8 +1251,8 @@ func TestHubChangedAt(t *testing.T) {
 	assert.True(t, instances(t, hubURL)[0].ChangedAt.Equal(gone.ChangedAt), "heard of while unreachable")
 }
 
-// The hub keeps the delivery IDs it took next to its instances: a copy of
-// an event replayed just after it restarts is refused, as before it.
+// The hub keeps the delivery IDs it took in its database: a copy of an
+// event replayed just after it restarts is refused, as before it.
 func TestHubRefusesAReplayAfterARestart(t *testing.T) {
 	statePath := filepath.Join(t.TempDir(), "instances.json")
 	first := startHubWith(t, hub.Config{StatePath: statePath}, false).URL
@@ -1236,9 +1263,7 @@ func TestHubRefusesAReplayAfterARestart(t *testing.T) {
 	signedAt := time.Now()
 	require.Equal(t, http.StatusNoContent, postEvent(t, first, event, hubSecret, signedAt))
 	require.Equal(t, http.StatusNoContent, request(t, http.MethodDelete, first+"/api/instances/dev-1:3284", hubToken, nil, nil))
-	flushHub(t, first)
-	_, err := os.Stat(strings.TrimSuffix(statePath, ".json") + ".deliveries.json")
-	require.NoError(t, err)
+	killHub(t, first)
 
 	again := startHubWith(t, hub.Config{StatePath: statePath}, false).URL
 	require.Equal(t, http.StatusNoContent, postEvent(t, again, event, hubSecret, signedAt))

@@ -1,7 +1,6 @@
 package hub
 
 import (
-	"encoding/json"
 	"errors"
 	"log/slog"
 	"os"
@@ -13,18 +12,21 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/coder/agentapi/lib/hubdb"
 	"github.com/coder/agentapi/lib/instanceapi"
 )
 
-// The file is an envelope with its version, kept as the hub found it in
-// the .bak.
+// The file of instances of a hub before the database imports: the
+// {version: 1} envelope with each instance's token and group, kept as it
+// was in .bak and, once imported, as .pre-sqlite for a downgrade. The
+// database keeps the changes after it.
 func TestStateFileFormats(t *testing.T) {
 	logger := slog.New(slog.DiscardHandler)
 	path := filepath.Join(t.TempDir(), "instances.json")
 	legacy := `{"version": 1, "instances": [{"id": "dev:1", "url": "http://dev:1", "source": "manual", "token": "its-own", "group": "Work", "last_seen": "2026-11-01T09:00:00Z"}]}`
 	require.NoError(t, os.WriteFile(path, []byte(legacy), 0o600))
 
-	s, err := newStore(path, logger, quartz.NewMock(t))
+	s, err := newTrackedStore(path, logger, quartz.NewMock(t))
 	require.NoError(t, err)
 	instance, ok := s.get("dev:1")
 	require.True(t, ok)
@@ -33,31 +35,20 @@ func TestStateFileFormats(t *testing.T) {
 	backup, err := os.ReadFile(path + ".bak")
 	require.NoError(t, err)
 	assert.Equal(t, legacy, string(backup), "the file as the hub found it")
-	info, err := os.Stat(path + ".bak")
+	assertImported(t, path, legacy)
+	info, err := os.Stat(filepath.Join(filepath.Dir(path), hubdb.FileName))
 	require.NoError(t, err)
 	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm(), "it holds tokens")
 
 	_, _ = s.update("dev:1", false, func(i *Instance) { i.Group = "Play" })
 	require.NoError(t, s.close())
-	data, err := os.ReadFile(path)
-	require.NoError(t, err)
-	var file struct {
-		Version   int              `json:"version"`
-		Instances []map[string]any `json:"instances"`
-	}
-	require.NoError(t, json.Unmarshal(data, &file))
-	assert.Equal(t, stateVersion, file.Version)
-	require.Len(t, file.Instances, 1)
-	assert.Equal(t, "Play", file.Instances[0]["group"])
 
-	again, err := newStore(path, logger, quartz.NewMock(t))
+	again, err := newTrackedStore(path, logger, quartz.NewMock(t))
 	require.NoError(t, err)
 	defer func() { _ = again.close() }()
 	instance, _ = again.get("dev:1")
 	assert.Equal(t, "Play", instance.Group)
-	backup, err = os.ReadFile(path + ".bak")
-	require.NoError(t, err)
-	assert.Equal(t, string(data), string(backup))
+	assert.Equal(t, "its-own", instance.Token)
 }
 
 // A file of a newer hub stops the hub, as it was: taken for damaged, it
@@ -90,7 +81,7 @@ func TestStateFileDamaged(t *testing.T) {
 	} {
 		path := filepath.Join(t.TempDir(), "instances.json")
 		require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
-		s, err := newStore(path, logger, quartz.NewMock(t))
+		s, err := newTrackedStore(path, logger, quartz.NewMock(t))
 		require.NoError(t, err, name)
 		_, ok := s.get("dev:1")
 		assert.False(t, ok, name)
@@ -104,14 +95,13 @@ func TestStateFileDamaged(t *testing.T) {
 	}
 }
 
-// The file keeps where the hub last read an instance's summary; a hub
+// The database keeps where the hub last read an instance's summary; a hub
 // that starts again follows it there first, not at a URL an event moved
-// it to that never answered. A hub before 3.0.1 reads the file too: it
-// ignores the field.
+// it to that never answered.
 func TestStateKeepsTheConfirmedURL(t *testing.T) {
 	logger := slog.New(slog.DiscardHandler)
 	path := filepath.Join(t.TempDir(), "instances.json")
-	s, err := newStore(path, logger, quartz.NewMock(t))
+	s, err := newTrackedStore(path, logger, quartz.NewMock(t))
 	require.NoError(t, err)
 	_, _ = s.update("dev:1", true, func(i *Instance) {
 		i.URL = "http://dev:2"
@@ -123,24 +113,8 @@ func TestStateKeepsTheConfirmedURL(t *testing.T) {
 		i.Source = SourceWebhook
 	})
 	require.NoError(t, s.close())
-	data, err := os.ReadFile(path)
-	require.NoError(t, err)
-	var file struct {
-		Version   int `json:"version"`
-		Instances []struct {
-			ID           string `json:"id"`
-			URL          string `json:"url"`
-			ConfirmedURL string `json:"confirmed_url"`
-		} `json:"instances"`
-	}
-	require.NoError(t, json.Unmarshal(data, &file))
-	assert.Equal(t, 1, file.Version, "an older hub still reads it")
-	require.Len(t, file.Instances, 2)
-	assert.Equal(t, "http://dev:2", file.Instances[0].URL)
-	assert.Equal(t, "http://dev:1", file.Instances[0].ConfirmedURL)
-	assert.Empty(t, file.Instances[1].ConfirmedURL, "never confirmed")
 
-	again, err := newStore(path, logger, quartz.NewMock(t))
+	again, err := newTrackedStore(path, logger, quartz.NewMock(t))
 	require.NoError(t, err)
 	defer func() { _ = again.close() }()
 	instance, _ := again.get("dev:1")
@@ -151,8 +125,9 @@ func TestStateKeepsTheConfirmedURL(t *testing.T) {
 }
 
 // setFavorites keeps list as the store's favorites.
-func setFavorites(t *testing.T, s *store, list []Favorite) {
+func setFavorites(t *testing.T, of storeOf, list []Favorite) {
 	t.Helper()
+	s := of.base()
 	_, err := s.updateSettings(func(settings *hubSettings) error {
 		settings.Favorites = list
 		return nil
@@ -160,35 +135,22 @@ func setFavorites(t *testing.T, s *store, list []Favorite) {
 	require.NoError(t, err)
 }
 
-// The file keeps the hub's settings next to the instances, and reads the
-// favorites a hub of 3.5 to 3.7 kept at the top level. One edited by hand
-// with favorites the API refuses starts without them, and with its
-// instances; one without favorites (a hub before 3.5) starts with none.
+// The database keeps the hub's settings next to the instances. A file of
+// instances of a hub before it imports them; its favorites at the top
+// level (a hub of 3.5 to 3.7) aren't read. One edited by hand with
+// favorites the API refuses starts without them, and with its instances;
+// one without favorites (a hub before 3.5) starts with none.
 func TestStateKeepsTheSettings(t *testing.T) {
 	logger := slog.New(slog.DiscardHandler)
 	path := filepath.Join(t.TempDir(), "instances.json")
-	s, err := newStore(path, logger, quartz.NewMock(t))
+	s, err := newTrackedStore(path, logger, quartz.NewMock(t))
 	require.NoError(t, err)
 	assert.Equal(t, []Favorite{}, s.getSettings().Favorites, "none in a new file")
 	review := []Favorite{{ID: "a", Title: "Review", Text: "Review the diff."}}
 	setFavorites(t, s, review)
 	require.NoError(t, s.close())
 
-	data, err := os.ReadFile(path)
-	require.NoError(t, err)
-	var file struct {
-		Version  int `json:"version"`
-		Settings struct {
-			Favorites []Favorite `json:"favorites"`
-		} `json:"settings"`
-		Favorites *[]Favorite `json:"favorites"`
-	}
-	require.NoError(t, json.Unmarshal(data, &file))
-	assert.Equal(t, 1, file.Version, "an older hub still reads it")
-	assert.Equal(t, review, file.Settings.Favorites)
-	assert.Nil(t, file.Favorites, "no second copy at the top level")
-
-	again, err := newStore(path, logger, quartz.NewMock(t))
+	again, err := newTrackedStore(path, logger, quartz.NewMock(t))
 	require.NoError(t, err)
 	assert.Equal(t, review, again.getSettings().Favorites)
 	require.NoError(t, again.close())
@@ -205,8 +167,9 @@ func TestStateKeepsTheSettings(t *testing.T) {
 		"refused":     {`{"version": 1, "instances": [{"id": "dev:1", "url": "http://dev:1"}], "settings": {"favorites": [{"id": "a b", "text": "x"}]}}`, []Favorite{}},
 		"no settings": {`{"version": 1, "instances": [{"id": "dev:1", "url": "http://dev:1"}]}`, []Favorite{}},
 	} {
+		path := filepath.Join(t.TempDir(), "instances.json")
 		require.NoError(t, os.WriteFile(path, []byte(test.content), 0o600))
-		s, err := newStore(path, logger, quartz.NewMock(t))
+		s, err := newTrackedStore(path, logger, quartz.NewMock(t))
 		require.NoError(t, err, name)
 		assert.Equal(t, test.favorites, s.getSettings().Favorites, name)
 		_, ok := s.get("dev:1")
@@ -218,7 +181,7 @@ func TestStateKeepsTheSettings(t *testing.T) {
 // A change of the settings that fails changes nothing and tells no one;
 // one that changes nothing tells no one either.
 func TestUpdateSettings(t *testing.T) {
-	s, err := newStore("", slog.New(slog.DiscardHandler), quartz.NewMock(t))
+	s, err := newStore(nil, slog.New(slog.DiscardHandler), quartz.NewMock(t))
 	require.NoError(t, err)
 	_, _, events := s.subscribe()
 	review := []Favorite{{ID: "a", Text: "Review the diff."}}
