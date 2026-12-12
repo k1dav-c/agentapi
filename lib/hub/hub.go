@@ -190,6 +190,7 @@ func (h *Hub) Run(ctx context.Context) {
 			h.watch(instance)
 		}
 	}
+	h.watchWG.Go(func() { h.maintain(ctx) })
 	h.watchWG.Go(func() { h.prices.run(ctx, h.providers.get) })
 	h.watchWG.Go(func() { h.notifyPush(ctx) })
 	if d := h.config.Dispatch; d != nil {
@@ -199,6 +200,30 @@ func (h *Hub) Run(ctx context.Context) {
 	<-ctx.Done()
 	h.watchWG.Wait()
 	h.push.stop()
+}
+
+// maintenanceInterval is how often the hub looks at what changes with
+// time alone: the work times whose windows moved, and the machines that
+// went offline without a word.
+const maintenanceInterval = 15 * time.Second
+
+// maintain does the hub's upkeep every maintenanceInterval until ctx ends:
+// once for the hub, whether or not a browser watches; the browsers get what
+// changed as events.
+func (h *Hub) maintain(ctx context.Context) {
+	ticker := h.clock.NewTicker(maintenanceInterval, "hub", "maintenance")
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			h.store.refreshWork()
+			if d := h.config.Dispatch; d != nil {
+				d.CheckOnline()
+			}
+		}
+	}
 }
 
 // Close writes the changes the hub's files haven't kept yet, and stops

@@ -104,13 +104,6 @@ func (h *Hub) streamEvents(w http.ResponseWriter, r *http.Request) {
 			if !send("heartbeat", heartbeatEvent{Time: h.clock.Now()}) {
 				return
 			}
-			// The work times that moved come as changes, to every
-			// subscriber; the store tells each instance once.
-			h.store.refreshWork()
-			// So do the machines that went offline without a word.
-			if d := h.config.Dispatch; d != nil {
-				d.CheckOnline()
-			}
 		case <-board:
 			if !send("dispatch", h.config.Dispatch.Board()) {
 				return

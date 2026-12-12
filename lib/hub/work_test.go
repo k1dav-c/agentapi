@@ -1,6 +1,7 @@
 package hub
 
 import (
+	"context"
 	"encoding/json"
 	"log/slog"
 	"os"
@@ -279,4 +280,36 @@ func TestWorkTimeSent(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, string(data), `"work":{"last_24h_seconds":90,"last_7d_seconds":90}`)
 	assert.NotContains(t, string(instance.seen()), `"work"`, "what browsers see of a change leaves it out")
+}
+
+// The hub's upkeep runs on its own ticker, with no browser watching: a work
+// time whose window moved reaches the subscribers once per tick.
+func TestMaintenanceWithoutBrowsers(t *testing.T) {
+	clock := workClock(t)
+	h, err := New(Config{Token: "t", Secret: "s", Clock: clock})
+	require.NoError(t, err)
+	_, _ = h.store.update("dev:1", true, func(i *Instance) { i.URL = "http://dev:1" })
+	summarize(t, h.store, "dev:1", workingSummary)
+	clock.Advance(time.Hour)
+	_, _ = h.store.update("dev:1", false, func(i *Instance) { i.Connection = instanceapi.ConnectionStopped })
+	// A day later, the hour is about to slide out of the day's window.
+	clock.Advance(23 * time.Hour)
+	_, _, events := h.store.subscribe()
+	t.Cleanup(func() { h.store.unsubscribe(events) })
+
+	ticker := clock.Trap().NewTicker("hub", "maintenance")
+	defer ticker.Close()
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { h.Run(ctx); close(done) }()
+	t.Cleanup(func() { cancel(); <-done })
+	ticker.MustWait(t.Context()).Release()
+
+	clock.Advance(maintenanceInterval).MustWait(t.Context())
+	require.Eventually(t, func() bool { return len(events) == 1 }, 5*time.Second, time.Millisecond, "a span slides out")
+	event := <-events
+	assert.Equal(t, "dev:1", event.Instance.ID)
+	assert.Equal(t, int64(3600-15), event.Instance.work.at(clock.Now()).Day)
+	clock.Advance(maintenanceInterval).MustWait(t.Context())
+	assert.Never(t, func() bool { return len(events) > 0 }, 50*time.Millisecond, 5*time.Millisecond, "within the minute")
 }
