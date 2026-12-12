@@ -10,7 +10,6 @@ import (
 
 	conv "github.com/coder/agentapi/lib/conversation"
 	"github.com/coder/agentapi/lib/convstate"
-	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/native"
 	"github.com/coder/agentapi/lib/sessions"
 )
@@ -169,24 +168,25 @@ func (s *Server) resumeSession(_ context.Context, input *ResumeSessionRequest) (
 	// step, before anything is cleared: a refused switch leaves the
 	// conversation as it was.
 	replacement, err := s.native.BeginSwitch(native.Resume{Ref: input.ID, Fork: input.Body.Fork}, history.Messages, func() {
-		s.emitter.SetLifecycle(instanceapi.LifecycleRestarting)
 		// The conversation, its queue and its requests are the old
 		// session's.
 		s.forgetConversationLocked()
 		s.emitter.LoadRichMessages(history.Rich)
 	})
-	if errors.Is(err, native.ErrTurnActive) {
+	switch {
+	case errors.Is(err, native.ErrTurnActive):
 		return nil, huma.Error409Conflict("the agent is working on a turn or compacting its context; interrupt it or wait until it is done")
-	}
-	if err != nil {
+	case errors.Is(refusal(err), errStopping), errors.Is(err, errRestarting):
+		return nil, huma.Error409Conflict(refusal(err).Error())
+	case err != nil:
 		return nil, fmt.Errorf("failed to open the session: %w", err)
 	}
-	switch err := s.runRestartLocked(agentRestart{run: replacement.Start, done: func() {
+	switch err := s.runReplacementLocked(replacement, nil, func() {
 		if !input.Body.Fork {
 			// A copy is named by the agent, if at all.
 			s.emitter.SetSessionName(history.Title)
 		}
-	}}); {
+	}); {
 	case errors.Is(err, errStopping):
 		return nil, huma.Error409Conflict(err.Error())
 	case err != nil:

@@ -243,8 +243,6 @@ func (s *Server) postAgentUpdate(_ context.Context, input *AgentUpdateRequest) (
 // the restart.
 func (s *Server) runAgentUpdate(run *agentUpdateRun, from string) {
 	a := s.agentCLI
-	// Any replacement of the agent after the update starts the new CLI.
-	replaced := s.replacements.Load()
 	if err := a.config.Update(run.ctx); err != nil {
 		if run.ctx.Err() != nil {
 			err = errStopping
@@ -252,6 +250,9 @@ func (s *Server) runAgentUpdate(run *agentUpdateRun, from string) {
 		a.end(run, "", err, s.clock.Now())
 		return
 	}
+	// Any agent launched from now on, by whichever replacement, runs the
+	// new CLI.
+	launches := s.sup.Launches()
 	to := a.readVersion(run.ctx)
 	a.mu.Lock()
 	if a.run == run {
@@ -263,7 +264,7 @@ func (s *Server) runAgentUpdate(run *agentUpdateRun, from string) {
 		a.end(run, to, nil, s.clock.Now())
 		return
 	}
-	switch err := s.awaitAgentUpdateRestart(run, replaced); {
+	switch err := s.awaitAgentUpdateRestart(run, launches); {
 	case errors.Is(err, errAgentReplaced):
 		a.logger.Info("The agent restarted into the updated CLI meanwhile", "version", to)
 	case err != nil:
@@ -274,16 +275,17 @@ func (s *Server) runAgentUpdate(run *agentUpdateRun, from string) {
 	a.end(run, a.readVersion(run.ctx), nil, s.clock.Now())
 }
 
-// errAgentReplaced: the agent was replaced (a restart, a resumed session,
-// a switch of providers) after the update, so it runs the new CLI.
+// errAgentReplaced: an agent was launched after the update (a restart, a
+// resumed session, a switch of providers, the conversation's own start of
+// an agent that exited or recovery), so it runs the new CLI.
 var errAgentReplaced = errors.New("the agent was replaced")
 
 // awaitAgentUpdateRestart restarts the agent of run on its session once it
 // is idle, or at once if run restarts now; meanwhile the state says it
-// waits. It returns errAgentReplaced when the agent was replaced since
-// replaced replacements, and an error when run was cancelled, the server
-// stops or the restart failed.
-func (s *Server) awaitAgentUpdateRestart(run *agentUpdateRun, replaced uint64) error {
+// waits. It returns errAgentReplaced once an agent was launched since
+// launches (Supervisor.Launches) and no replacement is under way, and an
+// error when run was cancelled, the server stops or the restart failed.
+func (s *Server) awaitAgentUpdateRestart(run *agentUpdateRun, launches uint64) error {
 	// Subscribed first, so no change goes unseen.
 	statusChanges := func(t convstate.EventType) bool { return t == convstate.EventTypeStatusChange }
 	id, changes, _ := s.emitter.SubscribeTo(statusChanges, 0, "")
@@ -295,7 +297,7 @@ func (s *Server) awaitAgentUpdateRestart(run *agentUpdateRun, replaced uint64) e
 	waiting := false
 	now := run.now
 	for {
-		done, err := s.restartForAgentUpdate(run, replaced)
+		done, err := s.restartForAgentUpdate(run, launches)
 		switch {
 		case done:
 			return err
@@ -330,20 +332,28 @@ var errAgentUpdateCancelled = errors.New("the update was cancelled")
 
 // restartForAgentUpdate restarts the agent of run on its session once the
 // agent is idle, or at once if run restarts now: the state says
-// restarting, and messages wait in the queue meanwhile (runRestartLocked).
-// It reports whether it is done, with the error it ended with: the
-// restart's, errAgentReplaced, errAgentUpdateCancelled or errStopping.
-func (s *Server) restartForAgentUpdate(run *agentUpdateRun, replaced uint64) (bool, error) {
+// restarting, and messages wait in the queue meanwhile
+// (runReplacementLocked). It reports whether it is done, with the error it
+// ended with: the restart's, errAgentReplaced, errAgentUpdateCancelled or
+// errStopping.
+func (s *Server) restartForAgentUpdate(run *agentUpdateRun, launches uint64) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.replacements.Load() != replaced {
+	if s.shutdownCtx.Err() != nil {
+		return true, errStopping
+	}
+	switch {
+	case s.sup.Replacing():
+		// Whoever replaces the agent now launches the new CLI: the
+		// update waits for it rather than restarting the agent again.
+		return false, nil
+	case s.sup.Launches() != launches:
 		return true, errAgentReplaced
 	}
 	switch err := s.restartRefusedLocked(); {
 	case errors.Is(err, errStopping):
 		return true, err
 	case err != nil:
-		// Another restart is under way: the one after it is the agent's.
 		return false, nil
 	}
 	if !run.isNow() && s.native.Busy() {
@@ -355,11 +365,16 @@ func (s *Server) restartForAgentUpdate(run *agentUpdateRun, replaced uint64) (bo
 	s.logger.Info("Restarting the agent on its session into the updated CLI")
 	replacement, err := s.native.BeginRelaunch()
 	if err != nil {
-		return true, err
+		// The supervisor's refusal: AgentAPI stops, or another
+		// replacement began first, which the next check waits for.
+		if err = refusal(err); errors.Is(err, errStopping) {
+			return true, err
+		}
+		s.agentCLI.advance(run, instanceapi.AgentUpdateStateWaiting, s.clock.Now())
+		return false, nil
 	}
-	s.emitter.SetLifecycle(instanceapi.LifecycleRestarting)
 	// The update ran already: not the restart's own (beginRestart).
-	if err := s.runRestartLocked(agentRestart{run: replacement.Start}); err != nil {
+	if err := s.runReplacementLocked(replacement, nil, nil); err != nil {
 		if errors.Is(err, errStopping) {
 			return true, err
 		}

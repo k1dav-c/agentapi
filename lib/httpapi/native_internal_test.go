@@ -185,14 +185,16 @@ func TestNativeTickContinuesWhenDue(t *testing.T) {
 	a.Sink().TurnCompleted(native.TurnResult{StopReason: native.StopReasonLimited, Error: "You've hit your limit", ResetsAt: &resets})
 	require.NoError(t, srv.native.ScheduleContinue(&resets))
 
-	srv.restarting.Store(true)
+	r, err := srv.native.BeginRelaunch()
+	require.NoError(t, err)
 	srv.beforeQueue()
 	require.Len(t, a.Turns(), 1, "not while the agent restarts")
-	srv.restarting.Store(false)
+	require.NoError(t, r.Start(t.Context()))
+	a = factory.Last()
 	srv.beforeQueue()
 	srv.dispatchNextQueuedMessage()
-	require.Len(t, a.Turns(), 2)
-	assert.Equal(t, native.ContinuePrompt, a.Turns()[1].Text)
+	require.Len(t, a.Turns(), 1)
+	assert.Equal(t, native.ContinuePrompt, a.Turns()[0].Text)
 	assert.Len(t, srv.queue.Messages(), 1, "the queued message goes after it")
 }
 

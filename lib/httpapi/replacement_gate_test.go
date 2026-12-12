@@ -121,12 +121,16 @@ func newProviderServer(t *testing.T, configure func(*nativetest.Adapter)) (*Serv
 }
 
 // An update of AgentAPI that waits for the agent restarts AgentAPI once a
-// replacement of the agent under way ends and the agent is idle, though
-// the end of the replacement changes no status: the waiting update isn't
-// stuck.
+// replacement of the agent under way ends and the agent is idle: the end
+// of the replacement wakes it, whether or not it changes a status (the
+// mock clock keeps it from polling).
 func TestUpdateWaitsOutAReplacement(t *testing.T) {
-	srv, _ := newQuietNativeServer(t, nil)
-	srv.restarting.Store(true)
+	b := newBlockingStarts(t)
+	srv, _ := newQuietNativeServer(t, b.configure)
+	r, err := srv.native.BeginRelaunch()
+	require.NoError(t, err)
+	started := make(chan error, 1)
+	go func() { started <- r.Start(t.Context()) }()
 	run := startWaitingUpdate(t, srv)
 	// The agent's statuses while it restarts don't let the update begin.
 	srv.emitter.EmitStatus(conv.StatusChanging)
@@ -136,8 +140,8 @@ func TestUpdateWaitsOutAReplacement(t *testing.T) {
 		t.Fatal("the update began while the agent restarted")
 	case <-time.After(50 * time.Millisecond):
 	}
-	// The replacement ends without a status change.
-	srv.restarting.Store(false)
+	b.release()
+	require.NoError(t, <-started)
 	select {
 	case began := <-run:
 		assert.True(t, began)

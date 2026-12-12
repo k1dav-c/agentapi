@@ -51,18 +51,19 @@ type Server struct {
 	// snapshot don't take it. Locks are taken in this order, never the
 	// other way round: mu, the conversation's, the updater's, the
 	// emitter's, then the webhook dispatcher's and the state DB's.
-	mu         sync.Mutex
-	stopOnce   sync.Once
-	stopping   bool        // set under mu once Stop closed the agent: no more restarts
-	restarting atomic.Bool // set under mu while a restart runs without it (runRestartLocked)
-	updating   atomic.Bool // set under mu once an update restarts AgentAPI: messages wait in the queue, and no agent restart begins
-	logger     *slog.Logger
-	native     *native.Conversation
-	sessions   *sessions.Store      // the agent's sessions; nil unless it keeps logs
-	providers  *provider.Source     // the model providers, which name the costs'; nil for none
-	ledger     *ledgerWriter        // appends to the provider ledger
-	proxy      *providerproxy.Proxy // where the agent calls the model providers; nil without them
-	stateDB    *statedb.DB          // nil unless the conversation is kept
+	mu       sync.Mutex
+	stopOnce sync.Once
+	updating atomic.Bool // set under mu once an update restarts AgentAPI: no turn starts, and no agent restart begins (registerHolds)
+	logger   *slog.Logger
+	native   *native.Conversation
+	// sup is the native conversation's supervisor: the one owner of the
+	// agent's replacements, and of the gate turns go through.
+	sup       *native.Supervisor
+	sessions  *sessions.Store      // the agent's sessions; nil unless it keeps logs
+	providers *provider.Source     // the model providers, which name the costs'; nil for none
+	ledger    *ledgerWriter        // appends to the provider ledger
+	proxy     *providerproxy.Proxy // where the agent calls the model providers; nil without them
+	stateDB   *statedb.DB          // nil unless the conversation is kept
 	// queueStoreMu guards what storeQueue last stored in stateDB: the
 	// queue, its last ID and the version of the queue they are.
 	queueStoreMu      sync.Mutex
@@ -90,7 +91,6 @@ type Server struct {
 	handoff         handoffState
 	updateAgent     func(context.Context)
 	terminal        *shellterm.Terminal // nil without a terminal
-	replacements    atomic.Uint64       // the agent's replacements that started it (runRestartLocked)
 }
 
 type ServerConfig struct {
@@ -339,6 +339,8 @@ func NewServer(ctx context.Context, config ServerConfig) (*Server, error) {
 	s.updater = newUpdater(config.Update, logger, emitter, stateDB != nil, stateDB != nil || s.sessions != nil)
 	s.updater.watchBlocked(s)
 	s.agentCLI = newAgentCLI(config.Native.AgentCLI, logger, emitter)
+	s.sup = s.native.Supervisor()
+	s.registerHolds()
 
 	// Register API routes
 	s.registerRoutes()
@@ -567,8 +569,10 @@ func (s *Server) Stop(ctx context.Context) error {
 			s.registry.stop()
 		}
 		// Ends the queue loop and the event streams, which the HTTP
-		// shutdown would otherwise wait for.
+		// shutdown would otherwise wait for, and a restart under way.
 		s.shutdown()
+		// From now on no replacement of the agent begins.
+		s.sup.Stop()
 		// No request can change the queue once the HTTP server, the queue
 		// loop and the agent have stopped, so the queue is stored after
 		// them.
@@ -581,12 +585,6 @@ func (s *Server) Stop(ctx context.Context) error {
 			// A tick under way may still send a message.
 			_ = s.queueLoop.Wait("messageQueueDispatch")
 		}
-		// A restart under way was cancelled with shutdownCtx, and lets go
-		// of mu while it waits for its agent; from now on none can start
-		// another one.
-		s.mu.Lock()
-		s.stopping = true
-		s.mu.Unlock()
 		if closeErr := s.native.Close(); closeErr != nil {
 			s.logger.Error("Failed to stop the agent", "error", closeErr)
 		}

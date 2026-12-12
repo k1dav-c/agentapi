@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"reflect"
 	"strconv"
 	"strings"
 	"time"
@@ -28,27 +27,16 @@ const nativeCallTimeout = 30 * time.Second
 // rich message were stored before (see native.Config.PrepareRichMessage).
 type nativeObserver struct {
 	emitter *convstate.EventEmitter
-	// login is the login the agent waited for, as last reported.
-	login *agentstate.LoginRequired
 }
 
 var _ native.Observer = (*nativeObserver)(nil)
 
-// StateChanged: an agent that starts waiting for a login is up too, which
-// ends a restart the server reports (see Started).
 func (o *nativeObserver) StateChanged(state agentstate.ConversationState) {
-	login := state.LoginRequired
 	o.emitter.SetState(state)
-	waits := login != nil && !reflect.DeepEqual(login, o.login)
-	o.login = login
-	if waits {
-		o.emitter.ReleaseLifecycle()
-	}
 }
 
-// Started: an agent the conversation started again by itself after it
-// exited (AgentExited) is back.
-func (o *nativeObserver) Started() { o.emitter.ReleaseLifecycle() }
+// Started: the lifecycle follows the replacements (Replacement).
+func (o *nativeObserver) Started() {}
 
 func (o *nativeObserver) RichMessage(msg transcript.RichMessage) {
 	o.emitter.EmitRichMessageSnapshot(msg)
@@ -67,17 +55,25 @@ func (o *nativeObserver) RequestUpdated(state agentstate.RequestState) { o.emitt
 // AgentExited: the agent restarts while the conversation starts it again,
 // and has failed once it gave up. The server goes on serving either way; a
 // restart (DELETE /messages) starts the agent again.
-// Replacement: the server's restart paths report the lifecycle themselves
-// for now.
-func (o *nativeObserver) Replacement(native.ReplacementEvent) {}
-
-func (o *nativeObserver) AgentExited(exit native.AgentExit) {
-	if exit.Attempt > 0 {
+// Replacement: every replacement of the agent, whoever made it, is the
+// lifecycle restarting until it is done (the agent's own lifecycle again:
+// it accepts turns or waits for a login) or failed. The server goes on
+// serving after a failure; a restart (DELETE /messages) starts the agent
+// again.
+func (o *nativeObserver) Replacement(event native.ReplacementEvent) {
+	switch event.Phase {
+	case native.ReplacementReplacing:
 		o.emitter.SetLifecycle(instanceapi.LifecycleRestarting)
-		return
+	case native.ReplacementDone:
+		o.emitter.ReleaseLifecycle()
+	case native.ReplacementFailed:
+		o.emitter.SetLifecycle(instanceapi.LifecycleFailed)
 	}
-	o.emitter.SetLifecycle(instanceapi.LifecycleFailed)
 }
+
+// AgentExited: the supervisor reports the replacement that starts the
+// agent again, or that the conversation gave up (Replacement).
+func (o *nativeObserver) AgentExited(native.AgentExit) {}
 
 // createNativeMessageLocked delivers a user message over the native
 // transport according to mode. Steer and interrupt only apply to a running
@@ -253,14 +249,15 @@ func (s *Server) relaunchOnProvider(ctx context.Context, begin native.ProviderRe
 		return huma.Error409Conflict(err.Error())
 	}
 	replacement, err := begin()
-	if errors.Is(err, native.ErrTurnActive) {
+	switch {
+	case errors.Is(err, native.ErrTurnActive):
 		return huma.Error409Conflict("the agent is working on a turn or compacting its context; switch providers once it is done")
-	}
-	if err != nil {
+	case errors.Is(refusal(err), errStopping), errors.Is(err, errRestarting):
+		return huma.Error409Conflict(refusal(err).Error())
+	case err != nil:
 		return err
 	}
-	s.emitter.SetLifecycle(instanceapi.LifecycleRestarting)
-	switch err := s.runRestartLocked(agentRestart{run: replacement.Start}); {
+	switch err := s.runReplacementLocked(replacement, nil, nil); {
 	case errors.Is(err, errStopping):
 		return huma.Error409Conflict(err.Error())
 	case err != nil:
