@@ -1366,9 +1366,13 @@ requests (`back`, `open`, …) only from the frame shown. A hidden chat also sus
 terminal's socket or stream, and stops its polls (cost, the agent's CLI, Lineage, an older server's
 queue), so the frames all on the hub's origin don't take the browser's six HTTP/1.1 connections to
 it. Shown again, it resumes from its `since=`/`epoch=` without a notice. The hub's list, badges and
-alerts come from its own `/api/events`, not from the frames; a suspended chat the hub shows in a
-background tab reads `GET /status` every 15 s (`use-suspended-status.ts`) for its own tab icon,
-title and notifications.
+alerts come from its own `/api/events`, not from the frames. A suspended chat the hub shows (its tab
+in the background) alerts from the instance's state the hub forwards in its `instance` messages
+(`components/hub/frame-state.ts`, `alertForHubTransition`: a turn that ended leaves the instance
+`unread`, however short); the live stream drives the alerts otherwise, so each change alerts once.
+A suspended chat on its own reads `GET /status` every 15 s (`use-suspended-status.ts`) and raises
+a turn that started and ended between two reads from the status's `turn` count (`missedFinish`,
+`lib/alert-bus.ts`).
 
 `/chat/hub/` is the hub's page (`components/hub-view.tsx`, its parts and hooks in `components/hub/`, the rows' shared
 props in `HubListContext`; its logic in `lib/hub.ts`, the instance, its state and the stream's

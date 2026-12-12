@@ -4,9 +4,13 @@ import { useEffect, useRef, useState } from "react";
 import {useChatSelector} from "./chat-provider";
 import {agentDisplayName} from "@/lib/agents";
 import { loginTitle } from "@/lib/login";
-import { alertForTransition, faviconDataUrl, notificationsEnabled, type FaviconBadge } from "@/lib/background-alerts";
+import { alertForHubTransition, alertForTransition, faviconDataUrl, notificationsEnabled, type BackgroundAlert, type FaviconBadge } from "@/lib/background-alerts";
 import { awayFromPage, playChime } from "@/lib/alert-sound";
+import {onAlert} from "@/lib/alert-bus";
+import {useLatest} from "@/lib/use-stable-callback";
 import {frameHidden} from "./hub/frame-shown";
+import {onFrameState} from "./hub/frame-state";
+import {useChatActivity} from "./use-chat-activity";
 
 // Lets people who aren't looking at the tab know what the agent is doing:
 // a state dot on the tab icon, and (if they turned it on) a browser
@@ -15,6 +19,12 @@ import {frameHidden} from "./hub/frame-shown";
 // In the hub's frame the hub chimes for an agent that needs you, so the
 // chat chimes only when it finishes; a chat the hub keeps loaded out of
 // sight, behind another agent's, doesn't alert at all, as one it closed.
+// A suspended chat (lib/chat-activity.ts) has no stream: in the hub's frame
+// it alerts from the instance's state the hub forwards from its own stream
+// (frame-state.ts), on its own from the status it reads now and then
+// (useSuspendedStatus, which raises a turn it missed whole on the alert
+// bus). Either way one alert per change: the live stream's status changes
+// stop while it is suspended.
 export function BackgroundAlerts() {
   const kind = useChatSelector((chat) => chat.agentState);
   const loginRequired = useChatSelector((chat) => chat.loginRequired);
@@ -26,6 +36,8 @@ export function BackgroundAlerts() {
   // A task finished while the tab was hidden and hasn't been seen yet.
   const [unseenFinish, setUnseenFinish] = useState(false);
   const name = agentDisplayName(agentType, "The agent");
+  const activity = useChatActivity();
+  const hubDriven = activity.suspended && !activity.frameHidden;
 
   useEffect(() => {
     const onVisible = () => {
@@ -35,9 +47,9 @@ export function BackgroundAlerts() {
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, []);
 
-  useEffect(() => {
-    const alert = alertForTransition(previous.current, kind);
-    previous.current = kind;
+  // Tells of alert: a chime while you look away, and a notification while
+  // the tab is hidden. It reads the latest of what it says.
+  const fire = useLatest((alert: BackgroundAlert | null) => {
     if (frameHidden()) return;
     if (alert && awayFromPage() && !(alert === "needs-you" && inFrame())) playChime(alert);
     if (!alert || !document.hidden) return;
@@ -56,10 +68,24 @@ export function BackgroundAlerts() {
       window.focus();
       notification.close();
     };
+  });
+
+  useEffect(() => {
+    const alert = alertForTransition(previous.current, kind);
+    previous.current = kind;
+    fire.current(alert);
     // Only state transitions should notify; name, task and requests are
     // read at that moment.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [kind]);
+  }, [fire, kind]);
+
+  // A suspended chat the hub shows: the hub's stream says what changed.
+  useEffect(() => {
+    if (!hubDriven) return;
+    return onFrameState((before, now) => fire.current(alertForHubTransition(before, now)));
+  }, [fire, hubDriven]);
+
+  // A turn a suspended chat on its own missed whole.
+  useEffect(() => onAlert((alert) => fire.current(alert)), [fire]);
 
   useEffect(() => {
     const badge: FaviconBadge =

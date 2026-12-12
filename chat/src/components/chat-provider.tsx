@@ -61,6 +61,7 @@ import {useSessionCache} from "./use-session-cache";
 import {useSessionCost} from "./use-session-cost";
 import {useChatActivity} from "./use-chat-activity";
 import {useSuspendedStatus} from "./use-suspended-status";
+import {useInHubFrame} from "./hub/frame-state";
 import {useTranscript} from "./use-transcript";
 import {useAgentAnswers} from "./use-agent-answers";
 import {useEarlierTasks} from "./use-earlier-tasks";
@@ -320,11 +321,13 @@ function ChatSession({ agentAPIUrl, children }: PropsWithChildren<{agentAPIUrl: 
   // only receives what changed.
   const syncRef = useRef(new SyncTracker());
   // Nobody has seen the chat for a while (lib/chat-activity.ts): the stream
-  // and the polls stop. In a background tab the hub doesn't hide it in,
-  // the status is read now and then instead, for the alerts.
+  // and the polls stop. On its own, in a background tab, it reads the
+  // status now and then instead, for the alerts; in the hub's frame the
+  // hub's stream tells it (BackgroundAlerts).
   const activity = useChatActivity();
   const {suspended} = activity;
-  const watchedPending = useSuspendedStatus(api, suspended && !activity.frameHidden, updateAgentStatus);
+  const hubFrame = useInHubFrame();
+  const watchedPending = useSuspendedStatus(api, suspended && !activity.frameHidden && !hubFrame, updateAgentStatus);
   // The requests as last rendered, for refreshRequests.
   const requestsRef = useLatest(requests);
   const {queuedMessages, refreshQueue, applyQueue, queueChanged, queueMayHaveSent, updateQueuedMessage, deleteQueuedMessage, steerQueuedMessage, reorderQueue} =

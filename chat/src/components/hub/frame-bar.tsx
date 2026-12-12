@@ -10,6 +10,7 @@ import {cn} from "@/lib/utils";
 import {HubClock} from "./clock";
 import {setFrameFavorites} from "./frame-favorites";
 import {setFrameShown} from "./frame-shown";
+import {setFrameState} from "./frame-state";
 import {MachineSwitch} from "./machine-tabs";
 import {StatusGlyph, stateTone} from "./status-glyph";
 import {UpdateStatus} from "./update-chip";
@@ -27,7 +28,10 @@ export function FrameBar() {
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
       const message = messageFromHub(event, window.parent);
-      if (message?.type === "instance") setInstance(message.instance);
+      if (message?.type === "instance") {
+        setInstance(message.instance);
+        setFrameState(message.instance.state);
+      }
       else if (message?.type === "favorites") setFrameFavorites(message.favorites);
       else if (message?.type === "shown") setFrameShown(message.shown);
     };

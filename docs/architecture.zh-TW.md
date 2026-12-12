@@ -1027,8 +1027,11 @@ Tendyard 從另一個 agent 工作階段中啟動時，會先清除繼承的工�
 30 秒後暫停：關閉 `/events` 串流（`ChatStream.suspend`、`EventSourceConnection.suspend`）和終端機的 socket 或串流，
 並停止定期讀取（花費、agent 的 CLI、Lineage、舊版伺服器的佇列），這樣全在 hub 來源網域上的框架就不會占滿瀏覽器對它的
 六條 HTTP/1.1 連線。再次顯示時，它從自己的 `since=`/`epoch=` 接續，不顯示提示。hub 的清單、標記和提醒來自
-hub 自己的 `/api/events`，不靠框架；hub 在背景分頁中顯示的已暫停聊天介面，會每 15 秒讀一次 `GET /status`
-（`use-suspended-status.ts`），維持自己的分頁圖示、標題和通知。`/chat/hub/`
+hub 自己的 `/api/events`，不靠框架。hub 顯示中、但已暫停（分頁在背景）的聊天介面，依 hub 在 `instance` 訊息中轉送的
+實例狀態提醒（`components/hub/frame-state.ts`、`alertForHubTransition`：回合結束後實例會是 `unread`，不論多短）；
+其他時候由即時串流觸發提醒，所以每個變化只提醒一次。單獨開啟的已暫停聊天介面每 15 秒讀一次 `GET /status`
+（`use-suspended-status.ts`），並依狀態中的 `turn` 計數補上兩次讀取之間開始又結束的回合（`missedFinish`、
+`lib/alert-bus.ts`）。`/chat/hub/`
 是 hub 的頁面（`components/hub-view.tsx`，各部分與 hook 在 `components/hub/`，各列共用的 props 在
 `HubListContext`；邏輯在 `lib/hub.ts`，也就是實例、它的狀態和串流的事件，旁邊還有 `lib/hub-groups.ts`、
 `hub-machines.ts`、`hub-filter.ts`、`hub-format.ts`、`hub-spend.ts`、`hub-work.ts`、`hub-version.ts`

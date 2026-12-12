@@ -707,6 +707,9 @@ background, or three seconds after the [hub](hub.md#open-an-instance-through-the
 moves it out of sight behind another agent, it closes its event stream and the terminal's
 connection and stops reading the cost and the other things it reads now and then; a quick switch
 away and back keeps them. When it shows again it reconnects at once, without a notice, and gets
-what changed meanwhile, as any reconnect does. While its tab is in the background it reads the
-agent's status every 15 seconds instead, so the tab icon, the title and the notifications and
-chime above still follow the agent.
+what changed meanwhile, as any reconnect does. Its notifications and chime above keep working: in
+the hub, the hub's own stream tells the chat it shows what its agent does, so a task that finishes
+in a second still alerts; on its own, a chat in a background tab reads the agent's status every 15
+seconds, for its tab icon and title too, and counts the agent's turns, so a task that started and
+finished between two reads still alerts once (one finished between two reads while another runs is
+told when that one finishes).
