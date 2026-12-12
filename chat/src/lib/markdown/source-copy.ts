@@ -217,9 +217,43 @@ export function markdownForSelection(root: Element, range: Range, source: string
 
   const text = source.slice(start, end).replace(/\s+$/, "");
   if (!text) return null;
+  // Inside one piece of code the text is the code, backslashes and all.
+  const inCode = marked(startPoint.node, root).some(({el}) => el.tagName === "CODE" && el.contains(endPoint.node));
+  if (inCode) return text;
   // A first line taken from its middle is measured as its whole line is.
   const firstLine = fromLineStart ? null : expandTabs(source.slice(lineStart, source.indexOf("\n", lineStart) + 1 || source.length).replace(/\n$/, ""));
-  return reindent(text.split("\n"), firstLine).join("\n");
+  return unescape(reindent(text.split("\n"), firstLine)).join("\n");
+}
+
+// The punctuation a backslash escapes in Markdown (CommonMark: any ASCII
+// punctuation).
+const ESCAPE = /\\([!-/:-@[-`{-~])/g;
+
+// unescape takes the backslashes off escaped punctuation (\* \_ \. \#),
+// which read as noise once copied, outside code: fenced blocks and code
+// spans keep theirs.
+function unescape(lines: string[]): string[] {
+  let fence: string | null = null;
+  return lines.map((line) => {
+    const mark = FENCE.exec(line);
+    if (fence !== null) {
+      if (mark && mark[1][0] === fence[0] && mark[1].length >= fence.length && !line.trim().slice(mark[1].length).trim()) fence = null;
+      return line;
+    }
+    if (mark) {
+      fence = mark[1];
+      return line;
+    }
+    // Between code spans (runs of backticks, closed by a run as long).
+    let out = "";
+    let i = 0;
+    const span = /(`+)[\s\S]*?[^`]\1(?!`)|(`+)\2(?!`)/g;
+    for (let m = span.exec(line); m; m = span.exec(line)) {
+      out += line.slice(i, m.index).replace(ESCAPE, "$1") + m[0];
+      i = m.index + m[0].length;
+    }
+    return out + line.slice(i).replace(ESCAPE, "$1");
+  });
 }
 
 const QUOTE = /^ {0,3}> ?/;

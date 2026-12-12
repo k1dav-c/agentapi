@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Bug fixes
+
+- Markdown copied from the chat drops the backslashes that escape punctuation (`\*`, `\_`, `\.`)
+  outside code; code blocks and code spans keep theirs.
+
 ## v5.16.0
 
 ### Features

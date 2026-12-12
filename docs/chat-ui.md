@@ -117,8 +117,9 @@ shows its latest 40; **Show *n* earlier steps** brings back the rest.
 
 Copying a selection from rendered Markdown (a message, a task's Markdown preview, a Markdown file's
 preview) copies its Markdown: list markers and indentation, code fences, emphasis and links stay as
-the source has them. A selection that starts or ends inside a link, emphasis, a code block or a
-table takes all of it. Rich editors paste the formatted text instead.
+the source has them, without the backslashes that escape punctuation (`\*`, `\_`) outside code. A
+selection that starts or ends inside a link, emphasis, a code block or a table takes all of it. Rich
+editors paste the formatted text instead.
 
 ![A mermaid block's preview: the deploy flow fitted to the window, with − Fit + to zoom](screenshots/mermaid-preview.png)
 
