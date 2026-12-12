@@ -298,9 +298,9 @@ one to open it in the chat. On a phone the list and the chat take turns.
 - The overview adds up the agents' spend, tokens and work time over the last 24 hours and 7 days,
   and its [Activity](hub.md#activity) card shades each day of the last year by work time,
   tokens or spend, as GitHub draws contributions. Each card folds to its headline.
-- It keeps the instances and the favorites in `~/.agentapi/hub/instances.json` (`--state`,
-  readable by its owner only), so it knows them after a restart, and the activity of the last year
-  in `activity.json` next to it.
+- It keeps the instances, the favorites, the activity of the last year and the rest of its state
+  in one SQLite database, `~/.agentapi/hub/hub.db` next to `--state` (readable by its owner only),
+  so it knows them after a restart ([Storage, backup and downgrade](hub.md#storage-backup-and-downgrade)).
 - `--port` (default 3290) and `--bind` (such as the VPN address) set where it listens. Serve it
   over HTTPS, or only on the private network: signing in sends the token. A sign-in lasts 30 days.
   To reach the instances through a VPN client running in userspace, set `ALL_PROXY` to its SOCKS5

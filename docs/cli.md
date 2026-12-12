@@ -197,8 +197,9 @@ instances, `--port` and `--bind` set where it listens, `--allowed-hosts` the nam
 open it by (any without it), and `--log-level` (or
 `AGENTAPI_HUB_LOG_LEVEL`) how much it logs. For the [issue dispatch](hub.md#issues),
 `--dispatch-token` (or `AGENTAPI_HUB_DISPATCH_TOKEN`) is the token a client (a GitHub workflow's
-runner) calls `POST /api/dispatch` with, and nothing else, and `--github-app-file` the file of the
-hub's GitHub App (default `github-app.json` next to `--state`). `--allow-loopback-launchers` lets
+runner) calls `POST /api/dispatch` with, and nothing else, and `--github-app-file` the GitHub App
+file of a hub before its database, imported once (default `github-app.json` next to `--state`, whose
+directory holds the hub's database, `hub.db`). `--allow-loopback-launchers` lets
 the hub call a launcher at a loopback address, one on its own machine that joined it by `localhost`;
 by default it calls launchers at other machines' addresses only. `--push-service-hosts` adds hosts
 the hub sends [push](hub.md#push) to besides the browsers' push services (a name, or `.domain`).

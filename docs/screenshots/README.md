@@ -46,7 +46,7 @@ and two model providers, `gateway` (LiteLLM gateway, three models, a key) and `l
 one model), priced from an OpenRouter list the script writes as the hub's copy, and reads a GitHub
 App the script writes (a key made on the spot, `acme-agents`, installed on the organization `acme`
 with selected repositories and on a user, `dave`). The overview's Activity card reads the hub's own
-`/api/activity`, from an `activity.json` the script writes before the hub starts: a year of work,
+`/api/activity`, from an `activity.json` the script writes before the hub starts (the hub imports it into its database): a year of work,
 hour by hour, mostly on weekdays, more of it lately, with two weeks off, and each day's breakdown by agent
 and project with the dispatch's issues and pull requests, which the year in review (`/api/wrapped`)
 adds up. At the end, the script disconnects

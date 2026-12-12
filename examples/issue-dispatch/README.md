@@ -26,7 +26,7 @@ agentapi hub serve --token "$HUB_TOKEN" --secret "$HUB_SECRET" --instance-token 
   --dispatch-token "$HUB_DISPATCH_TOKEN"
 ```
 
-hub 把機器與 job 存在 `~/.agentapi/hub/dispatch.json`，GitHub App 存在 `github-app.json`（都是 0600）。
+hub 把機器、job 和 GitHub App 存在它的資料庫 `~/.agentapi/hub/hub.db`（0600）。
 
 `--instance-token` 只給手動開的 Tendyard 用；launcher 開的 job 用各主機自己產生的 token（`~/.agentapi/instance.token`），launcher 會在事件裡交給 hub，不必複製到各台主機。
 

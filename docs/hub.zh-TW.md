@@ -96,8 +96,8 @@ agentapi hub serve --bind hub.vpn --token "$HUB_TOKEN" --secret "$HUB_SECRET" \
   --instance-token "$AGENTAPI_TOKEN"
 ```
 
-hub 監聽 port 3290，並把實例保存在 `~/.agentapi/hub/instances.json`，重新啟動後仍然記得。
-有變動時，hub 會在一秒內寫入這個檔案，停止時也會寫一次。`--bind` 讓 hub 只聽 VPN 介面；不加的話
+hub 監聽 port 3290，並把實例和其他狀態保存在一個 SQLite 資料庫 `~/.agentapi/hub/hub.db`，
+重新啟動後仍然記得。有變動時，hub 會在一秒內寫入，停止時也會寫一次（見[儲存、備份與降版](#儲存備份與降版)）。`--bind` 讓 hub 只聽 VPN 介面；不加的話
 監聽所有介面。這些值也可以改用 `AGENTAPI_HUB_TOKEN`、`AGENTAPI_HUB_SECRET` 和
 `AGENTAPI_HUB_INSTANCE_TOKEN` 設定。
 
@@ -315,9 +315,9 @@ hub 把最近 7 天的工作區段存在檔案裡，送出的是它們的合計�
 滑鼠移到格子上，或把焦點移進格子後用方向鍵移動，就會看到那一天的三個數字。日期依瀏覽器的時區劃分；
 頁面每 10 分鐘和你回到頁面時都會重新讀取。
 
-hub 從執行有這項功能的版本那天開始逐小時記錄，在實例檔案旁的 `activity.json` 保留一年（366 天）。
+hub 從執行有這項功能的版本那天開始逐小時記錄，在資料庫裡保留一年（366 天）。
 在那之前的日子是空白的，卡片會寫出從哪天開始記錄。工作時間把每個 agent 的區段加起來，算法和 Work
-time 卡片相同；第一次啟動時，hub 會補上實例檔案裡已有的 7 天。花費和 token 來自 agent 的摘要：
+time 卡片相同；第一次啟動時，hub 會補上它已有的實例 7 天內的工作區段。花費和 token 來自 agent 的摘要：
 Tendyard 的 `spend` 會列出所屬 scope 最近 25 小時每小時的花費（`hours`）。hub 把每個
 scope 的這些小時設成最新的數字，所以同一個 scope 不論有幾個 Tendyard 回報都只算一次，還在進行中的
 那一小時也會跟著增加。過了 48 小時的那一小時就不再變動：
@@ -650,7 +650,7 @@ token 與金額（或 **no price**），算法和 [Providers 卡片](#供應商�
 
 hub 用 OpenRouter 的牌價替供應商的模型定價（[價格](providers.zh-TW.md#價格)），各實例就用這些
 價格計算送往供應商的呼叫。有供應商時，hub 每天取得一次 OpenRouter 公開的清單（不需要金鑰），按下分頁上方的
-**Refresh prices** 也會重新取得；最後拿到的清單存在 `openrouter.json`，離線時照樣能定價。更新時，
+**Refresh prices** 也會重新取得；最後拿到的清單存在資料庫裡，離線時照樣能定價。更新時，
 沒有定義模型的供應商也會用自己的金鑰列出模型。每個供應商底下的 **Prices** 可以展開模型：每個模型
 每百萬 token 的價格（輸入 / 輸出；滑過可看快取的價格），以及價格來自哪個 OpenRouter 模型，依名稱對應的
 標 **auto**，手動選的標 **picked**。**Change** 會開啟選擇器，從模型名稱開始搜尋 hub 保存的清單，另有
@@ -903,7 +903,7 @@ agent 開始需要你 5 秒後，hub 才推播，而且那時它還在等才送�
 hub 透過裝置的推播服務送出每則推播（Android 上的 Chrome 用 Google 的，Safari 用 Apple 的，Firefox 用
 Mozilla 的，Edge 用 Microsoft 的），不會送到其他主機，也不跟隨重新導向：頁面沒辦法讓 hub 把請求送到別處。
 `--push-service-hosts` 可以加入其他主機。hub 必須連得到網際網路，有設定 `HTTPS_PROXY` 時經由它；手機不需要連得到 hub。推播內容是
-agent 的名稱和它在等什麼，針對這台裝置加密，推播服務讀不到。hub 把金鑰和裝置保存在 `push.json`（見
+agent 的名稱和它在等什麼，針對這台裝置加密，推播服務讀不到。hub 把金鑰和裝置保存在資料庫裡（見
 [檔案](#檔案)）；裝置的推播服務結束訂閱時（移除了 app、清除了瀏覽器資料），hub 就忘掉這台裝置；在那台裝置上
 重新開啟推播，就會重新訂閱。
 
@@ -973,7 +973,7 @@ secret 預設遮住，按 **Show the secret** 才會顯示；複製按鈕複製�
   timestamp 誤差不超過 10 分鐘、而且 delivery ID（`id`）沒處理過的事件。Tendyard 一定會送
   delivery ID；沒有的事件一律拒絕，否則同一份事件在這 10 分鐘內重送也會生效。這很重要：事件裡的
   網址，就是 hub 送出實例 token 的地方。hub 會把 delivery ID 保存在
-  `instances.deliveries.json`，直到事件的簽章失效，所以重新啟動後也照樣拒絕重送的事件。hub 讀一個
+  資料庫裡，直到事件的簽章失效，所以重新啟動後也照樣拒絕重送的事件。hub 讀一個
   事件最多花 10 秒、最多讀 1 MiB。其他以 secret 簽章、不需要 session 的請求（Tendyard 同步供應商、
   launcher 換 token）也一樣要在 10 秒內送完 body。
 - 有簽章的事件可以新增 hub 還沒有的實例，也可以把 hub 確定舊網址已失效的實例（超過 10 秒寬限仍
@@ -1011,8 +1011,8 @@ secret 預設遮住，按 **Show the secret** 才會顯示；複製按鈕複製�
   workspace 被人控制，也無法透過你的瀏覽器碰到其他 workspace。經由 hub 只能讀取實例的 webhook，
   不能修改：webhook 決定 hub 把 token 送到哪裡。
 - 以網址加入不會搬動 hub 已有的實例；要先把它移除。
-- `~/.agentapi/hub/instances.json` 和它的 `.bak` 保存手動加入的實例的 token，建立時只有擁有者
-  能讀取。`~/.agentapi/config.yaml` 保存 hub secret，`agentapi hub join` 也以同樣的權限寫入。
+- `~/.agentapi/hub/hub.db` 保存手動加入的實例的 token、launcher 的 token、供應商的金鑰和 GitHub App
+  的私鑰；它和所在的目錄建立時都只有擁有者能讀取，資料庫之前的 hub 留下的 `*.pre-sqlite` 檔案也是。`~/.agentapi/config.yaml` 保存 hub secret，`agentapi hub join` 也以同樣的權限寫入。
 - 登入時會送出 hub token。hub 請只開在 VPN 上，或放在 HTTPS 後面。
 - 登入 hub 的人能做的事，等同各實例允許的事：送任務、回覆核准、使用終端機，以及更新主機允許
   更新的 Tendyard。hub token 只給你也願意給實例 token 的人。
@@ -1064,8 +1064,10 @@ secret 預設遮住，按 **Show the secret** 才會顯示；複製按鈕複製�
 | **Update Tendyard…** 說更新已關閉 | 這台主機不接受 hub 的更新 | 在那台主機的 `~/.agentapi/config.yaml` 加上 `allow-update: true`，再執行 `agentapi restart --all` |
 | **Update Tendyard…** 要求一次性設定 | Tendyard 無法寫入 binary 所在的目錄，例如 root 擁有的 `/usr/local/bin` | 在那台主機上執行一次畫面上的指令 |
 | 那一列顯示 **Update failed** | 檢查或下載新版時出錯，或新版無法以這個實例的設定啟動 | 滑鼠移上去，或開啟 **Update Tendyard…** 查看錯誤，再試一次。實例會保留原本的程式（見[從 hub 更新](#從-hub-更新)） |
-| hub 的 log 有「The hub's file of instances doesn't parse」 | 檔案損壞，例如手動改壞了 | hub 已把它改名放到一旁（`instances.json.corrupt-<時間>`），從空的清單開始。用 webhook 加入的實例會在下一次 heartbeat 回來。其餘的要找回來，先停掉 hub，再用 `instances.json.bak`（hub 上次啟動時看到的檔案）覆蓋 `instances.json` |
-| hub 無法啟動：`instances.json is of a newer hub` | 檔案是較新的 hub 寫的 | 改用較新的 hub，或從 `instances.json.bak` 開始 |
+| 升級後第一次啟動，log 有「The hub's file of instances doesn't parse」 | 匯入的 `instances.json` 損壞，例如手動改壞了 | hub 已把它改名放到一旁（`instances.json.corrupt-<時間>`），從空的清單開始。用 webhook 加入的實例會在下一次 heartbeat 回來。其餘的要找回來，先停掉 hub，把 `hub.db*` 移到一旁，把 `instances.json.bak`（hub 當時看到的檔案）複製成 `instances.json`，再啟動 hub：它會重新匯入這些檔案 |
+| hub 無法啟動：`instances.json is of a newer hub` 或 `hub.db … of a newer hub` | 檔案或資料庫是較新的 hub 寫的 | 改用較新的 hub（見[儲存、備份與降版](#儲存備份與降版)） |
+| hub 無法啟動：`hub.db is in use by another hub` | 另一個 hub 正在用同一個 `--state` 目錄 | 停掉另一個 hub，或給這個 hub 自己的目錄 |
+| hub 的 log 有「The hub keeps its state in its database and doesn't read this file」 | `hub.db` 旁又出現資料庫之前的 hub 的 JSON 檔案，例如手動放回去的 | 不用處理：狀態在資料庫裡。若要改成重新匯入這些檔案，先停掉 hub，再把 `hub.db*` 移到一旁 |
 | Issues 裡某台主機一直離線，hub 的 log 有 "Refused a host event with another launcher's token than the machine's" | hub 會把主機名稱綁定到它第一次帶來的 launcher token。launcher 換了 token（`~/.agentapi/host.token` 被刪除，或主機重新安裝），或是另一台持有 hub secret 的機器冒用這個名稱 | 是你自己的主機時：先停掉它的 job，等它顯示離線後在 [Issues](#issues) 按它的 **×** 移除，下一次 heartbeat 就會重新加入。不是你的主機時，更換 hub 的 `--secret`，再讓你的主機重新 join |
 | 主機沒出現在 Issues，或一直離線；hub 的 log 有 "Refused a host event with a URL the hub doesn't call" | launcher 回報的網址是 hub 不會呼叫的：loopback（在 hub 這台主機上以 `localhost` 加入）、link-local，或含有帳號密碼（見 [`agentapi host`](#agentapi-host)） | 用 hub 的內網位址讓主機加入（`agentapi hub join http://<hub 的內網位址>:3290/hooks …`）再重新啟動 launcher，或設定 `host` 區段的 `public-url`；hub 這台主機上的 launcher，也可以改用 `--allow-loopback-launchers` 啟動 hub |
 | issue 停在 **Starting** 好幾分鐘 | 主機正在 clone 或 fetch 大的 repo（最多 10 分鐘），之後再等 agent 最多 1 分鐘 | 稍候；主機上的 `~/.agentapi/jobs/<owner>~<repo>~<issue>/agentapi.log` 有 agent 這端的紀錄。hub 沒收到回應的啟動，會在主機下一次 heartbeat 時改為工作中或失敗 |
@@ -1084,13 +1086,13 @@ Tendyard 的 log 會記下傳送失敗的 webhook。
 | `--no-token` | `false` | 不需登入：連得到 hub 的人都能進入（只用在另一層登入後面） |
 | `--secret` | `AGENTAPI_HUB_SECRET` | Tendyard 為事件簽章用的 secret；必填 |
 | `--instance-token` | `AGENTAPI_HUB_INSTANCE_TOKEN`，否則 `AGENTAPI_API_TOKEN` | 送給 Tendyard 的 API token |
-| `--state` | `~/.agentapi/hub/instances.json` | 保存實例的檔案 |
+| `--state` | `~/.agentapi/hub/instances.json` | hub 的目錄：資料庫是這個目錄裡的 `hub.db`，第一次啟動時匯入這個檔案（以及資料庫之前的 hub 的其他檔案） |
 | `--port` | `3290` | 監聽的 port |
 | `--bind` | 所有介面 | 監聽的位址，例如 VPN 位址 |
 | `--allowed-hosts` | 任何名稱 | 瀏覽器開啟 hub 用的名稱，IP 位址和 `localhost` 以外（以逗號分隔，`*` 表示任何名稱）；實例的事件不受限制 |
 | `--log-level` | `AGENTAPI_HUB_LOG_LEVEL`，否則 `info` | 記錄的最低層級：`debug`、`info`、`warn` 或 `error` |
 | `--dispatch-token` | `AGENTAPI_HUB_DISPATCH_TOKEN` | 用戶端（GitHub workflow 的 runner）呼叫 `POST /api/dispatch` 用的 token，不能做別的事（見 [Issues](#issues)） |
-| `--github-app-file` | `--state` 旁的 `github-app.json` | hub 的 GitHub App，由 `/github/connect` 註冊 |
+| `--github-app-file` | `--state` 旁的 `github-app.json` | 資料庫之前的 hub 的 GitHub App 檔案，只匯入一次；`/github/connect` 註冊的 app 存在資料庫裡 |
 | `--push-service-hosts` | 瀏覽器的推播服務 | 除了 Google、Apple、Mozilla 和 Microsoft 的推播服務，hub 還會送[推播](#推播)到的主機：主機名稱，或以 `.domain` 表示它的子網域（以逗號分隔） |
 | `--allow-loopback-launchers` | `false` | 允許呼叫 loopback 位址上的 launcher，例如在 hub 這台主機上、以 `localhost` 加入的 launcher（[`agentapi host`](#agentapi-host)） |
 
@@ -1210,18 +1212,36 @@ case 的 HTTP 狀態（例如 `not_found`）；`error` 和 `message` 相同。
 | --- | --- | --- |
 | `~/.agentapi/config.yaml` | `agentapi hub join` | hub 的 webhook 和 `allow-update`，每個 `agentapi server` 都會讀取 |
 | `~/.agentapi/instances/` | `agentapi server` | 這台主機上執行中的實例，供 `join` 和 `agentapi list` 使用 |
-| `~/.agentapi/hub/instances.json` | `agentapi hub serve` | hub 記得的實例、它們的群組和釘選、各自最近一次變動的時間、最近 7 天各自工作的區段、hub 最後一次讀到各自摘要的網址，以及手動加入的實例的 token；還有[我的最愛](#我的最愛) |
-| `~/.agentapi/hub/instances.json.bak` | `agentapi hub serve` | hub 上次啟動時看到的實例檔案 |
-| `~/.agentapi/hub/activity.json` | `agentapi hub serve` | 最近 366 天逐小時（UTC）的[活動](#活動)：工作時間，以及每個 scope 的花費和 token；還有依 UTC 日期的細目（`by`，從 `by_since` 開始）：每種 agent 和每個專案的工作時間與花費，以及派工的數字；最多每 15 秒寫入一次。`activity.json.bak` 是 hub 上次啟動時看到的檔案；hub 會把無法解析的檔案移到一旁（`.corrupt-<時間>`），重新開始記錄 |
-| `~/.agentapi/hub/instances.deliveries.json` | `agentapi hub serve` | hub 處理過、簽章仍有效的事件的 delivery ID，用來拒絕重送的事件 |
-| `~/.agentapi/hub/dispatch.json` | `agentapi hub serve` | [issue 派工](#issues)的主機（含 launcher 的 token）和 job：各次 run、花費與最近 50 則訊息 |
-| `~/.agentapi/hub/github-app.json` | `agentapi hub serve` | hub 的 GitHub App 與它的私鑰 |
-| `~/.agentapi/hub/providers.json` | `agentapi hub serve` | [模型供應商](#模型供應商)，以及各供應商的金鑰和選的價格（0600） |
-| `~/.agentapi/hub/push.json` | `agentapi hub serve` | hub 的[推播](#推播)金鑰（VAPID）和推播的裝置，含它們的設定和 session 何時結束，以及從設定中移除的裝置（0600；變動後一秒內寫入）；沒有這個檔案時，hub 會產生新的金鑰，每台裝置都要重新開啟推播 |
-| `~/.agentapi/hub/openrouter.json` | `agentapi hub serve` | hub 最後一次取得的 OpenRouter 模型與價格，以及沒有定義模型的供應商列出的模型 |
+| `~/.agentapi/hub/hub.db` | `agentapi hub serve` | hub 的 SQLite 資料庫（0600，hub 執行時旁邊會有 `hub.db-wal`）：hub 記得的實例、它們的群組和釘選、各自最近一次變動的時間、最近 7 天各自工作的區段、hub 最後一次讀到各自摘要的網址，以及手動加入的實例的 token；[我的最愛](#我的最愛)；最近 366 天逐小時（UTC）的[活動](#活動)，含依 UTC 日期的細目和派工的數字；簽章仍有效的事件的 delivery ID；[issue 派工](#issues)的主機（含 launcher 的 token）和 job；GitHub App 與它的私鑰；[模型供應商](#模型供應商)和它們的金鑰；[推播](#推播)金鑰（VAPID）和裝置；以及 OpenRouter 價格的副本 |
+| `~/.agentapi/hub/*.json.pre-sqlite` | `agentapi hub serve` | 資料庫之前的 hub 的 JSON 檔案（`instances.json`、`activity.json`、`instances.deliveries.json`、`dispatch.json`、`github-app.json`、`providers.json`、`push.json`、`openrouter.json`），保留第一次啟動匯入時的樣子，供降版使用 |
 | `~/.agentapi/hub-providers.json` | `agentapi server` | 每台主機上、設定檔旁邊：hub 上次回應的供應商，以 hub 的 secret 加密；下次啟動時在 hub 回應前先拿來用 |
 
-`instances.json` 的格式是 `{"version": 1, "instances": [...], "settings": {"favorites": [...]}}`。
+### 儲存、備份與降版
+
+hub 把它知道的一切保存在 `--state` 所在目錄的 `hub.db`。每個變動會立刻反映在記憶體，並在一秒內寫進
+資料庫，和一起發生的變動放在同一個 transaction：派工的一輪和它加到活動裡的數字要嘛都保留、要嘛都遺失，
+所以當機也不會把一輪算兩次。hub 停止時會寫入還沒寫的部分。同一時間只有一個 hub 能開啟資料庫；同一個目錄的
+第二個 hub 無法啟動。較新的 hub 的資料庫會讓較舊的 hub 停下，不會被不認得那些資料表的 hub 寫入。
+
+**升級後第一次啟動**時，hub 會在一個 transaction 裡匯入資料庫之前的 hub 在那個目錄留下的 JSON 檔案，
+再把每個檔案改名為 `<name>.json.pre-sqlite`。無法解析的檔案照舊處理：`instances.json` 和
+`activity.json` 會移到一旁（`.corrupt-<時間>`），hub 不帶它們啟動；delivery ID 和 OpenRouter 的清單
+直接捨棄；損壞或較新的 `dispatch.json`、`github-app.json`、`providers.json` 或 `push.json` 會讓 hub
+停下，什麼都不匯入、也不改名。匯入後就不會再讀這些檔案：若有檔案又出現在資料庫旁，hub 會記下警告。
+
+**備份**：停掉 hub 後複製 `hub.db`；停止的 hub 不會留下 `hub.db-wal`。hub 執行中時，改用
+`sqlite3 ~/.agentapi/hub/hub.db ".backup /path/to/hub-backup.db"` 取得一致的副本。還原時先停掉 hub，
+用副本取代 `hub.db`，並刪掉 `hub.db-wal` 和 `hub.db-shm`（若有）。
+
+**降版**到資料庫之前的 hub：
+
+1. 停掉 hub。
+2. 把 `hub.db`、`hub.db-wal` 和 `hub.db-shm` 移到一旁。
+3. 把每個 `<name>.json.pre-sqlite` 改回 `<name>.json`。
+4. 啟動舊版的 hub。
+
+舊版 hub 拿到的是升級當時的狀態：之後的變動（新的實例、我的最愛、活動、job、升級後才連接的 GitHub App）
+只在移到一旁的資料庫裡。把資料庫放回去再升級，會沿用它原本的內容；沒放回去的話，hub 會重新匯入 JSON 檔案。
 
 <a id="限制"></a>
 
