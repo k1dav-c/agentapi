@@ -95,7 +95,7 @@ func (s *Service) Saw(ctx context.Context, seen Sighting) {
 	s.mu.Lock()
 	key, launcherURL := s.runOfLocked(seen.InstanceID, seen.ServerID)
 	s.mu.Unlock()
-	if key == "" || !sameMachine(ctx, launcherURL, seen.URL) {
+	if key == "" || !s.machines.same(ctx, launcherURL, seen.URL) {
 		return
 	}
 	s.mu.Lock()

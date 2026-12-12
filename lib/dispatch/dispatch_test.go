@@ -1598,9 +1598,10 @@ func TestTaskEventOnItsMachine(t *testing.T) {
 	assert.Equal(t, 1, got.Runs[0].Cost.Tasks)
 	assert.InDelta(t, 0.5, got.Runs[0].Cost.USD, 1e-9)
 
-	assert.True(t, sameMachine(ctx, "http://localhost:3291", "http://127.0.0.1:4100"), "a name and its address")
-	assert.True(t, sameMachine(ctx, "http://[::ffff:192.0.2.1]:3291", "http://192.0.2.1:4100"))
-	assert.False(t, sameMachine(ctx, "", "http://192.0.2.1:4100"))
+	m := newMachines(time.Now)
+	assert.True(t, m.same(ctx, "http://localhost:3291", "http://127.0.0.1:4100"), "a name and its address")
+	assert.True(t, m.same(ctx, "http://[::ffff:192.0.2.1]:3291", "http://192.0.2.1:4100"))
+	assert.False(t, m.same(ctx, "", "http://192.0.2.1:4100"))
 }
 
 // A late event of the previous AgentAPI process can't move or charge the run

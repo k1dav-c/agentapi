@@ -45,6 +45,8 @@ type Service struct {
 	// noWorkflows are the repositories the hub said can't take a job's
 	// change to .github/workflows/ yet, so it says so once each.
 	noWorkflows sync.Map
+	// machines keeps whether a run's AgentAPI is on its machine.
+	machines *machines
 
 	mu         sync.Mutex
 	hosts      map[string]*Host
@@ -129,6 +131,7 @@ func New(config Config) (*Service, error) {
 		states: map[string]time.Time{}, tokenRequests: map[string]time.Time{},
 		subs: map[chan struct{}]struct{}{}, onlineSeen: map[string]bool{},
 		writeState: jsonstate.WriteFile,
+		machines:   newMachines(config.Now),
 	}
 	if config.StatePath != "" {
 		if err := s.loadState(config.StatePath); err != nil {
