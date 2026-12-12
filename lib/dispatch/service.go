@@ -63,6 +63,13 @@ type Service struct {
 	// (CheckOnline).
 	subs       map[chan struct{}]struct{}
 	onlineSeen map[string]bool
+	// boardVersion counts the changes the subscribers were told of, and
+	// board is the board marshalled at one of them (BoardJSON).
+	boardVersion uint64
+	board        struct {
+		data    []byte
+		version uint64
+	}
 	// jobLocks serialize the dispatches of a job, by the key's hash: a
 	// fixed set, so they don't grow with the jobs.
 	jobLocks [64]sync.Mutex

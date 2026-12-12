@@ -90,6 +90,31 @@ func (s *Service) Board() Board {
 	return Board{Jobs: s.jobsLocked(), Hosts: s.hostsLocked()}
 }
 
+// BoardJSON is Board marshalled, kept until the next change: the hub's
+// browser streams send the same bytes, rather than each build and marshal
+// the board for every change.
+func (s *Service) BoardJSON() ([]byte, error) {
+	s.mu.Lock()
+	if s.board.data != nil && s.board.version == s.boardVersion {
+		data := s.board.data
+		s.mu.Unlock()
+		return data, nil
+	}
+	s.markOnlineLocked()
+	board, version := Board{Jobs: s.jobsLocked(), Hosts: s.hostsLocked()}, s.boardVersion
+	s.mu.Unlock()
+	data, err := json.Marshal(board)
+	if err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	if s.boardVersion == version {
+		s.board.data, s.board.version = data, version
+	}
+	s.mu.Unlock()
+	return data, nil
+}
+
 // Subscribe returns a channel that gets a value after the machines or the
 // jobs change (read Board then), and cancel, which ends the subscription.
 // Changes close together come as one: the channel holds one value.
@@ -107,6 +132,7 @@ func (s *Service) Subscribe() (<-chan struct{}, func()) {
 
 // notifyLocked tells the subscribers of a change. s.mu is held.
 func (s *Service) notifyLocked() {
+	s.boardVersion++
 	for ch := range s.subs {
 		select {
 		case ch <- struct{}{}:

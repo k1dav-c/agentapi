@@ -1830,3 +1830,29 @@ func TestStateFilePolicy(t *testing.T) {
 	_, err := New(Config{StatePath: path})
 	assert.EqualError(t, err, "read "+path+": version 2, this hub reads 1")
 }
+
+// The board's JSON is marshalled once per change, and shared.
+func TestBoardJSON(t *testing.T) {
+	s, now := newService(t, nil)
+	first, err := s.BoardJSON()
+	require.NoError(t, err)
+	again, err := s.BoardJSON()
+	require.NoError(t, err)
+	assert.Same(t, &first[0], &again[0], "the same bytes until a change")
+
+	l := newFakeLauncher(t, "pve-1")
+	join(t, s, l, "claude")
+	joined, err := s.BoardJSON()
+	require.NoError(t, err)
+	var board Board
+	require.NoError(t, json.Unmarshal(joined, &board))
+	require.Len(t, board.Hosts, 1)
+	assert.True(t, board.Hosts[0].Online)
+
+	*now = now.Add(4 * time.Minute)
+	s.CheckOnline()
+	offline, err := s.BoardJSON()
+	require.NoError(t, err)
+	require.NoError(t, json.Unmarshal(offline, &board))
+	assert.False(t, board.Hosts[0].Online, "a machine that went offline is a change")
+}

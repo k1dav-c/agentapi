@@ -79,6 +79,11 @@ func (h *Hub) streamEvents(w http.ResponseWriter, r *http.Request) {
 		}
 		return sendRaw(event, encoded)
 	}
+	// The board, marshalled once for every browser after each change.
+	sendBoard := func(d *dispatch.Service) bool {
+		data, err := d.BoardJSON()
+		return err == nil && sendRaw("dispatch", data)
+	}
 	if !send("instances", newInstanceList(instances, h.clock.Now())) {
 		return
 	}
@@ -93,7 +98,7 @@ func (h *Hub) streamEvents(w http.ResponseWriter, r *http.Request) {
 		var cancel func()
 		board, cancel = d.Subscribe()
 		defer cancel()
-		if !send("dispatch", d.Board()) {
+		if !sendBoard(d) {
 			return
 		}
 	}
@@ -108,7 +113,7 @@ func (h *Hub) streamEvents(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		case <-board:
-			if !send("dispatch", h.config.Dispatch.Board()) {
+			if !sendBoard(h.config.Dispatch) {
 				return
 			}
 		case event, ok := <-ch:
