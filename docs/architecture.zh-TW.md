@@ -1022,7 +1022,13 @@ Tendyard 從另一個 agent 工作階段中啟動時，會先清除繼承的工�
 `favorites` 時，輸入框就不顯示 ☆。hub 會保留最近開過的 agent 的框架（4 個，手機上 2 個；
 `components/hub/hub-frames.tsx`、`lib/hub-frames.ts`），隱藏且不可操作，在 DOM 中的順序固定不變，因為瀏覽器會
 重新載入被搬動的框架。hub 會對每個保留的框架送出 `shown`，讓隱藏中的聊天介面不把任務標成已讀、也不發提醒
-（`components/hub/frame-shown.ts`），而使用者的操作（`back`、`open` 等）只接受目前顯示的框架送來的。`/chat/hub/`
+（`components/hub/frame-shown.ts`），而使用者的操作（`back`、`open` 等）只接受目前顯示的框架送來的。
+隱藏的聊天介面在 3 秒後還會暫停（`lib/chat-activity.ts`、`components/use-chat-activity.ts`），背景分頁中的則在
+30 秒後暫停：關閉 `/events` 串流（`ChatStream.suspend`、`EventSourceConnection.suspend`）和終端機的 socket 或串流，
+並停止定期讀取（花費、agent 的 CLI、Lineage、舊版伺服器的佇列），這樣全在 hub 來源網域上的框架就不會占滿瀏覽器對它的
+六條 HTTP/1.1 連線。再次顯示時，它從自己的 `since=`/`epoch=` 接續，不顯示提示。hub 的清單、標記和提醒來自
+hub 自己的 `/api/events`，不靠框架；hub 在背景分頁中顯示的已暫停聊天介面，會每 15 秒讀一次 `GET /status`
+（`use-suspended-status.ts`），維持自己的分頁圖示、標題和通知。`/chat/hub/`
 是 hub 的頁面（`components/hub-view.tsx`，各部分與 hook 在 `components/hub/`，各列共用的 props 在
 `HubListContext`；邏輯在 `lib/hub.ts`，也就是實例、它的狀態和串流的事件，旁邊還有 `lib/hub-groups.ts`、
 `hub-machines.ts`、`hub-filter.ts`、`hub-format.ts`、`hub-spend.ts`、`hub-work.ts`、`hub-version.ts`
@@ -1061,7 +1067,8 @@ service worker、web app manifest 和圖示在 `public/hub/`，由 `scripts/hub-
   `EventSourceConnection`（`lib/event-source.ts`，以及 hook `use-event-source.ts`）讓它、hub 頁面
   的串流和 shell 終端機的備用串流保持連線：結束的串流會立刻重新開啟、不顯示提示，除非一直失敗；失敗的串流
   （401、proxy 的 502）在退避後重試；有心跳的串流沒了動靜，由 watchdog 重新連線；瀏覽器恢復連網
-  或回到分頁時也會重新連線。事件內容的型別來自產生的 schema（`lib/events.ts`），null 的清單在
+  或回到分頁時也會重新連線。暫停的連線不保留串流，也不等待任何事，直到恢復為止。每個事件都會檢查它的類型需要的欄位，
+  並各自套用：格式錯誤的事件會略過並記下警告，但仍算進重播的結尾。事件內容的型別來自產生的 schema（`lib/events.ts`），null 的清單在
   事件抵達時就換成空清單。chat 不認得的任務或 sub agent 狀態（來自較新的伺服器；hub 會用自己的
   建置開啟各版本的實例），也在這裡換成認得的值。IndexedDB 為每個伺服器保存對話供下次開啟時載入：
   每則訊息一筆紀錄，只寫入改變的部分，並記下所存內容的序號；超過 14 天沒用的伺服器快取會刪除，超過 100 個伺服器或

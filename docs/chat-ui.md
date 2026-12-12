@@ -701,3 +701,12 @@ networks). Going back online or back to the tab reconnects at once. The page tit
 the current task, the agent's status and the connection state. On reopening, the chat shows the IndexedDB-cached transcript immediately
 (the tasks it had loaded), then fetches changes. The terminal reconnects the same way, its WebSocket included, and like the chat, a terminal whose
 sign-in ended asks for the token again.
+
+A chat nobody looks at lets go of its connections. Thirty seconds after its tab goes to the
+background, or three seconds after the [hub](hub.md#open-an-instance-through-the-hubs-chat-proxy)
+moves it out of sight behind another agent, it closes its event stream and the terminal's
+connection and stops reading the cost and the other things it reads now and then; a quick switch
+away and back keeps them. When it shows again it reconnects at once, without a notice, and gets
+what changed meanwhile, as any reconnect does. While its tab is in the background it reads the
+agent's status every 15 seconds instead, so the tab icon, the title and the notifications and
+chime above still follow the agent.

@@ -1360,7 +1360,15 @@ the composer shows no ☆. The hub keeps the frames of the last agents opened (4
 `components/hub/hub-frames.tsx`, `lib/hub-frames.ts`), hidden and inert, in a DOM order that never
 changes, since a browser reloads a moved frame. It sends each kept frame `shown`, so a hidden chat
 neither marks its tasks seen nor alerts (`components/hub/frame-shown.ts`), and takes the user's
-requests (`back`, `open`, …) only from the frame shown.
+requests (`back`, `open`, …) only from the frame shown. A hidden chat also suspends after 3 s
+(`lib/chat-activity.ts`, `components/use-chat-activity.ts`), as one in a background tab does after
+30 s: it closes its `/events` stream (`ChatStream.suspend`, `EventSourceConnection.suspend`) and the
+terminal's socket or stream, and stops its polls (cost, the agent's CLI, Lineage, an older server's
+queue), so the frames all on the hub's origin don't take the browser's six HTTP/1.1 connections to
+it. Shown again, it resumes from its `since=`/`epoch=` without a notice. The hub's list, badges and
+alerts come from its own `/api/events`, not from the frames; a suspended chat the hub shows in a
+background tab reads `GET /status` every 15 s (`use-suspended-status.ts`) for its own tab icon,
+title and notifications.
 
 `/chat/hub/` is the hub's page (`components/hub-view.tsx`, its parts and hooks in `components/hub/`, the rows' shared
 props in `HubListContext`; its logic in `lib/hub.ts`, the instance, its state and the stream's
@@ -1424,7 +1432,10 @@ chat and `parseFromFrame` in the hub.
   again at once, without a notice, unless that keeps failing; one that fails
   (a 401, a proxy's 502), after a backoff; one with heartbeats that goes
   quiet, by a watchdog; and any when the browser comes back online or to the
-  tab. The payload types come from
+  tab. A suspended connection holds no stream and waits for nothing until it
+  resumes. Each event is checked for what its type needs and applied on its
+  own: a malformed one is skipped with a warning and still counts toward the
+  end of the replay. The payload types come from
   the generated schema (`lib/events.ts`), and null lists are made empty where
   events arrive. A task or subagent status the chat doesn't know, from a
   newer server (the hub serves its own build to instances of every
