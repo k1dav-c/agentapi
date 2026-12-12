@@ -352,7 +352,7 @@ func NewServer(ctx context.Context, config ServerConfig) (*Server, error) {
 
 	// Without a factory (--print-openapi) no agent runs.
 	if config.Native.Factory != nil {
-		s.syncProviders(config.Native.Providers)
+		s.syncProviders(config.Native.Providers, config.Webhook)
 		s.native.Start(ctx)
 		go s.agentCLI.readVersion(s.shutdownCtx)
 		s.startMessageQueue()
@@ -363,19 +363,20 @@ func NewServer(ctx context.Context, config ServerConfig) (*Server, error) {
 
 // syncProviders keeps the hub's providers in providers while the server
 // runs. The first sync is done before the agent starts, which may start
-// on one of them.
-func (s *Server) syncProviders(providers *provider.Source) {
+// on one of them. The hub is the one startup (the webhook the server
+// started with) or agentapi hub join named, never one PUT /webhook set:
+// see provider.JoinedHub.
+func (s *Server) syncProviders(providers *provider.Source, startup webhook.Config) {
 	if providers == nil {
 		return
 	}
+	joined := provider.NewJoinedHub(providers.ConfigPath(), startup.URL, startup.Secret)
 	sync := &provider.HubSync{
-		Source: providers,
-		Hub: func() (string, string) {
-			config := s.webhook.Config()
-			return config.URL, config.Secret
-		},
+		Source:    providers,
+		Hub:       joined.Hub,
 		Logger:    s.logger,
 		CachePath: providers.HubCachePath(),
+		OnChange:  func() { s.leaveHubProviders(providers) },
 	}
 	// What the hub answered last time stands in until it answers.
 	sync.Restore()

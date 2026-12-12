@@ -360,3 +360,24 @@ func TestProviderUsed(t *testing.T) {
 	assert.Equal(t, "s", plain.SessionRef())
 	assert.Empty(t, none.get())
 }
+
+// When the hub changes, a provider of the previous hub gives way to the
+// agent's own, even if the new hub has one with the same ID; the caller
+// learns that the agent runs on it, to switch it off.
+func TestLeaveProviders(t *testing.T) {
+	c, factory, rec := startOnProviders(t, nil, native.Config{})
+	ctx := context.Background()
+	gone := func(id string) bool { return id == "kimi" }
+	assert.Empty(t, c.LeaveProviders(gone), "on its own provider")
+
+	require.NoError(t, c.ApplySettings(ctx, agentstate.Settings{Provider: "kimi"}))
+	assert.Equal(t, "kimi", c.LeaveProviders(gone))
+	chosen := rec.get().chosen
+	assert.Equal(t, "default", chosen[len(chosen)-1].Provider, "the next agent starts on its own")
+	assert.Contains(t, rec.get().errors, "The model provider kimi came from the hub this machine no longer reports to; the agent goes back to its own provider.")
+	assert.Empty(t, c.LeaveProviders(func(string) bool { return false }), "the others stay")
+
+	require.NoError(t, c.ApplySettings(ctx, agentstate.Settings{Provider: "default"}))
+	require.NoError(t, c.Restart(ctx))
+	assert.Nil(t, factory.Last().Launch)
+}

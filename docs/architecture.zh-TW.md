@@ -443,12 +443,18 @@ flowchart LR
   設定檔沒有的 ID 的 hub 供應商。沒有定義模型的供應商，提供 `GET <base_url>/models` 列出的模型，依 ID、
   網址和金鑰保留 10 分鐘。`cmd/server/userconfig.go` 把 `providers` 區段交給 `lib/provider`，不當成
   未知的設定；有這個區段的設定檔若其他人讀得到，會發出警告。
-- **hub 的供應商。** `HubSync` 向 webhook 網址所屬的 hub 送出 `/api/providers/sync`，和事件一樣以
-  secret 簽章，再用同一個 secret 解開回應。回應也會證明這份加密的供應商清單屬於這次請求的 nonce，
+- **hub 的供應商。** `HubSync` 向加入的 hub 送出 `/api/providers/sync`（`JoinedHub`：伺服器啟動時的
+  webhook 網址和 secret，或之後 `agentapi hub join`、`leave` 寫進設定檔的，每次同步都會重讀；絕不是
+  `PUT /webhook` 設定的 webhook，否則 API 的用戶端可以讓 agent 改用它自己 hub 的供應商，還會透過狀態
+  資料庫在重新啟動後保留下來），和事件一樣以 secret 簽章，再用同一個 secret 解開回應。回應也會證明這份加密的供應商清單屬於這次請求的 nonce，
   避免網路觀察者透過一般 HTTP 重播舊清單；沒有這項證明的回應會被拒絕。伺服器在 agent 啟動前先同步一次
   （最多 5 秒），因為 agent 可能一開始就用 hub 的供應商，之後每分鐘一次。每次的回應都會加密存進設定檔旁的
   `hub-providers.json`（`HubCachePath`），`Restore` 在第一次同步前先放回去；hub 回應之前，
-  `Source.HubSettled` 為 false。
+  `Source.HubSettled` 為 false。hub 換了（網址或 secret 和供應商來源的 hub 不同，或不再有 hub；
+  `Restore` 時快取屬於另一個 hub）時，`HubSync` 會移除這些供應商和快取，再呼叫 `OnChange`：伺服器讓
+  對話放棄已不在清單上的選定供應商（`native.Conversation.LeaveProviders`），並把執行中的 agent 切回
+  它自己的供應商，回合進行中就每 10 秒重試（`leaveHubProviders`），讓從某個 hub 選的供應商不會悄悄
+  變成另一個 hub 上同 ID 的供應商。
 - **模型清單。** `Source.Models` 會把供應商列出的模型保留 10 分鐘，之後先回傳舊的清單，同時在背景重新查詢；
   查詢失敗則一分鐘內不再查。每次最多等 3 秒，`SettingOptions` 會同時詢問所有供應商。
 - **設定。** `agentstate.Settings.Provider` 是 agent 目前用的供應商，`default` 表示它自己的；只有實作

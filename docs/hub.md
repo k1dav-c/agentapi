@@ -1339,7 +1339,10 @@ than 2.1.2, by their registry entry); an older one gets the address now, keeps i
 and `join` says so. `join` reaches each one at its registry URL, or else at its port on localhost.
 `leave` removes them and turns the running Tendyard instances' webhook off. A Tendyard instance that can't be changed
 now applies the file when it restarts. With `--allow-update`, `join` also writes
-`allow-update: true`, which Tendyard instances read when they start.
+`allow-update: true`, which Tendyard instances read when they start. The running Tendyard instances
+take the hub's model providers from the config file `join` and `leave` write, not from their
+webhook, which any client of their API can change; a change of hub drops the previous hub's
+providers (see [Model providers](providers.md#define-providers-locally-or-share-them-from-the-hub)).
 
 A machine that joined with an earlier version still sends `task.*`, `request.*`, `login.*`,
 `limit.*` and `agent.error` as well, up to 64 KiB each; the hub only takes them as signs of life.

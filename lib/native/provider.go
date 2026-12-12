@@ -375,3 +375,25 @@ func (c *Conversation) leaveOwnLocked(to string) {
 		c.prov.ownModel = c.settings.Model
 	}
 }
+
+// LeaveProviders has the conversation stop using the providers gone
+// reports gone, the previous hub's when the hub changed: a chosen one
+// gives way to the agent's own for the next agent, without waiting for
+// the new hub to answer (whose provider of the same ID isn't the one
+// chosen). It returns the gone provider the agent runs on now, "" if
+// none, which the caller switches the agent off.
+func (c *Conversation) LeaveProviders(gone func(id string) bool) string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if id := c.chosen.Provider; id != "" && id != provider.Default && gone(id) {
+		c.cfg.Logger.Warn("The provider chosen for the session came from the previous hub; the agent goes back to its own", "provider", id)
+		c.cfg.Emitter.EmitError(fmt.Sprintf("The model provider %s came from the hub this machine no longer reports to; the agent goes back to its own provider.", id), conv.ErrorLevelWarning)
+		c.chosen.Provider = provider.Default
+		c.chosen.Model = ""
+		c.stateChangedLocked()
+	}
+	if id := c.prov.id; c.started && id != "" && id != provider.Default && gone(id) {
+		return id
+	}
+	return ""
+}

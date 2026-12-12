@@ -468,7 +468,9 @@ webhook，也能在這裡設定。
 這裡或 `PUT /webhook` 的變更會維持到 Tendyard 重新啟動。使用
 [`--state-db`](agents.zh-TW.md#持久保存的工作階段) 時，重新啟動後也會保留，除非新的 webhook 參數覆蓋設定。
 **Send test event**（`POST /webhook/test`）會向已儲存的網址送出一次已簽章的 `webhook.test`
-事件，不受事件選擇影響，並顯示接收端回應。
+事件，不受事件選擇影響，並顯示接收端回應。在這裡修改 webhook 不會改變
+[模型供應商](providers.zh-TW.md#在本機定義供應商或從-hub-共用)的同步來源：供應商只來自 Tendyard 啟動時的
+hub，或 `agentapi hub join` 寫入的 hub。
 
 ![Explorer 的 Webhook 分頁：接收端網址、事件群組、簽章 secret、instance ID、心跳和公開網址](screenshots/explorer-webhook.png)
 

@@ -556,12 +556,21 @@ flowchart LR
   that defines no models offers those `GET <base_url>/models` lists, kept 10 minutes per ID, URL
   and key. `cmd/server/userconfig.go` leaves the `providers` section to `lib/provider`, so it
   isn't an unknown setting, and warns when others can read a file that has it.
-- **The hub's.** `HubSync` posts `/api/providers/sync` to the hub of the webhook's URL, signed
-  with its secret as events are, and opens the answer with the same secret. The answer also proves
+- **The hub's.** `HubSync` posts `/api/providers/sync` to the joined hub (`JoinedHub`: the
+  webhook URL and secret the server started with, or those `agentapi hub join` or `leave` wrote to
+  the config file since, which it reads at each sync; never the webhook `PUT /webhook` set, or a
+  client of the API could have the agent use its own hub's providers, and keep them across
+  restarts through the state database), signed with its secret as events are, and opens the answer with the same secret. The answer also proves
   that the sealed provider list belongs to that request's nonce, so a network observer can't replay
   an earlier list over HTTP; an answer without that proof is refused. The server syncs once (5 s at
   most) before the agent starts, which may start on one of the hub's, then every minute. Each answer is kept, sealed, in `hub-providers.json` beside the config file (`HubCachePath`),
   and `Restore` puts it back before the first sync: until the hub answers, `Source.HubSettled` is false.
+  When the hub changes (another URL or secret than the one the providers came from, or none; a
+  cache of another hub at `Restore`), `HubSync` drops them and the cache, then calls `OnChange`:
+  the server has the conversation leave a chosen provider no longer listed
+  (`native.Conversation.LeaveProviders`) and switches a running agent to its own provider,
+  trying again every 10 s while a turn runs (`leaveHubProviders`), so a provider chosen from one
+  hub never quietly becomes another hub's provider with the same ID.
 - **Model lists.** `Source.Models` keeps what a provider listed for 10 minutes, then answers with it
   while it lists again in the background; a failed list isn't made again for a minute. Each list waits
   3 seconds at most, and `SettingOptions` asks the providers at once.

@@ -1146,7 +1146,9 @@ loopback（`127.0.0.1`、`::1`）、link-local 位址（`169.254.0.0/16`、`fe80
 Tendyard 也拿到原樣的 `{ip}`，由它們自己填入。`join` 透過登記的網址連到各個 Tendyard，連不到
 時改用 localhost 上它的 port。`leave` 移除這些設定，並關掉執行中 Tendyard 的 webhook。當下無法
 修改的 Tendyard，會在重新啟動時套用設定檔。加上 `--allow-update` 時，
-`join` 還會寫入 `allow-update: true`，Tendyard 啟動時才會讀取。
+`join` 還會寫入 `allow-update: true`，Tendyard 啟動時才會讀取。執行中的 Tendyard 從 `join` 和 `leave`
+寫入的設定檔取得 hub 的模型供應商，而不是從 webhook，因為 API 的任何用戶端都能修改 webhook；換了 hub
+時，前一個 hub 的供應商會被移除（見[模型供應商](providers.zh-TW.md#在本機定義供應商或從-hub-共用)）。
 
 用較早版本加入的主機，還會另外送出 `task.*`、`request.*`、`login.*`、`limit.*` 和 `agent.error`，
 每個最多 64 KiB；hub 只把它們當成實例還在的跡象。再執行一次同樣的 `agentapi hub join`，就只會送

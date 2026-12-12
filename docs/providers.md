@@ -33,6 +33,16 @@ A hub shares its provider settings with every machine that reports to it (see
 [Running a hub](api.md#running-a-hub)). On a machine, a provider in its config file wins over the hub's
 with the same `id`.
 
+The providers come from the hub the Tendyard instance started with (`--webhook-url` and
+`--webhook-secret`, their `AGENTAPI_*` variables, or the config file), or from the one
+`agentapi hub join` or `leave` wrote to the config file since. Changing the webhook with
+`PUT /webhook` changes where events go, never where providers come from: a client of the API
+can't point the agent at a hub of its own. Machines joined with an earlier version keep syncing
+after the upgrade with no change, since `agentapi hub join` has always written the hub's URL and
+secret to the config file. When the hub changes (another URL or secret, or none), the previous
+hub's providers are dropped at once, also from `hub-providers.json`; a session on one of them
+goes back to the agent's own provider, even if the new hub has a provider with the same `id`.
+
 ## Switch providers through settings while respecting each agent’s session rules
 
 `GET /settings` lists the providers under `options.providers`, with their models, and the setting

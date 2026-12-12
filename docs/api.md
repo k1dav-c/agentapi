@@ -542,7 +542,9 @@ You can configure a webhook here even if Tendyard started without one.
 Changes made here or through `PUT /webhook` last until Tendyard restarts. With
 [`--state-db`](agents.md#persistent-sessions), they survive restarts unless different webhook flags override
 them. **Send test event** (`POST /webhook/test`) sends one signed `webhook.test` event to the saved
-URL, regardless of the event selection, and shows the receiver's response.
+URL, regardless of the event selection, and shows the receiver's response. A webhook changed here
+doesn't move the [model providers](providers.md#define-providers-locally-or-share-them-from-the-hub)'
+sync: providers come only from the hub Tendyard started with or that `agentapi hub join` wrote.
 
 ![The Explorer's Webhook tab: the receiver URL, event groups, signing secret, instance ID, heartbeat and public URL](screenshots/explorer-webhook.png)
 

@@ -31,6 +31,14 @@ Codex 呼叫 `<base_url>/responses`。Claude Code 呼叫同一個網址去掉 `/
 hub 可以替每台向它回報的主機保存供應商（見[執行 hub](api.zh-TW.md#執行-hub)）。在主機上，設定檔和 hub 有
 相同 `id` 的供應商時，以設定檔的為準。
 
+供應商來自 Tendyard 實例啟動時的 hub（`--webhook-url` 和 `--webhook-secret`、對應的 `AGENTAPI_*`
+環境變數或設定檔），或之後 `agentapi hub join`、`leave` 寫進設定檔的 hub。用 `PUT /webhook` 修改
+webhook 只會改變事件送往哪裡，不會改變供應商從哪裡來：API 的用戶端無法讓 agent 改用它自己的 hub。
+`agentapi hub join` 一直都會把 hub 的網址和 secret 寫進設定檔，所以用舊版加入的主機升級後不需要任何
+調整就會繼續同步。hub 換了（網址或 secret 不同，或不再有 hub）時，前一個 hub 的供應商會立即移除，
+`hub-providers.json` 裡的也一樣；用其中某個供應商的工作階段會改回 agent 自己的供應商，即使新的 hub
+有相同 `id` 的供應商也一樣。
+
 ## 透過設定切換供應商，並遵守各 agent 的工作階段限制
 
 `GET /settings` 在 `options.providers` 列出供應商和各自的模型，設定 `provider` 則表示 agent 目前

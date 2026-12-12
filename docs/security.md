@@ -179,7 +179,8 @@ need them. Non-browser clients (curl, SDKs, the hub) aren't affected by this bro
 - Upload files of up to 100 MB; only images are served back.
 - Change the webhook and restart the agent. The webhook can send the
   conversation (`message.created`, `tool.completed`) to any URL; `GET /webhook` never returns its
-  secret.
+  secret. It doesn't change where the [model providers](providers.md) come from: that is the hub
+  the instance started with or `agentapi hub join` wrote to the config file.
 - With `--allow-update`, [update Tendyard](api.md#updating-through-the-api) to the latest official
   release and restart it, and [update the agent's CLI](api.md#updating-the-agent-cli) with its own
   update command. A client can't choose the version or where it comes from.
