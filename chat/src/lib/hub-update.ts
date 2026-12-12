@@ -1,15 +1,30 @@
 // Updating the AgentAPIs from the hub: what an instance's summary says of
 // updates through its API (POST /update), what its ⋯ menu, its chip and
 // the Versions card offer, and the requests, which go through the hub's
-// proxy with the instance's token.
+// proxy with the instance's token. It is one of the hub's Updatables
+// (lib/hub-updatable.ts), as the agent's CLI is.
 
-import type {HubInstance, InstanceUpdate} from "./hub";
+import {displayName, type HubInstance, type InstanceUpdate} from "./hub";
 import {currentSummary, olderThanHub} from "./hub-version";
-import {ApiError, call, jsonInit, type Fetcher} from "./http";
+import type {Fetcher} from "./http";
+import {
+  NO_REASON,
+  cancelInit,
+  cantReason,
+  count,
+  proxiedURL,
+  sendUpdate,
+  sentences,
+  sortByAction,
+  updateInit,
+  type CantReason,
+  type Updatable,
+  type UpdatableAction,
+  type UpdatableBadge,
+  type UpdateWhen,
+} from "./hub-updatable";
 
-// When an AgentAPI updates: once its agent is idle (the task finished and
-// nothing waits for an answer), or now, which interrupts the task.
-export type UpdateWhen = "idle" | "now";
+export type {UpdateWhen} from "./hub-updatable";
 
 // The config file lines the hub suggests for a machine: the first lets the
 // hub update its AgentAPIs, the second keeps each one's conversation across
@@ -24,19 +39,10 @@ function liveUpdate(instance: HubInstance): InstanceUpdate | undefined {
   return instance.summary?.update ?? undefined;
 }
 
-// UpdateAction is what an instance's ⋯ menu offers for its update.
-export type UpdateAction =
-  // The update; failed says why the last attempt failed.
-  | {kind: "update"; failed?: string}
-  // One waits for the agent to be idle: it can be cancelled.
-  | {kind: "cancel"; update: InstanceUpdate}
-  // One is under way: checking, downloading or restarting.
-  | {kind: "busy"; update: InstanceUpdate}
-  // It can't replace its binary until a one-time setup on its machine:
-  // why, and the command to run there.
-  | {kind: "blocked"; reason: string; command?: string}
-  // Updates through its API are off on its machine.
-  | {kind: "off"};
+// UpdateAction is what an instance's ⋯ menu offers for its update: busy
+// while it checks, downloads or restarts; blocked while it can't replace
+// its binary.
+export type UpdateAction = UpdatableAction<InstanceUpdate>;
 
 // updateAction is none for an instance the hub doesn't follow now, and for
 // an AgentAPI from before updates through the API: the Versions card says
@@ -50,7 +56,7 @@ export function updateAction(instance: HubInstance): UpdateAction | undefined {
     case "idle":
       return {kind: "update"};
     case "failed":
-      return {kind: "update", failed: update.error || "It didn't say why."};
+      return {kind: "update", failed: update.error || NO_REASON};
     case "waiting":
       return {kind: "cancel", update};
     default:
@@ -97,15 +103,9 @@ export function shownUpdate(instance: HubInstance): InstanceUpdate | undefined {
   return instance.connection === "connecting" && update.state === "restarting" ? update : undefined;
 }
 
-// UpdateBadge is what an update's chip says: a label, a shorter one for a
-// phone's bar, the whole of it for a tooltip and screen readers, and its
-// tone.
-export interface UpdateBadge {
-  label: string;
-  short: string;
-  title: string;
-  tone: "working" | "waiting" | "fault";
-}
+// UpdateBadge is what an update's chip says; an AgentAPI's update is never
+// done, as it restarts into the new release.
+export type UpdateBadge = UpdatableBadge & {tone: Exclude<UpdatableBadge["tone"], "done">};
 
 export function updateBadge(update: InstanceUpdate): UpdateBadge {
   const target = update.target ? `v${update.target}` : "";
@@ -137,18 +137,13 @@ export function updateBadge(update: InstanceUpdate): UpdateBadge {
 
 // updateURL is an instance's /update, through the hub's proxy.
 export function updateURL(root: string, id: string): string {
-  return `${root}/i/${encodeURIComponent(id)}/update`;
+  return proxiedURL(root, id, "/update");
 }
 
 // updateRequest asks an instance to update; cancelRequest cancels an update
 // that waits for the agent to be idle.
-export function updateRequest(when: UpdateWhen): RequestInit {
-  return {...jsonInit("POST", {when}), credentials: "same-origin"};
-}
-
-export function cancelRequest(): RequestInit {
-  return {method: "DELETE", credentials: "same-origin"};
-}
+export const updateRequest = updateInit;
+export const cancelRequest = cancelInit;
 
 // UpdateAnswer is what an instance answered: the state its update is in
 // (upToDate: it runs the latest release already), or why it refused (403:
@@ -172,16 +167,11 @@ interface AnswerBody {
   up_to_date?: boolean;
 }
 
-async function send(fetcher: Fetcher, url: string, init: RequestInit): Promise<UpdateAnswer> {
-  let response: Response;
-  try {
-    response = await call(fetcher, url, init, {unanswered: "The hub didn't answer.", refused: (status) => `It answered ${status}.`});
-  } catch (error) {
-    const {status, message} = error as ApiError;
-    return {ok: false, status, error: message};
-  }
-  const body = (await response.json().catch(() => null)) as AnswerBody | null;
-  return {ok: true, state: body?.state || "idle", target: body?.target || undefined, upToDate: body?.up_to_date === true};
+function send(fetcher: Fetcher, url: string, init: RequestInit): Promise<UpdateAnswer> {
+  return sendUpdate(fetcher, url, init, (value) => {
+    const body = value as AnswerBody | null;
+    return {state: body?.state || "idle", target: body?.target || undefined, upToDate: body?.up_to_date === true};
+  });
 }
 
 // OlderUpdates sorts the instances older than the hub by what the Versions
@@ -199,31 +189,18 @@ export interface OlderUpdates {
 }
 
 export function olderUpdates(instances: Iterable<HubInstance>, hubVersion: string | undefined): OlderUpdates {
-  const older: OlderUpdates = {targets: [], updating: [], blocked: [], off: [], unsupported: []};
-  for (const instance of instances) {
-    if (!olderThanHub(instance, hubVersion)) continue;
-    const action = updateAction(instance);
-    switch (action?.kind) {
-      case undefined:
-        older.unsupported.push(instance);
-        break;
-      case "off":
-        older.off.push(instance);
-        break;
-      case "blocked":
-        older.blocked.push(instance);
-        break;
-      case "update":
-        older.targets.push(instance);
-        break;
-      case "cancel":
-      case "busy":
-        older.updating.push(instance);
-        break;
-    }
-  }
-  return older;
+  const older = [...instances].filter((instance) => olderThanHub(instance, hubVersion));
+  return sortByAction(older, updateAction, (action) => bucket[action?.kind ?? "none"], {targets: [], updating: [], blocked: [], off: [], unsupported: []});
 }
+
+const bucket: Record<UpdateAction["kind"] | "none", keyof OlderUpdates> = {
+  none: "unsupported",
+  off: "off",
+  blocked: "blocked",
+  update: "targets",
+  cancel: "updating",
+  busy: "updating",
+};
 
 // UpdateResults is what the instances asked to update answered.
 export interface UpdateResults {
@@ -245,19 +222,9 @@ export async function requestUpdates(root: string, instances: HubInstance[], fet
   return results;
 }
 
-// machines names the hosts of instances, each once, sorted.
-function machines(instances: HubInstance[]): string[] {
-  return [...new Set(instances.map((instance) => instance.hostname ?? "").filter(Boolean))].sort((a, b) => a.localeCompare(b));
-}
-
-// count is n with the verb that goes with it: "1 needs", "2 need".
-function count(n: number, one: string, many: string): string {
-  return `${n} ${n === 1 ? one : many}`;
-}
-
 export interface CantUpdate {
   // reasons: why some can't, each with the machines it names.
-  reasons: {text: string; hosts: string[]}[];
+  reasons: CantReason[];
   // fix: where to look for the fix, or "".
   fix: string;
 }
@@ -267,9 +234,9 @@ export interface CantUpdate {
 // elements of their own.
 export function cantUpdate(older: OlderUpdates): CantUpdate {
   const reasons = [
-    older.blocked.length > 0 && {text: `${count(older.blocked.length, "needs", "need")} a one-time setup`, hosts: machines(older.blocked)},
-    older.off.length > 0 && {text: `${count(older.off.length, "has", "have")} updates from the hub off`, hosts: machines(older.off)},
-    older.unsupported.length > 0 && {text: `${count(older.unsupported.length, "runs", "run")} a version from before updates from the hub`, hosts: []},
+    cantReason(older.blocked, (n) => `${count(n, "needs", "need")} a one-time setup`),
+    cantReason(older.off, (n) => `${count(n, "has", "have")} updates from the hub off`),
+    cantReason(older.unsupported, (n) => `${count(n, "runs", "run")} a version from before updates from the hub`, false),
   ].filter((reason) => reason !== false);
   const fix = older.blocked.length + older.off.length > 0 ? "The ⋯ menu of each agent says how to fix its machine." : "";
   return {reasons, fix};
@@ -301,10 +268,24 @@ export function confirmText(targets: HubInstance[]): string {
 
 // resultsText says what the instances asked to update answered.
 export function resultsText(results: UpdateResults): string {
-  const parts = [
+  return sentences([
     results.asked.length > 0 && `Asked ${count(results.asked.length, "agent", "agents")} to update; each restarts once its task ends`,
     results.upToDate.length > 0 && `${count(results.upToDate.length, "runs", "run")} the latest release already`,
     results.refused.length > 0 && `${results.refused.length} refused`,
-  ].filter(Boolean);
-  return parts.length > 0 ? `${parts.join(". ")}.` : "";
+  ]);
+}
+
+// tendyard is the AgentAPI's own update as one of the hub's Updatables.
+export const tendyard: Updatable<InstanceUpdate> = {
+  name: () => "Tendyard",
+  action: updateAction,
+  badge: (update) => updateBadge(update),
+  request: (root, id, when) => requestUpdate(root, id, when),
+  cancel: (root, id) => cancelUpdate(root, id),
+};
+
+// upToDateText is what the hub says of an instance that runs the latest
+// release already.
+export function upToDateText(instance: HubInstance): string {
+  return `${displayName(instance)} runs the latest release already`;
 }
