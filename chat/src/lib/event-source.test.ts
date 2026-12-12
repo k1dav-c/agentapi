@@ -166,4 +166,56 @@ describe("EventSourceConnection", () => {
     const {env} = connect({url: () => null});
     expect(env.sources).toHaveLength(0);
   });
+
+  test("suspend closes the stream and waits for nothing; resume opens it quietly", () => {
+    const {env, connection, states} = connect({staleAfter: 45_000});
+    env.latest().open();
+    const shown = states.length;
+    connection.suspend();
+    expect(env.latest().closed).toBe(true);
+    // No watchdog, backoff, tab or network event opens it meanwhile.
+    env.clock.advance(10 * 60_000);
+    env.setVisible(false);
+    env.setVisible(true);
+    env.setOnline(false);
+    env.setOnline(true);
+    connection.reconnectNow();
+    expect(env.sources).toHaveLength(1);
+    expect(states.at(-1)?.status).toBe("connected");
+    connection.resume();
+    expect(env.sources).toHaveLength(2);
+    // The status stays as it was unless the stream takes long to open.
+    expect(states).toHaveLength(shown);
+    env.latest().open();
+    env.clock.advance(QUIET_RECONNECT_MS);
+    expect(states.at(-1)?.status).toBe("connected");
+    // The watchdog is back.
+    env.clock.advance(60_000);
+    expect(env.sources).toHaveLength(3);
+  });
+
+  test("suspend drops a backoff under way; resume connects at once", () => {
+    const {env, connection, states} = connect();
+    env.latest().fail();
+    expect(states.at(-1)).toMatchObject({status: "reconnecting", attempt: 1});
+    connection.suspend();
+    expect(states.at(-1)).toMatchObject({attempt: 0, nextAttemptAt: null});
+    env.clock.advance(60_000);
+    expect(env.sources).toHaveLength(1);
+    connection.resume();
+    expect(env.sources).toHaveLength(2);
+  });
+
+  test("suspended before start, it connects on resume only", () => {
+    const env = fakeEnvironment();
+    const connection = new EventSourceConnection({url: () => "http://agentapi.test/events", listeners: () => ({})}, env);
+    connection.suspend();
+    connection.start();
+    expect(env.sources).toHaveLength(0);
+    connection.resume();
+    expect(env.sources).toHaveLength(1);
+    connection.stop();
+    connection.resume();
+    expect(env.sources).toHaveLength(1);
+  });
 });

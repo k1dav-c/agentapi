@@ -3,6 +3,7 @@
 import {useCallback, useEffect, useState} from "react";
 import {CircleAlert, CircleArrowUp, CircleCheck, CircleX, Hourglass, LoaderCircle, TriangleAlert} from "lucide-react";
 import {useChatActions, useChatSelector} from "./chat-provider";
+import {useChatSuspended} from "./use-chat-activity";
 import {Button} from "./ui/button";
 import {agentDisplayName} from "@/lib/agents";
 import {agentUpdateBadge, agentUpdateBusy, refusalText, upToDate, type AgentCLI, type AgentUpdateBadge, type AgentUpdateWhen} from "@/lib/agent-cli";
@@ -62,10 +63,12 @@ export function useAgentCLI(active: boolean, {getAgentCLI, updateAgent, cancelAg
 
 // AgentUpdate is the Session tab's part for the agent's CLI: its version
 // and, when Tendyard can update it, the update; nothing from a server
-// from before agent_cli. active says the tab shows.
+// from before agent_cli. active says the tab shows; a suspended chat
+// (lib/chat-activity.ts) reads nothing until it shows again.
 export function AgentUpdate({active}: {active: boolean}) {
   const agentType = useChatSelector((chat) => chat.agentType);
-  const {cli, sending, error, update, cancel} = useAgentCLI(active, useChatActions());
+  const suspended = useChatSuspended();
+  const {cli, sending, error, update, cancel} = useAgentCLI(active && !suspended, useChatActions());
   if (!cli) return null;
   return (
     <AgentUpdateView

@@ -98,6 +98,16 @@ describe("getStatus", () => {
   });
 });
 
+describe("readStatus", () => {
+  test("reads the status as a status_change, with the pending requests apart", async () => {
+    mockFetch(json({status: "stable", agent_type: "claude", pending_requests: 2, epoch: "e1"}), json({}));
+    const api = createChatAPI(BASE);
+    expect(await api.readStatus()).toEqual({change: {status: "stable", agent_type: "claude", epoch: "e1"} as never, pendingRequests: 2});
+    // An answer without a status isn't one.
+    expect(await failure(api.readStatus())).toBeInstanceOf(Error);
+  });
+});
+
 describe("the agent's CLI", () => {
   test("reads agent_cli from the status, none from an older server", async () => {
     mockFetch(json({status: "stable", agent_cli: {version: "2.1.302", updatable: true}}), json({status: "stable"}));

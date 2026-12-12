@@ -208,6 +208,39 @@ describe("TerminalConnection", () => {
     expect(sockets).toHaveLength(1);
   });
 
+  test("suspend lets go of the socket; resume connects again and replays the recent output", () => {
+    const {sockets, socket, connection, env, log} = connect();
+    socket().open();
+    socket().message({type: "output", data: base64("hi")});
+    connection.suspend();
+    expect(socket().readyState).toBe(3);
+    expect(log.at(-1)).toBe("status connecting");
+    // Nothing connects again meanwhile: not the backoff, nor the tab.
+    env.clock.advance(60_000);
+    env.setVisible(false);
+    env.setVisible(true);
+    env.setOnline(true);
+    expect(sockets).toHaveLength(1);
+    connection.resume();
+    expect(sockets).toHaveLength(2);
+    socket().open();
+    socket().message({type: "output", data: base64("hi")});
+    expect(log.slice(-3)).toEqual(["open", "status open", "output hi"]);
+  });
+
+  test("suspend closes the stream of a terminal that fell back to it", () => {
+    const {socket, connection, env} = connect();
+    socket().drop();
+    env.latest().open();
+    connection.suspend();
+    expect(env.latest().closed).toBe(true);
+    env.clock.advance(60_000);
+    expect(env.sources).toHaveLength(1);
+    connection.resume();
+    expect(env.sources).toHaveLength(2);
+    expect(env.sources[1].closed).toBe(false);
+  });
+
   test("keys keep their order across a request in flight and the socket", async () => {
     const {connection, socket, posted, release} = connect();
     const input = new OrderedInput((data) => connection.input(data));

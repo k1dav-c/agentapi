@@ -110,6 +110,18 @@ export class ChatStream {
     this.connection.reconnectNow();
   }
 
+  // Closes the connection while nobody sees the chat (lib/chat-activity.ts);
+  // what was received is applied as it would be. resume opens it again from
+  // the tracker's epoch and watermark: the server sends what changed since,
+  // or everything when its epoch changed (a restart, a new session).
+  suspend() {
+    this.connection.suspend();
+  }
+
+  resume() {
+    this.connection.resume();
+  }
+
   private flush = () => {
     if (this.flushTimer !== undefined) this.clock.clearTimeout(this.flushTimer);
     this.flushTimer = undefined;
@@ -139,7 +151,10 @@ export class ChatStream {
     this.flushTimer = this.clock.setTimeout(this.flush, replaying ? REPLAY_FLUSH_MAX_MS : EVENT_FLUSH_MS);
   }
 
-  // The listeners of one connection.
+  // The listeners of one connection. Each event is read on its own: one
+  // that isn't JSON, lacks what its type needs (shapes) or fails to apply
+  // is skipped with a warning, and still counts for the replay (schedule),
+  // so a malformed event can't hold the replay back or end the stream.
   private listeners(): StreamListeners {
     const {sync, pending, handlers} = this;
     // Servers that predate session_sync replay everything on every
@@ -151,18 +166,35 @@ export class ChatStream {
       sync.reset();
       pending.replaceAll();
     };
+    // Reads event as type and applies it; whether it was applied.
+    const read = <T>(type: keyof typeof shapes, event: MessageEvent<string>, apply: (data: T) => void): boolean => {
+      const data = parseEvent(event.data);
+      if (!data || !shapes[type](data)) {
+        console.warn(`Skipped a malformed ${type} event`, event.data);
+        return false;
+      }
+      try {
+        apply(data as T);
+        return true;
+      } catch (error) {
+        console.error(`Failed to apply a ${type} event:`, error);
+        return false;
+      }
+    };
     return {
       session_sync: (event) => {
         synced = true;
-        const full = sync.begin(JSON.parse(event.data) as SessionSyncEvent, event.lastEventId);
-        // Everything that follows is the full state: it replaces what the
-        // cache or an earlier connection left. Otherwise it is what changed
-        // since, which says nothing of the closed requests the server let
-        // go of in the meantime: once it is applied, replayed.
-        if (full) pending.replaceAll();
-        this.partialReplay = !full && sync.replaying;
-        this.replayedPending = !full && !sync.replaying;
-        if (full || !sync.replaying) this.schedule();
+        read<SessionSyncEvent>("session_sync", event, (data) => {
+          const full = sync.begin(data, event.lastEventId);
+          // Everything that follows is the full state: it replaces what the
+          // cache or an earlier connection left. Otherwise it is what changed
+          // since, which says nothing of the closed requests the server let
+          // go of in the meantime: once it is applied, replayed.
+          if (full) pending.replaceAll();
+          this.partialReplay = !full && sync.replaying;
+          this.replayedPending = !full && !sync.replaying;
+          if (full || !sync.replaying) this.schedule();
+        });
       },
       // Keeps the connection alive; the replay's last event may be one.
       heartbeat: (event) => {
@@ -170,12 +202,12 @@ export class ChatStream {
       },
       message_update: (event) => {
         assumeFullReplay();
-        pending.addMessage(messageFromEvent(JSON.parse(event.data) as MessageUpdateEvent));
+        read<MessageUpdateEvent>("message_update", event, (data) => pending.addMessage(messageFromEvent(data)));
         this.schedule(event);
       },
       rich_message_update: (event) => {
         assumeFullReplay();
-        pending.addRichMessage(richMessageFromEvent(JSON.parse(event.data) as RichMessageUpdateEvent));
+        read<RichMessageUpdateEvent>("rich_message_update", event, (data) => pending.addRichMessage(richMessageFromEvent(data)));
         this.schedule(event);
       },
       // A request the agent waits on opened or changed.
@@ -185,38 +217,57 @@ export class ChatStream {
       // right after it (now "stable", waiting) must not show before it.
       request_update: (event) => {
         assumeFullReplay();
-        pending.addRequest(requestFromEvent(JSON.parse(event.data) as RequestUpdateEvent));
+        read<RequestUpdateEvent>("request_update", event, (data) => pending.addRequest(requestFromEvent(data)));
         this.schedule(event, true);
       },
       // A task the server derives started or changed (sync clients). Tasks
       // are part of the replay, like requests, and come last in it: a full
       // replay's replace the chat's once it is complete (PendingEvents).
       task_update: (event) => {
-        pending.addTask(taskFromEvent(JSON.parse(event.data) as TaskUpdateEvent));
+        read<TaskUpdateEvent>("task_update", event, (data) => pending.addTask(taskFromEvent(data)));
         this.schedule(event);
       },
       // The message queue changed (sync clients): the whole queue, applied
       // with the messages it sent. The replay holds the latest.
       queue_update: (event) => {
-        const data = JSON.parse(event.data) as QueueUpdateEvent;
-        pending.setQueue(queueFromEvent(data), data.seq);
+        read<QueueUpdateEvent>("queue_update", event, (data) => pending.setQueue(queueFromEvent(data), data.seq));
         this.schedule(event);
       },
       status_change: (event) => {
         assumeFullReplay();
-        const data = JSON.parse(event.data) as StatusChangeEvent;
         // The replay's last event may be its status.
         if (sync.replaying) this.schedule(event);
-        handlers.statusChange(data);
+        read<StatusChangeEvent>("status_change", event, (data) => handlers.statusChange(data));
       },
       agent_error: (event) => {
         if (sync.replaying) this.schedule(event);
-        try {
-          handlers.agentError(JSON.parse(event.data) as AgentErrorEvent);
-        } catch (error) {
-          console.error("Failed to parse agent_error event data:", error);
-        }
+        read<AgentErrorEvent>("agent_error", event, (data) => handlers.agentError(data));
       },
     };
+  }
+}
+
+type EventData = Record<string, unknown>;
+
+// What each event needs to be applied at all; the rest is normalized where
+// it is read (lib/events.ts).
+const shapes = {
+  session_sync: (data: EventData) => typeof data.epoch === "string" && typeof data.seq === "number",
+  message_update: (data: EventData) => typeof data.id === "number" && typeof data.message === "string",
+  rich_message_update: (data: EventData) => typeof data.message_id === "string",
+  request_update: (data: EventData) => typeof data.id === "string",
+  task_update: (data: EventData) => typeof data.id === "number",
+  queue_update: (data: EventData) => typeof data.seq === "number",
+  status_change: (data: EventData) => typeof data.status === "string",
+  agent_error: (data: EventData) => typeof data.message === "string",
+} satisfies Record<string, (data: EventData) => boolean>;
+
+// parseEvent reads an event's data as a JSON object; null if it isn't one.
+function parseEvent(raw: string): EventData | null {
+  try {
+    const data: unknown = JSON.parse(raw);
+    return typeof data === "object" && data !== null && !Array.isArray(data) ? (data as EventData) : null;
+  } catch {
+    return null;
   }
 }

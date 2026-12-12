@@ -48,7 +48,7 @@ function session(answers: {auth_required: boolean; authenticated: boolean}[]) {
 const cached: CachedSession = {epoch: "e1", seq: 42, messages: [{id: 0, role: "user", content: "Hi", time: "2026-11-09T10:00:00Z"}], richMessages: [], requests: [], tasks: []};
 
 // useEventStream with what the chat gives it, the cache from loadCache.
-async function mountStream(loadCache: () => Promise<CachedSession | null>) {
+async function mountStream(loadCache: () => Promise<CachedSession | null>, suspended = false) {
   const actions: ConversationAction[] = [];
   const statusRef = {current: initialAgentStatus as AgentStatus};
   const args = {
@@ -62,10 +62,11 @@ async function mountStream(loadCache: () => Promise<CachedSession | null>) {
     queueMayHaveSent: () => {},
     onReplayed: () => {},
     loadCache,
+    suspended,
   };
   const hook = await renderHook(useEventStream, args);
   unmount = hook.unmount;
-  return {actions, hook};
+  return {actions, hook, args};
 }
 
 // Lets the promises under way settle until the stream has as many sources.
@@ -161,5 +162,36 @@ describe("useEventStream after a 401", () => {
     expect(sources).toHaveLength(1);
     expect(asked).toEqual([]);
     expect(hook.result.current.nextReconnectAt).not.toBeNull();
+  });
+});
+
+describe("useEventStream suspended", () => {
+  test("a chat that loads suspended connects once it resumes, from its cache", async () => {
+    session([{auth_required: false, authenticated: false}]);
+    const {hook, args} = await mountStream(async () => cached, true);
+    for (let i = 0; i < 10; i++) await settle();
+    expect(sources).toHaveLength(0);
+    await hook.rerender({...args, suspended: false});
+    expect(sources).toHaveLength(1);
+    expect(sources[0].url).toBe(`${url}/events?sync=1&since=42&epoch=e1`);
+  });
+
+  test("suspending closes the stream and keeps its state; resuming opens one from the watermark", async () => {
+    session([{auth_required: false, authenticated: false}]);
+    const {hook, args} = await mountStream(async () => null);
+    await untilSources(1);
+    await act(async () => sources[0].open());
+    await act(async () => {
+      sources[0].emit("session_sync", {epoch: "e1", seq: 7});
+      sources[0].emit("status_change", {status: "stable", agent_type: "claude"}, "7");
+    });
+    await settle();
+    await hook.rerender({...args, suspended: true});
+    expect(sources[0].closed).toBe(true);
+    // Out of sight it doesn't show as offline or reconnecting.
+    expect(hook.result.current.connectionStatus).toBe("connected");
+    await hook.rerender({...args, suspended: false});
+    expect(sources).toHaveLength(2);
+    expect(sources[1].url).toBe(`${url}/events?sync=1&since=7&epoch=e1`);
   });
 });

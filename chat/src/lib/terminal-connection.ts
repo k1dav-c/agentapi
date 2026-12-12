@@ -5,7 +5,9 @@
 // workspace apps), each request costs hundreds of milliseconds: on the
 // socket a key costs a frame each way. A socket that never gets a message
 // (an older server answers 404, a proxy that doesn't pass WebSockets)
-// falls back to the stream for the rest of the page's life.
+// falls back to the stream for the rest of the page's life. A suspended
+// connection (suspend: nobody sees the chat, lib/chat-activity.ts) holds
+// neither until it resumes; the shell keeps running on the server.
 
 import {EventSourceConnection, browserEnvironment, type ConnectionEnvironment, type ConnectionState} from "./event-source";
 import type {TerminalExitEvent, TerminalOutputEvent} from "./events";
@@ -100,6 +102,7 @@ export class TerminalConnection {
   private quickReconnects: number[] = [];
   private started = false;
   private stopped = false;
+  private suspended = false;
 
   constructor(
     private readonly options: TerminalConnectionOptions,
@@ -122,6 +125,31 @@ export class TerminalConnection {
     this.env.window.addEventListener("online", this.handleOnline);
     this.env.document.addEventListener("visibilitychange", this.handleVisible);
     this.options.handlers.onTransport?.("websocket");
+    if (!this.suspended) this.connectSocket();
+  }
+
+  // Closes the socket or the stream until resume, and stops waiting to
+  // connect again. Before start, start connects nothing.
+  suspend() {
+    if (this.suspended || this.stopped) return;
+    this.suspended = true;
+    this.clearRetry();
+    this.closeSocket();
+    this.stream?.suspend();
+    if (this.started) this.options.handlers.onStatus(false);
+  }
+
+  // Connects again after suspend, at once: the connection starts with the
+  // recent output, as any does (onOpen).
+  resume() {
+    if (!this.suspended || this.stopped) return;
+    this.suspended = false;
+    if (!this.started) return;
+    if (this.stream) {
+      this.stream.resume();
+      return;
+    }
+    this.attempt = 0;
     this.connectSocket();
   }
 
@@ -137,7 +165,7 @@ export class TerminalConnection {
 
   // Connects again now: the user just signed in.
   reconnectNow() {
-    if (!this.started || this.stopped) return;
+    if (!this.started || this.stopped || this.suspended) return;
     if (this.stream) {
       this.stream.reconnectNow();
       return;
@@ -217,7 +245,7 @@ export class TerminalConnection {
   private socketClosed() {
     const wasReady = this.socketReady;
     this.closeSocket();
-    if (this.stopped) return;
+    if (this.stopped || this.suspended) return;
     if (!wasReady && !this.socketWorked) {
       this.fallBack();
       return;
@@ -284,6 +312,7 @@ export class TerminalConnection {
       this.env,
     );
     this.stream = stream;
+    if (this.suspended) stream.suspend();
     stream.start();
   }
 
@@ -304,6 +333,7 @@ export class TerminalConnection {
   }
 
   private readonly handleOnline = () => {
+    if (this.suspended) return;
     if (!this.stream && !this.socketReady) this.reconnectNow();
   };
 

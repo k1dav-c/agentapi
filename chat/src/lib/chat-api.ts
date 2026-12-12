@@ -8,6 +8,7 @@ import {normalizeTask} from "./server-tasks";
 import {parseLoginRequired, type LoginRetryOutcome} from "./login";
 import type {components, paths} from "./api-schema";
 import {ApiError, jsonInit, refusal} from "./http";
+import type {StatusChangeEvent} from "./events";
 import {parseAgentCLI, type AgentCLI, type AgentUpdateWhen} from "./agent-cli";
 
 export interface UploadOptions {
@@ -98,6 +99,10 @@ export type SubagentRun = Omit<Body<Schemas["SubagentResponseBody"]>, "messages"
 // any.
 type StatusBody = Body<Schemas["StatusResponseBody"]>;
 export type ServerStatusInfo = {login_required: NonNullable<StatusBody["login_required"]> | null};
+// GET /status as a status_change, which it holds all of, and the number of
+// requests the agent waits on: what a suspended chat reads now and then to
+// alert (useSuspendedStatus).
+export type StatusSnapshot = {change: StatusChangeEvent; pendingRequests: number};
 
 // value if it is an http(s) URL. The chat opens such links, so a
 // javascript: URL must not get through.
@@ -281,6 +286,13 @@ export function createChatAPI(baseURL: string) {
       return {
         login_required: parseLoginRequired(data.login_required),
       };
+    },
+
+    async readStatus(): Promise<StatusSnapshot> {
+      const data = await jsonRequest<StatusBody>(route("GET", "/status"), {fallback: "Failed to read the agent status"});
+      if (typeof data?.status !== "string") throw new Error("The agent status has no status");
+      const {pending_requests: pending, ...change} = data;
+      return {change: change as StatusChangeEvent, pendingRequests: typeof pending === "number" ? pending : 0};
     },
 
     // The agent's CLI: its version and update (GET /status's agent_cli);

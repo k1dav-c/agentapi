@@ -15,8 +15,9 @@ const QUEUE_POLL_MS = 60_000;
 // (GET /queue) on every connection; after the chat changed it and on a
 // status change while it holds messages, only while no queue event came;
 // and every QUEUE_POLL_MS while none came from a server that may send none
-// (sendsQueueEvents of serverVersion, its agentapi_version).
-export function useQueue(api: ChatAPI, serverVersion: string) {
+// (sendsQueueEvents of serverVersion, its agentapi_version), unless the
+// chat is suspended: its next connection reads the queue anyway.
+export function useQueue(api: ChatAPI, serverVersion: string, suspended = false) {
   const [queuedMessages, setQueuedMessages] = useState<QueuedMessage[]>([]);
   const viewRef = useRef<QueueView | null>(null);
   viewRef.current ??= new QueueView();
@@ -58,7 +59,7 @@ export function useQueue(api: ChatAPI, serverVersion: string) {
 
   // A server that sends queue events says every change, and an idle
   // queue's none: there is nothing to read.
-  const polls = !sendsQueueEvents(serverVersion);
+  const polls = !sendsQueueEvents(serverVersion) && !suspended;
   useEffect(() => {
     if (!polls) return;
     const timer = setInterval(() => {

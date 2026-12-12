@@ -59,6 +59,8 @@ import {useEventStream} from "./use-event-stream";
 import {useQueue} from "./use-queue";
 import {useSessionCache} from "./use-session-cache";
 import {useSessionCost} from "./use-session-cost";
+import {useChatActivity} from "./use-chat-activity";
+import {useSuspendedStatus} from "./use-suspended-status";
 import {useTranscript} from "./use-transcript";
 import {useAgentAnswers} from "./use-agent-answers";
 import {useEarlierTasks} from "./use-earlier-tasks";
@@ -317,10 +319,16 @@ function ChatSession({ agentAPIUrl, children }: PropsWithChildren<{agentAPIUrl: 
   // change sequence applied. Sent as /events?since=&epoch= so a reconnect
   // only receives what changed.
   const syncRef = useRef(new SyncTracker());
+  // Nobody has seen the chat for a while (lib/chat-activity.ts): the stream
+  // and the polls stop. In a background tab the hub doesn't hide it in,
+  // the status is read now and then instead, for the alerts.
+  const activity = useChatActivity();
+  const {suspended} = activity;
+  const watchedPending = useSuspendedStatus(api, suspended && !activity.frameHidden, updateAgentStatus);
   // The requests as last rendered, for refreshRequests.
   const requestsRef = useLatest(requests);
   const {queuedMessages, refreshQueue, applyQueue, queueChanged, queueMayHaveSent, updateQueuedMessage, deleteQueuedMessage, steerQueuedMessage, reorderQueue} =
-    useQueue(api, agentapiVersion);
+    useQueue(api, agentapiVersion, suspended);
   // Reads the requests from the REST API; see mergeListedRequests.
   const refreshRequests = async () => {
     const heldWhenAsked = requestsRef.current;
@@ -343,9 +351,11 @@ function ChatSession({ agentAPIUrl, children }: PropsWithChildren<{agentAPIUrl: 
     applyQueue,
     queueMayHaveSent,
     onReplayed,
+    suspended,
   });
   useSessionCache({agentAPIUrl, synced, messages, richMessages, requests, tasks: serverTasks});
-  const pendingRequestCount = useMemo(() => pendingRequests(requests).length, [requests]);
+  const heldPending = useMemo(() => pendingRequests(requests).length, [requests]);
+  const pendingRequestCount = watchedPending ?? heldPending;
   const agentStarting = lifecycle === "starting";
   const needs = {pendingRequestCount, loginRequired: loginRequired !== null, limitStop: limitStop !== null};
   const agentState = getAgentState({serverStatus, connectionStatus, retryWait: retryWait !== null, ...needs});
@@ -357,7 +367,7 @@ function ChatSession({ agentAPIUrl, children }: PropsWithChildren<{agentAPIUrl: 
     () => features(capabilities, terminalAvailable, agentType),
     [agentType, capabilities, terminalAvailable],
   );
-  const sessionCost = useSessionCost(api, chatFeatures.cost, serverStatus, lifecycle !== "starting" && lifecycle !== "restarting");
+  const sessionCost = useSessionCost(api, chatFeatures.cost, serverStatus, lifecycle !== "starting" && lifecycle !== "restarting", suspended);
   const currentTask = useMemo(() => lastUserMessage(messages), [messages]);
   const steered = useMemo(() => steeredMessages(serverTasks), [serverTasks]);
   const transcript = useTranscript(messages, richMessages, steered);

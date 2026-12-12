@@ -12,6 +12,7 @@ import type {SyncTracker} from "@/lib/session-sync";
 import {applyStatusChange, update, type AgentStatus} from "@/lib/agent-status";
 import type {ConversationAction} from "@/lib/conversation-state";
 import type {EventBatch} from "@/lib/pending-events";
+import {useLatest} from "@/lib/use-stable-callback";
 import {agentErrorKey, dismissedErrors, rememberDismissed} from "@/lib/agent-errors";
 
 // How long to wait for the cache before connecting without it.
@@ -22,7 +23,8 @@ const CACHE_LOAD_TIMEOUT_MS = 400;
 // off; the stream (ChatStream) hands on the events in batches, a replay at
 // once when it is complete, and keeps the connection open. It changes the
 // conversation through dispatch (lib/conversation-state), and returns the
-// connection's state.
+// connection's state. While suspended (lib/chat-activity.ts) it holds no
+// connection; it resumes from the tracker's watermark.
 export function useEventStream({
   agentAPIUrl,
   syncRef,
@@ -33,6 +35,7 @@ export function useEventStream({
   applyQueue,
   queueMayHaveSent,
   onReplayed,
+  suspended = false,
   loadCache = loadSession,
 }: {
   agentAPIUrl: string;
@@ -49,6 +52,8 @@ export function useEventStream({
   // Called once the replay of what changed since the cache or the last
   // connection was applied: it doesn't tell of what the server dropped.
   onReplayed: () => void;
+  // Nobody sees the chat: the stream closes until this is false again.
+  suspended?: boolean;
   // Reads the cached transcript (loadSession; tests give their own).
   loadCache?: (agentAPIUrl: string) => Promise<CachedSession | null>;
 }) {
@@ -58,6 +63,7 @@ export function useEventStream({
   const shownErrorsRef = useRef(new Set<string>());
   const streamRef = useRef<ChatStream | null>(null);
   const cacheLoadedForRef = useRef("");
+  const suspendedRef = useLatest(suspended);
 
   const apply = useCallback((batch: EventBatch) => {
     // The transcript renders in a transition: a long one takes a while,
@@ -117,6 +123,8 @@ export function useEventStream({
       connection: setConnection,
     }, {withCredentials: withCredentials(agentAPIUrl)});
     streamRef.current = stream;
+    // A chat that loads out of sight connects once it shows.
+    if (suspendedRef.current) stream.suspend();
 
     // Show the cached transcript right away and connect from where it
     // left off. Without a cache (or if it is slow to read) connect anyway.
@@ -149,7 +157,14 @@ export function useEventStream({
       stream.stop();
       streamRef.current = null;
     };
-  }, [agentAPIUrl, agentStatusRef, apply, dispatch, loadCache, onReplayed, queueMayHaveSent, refreshQueue, syncRef, updateAgentStatus]);
+  }, [agentAPIUrl, agentStatusRef, apply, dispatch, loadCache, onReplayed, queueMayHaveSent, refreshQueue, suspendedRef, syncRef, updateAgentStatus]);
+
+  useEffect(() => {
+    const stream = streamRef.current;
+    if (!stream) return;
+    if (suspended) stream.suspend();
+    else stream.resume();
+  }, [suspended]);
 
   return {
     connectionStatus: connection.status,
