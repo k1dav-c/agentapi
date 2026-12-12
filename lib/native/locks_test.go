@@ -63,3 +63,40 @@ func TestConversationCallsTheAdapterUnlocked(t *testing.T) {
 		assert.True(t, called[method], "the test reaches %s", method)
 	}
 }
+
+// Settings changes take turns, but one that waits for its turn ends with
+// its context: a slow change of the agent doesn't hold up the next past
+// its deadline.
+func TestSettingsWaitHonorsTheContext(t *testing.T) {
+	t.Parallel()
+	entered, release := make(chan struct{}), make(chan struct{})
+	var once, enter sync.Once
+	t.Cleanup(func() { once.Do(func() { close(release) }) })
+	c, _, _ := start(t, func(a *nativetest.Adapter) {
+		configurable(agentstate.Settings{Model: "fast"})(a)
+		a.OnCall = func(method string) {
+			if method == "ApplySettings" {
+				enter.Do(func() { close(entered) })
+				<-release
+			}
+		}
+	}, native.Config{})
+	first := make(chan error, 1)
+	go func() { first <- c.ApplySettings(context.Background(), agentstate.Settings{Effort: "high"}) }()
+	<-entered
+
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	second := make(chan error, 1)
+	go func() { second <- c.ApplySettings(ctx, agentstate.Settings{Model: "plain"}) }()
+	select {
+	case err := <-second:
+		assert.ErrorIs(t, err, context.DeadlineExceeded)
+	case <-time.After(2 * time.Second):
+		once.Do(func() { close(release) })
+		<-second
+		t.Fatal("the second change waited past its deadline")
+	}
+	once.Do(func() { close(release) })
+	require.NoError(t, <-first)
+}

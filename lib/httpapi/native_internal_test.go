@@ -25,16 +25,26 @@ import (
 // its own (its clock is a mock), so tests can dispatch by hand.
 func newQuietNativeServer(t *testing.T, configure func(*nativetest.Adapter)) (*Server, *nativetest.Factory) {
 	t.Helper()
+	return newQuietNativeServerConfig(t, &nativetest.Factory{Configure: configure}, nil)
+}
+
+// newQuietNativeServerConfig is newQuietNativeServer with factory, and
+// change applied to the server's config.
+func newQuietNativeServerConfig(t *testing.T, factory *nativetest.Factory, change func(*ServerConfig)) (*Server, *nativetest.Factory) {
+	t.Helper()
 	ctx := logctx.WithLogger(context.Background(), slog.New(slog.NewTextHandler(io.Discard, nil)))
-	factory := &nativetest.Factory{Configure: configure}
-	srv, err := NewServer(ctx, ServerConfig{
+	config := ServerConfig{
 		AgentType:      instanceapi.AgentTypeClaude,
 		Native:         NativeConfig{Factory: factory.New},
 		ChatBasePath:   "/chat",
 		AllowedHosts:   []string{"*"},
 		AllowedOrigins: []string{"*"},
 		Clock:          quartz.NewMock(t),
-	})
+	}
+	if change != nil {
+		change(&config)
+	}
+	srv, err := NewServer(ctx, config)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = srv.Stop(context.Background()) })
 	require.Eventually(t, srv.native.Idle, 5*time.Second, 5*time.Millisecond)
