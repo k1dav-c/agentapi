@@ -451,6 +451,26 @@ func (a *activity) totals(loc *time.Location, first time.Time, days int, now tim
 	return list, earliest
 }
 
+// recordActivity is the store's subscriber that keeps the activity: the
+// spans of work that ended and the spend hours the summaries list.
+func (a *activity) recordActivity(c change) {
+	switch c.kind {
+	case changeWork:
+		a.addWork(c.who, c.start, c.end, c.at)
+	case changeSpend:
+		a.setSpend(c.spend.Scope, c.who, c.spend.Hours, c.at)
+	case changeInstance, changeRemoved, changeSettings:
+	}
+}
+
+// follow has the activity take the store's changes from now on, and the
+// work the instances' logs have that it didn't count.
+func (a *activity) follow(s *store) {
+	now := s.clock.Now()
+	s.workLogs(func(who activityWho, start, end time.Time) { a.addWork(who, start, end, now) })
+	s.onChange(a.recordActivity)
+}
+
 // close stops writing the file, after it writes what is pending.
 func (a *activity) close() error {
 	if a.persist == nil {
@@ -461,9 +481,9 @@ func (a *activity) close() error {
 
 // activityDays is the activity's days in loc: days of them to now, with
 // the spans of work going on.
-func (s *store) activityDays(loc *time.Location, days int) activityBody {
-	now, ongoing := s.ongoingWork()
-	return s.activity.days(loc, days, now, ongoing)
+func (h *Hub) activityDays(loc *time.Location, days int) activityBody {
+	now, ongoing := h.store.ongoingWork()
+	return h.activity.days(loc, days, now, ongoing)
 }
 
 // ongoingWork is the hub's clock now and since when each instance at work
@@ -514,5 +534,5 @@ func (h *Hub) getActivity(w http.ResponseWriter, r *http.Request) {
 		}
 		days = n
 	}
-	jsonapi.Write(w, http.StatusOK, h.store.activityDays(loc, days))
+	jsonapi.Write(w, http.StatusOK, h.activityDays(loc, days))
 }

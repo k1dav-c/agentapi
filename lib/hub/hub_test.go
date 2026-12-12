@@ -1097,7 +1097,21 @@ func passRetries(t *testing.T, clock *quartz.Mock, retry *quartz.Trap, start tim
 	for clock.Now().Sub(start) < until {
 		call := retry.MustWait(t.Context())
 		call.Release()
-		clock.Advance(call.Duration).MustWait(t.Context())
+		advanceThrough(t, clock, call.Duration)
+	}
+}
+
+// advanceThrough moves the clock d on, stopping at each timer and ticker on
+// the way, such as the hub's upkeep and the browser's heartbeats.
+func advanceThrough(t *testing.T, clock *quartz.Mock, d time.Duration) {
+	t.Helper()
+	for d > 0 {
+		step := d
+		if next, ok := clock.Peek(); ok && next < step {
+			step = next
+		}
+		clock.Advance(step).MustWait(t.Context())
+		d -= step
 	}
 }
 
@@ -1177,18 +1191,7 @@ func TestHubChangedAt(t *testing.T) {
 	require.Equal(t, "instances", first.event)
 	assert.Contains(t, first.data, firstSeen)
 
-	// advance moves the clock d on, stopping at each timer and ticker on
-	// the way, such as the browser's heartbeats.
-	advance := func(d time.Duration) {
-		for d > 0 {
-			step := d
-			if next, ok := clock.Peek(); ok && next < step {
-				step = next
-			}
-			clock.Advance(step).MustWait(t.Context())
-			d -= step
-		}
-	}
+	advance := func(d time.Duration) { advanceThrough(t, clock, d) }
 
 	// Its first attempt to reach it failed; a heartbeat changes nothing.
 	call := retry.MustWait(t.Context())

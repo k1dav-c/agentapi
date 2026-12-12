@@ -31,7 +31,7 @@ func byRow(a *activity, key string, at time.Time) activityRow {
 // is its ID.
 func TestActivityByWork(t *testing.T) {
 	clock := workClock(t) // 2026-11-03 09:00 UTC
-	s, err := newStore("", slog.New(slog.DiscardHandler), clock)
+	s, err := newTrackedStore("", slog.New(slog.DiscardHandler), clock)
 	require.NoError(t, err)
 	_, _ = s.update("dev:1", true, func(i *Instance) {
 		i.URL, i.AgentType, i.Name = "http://dev:1", instanceapi.AgentTypeClaude, "checkout-api"
@@ -39,12 +39,12 @@ func TestActivityByWork(t *testing.T) {
 	_, _ = s.update("dev:2", true, func(i *Instance) { i.URL, i.AgentType = "http://dev:2", "aider" })
 	assert.True(t, s.activity.bySince.IsZero(), "nothing recorded yet")
 
-	summarize(t, s, "dev:1", workingSummary)
-	summarize(t, s, "dev:2", workingSummary)
+	summarize(t, s.store, "dev:1", workingSummary)
+	summarize(t, s.store, "dev:2", workingSummary)
 	clock.Advance(15 * time.Hour) // to 00:00 the next day
 	clock.Advance(30 * time.Minute)
-	summarize(t, s, "dev:1", idleSummary)
-	summarize(t, s, "dev:2", idleSummary)
+	summarize(t, s.store, "dev:1", idleSummary)
+	summarize(t, s.store, "dev:2", idleSummary)
 
 	day1, day2 := time.Date(2026, 11, 3, 0, 0, 0, 0, time.UTC), time.Date(2026, 11, 4, 0, 0, 0, 0, time.UTC)
 	assert.Equal(t, int64(15*3600), byRow(s.activity, "agent/claude", day1).work)
@@ -55,7 +55,7 @@ func TestActivityByWork(t *testing.T) {
 	assert.Equal(t, clock.Now(), s.activity.bySince, "since the first row")
 
 	// Forgetting one at work counts its work too.
-	summarize(t, s, "dev:1", workingSummary)
+	summarize(t, s.store, "dev:1", workingSummary)
 	clock.Advance(time.Minute)
 	require.True(t, s.remove("dev:1"))
 	assert.Equal(t, int64(1860), byRow(s.activity, "agent/claude", day2).work)

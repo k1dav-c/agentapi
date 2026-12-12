@@ -38,28 +38,28 @@ func spendHour(at time.Time, usd float64, input int) instanceapi.SummaryHour {
 // span going on counts up to the request.
 func TestActivityWork(t *testing.T) {
 	clock := workClock(t) // 09:00 UTC
-	s, err := newStore("", slog.New(slog.DiscardHandler), clock)
+	s, err := newTrackedStore("", slog.New(slog.DiscardHandler), clock)
 	require.NoError(t, err)
 	_, _ = s.update("dev:1", true, func(i *Instance) { i.URL = "http://dev:1" })
 	clock.Advance(50 * time.Minute)
-	summarize(t, s, "dev:1", workingSummary)
+	summarize(t, s.store, "dev:1", workingSummary)
 	clock.Advance(20 * time.Minute)
-	summarize(t, s, "dev:1", idleSummary)
+	summarize(t, s.store, "dev:1", idleSummary)
 	today := dayOf(t, s.activityDays(time.UTC, 7), "2026-11-03")
 	assert.Equal(t, int64(1200), today.WorkSeconds)
 	assert.Equal(t, int64(600), s.activity.hours[time.Date(2026, 11, 3, 9, 0, 0, 0, time.UTC).Unix()].work, "split across the hours")
 
 	// Going on: counted as of the request, and once it ends, once.
-	summarize(t, s, "dev:1", workingSummary)
+	summarize(t, s.store, "dev:1", workingSummary)
 	clock.Advance(5 * time.Minute)
 	assert.Equal(t, int64(1500), dayOf(t, s.activityDays(time.UTC, 7), "2026-11-03").WorkSeconds)
-	summarize(t, s, "dev:1", idleSummary)
+	summarize(t, s.store, "dev:1", idleSummary)
 	assert.Equal(t, int64(1500), dayOf(t, s.activityDays(time.UTC, 7), "2026-11-03").WorkSeconds)
 
 	// Two instances add up.
 	_, _ = s.update("dev:2", true, func(i *Instance) { i.URL = "http://dev:2" })
-	summarize(t, s, "dev:1", workingSummary)
-	summarize(t, s, "dev:2", workingSummary)
+	summarize(t, s.store, "dev:1", workingSummary)
+	summarize(t, s.store, "dev:2", workingSummary)
 	clock.Advance(time.Minute)
 	assert.Equal(t, int64(1620), dayOf(t, s.activityDays(time.UTC, 7), "2026-11-03").WorkSeconds)
 
@@ -74,19 +74,19 @@ func TestActivityWork(t *testing.T) {
 func TestActivityWorkRestart(t *testing.T) {
 	clock := workClock(t)
 	path := filepath.Join(t.TempDir(), "instances.json")
-	s, err := newStore(path, slog.New(slog.DiscardHandler), clock)
+	s, err := newTrackedStore(path, slog.New(slog.DiscardHandler), clock)
 	require.NoError(t, err)
 	_, _ = s.update("dev:1", true, func(i *Instance) { i.URL = "http://dev:1" })
-	summarize(t, s, "dev:1", workingSummary)
+	summarize(t, s.store, "dev:1", workingSummary)
 	clock.Advance(10 * time.Minute)
-	summarize(t, s, "dev:1", idleSummary)
-	summarize(t, s, "dev:1", workingSummary)
+	summarize(t, s.store, "dev:1", idleSummary)
+	summarize(t, s.store, "dev:1", workingSummary)
 	clock.Advance(5 * time.Minute)
 	// Killed: the span going on ends where the hub last heard of the
 	// instance, which these summaries don't say, so it doesn't count.
 	require.NoError(t, s.flush())
 
-	again, err := newStore(path, slog.New(slog.DiscardHandler), clock)
+	again, err := newTrackedStore(path, slog.New(slog.DiscardHandler), clock)
 	require.NoError(t, err)
 	worked := dayOf(t, again.activityDays(time.UTC, 1), "2026-11-03").WorkSeconds
 	assert.Equal(t, int64(600), worked)
@@ -94,7 +94,7 @@ func TestActivityWorkRestart(t *testing.T) {
 
 	// An activity file lost: the logs' week comes back.
 	require.NoError(t, os.Remove(activityPath(path)))
-	third, err := newStore(path, slog.New(slog.DiscardHandler), clock)
+	third, err := newTrackedStore(path, slog.New(slog.DiscardHandler), clock)
 	require.NoError(t, err)
 	assert.Equal(t, worked, dayOf(t, third.activityDays(time.UTC, 1), "2026-11-03").WorkSeconds)
 	require.NoError(t, third.close())
@@ -105,24 +105,24 @@ func TestActivityWorkRestart(t *testing.T) {
 // nothing from a summary without hours.
 func TestActivitySpend(t *testing.T) {
 	clock := workClock(t) // 09:00 UTC
-	s, err := newStore("", slog.New(slog.DiscardHandler), clock)
+	s, err := newTrackedStore("", slog.New(slog.DiscardHandler), clock)
 	require.NoError(t, err)
 	for _, id := range []string{"a", "b", "c", "old"} {
 		_, _ = s.update(id, true, func(i *Instance) { i.URL = "http://" + id })
 	}
 	eight, nine := time.Date(2026, 11, 3, 8, 0, 0, 0, time.UTC), time.Date(2026, 11, 3, 9, 0, 0, 0, time.UTC)
-	summarize(t, s, "a", spendSummary(instanceapi.AgentStatusStable, "s1", spendHour(eight, 1, 100), spendHour(nine, 0.5, 10)))
-	summarize(t, s, "b", spendSummary(instanceapi.AgentStatusStable, "s1", spendHour(eight, 1, 100), spendHour(nine, 0.5, 10)))
-	summarize(t, s, "c", spendSummary(instanceapi.AgentStatusStable, "s2", spendHour(nine, 2, 1000)))
+	summarize(t, s.store, "a", spendSummary(instanceapi.AgentStatusStable, "s1", spendHour(eight, 1, 100), spendHour(nine, 0.5, 10)))
+	summarize(t, s.store, "b", spendSummary(instanceapi.AgentStatusStable, "s1", spendHour(eight, 1, 100), spendHour(nine, 0.5, 10)))
+	summarize(t, s.store, "c", spendSummary(instanceapi.AgentStatusStable, "s2", spendHour(nine, 2, 1000)))
 	old := spendSummary(instanceapi.AgentStatusStable, "s3")
 	old.Spend.DayUSD = 50
-	summarize(t, s, "old", old)
+	summarize(t, s.store, "old", old)
 	day := dayOf(t, s.activityDays(time.UTC, 1), "2026-11-03")
 	assert.InDelta(t, 3.5, day.USD, 1e-9)
 	assert.Equal(t, instanceapi.SummaryTokens{Input: 1110, Total: 1110}, day.Tokens)
 
 	// The hour grows.
-	summarize(t, s, "a", spendSummary(instanceapi.AgentStatusStable, "s1", spendHour(eight, 1, 100), spendHour(nine, 0.75, 20)))
+	summarize(t, s.store, "a", spendSummary(instanceapi.AgentStatusStable, "s1", spendHour(eight, 1, 100), spendHour(nine, 0.75, 20)))
 	day = dayOf(t, s.activityDays(time.UTC, 1), "2026-11-03")
 	assert.InDelta(t, 3.75, day.USD, 1e-9)
 	assert.Equal(t, 1120, day.Tokens.Total)
@@ -130,7 +130,7 @@ func TestActivitySpend(t *testing.T) {
 	// Two days on, the hours are final: the totals stay, and a summary that
 	// still lists them doesn't count them again.
 	clock.Advance(49 * time.Hour)
-	summarize(t, s, "b", spendSummary(instanceapi.AgentStatusStable, "s1", spendHour(eight, 1, 100), spendHour(nine, 0.9, 30)))
+	summarize(t, s.store, "b", spendSummary(instanceapi.AgentStatusStable, "s1", spendHour(eight, 1, 100), spendHour(nine, 0.9, 30)))
 	day = dayOf(t, s.activityDays(time.UTC, 7), "2026-11-03")
 	assert.InDelta(t, 3.75, day.USD, 1e-9)
 	assert.Empty(t, s.activity.recent)

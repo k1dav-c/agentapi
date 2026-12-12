@@ -1,7 +1,6 @@
 package hub
 
 import (
-	"bytes"
 	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
@@ -81,6 +80,12 @@ type Instance struct {
 	// heard, set by a change that loses its summary stream, is when the
 	// stream last said anything: a span of work ends there.
 	heard time.Time
+	// readAt, set by a change that read its summary, is the URL it read it
+	// at: the dispatch's sighting (change.readAt).
+	readAt string
+	// activityOf is what activity stands for, to hash it again only once
+	// that changes (trackActivity).
+	activityOf activityFields
 }
 
 // Record is what the hub keeps of an instance in its file: not its
@@ -167,13 +172,94 @@ func (i Instance) state() instanceapi.State {
 // hasn't read a summary of it since the hub started. A hash, so the file
 // keeps no titles or commands.
 func (i Instance) activityKey() string {
-	switch {
-	case i.Connection == instanceapi.ConnectionStopped || i.Connection == instanceapi.ConnectionUnreachable:
-		return string(i.Connection)
-	case i.Summary == nil:
+	fields, known := i.activityFields()
+	if !known {
 		return ""
 	}
+	return fields.key()
+}
+
+// trackActivity is activityKey, hashed only when what it stands for
+// changed since the store last looked: most summaries change only what it
+// leaves out.
+func (i *Instance) trackActivity() string {
+	fields, known := i.activityFields()
+	switch {
+	case !known:
+		return ""
+	case fields == i.activityOf && i.activity != "":
+		return i.activity
+	}
+	i.activityOf = fields
+	return fields.key()
+}
+
+// activityFields is what activityKey stands for: the connection while the
+// hub doesn't reach the instance, else what its summary says. known is
+// false while the hub doesn't know what it does.
+type activityFields struct {
+	connection      instanceapi.Connection
+	status          instanceapi.AgentStatus
+	lifecycle       instanceapi.LifecycleState
+	attention       instanceapi.Attention
+	title           string
+	pendingRequests int
+	request         string
+	queuedMessages  int
+	task            int
+	taskStatus      instanceapi.TaskStatus
+	login           string
+	limitStop       time.Time
+	retryWait       time.Time
+	update          instanceapi.UpdateState
+	updateError     string
+	version         string
+	agentUpdate     instanceapi.AgentUpdateState
+	agentUpdateErr  string
+}
+
+func (i Instance) activityFields() (activityFields, bool) {
+	switch {
+	case i.Connection == instanceapi.ConnectionStopped || i.Connection == instanceapi.ConnectionUnreachable:
+		return activityFields{connection: i.Connection}, true
+	case i.Summary == nil:
+		return activityFields{}, false
+	}
 	s := i.Summary
+	f := activityFields{
+		status: s.Status, lifecycle: s.Lifecycle, attention: s.Attention, title: s.Title,
+		pendingRequests: s.PendingRequests, queuedMessages: s.QueuedMessages, version: s.Instance.Version,
+	}
+	if s.Request != nil {
+		f.request = s.Request.ID
+	}
+	if s.Task != nil {
+		f.task, f.taskStatus = s.Task.ID, s.Task.Status
+	}
+	if s.LoginRequired != nil {
+		f.login = s.LoginRequired.Message
+	}
+	if s.LimitStop != nil {
+		f.limitStop = s.LimitStop.StoppedAt
+	}
+	if s.RetryWait != nil {
+		f.retryWait = s.RetryWait.StoppedAt
+	}
+	if s.Update != nil {
+		f.update, f.updateError = s.Update.State, s.Update.Error
+	}
+	if s.AgentCLI != nil && s.AgentCLI.Update != nil {
+		f.agentUpdate, f.agentUpdateErr = s.AgentCLI.Update.State, s.AgentCLI.Update.Error
+	}
+	return f, true
+}
+
+// key is the activityKey of f: the connection of an instance the hub
+// doesn't reach, else a hash, the same as the file kept since 3.x.
+func (f activityFields) key() string {
+	if f.connection != "" {
+		return string(f.connection)
+	}
 	activity := struct {
 		Status          instanceapi.AgentStatus      `json:"status"`
 		Lifecycle       instanceapi.LifecycleState   `json:"lifecycle"`
@@ -193,29 +279,10 @@ func (i Instance) activityKey() string {
 		AgentUpdate     instanceapi.AgentUpdateState `json:"agent_update,omitempty"`
 		AgentUpdateErr  string                       `json:"agent_update_error,omitempty"`
 	}{
-		Status: s.Status, Lifecycle: s.Lifecycle, Attention: s.Attention, Title: s.Title,
-		PendingRequests: s.PendingRequests, QueuedMessages: s.QueuedMessages, Version: s.Instance.Version,
-	}
-	if s.Request != nil {
-		activity.Request = s.Request.ID
-	}
-	if s.Task != nil {
-		activity.Task, activity.TaskStatus = s.Task.ID, s.Task.Status
-	}
-	if s.LoginRequired != nil {
-		activity.Login = s.LoginRequired.Message
-	}
-	if s.LimitStop != nil {
-		activity.LimitStop = s.LimitStop.StoppedAt
-	}
-	if s.RetryWait != nil {
-		activity.RetryWait = s.RetryWait.StoppedAt
-	}
-	if s.Update != nil {
-		activity.Update, activity.UpdateError = s.Update.State, s.Update.Error
-	}
-	if s.AgentCLI != nil && s.AgentCLI.Update != nil {
-		activity.AgentUpdate, activity.AgentUpdateErr = s.AgentCLI.Update.State, s.AgentCLI.Update.Error
+		Status: f.status, Lifecycle: f.lifecycle, Attention: f.attention, Title: f.title,
+		PendingRequests: f.pendingRequests, Request: f.request, QueuedMessages: f.queuedMessages,
+		Task: f.task, TaskStatus: f.taskStatus, Login: f.login, LimitStop: f.limitStop, RetryWait: f.retryWait,
+		Update: f.update, UpdateError: f.updateError, Version: f.version, AgentUpdate: f.agentUpdate, AgentUpdateErr: f.agentUpdateErr,
 	}
 	data, _ := json.Marshal(activity)
 	sum := sha256.Sum256(data)
@@ -240,14 +307,22 @@ type store struct {
 	// persist writes the file of instances; nil keeps none.
 	persist *jsonstate.Writer
 	clock   quartz.Clock
-	// activity is what the instances did each hour, kept in a file of its
-	// own; never nil.
-	activity *activity
 
 	mu        sync.Mutex
 	instances map[string]*Instance
 	settings  hubSettings
-	subs      map[chan storeEvent]struct{}
+	// seq numbers the changes; queue holds those recorded and not handed
+	// to the subscribers yet, which a goroutine does while delivering
+	// (unlockAndDeliver).
+	seq         uint64
+	queue       []change
+	delivering  bool
+	subscribers []func(change)
+
+	// chMu guards subs, the channel subscribers, each with the seq of the
+	// last change the instances it got at first had.
+	chMu sync.Mutex
+	subs map[chan storeEvent]uint64
 }
 
 // hubSettings are what the hub's page sets for the whole hub, which the
@@ -269,26 +344,6 @@ func (s hubSettings) clone() hubSettings {
 
 func (s hubSettings) equal(other hubSettings) bool {
 	return slices.Equal(s.Favorites, other.Favorites)
-}
-
-// storeEventKind is what a storeEvent tells of.
-type storeEventKind int
-
-const (
-	// eventInstance: an instance changed or came (Instance).
-	eventInstance storeEventKind = iota + 1
-	// eventRemoved: the store forgot an instance (Removed, its ID).
-	eventRemoved
-	// eventSettings: the settings changed (Settings, all of them).
-	eventSettings
-)
-
-// storeEvent is a change, of the kind Kind, with what that kind has.
-type storeEvent struct {
-	Kind     storeEventKind
-	Instance Instance
-	Removed  string
-	Settings hubSettings
 }
 
 // storedInstance is an instance in the file.
@@ -320,9 +375,8 @@ func (i Instance) kept() storedInstance {
 // newStore returns the store that keeps the instances in path (empty keeps
 // none), with those it kept, on clock.
 func newStore(path string, logger *slog.Logger, clock quartz.Clock) (*store, error) {
-	s := &store{clock: clock, instances: map[string]*Instance{}, settings: hubSettings{}.clone(), subs: map[chan storeEvent]struct{}{}}
+	s := &store{clock: clock, instances: map[string]*Instance{}, settings: hubSettings{}.clone(), subs: map[chan storeEvent]uint64{}}
 	if path == "" {
-		s.activity = newActivity("", logger, clock.Now())
 		return s, nil
 	}
 	file, err := readState(path, logger)
@@ -359,14 +413,6 @@ func newStore(path string, logger *slog.Logger, clock quartz.Clock) (*store, err
 	// A file edited by hand may have gaps or twins.
 	s.numberPinsLocked()
 	s.persist = jsonstate.NewWriter(path, "the hub's instances", s.snapshot, jsonstate.WriterOptions{Interval: persistInterval, Logger: logger})
-	// The work the instances' logs have that the activity doesn't: all of
-	// it the first time, the spans a hub that was killed didn't add.
-	s.activity = newActivity(activityPath(path), logger, now)
-	for _, i := range s.instances {
-		for _, span := range i.work.spans {
-			s.activity.addWork(whoOf(i), span.start, span.end, now)
-		}
-	}
 	return s, nil
 }
 
@@ -396,19 +442,31 @@ func (s *store) changedLocked() {
 func (s *store) close() error {
 	s.mu.Lock()
 	now := s.clock.Now()
-	for _, i := range s.instances {
+	for _, i := range s.sortedLocked() {
 		if since := i.work.since; !since.IsZero() {
 			i.work.end(now, now)
-			s.activity.addWork(whoOf(i), since, now, now)
+			s.emitLocked(change{kind: changeWork, at: now, who: whoOf(i), start: since, end: now})
 			s.changedLocked()
 		}
 	}
-	s.mu.Unlock()
-	err := s.activity.close()
+	s.unlockAndDeliver()
 	if s.persist == nil {
-		return err
+		return nil
 	}
-	return errors.Join(err, s.persist.Close())
+	return s.persist.Close()
+}
+
+// workLogs calls add with each span of work the instances' logs have, for
+// the activity to take what it didn't count (activity.addWork): all of it
+// the first time, the spans a hub that was killed didn't add.
+func (s *store) workLogs(add func(who activityWho, start, end time.Time)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, i := range s.sortedLocked() {
+		for _, span := range i.work.spans {
+			add(whoOf(i), span.start, span.end)
+		}
+	}
 }
 
 func (s *store) sortedLocked() []*Instance {
@@ -458,9 +516,9 @@ const pinLast = math.MaxInt
 // instance. A change of its Pin numbers the pinned ones again. A span of
 // work starts or ends when the instance starts or stops working
 // (workLog.track); its ChangedAt doesn't move for that.
-func (s *store) update(id string, create bool, change func(*Instance)) (Instance, bool) {
+func (s *store) update(id string, create bool, apply func(*Instance)) (Instance, bool) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
+	defer s.unlockAndDeliver()
 	i, ok := s.instances[id]
 	if !ok {
 		if !create {
@@ -470,15 +528,23 @@ func (s *store) update(id string, create bool, change func(*Instance)) (Instance
 		i.ID = id
 		s.instances[id] = i
 	}
-	before, seen, pin, summary := i.kept(), i.seen(), i.Pin, i.Summary
+	// What the browsers saw of it, compared once the store unlocks
+	// (change.visible): a copy shares only what a change replaces rather
+	// than changes (the summary) or doesn't see (the spans past its end).
+	var previous *Instance
+	if ok {
+		copied := *i
+		previous = &copied
+	}
+	before, pin, summary := i.kept(), i.Pin, i.Summary
 	since := i.work.since
-	change(i)
+	apply(i)
 	var renumbered []*Instance
 	if i.Pin != pin {
 		renumbered = s.numberPinsLocked()
 	}
 	i.State = i.state()
-	activity := i.activityKey()
+	activity := i.trackActivity()
 	// One kept by a hub that didn't record changes has nothing to differ
 	// from until the hub knows what it does.
 	known := i.activity != "" || !i.ChangedAt.IsZero()
@@ -491,34 +557,38 @@ func (s *store) update(id string, create bool, change func(*Instance)) (Instance
 	}
 	worked := i.work.track(i.working(), now, i.heard)
 	i.heard = time.Time{}
+	readAt := i.readAt
+	i.readAt = ""
 	if worked && !since.IsZero() && i.work.since.IsZero() && len(i.work.spans) > 0 {
 		// The span that ended: the last, unless it was empty.
 		span := i.work.spans[len(i.work.spans)-1]
-		s.activity.addWork(whoOf(i), span.start, span.end, now)
+		s.emitLocked(storeChange(changeWork, now, i, func(c *change) { c.start, c.end = span.start, span.end }))
 	}
 	if spend := spendHours(i.Summary); spend != nil && (summary == nil || summary.Spend == nil || !summary.Spend.Equal(*spend)) {
-		s.activity.setSpend(spend.Scope, whoOf(i), spend.Hours, now)
+		s.emitLocked(storeChange(changeSpend, now, i, func(c *change) { c.spend = spend }))
 	}
 	if !ok || worked || i.kept() != before {
 		s.changedLocked()
 	}
-	notify := !ok || worked || !bytes.Equal(i.seen(), seen)
-	if notify {
-		i.workSent = i.work.at(now).minutes()
-	}
 	changed := *i
-	if notify {
-		s.notifyLocked(storeEvent{Kind: eventInstance, Instance: changed})
-	}
-	s.notifyEachLocked(renumbered, i)
+	s.emitLocked(change{kind: changeInstance, at: now, instance: changed, before: previous, worked: worked, readAt: readAt})
+	s.emitEachLocked(renumbered, i)
 	return changed, true
+}
+
+// storeChange is a change of kind of the instance i at now, as the
+// activity takes it (who), set up further by set.
+func storeChange(kind changeKind, now time.Time, i *Instance, set func(*change)) change {
+	c := change{kind: kind, at: now, who: whoOf(i)}
+	set(&c)
+	return c
 }
 
 // remove forgets the instance id, and its pin: the pinned ones below it
 // move up.
 func (s *store) remove(id string) bool {
 	s.mu.Lock()
-	defer s.mu.Unlock()
+	defer s.unlockAndDeliver()
 	i, ok := s.instances[id]
 	if !ok {
 		return false
@@ -526,15 +596,15 @@ func (s *store) remove(id string) bool {
 	delete(s.instances, id)
 	if since := i.work.since; !since.IsZero() {
 		now := s.clock.Now()
-		s.activity.addWork(whoOf(i), since, now, now)
+		s.emitLocked(storeChange(changeWork, now, i, func(c *change) { c.start, c.end = since, now }))
 	}
 	var renumbered []*Instance
 	if i.Pin > 0 {
 		renumbered = s.numberPinsLocked()
 	}
 	s.changedLocked()
-	s.notifyLocked(storeEvent{Kind: eventRemoved, Removed: id})
-	s.notifyEachLocked(renumbered, nil)
+	s.emitLocked(change{kind: changeRemoved, instance: *i})
+	s.emitEachLocked(renumbered, nil)
 	return true
 }
 
@@ -542,8 +612,9 @@ func (s *store) remove(id string) bool {
 // does, at once, and returns them in the order of ids.
 func (s *store) removeStopped(ids []string) []string {
 	s.mu.Lock()
-	defer s.mu.Unlock()
+	defer s.unlockAndDeliver()
 	forgot := []string{}
+	var removed []*Instance
 	repin := false
 	for _, id := range ids {
 		i, ok := s.instances[id]
@@ -552,6 +623,7 @@ func (s *store) removeStopped(ids []string) []string {
 		}
 		delete(s.instances, id)
 		forgot = append(forgot, id)
+		removed = append(removed, i)
 		repin = repin || i.Pin > 0
 	}
 	if len(forgot) == 0 {
@@ -562,10 +634,10 @@ func (s *store) removeStopped(ids []string) []string {
 		renumbered = s.numberPinsLocked()
 	}
 	s.changedLocked()
-	for _, id := range forgot {
-		s.notifyLocked(storeEvent{Kind: eventRemoved, Removed: id})
+	for _, i := range removed {
+		s.emitLocked(change{kind: changeRemoved, instance: *i})
 	}
-	s.notifyEachLocked(renumbered, nil)
+	s.emitEachLocked(renumbered, nil)
 	return forgot
 }
 
@@ -611,7 +683,7 @@ func (e unknownInstanceError) Error() string { return "no such instance: " + str
 // changes anything.
 func (s *store) setPins(ids []string) ([]string, error) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
+	defer s.unlockAndDeliver()
 	pinned := s.pinnedLocked()
 	current := make([]string, len(pinned))
 	for n, i := range pinned {
@@ -637,7 +709,7 @@ func (s *store) setPins(ids []string) ([]string, error) {
 		return current, nil
 	}
 	s.changedLocked()
-	s.notifyEachLocked(renumbered, nil)
+	s.emitEachLocked(renumbered, nil)
 	return slices.Clone(ids), nil
 }
 
@@ -647,13 +719,13 @@ func (s *store) setPins(ids []string) ([]string, error) {
 // the span going on itself.
 func (s *store) refreshWork() {
 	s.mu.Lock()
-	defer s.mu.Unlock()
+	defer s.unlockAndDeliver()
 	now := s.clock.Now()
 	for _, i := range s.sortedLocked() {
 		minutes := i.work.at(now).minutes()
 		if minutes != i.workSent {
 			i.workSent = minutes
-			s.notifyLocked(storeEvent{Kind: eventInstance, Instance: *i})
+			s.emitLocked(change{kind: changeInstance, at: now, instance: *i, before: copyOf(i), shown: true})
 		}
 	}
 }
@@ -664,7 +736,9 @@ func (s *store) subscribe() ([]Instance, hubSettings, chan storeEvent) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	ch := make(chan storeEvent, 256)
-	s.subs[ch] = struct{}{}
+	s.chMu.Lock()
+	s.subs[ch] = s.seq
+	s.chMu.Unlock()
 	return s.listLocked(), s.settings.clone(), ch
 }
 
@@ -681,7 +755,7 @@ func (s *store) getSettings() hubSettings {
 // subscribers.
 func (s *store) updateSettings(change func(*hubSettings) error) (hubSettings, error) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
+	defer s.unlockAndDeliver()
 	next := s.settings.clone()
 	if err := change(&next); err != nil {
 		return s.settings.clone(), err
@@ -692,38 +766,37 @@ func (s *store) updateSettings(change func(*hubSettings) error) (hubSettings, er
 	}
 	s.settings = next
 	s.changedLocked()
-	s.notifyLocked(storeEvent{Kind: eventSettings, Settings: next.clone()})
+	s.emitLocked(changeOfSettings(next.clone()))
 	return next.clone(), nil
 }
 
 func (s *store) unsubscribe(ch chan storeEvent) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.chMu.Lock()
+	defer s.chMu.Unlock()
 	if _, ok := s.subs[ch]; ok {
 		delete(s.subs, ch)
 		close(ch)
 	}
 }
 
-// notifyEachLocked tells the subscribers of each instance in changed but
-// except, which they hear of on its own. Caller holds s.mu.
-func (s *store) notifyEachLocked(changed []*Instance, except *Instance) {
-	for _, i := range changed {
-		if i != except {
-			s.notifyLocked(storeEvent{Kind: eventInstance, Instance: *i})
-		}
-	}
+// copyOf is a copy of i, for a change that tells it was there before.
+func copyOf(i *Instance) *Instance {
+	c := *i
+	return &c
 }
 
-// notifyLocked sends event to the subscribers; one that fell behind is
-// dropped, and reconnects. Caller holds s.mu.
-func (s *store) notifyLocked(event storeEvent) {
-	for ch := range s.subs {
-		select {
-		case ch <- event:
-		default:
-			delete(s.subs, ch)
-			close(ch)
+// changeOfSettings is the change to settings.
+func changeOfSettings(settings hubSettings) change {
+	return change{kind: changeSettings, settings: settings}
+}
+
+// emitEachLocked records a change, which the browsers see, of each
+// instance in changed but except, which has one of its own. Caller holds
+// s.mu.
+func (s *store) emitEachLocked(changed []*Instance, except *Instance) {
+	for _, i := range changed {
+		if i != except {
+			s.emitLocked(change{kind: changeInstance, instance: *i, before: copyOf(i), shown: true})
 		}
 	}
 }

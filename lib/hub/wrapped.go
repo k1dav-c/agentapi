@@ -299,5 +299,5 @@ func (h *Hub) getWrapped(w http.ResponseWriter, r *http.Request) {
 		}
 		year = n
 	}
-	jsonapi.Write(w, http.StatusOK, h.store.activity.wrapped(loc, year, now, ongoing))
+	jsonapi.Write(w, http.StatusOK, h.activity.wrapped(loc, year, now, ongoing))
 }

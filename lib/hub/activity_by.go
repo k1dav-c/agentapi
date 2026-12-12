@@ -269,7 +269,7 @@ func (h *Hub) countIssues(ctx context.Context, d *dispatch.Service) {
 		for _, job := range jobs {
 			after := jobRound{round: job.Round, state: job.State, pr: job.PRURL}
 			next[job.Key] = after
-			h.store.activity.countJob(seen[job.Key], after, now)
+			h.activity.countJob(seen[job.Key], after, now)
 		}
 		seen = next
 	}

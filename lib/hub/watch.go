@@ -184,15 +184,17 @@ func (h *Hub) streamFailed(ctx context.Context, id string, err error, heard, now
 // confirmed it. One that comes after the instance stopped, or from a URL
 // it left, is from a watch that ends. It ends the instance's mute once
 // what it waits for changed (it logged in, or asks something else): the
-// next thing counts again. One change of the store, so one event.
+// next thing counts again. One change of the store, so one event; the
+// dispatch gets what the hub read as a sighting (sightings).
 func (h *Hub) applySummary(ctx context.Context, id, url string, summary instanceapi.SummaryBody) bool {
 	now := h.clock.Now()
 	applied := false
-	updated, _ := h.store.update(id, false, func(i *Instance) {
+	_, _ = h.store.update(id, false, func(i *Instance) {
 		if ctx.Err() != nil || i.Connection == instanceapi.ConnectionStopped || i.URL != url {
 			return
 		}
 		applied = true
+		i.readAt = url
 		if i.Muted != "" && i.Muted != instanceapi.AttentionKey(&summary) {
 			h.logger.Info("An instance's mute ended: what it waits for changed", "instance", id)
 			i.Muted = ""
@@ -213,9 +215,6 @@ func (h *Hub) applySummary(ctx context.Context, id, url string, summary instance
 		i.WebhookInstance = summary.Instance
 		i.ID, i.URL = id, url
 	})
-	if applied && h.config.Dispatch != nil {
-		h.config.Dispatch.Saw(ctx, sighting(updated, url))
-	}
 	return applied
 }
 

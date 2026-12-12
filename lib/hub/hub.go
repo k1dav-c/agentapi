@@ -87,6 +87,8 @@ type Hub struct {
 	config     Config
 	logger     *slog.Logger
 	store      *store
+	activity   *activity
+	sightings  *sightings
 	providers  *providerStore
 	prices     *priceBook
 	push       *pusher
@@ -162,6 +164,17 @@ func New(config Config) (*Hub, error) {
 		interfaces: netaddr.Interfaces, watchers: map[string]context.CancelFunc{},
 		streamWriteTimeout: streamWriteTimeout,
 	}
+	// What the store's changes set off elsewhere.
+	if config.StatePath != "" {
+		h.activity = newActivity(activityPath(config.StatePath), config.Logger, config.Clock.Now())
+	} else {
+		h.activity = newActivity("", config.Logger, config.Clock.Now())
+	}
+	h.activity.follow(st)
+	h.sightings = newSightings()
+	if config.Dispatch != nil {
+		st.onChange(h.sightings.see)
+	}
 	h.push = newPusher(devices, pushClient, config.PushServiceHosts, config.Clock, config.Logger, h.needingYou, h.groupsNow)
 	return h, nil
 }
@@ -194,6 +207,7 @@ func (h *Hub) Run(ctx context.Context) {
 	h.watchWG.Go(func() { h.prices.run(ctx, h.providers.get) })
 	h.watchWG.Go(func() { h.notifyPush(ctx) })
 	if d := h.config.Dispatch; d != nil {
+		h.watchWG.Go(func() { h.sightings.run(ctx, d.Saw) })
 		h.watchWG.Go(func() { h.notifyIssues(ctx, d) })
 		h.watchWG.Go(func() { h.countIssues(ctx, d) })
 	}
@@ -230,7 +244,8 @@ func (h *Hub) maintain(ctx context.Context) {
 // writing them: it writes a change within a second, and on Close. Call it
 // once the hub stops, after Run returned.
 func (h *Hub) Close() error {
-	return errors.Join(h.store.close(), h.deliveries.close(), h.push.devices.close())
+	// The store first: the spans of work it ends go to the activity.
+	return errors.Join(h.store.close(), h.activity.close(), h.deliveries.close(), h.push.devices.close())
 }
 
 // tokenFor is the API token the hub sends to instance.
