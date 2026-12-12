@@ -314,6 +314,11 @@ func TestDispatchWithoutGitHub(t *testing.T) {
 	assert.False(t, resp.Created)
 	assert.Len(t, l.starts, 1)
 
+	// The hub's page links to pr_url: only the repository's pull request
+	// on GitHub is taken.
+	_, err = s.Dispatch(ctx, Request{Action: ActionLinkPR, Repo: "acme/widget", Issue: 12, PRURL: "javascript:alert(1)//x/pull/34"})
+	require.True(t, jsonapi.IsCode(err, "bad_request"), "%v", err)
+	assert.Empty(t, s.job("acme/widget#12").PRURL)
 	resp, err = s.Dispatch(ctx, Request{Action: ActionLinkPR, Repo: "acme/widget", Issue: 12, PRURL: "https://github.com/acme/widget/pull/34"})
 	require.NoError(t, err)
 	assert.Equal(t, JobReview, resp.Job.State)
@@ -492,7 +497,7 @@ func TestDispatchWithGitHubApp(t *testing.T) {
 	assert.Equal(t, 1, g.tokens, "the token is kept, not asked again")
 
 	// Another agent takes over on the same machine and worktree.
-	_, err = s.Dispatch(ctx, Request{Action: ActionLinkPR, Repo: "acme/widget", Issue: 12, PRURL: "https://github.com/acme/widget/pull/34"})
+	_, err = s.Dispatch(ctx, Request{Action: ActionLinkPR, Repo: "acme/widget", Issue: 12, PRURL: "https://github.example/acme/widget/pull/34"})
 	require.NoError(t, err)
 	replaced, err := s.Dispatch(ctx, Request{Action: ActionStart, Repo: "acme/widget", Issue: 12, Agent: "codex", Replace: ptr(false)})
 	assert.True(t, jsonapi.IsCode(err, "job_active"))
@@ -502,11 +507,11 @@ func TestDispatchWithGitHubApp(t *testing.T) {
 	require.Len(t, l.starts, 2)
 	assert.Equal(t, "codex", l.starts[1].Agent)
 	assert.Contains(t, l.starts[1].Prompt, "之前由 Claude Code 處理")
-	assert.Contains(t, l.starts[1].Prompt, "PR 是 https://github.com/acme/widget/pull/34")
+	assert.Contains(t, l.starts[1].Prompt, "PR 是 https://github.example/acme/widget/pull/34")
 	require.Len(t, replaced.Job.Runs, 2)
 	assert.Equal(t, "replaced", replaced.Job.Runs[0].EndReason)
 	assert.Equal(t, "codex", replaced.Job.Agent)
-	assert.Equal(t, "https://github.com/acme/widget/pull/34", replaced.Job.PRURL, "the pull request stays")
+	assert.Equal(t, "https://github.example/acme/widget/pull/34", replaced.Job.PRURL, "the pull request stays")
 
 	s.taskEvent("pve-1~acme~widget~12", replaced.Job.Runs[1].ServerID, "task.completed", json.RawMessage(`{"duration_seconds":600,"cost":{"usd":1.5,"tokens":{"output":5000}}}`))
 	stopped, err := s.Dispatch(ctx, Request{Action: ActionStop, Repo: "acme/widget", Issue: 12})

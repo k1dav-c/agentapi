@@ -4,7 +4,7 @@ import {memo} from "react";
 import {ArrowRight, ExternalLink, GitPullRequest, MessageSquare, RotateCcw} from "lucide-react";
 import {AgentMark} from "@/components/agent-mark";
 import type {HubInstance} from "@/lib/hub";
-import {jobAgentName, jobCost, prNumber, type DispatchHost} from "@/lib/hub-dispatch";
+import {jobAgentName, jobCost, prLink, prNumber, type DispatchHost} from "@/lib/hub-dispatch";
 import {formatAge} from "@/lib/format";
 import {activity, formatElapsed} from "@/lib/hub-format";
 import {failureText, repoName, type Card, type Option} from "@/lib/hub-issues";
@@ -146,8 +146,8 @@ function Action({card, hosts, suggested, disabledReason, busy, actions}: {card: 
   }
   switch (job.state) {
     case "review":
-      return job.pr_url ? (
-        <a className={quiet} href={job.pr_url} target="_blank" rel="noreferrer">
+      return prLink(job.pr_url) ? (
+        <a className={quiet} href={prLink(job.pr_url)} target="_blank" rel="noreferrer">
           Review #{prNumber(job.pr_url)} <ExternalLink className="size-3.5 text-muted-foreground" aria-hidden="true" />
         </a>
       ) : null;

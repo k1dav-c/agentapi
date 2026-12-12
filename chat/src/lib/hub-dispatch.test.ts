@@ -1,5 +1,5 @@
 import {describe, expect, test} from "bun:test";
-import {active, clearable, createDispatchAPI, forgetBlocker, hostAgents, hostsFor, jobCost, parseIssueRef, pendingAnswers, prNumber, rowJobs, withAnswers, type DispatchHost, type DispatchJob, type DispatchRun, type RowJob} from "./hub-dispatch";
+import {active, clearable, createDispatchAPI, forgetBlocker, hostAgents, hostsFor, jobCost, parseIssueRef, pendingAnswers, prLink, prNumber, rowJobs, withAnswers, type DispatchHost, type DispatchJob, type DispatchRun, type RowJob} from "./hub-dispatch";
 import {ApiError} from "./http";
 
 const host = (over: Partial<DispatchHost>): DispatchHost => ({
@@ -80,6 +80,14 @@ describe("jobs", () => {
     expect(parseIssueRef("../x#1")).toBeUndefined();
     expect(prNumber("https://github.com/acme/widget/pull/34")).toBe(34);
     expect(prNumber(undefined)).toBeUndefined();
+  });
+
+  test("prLink links to http(s) URLs only", () => {
+    expect(prLink("https://github.com/acme/widget/pull/34")).toBe("https://github.com/acme/widget/pull/34");
+    expect(prLink("javascript:alert(1)//github.com/acme/widget/pull/34")).toBeUndefined();
+    expect(prLink("data:text/html,x/pull/1")).toBeUndefined();
+    expect(prLink("/pull/1")).toBeUndefined();
+    expect(prLink(undefined)).toBeUndefined();
   });
 });
 

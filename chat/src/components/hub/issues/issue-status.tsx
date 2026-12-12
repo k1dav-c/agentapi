@@ -5,7 +5,7 @@ import {ArrowRight, ChevronDown, ExternalLink, MessageSquare, RotateCcw, Square}
 import {Button} from "@/components/ui/button";
 import {DropdownMenu, DropdownMenuContent, DropdownMenuTrigger} from "@/components/ui/dropdown-menu";
 import type {HubInstance} from "@/lib/hub";
-import {active, jobAgentName, prNumber, type DispatchHost, type DispatchJob} from "@/lib/hub-dispatch";
+import {active, jobAgentName, prLink, prNumber, type DispatchHost, type DispatchJob} from "@/lib/hub-dispatch";
 import {activity, formatElapsed} from "@/lib/hub-format";
 import {failureText, logPath, switchAgents, type Card, type Option} from "@/lib/hub-issues";
 import {cn} from "@/lib/utils";
@@ -268,9 +268,9 @@ export function Status({
             </>
           ) : look === "review" ? (
             <>
-              {job.pr_url && (
+              {prLink(job.pr_url) && (
                 <Button size="sm" asChild className="max-sm:h-10 max-sm:w-full">
-                  <a href={job.pr_url} target="_blank" rel="noreferrer">
+                  <a href={prLink(job.pr_url)} target="_blank" rel="noreferrer">
                     Review #{prNumber(job.pr_url)} <ExternalLink className="size-3.5" />
                   </a>
                 </Button>
