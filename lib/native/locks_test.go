@@ -94,7 +94,7 @@ func TestSettingsWaitHonorsTheContext(t *testing.T) {
 		assert.ErrorIs(t, err, context.DeadlineExceeded)
 	case <-time.After(2 * time.Second):
 		once.Do(func() { close(release) })
-		<-second
+		t.Log(<-second)
 		t.Fatal("the second change waited past its deadline")
 	}
 	once.Do(func() { close(release) })

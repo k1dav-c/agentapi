@@ -161,12 +161,12 @@ func TestSwitchProviderRecovery(t *testing.T) {
 				Cause:    native.Unconfirmed(errors.New("the control answer was lost")),
 			}
 			change := agentstate.Settings{Provider: "kimi", Model: "Kimi-K2"}
-			relaunch := func(begin native.ProviderRelaunch) error {
+			relaunch := func(begin native.ProviderRelaunch) (func() error, error) {
 				r, err := begin()
 				if err != nil {
-					return err
+					return nil, err
 				}
-				return r.Start(ctx)
+				return func() error { return r.Start(ctx) }, nil
 			}
 			var err error
 			if withRelaunch {
@@ -204,9 +204,10 @@ func TestSwitchProviderRecoveryAfterTurn(t *testing.T) {
 	old := factory.Last()
 	require.NoError(t, c.StartTurn(ctx, native.Input{Text: "a long turn"}))
 	old.Relaunch = &native.RelaunchError{Recovery: &previous, Cause: native.Unconfirmed(errors.New("the control answer was lost"))}
-	err := c.ApplySettingsAndRelaunch(ctx, agentstate.Settings{Provider: "kimi", Model: "Kimi-K2"}, func(begin native.ProviderRelaunch) error {
+	err := c.ApplySettingsAndRelaunch(ctx, agentstate.Settings{Provider: "kimi", Model: "Kimi-K2"}, func(begin native.ProviderRelaunch) (func() error, error) {
 		_, err := begin()
-		return err
+		require.Error(t, err, "a turn runs")
+		return nil, err
 	})
 	assert.ErrorIs(t, err, native.ErrUnconfirmed, "the switch's own failure, not the turn's refusal")
 	require.Len(t, factory.Adapters(), 1, "no relaunch during the turn")
@@ -223,25 +224,36 @@ func TestSwitchProviderRecoveryAfterTurn(t *testing.T) {
 	require.NoError(t, c.StartTurn(ctx, native.Input{Text: "safe after recovery"}))
 }
 
-// The HTTP path's apply and prepare are one mutation. Another settings call
-// waits for the relaunch rather than modifying the old adapter in between.
+// The HTTP path's apply and prepare are one mutation: another settings
+// call waits for the prepare rather than modifying the old adapter in
+// between. The new agent starts without the settings lock: a change while
+// it starts finds the replacement under way, and the next one after it
+// applies to the new agent.
 func TestProviderRelaunchSerializesSettings(t *testing.T) {
 	ctx := context.Background()
 	c, factory, _ := startOnProviders(t, nil, native.Config{ResumeRef: "session-1"})
 	old := factory.Last()
 	old.Relaunch = &native.RelaunchError{}
+	block := make(chan struct{})
+	var unblock sync.Once
+	t.Cleanup(func() { unblock.Do(func() { close(block) }) })
+	configure := factory.Configure
+	factory.Configure = func(a *nativetest.Adapter) {
+		configure(a)
+		a.StartBlock = block
+	}
 	entered := make(chan struct{})
 	release := make(chan struct{})
 	switched := make(chan error, 1)
 	go func() {
-		switched <- c.ApplySettingsAndRelaunch(ctx, agentstate.Settings{Provider: "kimi"}, func(begin native.ProviderRelaunch) error {
+		switched <- c.ApplySettingsAndRelaunch(ctx, agentstate.Settings{Provider: "kimi"}, func(begin native.ProviderRelaunch) (func() error, error) {
 			close(entered)
 			<-release
 			r, err := begin()
 			if err != nil {
-				return err
+				return nil, err
 			}
-			return r.Start(ctx)
+			return func() error { return r.Start(ctx) }, nil
 		})
 	}()
 	<-entered
@@ -258,8 +270,10 @@ func TestProviderRelaunchSerializesSettings(t *testing.T) {
 	case <-time.After(50 * time.Millisecond):
 	}
 	close(release)
+	assert.ErrorIs(t, <-secondDone, native.ErrReplacing, "the new agent starts without the settings lock")
+	unblock.Do(func() { close(block) })
 	require.NoError(t, <-switched)
-	require.NoError(t, <-secondDone)
+	require.NoError(t, c.ApplySettings(ctx, agentstate.Settings{PermissionMode: agentstate.PermissionModeAsk}))
 	require.Len(t, factory.Adapters(), 2)
 	assert.Empty(t, old.Applied(), "the retired adapter took no later mutation")
 	assert.Equal(t, []agentstate.Settings{{Model: "Kimi-K3"}, {PermissionMode: agentstate.PermissionModeAsk}}, factory.Last().Applied())

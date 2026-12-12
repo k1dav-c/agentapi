@@ -4,7 +4,6 @@ import (
 	"time"
 
 	"github.com/coder/agentapi/lib/agentstate"
-	"github.com/coder/agentapi/lib/native"
 	"github.com/coder/agentapi/lib/provider"
 )
 
@@ -39,9 +38,7 @@ func (s *Server) switchOffProvider(id string) {
 			return
 		}
 		ctx, cancel := s.agentCtx(nativeCallTimeout)
-		err := s.native.ApplySettingsAndRelaunch(ctx, agentstate.Settings{Provider: provider.Default}, func(relaunch native.ProviderRelaunch) error {
-			return s.relaunchOnProvider(ctx, relaunch)
-		})
+		err := s.native.ApplySettingsAndRelaunch(ctx, agentstate.Settings{Provider: provider.Default}, s.prepareProviderRelaunch)
 		cancel()
 		if err == nil {
 			return

@@ -135,12 +135,16 @@ const (
 type Conversation struct {
 	cfg Config
 
-	// settingsMu serializes mutations of one adapter, including the prepare
-	// step of a provider relaunch. It is taken outside mu, so adapter I/O
-	// never holds the conversation lock.
-	settingsMu sync.Mutex
+	// settingsLock serializes the changes of the agent's settings,
+	// including the prepare step of a provider relaunch (lockSettings): a
+	// one-slot semaphore rather than a mutex, so that a change that waits
+	// for its turn ends with its context. It is taken outside mu, so
+	// adapter I/O never holds the conversation lock, and it is never held
+	// while an agent starts. See the lock order on httpapi.Server.mu.
+	settingsLock chan struct{}
 	// mu guards the fields below and the supervisor's state. It is never
-	// held while the adapter is called (see Sink).
+	// held while the adapter is called (see Sink), and is taken after the
+	// settings lock (see the lock order on httpapi.Server.mu).
 	mu sync.Mutex
 	// sup is the one owner of the agent's replacements (supervisor.go).
 	sup *Supervisor
@@ -246,14 +250,15 @@ func NewConversation(cfg Config) *Conversation {
 	}
 	cfg.Policy = cfg.withDefaults()
 	c := &Conversation{
-		cfg:        cfg,
-		ctx:        context.Background(),
-		messages:   newMessageLog(cfg.Clock, cfg.InitialMessages),
-		requests:   newRequestBook(cfg.Clock),
-		sessionRef: cfg.ResumeRef,
-		promptSent: len(cfg.InitialMessages) > 0,
-		chosen:     cfg.State.Settings,
-		hold:       restoredHold(cfg.State.LimitStop, cfg.State.RetryWait),
+		cfg:          cfg,
+		settingsLock: make(chan struct{}, 1),
+		ctx:          context.Background(),
+		messages:     newMessageLog(cfg.Clock, cfg.InitialMessages),
+		requests:     newRequestBook(cfg.Clock),
+		sessionRef:   cfg.ResumeRef,
+		promptSent:   len(cfg.InitialMessages) > 0,
+		chosen:       cfg.State.Settings,
+		hold:         restoredHold(cfg.State.LimitStop, cfg.State.RetryWait),
 	}
 	c.sup = newSupervisor(c)
 	return c
@@ -355,6 +360,9 @@ func (c *Conversation) stateChangedLocked() {
 func (c *Conversation) configurable() (Configurable, int, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.sup.active != nil {
+		return nil, 0, ErrReplacing
+	}
 	if !c.started || c.adapter == nil || c.prov.unsafe {
 		return nil, 0, ErrNotStarted
 	}
@@ -391,13 +399,30 @@ func (c *Conversation) SettingOptions(ctx context.Context) (SettingOptions, erro
 
 // ApplySettings changes the settings that are set in s. The agents that
 // replace this one (a restart, a new login) get them too.
+// A change that waits for another to finish ends with ctx; one made while
+// the agent is replaced returns ErrReplacing.
 func (c *Conversation) ApplySettings(ctx context.Context, s agentstate.Settings) error {
-	c.settingsMu.Lock()
-	defer c.settingsMu.Unlock()
+	if err := c.lockSettings(ctx); err != nil {
+		return err
+	}
+	defer c.unlockSettings()
 	return c.applySettings(ctx, s)
 }
 
-// applySettings is ApplySettings with settingsMu held.
+// lockSettings takes the settings lock, or returns ctx's error once ctx
+// ends first.
+func (c *Conversation) lockSettings(ctx context.Context) error {
+	select {
+	case c.settingsLock <- struct{}{}:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (c *Conversation) unlockSettings() { <-c.settingsLock }
+
+// applySettings is ApplySettings with the settings lock held.
 func (c *Conversation) applySettings(ctx context.Context, s agentstate.Settings) error {
 	configurable, gen, err := c.configurable()
 	if err != nil {

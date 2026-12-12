@@ -61,34 +61,55 @@ func ProviderEndpoint(proxy ProviderProxy, p provider.Provider) (providerproxy.E
 // it with another agent.
 var ErrProviderRelaunch = errors.New("the switch of providers starts the agent again")
 
-// ProviderRelaunch prepares the replacement for a provider switch. It runs
-// inside ApplySettingsAndRelaunch's mutation sequence.
+// ProviderRelaunch begins the replacement for a provider switch: it
+// retires the agent (BeginProviderSwitch). It runs in
+// ApplySettingsAndRelaunch's settings lock.
 type ProviderRelaunch func() (*Replacement, error)
 
+// RelaunchPrepare is what the caller of ApplySettingsAndRelaunch does to
+// switch providers with a new agent: in the settings lock, it begins the
+// replacement with begin, and returns start, which starts the new agent
+// once the lock is released.
+type RelaunchPrepare func(begin ProviderRelaunch) (start func() error, err error)
+
 // ApplySettingsAndRelaunch applies change and, when that requires another
-// process, runs relaunch with the replacement's prepare step in the same
-// mutation sequence. No second settings request can modify the old adapter
-// in between. A recovery relaunch runs on RelaunchError.Recovery, then still
-// returns the original switch failure after a successful start.
-func (c *Conversation) ApplySettingsAndRelaunch(ctx context.Context, change agentstate.Settings, relaunch func(ProviderRelaunch) error) error {
-	c.settingsMu.Lock()
-	defer c.settingsMu.Unlock()
+// process, has prepare begin the replacement in the same settings lock: no
+// second settings request can modify the old adapter in between. The new
+// agent starts after the lock is released (prepare's start), which can
+// take minutes: a settings change meanwhile finds the replacement under
+// way (ErrReplacing) rather than waiting for it, and one that waits for
+// the lock ends with its context. Once started, the new agent is checked
+// to run on the provider asked for. A recovery relaunch runs on
+// RelaunchError.Recovery, then still returns the original switch failure
+// after a successful start.
+func (c *Conversation) ApplySettingsAndRelaunch(ctx context.Context, change agentstate.Settings, prepare RelaunchPrepare) error {
+	if err := c.lockSettings(ctx); err != nil {
+		return err
+	}
+	locked := true
+	unlock := func() {
+		if locked {
+			locked = false
+			c.unlockSettings()
+		}
+	}
+	defer unlock()
 	err := c.applySettings(ctx, change)
 	var switchErr *RelaunchError
-	if !errors.Is(err, ErrProviderRelaunch) || !errors.As(err, &switchErr) || relaunch == nil {
+	if !errors.Is(err, ErrProviderRelaunch) || !errors.As(err, &switchErr) || prepare == nil {
 		return err
 	}
 	target := change
 	if switchErr.Recovery != nil {
 		target = *switchErr.Recovery
 	}
-	begin := func() (*Replacement, error) {
+	start, prepareErr := prepare(func() (*Replacement, error) {
 		return c.beginProviderSwitch(ctx, target, switchErr.Carry)
-	}
-	if switchErr.Recovery == nil {
-		return relaunch(begin)
-	}
-	if relaunchErr := relaunch(begin); relaunchErr != nil {
+	})
+	if prepareErr != nil {
+		if switchErr.Recovery == nil {
+			return prepareErr
+		}
 		// The server couldn't replace the agent now (a turn runs, it
 		// restarts, the previous provider is gone). The conversation
 		// recovers by itself, at once or when the turn ends.
@@ -99,9 +120,31 @@ func (c *Conversation) ApplySettingsAndRelaunch(ctx context.Context, change agen
 		if deferred {
 			return err
 		}
-		return relaunchErr
+		return prepareErr
 	}
-	return err
+	unlock()
+	if startErr := start(); startErr != nil {
+		return startErr
+	}
+	if checkErr := c.runsOn(target.Provider); checkErr != nil {
+		return checkErr
+	}
+	if switchErr.Recovery != nil {
+		return err
+	}
+	return nil
+}
+
+// runsOn checks, after a relaunch on provider id, that the new agent runs
+// on it: it starts on its own provider when id is no longer defined, as a
+// provider the hub drops while it starts.
+func (c *Conversation) runsOn(id string) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if id == "" || !c.started || c.prov.id == id {
+		return nil
+	}
+	return fmt.Errorf("%w: provider %q is no longer defined; the agent started on its own provider", ErrInvalidSetting, id)
 }
 
 // recoverProviderLocked replaces an agent whose provider/model a failed
@@ -329,12 +372,14 @@ func (c *Conversation) switchProvider(ctx context.Context, gen int, runner Provi
 // ErrTurnActive while the agent works on a turn or compacts its context,
 // and an ErrInvalidSetting for a change it can't make.
 func (c *Conversation) BeginProviderSwitch(ctx context.Context, change agentstate.Settings, carry bool) (*Replacement, error) {
-	c.settingsMu.Lock()
-	defer c.settingsMu.Unlock()
+	if err := c.lockSettings(ctx); err != nil {
+		return nil, err
+	}
+	defer c.unlockSettings()
 	return c.beginProviderSwitch(ctx, change, carry)
 }
 
-// beginProviderSwitch is BeginProviderSwitch with settingsMu held.
+// beginProviderSwitch is BeginProviderSwitch with the settings lock held.
 func (c *Conversation) beginProviderSwitch(ctx context.Context, change agentstate.Settings, carry bool) (*Replacement, error) {
 	_, model, err := c.providerTarget(ctx, change)
 	if err != nil {

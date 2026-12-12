@@ -104,7 +104,8 @@ type updater struct {
 	holding atomic.Bool
 
 	// mu guards status and run. It is taken after the server's mu and
-	// before the emitter's lock, which publishing the status takes.
+	// before the emitter's lock, which publishing the status takes (see
+	// the lock order on Server.mu).
 	mu     sync.Mutex
 	status instanceapi.UpdateStatus
 	// run is the update under way, nil when there is none. It stays set

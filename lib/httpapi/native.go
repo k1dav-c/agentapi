@@ -223,47 +223,51 @@ func (s *Server) getSettings(ctx context.Context, _ *struct{}) (*SettingsRespons
 	return s.settingsResponse(ctx)
 }
 
-// updateSettings doesn't take s.mu: a change doesn't touch the queue, and
-// the conversation sorts out a restart that happens meanwhile.
+// updateSettings doesn't take s.mu, but for the prepare step of a switch
+// of providers (prepareProviderRelaunch): a change doesn't touch the queue,
+// and the conversation sorts out a restart that happens meanwhile. Waiting
+// for another change to finish ends with applyCtx.
 func (s *Server) updateSettings(ctx context.Context, input *UpdateSettingsRequest) (*SettingsResponse, error) {
 	applyCtx, cancel := s.agentCtx(nativeCallTimeout)
 	defer cancel()
-	err := s.native.ApplySettingsAndRelaunch(applyCtx, input.Body, func(relaunch native.ProviderRelaunch) error {
-		return s.relaunchOnProvider(applyCtx, relaunch)
-	})
+	err := s.native.ApplySettingsAndRelaunch(applyCtx, input.Body, s.prepareProviderRelaunch)
 	if err := settingsError(err); err != nil {
 		return nil, err
 	}
 	return s.settingsResponse(ctx)
 }
 
-// relaunchOnProvider switches providers with a new agent, which continues
-// the session, or with carry starts a new one with the conversation's text,
-// the conversation staying as it is. Like a restart, it holds s.mu, so
-// messages wait in the queue meanwhile. ApplySettingsAndRelaunch keeps the
-// adapter's mutation sequence across this call and replacement.Start's caller.
-func (s *Server) relaunchOnProvider(ctx context.Context, begin native.ProviderRelaunch) error {
+// prepareProviderRelaunch begins a switch of providers with a new agent,
+// which continues the session, or with carry starts a new one with the
+// conversation's text, the conversation staying as it is: under s.mu, as
+// any replacement begins, in the conversation's settings lock (see
+// native.RelaunchPrepare). It returns what starts the new agent, which
+// runs without either lock; meanwhile the supervisor says the agent
+// restarts, so messages wait in the queue, as for a restart.
+func (s *Server) prepareProviderRelaunch(begin native.ProviderRelaunch) (func() error, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := s.restartRefusedLocked(); err != nil {
-		return huma.Error409Conflict(err.Error())
+		return nil, huma.Error409Conflict(err.Error())
 	}
 	replacement, err := begin()
 	switch {
 	case errors.Is(err, native.ErrTurnActive):
-		return huma.Error409Conflict("the agent is working on a turn or compacting its context; switch providers once it is done")
+		return nil, huma.Error409Conflict("the agent is working on a turn or compacting its context; switch providers once it is done")
 	case errors.Is(refusal(err), errStopping), errors.Is(err, errRestarting):
-		return huma.Error409Conflict(refusal(err).Error())
+		return nil, huma.Error409Conflict(refusal(err).Error())
 	case err != nil:
-		return err
+		return nil, err
 	}
-	switch err := s.runReplacementLocked(replacement, nil, nil); {
-	case errors.Is(err, errStopping):
-		return huma.Error409Conflict(err.Error())
-	case err != nil:
-		return huma.Error500InternalServerError(fmt.Sprintf("the agent failed to start on the provider: %v", err))
-	}
-	return nil
+	return func() error {
+		switch err := s.runReplacement(replacement, nil); {
+		case errors.Is(err, errStopping), errors.Is(err, native.ErrSuperseded):
+			return huma.Error409Conflict(err.Error())
+		case err != nil:
+			return huma.Error500InternalServerError(fmt.Sprintf("the agent failed to start on the provider: %v", err))
+		}
+		return nil
+	}, nil
 }
 
 func (s *Server) settingsResponse(ctx context.Context) (*SettingsResponse, error) {
@@ -297,8 +301,10 @@ func settingsError(err error) error {
 		return huma.Error400BadRequest("this agent's settings can't be changed")
 	case errors.Is(err, native.ErrInvalidSetting):
 		return huma.Error400BadRequest(err.Error())
+	case errors.Is(err, native.ErrReplacing):
+		return huma.Error409Conflict(err.Error())
 	case errors.Is(err, native.ErrNotStarted):
-		// It restarts, or waits for a login.
+		// It starts, or waits for a login.
 		return huma.Error409Conflict("the agent isn't running")
 	default:
 		return fmt.Errorf("failed to change the agent's settings: %w", err)

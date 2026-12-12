@@ -47,10 +47,31 @@ type Server struct {
 	auth   *tokenAuth // nil when no API token is configured
 	srv    *http.Server
 	// mu serializes what changes the agent or acts on its state: messages
-	// and their queue, answers, settings, restarts. Reads that only need a
-	// snapshot don't take it. Locks are taken in this order, never the
-	// other way round: mu, the conversation's, the updater's, the
-	// emitter's, then the webhook dispatcher's and the state DB's.
+	// and their queue, answers, the beginning of a replacement of the
+	// agent. Reads that only need a snapshot don't take it.
+	//
+	// The lock order, the one place it is written down: locks are taken in
+	// this order, never the other way round.
+	//
+	//  1. The conversation's settings lock (native.Conversation's
+	//     settingsLock): PUT /settings applies a change in it, and prepares
+	//     a switch of providers, taking mu for that step. It is never held
+	//     while an agent starts, and a request that waits for it gives up
+	//     with its context.
+	//  2. mu, which is let go of while a replacement's agent starts
+	//     (runReplacementLocked): the supervisor gates turns meanwhile.
+	//  3. The conversation's mu (native.Conversation.mu), which guards the
+	//     supervisor's state too; it is never held while an adapter is
+	//     called, and the holds registered with the supervisor read only
+	//     atomic values under it.
+	//  4. The updates' updater.mu and agentCLI.mu; agentCLI.readMu, which
+	//     has one --version run at a time, is taken without mu, before
+	//     agentCLI.mu. queueStoreMu.
+	//  5. The emitter's lock (convstate.EventEmitter).
+	//  6. The webhook dispatcher's and the state DB's.
+	//
+	// webhookAPI.updateMu (PUT /webhook) is taken without mu, before the
+	// dispatcher's, the state DB's and the emitter's.
 	mu       sync.Mutex
 	stopOnce sync.Once
 	updating atomic.Bool // set under mu once an update restarts AgentAPI: no turn starts, and no agent restart begins (registerHolds)
