@@ -394,7 +394,7 @@ func TestRedirects(t *testing.T) {
 		case "/v1/here":
 			http.Redirect(w, r, "/v1/there", http.StatusFound)
 		case "/v1/there":
-			_, _ = w.Write([]byte(r.Header.Get("Authorization")))
+			t.Error("the proxy followed a same-origin redirect")
 		case "/v1/responses":
 			http.Redirect(w, r, other.URL+"/v1/responses", http.StatusTemporaryRedirect)
 		}
@@ -403,29 +403,26 @@ func TestRedirects(t *testing.T) {
 	proxy, _ := newProxy(t, provider.Provider{ID: "gw", BaseURL: origin.URL + "/v1", APIKey: "sk-real"})
 	e := endpoint(t, proxy, "gw")
 
-	resp := call(t, http.MethodGet, e.OpenAIBaseURL+"/models", bearer(e.Token), nil)
-	assert.Equal(t, http.StatusOK, resp.StatusCode)
-	r := <-got
-	assert.Equal(t, "/v1/models", r.path)
-	assert.Empty(t, r.header.Values("Authorization"), "no key to another origin")
-	assert.Empty(t, r.header.Values("X-Api-Key"))
-
-	resp = call(t, http.MethodGet, e.OpenAIBaseURL+"/here", bearer(e.Token), nil)
-	assert.Equal(t, "Bearer sk-real", readAll(t, resp), "the key on the same origin")
-
-	// A redirect of a body isn't followed, nor handed to the agent, which
-	// would follow it with its token.
-	resp = call(t, http.MethodPost, e.OpenAIBaseURL+"/responses", bearer(e.Token), strings.NewReader(`{"input":"x"}`))
+	// No redirect is followed, to another origin or the same one, nor
+	// handed to the agent, which would follow it with its token.
+	for _, path := range []string{"/models", "/here"} {
+		resp := call(t, http.MethodGet, e.OpenAIBaseURL+path, bearer(e.Token), nil)
+		assert.Equal(t, http.StatusBadGateway, resp.StatusCode, path)
+		assert.Empty(t, resp.Header.Get("Location"), path)
+		assert.Contains(t, readAll(t, resp), "redirected", path)
+	}
+	// A 307 keeps the method and body, and isn't followed either.
+	resp := call(t, http.MethodPost, e.OpenAIBaseURL+"/responses", bearer(e.Token), strings.NewReader(`{"input":"x"}`))
 	assert.Equal(t, http.StatusBadGateway, resp.StatusCode)
 	assert.Empty(t, resp.Header.Get("Location"))
 	assert.Contains(t, readAll(t, resp), "redirected")
-	assert.Empty(t, got)
+	assert.Empty(t, got, "nothing reached the redirect's target")
 	// A call is counted once its handler ends, which may be after the
 	// agent read the answer.
 	require.Eventually(t, func() bool { h := proxy.Health("gw"); return h != nil && h.Requests == 3 }, 5*time.Second, 10*time.Millisecond)
 	health := proxy.Health("gw")
 	assert.Equal(t, 3, health.Requests)
-	assert.Equal(t, 1, health.Failures)
+	assert.Equal(t, 3, health.Failures)
 	require.NotNil(t, health.LastFailure)
 	assert.Equal(t, http.StatusTemporaryRedirect, health.LastFailure.Status)
 	assert.NotContains(t, health.LastFailure.Message, "?", "no query")

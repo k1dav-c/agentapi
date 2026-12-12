@@ -76,7 +76,8 @@ agent 用供應商時，代理開始在隨機的連接埠上監聽，直到 Tend
 而不是金鑰（`ANTHROPIC_AUTH_TOKEN`、Codex 的 `AGENTAPI_PROVIDER_API_KEY`）。沒帶這個 token 的呼叫，
 代理回 401；其他的呼叫則照 agent 原本的方式，以 bearer token 帶上供應商的金鑰轉送過去，回應一邊收到
 一邊傳回。代理每次呼叫都重新查詢供應商：在設定檔或 hub 上改了金鑰或網址會立即生效，已移除的供應商
-回 404。代理跟隨重新導向時，只把金鑰送往同一個 origin。供應商的模型清單仍由 Tendyard 自己帶著金鑰
+回 404。代理不跟隨重新導向：agent 會收到 502，
+裡面寫著供應商導向哪裡，供應商狀況也記一次失敗。供應商的模型清單仍由 Tendyard 自己帶著金鑰
 查詢。代理無法啟動時，agent 就無法使用供應商，而不會改拿金鑰。設有 HTTP proxy 時（`HTTP_PROXY`、
 `HTTPS_PROXY`、`ALL_PROXY`），Tendyard 會把 `127.0.0.1`、`localhost` 和 `::1` 加進 agent 的
 `NO_PROXY` 和 `no_proxy`，讓 agent 直接連到代理。你的使用者底下的其他行程，在 Tendyard 執行期間

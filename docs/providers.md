@@ -84,8 +84,8 @@ Tendyard makes up for the process instead of the key (`ANTHROPIC_AUTH_TOKEN`, Co
 `AGENTAPI_PROVIDER_API_KEY`). The proxy answers a call without that token with 401, and sends the
 others on to the provider with its key as a bearer token, the way the agents send one, and streams
 the answer back as it comes. It looks the provider up on each call: a key or URL changed in the
-config file or on the hub applies at once, and a removed provider answers 404. It follows a
-redirect with the key only to the same origin. Tendyard still lists a provider's models itself,
+config file or on the hub applies at once, and a removed provider answers 404. It follows no
+redirect: the agent gets a 502 that names where the provider pointed, and health counts a failure. Tendyard still lists a provider's models itself,
 with the key. If the proxy can't start, the agent can't run on a provider rather than get the key.
 With an HTTP proxy set (`HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`), Tendyard adds `127.0.0.1`,
 `localhost` and `::1` to the agent's `NO_PROXY` and `no_proxy`, so it reaches the proxy directly. A

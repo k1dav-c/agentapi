@@ -467,9 +467,11 @@ flowchart LR
   `Source.Lookup` 當下的供應商（沒有就回 404；路徑有 `.` 或 `..` 區段時回 400，讓呼叫留在 base URL
   底下）：agent 的憑證和逐跳標頭留在代理，其他標頭照送，並照 agent 原本的方式加上
   `Authorization: Bearer <金鑰>`。`httputil.ReverseProxy` 雙向串流（`FlushInterval: -1`、全雙工，
-  升級後的連線原樣轉送），agent 取消時上游的呼叫也跟著結束。重新導向由 client 以
-  `provider.KeepKeyOnOrigin` 跟隨，和模型清單同一條規則：金鑰只送往同一個 origin；client 不跟隨的
-  重新導向（帶 request body 的）回 502，不會交給 agent，否則 agent 會帶著 token 跟過去。上游有 30 秒
+  升級後的連線原樣轉送），agent 取消時上游的呼叫也跟著結束。它的 client 不跟隨
+  任何重新導向（`http.ErrUseLastResponse`）：否則閘道可以把呼叫導向只有本機連得到的位址，再讓回應
+  串流回來，301 或 302 也會把 POST 變成 GET。重新導向回 502 並記為失敗，不會交給 agent，否則 agent
+  會把相對的 `Location` 解讀成代理的位址，或帶著 token 跟到絕對位址。模型清單仍以
+  `provider.KeepKeyOnOrigin` 跟隨重新導向：金鑰只送往同一個 origin。上游有 30 秒
   建立連線、15 秒完成 TLS、10 分鐘回應標頭，和 Claude Code 等待的時間一樣；body 沒有時間限制。每個
   結束的呼叫都計入所屬供應商的狀況
   （`agentstate.ProviderHealth`）：過去 60 分鐘每分鐘的呼叫、失敗（沒有回應、5xx、429、body 中途斷掉）

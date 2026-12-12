@@ -586,10 +586,12 @@ flowchart LR
   call stays under the base URL): the agent's credentials and the hop-by-hop headers stay behind,
   the others go on, and `Authorization: Bearer <key>` is added, the way the agents send one.
   `httputil.ReverseProxy` streams both ways (`FlushInterval: -1`, full duplex, an upgraded
-  connection as it is), and the agent's cancellation ends the upstream call. A client follows
-  redirects with `provider.KeepKeyOnOrigin`, the model lists' rule: the key only to the same
-  origin; a redirect it doesn't follow (one with a request body) answers 502 rather than reach the
-  agent, which would follow it with the token. The upstream has 30 s to connect, 15 s for TLS and 10 minutes for its headers,
+  connection as it is), and the agent's cancellation ends the upstream call. Its client follows
+  no redirect (`http.ErrUseLastResponse`): a gateway could otherwise point a call at an address
+  only the machine reaches and have the answer stream back, and a 301 or 302 would turn a POST into
+  a GET. A redirect answers 502 and counts as a failure rather than reach the agent, which would
+  resolve a relative `Location` against the proxy and follow an absolute one with the token. Model
+  lists still follow redirects with `provider.KeepKeyOnOrigin`: the key only to the same origin. The upstream has 30 s to connect, 15 s for TLS and 10 minutes for its headers,
   as long as Claude Code waits; the body has no limit. Each call that ends counts in its provider's
   health (`agentstate.ProviderHealth`): each minute's calls, failures (no answer, 5xx, 429, a body
   that broke off) and client errors (another 4xx) of the last 60 minutes, the time to the answer's
