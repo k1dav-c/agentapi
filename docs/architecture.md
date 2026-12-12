@@ -270,7 +270,7 @@ The handlers are grouped by file:
 | File | Handles |
 | --- | --- |
 | `server.go`, `routes.go`, `middleware.go` | The server's setup, start and stop, with `lib/httpmw`'s host, cross-origin and compression middleware; the routes, which each feature registers; request logging |
-| `conversation_api.go`, `queue.go`, `turngate.go`, `sse.go` | Messages, status and timeline; the queue, its dispatch (with a continuation that is due first, `beforeQueue`) and `queue_update`; whether a turn may start now (`turnGateLocked`); `GET /events` |
+| `conversation_api.go`, `queue.go`, `turngate.go`, `sse.go` | Messages, status and timeline; the queue, its dispatch (with a continuation that is due first, `beforeQueue`) and `queue_update`; whether a turn may start now (`turnGateLocked`, which asks the agent's supervisor); `GET /events` |
 | `tasks_api.go` | `GET /tasks`: the tasks the emitter derives (`lib/convstate`) |
 | `history.go` | The pages of the lists (`before`, `limit`, `has_more`), read from memory or the state database; `GET /timeline/export` |
 | `summary_api.go`, `spend.go`, `registry.go` | `GET /summary` and `POST /tasks/seen`, the summary the emitter keeps for clients that watch many Tendyard instances; the spend worked out once a minute; the server's registry entry (`instanceRegistry`) |
@@ -282,14 +282,17 @@ The handlers are grouped by file:
 | `restart.go`, `statedb.go` | Restarts (`beginRestart`); restoring and persisting the state |
 | `update.go` | Updating Tendyard through its API (`POST /update`, `DELETE /update`, the `updater`) and the summary's `update`; see [Restarts validate the replacement before handing work over](#restarts-and-updates) |
 | `agent_update.go` | The agent CLI's version and its update through the API (`POST /agent/update`, `DELETE /agent/update`, `agentCLI`), the status's and summary's `agent_cli` |
+| `idle_restart.go` | The run both updates share, which restarts once the agent is idle (`idleRun`, `awaitIdle`) |
 | `models.go` | The API's types |
 | `uploads.go` | Uploaded files (`uploadAPI`: `POST /upload`, and the images `GET /uploads` serves) |
 
 Chi routes outside huma serve the chat (`/chat/*`, with `/` redirecting there), uploaded images
 (`/uploads/{checksum}/{name}`) and workspace images (`/files/image`).
 
-`Server` holds the conversation, emitter, queue and its lock (`s.mu`), webhook dispatcher, shell
-terminal and state DB. Features outside conversation changes use modules created during route
+`Server` holds the conversation and its supervisor, emitter, queue and its lock (`s.mu`), webhook
+dispatcher, shell terminal and state DB. The lock order is written down once, on `Server.mu`: the
+conversation's settings lock, `s.mu`, the conversation's lock (which guards the supervisor's
+state), the updates' locks, the emitter's, then the dispatcher's and the state DB's. Features outside conversation changes use modules created during route
 registration: `fileAPI` holds the working directory, `terminalAPI` the shell, `uploadAPI` the upload
 store, `authAPI` the token check, and `webhookAPI` the dispatcher and state DB.
 
@@ -543,7 +546,7 @@ flowchart LR
   hub["hub: POST /api/providers/sync"] -- "HubSync, every minute" --> source
   source -- "Lookup, Models" --> conv["native.Conversation"]
   conv -- "SwitchProvider" --> adapter["ProviderRunner<br/>claude, codex"]
-  adapter -. "RelaunchError" .-> http["PUT /settings<br/>relaunchOnProvider"]
+  adapter -. "RelaunchError" .-> http["PUT /settings<br/>prepareProviderRelaunch"]
   http -- "BeginProviderSwitch" --> conv
   adapter -- "Endpoint" --> proxy["providerproxy.Proxy<br/>127.0.0.1"]
   agent["Claude Code, Codex"] -- "the proxy's token" --> proxy
@@ -625,10 +628,13 @@ flowchart LR
   on a provider gets these variables (and `ANTHROPIC_MODEL`) at launch, and skips the login check.
 - **A relaunch.** An adapter that can't make the switch while it runs returns a `RelaunchError`:
   Claude Code going back to its own provider, whose environment only a new process has, and
-  every Codex switch. The handler (`relaunchOnProvider`) then holds `s.mu`, as a restart does, so
-  messages wait in the queue, and calls `BeginProviderSwitch`. That refuses with `ErrTurnActive`
-  (409) while a turn runs or the context is compacted, chooses the settings, and returns the
-  `Replacement` the server starts: on the same session (`Resume.Ref`), or with `Carry` on a new
+  every Codex switch. `ApplySettingsAndRelaunch` then has the server prepare the replacement in the
+  conversation's settings lock (`prepareProviderRelaunch`, under `s.mu`, as a restart begins), which
+  calls `BeginProviderSwitch`. That refuses with `ErrTurnActive` (409) while a turn runs or the
+  context is compacted, chooses the settings, and returns the `Replacement` the server starts once
+  the settings lock is released: a start can take minutes, and a settings change meanwhile gets
+  409 (`ErrReplacing`) rather than waiting for it, while messages wait in the queue. Once the new
+  agent runs, it is checked to run on the provider asked for. It starts on the same session (`Resume.Ref`), or with `Carry` on a new
   one that gets the conversation's messages (`Resume.Carry`). Codex binds a thread to its
   provider, and an OpenAI thread holds items others refuse (additional tools, encrypted
   reasoning): app-server starts with `-c model_providers.agentapi-<id>={…}` (the Responses API at
@@ -826,9 +832,13 @@ own lock so reads don't wait on the server lock; mutations also hold `s.mu`. Eve
 checks whether the first message can be delivered. A continuation or retry that is due goes out
 first (`beforeQueue`).
 
-`turnGateLocked` (`turngate.go`) decides whether a turn may start, for every caller. Nothing starts
-while Tendyard stops, restarts for an update or restarts the agent: `POST /message` queues the
-message, the human-reply protocol offers nothing, and a restart is refused. While an update waits for
+`turnGateLocked` (`turngate.go`) decides whether a turn may start, for every caller, by asking the
+agent's supervisor (`native.Supervisor.Gate`, below), which sees every replacement of the agent,
+whoever made it, and the holds the server registers with it (`registerHolds`: an update that restarts
+Tendyard, an update that waits for the agent). Nothing starts while Tendyard stops, restarts for an
+update or replaces the agent, an agent that exited and starts again included: `POST /message`
+queues the message, the human-reply protocol offers nothing, and a restart is refused (but one
+takes the place of the conversation's own start of an agent that exited). While an update waits for
 the agent, a continuation, a retry and the queued messages wait too; a message the user sends goes
 to the agent. The head of the queue also waits until the agent is idle and no usage limit stop or
 failed turn holds the queue.
@@ -1039,21 +1049,36 @@ SIGUSR1 flushes the state database.
   directory (`~/.cache/agentapi/codex-update.lock` on Linux), so the Tendyard
   instances that run one CLI update it one at a time. The agent is closed and
   `Restart` starts a new session; the CLI's `--version` is read again.
-- A replacement of the agent (a restart, opening another session)
-  has two steps. `BeginRestart` and `BeginSwitch` retire the agent under `s.mu`, and its events are ignored from then on.
-  While a turn runs or the context is compacted, `BeginSwitch` refuses with
-  `ErrTurnActive` and changes nothing. `Replacement.Start` then closes the
-  old agent, updates the CLI and starts the new one without `s.mu`
-  (`runRestartLocked`). Meanwhile `s.restarting` holds the queue, and other
-  replacements and the human-reply protocol get 409 or nothing.
-  Requests that don't take `s.mu` (`/status`, `/handoff`, `/queue`)
-  answer. Stop cancels a restart under way. A resumed session's history is
-  read before `s.mu` is taken.
+- One owner replaces the agent: the conversation's supervisor
+  (`native.Supervisor`, `lib/native/supervisor.go`), whose state the
+  conversation's lock guards. Every replacement begins through it: the
+  server's (a restart, opening another session, a switch of providers, an
+  update of the agent's CLI) and the conversation's own (an agent that
+  exited started again, the recovery after a failed switch of providers, a
+  login check that starts a new agent). The server's refuse each other
+  with 409 and take the place of one the conversation makes by itself;
+  each counts once, with a generation that only grows, and goes to the
+  `Observer` as `replacing`, then `done` (the new agent accepts turns or
+  waits for a login) or `failed`. `Launches` counts the agents whose start
+  began.
+- A replacement the server makes has two steps. `BeginRestart`,
+  `BeginSwitch`, `BeginRelaunch` and `BeginProviderSwitch` begin it with the
+  supervisor and retire the agent under `s.mu`, and its events are ignored
+  from then on. While a turn runs or the context is compacted, `BeginSwitch`
+  refuses with `ErrTurnActive` and changes nothing. `Replacement.Run` then
+  closes the old agent, updates the CLI and starts the new one without
+  `s.mu` (`runReplacementLocked`); one that fails or panics before the new
+  agent's start began is `failed`. Meanwhile the supervisor holds the
+  queue, and other replacements and the human-reply protocol get 409 or
+  nothing. Requests that don't take `s.mu` (`/status`, `/handoff`,
+  `/queue`) answer. Stop cancels a restart under way. A resumed session's
+  history is read before `s.mu` is taken.
 - An agent that exits is started again by its conversation (see
-  [Native adapters translate each agent protocol into shared events](#the-native-transport)), without `s.mu` or
-  `s.restarting`: messages wait in the queue because no agent is idle. After the last failed attempt the server goes on
-  serving, with the lifecycle `failed`, until a restart or a switch starts an
-  agent.
+  [Native adapters translate each agent protocol into shared events](#the-native-transport)), without `s.mu`: one
+  replacement from the exit until an agent runs again, however many starts
+  it takes, so messages wait in the queue meanwhile. After the last failed
+  attempt the server goes on serving, with the lifecycle `failed`, until a
+  restart or a switch starts an agent.
 - Tendyard itself restarts in place on SIGUSR2 (see
   [Startup wires the agent and server; shutdown closes their resources](#startup-and-shutdown)), into the binary an update
   put where it was started from. With `--state-db` the conversation is
@@ -1079,8 +1104,11 @@ SIGUSR1 flushes the state database.
   new already because another Tendyard that shares it updated it.
   `waiting` holds the queue, and continuations and retries that fall due,
   until the agent has no turn, compaction or open request
-  (`native.Conversation.Busy`; an agent that exited has none), checked at
-  each status change. `restarting` begins
+  (`native.Conversation.Busy`; an agent that exited has none) and no
+  replacement runs. The wait (`awaitIdle` in `idle_restart.go`, which the
+  update of the agent's CLI shares) checks again at each status change, at
+  each change of a replacement (`Supervisor.Changes`: one may end without a
+  status change), when hurried with `"now"`, and every second. `restarting` begins
   under `s.mu`: from then on messages wait in the queue, no agent restart
   begins and the human-reply protocol offers nothing. It calls the restart
   SIGUSR2 uses. `"now"` skips the wait, and `DELETE /update` cancels the
@@ -1101,22 +1129,23 @@ SIGUSR1 flushes the state database.
   command (`AgentCLIConfig.Update`: `agentUpdate` in `cmd/server`, the same
   command and lock as the restart's), reads the version, and ends `done`
   without a restart when it didn't change. `waiting` holds the queue, as the
-  update of Tendyard does, until the agent isn't `Busy` and no other
-  replacement runs, checked at each status change and every second;
-  `"now"` skips the wait. `restarting` retires the agent with
-  `native.Conversation.BeginRelaunch` (the conversation stays, and the new
-  agent resumes its session, as one started again after an exit) and runs
-  `runRestartLocked` with `Replacement.Start` alone, so the CLI isn't
-  updated twice. A replacement that started the agent meanwhile
-  (`s.replacements`) runs the new CLI already: the update ends `done`.
+  update of Tendyard does and with the same wait, until the agent isn't
+  `Busy` and no replacement runs; `"now"` skips the wait. `restarting`
+  retires the agent with `native.Conversation.BeginRelaunch` (the
+  conversation stays, and the new agent resumes its session, as one started
+  again after an exit) and runs `runReplacementLocked` with
+  `Replacement.Start` alone, so the CLI isn't updated twice. An agent
+  launched after the CLI was installed (`Supervisor.Launches`), by whichever
+  replacement, runs the new CLI already: the update ends `done` without
+  restarting it again.
   `DELETE /agent/update` cancels only while `waiting`.
 - `/status` reports the lifecycle: `starting`, `ready`, `running`,
   `restarting`, `exited` or `failed`. `EmitStatus` derives the first three
   from the conversation's status; the server sets the others
-  (`SetLifecycle`), which the status doesn't replace (the old agent may
-  still report while it restarts) until
-  `ReleaseLifecycle`: when a restart is done, or an agent the
-  conversation started again accepts turns or waits for a login.
+  (`SetLifecycle`) from the supervisor's events (`nativeObserver.Replacement`:
+  `restarting` while a replacement runs, `failed` when it failed), which the
+  status doesn't replace (the old agent may still report while it restarts)
+  until `ReleaseLifecycle`, when the replacement is done.
 
 <a id="the-shell-terminal"></a>
 

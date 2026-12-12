@@ -222,7 +222,7 @@ flowchart TB
 | 檔案 | 處理 |
 | --- | --- |
 | `server.go`、`routes.go`、`middleware.go` | 伺服器的設定、啟動與停止，以及 `lib/httpmw` 的主機、跨來源與壓縮中介層；各功能自行註冊的路由；請求記錄 |
-| `conversation_api.go`、`queue.go`、`turngate.go`、`sse.go` | 訊息、狀態與時間軸；佇列、派送（先送出到期的繼續，`beforeQueue`）與 `queue_update`；現在能不能開始回合（`turnGateLocked`）；`GET /events` |
+| `conversation_api.go`、`queue.go`、`turngate.go`、`sse.go` | 訊息、狀態與時間軸；佇列、派送（先送出到期的繼續，`beforeQueue`）與 `queue_update`；現在能不能開始回合（`turnGateLocked`，它去問 agent 的 supervisor）；`GET /events` |
 | `tasks_api.go` | `GET /tasks`：emitter 推導出的任務（`lib/convstate`） |
 | `history.go` | 清單的分頁（`before`、`limit`、`has_more`），從記憶體或狀態資料庫讀取；`GET /timeline/export` |
 | `summary_api.go`、`spend.go`、`registry.go` | `GET /summary` 與 `POST /tasks/seen`，也就是 emitter 為監看多個實例的用戶端保存的摘要；每分鐘計算的花費；伺服器的登記檔（`instanceRegistry`） |
@@ -234,14 +234,16 @@ flowchart TB
 | `restart.go`、`statedb.go` | 重新啟動（`beginRestart`）；還原與保存狀態 |
 | `update.go` | 透過 API 更新 Tendyard（`POST /update`、`DELETE /update`、`updater`）與摘要的 `update`；見[重新啟動前先驗證替換程式，再交接工作](#重新啟動與更新) |
 | `agent_update.go` | agent CLI 的版本與透過 API 更新它（`POST /agent/update`、`DELETE /agent/update`、`agentCLI`），以及狀態與摘要的 `agent_cli` |
+| `idle_restart.go` | 兩種更新共用的執行流程：等 agent 閒置後再重新啟動（`idleRun`、`awaitIdle`） |
 | `models.go` | API 的型別 |
 | `uploads.go` | 上傳的檔案（`uploadAPI`：`POST /upload`，以及 `GET /uploads` 送出的圖片） |
 
 huma 以外的 chi 路由提供聊天介面（`/chat/*`，`/` 會重新導向到這裡）、上傳圖片
 （`/uploads/{checksum}/{name}`）與工作目錄圖片（`/files/image`）。
 
-`Server` 持有對話、emitter、佇列與鎖（`s.mu`）、webhook 傳送器、shell 終端機和
-狀態資料庫。對話變更以外的功能交給註冊路由時建立的小模組：`fileAPI` 持有工作目錄，
+`Server` 持有對話與它的 supervisor、emitter、佇列與鎖（`s.mu`）、webhook 傳送器、shell 終端機和
+狀態資料庫。鎖的順序只寫在一個地方，也就是 `Server.mu` 的註解：對話的設定鎖、`s.mu`、對話的鎖
+（也保護 supervisor 的狀態）、兩種更新的鎖、emitter 的鎖，最後是傳送器和狀態資料庫的鎖。對話變更以外的功能交給註冊路由時建立的小模組：`fileAPI` 持有工作目錄，
 `terminalAPI` 持有 shell，`uploadAPI` 持有上傳儲存，`authAPI` 持有 token 檢查，
 `webhookAPI` 持有傳送器與狀態資料庫。
 
@@ -431,7 +433,7 @@ flowchart LR
   hub["hub: POST /api/providers/sync"] -- "HubSync, every minute" --> source
   source -- "Lookup, Models" --> conv["native.Conversation"]
   conv -- "SwitchProvider" --> adapter["ProviderRunner<br/>claude, codex"]
-  adapter -. "RelaunchError" .-> http["PUT /settings<br/>relaunchOnProvider"]
+  adapter -. "RelaunchError" .-> http["PUT /settings<br/>prepareProviderRelaunch"]
   http -- "BeginProviderSwitch" --> conv
   adapter -- "Endpoint" --> proxy["providerproxy.Proxy<br/>127.0.0.1"]
   agent["Claude Code, Codex"] -- "the proxy's token" --> proxy
@@ -497,9 +499,12 @@ flowchart LR
   adapter（`recoverProviderLocked`）。
   一開始就用供應商啟動的 agent，啟動時就帶著這些變數（以及 `ANTHROPIC_MODEL`），並略過登入檢查。
 - **重新啟動。** adapter 無法在執行中完成切換時，回傳 `RelaunchError`：Claude Code 換回自己的供應商
-  （只有新的行程才有原本的環境），以及 Codex 的每一次切換。這時處理常式（`relaunchOnProvider`）和
-  重新啟動一樣持有 `s.mu`，讓訊息在佇列中等候，再呼叫 `BeginProviderSwitch`。回合進行中或正在壓縮
-  context 時，它以 `ErrTurnActive` 拒絕（409）；否則選定設定，回傳伺服器要啟動的 `Replacement`：
+  （只有新的行程才有原本的環境），以及 Codex 的每一次切換。這時 `ApplySettingsAndRelaunch` 讓伺服器
+  在對話的設定鎖裡準備替換（`prepareProviderRelaunch`，和開始重新啟動一樣在 `s.mu` 底下），呼叫
+  `BeginProviderSwitch`。回合進行中或正在壓縮 context 時，它以 `ErrTurnActive` 拒絕（409）；否則
+  選定設定，回傳伺服器在放開設定鎖之後才啟動的 `Replacement`：啟動可能要幾分鐘，這段期間的設定
+  變更會直接得到 409（`ErrReplacing`），不會一直等，訊息則在佇列中等候。新的 agent 執行後，會再
+  確認它跑在要求的供應商上。新的 agent
   接續同一個工作階段（`Resume.Ref`），或在有 `Carry` 時開一個新的工作階段，帶入對話的訊息
   （`Resume.Carry`）。Codex 把 thread 綁定在它的供應商上，而 OpenAI 的 thread 裡有其他供應商不接受的
   項目（additional tools、加密的推理內容）：app-server 以 `-c model_providers.agentapi-<id>={…}`
@@ -637,9 +642,12 @@ agent 忙碌時，訊息會在 `s.queue` 等待；對 agent 最後一則訊息�
 持有 `s.mu`。派送迴圈每 500 毫秒檢查第一則訊息能不能送出。到期的繼續或重試會先送出
 （`beforeQueue`）。
 
-能不能開始回合，所有呼叫端都問 `turnGateLocked`（`turngate.go`）。Tendyard 停止、為了更新重新
-啟動，或 agent 重新啟動時，什麼都不會開始：`POST /message` 把訊息排入佇列，人工回覆協定不提供
-內容，重新啟動會被拒絕。更新等 agent 閒置期間，繼續、重試和排隊的訊息也一起等；使用者自己送的
+能不能開始回合，所有呼叫端都問 `turnGateLocked`（`turngate.go`），它再去問 agent 的 supervisor
+（`native.Supervisor.Gate`，見下文）。supervisor 看得到每一次替換 agent，不論是誰發起的，也看得到
+伺服器向它登記的暫停（`registerHolds`：重新啟動 Tendyard 的更新、等 agent 閒置的更新）。Tendyard
+停止、為了更新重新啟動，或正在替換 agent 時（包括結束後再啟動的 agent），什麼都不會開始：
+`POST /message` 把訊息排入佇列，人工回覆協定不提供內容，重新啟動會被拒絕（不過它可以取代對話
+自己對結束的 agent 所做的再啟動）。更新等 agent 閒置期間，繼續、重試和排隊的訊息也一起等；使用者自己送的
 訊息照樣送給 agent。佇列的第一則訊息還要等到 agent 閒置，而且沒有用量限制或失敗回合暫停佇列。
 
 被拒絕的訊息最多嘗試 5 次。可能重複送達的訊息會立即丟棄：已寫出但未確認的訊息
@@ -790,16 +798,23 @@ SIGUSR1 會把排隊中的變更寫入狀態資料庫。
   只在直接執行 CLI、不是包裝程式時），最多 3 分鐘，在獨立的 process group 中執行，並持有使用者
   快取目錄裡的鎖（Linux 為 `~/.cache/agentapi/codex-update.lock`），所以執行同一個 CLI 的多個實例
   會輪流更新。agent 關閉後，由 `Restart` 開始新的工作階段，並重新讀取 CLI 的 `--version`。
-- 替換 agent（重新啟動、開啟另一個工作階段）分成兩步。`BeginRestart` 和
-  `BeginSwitch` 在 `s.mu` 底下讓舊 agent 退役：之後忽略它的事件；有回合在
-  執行或正在壓縮 context 時，`BeginSwitch` 會以 `ErrTurnActive` 拒絕，而且不改動任何東西。
-  `Replacement.Start` 接著在不持有 `s.mu` 的情況下關閉舊 agent、更新 CLI 並啟動新的 agent
-  （`runRestartLocked`）：這段期間 `s.restarting` 會暫停佇列，其他替換和人工回覆協定會
-  得到 409 或沒有內容，不需要 `s.mu` 的請求（`/status`、`/handoff`、`/queue`）照常回應。Stop 會
-  取消進行中的重新啟動。接續工作階段的歷史會在取得 `s.mu` 之前讀取。
-- agent 結束後由對話再啟動（見 [Native adapter 把各 agent 協定轉成共用事件](#native-transport)），不使用 `s.mu` 或 `s.restarting`：沒有閒置的
-  agent，所以訊息會在佇列中等待。最後一次嘗試失敗後，伺服器繼續提供服務，生命週期為 `failed`，
-  直到重新啟動或切換工作階段啟動新的 agent。
+- 替換 agent 只有一個負責者：對話的 supervisor（`native.Supervisor`，`lib/native/supervisor.go`），
+  它的狀態由對話的鎖保護。每一次替換都經由它開始：伺服器發起的（重新啟動、開啟另一個工作階段、
+  切換供應商、更新 agent 的 CLI），以及對話自己發起的（結束的 agent 再啟動、供應商切換失敗後的
+  復原、檢查登入時啟動新的 agent）。伺服器發起的替換彼此以 409 拒絕，但可以取代對話自己發起的
+  替換；每次替換只算一次，帶著只會遞增的世代編號，並以 `replacing`、接著 `done`（新的 agent 可以
+  接受回合或在等待登入）或 `failed` 通知 `Observer`。`Launches` 計算已經開始啟動的 agent 數。
+- 伺服器發起的替換分成兩步。`BeginRestart`、`BeginSwitch`、`BeginRelaunch` 和
+  `BeginProviderSwitch` 向 supervisor 開始替換，並在 `s.mu` 底下讓舊 agent 退役：之後忽略它的
+  事件；有回合在執行或正在壓縮 context 時，`BeginSwitch` 會以 `ErrTurnActive` 拒絕，而且不改動
+  任何東西。`Replacement.Run` 接著在不持有 `s.mu` 的情況下關閉舊 agent、更新 CLI 並啟動新的
+  agent（`runReplacementLocked`）；在新的 agent 開始啟動前就失敗或 panic 的替換算是 `failed`。
+  這段期間 supervisor 會暫停佇列，其他替換和人工回覆協定會得到 409 或沒有內容，不需要 `s.mu`
+  的請求（`/status`、`/handoff`、`/queue`）照常回應。Stop 會取消進行中的重新啟動。接續工作階段
+  的歷史會在取得 `s.mu` 之前讀取。
+- agent 結束後由對話再啟動（見 [Native adapter 把各 agent 協定轉成共用事件](#native-transport)），不使用 `s.mu`：從結束到
+  agent 再次執行算一次替換，不論要啟動幾次，所以這段期間訊息會在佇列中等待。最後一次嘗試失敗
+  後，伺服器繼續提供服務，生命週期為 `failed`，直到重新啟動或切換工作階段啟動新的 agent。
 - Tendyard 本身收到 SIGUSR2 時會原地重新啟動（見[啟動時連接 agent 與 server，關閉時釋放資源](#啟動與關閉)），改用更新放在原啟動
   路徑上的執行檔。使用 `--state-db` 時會還原對話，agent 也會接續原本的工作階段；沒有時 agent
   同樣會接續工作階段（`AGENTAPI_RESUME_SESSION`），對話則從工作階段的紀錄讀回。`agentapi restart [port…|--all]`（`cmd/restart`）讀取登記目錄（呼叫者的；透過 `sudo`
@@ -814,7 +829,9 @@ SIGUSR1 會把排隊中的變更寫入狀態資料庫。
   磁碟上的程式。`downloading` 把發行版安裝到程式的位置（`lib/selfupdate`）；共用程式的另一個
   Tendyard 已經更新過、磁碟上的程式夠新時就略過。`waiting` 會暫停佇列，到期的繼續和重試也一起等，
   直到 agent 沒有進行中的回合、壓縮或待回覆的請求（`native.Conversation.Busy`；已經結束的 agent
-  沒有這些），每次狀態變化時檢查一次。`restarting` 在 `s.mu` 底下開始：從此
+  沒有這些），而且沒有替換在進行。這段等待（`idle_restart.go` 的 `awaitIdle`，更新 agent 的 CLI
+  時也共用）會在每次狀態變化、每次替換有變化（`Supervisor.Changes`：替換結束時不一定改變狀態）、
+  以 `"now"` 催促時，以及每秒檢查一次。`restarting` 在 `s.mu` 底下開始：從此
   訊息留在佇列、不會開始重新啟動 agent，人工回覆協定也不提供內容。接著呼叫和 SIGUSR2 相同的
   重新啟動。`"now"` 會略過等待，`DELETE /update` 在重新啟動前都能取消更新。失敗時（包括重新
   啟動前的檢查：新發行版無法以目前的設定或狀態資料庫啟動），狀態變成 `failed` 並附上錯誤，伺服器
@@ -826,15 +843,15 @@ SIGUSR1 會把排隊中的變更寫入狀態資料庫。
   10 秒）；更新的進度以 `SetAgentCLI` 發布，會送出 `status_change` 並改變摘要。一個跟著伺服器生命週期
   的 goroutine 執行 CLI 的更新指令（`AgentCLIConfig.Update`：`cmd/server` 的 `agentUpdate`，指令和鎖都
   與重新啟動時相同），再讀取版本；版本沒變就以 `done` 結束，不重新啟動。`waiting` 和更新 Tendyard
-  時一樣會暫停佇列，直到 agent 不再 `Busy`、也沒有其他替換在進行，每次狀態變化時和每秒檢查一次；
-  `"now"` 會略過等待。`restarting` 以 `native.Conversation.BeginRelaunch` 讓 agent 退役（對話保留，
-  新的 agent 會像結束後再啟動那樣接續工作階段），只以 `Replacement.Start` 執行 `runRestartLocked`，
-  所以不會再更新一次 CLI。這段期間若有其他替換啟動了 agent（`s.replacements`），它執行的就已經是
-  新的 CLI，更新直接以 `done` 結束。`DELETE /agent/update` 只能在 `waiting` 時取消。
+  時一樣會暫停佇列，等待方式也相同，直到 agent 不再 `Busy`、也沒有替換在進行；`"now"` 會略過等待。
+  `restarting` 以 `native.Conversation.BeginRelaunch` 讓 agent 退役（對話保留，新的 agent 會像結束後
+  再啟動那樣接續工作階段），只以 `Replacement.Start` 執行 `runReplacementLocked`，所以不會再更新一次
+  CLI。CLI 安裝完成後才啟動的 agent（`Supervisor.Launches`），不論是哪一次替換啟動的，執行的都已經
+  是新的 CLI，更新直接以 `done` 結束，不會再重新啟動一次。`DELETE /agent/update` 只能在 `waiting` 時取消。
 - `/status` 會回報生命週期：`starting`、`ready`、`running`、`restarting`、`exited` 或
-  `failed`。前三種由 `EmitStatus` 依對話的狀態推得；其他的由伺服器設定（`SetLifecycle`），
-  狀態不會取代它們（舊 agent 在重新啟動期間可能仍會回報），直到 `ReleaseLifecycle`：
-  重新啟動完成時，或對話自行重新啟動的 agent 可以接受回合或等待登入時。
+  `failed`。前三種由 `EmitStatus` 依對話的狀態推得；其他的由伺服器依 supervisor 的事件設定
+  （`nativeObserver.Replacement` 呼叫 `SetLifecycle`：替換進行中為 `restarting`，失敗時為 `failed`），
+  狀態不會取代它們（舊 agent 在重新啟動期間可能仍會回報），直到替換完成時的 `ReleaseLifecycle`。
 
 <a id="shell-終端機"></a>
 
