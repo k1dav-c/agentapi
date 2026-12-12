@@ -448,8 +448,9 @@ An HTML page renders with the stylesheets, scripts, images, fonts and media it r
 relative path inlined (`GET /files/preview`; up to 4 MiB each, 16 MiB in all; a note lists what was left out). It runs in
 a sandboxed frame without an origin of its own: its scripts run, but they can't reach the chat, its
 session or the API, and storage and cookies last only while the preview is open. Its
-Content-Security-Policy lets it load what it refers to but send nothing: no requests, sockets or
-form submissions. Script modules that import other files don't load.
+Content-Security-Policy lets it load what it refers to, also from other hosts, but not fetch, open
+sockets or submit forms; a remote image or script it loads still sends that host a URL. Script
+modules that import other files don't load.
 
 ![The preview of a Markdown file with a heading, an image, a list, a table and code](screenshots/file-markdown.png)
 

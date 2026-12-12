@@ -294,7 +294,7 @@ func (h *Hub) routes(r chi.Router) {
 		r.Handle("/i/{id}", http.HandlerFunc(h.proxy))
 		r.Handle("/i/{id}/*", http.HandlerFunc(h.proxy))
 	})
-	chat := http.StripPrefix(h.config.ChatBasePath, httpmw.FileServerWithIndexFallback(h.config.ChatBasePath))
+	chat := http.StripPrefix(h.config.ChatBasePath, httpmw.FileServerWithIndexFallback(h.config.ChatBasePath, nil))
 	r.Handle(h.config.ChatBasePath, chat)
 	r.Handle(h.config.ChatBasePath+"/*", chat)
 	r.Get("/", func(w http.ResponseWriter, r *http.Request) {

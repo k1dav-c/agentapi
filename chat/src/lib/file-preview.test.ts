@@ -1,5 +1,5 @@
 import {describe, expect, test} from "bun:test";
-import {isRelativeRef, PREVIEW_CSP, previewKind, resolveRelativeRef, withPreviewCSP} from "./file-preview";
+import {isRelativeRef, PREVIEW_CSP, previewFrameURL, previewKind, previewMessage, resolveRelativeRef, withPreviewCSP} from "./file-preview";
 
 describe("previewKind", () => {
   test("by the file's extension", () => {
@@ -70,5 +70,13 @@ describe("withPreviewCSP", () => {
     expect(PREVIEW_CSP).toContain("form-action 'none'");
     expect(PREVIEW_CSP).toContain("'unsafe-inline'");
     expect(PREVIEW_CSP).not.toContain('"');
+  });
+});
+
+describe("the preview frame", () => {
+  test("is below the chat's base path, and takes the page with its policy", () => {
+    expect(previewFrameURL("/chat")).toBe("/chat/preview-frame.html");
+    expect(previewFrameURL("")).toBe("/preview-frame.html");
+    expect(previewMessage("<p>hi</p>")).toEqual({source: "agentapi.preview", html: withPreviewCSP("<p>hi</p>")});
   });
 });

@@ -407,8 +407,9 @@ HTML、Markdown、Mermaid（`.mmd`、`.mermaid`）和 SVG 檔案有 **Preview** 
 呈現 HTML 頁面時，頁面以相對路徑引用的樣式表、腳本、圖片、字型和影音都會內嵌進去（`GET /files/preview`；每個檔案
 最多 4 MiB，合計 16 MiB；沒有內嵌的項目會列在提示中）。頁面在有 sandbox、沒有自己 origin
 的 frame 中執行：腳本可以執行，但無法存取聊天介面、其登入狀態或 API，儲存空間和
-cookie 也只在預覽開著的期間保留。頁面的 Content-Security-Policy 允許載入它引用的資源，
-但不能送出任何東西：不能發出請求、開啟 socket 或送出表單。會 import 其他檔案的腳本模組也不會載入。
+cookie 也只在預覽開著的期間保留。頁面的 Content-Security-Policy 允許載入它引用的資源（也可以來自
+其他主機），但不能 fetch、開啟 socket 或送出表單；它從其他主機載入的圖片或腳本，仍會把一個網址送到
+那台主機。會 import 其他檔案的腳本模組也不會載入。
 
 ![Markdown 檔案的預覽，包含標題、圖片、清單、表格和程式碼](screenshots/file-markdown.png)
 

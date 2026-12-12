@@ -1146,7 +1146,11 @@ embedded as data URLs: only files whose extension matches their resource type (a
 `.css`, a script `.js`), none in a hidden directory or above the working directory, up to 4 MiB
 each and 16 MiB in all. Each file is read once, however often stylesheets import it; once the
 16 MiB are spent nothing more is read, and a request that ends stops the work. The chat shows the
-page in an iframe sandboxed with `allow-scripts` but without `allow-same-origin`: the page has no
+page in an iframe sandboxed with `allow-scripts` but without `allow-same-origin`, which loads
+`preview-frame.html` (`chat/public/`) and writes the page the chat posts it into itself: a
+`srcdoc` would inherit the chat's Content-Security-Policy, which runs no inline script but the
+chat's own, while the server sends this page a policy of its own (`previewCSP` in
+`lib/httpmw/csp.go`, the same as the page's `PREVIEW_CSP` meta). The page has no
 origin, so its scripts can't read the chat, send its
 session cookie or call the API with it, and nothing it refers to is loaded from Tendyard (which a
 proxy's cookie wouldn't reach either). `GET /files/image` serves raster images judged by content, as
@@ -1325,7 +1329,11 @@ Tendyard's own `AGENTAPI_*` variables.
 
 `chat/` is a Next.js 15 and React 19 app, built with bun as a static export. `make embed` copies the
 build into `lib/httpmw/chat/`, which `fileserver.go` embeds with `go:embed`. The build uses a
-placeholder base path that the server rewrites to `--chat-base-path` (default `/chat`). The UI also
+placeholder base path that the server rewrites to `--chat-base-path` (default `/chat`). Every
+answer carries a Content-Security-Policy (`csp.go`): each page's lists the SHA-256 hashes of its
+inline scripts, worked out at startup from the pages as served, after the base path is filled in
+(the inline scripts hold it, so a hash made at build time would match one base path only), and
+lets the origins of `--allowed-origins` frame it; see [Security](security.md#a-content-security-policy-limits-what-the-chat-and-hub-pages-run). The UI also
 runs as a standalone development server (`bun run dev`, with `?url=<server>`), and `/chat/embed` is
 a variant for embedding in other pages (`hub=1`: in the hub's frame it draws the hub's bar for the
 instance, from what the hub sends it in window messages, `lib/hub-frame-messages.ts`). The page and the frame

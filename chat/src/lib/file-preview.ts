@@ -66,9 +66,24 @@ export function resolveRelativeRef(fromPath: string, ref: string): {path: string
 }
 
 // The policy an HTML preview runs under: its scripts, styles and assets
-// load and run as the page has them, but it can't send anything anywhere
-// (fetch, XHR, WebSocket, EventSource, beacons) or submit a form.
+// load and run as the page has them, but it can't fetch, connect (XHR,
+// WebSocket, EventSource, beacons) or submit a form. It can still load an
+// image, a stylesheet or a script from any host, which carries a URL out:
+// a page that uses a library from a CDN keeps working. The server sends
+// the preview's frame (public/preview-frame.html) with the same policy, as
+// a header; this one, in the page, holds under the development server too.
 export const PREVIEW_CSP = "default-src * data: blob: 'unsafe-inline' 'unsafe-eval'; connect-src 'none'; form-action 'none'; base-uri 'none'";
+
+// previewFrameURL is the page an HTML preview runs in, below the chat's
+// base path.
+export function previewFrameURL(basePath: string = process.env.NEXT_PUBLIC_BASE_PATH ?? ""): string {
+  return `${basePath}/preview-frame.html`;
+}
+
+// previewMessage is the message that hands the preview's frame its page.
+export function previewMessage(html: string): {source: "agentapi.preview"; html: string} {
+  return {source: "agentapi.preview", html: withPreviewCSP(html)};
+}
 
 // withPreviewCSP puts PREVIEW_CSP first in html, before anything the page
 // runs: after its doctype, so the page keeps its mode. The parser opens the

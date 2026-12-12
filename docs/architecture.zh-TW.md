@@ -862,7 +862,10 @@ socket，socket 在第一則訊息前就關閉時，改用串流和請求。關�
 （樣式表必須是 `.css`，腳本必須是 `.js`），不接受隱藏目錄內或工作目錄外的檔案，每個最多
 4 MiB，合計 16 MiB。不論樣式表 import 同一個檔案多少次，每個檔案只讀一次；16 MiB 用完後就不再讀取，
 請求結束時也會停止。聊天介面把頁面放在設了 `allow-scripts`、但沒有 `allow-same-origin` 的
-sandbox iframe 中：頁面沒有 origin，所以它的腳本讀不到聊天介面，也無法帶著 session cookie
+sandbox iframe 中，iframe 載入 `preview-frame.html`（`chat/public/`），再把聊天介面傳來的頁面寫進
+自己：`srcdoc` 會繼承聊天介面的 Content-Security-Policy，而它只執行聊天介面自己的行內腳本；伺服器則
+替這個頁面送出專屬的政策（`lib/httpmw/csp.go` 的 `previewCSP`，和頁面裡 `PREVIEW_CSP` 的 meta 相同）。
+頁面沒有 origin，所以它的腳本讀不到聊天介面，也無法帶著 session cookie
 呼叫 API，而且頁面引用的東西都不會從 Tendyard 載入（前面若有代理，代理的 cookie 也帶不過
 去）。`GET /files/image` 和 `GET /uploads` 一樣依內容判斷點陣圖，另外也依副檔名提供 SVG
 （`GET /uploads` 從不提供 SVG）；兩者都會加上 `nosniff` 和會開啟 sandbox 的
@@ -998,7 +1001,10 @@ Tendyard 從另一個 agent 工作階段中啟動時，會先清除繼承的工�
 
 `chat/` 是 Next.js 15 與 React 19 的應用程式，用 bun 建置成靜態輸出。`make embed` 會把建置
 結果複製到 `lib/httpmw/chat/`，再由 `fileserver.go` 以 `go:embed` 嵌入。建置時使用一個佔位的基礎
-路徑，由伺服器改寫成 `--chat-base-path`（預設為 `/chat`）。聊天介面也能以開發伺服器獨立執行
+路徑，由伺服器改寫成 `--chat-base-path`（預設為 `/chat`）。每個回應都帶有 Content-Security-Policy
+（`csp.go`）：每個頁面的政策列出它行內腳本的 SHA-256 雜湊值，在啟動時從實際提供的頁面算出，也就是已填入
+基礎路徑之後（行內腳本含有基礎路徑，建置時算的雜湊值只會符合一種基礎路徑），並讓 `--allowed-origins`
+的來源可以嵌入它；見[安全性](security.zh-TW.md#內容安全政策限制聊天介面和-hub-頁面能執行的內容)。聊天介面也能以開發伺服器獨立執行
 （`bun run dev`，加上 `?url=<伺服器>`），`/chat/embed` 則是嵌入其他頁面用的版本（`hub=1`：在 hub
 的框架裡，它依 hub 用視窗訊息送來的內容畫出 hub 的實例列，見 `lib/hub-frame-messages.ts`）。頁面和框架都會檢查
 每則訊息的來源網域、視窗和 `source: "agentapi.hub"`。聊天介面說 `ready` 時，以及內容有變動時，hub 會送出

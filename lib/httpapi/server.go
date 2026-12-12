@@ -72,23 +72,25 @@ type Server struct {
 	agentType         instanceapi.AgentType
 	emitter           *convstate.EventEmitter
 	chatBasePath      string
-	uploads           *uploadStore
-	uploadPruneNow    chan struct{} // nil until startUploadPruning
-	uploadPruneDone   chan struct{} // closed once pruning stopped; nil until it starts
-	cwd               string
-	clock             quartz.Clock
-	shutdownCtx       context.Context
-	shutdown          context.CancelFunc
-	queue             messageQueue  // guarded by mu
-	queueLoop         quartz.Waiter // the queue's loop, nil until it starts
-	webhook           *webhook.Dispatcher
-	registry          *instanceRegistry // nil without a registry directory
-	updater           *updater
-	agentCLI          *agentCLI
-	handoff           handoffState
-	updateAgent       func(context.Context)
-	terminal          *shellterm.Terminal // nil without a terminal
-	replacements      atomic.Uint64       // the agent's replacements that started it (runRestartLocked)
+	// allowedOrigins may frame the chat (--allowed-origins).
+	allowedOrigins  []string
+	uploads         *uploadStore
+	uploadPruneNow  chan struct{} // nil until startUploadPruning
+	uploadPruneDone chan struct{} // closed once pruning stopped; nil until it starts
+	cwd             string
+	clock           quartz.Clock
+	shutdownCtx     context.Context
+	shutdown        context.CancelFunc
+	queue           messageQueue  // guarded by mu
+	queueLoop       quartz.Waiter // the queue's loop, nil until it starts
+	webhook         *webhook.Dispatcher
+	registry        *instanceRegistry // nil without a registry directory
+	updater         *updater
+	agentCLI        *agentCLI
+	handoff         handoffState
+	updateAgent     func(context.Context)
+	terminal        *shellterm.Terminal // nil without a terminal
+	replacements    atomic.Uint64       // the agent's replacements that started it (runRestartLocked)
 }
 
 type ServerConfig struct {
@@ -289,29 +291,30 @@ func NewServer(ctx context.Context, config ServerConfig) (*Server, error) {
 	ledger := newLedgerWriter(config.Native.ProviderLedger, string(config.AgentType), logger)
 
 	s := &Server{
-		router:       router,
-		api:          api,
-		port:         config.Port,
-		bind:         bind,
-		auth:         auth,
-		native:       newNativeConversation(config, restored, emitter, uploads, ledger, logger),
-		ledger:       ledger,
-		proxy:        config.Native.ProviderProxy,
-		logger:       logger,
-		agentType:    config.AgentType,
-		emitter:      emitter,
-		chatBasePath: strings.TrimSuffix(config.ChatBasePath, "/"),
-		uploads:      uploads,
-		cwd:          config.CWD,
-		clock:        config.Clock,
-		shutdownCtx:  shutdownCtx,
-		shutdown:     shutdownCancel,
-		webhook:      dispatcher,
-		updateAgent:  config.Native.UpdateAgent,
-		terminal:     terminal,
-		stateDB:      stateDB,
-		sessions:     history,
-		providers:    config.Native.Providers,
+		router:         router,
+		api:            api,
+		port:           config.Port,
+		bind:           bind,
+		auth:           auth,
+		native:         newNativeConversation(config, restored, emitter, uploads, ledger, logger),
+		ledger:         ledger,
+		proxy:          config.Native.ProviderProxy,
+		logger:         logger,
+		agentType:      config.AgentType,
+		emitter:        emitter,
+		chatBasePath:   strings.TrimSuffix(config.ChatBasePath, "/"),
+		allowedOrigins: allowedOrigins,
+		uploads:        uploads,
+		cwd:            config.CWD,
+		clock:          config.Clock,
+		shutdownCtx:    shutdownCtx,
+		shutdown:       shutdownCancel,
+		webhook:        dispatcher,
+		updateAgent:    config.Native.UpdateAgent,
+		terminal:       terminal,
+		stateDB:        stateDB,
+		sessions:       history,
+		providers:      config.Native.Providers,
 	}
 	// Clients follow the queue through queue_update events, and the state
 	// database has every change: a message that went out isn't sent again
