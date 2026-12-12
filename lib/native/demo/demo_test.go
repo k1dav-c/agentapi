@@ -44,7 +44,8 @@ func (o *observer) StateChanged(state agentstate.ConversationState) {
 	o.last = state
 }
 
-func (o *observer) Started() {}
+func (o *observer) Started()                            {}
+func (o *observer) Replacement(native.ReplacementEvent) {}
 func (o *observer) AgentExited(exit native.AgentExit) {
 	o.mu.Lock()
 	defer o.mu.Unlock()

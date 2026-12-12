@@ -167,6 +167,7 @@ func (*settingsObserver) SessionName(string)                      {}
 func (*settingsObserver) SessionRef(string)                       {}
 func (*settingsObserver) RequestUpdated(agentstate.RequestState)  {}
 func (*settingsObserver) AgentExited(native.AgentExit)            {}
+func (*settingsObserver) Replacement(native.ReplacementEvent)     {}
 
 func TestModelSwitchReportsNoMixedSettings(t *testing.T) {
 	t.Parallel()

@@ -67,6 +67,10 @@ func (o *nativeObserver) RequestUpdated(state agentstate.RequestState) { o.emitt
 // AgentExited: the agent restarts while the conversation starts it again,
 // and has failed once it gave up. The server goes on serving either way; a
 // restart (DELETE /messages) starts the agent again.
+// Replacement: the server's restart paths report the lifecycle themselves
+// for now.
+func (o *nativeObserver) Replacement(native.ReplacementEvent) {}
+
 func (o *nativeObserver) AgentExited(exit native.AgentExit) {
 	if exit.Attempt > 0 {
 		o.emitter.SetLifecycle(instanceapi.LifecycleRestarting)

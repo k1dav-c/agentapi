@@ -45,6 +45,9 @@ func (c *Conversation) launchAsync(ctx context.Context, gen int, resume Resume, 
 func (c *Conversation) launch(ctx context.Context, gen int, resume Resume) error {
 	c.mu.Lock()
 	resume.Provider = c.launchProviderLocked()
+	if gen == c.generation {
+		c.sup.launchingLocked()
+	}
 	c.mu.Unlock()
 	adapter, err := c.cfg.Factory(resume)
 	if err != nil {
@@ -122,6 +125,7 @@ func (c *Conversation) markStartedLocked(caps agentstate.Capabilities, settings 
 	c.stateChangedLocked()
 	c.cfg.Observer.Started()
 	c.reportProviderLocked()
+	c.sup.endLocked(ReplacementDone)
 }
 
 // beginInitialPromptLocked begins the turn of the initial prompt, read as
@@ -245,6 +249,7 @@ func (c *Conversation) failStart(gen int, err error, retry bool) {
 	}
 	c.cfg.Emitter.EmitError(what, conv.ErrorLevelError)
 	c.cfg.Observer.AgentExited(AgentExit{Err: err})
+	c.sup.endLocked(ReplacementFailed)
 }
 
 // signalExit handles the exit of adapter, of generation gen, which started
@@ -306,6 +311,12 @@ func (c *Conversation) downLocked() {
 // on its session, and reports it; what says what happened to it. Once the
 // delays are used up it gives up: no agent runs until a restart.
 func (c *Conversation) startAgainLocked(what string, err error) {
+	// One replacement, from the exit until an agent runs again or the
+	// conversation gives up, however many starts it takes.
+	if _, beginErr := c.sup.beginLocked(ReasonExit); beginErr != nil {
+		// AgentAPI stops.
+		return
+	}
 	delays := c.cfg.RestartDelays
 	// A start that fails now isn't a check for a login.
 	c.loginWaiting = false
@@ -315,6 +326,7 @@ func (c *Conversation) startAgainLocked(what string, err error) {
 		// Nothing waits for a login now.
 		c.clearLoginLocked()
 		c.cfg.Observer.AgentExited(AgentExit{Err: err})
+		c.sup.endLocked(ReplacementFailed)
 		return
 	}
 	delay := delays[c.restarts]
@@ -390,9 +402,11 @@ func (c *Conversation) relaunchAfter(ctx context.Context, wake <-chan struct{}, 
 // BeginSwitch) retires the agent: from then on its events are ignored, its
 // requests can't be answered and no turn starts. Start, the second, closes
 // the retired agent and starts the new one. A Replacement must be started,
-// or the retired agent stays open.
+// or the retired agent stays open. The supervisor counts it as one
+// replacement (rec), from its first step until the new agent runs or fails.
 type Replacement struct {
 	c      *Conversation
+	rec    *replacementRecord
 	gen    int
 	resume Resume
 	runCtx context.Context
@@ -400,12 +414,18 @@ type Replacement struct {
 	once   sync.Once
 }
 
-// replaceLocked retires the agent for one that opens the session resume
-// says. The new agent's exits count from the first restart delay.
-func (c *Conversation) replaceLocked(resume Resume) *Replacement {
+// replaceLocked begins a replacement for reason with the supervisor, which
+// may refuse it (Supervisor.Refused), and retires the agent for one that
+// opens the session resume says. The new agent's exits count from the
+// first restart delay.
+func (c *Conversation) replaceLocked(resume Resume, reason ReplaceReason) (*Replacement, error) {
+	rec, err := c.sup.beginLocked(reason)
+	if err != nil {
+		return nil, err
+	}
 	old := c.retireAdapterLocked()
 	c.restarts = 0
-	return &Replacement{c: c, gen: c.generation, resume: resume, runCtx: c.ctx, old: old}
+	return &Replacement{c: c, rec: rec, gen: c.generation, resume: resume, runCtx: c.ctx, old: old}, nil
 }
 
 // CloseOld closes the agent that was retired, once. Start closes it too;
@@ -425,27 +445,48 @@ func (r *Replacement) CloseOld() {
 // with, which the Observer gets too (AgentExited): the conversation
 // doesn't start it again by itself. If ctx ends first, Start returns
 // ctx.Err() and the agent goes on starting in the background. A
-// conversation that was closed or replaced again meanwhile starts nothing.
+// conversation that was closed or replaced again meanwhile starts nothing,
+// and Start returns ErrStopping or ErrSuperseded.
 func (r *Replacement) Start(ctx context.Context) error {
 	r.CloseOld()
 	r.c.mu.Lock()
 	if r.gen == r.c.generation {
+		// From now on the start ends the replacement (see abandon).
+		r.rec.launched = true
 		r.c.cfg.Emitter.EmitStatus(conv.StatusInitializing)
 	}
 	r.c.mu.Unlock()
 	select {
 	case err := <-r.c.launchAsync(r.runCtx, r.gen, r.resume, false):
-		return err
+		if err != nil {
+			return err
+		}
+		return r.superseded()
 	case <-ctx.Done():
 		return ctx.Err()
 	}
+}
+
+// superseded says whether another replacement, or Close, took the place of
+// r: ErrSuperseded or ErrStopping; nil otherwise.
+func (r *Replacement) superseded() error {
+	r.c.mu.Lock()
+	defer r.c.mu.Unlock()
+	switch r.rec.end {
+	case endSuperseded:
+		return ErrSuperseded
+	case endStopped:
+		return ErrStopping
+	case "", endDone, endFailed:
+	}
+	return nil
 }
 
 // Restart replaces the agent with a new one in a new session and clears the
 // conversation; the initial prompt is sent again. It returns like
 // Replacement.Start.
 func (c *Conversation) Restart(ctx context.Context) error {
-	return c.BeginRestart(nil).Start(ctx)
+	return c.sup.Replace(ctx, func() (*Replacement, error) { return c.BeginRestart(nil) })
 }
 
 // BeginRestart is the first step of Restart: it retires the agent and
@@ -453,11 +494,15 @@ func (c *Conversation) Restart(ctx context.Context) error {
 // status stays as it was until Start reports the new agent's. reset, if
 // set, runs once the agent is retired, before the cleared conversation is
 // reported, with the conversation's lock held: like an Observer, it must
-// not call back into the conversation.
-func (c *Conversation) BeginRestart(reset func()) *Replacement {
+// not call back into the conversation. The supervisor may refuse it
+// (Supervisor.Refused), which changes nothing.
+func (c *Conversation) BeginRestart(reset func()) (*Replacement, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	r := c.replaceLocked(Resume{})
+	r, err := c.replaceLocked(Resume{}, ReasonRestart)
+	if err != nil {
+		return nil, err
+	}
 	if reset != nil {
 		reset()
 	}
@@ -468,7 +513,7 @@ func (c *Conversation) BeginRestart(reset func()) *Replacement {
 	c.setHoldLocked(hold{})
 	c.clearSessionUsageLocked()
 	c.cfg.Emitter.EmitMessages(nil)
-	return r
+	return r, nil
 }
 
 // BeginRelaunch retires the agent for a new one that opens its session, as
@@ -476,12 +521,12 @@ func (c *Conversation) BeginRestart(reset func()) *Replacement {
 // and the initial prompt isn't sent again. Unlike BeginSwitch it doesn't
 // wait for a turn, which retiring the agent cuts short: the caller checks
 // that the agent is idle first, unless it is meant to interrupt it (an
-// update of the agent's CLI that restarts it now).
-func (c *Conversation) BeginRelaunch() *Replacement {
+// update of the agent's CLI that restarts it now). The supervisor may
+// refuse it, as BeginRestart.
+func (c *Conversation) BeginRelaunch() (*Replacement, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	resume := c.restartResumeLocked()
-	return c.replaceLocked(resume)
+	return c.replaceLocked(c.restartResumeLocked(), ReasonRelaunch)
 }
 
 // Switch replaces the agent with a new one that opens the session resume
@@ -490,24 +535,24 @@ func (c *Conversation) BeginRelaunch() *Replacement {
 // returns like Replacement.Start, and ErrTurnActive while the agent works
 // on a turn or compacts its context, which a switch would cut short.
 func (c *Conversation) Switch(ctx context.Context, resume Resume, messages []conv.Message) error {
-	r, err := c.BeginSwitch(resume, messages, nil)
-	if err != nil {
-		return err
-	}
-	return r.Start(ctx)
+	return c.sup.Replace(ctx, func() (*Replacement, error) { return c.BeginSwitch(resume, messages, nil) })
 }
 
 // BeginSwitch is the first step of Switch. Checking that no turn runs and
 // retiring the agent are one step: while the agent works on a turn or
 // compacts its context, BeginSwitch returns ErrTurnActive and changes
-// nothing, reset included. reset runs as BeginRestart's does.
+// nothing, reset included. reset runs as BeginRestart's does; the
+// supervisor may refuse it, as BeginRestart.
 func (c *Conversation) BeginSwitch(resume Resume, messages []conv.Message, reset func()) (*Replacement, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.turnActive || c.compacting {
 		return nil, ErrTurnActive
 	}
-	r := c.replaceLocked(resume)
+	r, err := c.replaceLocked(resume, ReasonSwitch)
+	if err != nil {
+		return nil, err
+	}
 	if reset != nil {
 		reset()
 	}
@@ -536,9 +581,11 @@ func (c *Conversation) clearSessionUsageLocked() {
 	}
 }
 
-// Close stops the agent. Its exit isn't reported to the Observer.
+// Close stops the agent. Its exit isn't reported to the Observer, and no
+// replacement begins any more.
 func (c *Conversation) Close() error {
 	c.mu.Lock()
+	c.sup.stopLocked()
 	old := c.retireAdapterLocked()
 	c.mu.Unlock()
 	if old == nil {

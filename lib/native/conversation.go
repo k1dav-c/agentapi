@@ -47,6 +47,9 @@ type Observer interface {
 	// lost its login before it exited waits for the login instead
 	// (ConversationState.LoginRequired).
 	AgentExited(AgentExit)
+	// Replacement reports a change of a replacement of the agent, whoever
+	// made it (see Supervisor): it began, is done or failed.
+	Replacement(ReplacementEvent)
 }
 
 type nopObserver struct{}
@@ -59,6 +62,7 @@ func (nopObserver) SessionName(string)                        {}
 func (nopObserver) SessionRef(string)                         {}
 func (nopObserver) RequestUpdated(agentstate.RequestState)    {}
 func (nopObserver) AgentExited(AgentExit)                     {}
+func (nopObserver) Replacement(ReplacementEvent)              {}
 
 // Config configures a Conversation.
 type Config struct {
@@ -135,9 +139,11 @@ type Conversation struct {
 	// step of a provider relaunch. It is taken outside mu, so adapter I/O
 	// never holds the conversation lock.
 	settingsMu sync.Mutex
-	// mu guards the fields below. It is never held while the adapter is
-	// called (see Sink).
+	// mu guards the fields below and the supervisor's state. It is never
+	// held while the adapter is called (see Sink).
 	mu sync.Mutex
+	// sup is the one owner of the agent's replacements (supervisor.go).
+	sup *Supervisor
 	// ctx is the context Start got; the agent runs in it.
 	ctx     context.Context
 	adapter Adapter
@@ -239,7 +245,7 @@ func NewConversation(cfg Config) *Conversation {
 		cfg.State.RetryWait = nil
 	}
 	cfg.Policy = cfg.withDefaults()
-	return &Conversation{
+	c := &Conversation{
 		cfg:        cfg,
 		ctx:        context.Background(),
 		messages:   newMessageLog(cfg.Clock, cfg.InitialMessages),
@@ -249,6 +255,8 @@ func NewConversation(cfg Config) *Conversation {
 		chosen:     cfg.State.Settings,
 		hold:       restoredHold(cfg.State.LimitStop, cfg.State.RetryWait),
 	}
+	c.sup = newSupervisor(c)
+	return c
 }
 
 // Capabilities reports what the agent supports. While no agent runs, it

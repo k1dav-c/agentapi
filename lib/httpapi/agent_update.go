@@ -353,7 +353,10 @@ func (s *Server) restartForAgentUpdate(run *agentUpdateRun, replaced uint64) (bo
 		return true, errAgentUpdateCancelled
 	}
 	s.logger.Info("Restarting the agent on its session into the updated CLI")
-	replacement := s.native.BeginRelaunch()
+	replacement, err := s.native.BeginRelaunch()
+	if err != nil {
+		return true, err
+	}
 	s.emitter.SetLifecycle(instanceapi.LifecycleRestarting)
 	// The update ran already: not the restart's own (beginRestart).
 	if err := s.runRestartLocked(agentRestart{run: replacement.Start}); err != nil {

@@ -86,7 +86,11 @@ func (s *Server) restartLocked() error {
 	if err := s.restartRefusedLocked(); err != nil {
 		return err
 	}
-	return s.runRestartLocked(s.beginRestart())
+	r, err := s.beginRestart()
+	if err != nil {
+		return err
+	}
+	return s.runRestartLocked(r)
 }
 
 // agentRestart is what is left of a replacement of the agent once it
@@ -105,13 +109,16 @@ type agentRestart struct {
 // agent CLI was updated when the server can. The old agent is retired
 // before the conversation is cleared, so nothing it still reports lands in
 // the new one, which starts empty. Caller holds s.mu.
-func (s *Server) beginRestart() agentRestart {
-	replacement := s.native.BeginRestart(func() {
+func (s *Server) beginRestart() (agentRestart, error) {
+	replacement, err := s.native.BeginRestart(func() {
 		// Once the old agent is retired, so that nothing it still reports
 		// changes it.
 		s.emitter.SetLifecycle(instanceapi.LifecycleRestarting)
 		s.forgetConversationLocked()
 	})
+	if err != nil {
+		return agentRestart{}, err
+	}
 	return agentRestart{run: func(ctx context.Context) error {
 		if s.updateAgent != nil {
 			// The update can take minutes: the old agent stops first, so
@@ -124,7 +131,7 @@ func (s *Server) beginRestart() agentRestart {
 		}
 		// The conversation reports the new agent's status itself.
 		return replacement.Start(ctx)
-	}}
+	}}, nil
 }
 
 // runRestartLocked does what is left of a replacement of the agent that

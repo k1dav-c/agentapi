@@ -116,7 +116,12 @@ func (c *Conversation) recoverProviderLocked() {
 	c.cfg.Logger.Warn("Starting the agent again on its previous provider after a failed switch", "provider", c.chosen.Provider)
 	c.cfg.Emitter.EmitError("The provider switch failed; AgentAPI starts the agent again on its previous provider and model.", conv.ErrorLevelWarning)
 	ctx, resume := c.ctx, c.resumeLocked()
-	r := c.replaceLocked(resume)
+	r, err := c.replaceLocked(resume, ReasonRecovery)
+	if err != nil {
+		// AgentAPI stops.
+		return
+	}
+	r.rec.launched = true
 	gen := r.gen
 	c.cfg.Emitter.EmitStatus(conv.StatusInitializing)
 	go func() {
@@ -358,7 +363,10 @@ func (c *Conversation) beginProviderSwitch(ctx context.Context, change agentstat
 	default:
 		resume.Ref = c.sessionRef
 	}
-	r := c.replaceLocked(resume)
+	r, err := c.replaceLocked(resume, ReasonProvider)
+	if err != nil {
+		return nil, err
+	}
 	c.sessionRef, c.forking = resume.Ref, false
 	c.setHoldLocked(hold{})
 	c.clearSessionUsageLocked()
