@@ -1475,7 +1475,11 @@ chat and `parseFromFrame` in the hub.
   method of the generated `paths` (`route("POST", "/queue/{id}/steer", {id})`),
   so a route the server drops fails to typecheck, and the API's types are
   aliases of the schema's. It shares `lib/http.ts` with the hub's clients
-  (`hub-api.ts`, `hub-dispatch.ts`, `hub-push.ts`, `hub-update.ts`): the
+  (`hub-api.ts`, `hub-dispatch.ts`, `hub-push.ts`, and `hub-updatable.ts`,
+  which the hub's two updates share: Tendyard's in `hub-update.ts` and the
+  agent CLI's in `agent-cli.ts` are each an `Updatable`, which the menu item,
+  the dialog and the Versions card's parts in `components/hub/updatable.tsx`
+  take): the
   `Fetcher`, `ApiError` with the answer's status, what a refusal's body says
   (`refusal`: the hub's error, or huma's detail and field errors) and a JSON
   request. `lib/` never imports from `components/`.
