@@ -86,7 +86,7 @@ type Config struct {
 	// routes (POST /api/dispatch, the machines, the jobs, GitHub).
 	Dispatch *dispatch.Service
 	// OpenRouterURL is where the hub gets OpenRouter's models and their
-	// prices (OpenRouterModelsURL), for its providers' models; empty looks
+	// prices (providers.OpenRouterModelsURL), for its providers' models; empty looks
 	// no price up.
 	OpenRouterURL string
 	// PushClient reaches the browsers' push services; nil is a client that

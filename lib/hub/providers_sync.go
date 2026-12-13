@@ -6,15 +6,10 @@ import (
 	"net/http"
 
 	"github.com/coder/agentapi/lib/hub/internal/hubkit"
-	"github.com/coder/agentapi/lib/hub/providers"
 	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/jsonapi"
 	"github.com/coder/agentapi/lib/provider"
 )
-
-// OpenRouterModelsURL is OpenRouter's public list of models with their
-// prices, which needs no key (Config.OpenRouterURL).
-const OpenRouterModelsURL = providers.OpenRouterModelsURL
 
 // syncProviders answers an AgentAPI the model providers, keys and their
 // models' prices included, sealed with the hub's secret (POST
