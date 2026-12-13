@@ -1,6 +1,7 @@
 package hub
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
@@ -13,7 +14,8 @@ import (
 )
 
 // The browser's session: a cookie with the time it was issued, signed with
-// the hub token, which a changed token invalidates. The hub refuses one
+// the hub token and the sessions' epoch (session_epoch.go), which a
+// changed token or "Sign out everywhere" invalidates. The hub refuses one
 // older than sessionMaxAge itself, whatever the browser keeps.
 // SameSite=Lax keeps other sites from sending it with a POST.
 const (
@@ -25,34 +27,41 @@ const (
 	sessionSkew = 5 * time.Minute
 )
 
-// sessionValue is the cookie's value for a session issued at issued:
-// "<unix seconds>.<hex(HMAC-SHA256(key=token, msg=sessionContext \n unix
-// seconds))>".
-func (h *Hub) sessionValue(issued time.Time) string {
+// sessionValue is the cookie's value for a session issued at issued in
+// epoch: "<unix seconds>.<hex(HMAC-SHA256(key=token, msg=sessionContext
+// \n [epoch \n] unix seconds))>", the epoch left out while it is 0, as
+// every cookie before 5.18 has it.
+func (h *Hub) sessionValue(issued time.Time, epoch int64) string {
 	unix := strconv.FormatInt(issued.Unix(), 10)
-	return unix + "." + h.sessionMAC(unix)
+	return unix + "." + h.sessionMAC(unix, epoch)
 }
 
-func (h *Hub) sessionMAC(unix string) string {
+func (h *Hub) sessionMAC(unix string, epoch int64) string {
 	mac := hmac.New(sha256.New, []byte(h.config.Token))
-	mac.Write([]byte(sessionContext + "\n" + unix))
+	if epoch == 0 {
+		mac.Write([]byte(sessionContext + "\n" + unix))
+	} else {
+		mac.Write([]byte(sessionContext + "\n" + strconv.FormatInt(epoch, 10) + "\n" + unix))
+	}
 	return hex.EncodeToString(mac.Sum(nil))
 }
 
 // validSession reports whether value is a session cookie the hub signed in
-// the last sessionMaxAge. An older hub's cookie, without an issue time,
-// isn't: its browser signs in again.
-func (h *Hub) validSession(value string) bool {
+// the last sessionMaxAge, in the sessions' epoch now, and returns the
+// context that ends when the epoch moves on. An older hub's cookie,
+// without an issue time, isn't: its browser signs in again.
+func (h *Hub) validSession(value string) (context.Context, bool) {
 	unix, mac, ok := strings.Cut(value, ".")
 	if !ok {
-		return false
+		return nil, false
 	}
+	epoch, ended := h.sessions.current()
 	seconds, err := strconv.ParseInt(unix, 10, 64)
-	if err != nil || !hmac.Equal([]byte(mac), []byte(h.sessionMAC(unix))) {
-		return false
+	if err != nil || !hmac.Equal([]byte(mac), []byte(h.sessionMAC(unix, epoch))) {
+		return nil, false
 	}
 	age := h.clock.Now().Sub(time.Unix(seconds, 0))
-	return age < sessionMaxAge && age > -sessionSkew
+	return ended, age < sessionMaxAge && age > -sessionSkew
 }
 
 // sessionIssued is when the session cookie r carries was issued, if it
@@ -62,7 +71,10 @@ func (h *Hub) sessionIssued(r *http.Request) (time.Time, bool) {
 		return time.Time{}, false
 	}
 	c, err := r.Cookie(sessionCookie)
-	if err != nil || !h.validSession(c.Value) {
+	if err != nil {
+		return time.Time{}, false
+	}
+	if _, ok := h.validSession(c.Value); !ok {
 		return time.Time{}, false
 	}
 	unix, _, _ := strings.Cut(c.Value, ".")
@@ -73,23 +85,80 @@ func (h *Hub) sessionIssued(r *http.Request) (time.Time, bool) {
 // signedIn reports whether r carries the session cookie or the hub token;
 // everyone is, on a hub without a token.
 func (h *Hub) signedIn(r *http.Request) bool {
+	ok, _ := h.authenticate(r)
+	return ok
+}
+
+// authenticate reports whether r is signed in, and for a session cookie
+// the context that ends with the session's epoch (nil otherwise: the hub
+// token and a hub without one outlast it).
+func (h *Hub) authenticate(r *http.Request) (bool, context.Context) {
 	if h.config.NoToken {
+		return true, nil
+	}
+	if c, err := r.Cookie(sessionCookie); err == nil {
+		if ended, ok := h.validSession(c.Value); ok {
+			return true, ended
+		}
+	}
+	return h.bearerSignedIn(r), nil
+}
+
+// bearerSignedIn reports whether r sends the hub token as a bearer token.
+func (h *Hub) bearerSignedIn(r *http.Request) bool {
+	bearer, ok := bearerToken(r)
+	return ok && !h.config.NoToken && hmac.Equal([]byte(bearer), []byte(h.config.Token))
+}
+
+func bearerToken(r *http.Request) (string, bool) {
+	return strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+}
+
+// checkBearer counts a wrong bearer token toward its client's limit
+// (signin_limit.go), and answers 429 for a client over it that sends one;
+// it reports whether it answered. A request without a bearer token isn't
+// counted or refused.
+func (h *Hub) checkBearer(w http.ResponseWriter, r *http.Request) bool {
+	if _, ok := bearerToken(r); !ok || h.config.NoToken {
+		return false
+	}
+	client, ok := clientKey(r)
+	if !ok {
+		return false
+	}
+	now := h.clock.Now()
+	if wait := h.signIns.retryAfter(client, now); wait > 0 {
+		refuseLimited(w, wait)
 		return true
 	}
-	if c, err := r.Cookie(sessionCookie); err == nil && h.validSession(c.Value) {
-		return true
-	}
-	if bearer, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok {
-		return hmac.Equal([]byte(bearer), []byte(h.config.Token))
+	if !h.bearerSignedIn(r) {
+		h.signIns.fail(client, now)
 	}
 	return false
 }
 
+// requireSession lets through a request signed in; one with a session
+// cookie ends when every browser is signed out (its event stream, a chat
+// or terminal through the proxy).
 func (h *Hub) requireSession(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !h.signedIn(r) {
+		ok, ended := h.authenticate(r)
+		// A bearer token counts only where it decides: with a session
+		// cookie, the framed chat's own (an instance's token, which the
+		// proxy drops) is no guess at the hub's.
+		if ended == nil && h.checkBearer(w, r) {
+			return
+		}
+		if !ok {
 			writeError(w, http.StatusUnauthorized, "sign in to the hub")
 			return
+		}
+		if ended != nil {
+			ctx, cancel := context.WithCancel(r.Context())
+			defer cancel()
+			stop := context.AfterFunc(ended, cancel)
+			defer stop()
+			r = r.WithContext(ctx)
 		}
 		next.ServeHTTP(w, r)
 	})
@@ -107,7 +176,12 @@ type signInBody struct {
 }
 
 func (h *Hub) getSession(w http.ResponseWriter, r *http.Request) {
-	jsonapi.Write(w, http.StatusOK, sessionBody{Authenticated: h.signedIn(r)})
+	ok, ended := h.authenticate(r)
+	// It would tell a guessed bearer token from a wrong one.
+	if ended == nil && h.checkBearer(w, r) {
+		return
+	}
+	jsonapi.Write(w, http.StatusOK, sessionBody{Authenticated: ok})
 }
 
 func (h *Hub) createSession(w http.ResponseWriter, r *http.Request) {
@@ -120,12 +194,27 @@ func (h *Hub) createSession(w http.ResponseWriter, r *http.Request) {
 		jsonapi.Write(w, http.StatusOK, sessionBody{Authenticated: true})
 		return
 	}
+	client, limited := clientKey(r)
+	now := h.clock.Now()
+	if limited {
+		if wait := h.signIns.retryAfter(client, now); wait > 0 {
+			refuseLimited(w, wait)
+			return
+		}
+	}
 	if !hmac.Equal([]byte(body.Token), []byte(h.config.Token)) {
+		if limited {
+			h.signIns.fail(client, now)
+		}
 		writeError(w, http.StatusUnauthorized, "wrong token")
 		return
 	}
+	if limited {
+		h.signIns.reset(client)
+	}
+	epoch, _ := h.sessions.current()
 	http.SetCookie(w, &http.Cookie{
-		Name: sessionCookie, Value: h.sessionValue(h.clock.Now()), Path: "/", MaxAge: int(sessionMaxAge.Seconds()),
+		Name: sessionCookie, Value: h.sessionValue(now, epoch), Path: "/", MaxAge: int(sessionMaxAge.Seconds()),
 		HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https",
 	})
 	jsonapi.Write(w, http.StatusOK, sessionBody{Authenticated: true})
@@ -145,6 +234,11 @@ func (h *Hub) deleteSession(w http.ResponseWriter, r *http.Request) {
 	if r.ContentLength != 0 && jsonapi.ReadLimit(w, r, &body, 8<<10) == nil && body.Endpoint != "" && h.signedIn(r) {
 		h.push.devices.remove(body.Endpoint)
 	}
-	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, SameSite: http.SameSiteLaxMode})
+	clearSessionCookie(w)
 	jsonapi.Write(w, http.StatusOK, sessionBody{Authenticated: false})
+}
+
+// clearSessionCookie has the browser forget its session cookie.
+func clearSessionCookie(w http.ResponseWriter) {
+	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, SameSite: http.SameSiteLaxMode})
 }

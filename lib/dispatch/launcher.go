@@ -12,10 +12,9 @@ import (
 	"net/netip"
 	"net/url"
 	"strings"
-	"syscall"
-	"time"
 
 	"github.com/coder/agentapi/lib/jsonapi"
+	"github.com/coder/agentapi/lib/netguard"
 )
 
 // A launcher's URL comes from its host.* events, which any machine with the
@@ -50,21 +49,15 @@ func checkLauncherURL(raw string, allowLoopback bool) error {
 	return nil
 }
 
+// launcherPolicy is the addresses the hub connects to a launcher at.
+func launcherPolicy(allowLoopback bool) netguard.Policy {
+	return netguard.Policy{AllowLoopback: allowLoopback, LoopbackFlag: "--allow-loopback-launchers"}
+}
+
 // checkLauncherAddr reports why the hub doesn't connect to a launcher at
 // ip, or nil.
 func checkLauncherAddr(ip netip.Addr, allowLoopback bool) error {
-	ip = ip.Unmap()
-	switch {
-	case ip.IsLoopback() && !allowLoopback:
-		return fmt.Errorf("%s is the hub's own machine (loopback): start the hub with --allow-loopback-launchers for a launcher on it", ip)
-	case ip.IsUnspecified() || (ip.Is4() && ip.As4()[0] == 0):
-		return fmt.Errorf("%s is no machine's address", ip)
-	case ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsInterfaceLocalMulticast():
-		return fmt.Errorf("%s is link-local", ip)
-	case ip.IsMulticast():
-		return fmt.Errorf("%s is a multicast address", ip)
-	}
-	return nil
+	return launcherPolicy(allowLoopback).CheckAddr(ip)
 }
 
 // newLauncherClient is the client the hub calls the launchers with: it
@@ -74,28 +67,7 @@ func checkLauncherAddr(ip netip.Addr, allowLoopback bool) error {
 // would take the request elsewhere. A redirect is the answer, which
 // callLauncher reports as the launcher's failure.
 func newLauncherClient(allowLoopback bool) *http.Client {
-	dialer := &net.Dialer{
-		Timeout:   30 * time.Second,
-		KeepAlive: 30 * time.Second,
-		// The address it connects to, after any name is resolved: every
-		// connection, also after a DNS change.
-		Control: func(_, address string, _ syscall.RawConn) error {
-			addr, err := netip.ParseAddrPort(address)
-			if err != nil {
-				return fmt.Errorf("the launcher's address %s: %w", address, err)
-			}
-			return checkLauncherAddr(addr.Addr(), allowLoopback)
-		},
-	}
-	transport := http.DefaultTransport.(*http.Transport).Clone()
-	transport.Proxy = nil
-	transport.DialContext = dialer.DialContext
-	return &http.Client{
-		Transport: transport,
-		CheckRedirect: func(*http.Request, []*http.Request) error {
-			return http.ErrUseLastResponse
-		},
-	}
+	return launcherPolicy(allowLoopback).Client(nil, 0)
 }
 
 // callLauncher calls h's launcher; an error answer becomes an Error with

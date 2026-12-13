@@ -19,7 +19,7 @@ func TestReadSummariesJoinsDataLines(t *testing.T) {
 		_, _ = w.Write([]byte("event: summary_update\ndata: {\"instance\": {\"id\": \"dev:1\"},\ndata:  \"title\": \"two lines\"}\n\n"))
 	}))
 	defer instance.Close()
-	h, err := New(Config{Token: "t", Secret: "s"})
+	h, err := New(Config{Token: "t", Secret: "s", AllowLoopbackInstances: true})
 	require.NoError(t, err)
 	h.ctx = t.Context()
 	var got []instanceapi.SummaryBody

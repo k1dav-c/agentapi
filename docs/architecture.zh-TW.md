@@ -106,6 +106,7 @@ flowchart TB
 | `lib/hub/schemagen` | `go generate` 執行的指令，依 `hub.Schema` 寫出 `lib/hub/hub-schema.json` |
 | `lib/sse/` | 依 HTML 標準讀寫 server-sent events：讀取端（合併多行 data:、略過註解、行尾可為 CR、LF 或 CRLF）和寫入端，hub 用它讀實例的摘要串流、寫給瀏覽器的串流。`lib/httpapi` 則用 huma 的 `sse` 寫它的串流 |
 | `lib/netaddr/` | 這台主機的 IPv4 位址：其他主機連得到的位址（hub 的加入網址），以及連到某台主機時使用的位址（`Resolver`，供 `--public-url` 的 `{ip}` 使用） |
+| `lib/netguard/` | hub 連到別人指定的網址（launcher 的、實例的）時可以連的位址：`Policy` 拒絕 loopback（除非允許）、link-local、未指定和 multicast 位址，網址裡檢查（`CheckHost`），每次連線也檢查（dialer 的 `Control`），它的 `Client` 不跟隨重新導向 |
 | `lib/userconfig/` | 使用者的設定檔 `~/.agentapi/config.yaml`：以旗標名稱設定，`agentapi server` 讀取、`agentapi hub` 寫入 |
 | `lib/registry/` | 一台主機上執行中 Tendyard 的登記檔（`~/.agentapi/instances`）：以原子方式寫入、列出，並刪除行程已不在或 PID 已換成別的行程（啟動時間不同，限 Linux 和 macOS）的登記檔 |
 | `lib/atomicfile/` | 一次取代整個檔案，當機後只會留下舊資料或新資料：先寫暫存檔並同步到磁碟，再改名就位，最後同步目錄（設定檔、登記檔、經由 `lib/jsonstate` 寫入的 launcher 的檔案和沒有 hub 資料庫時派工的檔案、沒有資料庫時的 GitHub App、launcher 的實例 token、實例保存的 hub 模型供應商、provider ledger 的重寫） |
@@ -136,6 +137,8 @@ flowchart TB
   不會連同伺服器一起編譯
 - `lib/hub` → `lib/dispatch` → `lib/hostapi`、`lib/github`、`lib/jsonapi`：派工使用 `lib/hostapi` 裡
   launcher 的型別，所以 hub 不會連同 launcher 一起編譯；`lib/github` 和 `lib/jsonapi` 不匯入本儲存庫的任何套件
+- `lib/hub`、`lib/dispatch` → `lib/netguard`（它不匯入本儲存庫的任何套件）：實例和 launcher 的
+  client 的位址檢查
 - `cmd/host` → `lib/host` → `lib/hostapi`、`lib/instanceapi`、`lib/jsonapi`、`lib/userconfig`、
   `lib/procenv`、`lib/netaddr`、`lib/atomicfile`：launcher 不會連同伺服器或 hub 一起編譯
 
@@ -706,8 +709,10 @@ context 結束，避免不再讀取的 agent 佔住 `s.mu`。
   只有以 checksum 命名、裡面只有一般檔案的真實目錄會經由 `os.Root` 刪除；symlink 和其他東西
   都不會動。有刪除檔案時，會以 Info 記錄刪除的數量和 bytes。
 
-hub 把狀態保存在一個 SQLite 資料庫，也就是 `--state` 所在目錄的 `hub.db`（`lib/hubdb`；由
-`lib/hub/storage.go` 開啟）。hub 的每個部分（store、活動、delivery ID、推播、派工的狀態）把狀態放在
+hub 把狀態保存在 `--state` 旁、以它命名的一個 SQLite 資料庫（`DatabasePath`：預設的 `instances.json`
+是 `hub.db`，`<name>.json` 是 `<name>.db`；`lib/hubdb`；由 `lib/hub/storage.go` 開啟，並在 meta 的
+`state_file` 記下 `--state` 檔名；5.17 的 `hub.db` 若是那個 state 匯入的、又還沒有 hub 記下它，
+`adoptLegacyDatabase` 會把它改名為 `<name>.db`，只做一次）。hub 的每個部分（store、活動、delivery ID、推播、派工的狀態）把狀態放在
 記憶體、標記變動，並實作 `hubdb.Part`：背景的 flusher 在各部分要求的最短延遲（一秒）內，把所有標記的部分
 寫進同一個 transaction，所以一起發生的變動會一起 commit；transaction 失敗的部分一秒後再寫一次。
 `Update` 立刻寫入，給確定保存後才回應的變動用（供應商、新的推播金鑰、GitHub App）。`Close` 寫入剩下的部分。
@@ -945,7 +950,12 @@ Content-Security-Policy。
   launcher 網址，而且位址必須通過 `checkLauncherAddr`（沒有 `--allow-loopback-launchers` 時不能是
   loopback，也不能是 link-local 或未指定位址）：`HostEvent` 檢查一次，名稱解析後每次連線再檢查一次
   （`newLauncherClient` 裡 dialer 的 `Control`，不經 proxy、不跟隨重新導向，`launcher.go`）。內網位址
-  照常允許，所以持有 secret 的機器仍可讓 hub 對內網的其他機器呼叫 launcher API。
+  照常允許，所以持有 secret 的機器仍可讓 hub 對內網的其他機器呼叫 launcher API。實例也有同樣的檢查
+  （`lib/hub/instance_url.go`）：`receiveWebhook` 拒絕（400）不是 http 或 https、含帳密、查詢字串或
+  片段，或位址是 `netguard` 一律不允許的網址；沒有 `--allow-loopback-instances` 時 loopback 上的實例仍會
+  保留，由 `follow` 立刻顯示無法連線，錯誤裡寫明要設的旗標。`readSummaries`、`fetchSummary` 和 proxy
+  在每次請求前檢查網址（`checkInstanceURL`），預設的 client（`newInstanceClient`）除了連到環境變數的
+  proxy 之外，每次連線都檢查，也不跟隨重新導向。
 
   推播 endpoint 是已登入的頁面交給 hub、讓 hub POST 過去的網址，所以 hub 只接受瀏覽器推播服務的
   endpoint（`checkPushService`：`pushServiceHosts`、`*.googleapis.com`、`*.push.apple.com`、
@@ -953,7 +963,13 @@ Content-Security-Policy。
   檢查一次，每次推播前再檢查一次；它的推播 client 不跟隨重新導向（`newPushClient`）。
 
   瀏覽器以 hub token 登入，換取
-  帶有簽發時間、以 token 簽章的 HttpOnly、SameSite=Lax cookie，30 天後 hub 不再接受；代理會移除瀏覽器的 cookie 以及 `Authorization`、
+  帶有簽發時間、以 token 和 session 的 epoch 簽章的 HttpOnly、SameSite=Lax cookie，30 天後 hub 不再接受。
+  `POST /api/session/revoke-all`（`session_epoch.go`）把 epoch 往前推並存進資料庫 meta 的
+  `session_epoch`，所有 cookie 不必換 token 就失效；這些 cookie 開著的請求跟著結束（`requireSession` 把它們
+  綁在 epoch 的 context 上），它們的 session 續期的推播裝置也會移除（`pushStore.endSessions`）。登入和
+  bearer token 送錯的 token（`checkBearer`，`GET /api/session` 也算）依連線位址（IPv6 以 /64）在
+  `signin_limit.go` 計數：10 分鐘內 10 次就拒絕那個位址（429、`Retry-After`），直到最早的一次離開時間窗，
+  最多記 4,096 個位址。代理會移除瀏覽器的 cookie 以及 `Authorization`、
   `Origin`、`Referer`、`Sec-Fetch-*` 標頭，也會移除實例的 `Set-Cookie`，雙方的憑證都不會傳到另一邊。
   hub 和 Tendyard 一樣，拒絕其他來源的網頁送出會造成改動的請求；設定 `--allowed-hosts` 時，只回應
   用這些名稱或 IP 位址連來的瀏覽器。代理在每個回應加上 `Content-Security-Policy: sandbox`，實例送來的

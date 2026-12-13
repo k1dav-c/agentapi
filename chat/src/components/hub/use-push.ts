@@ -29,6 +29,10 @@ export interface HubPushState {
   // signOut signs this browser out of the hub, which stops pushing to it
   // with it; it throws what the hub answered when it didn't sign out.
   signOut: () => Promise<void>;
+  // signOutEverywhere signs every browser out, this one too, and returns
+  // how many push devices stopped with their sessions. Push stays on here:
+  // the page renews this device once it signs in again.
+  signOutEverywhere: () => Promise<number>;
 }
 
 // usePush is whether the hub pushes to this browser (the browser keeps
@@ -153,7 +157,13 @@ export function usePush(root: string, signedIn: boolean, open: (target: OpenTarg
     setPush(false);
   };
 
-  return {push, support, api, togglePush, testPush, signOut};
+  const signOutEverywhere = async () => {
+    const ended = await createHubAPI(root).revokeSessions();
+    setAppBadge(0);
+    return ended;
+  };
+
+  return {push, support, api, togglePush, testPush, signOut, signOutEverywhere};
 }
 
 function messageOf(error: unknown): string {

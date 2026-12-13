@@ -54,6 +54,7 @@ var wireTypes = []reflect.Type{
 	reflect.TypeFor[sessionBody](),
 	reflect.TypeFor[signInBody](),
 	reflect.TypeFor[signOutBody](),
+	reflect.TypeFor[revokeSessionsBody](),
 	reflect.TypeFor[joinInfo](),
 	reflect.TypeFor[activityBody](),
 	reflect.TypeFor[wrappedBody](),

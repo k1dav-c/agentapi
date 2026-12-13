@@ -207,7 +207,17 @@ http://hub.vpn:3290 的 hub」。
 ![hub 的登入畫面](screenshots/hub-sign-in.png)
 
 token 只送給 hub 一次，換回一個以 token 簽章的 HttpOnly cookie；頁面不會保存 token。cookie
-從登入起有效 30 天，由 hub 自己檢查。更換 `--token` 會讓所有瀏覽器登出。token 錯誤時會當場拒絕，眼睛按鈕可以顯示你貼上的內容。
+從登入起有效 30 天，由 hub 自己檢查。token 錯誤時會當場拒絕，眼睛按鈕可以顯示你貼上的內容。同一個位址
+10 分鐘內送錯 10 次 token（登入和以 bearer token 帶 token 的請求一起算），hub 就會拒絕那個位址，連正確的
+token 也一樣，直到其中最早的一次滿 10 分鐘（429，附 `Retry-After`）；登入成功會清掉計數。位址是連線的位址
+（IPv6 則以它的 /64 計）：在反向代理後面時，所有瀏覽器共用代理的位址。
+
+<a id="sign-out-everywhere"></a>
+
+設定最下方的 **Sign out everywhere…** 會在確認後一次登出所有瀏覽器，包括這一個，例如弄丟的手機或被
+複製到別處的 cookie。別處開著的頁面會立刻失去 hub（事件串流，以及透過 hub 開著的對話和終端機），那些
+session 續期的[推播](#推播)裝置也會停止，直到重新登入。hub token 不變：用它重新登入即可，以 bearer token
+帶著它的腳本也照常運作。更換 `--token` 同樣會登出所有瀏覽器，但也會結束所有推播裝置。
 
 如果 hub 本身就在另一層登入後面，例如 Coder workspace app 或私人 VPN，可以不設 token：用
 `--no-token` 取代 `--token`，就不會出現這個頁面，連得到 hub 的人都能直接進入。兩個都沒給時，hub
@@ -899,7 +909,8 @@ agent 開始需要你 5 秒後，hub 才推播，而且那時它還在等才送�
 
 垃圾桶按鈕停止推播到某台裝置。從別台裝置移除的裝置會一直保持移除：它的頁面下次打開時，會在那台裝置上關掉
 推播，只有在那台裝置上重新開啟推播才會恢復。裝置的登入結束時，推播也會停止：設定最下方的
-**Sign out of this browser** 會在登出時讓 hub 停止推播到這台裝置；session 到期（登入起 30 天）或在另一個 hub token 下訂閱的裝置，hub 會忘掉它。
+**Sign out of this browser** 會在登出時讓 hub 停止推播到這台裝置；session 到期（登入起 30 天）或因
+[**Sign out everywhere…**](#sign-out-everywhere) 結束、或在另一個 hub token 下訂閱的裝置，hub 會忘掉它。
 重新登入並打開 hub，就會續期。
 
 ![Hub settings 的 Push 分頁：這台裝置收完成的任務，只收釘選的 agent 和 Client work 群組，並設了 Quiet hours](screenshots/hub-settings-push.png)
@@ -1001,12 +1012,19 @@ secret 預設遮住，按 **Show the secret** 才會顯示；複製按鈕複製�
   自己的 loopback（除非設了 `--allow-loopback-launchers`）、雲端 metadata 這類 link-local 位址或
   `0.0.0.0`（見 [`agentapi host`](#agentapi-host)）。內網位址都還連得到，所以持有 secret 的機器仍然
   可以讓 hub 對網路上的其他機器送出請求（`POST /jobs`、`DELETE /jobs/<key>`）。
+- 實例的事件寫明 hub 要把它的 token 送去的網址，已登入的使用者手動加入的網址也是。所以 hub 只連到其他
+  主機的位址，每次請求前和每次連線都檢查，也不跟隨重新導向：絕不連到雲端 metadata 這類 link-local
+  位址、`0.0.0.0`，也不連自己的 loopback，除非設了 `--allow-loopback-instances`（見[實例位址](#instance-addresses)）。
+  和 launcher 一樣，內網位址都還連得到。
 - 只有在已連上時，也就是 hub 正從那個網址讀到這個實例的摘要時，hub 才會轉送這個實例的請求
   （對話、核准、更新）。hub 重新啟動、串流斷線或事件把實例搬走後，連線中的期間 proxy 一律回 503，
   什麼都不送出。
 - session cookie 是 HttpOnly、SameSite=Lax，裡面是簽發時間和以 hub token 算出的簽章（HMAC），
   沒有 token 本身。超過 30 天的 cookie，不論瀏覽器還留著與否，hub 都會拒絕。登出只會清掉瀏覽器
-  裡的那一份：複製到別處的 cookie 在過期或 `--token` 更換前仍然有效。proxy 會
+  裡的那一份：複製到別處的 cookie 在過期、[**Sign out everywhere…**](#sign-out-everywhere) 結束所有 session
+（它把 session 的 epoch 往前推，cookie 的簽章涵蓋 epoch，epoch 存在 hub 的資料庫裡），或 `--token` 更換前
+仍然有效。同一個位址 10 分鐘內送錯 10 次 token，剩下的時間就會被拒絕，所以 token 無法以網路的速度猜出；
+但仍請用 32 個隨機位元組。proxy 會
   移除瀏覽器的 cookie 以及 `Authorization`、`Origin`、`Referer`、`Sec-Fetch-*` 標頭，也會移除實例的
   `Set-Cookie`，雙方的憑證都不會傳到另一邊。
 - 不論有沒有 token，其他網站的網頁都無法讓 hub 做任何改動，也無法替實例送任務：除非瀏覽器表明請求
@@ -1060,6 +1078,8 @@ secret 預設遮住，按 **Show the secret** 才會顯示；複製按鈕複製�
 | 開啟實例時回應 `the hub isn't connected to the instance yet`（503） | hub 啟動、串流斷線或實例搬走後，還沒在它的網址讀到摘要 | 等它那一列顯示已連上 |
 | hub 的 log 有「An instance added by hand keeps its URL」 | 它是用某個網址手動加入的，它的 webhook 卻寫了另一個網址 | 把 `--public-url` 改成加入時用的網址，或在 hub 移除它，讓它的 webhook 重新加入 |
 | hub 的 log 有「Refused an instance event that names no server ID」 | 送出事件的不是 Tendyard，卻有 hub 的 secret 簽章 | 找出是哪台有 secret 的主機送的 |
+| Unreachable：`127.0.0.1 is the hub's own machine (loopback): start the hub with --allow-loopback-instances to reach it`；hub 啟動時 log 有「The hub doesn't reach instances on its own machine」 | 實例在 hub 這台主機上，以 `localhost` 加入；5.18 之前的 hub 不需要旗標就會連（見[實例位址](#instance-addresses)） | 以 `--allow-loopback-instances`（或 `AGENTAPI_HUB_ALLOW_LOOPBACK_INSTANCES=1`）啟動 hub，或改用 hub 的內網位址讓這台主機加入 |
+| 實例一直沒出現；hub 的 log 有「Refused an instance event with a URL the hub doesn't reach」 | 它的 `--public-url` 是 link-local、`0.0.0.0`、不是 http 或 https，或含有帳號密碼、查詢字串或片段 | 修正 `--public-url` 後重新執行 `agentapi hub join` |
 | Unreachable，而且 hub 的 VPN 用戶端以 userspace 模式執行 | hub 的連線沒有經過 VPN | 為 hub 設定 `ALL_PROXY`，指向 VPN 用戶端的 SOCKS5 proxy |
 | 加入時出現「is it AgentAPI 1.1 or later?」 | 這個網址回應的不是 Tendyard 的摘要 | 確認網址是那個實例的 |
 | 頁面說 hub 沒有回應 | 位址錯誤，或 hub 沒有執行 | 開啟 `http://<hub>:3290/api/session`；hub 執行中會回傳 JSON |
@@ -1070,7 +1090,7 @@ secret 預設遮住，按 **Show the secret** 才會顯示；複製按鈕複製�
 | 那一列顯示 **Update failed** | 檢查或下載新版時出錯，或新版無法以這個實例的設定啟動 | 滑鼠移上去，或開啟 **Update Tendyard…** 查看錯誤，再試一次。實例會保留原本的程式（見[從 hub 更新](#從-hub-更新)） |
 | 升級後第一次啟動，log 有「The hub's file of instances doesn't parse」 | 匯入的 `instances.json` 損壞，例如手動改壞了 | hub 已把它改名放到一旁（`instances.json.corrupt-<時間>`），從空的清單開始。用 webhook 加入的實例會在下一次 heartbeat 回來。其餘的要找回來，先停掉 hub，把 `hub.db*` 移到一旁，把 `instances.json.bak`（hub 當時看到的檔案）複製成 `instances.json`，再啟動 hub：它會重新匯入這些檔案 |
 | hub 無法啟動：`instances.json is of a newer hub` 或 `hub.db … of a newer hub` | 檔案或資料庫是較新的 hub 寫的 | 改用較新的 hub（見[儲存、備份與降版](#儲存備份與降版)） |
-| hub 無法啟動：`hub.db is in use by another hub` | 另一個 hub 正在用同一個 `--state` 目錄 | 停掉另一個 hub，或給這個 hub 自己的目錄 |
+| hub 無法啟動：`hub.db is in use by another hub`（或 `<name>.db`） | 另一個 hub 正在用同一個 `--state` | 停掉另一個 hub，或給這個 hub 自己的 `--state`，例如 `--state ~/.agentapi/hub/test.json` |
 | hub 的 log 有「The hub keeps its state in its database and doesn't read this file」 | `hub.db` 旁又出現資料庫之前的 hub 的 JSON 檔案，例如手動放回去的 | 不用處理：狀態在資料庫裡。若要改成重新匯入這些檔案，先停掉 hub，再把 `hub.db*` 移到一旁 |
 | Issues 裡某台主機一直離線，hub 的 log 有 "Refused a host event with another launcher's token than the machine's" | hub 會把主機名稱綁定到它第一次帶來的 launcher token。launcher 換了 token（`~/.agentapi/host.token` 被刪除，或主機重新安裝），或是另一台持有 hub secret 的機器冒用這個名稱 | 是你自己的主機時：先停掉它的 job，等它顯示離線後在 [Issues](#issues) 按它的 **×** 移除，下一次 heartbeat 就會重新加入。不是你的主機時，更換 hub 的 `--secret`，再讓你的主機重新 join |
 | 主機沒出現在 Issues，或一直離線；hub 的 log 有 "Refused a host event with a URL the hub doesn't call" | launcher 回報的網址是 hub 不會呼叫的：loopback（在 hub 這台主機上以 `localhost` 加入）、link-local，或含有帳號密碼（見 [`agentapi host`](#agentapi-host)） | 用 hub 的內網位址讓主機加入（`agentapi hub join http://<hub 的內網位址>:3290/hooks …`）再重新啟動 launcher，或設定 `host` 區段的 `public-url`；hub 這台主機上的 launcher，也可以改用 `--allow-loopback-launchers` 啟動 hub |
@@ -1090,7 +1110,7 @@ Tendyard 的 log 會記下傳送失敗的 webhook。
 | `--no-token` | `false` | 不需登入：連得到 hub 的人都能進入（只用在另一層登入後面） |
 | `--secret` | `AGENTAPI_HUB_SECRET` | Tendyard 為事件簽章用的 secret；必填 |
 | `--instance-token` | `AGENTAPI_HUB_INSTANCE_TOKEN`，否則 `AGENTAPI_API_TOKEN` | 送給 Tendyard 的 API token |
-| `--state` | `~/.agentapi/hub/instances.json` | hub 的目錄：資料庫是這個目錄裡的 `hub.db`，第一次啟動時匯入這個檔案（以及資料庫之前的 hub 的其他檔案） |
+| `--state` | `~/.agentapi/hub/instances.json` | hub 的狀態：資料庫在它旁邊、以它命名（`instances.json` 是 `hub.db`，`<name>.json` 是 `<name>.db`），第一次啟動時匯入這個檔案（以及資料庫之前的 hub 的其他檔案）（見[儲存、備份與降版](#儲存備份與降版)） |
 | `--port` | `3290` | 監聽的 port |
 | `--bind` | 所有介面 | 監聽的位址，例如 VPN 位址 |
 | `--allowed-hosts` | 任何名稱 | 瀏覽器開啟 hub 用的名稱，IP 位址和 `localhost` 以外（以逗號分隔，`*` 表示任何名稱）；實例的事件不受限制 |
@@ -1099,10 +1119,38 @@ Tendyard 的 log 會記下傳送失敗的 webhook。
 | `--github-app-file` | `--state` 旁的 `github-app.json` | 資料庫之前的 hub 的 GitHub App 檔案，只匯入一次；`/github/connect` 註冊的 app 存在資料庫裡 |
 | `--push-service-hosts` | 瀏覽器的推播服務 | 除了 Google、Apple、Mozilla 和 Microsoft 的推播服務，hub 還會送[推播](#推播)到的主機：主機名稱，或以 `.domain` 表示它的子網域（以逗號分隔） |
 | `--allow-loopback-launchers` | `false` | 允許呼叫 loopback 位址上的 launcher，例如在 hub 這台主機上、以 `localhost` 加入的 launcher（[`agentapi host`](#agentapi-host)） |
+| `--allow-loopback-instances` | `AGENTAPI_HUB_ALLOW_LOOPBACK_INSTANCES`，否則 `false` | 允許連到 loopback 位址上的 Tendyard 實例，例如在 hub 這台主機上、以 `localhost` 加入、位於 `http://127.0.0.1:3284` 的實例；沒設時這種實例會顯示無法連線（見[實例位址](#instance-addresses)） |
 
 hub 透過環境變數中的 proxy（`HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY`）連到實例和瀏覽器的推播服務。連線 30 秒內沒建立（TLS
-交握 10 秒）、回應的標頭 15 秒內沒來，就放棄；摘要串流和經 proxy 開啟的頁面則一直保持連線。hub 連
-launcher 則不經 proxy、直接連線，也不跟隨 launcher 的重新導向。
+交握 10 秒）、回應的標頭 15 秒內沒來，就放棄；摘要串流和經 proxy 開啟的頁面則一直保持連線。hub 不跟隨
+實例的重新導向。hub 連 launcher 則不經 proxy、直接連線，也不跟隨 launcher 的重新導向。
+
+<a id="instance-addresses"></a>
+
+#### 實例位址
+
+hub 會在實例事件寫明的網址（`agentapi hub join` 的 `--public-url`）或手動加入時的網址讀取它的摘要、
+把對話轉送過去，並把實例的 token 送到那裡。所以 hub 只接受 http 或 https、不含帳號密碼、查詢字串或
+片段（`#`）的網址，而且只連到其他主機的位址：內網和 VPN 位址都可以；link-local 位址
+（`169.254.0.0/16`、`fe80::/10`，例如雲端的 metadata `169.254.169.254`）、`0.0.0.0` 和 multicast 位址
+一律不行；hub 自己這台主機的 loopback（`127.0.0.1`、`::1`、`localhost`）要設了
+`--allow-loopback-instances` 才行。每次送出請求前都會檢查網址，每次連線也會檢查名稱解析出的位址。
+經過 proxy（`HTTP_PROXY`）時由 proxy 解析名稱，所以 hub 只檢查網址裡的位址或 `localhost`。
+
+- 事件裡的網址是 hub 一律不連的，就拒絕（400），並在 log 記下「Refused an instance event with a URL
+  the hub doesn't reach」。
+- 沒設這個旗標時，loopback 上的實例仍會加入，但會立刻顯示無法連線，錯誤是 `127.0.0.1 is the hub's
+  own machine (loopback): start the hub with --allow-loopback-instances to reach it`，hub 不會送任何
+  請求過去。用網址手動加入這種實例，則以同樣的錯誤拒絕（400）。
+- hub 這台主機上的實例若用 hub 的內網位址加入（就是啟動 log 裡的那個位址），不需要這個旗標：
+  `--public-url` 裡的 `{ip}` 會是這台主機的內網位址。以 `localhost` 加入的
+  （`agentapi hub join http://127.0.0.1:3290/hooks …`）則會回報 `127.0.0.1`。
+
+**從 5.17 或更早的版本升級：** 這些版本不需要旗標就會連 loopback 上的實例。升級後，hub 記得的
+loopback 網址實例會顯示無法連線並附上那個錯誤，hub 啟動時也會在 log 記下「The hub doesn't reach
+instances on its own machine (loopback) without --allow-loopback-instances」，列出這些實例。請在 hub 的
+`ExecStart` 加上 `--allow-loopback-instances`（或在它的環境變數檔加上
+`AGENTAPI_HUB_ALLOW_LOOPBACK_INSTANCES=1`）後重新啟動，或改用 hub 的內網位址讓那些主機重新加入。
 
 ### `agentapi host`
 
@@ -1168,6 +1216,7 @@ Tendyard 也拿到原樣的 `{ip}`，由它們自己填入。`join` 透過登記
 | `GET /api/session` | 請求帶有 session 或 hub token 時回傳 `{"authenticated": true}` |
 | `POST /api/session` | `{"token": …}` 登入並設定 session cookie |
 | `DELETE /api/session` | 登出；帶著 `{"endpoint"}`（瀏覽器的推播 endpoint）時，hub 也會停止[推播](#推播)到它 |
+| `POST /api/session/revoke-all` | [登出所有瀏覽器](#sign-out-everywhere)，包括呼叫者，並停止推播到這些 session 續期的裝置：`{"authenticated", "ended_devices"}`（只有以 bearer token 帶 hub token 的呼叫者 `authenticated` 仍是 true，bearer token 照常有效）。`--no-token` 的 hub 回 409 |
 | `GET /api/instances` | 所有實例：各自是誰、摘要、連線、列表上顯示的狀態（`state`：`needs-you`、`working`、`unread`、`idle`、`muted`、`connecting`、`unreachable` 或 `stopped`）、這一列顯示的內容最近一次變動的時間（`changed_at`，RFC 3339；見[最近變動](#最近變動)），在釘選的實例中排第幾（`pin`，從 1 開始；沒有釘選就沒有這個欄位），以及 hub 看到它工作了多久（`work`：已結束區段在回應當下的 `last_24h_seconds` 和 `last_7d_seconds`，工作中時另有 `working_since`；見[工作時間](#工作時間)）；另外附上 hub 自己的版本（`hub_version`） |
 | `POST /api/instances` | `{"url": …, "token": …}` 以網址加入實例 |
 | `PATCH /api/instances/{id}` | `{"group": …}` 把實例放進群組，`""` 為不分組；`{"muted": true}` 把它目前在等的事靜音到改變為止（沒有在等時回 409），`false` 結束靜音；`{"pinned": true}` 把它釘選在已釘選的實例後面，`false` 取消釘選 |
@@ -1203,7 +1252,8 @@ Tendyard 也拿到原樣的 `{ip}`，由它們自己填入。`join` 透過登記
 | `GET /api/join` | 主機加入 hub 用的資訊：`urls` 的每一項是一個 webhook 網址（`url`）和這個位址所在的網路介面（`interface`；`--bind` 的位址沒有），順序和啟動時的 log 相同；只有設了 token 的 hub 才會附上 secret（`secret`，並帶 `secret_shown: true`） |
 | `/i/{id}/…` | 透過 hub 存取實例自己的 API 和聊天介面；頁面用 `POST /i/{id}/update` 更新實例，用 `DELETE` 取消，並用 `POST /i/{id}/agent/update` 更新它的 agent CLI，同樣用 `DELETE` 取消（見[更新 agent CLI](api.zh-TW.md#更新-agent-cli)）。`GET /api/instances` 的摘要裡有各實例的 `agent_cli`：CLI 的版本、能否更新，以及更新進行到哪裡 |
 
-瀏覽器 API 需要 session cookie 或 `Authorization: Bearer <hub token>`；`/api/session` 負責登入。
+瀏覽器 API 需要 session cookie 或 `Authorization: Bearer <hub token>`；`/api/session` 負責登入。同一個位址
+10 分鐘內送錯 10 次 token 後，它的登入和帶 bearer token 的請求會回 429，附 `Retry-After`。
 主機對 `/hooks`、`/api/providers/sync` 與 `/api/github/token` 的請求改用簽章；其中換取 token 的請求
 還需要 launcher 的 host token。`/api/dispatch` 也接受 dispatch token。任何回應裡都不會出現實例 token。
 請求被拒或失敗時回
@@ -1216,19 +1266,29 @@ case 的 HTTP 狀態（例如 `not_found`）；`error` 和 `message` 相同。
 | --- | --- | --- |
 | `~/.agentapi/config.yaml` | `agentapi hub join` | hub 的 webhook 和 `allow-update`，每個 `agentapi server` 都會讀取 |
 | `~/.agentapi/instances/` | `agentapi server` | 這台主機上執行中的實例，供 `join` 和 `agentapi list` 使用 |
-| `~/.agentapi/hub/hub.db` | `agentapi hub serve` | hub 的 SQLite 資料庫（0600，hub 執行時旁邊會有 `hub.db-wal`）：hub 記得的實例、它們的群組和釘選、各自最近一次變動的時間、最近 7 天各自工作的區段、hub 最後一次讀到各自摘要的網址，以及手動加入的實例的 token；[我的最愛](#我的最愛)；最近 366 天逐小時（UTC）的[活動](#活動)，含依 UTC 日期的細目和派工的數字；簽章仍有效的事件的 delivery ID；[issue 派工](#issues)的主機（含 launcher 的 token）和 job；GitHub App 與它的私鑰；[模型供應商](#模型供應商)和它們的金鑰；[推播](#推播)金鑰（VAPID）和裝置；以及 OpenRouter 價格的副本 |
+| `~/.agentapi/hub/hub.db` | `agentapi hub serve` | hub 的 SQLite 資料庫（0600，hub 執行時旁邊會有 `hub.db-wal`；`--state <name>.json` 則是 `<name>.db`）：hub 記得的實例、它們的群組和釘選、各自最近一次變動的時間、最近 7 天各自工作的區段、hub 最後一次讀到各自摘要的網址，以及手動加入的實例的 token；[我的最愛](#我的最愛)；最近 366 天逐小時（UTC）的[活動](#活動)，含依 UTC 日期的細目和派工的數字；簽章仍有效的事件的 delivery ID；[issue 派工](#issues)的主機（含 launcher 的 token）和 job；GitHub App 與它的私鑰；[模型供應商](#模型供應商)和它們的金鑰；[推播](#推播)金鑰（VAPID）和裝置；以及 OpenRouter 價格的副本 |
 | `~/.agentapi/hub/*.json.pre-sqlite` | `agentapi hub serve` | 資料庫之前的 hub 的 JSON 檔案（`instances.json`、`activity.json`、`instances.deliveries.json`、`dispatch.json`、`github-app.json`、`providers.json`、`push.json`、`openrouter.json`），保留第一次啟動匯入時的樣子，供降版使用 |
 | `~/.agentapi/hub-providers.json` | `agentapi server` | 每台主機上、設定檔旁邊：hub 上次回應的供應商，以 hub 的 secret 加密；下次啟動時在 hub 回應前先拿來用 |
 
 ### 儲存、備份與降版
 
-hub 把它知道的一切保存在 `--state` 所在目錄的 `hub.db`。每個變動會立刻反映在記憶體，並在一秒內寫進
+hub 把它知道的一切保存在 `--state` 旁的一個資料庫，以 `--state` 命名：預設的 `instances.json` 是
+`hub.db`，`<name>.json`（或不以 `.json` 結尾的 `--state`）是 `<name>.db`。每個變動會立刻反映在記憶體，並在一秒內寫進
 資料庫，和一起發生的變動放在同一個 transaction：派工的一輪和它加到活動裡的數字要嘛都保留、要嘛都遺失，
-所以當機也不會把一輪算兩次。hub 停止時會寫入還沒寫的部分。同一時間只有一個 hub 能開啟資料庫；同一個目錄的
-第二個 hub 無法啟動。較新的 hub 的資料庫會讓較舊的 hub 停下，不會被不認得那些資料表的 hub 寫入。
+所以當機也不會把一輪算兩次。hub 停止時會寫入還沒寫的部分。同一時間只有一個 hub 能開啟同一個資料庫；
+`--state` 相同的第二個 hub 無法啟動。`--state` 不同的 hub 可以放在同一個目錄，各用各的資料庫
+（`--state hub.json` 會和預設的 hub 共用 `hub.db`，所以別在它旁邊用這個名稱）。較新的 hub 的資料庫會讓較舊的 hub 停下，不會被不認得那些資料表的 hub 寫入。
+
+**5.17 的 hub** 不論 `--state` 是什麼，資料庫都叫 `hub.db`。預設 `--state` 的 hub 會繼續使用它。
+`--state` 是其他名稱的 hub，第一次啟動時若那個 `hub.db` 是它自己的，就把它改名為 `<name>.db`，只做一次：
+所謂自己的，是 5.17 匯入時把它的 `--state` 檔案改名成了 `<name>.json.pre-sqlite`，而且還沒有較新的 hub
+認領它（資料庫會記下它屬於哪個 `--state` 檔案）。否則 hub 會建立自己的資料庫，並在 log 記下「a hub.db
+of 5.17 in its directory names no --state file」和 `mv` 指令；若那個 `hub.db` 確實是它的，請先停下 hub 再執行。
 
 **升級後第一次啟動**時，hub 會在一個 transaction 裡匯入資料庫之前的 hub 在那個目錄留下的 JSON 檔案，
-再把每個檔案改名為 `<name>.json.pre-sqlite`。無法解析的檔案照舊處理：`instances.json` 和
+再把每個檔案改名為 `<name>.json.pre-sqlite`。它自己的 `--state` 檔案和 `<name>.deliveries.json` 進它自己的
+資料庫；目錄裡所有 hub 共用的檔案（`activity.json`、`dispatch.json`、`github-app.json`、`providers.json`、
+`push.json`、`openrouter.json`）由第一個匯入的 hub 拿走，下一個 hub 會看到它們已經改名。無法解析的檔案照舊處理：`instances.json` 和
 `activity.json` 會移到一旁（`.corrupt-<時間>`），hub 不帶它們啟動；delivery ID 和 OpenRouter 的清單
 直接捨棄；損壞或較新的 `dispatch.json`、`github-app.json`、`providers.json` 或 `push.json` 會讓 hub
 停下，什麼都不匯入、也不改名。匯入後就不會再讀這些檔案：若有檔案又出現在資料庫旁，hub 會記下警告。

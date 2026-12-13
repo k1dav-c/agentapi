@@ -2,7 +2,7 @@
 
 import {useRef, useState} from "react";
 import * as TabsPrimitive from "@radix-ui/react-tabs";
-import {Cloud, Github, LogOut, Smartphone, Star} from "lucide-react";
+import {Cloud, Github, LogOut, MonitorX, Smartphone, Star} from "lucide-react";
 import {Button} from "@/components/ui/button";
 import {Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle} from "@/components/ui/dialog";
 import type {HubInstance} from "@/lib/hub";
@@ -11,6 +11,7 @@ import {FavoritesSettings} from "./favorites-settings";
 import {GitHubSettings} from "./github-settings";
 import {ProvidersSettings} from "./providers-settings";
 import {PushSettings} from "./push-settings";
+import {SignOutEverywhereDialog} from "./sign-out-everywhere";
 import type {HubPushState} from "./use-push";
 
 // The sections of the hub's settings, each a tab of the dialog; opening it
@@ -34,7 +35,7 @@ type Editor = {open: boolean; cancel: () => void};
 // with the app's tokens; instances, the agents whose use of each provider
 // the Providers section shows; push, the devices the hub pushes to, with
 // groups, the hub's group names they may follow. onSignOut signs this
-// browser out.
+// browser out; onSignOutEverywhere, after a confirmation, every browser.
 export function HubSettings({
   root,
   section,
@@ -46,6 +47,7 @@ export function HubSettings({
   push,
   groups = [],
   onSignOut,
+  onSignOutEverywhere,
 }: {
   root: string;
   section: SettingsSection | null;
@@ -57,7 +59,9 @@ export function HubSettings({
   push?: HubPushState;
   groups?: string[];
   onSignOut?: () => void;
+  onSignOutEverywhere?: () => Promise<void>;
 }) {
+  const [confirmingRevoke, setConfirmingRevoke] = useState(false);
   // The favorites' and the providers' editors: Escape closes the one of the
   // section shown.
   const editors = {
@@ -166,13 +170,23 @@ export function HubSettings({
             )}
           </TabsPrimitive.Content>
         </TabsPrimitive.Root>
-        {onSignOut && (
+        {(onSignOut || onSignOutEverywhere) && (
           // Signing out stops the pushes to this browser too.
-          <div className="flex justify-end border-t pt-4">
-            <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={onSignOut}>
-              <LogOut /> Sign out of this browser
-            </Button>
+          <div className="flex flex-wrap justify-end gap-1 border-t pt-4">
+            {onSignOutEverywhere && (
+              <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => setConfirmingRevoke(true)}>
+                <MonitorX /> Sign out everywhere…
+              </Button>
+            )}
+            {onSignOut && (
+              <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={onSignOut}>
+                <LogOut /> Sign out of this browser
+              </Button>
+            )}
           </div>
+        )}
+        {onSignOutEverywhere && (
+          <SignOutEverywhereDialog open={confirmingRevoke} onClose={() => setConfirmingRevoke(false)} onConfirm={onSignOutEverywhere} />
         )}
       </DialogContent>
     </Dialog>

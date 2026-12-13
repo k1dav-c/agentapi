@@ -2020,6 +2020,24 @@
         ],
         "type": "object"
       },
+      "RevokeSessionsBody": {
+        "additionalProperties": false,
+        "properties": {
+          "authenticated": {
+            "type": "boolean"
+          },
+          "ended_devices": {
+            "description": "How many push devices whose sessions ended the hub stopped pushing to.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "authenticated",
+          "ended_devices"
+        ],
+        "type": "object"
+      },
       "SessionBody": {
         "additionalProperties": false,
         "properties": {

@@ -106,6 +106,7 @@ emitter. Handlers call the conversation and read state from the emitter.
 | `lib/hub/schemagen` | The command `go generate` runs to write `lib/hub/hub-schema.json` from `hub.Schema` |
 | `lib/sse/` | Server-sent events as the HTML standard defines them: a reader (data: lines joined, comments skipped, CR, LF or CRLF line ends) and a writer, used by the hub for the instances' summary streams and the browser's stream. `lib/httpapi` writes its streams with huma's `sse` |
 | `lib/netaddr/` | The machine's IPv4 addresses: those other machines may reach it at (the hub's join URLs), and the one it reaches a host from (`Resolver`, for `{ip}` in `--public-url`) |
+| `lib/netguard/` | The addresses the hub connects to at a URL others name (a launcher's, an instance's): `Policy` refuses loopback (unless allowed), link-local, unspecified and multicast addresses, in the URL (`CheckHost`) and at every connection (the dialer's `Control`), and its `Client` follows no redirect |
 | `lib/userconfig/` | The user's settings file, `~/.agentapi/config.yaml`: flags by name, read by `agentapi server`, written by `agentapi hub` |
 | `lib/registry/` | The entries of the Tendyard instances running on a machine (`~/.agentapi/instances`): writing one atomically, listing them and removing those whose process is gone, or whose PID another process got (its start time differs, on Linux and macOS) |
 | `lib/atomicfile/` | Replacing a file at once so a crash leaves the old data or the new: a temporary file, synced, renamed into place, then the directory synced (the settings file, registry entries, through `lib/jsonstate` the launcher's files and the dispatch's without the hub's database, the GitHub App without it, the launcher's instance token, the hub's model providers an instance keeps, the provider ledger's rewrite) |
@@ -138,6 +139,8 @@ The internal imports point one way, from the commands to the leaves:
 - `lib/hub` → `lib/dispatch` → `lib/hostapi`, `lib/github`, `lib/jsonapi`: the dispatch uses the
   launcher's types from `lib/hostapi`, so the hub doesn't build the launcher; `lib/github` and
   `lib/jsonapi` import no package of the repository
+- `lib/hub`, `lib/dispatch` → `lib/netguard`, which imports no package of the repository: the
+  address checks of the instances' and the launchers' clients
 - `cmd/host` → `lib/host` → `lib/hostapi`, `lib/instanceapi`, `lib/jsonapi`, `lib/userconfig`,
   `lib/procenv`, `lib/netaddr`, `lib/atomicfile`: the launcher doesn't build the server or the hub
 
@@ -928,8 +931,11 @@ The queue is persisted with the conversation, on every change (`storeQueue`, fro
   through `os.Root`; symlinks and anything else are left alone. A prune that
   removed something logs the count and bytes at Info.
 
-The hub keeps its state in one SQLite database, `hub.db` in the directory of `--state`
-(`lib/hubdb`; `lib/hub/storage.go` opens it). Each part of the hub (the store, the activity, the
+The hub keeps its state in one SQLite database next to `--state`, named after it (`DatabasePath`:
+`hub.db` for the default `instances.json`, `<name>.db` for `<name>.json`; `lib/hubdb`;
+`lib/hub/storage.go` opens it, recording the `--state` file's name in its meta `state_file`, and
+`adoptLegacyDatabase` renames a 5.17 `hub.db` to `<name>.db` once when that state's import renamed
+its file and no hub recorded it). Each part of the hub (the store, the activity, the
 delivery IDs, push, the dispatch's state) keeps its state in memory, marks what changed, and
 implements `hubdb.Part`: a background flusher writes every marked part in one transaction within
 the shortest delay any of them asked for (a second), so changes made together commit together; a
@@ -1280,7 +1286,16 @@ of the content's SHA-256, so a path never changes; unused ones are removed after
   resolved, at every connection (the dialer's `Control` in
   `newLauncherClient`, which uses no proxy and follows no redirect,
   `launcher.go`). LAN addresses stay allowed, so a machine with the secret
-  can still point the hub's launcher calls at another machine there.
+  can still point the hub's launcher calls at another machine there. The
+  instances get the same checks (`lib/hub/instance_url.go`): `receiveWebhook`
+  refuses (400) a URL that isn't http or https, has credentials, a query or a
+  fragment, or names an address `netguard` never allows, and keeps one on
+  loopback without `--allow-loopback-instances`, which `follow` then shows
+  unreachable at once with the flag in its error; `readSummaries`,
+  `fetchSummary` and the proxy check the URL before every request
+  (`checkInstanceURL`), and the default client (`newInstanceClient`) checks
+  every connection but those to the environment's proxy, and follows no
+  redirect.
 
   A push endpoint is a URL a signed-in page gives the hub to POST to, so the
   hub takes only those of the browsers' push services (`checkPushService`:
@@ -1290,8 +1305,17 @@ of the content's SHA-256, so a path never changes; unused ones are removed after
   and its push client follows no redirect (`newPushClient`).
 
   Browsers sign in with the hub token for an HttpOnly, SameSite=Lax cookie
-  that holds its issue time, signed with the token, which the hub refuses
-  after 30 days. The proxy drops their cookies and `Authorization`, `Origin`,
+  that holds its issue time, signed with the token and the sessions' epoch,
+  which the hub refuses after 30 days. `POST /api/session/revoke-all`
+  (`session_epoch.go`) moves the epoch on, kept in the database's meta
+  `session_epoch`, so every cookie stops working without a new token; the
+  requests those cookies keep open end with it (`requireSession` ties them to
+  the epoch's context), and the push devices their sessions renewed go
+  (`pushStore.endSessions`). Wrong tokens, at sign-in and as bearer tokens
+  (`checkBearer`, also on `GET /api/session`), count per connection address
+  (an IPv6 one's /64) in `signin_limit.go`: 10 in 10 minutes refuse the
+  address (429, `Retry-After`) until the oldest leaves the window, at most
+  4,096 addresses kept. The proxy drops their cookies and `Authorization`, `Origin`,
   `Referer` and `Sec-Fetch-*` headers and the instances' `Set-Cookie`, so
   neither side's credentials reach the other. The hub refuses requests that
   change something from pages of other origins, as Tendyard does, and with

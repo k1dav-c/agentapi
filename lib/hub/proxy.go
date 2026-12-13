@@ -45,6 +45,10 @@ func (h *Hub) proxy(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, proxyRefusal(instance))
 		return
 	}
+	if err := h.checkInstanceURL(instance.URL); err != nil {
+		writeError(w, http.StatusBadGateway, "the hub doesn't reach this instance: "+err.Error())
+		return
+	}
 	target, err := url.Parse(instance.URL)
 	if err != nil {
 		writeError(w, http.StatusBadGateway, "the instance's URL is invalid")

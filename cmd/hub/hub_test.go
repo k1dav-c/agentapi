@@ -393,6 +393,17 @@ func TestServeRefusesAnUnknownLogLevel(t *testing.T) {
 	}
 }
 
+// AGENTAPI_HUB_ALLOW_LOOPBACK_INSTANCES takes a boolean; another value
+// stops the hub before it starts, rather than leaving it off.
+func TestServeRefusesABadLoopbackVariable(t *testing.T) {
+	t.Setenv("AGENTAPI_HUB_ALLOW_LOOPBACK_INSTANCES", "maybe")
+	cmd := serveCmd()
+	cmd.SetOut(io.Discard)
+	cmd.SetErr(io.Discard)
+	cmd.SetArgs([]string{"--no-token", "--secret", "s", "--bind", "127.0.0.1", "--port", "0", "--state", filepath.Join(t.TempDir(), "instances.json")})
+	assert.ErrorContains(t, cmd.Execute(), "AGENTAPI_HUB_ALLOW_LOOPBACK_INSTANCES")
+}
+
 // The hub writes its database a moment after a change, and once more when
 // it stops: a change just before it stops is kept.
 func TestServeKeepsTheLastChangeOnStop(t *testing.T) {

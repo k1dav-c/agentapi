@@ -207,3 +207,22 @@ use the development server for that (`bun run dev`, which sends no policy).
 
 Use `--api-token` together with `--bind` or a reverse proxy whenever someone else can reach the
 server.
+
+<a id="hub"></a>
+
+## The hub limits where it sends tokens and who stays signed in
+
+The [hub](hub.md) reaches each Tendyard instance at the URL its signed events name, or the URL a
+signed-in user adds, with the instance's token. So it reaches only http or https URLs without
+credentials, a query or a fragment, never follows an instance's redirect, and checks the address
+before every request and at every connection: never a link-local address such as a cloud's metadata
+at `169.254.169.254`, `0.0.0.0`, or its own machine's loopback unless it runs with
+`--allow-loopback-instances` ([Instance addresses](hub.md#instance-addresses)). Private LAN and VPN
+addresses stay allowed, so the hub secret is still the boundary between the hub and the machines
+on its network ([Tokens grant shared access across trusted machines](hub.md#tokens-and-security)).
+
+The hub's sign-in has limits of its own. After 10 wrong tokens from one address in 10 minutes, at
+sign-in or as a bearer token, the hub refuses that address (429) until the oldest is 10 minutes
+old; behind a reverse proxy every browser shares the proxy's address. **Sign out everywhere…** in
+the hub's settings ends every browser's session without changing the token
+([Sign out everywhere](hub.md#sign-out-everywhere)); a bearer token with the hub token still works.

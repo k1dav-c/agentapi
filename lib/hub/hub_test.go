@@ -59,6 +59,21 @@ func startHubWith(t *testing.T, config hub.Config, run bool) *httptest.Server {
 	if config.Secret == "" {
 		config.Secret = hubSecret
 	}
+	// The fake instances listen on loopback; TestHubRefusesInstanceAddresses
+	// starts hubs without it (serveHub).
+	config.AllowLoopbackInstances = true
+	return serveHub(t, config, run)
+}
+
+// serveHub is startHubWith with config as it is.
+func serveHub(t *testing.T, config hub.Config, run bool) *httptest.Server {
+	t.Helper()
+	if config.Token == "" && !config.NoToken {
+		config.Token = hubToken
+	}
+	if config.Secret == "" {
+		config.Secret = hubSecret
+	}
 	h, err := hub.New(config)
 	require.NoError(t, err)
 	srv := httptest.NewServer(h.Handler())

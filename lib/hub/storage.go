@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/coder/agentapi/lib/dispatch"
@@ -14,8 +15,10 @@ import (
 	"github.com/coder/agentapi/lib/jsonstate"
 )
 
-// The hub keeps everything in one SQLite database, hub.db next to its
-// --state path (lib/hubdb). A hub before it kept JSON files there; the
+// The hub keeps everything in one SQLite database next to its --state path
+// (lib/hubdb), named after it (DatabasePath): hub.db for the default
+// instances.json, <name>.db for <name>.json, so two hubs with their own
+// --state share a directory. A hub before it kept JSON files there; the
 // first start of this one imports each of them in one transaction, then
 // renames it to <name>.pre-sqlite, which a hub before it reads again once
 // renamed back (docs/hub.md, "Storage").
@@ -36,6 +39,26 @@ const (
 	dispatchVersion = 1
 	appVersion      = 1
 )
+
+// defaultStateName is the --state file's name by default, whose database
+// keeps the name hub.db every hub had in 5.17.
+const defaultStateName = "instances"
+
+// metaStateFile is the meta key of the --state file's name the database
+// is of: a hub.db of 5.17 has none (adoptLegacyDatabase).
+const metaStateFile = "state_file"
+
+// DatabasePath is the hub's database for statePath, its --state path:
+// hub.db next to instances.json (the default, and every hub's in 5.17),
+// <name>.db next to <name>.json (or <name>), so a second hub with its own
+// --state in the directory has a database of its own.
+func DatabasePath(statePath string) string {
+	name := strings.TrimSuffix(filepath.Base(statePath), ".json")
+	if name == defaultStateName {
+		return filepath.Join(filepath.Dir(statePath), hubdb.FileName)
+	}
+	return filepath.Join(filepath.Dir(statePath), name+".db")
+}
 
 // metaImported is the meta key of when the database imported the files
 // of a hub before it (RFC 3339): set, they are never read again.
@@ -76,7 +99,10 @@ func OpenStorage(statePath string, opts StorageOptions) (*Storage, error) {
 	if opts.Now == nil {
 		opts.Now = time.Now
 	}
-	path := filepath.Join(filepath.Dir(statePath), hubdb.FileName)
+	path := DatabasePath(statePath)
+	if err := adoptLegacyDatabase(statePath, path, opts.Logger); err != nil {
+		return nil, err
+	}
 	db, err := hubdb.Open(path, opts.Logger)
 	if err != nil {
 		return nil, err
@@ -86,7 +112,81 @@ func OpenStorage(statePath string, opts StorageOptions) (*Storage, error) {
 		_ = db.Close()
 		return nil, err
 	}
+	if err := s.stampStateFile(statePath); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
 	return s, nil
+}
+
+// Path is the database's file.
+func (s *Storage) Path() string { return s.db.Path() }
+
+// stampStateFile records the --state file's name the database is of, once,
+// so adoptLegacyDatabase never takes a hub.db another hub of 5.18 or later
+// uses.
+func (s *Storage) stampStateFile(statePath string) error {
+	stamped, err := hubdb.GetMeta(s.db.SQL(), metaStateFile)
+	if err != nil || stamped != "" {
+		return err
+	}
+	return s.db.Update(func(tx *sql.Tx) error {
+		return hubdb.PutMeta(tx, metaStateFile, filepath.Base(statePath))
+	})
+}
+
+// adoptLegacyDatabase renames the hub.db of a 5.17 hub to path, the
+// database of statePath's own name, once: in 5.17 every hub's database was
+// hub.db, whatever its --state. It does so only when path doesn't exist
+// yet, the hub.db names no --state file (5.17 wrote none), and the 5.17
+// import renamed statePath to <statePath>.pre-sqlite, so that hub.db is
+// the one this --state imported into. Otherwise this hub starts its own
+// database, and a hub.db that may still be its own is logged, for the
+// owner to rename by hand.
+func adoptLegacyDatabase(statePath, path string, logger *slog.Logger) error {
+	legacy := filepath.Join(filepath.Dir(statePath), hubdb.FileName)
+	if path == legacy {
+		return nil
+	}
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if _, err := os.Stat(legacy); err != nil {
+		return nil
+	}
+	db, err := hubdb.Open(legacy, logger)
+	if err != nil {
+		// Another hub runs on it (ErrInUse), or it isn't one this hub
+		// reads: not this one's to take.
+		logger.Info("The hub starts a database of its own, named after --state; it leaves hub.db in its directory alone", "database", path, "legacy", legacy, "reason", err)
+		return nil
+	}
+	stamped, err := hubdb.GetMeta(db.SQL(), metaStateFile)
+	if closeErr := db.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return err
+	}
+	if stamped != "" {
+		return nil
+	}
+	if _, err := os.Stat(statePath + preSQLiteSuffix); err != nil {
+		logger.Warn("The hub starts a database of its own, named after --state; a hub.db of 5.17 in its directory names no --state file. "+
+			"If it is this hub's, stop the hub and rename it",
+			"database", path, "legacy", legacy, "rename", "mv "+legacy+" "+path)
+		return nil
+	}
+	// Closed, its WAL written back and gone: the file is the whole
+	// database.
+	if _, err := os.Stat(legacy + "-wal"); err == nil {
+		return fmt.Errorf("the hub's database %s of 5.17 has a WAL file left; start a 5.17 hub on it once, or rename %s and its -wal to %s yourself", legacy, legacy, path)
+	}
+	if err := os.Rename(legacy, path); err != nil {
+		return fmt.Errorf("rename the hub's database %s of 5.17 to %s: %w", legacy, path, err)
+	}
+	logger.Info("Renamed the hub's database of 5.17 after --state", "from", legacy, "to", path)
+	return nil
 }
 
 // Close writes what the database is behind on and closes it: after the
