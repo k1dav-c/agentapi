@@ -136,7 +136,7 @@ func (a *Adapter) handleUIRequest(req uiRequest) {
 		a.openDialog(req)
 	case "notify":
 		if req.NotifyType == "error" {
-			a.loop.sink.Error(req.Message, conv.ErrorLevelError)
+			a.sess.Sink().Error(req.Message, conv.ErrorLevelError)
 			return
 		}
 		a.log.Info("Pi extension notification", "type", req.NotifyType, "message", req.Message)
@@ -144,7 +144,7 @@ func (a *Adapter) handleUIRequest(req uiRequest) {
 		a.log.Debug("Pi extension set the title", "title", req.Title)
 		// The title stands in for a session name until Pi has one.
 		if a.loop.sessionName == "" && strings.TrimSpace(req.Title) != "" {
-			a.loop.sink.SessionName(req.Title)
+			a.sess.Sink().SessionName(req.Title)
 		}
 	case "setStatus", "setWidget", "set_editor_text":
 		a.log.Debug("Pi extension UI update", "method", req.Method, "key", req.StatusKey+req.WidgetKey, "status", req.StatusText)
@@ -157,7 +157,7 @@ func (a *Adapter) handleUIRequest(req uiRequest) {
 // tool runs is the extension's approval of that tool call (a tool_call
 // hook); other selects and text inputs are questions.
 func (a *Adapter) openDialog(req uiRequest) {
-	if a.isTurnActive() || a.hasPendingTurn() {
+	if a.sess.TurnActive() || a.hasPendingTurn() {
 		a.beginTurn()
 		a.loop.turnDialogs = append(a.loop.turnDialogs, req.ID)
 	}
@@ -172,13 +172,13 @@ func (a *Adapter) openDialog(req uiRequest) {
 		// Pi answers with the default itself once the timeout passes.
 		id := req.ID
 		d.timer = a.clock.AfterFunc(time.Duration(req.Timeout)*time.Millisecond, func() {
-			a.post(func() { a.expireDialog(id) })
+			a.sess.Post(func() { a.expireDialog(id) })
 		})
 	}
 	a.mu.Lock()
 	a.dialogs[req.ID] = d
 	a.mu.Unlock()
-	a.loop.sink.RequestOpened(r)
+	a.sess.Sink().RequestOpened(r)
 	// The prompt that ran an extension command is under way. Its
 	// StartTurn returns once the dialog can be answered.
 	a.acceptPrompt()
@@ -249,6 +249,6 @@ func (a *Adapter) expireDialog(id string) {
 	delete(a.dialogs, id)
 	a.mu.Unlock()
 	if open {
-		a.loop.sink.RequestClosed(id)
+		a.sess.Sink().RequestClosed(id)
 	}
 }

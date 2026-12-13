@@ -118,7 +118,7 @@ func (a *Adapter) contextUsed(usage *messageUsage) {
 		return
 	}
 	a.loop.usage.Context = &agentstate.ContextUsage{Used: int(tokens), Size: int(window)}
-	native.ReportUsage(a.loop.sink, a.loop.usage)
+	native.ReportUsage(a.sess.Sink(), a.loop.usage)
 }
 
 // setSettings records the settings.
@@ -148,7 +148,7 @@ func (a *Adapter) handleThinkingLevel(level string) {
 		}
 	})
 	if changed && !applying {
-		native.ReportSettings(a.loop.sink, settings)
+		native.ReportSettings(a.sess.Sink(), settings)
 	}
 }
 
@@ -191,7 +191,7 @@ func (a *Adapter) SettingOptions(ctx context.Context) (native.SettingOptions, er
 // ApplySettings implements native.Configurable. Pi fits the thinking level
 // to a new model by itself; the state it reports afterwards says which.
 func (a *Adapter) ApplySettings(ctx context.Context, s agentstate.Settings) error {
-	if err := a.ready(); err != nil {
+	if err := a.sess.Ready(); err != nil {
 		return err
 	}
 	options, err := a.SettingOptions(ctx)
@@ -257,10 +257,10 @@ func (a *Adapter) applyModel(ctx context.Context, model string) error {
 // Compact implements native.Compacter: Pi summarizes the session, and
 // answers once it has (compaction_end reports a failure).
 func (a *Adapter) Compact(ctx context.Context) error {
-	if err := a.ready(); err != nil {
+	if err := a.sess.Ready(); err != nil {
 		return err
 	}
-	if a.isTurnActive() {
+	if a.sess.TurnActive() {
 		return native.ErrTurnActive
 	}
 	if err := a.command(ctx, simpleCommand{Type: "compact"}); err != nil {

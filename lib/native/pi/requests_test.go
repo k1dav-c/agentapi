@@ -54,12 +54,12 @@ func TestRespondAfterFailedWrite(t *testing.T) {
 	h.write(`{"type":"extension_ui_request","id":"d1","method":"confirm","title":"Clear session?","message":"All messages will be lost."}`)
 	h.settle()
 
-	h.a.writer.Attach(failingStdin{})
+	h.a.sess.Writer.Attach(failingStdin{})
 	err := h.a.Respond(h.ctx, "d1", agentstate.Response{OptionID: optionNo})
 	require.Error(t, err)
 	assert.NotErrorIs(t, err, native.ErrRequestNotFound)
 
-	h.a.writer.Attach(h.pi.Stdin())
+	h.a.sess.Writer.Attach(h.pi.Stdin())
 	require.NoError(t, h.a.Respond(h.ctx, "d1", agentstate.Response{OptionID: optionNo}), "the dialog is still open")
 	assert.Equal(t, false, h.pi.nextCmd()["confirmed"])
 	assert.ErrorIs(t, h.a.Respond(h.ctx, "d1", agentstate.Response{OptionID: optionNo}), native.ErrRequestNotFound)
@@ -91,7 +91,7 @@ func TestTurnEndWhileAnswering(t *testing.T) {
 	h.settle()
 
 	stdin := &heldStdin{WriteCloser: h.pi.Stdin(), writing: make(chan struct{}), release: make(chan struct{})}
-	h.a.writer.Attach(stdin)
+	h.a.sess.Writer.Attach(stdin)
 	h.call("r", func() error {
 		return h.a.Respond(h.ctx, "d1", agentstate.Response{Answers: map[string][]string{valueQuestion: {"typed"}}})
 	})
@@ -117,7 +117,7 @@ func TestUnconfirmedAnswerIsNotSentTwice(t *testing.T) {
 	h.settle()
 
 	stdin := &heldStdin{WriteCloser: h.pi.Stdin(), writing: make(chan struct{}), release: make(chan struct{})}
-	h.a.writer.Attach(stdin)
+	h.a.sess.Writer.Attach(stdin)
 	ctx, cancel := context.WithTimeout(h.ctx, 20*time.Millisecond)
 	defer cancel()
 	answer := func(value string) agentstate.Response {
@@ -158,7 +158,7 @@ func TestDialogTimersStop(t *testing.T) {
 		h.write(dialog)
 		h.settle()
 		h.pi.exit(nil)
-		<-h.a.host.LoopDone()
+		<-h.a.sess.Host.LoopDone()
 		_, timer := h.clock.Peek()
 		assert.False(t, timer)
 	})
@@ -226,7 +226,7 @@ func TestUnconfirmedInterrupt(t *testing.T) {
 		require.NoError(t, h.result("p"))
 		h.settle()
 		stdin := &heldStdin{WriteCloser: h.pi.Stdin(), writing: make(chan struct{}), release: make(chan struct{})}
-		h.a.writer.Attach(stdin)
+		h.a.sess.Writer.Attach(stdin)
 		ctx, cancel := context.WithTimeout(h.ctx, 20*time.Millisecond)
 		defer cancel()
 		require.NoError(t, h.a.Interrupt(ctx), "the adapter ends the turn either way")
@@ -251,7 +251,30 @@ func TestUnconfirmedInterrupt(t *testing.T) {
 		t.Parallel()
 		h, _, stdin := interrupt(t)
 		defer close(stdin.release)
-		h.advance(h.a.interruptTimeout)
+		h.advance(h.a.sess.InterruptTimeout)
 		assert.Equal(t, []native.TurnResult{{StopReason: native.StopReasonInterrupted}}, h.sink.State().Results)
 	})
+}
+
+// TestExitDuringTurnDropsDialogs: once Pi exited during a turn, its open
+// dialogs can't be answered and their timers stop; the turn is left to the
+// conversation, which ends it when Wait returns.
+func TestExitDuringTurnDropsDialogs(t *testing.T) {
+	t.Parallel()
+	h := startedHarness(t)
+	cmd := h.prompt("p", "remove junk")
+	h.answer(cmd, `{"disposition":"started"}`)
+	h.write(`{"type":"agent_start"}`)
+	require.NoError(t, h.result("p"))
+	h.write(`{"type":"extension_ui_request","id":"d1","method":"select","title":"Allow?","options":["Allow","Deny"],"timeout":30000}`)
+	h.settle()
+	require.Len(t, h.sink.State().Requests, 1)
+
+	h.pi.exit(nil)
+	<-h.a.sess.Host.LoopDone()
+	assert.ErrorIs(t, h.a.Respond(h.ctx, "d1", agentstate.Response{OptionID: "Allow"}), native.ErrRequestNotFound)
+	_, timer := h.clock.Peek()
+	assert.False(t, timer, "the dialog's timer stopped")
+	assert.Equal(t, []string{"turn_started"}, h.sink.TurnLog(), "the conversation ends the turn")
+	assert.ErrorIs(t, h.a.StartTurn(h.ctx, native.Input{Text: "again"}), errExited)
 }

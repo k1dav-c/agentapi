@@ -146,7 +146,7 @@ func TestPromptRefusedAfterAcceptance(t *testing.T) {
 
 func TestInterruptTimeout(t *testing.T) {
 	t.Parallel()
-	h := startedHarness(t, func(h *harness) { h.a.interruptTimeout = time.Second })
+	h := startedHarness(t, func(h *harness) { h.a.sess.InterruptTimeout = time.Second })
 	runTurn := func(id string) {
 		cmd := h.prompt(id, "hi")
 		h.answer(cmd, `{"disposition":"started"}`)
@@ -188,7 +188,7 @@ func TestInterruptWriteFails(t *testing.T) {
 	t.Parallel()
 	h := startedHarness(t, func(h *harness) {
 		h.pi.exitOnStdinClose = false
-		h.a.host.StdinGrace = 10 * time.Millisecond
+		h.a.sess.Host.StdinGrace = 10 * time.Millisecond
 	})
 	cmd := h.prompt("p", "hi")
 	h.answer(cmd, `{"disposition":"started"}`)

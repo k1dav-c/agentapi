@@ -509,7 +509,7 @@ func TestExitWhileRequestPending(t *testing.T) {
 	assert.Contains(t, err.Error(), "out of memory")
 
 	select {
-	case <-h.a.host.LoopDone():
+	case <-h.a.sess.Host.LoopDone():
 	case <-time.After(5 * time.Second):
 		t.Fatal("the event loop didn't stop")
 	}
@@ -550,7 +550,7 @@ func TestCloseEscalates(t *testing.T) {
 	h := newHarness(t, Config{}, "", func(h *harness) {
 		h.pi.exitOnStdinClose = false
 		h.pi.ignoreTerminate = true
-		h.a.host.StdinGrace, h.a.host.TermGrace = 20*time.Millisecond, 20*time.Millisecond
+		h.a.sess.Host.StdinGrace, h.a.sess.Host.TermGrace = 20*time.Millisecond, 20*time.Millisecond
 	})
 	h.answerState(noState)
 	h.started()
