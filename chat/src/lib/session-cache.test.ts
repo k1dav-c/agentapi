@@ -1,7 +1,10 @@
 import {describe, expect, test} from "bun:test";
 import {
   CACHE_TTL_MS,
+  CACHED_TASKS,
+  EVICT_INTERVAL_MS,
   MAX_CACHED_RECORDS,
+  MAX_CACHED_RECORDS_PER_SERVER,
   MAX_CACHED_SERVERS,
   SessionCache,
   cachesToEvict,
@@ -12,6 +15,8 @@ import {
   type CachedSession,
 } from "./session-cache";
 import type {Message, RichMessage} from "./conversation";
+import {conversationReducer, initialConversation} from "./conversation-state";
+import {earlierTasks} from "./history";
 import type {ServerTask} from "./server-tasks";
 
 describe("loadSession", () => {
@@ -57,25 +62,28 @@ function memoryStorage() {
   const metas = new Map<string, CacheMeta>();
   const records = new Map<string, unknown>();
   const key = (scope: string, kind: string, index: number) => JSON.stringify([scope, kind, index]);
+  const parse = (k: string) => JSON.parse(k) as [string, keyof CacheMeta["counts"], number];
   let written = 0;
   const clone = <T,>(value: T): T => structuredClone(value);
   const storage: CacheStorage = {
     async read(scope) {
       const meta = metas.get(scope);
       if (!meta) return null;
-      const list = (kind: string) => {
-        const found: unknown[] = [];
-        for (let i = 0; records.has(key(scope, kind, i)); i++) found.push(clone(records.get(key(scope, kind, i))));
-        return found;
-      };
+      const list = (kind: string) =>
+        [...records]
+          .map(([k, value]) => ({at: parse(k), value}))
+          .filter(({at}) => at[0] === scope && at[1] === kind)
+          .sort((a, b) => a.at[2] - b.at[2])
+          .map(({value}) => clone(value));
       return {meta: clone(meta), records: {messages: list("messages"), richMessages: list("richMessages"), requests: list("requests"), tasks: list("tasks")}};
     },
     async update(scope, change) {
       const write = change(metas.has(scope) ? clone(metas.get(scope)!) : undefined);
       if (!write) return;
+      const {starts, counts} = write.meta;
       for (const [k] of records) {
-        const [s, kind, index] = JSON.parse(k) as [string, keyof CacheMeta["counts"], number];
-        if (s === scope && index >= write.meta.counts[kind]) records.delete(k);
+        const [s, kind, index] = parse(k);
+        if (s === scope && (index < starts[kind] || index >= starts[kind] + counts[kind])) records.delete(k);
       }
       for (const {kind, index, value} of write.put) records.set(key(scope, kind, index), clone(value));
       written += write.put.length;
@@ -87,7 +95,7 @@ function memoryStorage() {
     async remove(scopes) {
       for (const scope of scopes) {
         metas.delete(scope);
-        for (const [k] of records) if ((JSON.parse(k) as string[])[0] === scope) records.delete(k);
+        for (const [k] of records) if (parse(k)[0] === scope) records.delete(k);
       }
     },
   };
@@ -231,6 +239,175 @@ describe("SessionCache", () => {
   });
 });
 
+// A conversation of count tasks as a server that pages them sends it: an
+// agent's message before the first task, then each task's user message,
+// its reply and a rich message of each.
+function conversation(count: number, seq = 1): CachedSession {
+  const at = (minute: number) => new Date(Date.UTC(2026, 11, 1, 0, minute)).toISOString();
+  const tasks: ServerTask[] = [];
+  const messages: Message[] = [{id: 0, role: "agent", content: "ready", time: at(0)}];
+  const richMessages: RichMessage[] = [{...rich("r-start", "ready"), timestamp: at(0)}];
+  for (let k = 0; k < count; k++) {
+    const id = 2 * k + 1;
+    tasks.push({...serverTask(id, "completed", seq), number: k + 1, started_at: at(k + 1)});
+    messages.push({id, role: "user", content: `task ${k}`, time: at(k + 1)}, {id: id + 1, role: "agent", content: `reply ${k}`, time: at(k + 1)});
+    richMessages.push({...rich(`r${k}`, `reply ${k}`), timestamp: at(k + 1), task_id: id});
+  }
+  return {epoch: "e1", seq, messages, richMessages, requests: [], tasks};
+}
+
+// The latest count tasks of session, with what belongs to them.
+function latest(session: CachedSession, count: number): CachedSession {
+  const first = session.tasks[session.tasks.length - count];
+  return {
+    ...session,
+    tasks: session.tasks.slice(-count),
+    messages: session.messages.filter((m) => m.id >= first.id),
+    richMessages: session.richMessages.filter((m) => m.task_id !== undefined && m.task_id >= first.id),
+  };
+}
+
+describe("SessionCache keeps the recent tasks", () => {
+  test("a save keeps the latest tasks, not the earlier ones the user read", async () => {
+    const memory = memoryStorage();
+    const cache = new SessionCache(memory.storage);
+    // What the replay gave: the latest CACHED_TASKS tasks of 50.
+    const all = conversation(50, 7);
+    const replayed = latest(all, CACHED_TASKS);
+    await cache.save("s", replayed);
+    const written = memory.written();
+    // The user read every earlier page: they go before the same objects.
+    await cache.save("s", all);
+    expect(memory.written()).toBe(written);
+    const loaded = await new SessionCache(memory.storage).load("s");
+    expect(loaded).toEqual(replayed);
+    // The earlier tasks load as they do after a connection.
+    expect(earlierTasks(loaded!.tasks)).toBe(50 - CACHED_TASKS);
+  });
+
+  test("a conversation that never had the window loaded saves only its latest tasks", async () => {
+    const memory = memoryStorage();
+    await new SessionCache(memory.storage).save("s", conversation(50, 3));
+    expect(memory.records.size).toBe(CACHED_TASKS * 4);
+    expect(await new SessionCache(memory.storage).load("s")).toEqual(latest(conversation(50, 3), CACHED_TASKS));
+  });
+
+  test("a short conversation is kept whole, with what came before the first task", async () => {
+    const memory = memoryStorage();
+    const short = conversation(3);
+    await new SessionCache(memory.storage).save("s", short);
+    expect(await new SessionCache(memory.storage).load("s")).toEqual(short);
+  });
+
+  test("a new task moves the window on: the records before it go, the others stay", async () => {
+    const memory = memoryStorage();
+    const cache = new SessionCache(memory.storage);
+    const before = conversation(CACHED_TASKS, 1);
+    await cache.save("s", before);
+    const written = memory.written();
+    // Task 21 starts: the same objects, and its user message and task.
+    const k = CACHED_TASKS;
+    const next: CachedSession = {
+      ...before,
+      seq: 2,
+      tasks: [...before.tasks, {...serverTask(2 * k + 1, "running", 2), number: k + 1}],
+      messages: [...before.messages, message(2 * k + 1, "task 21")],
+    };
+    await cache.save("s", next);
+    expect(memory.written()).toBe(written + 2);
+    const window = latest(next, CACHED_TASKS);
+    expect(memory.records.size).toBe(window.messages.length + window.richMessages.length + window.tasks.length);
+    expect(await new SessionCache(memory.storage).load("s")).toEqual(window);
+    // Saving goes on from there after a load.
+    const reloaded = new SessionCache(memory.storage);
+    const loaded = (await reloaded.load("s"))!;
+    const now = memory.written();
+    await reloaded.save("s", {...loaded, seq: 3, messages: [...loaded.messages, message(2 * k + 2, "reply 21")]});
+    expect(memory.written()).toBe(now + 1);
+    expect((await new SessionCache(memory.storage).load("s"))?.messages.at(-1)?.content).toBe("reply 21");
+  });
+
+  test("keeps fewer tasks when the latest hold more records than a server's cap", async () => {
+    const memory = memoryStorage();
+    const big = conversation(CACHED_TASKS);
+    // The last task's steps fill most of the cap.
+    const last = big.tasks.at(-1)!;
+    const steps = Array.from({length: MAX_CACHED_RECORDS_PER_SERVER - 10}, (_, i) => ({...rich(`step${i}`, "x"), task_id: last.id}));
+    const session = {...big, richMessages: [...big.richMessages, ...steps]};
+    await new SessionCache(memory.storage).save("s", session);
+    const loaded = (await new SessionCache(memory.storage).load("s"))!;
+    expect(loaded.tasks.length).toBeLessThan(CACHED_TASKS);
+    expect(loaded.tasks.at(-1)?.id).toBe(last.id);
+    expect(memory.records.size).toBeLessThanOrEqual(MAX_CACHED_RECORDS_PER_SERVER);
+  });
+
+  test("doesn't cache a task bigger than a server's cap, and lets go of the cache", async () => {
+    const memory = memoryStorage();
+    const cache = new SessionCache(memory.storage);
+    const small = conversation(2);
+    await cache.save("s", small);
+    const last = small.tasks.at(-1)!;
+    const steps = Array.from({length: MAX_CACHED_RECORDS_PER_SERVER + 1}, (_, i) => ({...rich(`step${i}`, "x"), task_id: last.id}));
+    await cache.save("s", {...small, seq: 2, richMessages: [...small.richMessages, ...steps]});
+    expect(memory.metas.has("s")).toBe(false);
+    expect(memory.records.size).toBe(0);
+    // It caches again once it fits.
+    await cache.save("s", {...small, seq: 3});
+    expect((await new SessionCache(memory.storage).load("s"))?.seq).toBe(3);
+  });
+
+  test("a server that doesn't number its tasks is kept whole or not at all", async () => {
+    const memory = memoryStorage();
+    const all = conversation(30);
+    const unnumbered = {...all, tasks: all.tasks.map((task) => ({...task, number: undefined}))};
+    await new SessionCache(memory.storage).save("s", unnumbered);
+    expect(await new SessionCache(memory.storage).load("s")).toEqual(unnumbered);
+  });
+
+  test("a save lets go of old caches and those beyond the cap, at most every interval", async () => {
+    const memory = memoryStorage();
+    let now = 1_000_000_000_000;
+    const cache = new SessionCache(memory.storage, () => now);
+    // The first save evicts; those within the interval after it don't.
+    for (let i = 0; i < MAX_CACHED_SERVERS + 3; i++) {
+      now += 10;
+      await cache.save(`server-${i}`, session([message(0, `task ${i}`)], [], 1));
+    }
+    expect(memory.metas.size).toBe(MAX_CACHED_SERVERS + 3);
+    now += EVICT_INTERVAL_MS;
+    await cache.save("server-0", session([message(0, "task 0, again")], [], 2));
+    const kept = [...memory.metas.keys()];
+    expect(kept).toHaveLength(MAX_CACHED_SERVERS);
+    expect(kept).toContain("server-0");
+    expect(kept).not.toContain("server-1");
+  });
+
+  test("a cache of the earlier layout is dropped, not read", async () => {
+    // Version 2 kept the whole conversation by places from 0, without
+    // starts.
+    const memory = memoryStorage();
+    await new SessionCache(memory.storage).save("s", session([message(0, "task")], [], 3));
+    const old: Partial<CacheMeta> = {...memory.metas.get("s")!};
+    delete old.starts;
+    memory.metas.set("s", old as CacheMeta);
+    expect(await new SessionCache(memory.storage).load("s")).toBeNull();
+    expect(memory.metas.has("s")).toBe(false);
+    expect(memory.records.size).toBe(0);
+  });
+
+  test("a restored window paints as the conversation did and resumes from its point", async () => {
+    const memory = memoryStorage();
+    const all = conversation(40, 9);
+    const window = latest(all, CACHED_TASKS);
+    await new SessionCache(memory.storage).save("s", all);
+    const loaded = (await new SessionCache(memory.storage).load("s"))!;
+    const restored = conversationReducer(initialConversation, {type: "restore", cached: loaded});
+    const expected = conversationReducer(initialConversation, {type: "restore", cached: window});
+    expect(restored).toEqual(expected);
+    expect(restored.synced).toEqual({epoch: "e1", seq: 9});
+  });
+});
+
 describe("cachesToEvict", () => {
   const now = 2_000_000_000_000;
   test("lets go of caches not used for the TTL", () => {
@@ -256,16 +433,24 @@ describe("cachesToEvict", () => {
     expect(cachesToEvict(caches, now, caches[0].scope)).toEqual([]);
   });
 
-  test("lets go of the least recently used past the records' budget, never the open one", () => {
-    const big = MAX_CACHED_RECORDS / 2;
+  test("lets go of the least recently used past the records' budget", () => {
+    const big = MAX_CACHED_RECORDS_PER_SERVER;
+    const fill = MAX_CACHED_RECORDS / big - 1;
     const caches = [
       {scope: "open", usedAt: now - 9000, records: big},
-      {scope: "newest", usedAt: now - 1000, records: big},
+      ...Array.from({length: fill}, (_, i) => ({scope: `big-${i}`, usedAt: now - 1000 - i, records: big})),
       {scope: "newer", usedAt: now - 2000, records: 10},
       {scope: "older", usedAt: now - 3000, records: 1},
     ];
     expect(cachesToEvict(caches, now, "open")).toEqual(["newer", "older"]);
-    // Bigger than the budget on its own: the open one still stays.
-    expect(cachesToEvict([{scope: "open", usedAt: now, records: MAX_CACHED_RECORDS * 2}, {scope: "s", usedAt: now, records: 1}], now, "open")).toEqual(["s"]);
+  });
+
+  test("lets go of a cache bigger than a server's cap, the open one's too", () => {
+    const caches = [
+      {scope: "open", usedAt: now, records: MAX_CACHED_RECORDS_PER_SERVER + 1},
+      {scope: "huge", usedAt: now, records: MAX_CACHED_RECORDS_PER_SERVER * 2},
+      {scope: "s", usedAt: now, records: 1},
+    ];
+    expect(cachesToEvict(caches, now, "open")).toEqual(["open", "huge"]);
   });
 });

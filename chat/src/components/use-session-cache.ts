@@ -13,7 +13,9 @@ const CACHE_SAVE_INTERVAL_MS = 2000;
 // useSessionCache keeps the conversation cache current (lib/session-cache),
 // at most every CACHE_SAVE_INTERVAL_MS, and once more when the page is
 // hidden: a reload shows the transcript at once and connects from where
-// it left off. A save writes only the messages that changed.
+// it left off. A save keeps only the recent tasks (lib/session-cache's
+// recentWindow), not the earlier ones the user read, and writes only the
+// messages that changed.
 export function useSessionCache({
   agentAPIUrl,
   synced,
