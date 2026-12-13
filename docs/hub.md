@@ -228,9 +228,21 @@ Open `http://hub.vpn:3290/` on a desktop or a phone that is on the VPN, and sign
 ![The hub's sign-in](screenshots/hub-sign-in.png)
 
 The token goes to the hub once and comes back as an HttpOnly cookie signed with it; the page never
-stores the token. The hub accepts the cookie for 30 days from the sign-in. Changing `--token`
-signs every browser out. A wrong token is refused on the spot, and the eye button shows what you
-pasted.
+stores the token. The hub accepts the cookie for 30 days from the sign-in. A wrong token is
+refused on the spot, and the eye button shows what you pasted. After 10 wrong tokens from one
+address in 10 minutes (sign-ins and requests with the token as a bearer token alike), the hub
+refuses that address, the right token too, until the oldest of them is 10 minutes old (429, with
+`Retry-After`); signing in clears the count. The address is the connection's (an IPv6 one with its
+/64): behind a reverse proxy, every browser shares the proxy's.
+
+<a id="sign-out-everywhere"></a>
+
+**Sign out everywhere…**, at the bottom of the [settings](#favorites), signs every browser out at
+once, this one too, such as a phone you lost or a cookie copied elsewhere, after asking. Pages open
+elsewhere lose the hub at once (their event streams, and the chats and terminals open through
+it), and the [push](#push) devices those sessions renewed stop until they sign in again. The hub
+token stays as it is: sign in again with it, and scripts that send it as a bearer token keep
+working. Changing `--token` also signs every browser out, but ends every push device too.
 
 A hub behind a sign-in of its own, such as a Coder workspace app or a private VPN, can run
 without a token: `--no-token` (instead of `--token`) skips this page, and everyone who reaches
@@ -688,7 +700,10 @@ shows it at once instead of loading its chat again. A chat kept out of sight hol
 a few seconds after you switch away it closes its event stream and terminal, and when you come back
 it picks up what changed meanwhile ([Connection and caching](chat-ui.md#connection-and-caching)).
 The list's states, badges and alerts come from the hub's own stream, so they keep following every
-agent.
+agent. When the hub restarts on another release while the page is open, a note offers to reload the
+page (**Reload**); until you do, each chat kept from before loads the new release the next time you
+open it, and the one you are looking at stays as it is, draft and all, until you switch away and
+back.
 **New tab** opens the chat on its own, and **×** goes back to the overview, past Issues too when you
 opened the agent from there; **Esc** steps back one level (from an agent opened from Issues, to
 Issues). The hub's mark at the top of the list also goes back to the overview from anywhere. Each
@@ -1058,7 +1073,8 @@ The trash button stops pushing to a device. A device removed from another one st
 next time its page opens, it turns push off there, and only turning push on again on that device
 brings it back. A device also stops when its sign-in ends: **Sign out of this browser**, at the
 bottom of the settings, has the hub stop pushing to this one as it signs out, and the hub forgets a
-device whose session (30 days from signing in) ran out, or that subscribed under another hub token.
+device whose session (30 days from signing in) ran out or ended with
+[**Sign out everywhere…**](#sign-out-everywhere), or that subscribed under another hub token.
 Signing in again and opening the hub renews it.
 
 ![Hub settings at its Push tab: this device getting finished tasks, following the pinned agents and Client work, with quiet hours](screenshots/hub-settings-push.png)
@@ -1178,6 +1194,11 @@ right is forgotten, it closes.
   metadata, or `0.0.0.0` ([`agentapi host`](#agentapi-host)). Any LAN address stays reachable, so
   a machine with the secret can still have the hub send requests (`POST /jobs`, `DELETE
   /jobs/<key>`) to another machine on the network.
+- An instance's events name the URL the hub sends its token to, and so does a URL a signed-in user
+  adds. So the hub reaches an instance only at another machine's address, checked before every
+  request and at every connection, without following redirects: never a link-local address such as
+  a cloud's metadata, `0.0.0.0`, or its own loopback unless `--allow-loopback-instances`
+  ([Instance addresses](#instance-addresses)). As with launchers, any LAN address stays reachable.
 - The hub forwards an instance's requests (the chat, approvals, updates) only while it is
   connected: it reads that instance's summary at its URL. While it connects (after the hub
   restarts, a stream drops or an event moved the instance), the proxy answers 503 and sends
@@ -1185,7 +1206,10 @@ right is forgotten, it closes.
 - The session cookie is HttpOnly and SameSite=Lax, and holds the time it was issued, signed with
   the hub token (HMAC), rather than the token. The hub refuses one older than 30 days, whatever the
   browser keeps. Signing out only clears the browser's copy: a cookie copied elsewhere still works
-  until it expires or `--token` changes. The proxy drops the browser's cookies and its `Authorization`, `Origin`, `Referer` and
+  until it expires, [**Sign out everywhere…**](#sign-out-everywhere) ends every session (it moves
+  on the sessions' epoch, which the cookie's signature covers and the hub's database keeps), or
+  `--token` changes. Ten wrong tokens from one address in 10 minutes refuse it for the rest of
+  them, so the token can't be guessed at the network's speed; give it 32 random bytes all the same. The proxy drops the browser's cookies and its `Authorization`, `Origin`, `Referer` and
   `Sec-Fetch-*` headers, and drops the instance's `Set-Cookie`, so neither side's credentials
   reach the other.
 - A page of another site can't make the hub change anything or send an instance a task, with or
@@ -1246,6 +1270,8 @@ right is forgotten, it closes.
 | Opening an instance answers `the hub isn't connected to the instance yet` (503) | The hub hasn't read its summary at its URL since the hub started, the stream dropped, or the instance moved | Wait until its row shows it connected |
 | The hub logs "An instance added by hand keeps its URL" | It was added by one URL, and its webhook names another | Make `--public-url` the URL it was added by, or forget it and let its webhook add it |
 | The hub logs "Refused an instance event that names no server ID" | Something that isn't Tendyard sent it, signed with the hub's secret | Find which machine with the secret sends it |
+| Unreachable: `127.0.0.1 is the hub's own machine (loopback): start the hub with --allow-loopback-instances to reach it`; the hub logs "The hub doesn't reach instances on its own machine" at startup | The instance is on the hub's machine and joined it by `localhost`; hubs before 5.18 reached it without a flag ([Instance addresses](#instance-addresses)) | Start the hub with `--allow-loopback-instances` (or `AGENTAPI_HUB_ALLOW_LOOPBACK_INSTANCES=1`), or join the machine with the hub's LAN address |
+| An instance never appears; the hub logs "Refused an instance event with a URL the hub doesn't reach" | Its `--public-url` is link-local, `0.0.0.0`, not http or https, or has a user and password, a query or a fragment | Fix `--public-url` and run `agentapi hub join` again |
 | Unreachable, and the hub's VPN client runs in userspace | The hub's connections don't go through the VPN | Set `ALL_PROXY` to the VPN client's SOCKS5 proxy for the hub |
 | "is it AgentAPI 1.1 or later?" when adding | The URL answers without a Tendyard summary | Check that the URL is the instance's |
 | The page says the hub didn't answer | Wrong address, or the hub isn't running | Open `http://<hub>:3290/api/session`; it answers JSON when the hub runs |
@@ -1256,7 +1282,7 @@ right is forgotten, it closes.
 | A row says **Update failed** | Checking or downloading the release failed, or the new version wouldn't start with this instance's settings | Hover it, or open **Update Tendyard…**, for the error; then try again. The instance keeps its program meanwhile ([Updating from the hub](#updating-from-the-hub)) |
 | The first start after an upgrade logs "The hub's file of instances doesn't parse" | The `instances.json` it imported was damaged, such as by an edit by hand | The hub moved it aside (`instances.json.corrupt-<time>`) and started empty. Joined instances come back with their next heartbeat. To get the rest back, stop the hub, move `hub.db*` aside, copy `instances.json.bak` (the file as the hub found it) to `instances.json`, and start it again: it imports the files again |
 | The hub doesn't start: `instances.json is of a newer hub`, or `hub.db … of a newer hub` | A newer hub wrote the file or the database | Run the newer hub ([Storage, backup and downgrade](#storage-backup-and-downgrade)) |
-| The hub doesn't start: `hub.db is in use by another hub` | Another hub runs on the same `--state` directory | Stop the other hub, or give this one a directory of its own |
+| The hub doesn't start: `hub.db is in use by another hub` (or `<name>.db`) | Another hub runs with the same `--state` | Stop the other hub, or give this one a `--state` of its own, such as `--state ~/.agentapi/hub/test.json` |
 | The hub logs "The hub keeps its state in its database and doesn't read this file" | A JSON file of a hub before its database is next to `hub.db` again, such as one put back by hand | Nothing to do: the database has the state. To import the files again instead, stop the hub and move `hub.db*` aside |
 | A machine stays offline in Issues; the hub logs "Refused a host event with another launcher's token than the machine's" | The hub pins a machine's name to the launcher token it first came with. The launcher has a new token (its `~/.agentapi/host.token` was deleted, or the machine was set up again), or another machine with the hub's secret uses the name | If it is your machine: stop its jobs, and once it shows offline, forget it with its **×** in Issues ([Issues](#issues)); it joins with its next heartbeat. If it isn't, change the hub's `--secret` and join your machines again |
 | A machine doesn't show in Issues, or stays offline; the hub logs "Refused a host event with a URL the hub doesn't call" | The launcher reports a URL the hub doesn't call a launcher at: on loopback (it joined the hub by `localhost` on the hub's machine), link-local, or with a user and password in it ([`agentapi host`](#agentapi-host)) | Join the machine with the hub's LAN address (`agentapi hub join http://<hub's LAN address>:3290/hooks …`) and restart the launcher, or set the `host` section's `public-url`; for a launcher on the hub's machine, starting the hub with `--allow-loopback-launchers` also works |
@@ -1277,7 +1303,7 @@ failed.
 | `--no-token` | `false` | No sign-in: everyone who reaches the hub is in (only behind a sign-in of its own) |
 | `--secret` | `AGENTAPI_HUB_SECRET` | Secret the Tendyard instances sign their events with; required |
 | `--instance-token` | `AGENTAPI_HUB_INSTANCE_TOKEN`, else `AGENTAPI_API_TOKEN` | API token sent to the Tendyard instances |
-| `--state` | `~/.agentapi/hub/instances.json` | The hub's directory: its database is `hub.db` there, which imports this file (and the others of a hub before its database) once |
+| `--state` | `~/.agentapi/hub/instances.json` | The hub's state: its database is next to it, named after it (`hub.db` for `instances.json`, `<name>.db` for `<name>.json`), and imports this file (and the others of a hub before its database) once ([Storage, backup and downgrade](#storage-backup-and-downgrade)) |
 | `--port` | `3290` | Port to listen on |
 | `--bind` | all interfaces | Address to listen on, such as the VPN address |
 | `--allowed-hosts` | any | Names browsers open the hub by, besides IP addresses and `localhost` (comma-separated, `*` for any); instances' events come by any name |
@@ -1286,11 +1312,44 @@ failed.
 | `--github-app-file` | `github-app.json` next to `--state` | The GitHub App file of a hub before its database, imported once; the database keeps the app `/github/connect` registers |
 | `--push-service-hosts` | the browsers' push services | Hosts the hub sends [push](#push) to besides Google's, Apple's, Mozilla's and Microsoft's push services: a name, or `.domain` for its subdomains (comma-separated) |
 | `--allow-loopback-launchers` | `false` | Calls a launcher at a loopback address, such as one on the hub's machine that joined it by `localhost` ([`agentapi host`](#agentapi-host)) |
+| `--allow-loopback-instances` | `AGENTAPI_HUB_ALLOW_LOOPBACK_INSTANCES`, else `false` | Reaches a Tendyard instance at a loopback address, such as one on the hub's machine at `http://127.0.0.1:3284` that joined it by `localhost`; without it such an instance shows unreachable ([Instance addresses](#instance-addresses)) |
 
 The hub reaches the instances, and the browsers' push services, through the proxy of the environment (`HTTP_PROXY`, `HTTPS_PROXY`,
 `ALL_PROXY`). It gives up connecting after 30 seconds (10 for the TLS handshake) and waiting for an
-answer's headers after 15; the summary streams and the pages it proxies stay open. It reaches the
-launchers directly, without the proxy, and follows no redirect of theirs.
+answer's headers after 15; the summary streams and the pages it proxies stay open. It follows no
+redirect of an instance's. It reaches the launchers directly, without the proxy, and follows no
+redirect of theirs.
+
+<a id="instance-addresses"></a>
+
+#### Instance addresses
+
+The hub reads an instance's summaries, and proxies the chat to it, at the URL its events name
+(`--public-url` of `agentapi hub join`) or the URL it was added by, and sends the instance's token
+there. So it takes only an http or https URL without a user and password, a query or a fragment,
+and connects only to an address of another machine: private LAN and VPN addresses are fine; link-local
+addresses (`169.254.0.0/16`, `fe80::/10`, such as a cloud's metadata at `169.254.169.254`),
+`0.0.0.0` and multicast addresses never are, and its own machine's loopback (`127.0.0.1`, `::1`,
+`localhost`) only with `--allow-loopback-instances`. It checks the URL before every request, and
+the address a name resolves to at every connection. Through a proxy (`HTTP_PROXY`), the proxy
+resolves names, so the hub checks only the URL's address or `localhost` there.
+
+- An event with a URL the hub never reaches is refused (400), and the hub logs "Refused an instance
+  event with a URL the hub doesn't reach".
+- An instance on loopback without the flag is still added, but shows unreachable at once with the
+  error `127.0.0.1 is the hub's own machine (loopback): start the hub with
+  --allow-loopback-instances to reach it`. The hub sends it nothing. Adding one by its URL is
+  refused (400) with the same error.
+- An instance on the hub's machine needs no flag when it joins with the hub's LAN address, as the
+  startup log has it: `{ip}` in `--public-url` is then the machine's LAN address. One that joined by
+  `localhost` (`agentapi hub join http://127.0.0.1:3290/hooks …`) reports `127.0.0.1`.
+
+**Upgrading from 5.17 or earlier:** those hubs reached loopback instances without a flag. After the
+upgrade, an instance the hub kept at a loopback URL shows unreachable with that error, and the hub
+logs at startup "The hub doesn't reach instances on its own machine (loopback) without
+--allow-loopback-instances", listing them. Add `--allow-loopback-instances` to the hub's
+`ExecStart` (or `AGENTAPI_HUB_ALLOW_LOOPBACK_INSTANCES=1` to its environment file) and restart it,
+or join those machines again with the hub's LAN address.
 
 ### `agentapi host`
 
@@ -1365,6 +1424,7 @@ running Tendyard instances, which then no longer follow their conversation for t
 | `GET /api/session` | `{"authenticated": true}` when the request carries the session or the hub token |
 | `POST /api/session` | `{"token": …}` signs in and sets the session cookie |
 | `DELETE /api/session` | Signs out; with `{"endpoint"}`, the browser's push endpoint, the hub stops [pushing](#push) to it too |
+| `POST /api/session/revoke-all` | [Signs every browser out](#sign-out-everywhere), the caller's too, and stops pushing to the devices their sessions renewed: `{"authenticated", "ended_devices"}` (`authenticated` stays true only for a caller with the hub token as a bearer token, which still works). 409 on a hub with `--no-token` |
 | `GET /api/instances` | The instances: who each one is, its summary, its connection, the state its row shows (`state`: `needs-you`, `working`, `unread`, `idle`, `muted`, `connecting`, `unreachable` or `stopped`), when what its row shows last changed (`changed_at`, RFC 3339; see [Recent changes](#recent-changes)), its place among the pinned ones (`pin`, from 1; none when it isn't pinned) and how long the hub saw it working (`work`: `last_24h_seconds` and `last_7d_seconds` of the spans that ended, as of the response, and `working_since` while it works; see [Work time](#work-time)); and the hub's own version (`hub_version`) |
 | `POST /api/instances` | `{"url": …, "token": …}` adds an instance by its URL |
 | `PATCH /api/instances/{id}` | `{"group": …}` puts an instance in a group, `""` in none; `{"muted": true}` mutes what it waits for now, until that changes (409 when it waits for nothing), `false` ends the mute; `{"pinned": true}` pins it below the pinned ones, `false` unpins it |
@@ -1401,7 +1461,8 @@ running Tendyard instances, which then no longer follow their conversation for t
 | `/i/{id}/…` | The instance's own API and chat, through the hub; the page updates an instance with `POST /i/{id}/update` and cancels with `DELETE`, and updates its agent CLI with `POST /i/{id}/agent/update` and cancels with `DELETE` ([the agent CLI](api.md#updating-the-agent-cli)). The summary in `GET /api/instances` has each one's `agent_cli`: the CLI's version, whether it is updatable, and how far an update is |
 
 Browser API routes need the session cookie or `Authorization: Bearer <hub token>`;
-`/api/session` handles sign-in. Machine requests to `/hooks`, `/api/providers/sync` and
+`/api/session` handles sign-in. After 10 wrong tokens from one address in 10 minutes, a sign-in or
+a request with a bearer token from it is 429, with `Retry-After`. Machine requests to `/hooks`, `/api/providers/sync` and
 `/api/github/token` use signatures instead; the token request also needs the launcher’s host token.
 `/api/dispatch` also accepts the dispatch token. Instance tokens never appear in any response.
 A refused or failed request answers `{"code": …, "message": …, "error": …}`: `code` is the route's own (such as
@@ -1414,22 +1475,35 @@ A refused or failed request answers `{"code": …, "message": …, "error": …}
 | --- | --- | --- |
 | `~/.agentapi/config.yaml` | `agentapi hub join` | The hub's webhook and `allow-update`, read by every `agentapi server` |
 | `~/.agentapi/instances/` | `agentapi server` | The Tendyard instances running on this machine, for `join` and `agentapi list` |
-| `~/.agentapi/hub/hub.db` | `agentapi hub serve` | The hub's SQLite database (0600, with `hub.db-wal` beside it while the hub runs): the instances the hub knows, their groups and pins, when each last changed, the spans each worked in the last 7 days, the URL where the hub last read each one's summary, and tokens of the ones added by hand; the [favorites](#favorites); the [activity](#activity) of the last 366 days, hour by hour (UTC), with its breakdown by UTC day and the dispatch's counts; the delivery IDs of the events whose signature still holds; the [issue dispatch's](#issues) machines with their launchers' tokens and its jobs; the GitHub App and its private key; the [model providers](#model-providers) and their keys; the [push](#push) key (VAPID) and devices; and the copy of OpenRouter's prices |
+| `~/.agentapi/hub/hub.db` | `agentapi hub serve` | The hub's SQLite database (0600, with `hub.db-wal` beside it while the hub runs; `<name>.db` for `--state <name>.json`): the instances the hub knows, their groups and pins, when each last changed, the spans each worked in the last 7 days, the URL where the hub last read each one's summary, and tokens of the ones added by hand; the [favorites](#favorites); the [activity](#activity) of the last 366 days, hour by hour (UTC), with its breakdown by UTC day and the dispatch's counts; the delivery IDs of the events whose signature still holds; the [issue dispatch's](#issues) machines with their launchers' tokens and its jobs; the GitHub App and its private key; the [model providers](#model-providers) and their keys; the [push](#push) key (VAPID) and devices; and the copy of OpenRouter's prices |
 | `~/.agentapi/hub/*.json.pre-sqlite` | `agentapi hub serve` | The JSON files of a hub before its database (`instances.json`, `activity.json`, `instances.deliveries.json`, `dispatch.json`, `github-app.json`, `providers.json`, `push.json`, `openrouter.json`), as its first start imported them, kept for a downgrade |
 | `~/.agentapi/hub-providers.json` | `agentapi server` | On each machine, beside its config file: the providers the hub last answered, sealed with the hub's secret, which stand in at the next start until the hub answers |
 
 ### Storage, backup and downgrade
 
-The hub keeps everything it knows in `hub.db` in the directory of `--state`. Each change is in
+The hub keeps everything it knows in one database next to `--state`, named after it: `hub.db` for
+the default `instances.json`, `<name>.db` for `<name>.json` (or a `--state` without `.json`). Each change is in
 memory at once and in the database within a second, written in one
 transaction with the changes made with it: a dispatch's round and the count it adds to the activity
 are both kept or both lost, so a crash never counts a round twice. When the hub stops, it writes
-what it hasn't yet. One hub at a time opens the database; a second one on the same directory
-doesn't start. A database of a newer hub stops an older one rather than be written by a hub that
+what it hasn't yet. One hub at a time opens a database; a second one with the same `--state`
+doesn't start. Hubs with different `--state` files share a directory, each with its own database
+(`--state hub.json` shares `hub.db` with the default, so don't use that name beside it). A database of a newer hub stops an older one rather than be written by a hub that
 doesn't know its tables.
 
+**Hubs of 5.17** named the database `hub.db` whatever `--state` was. A hub with the default
+`--state` keeps using it. A hub with another `--state` renames it to `<name>.db` on its first
+start, once, when that `hub.db` is its own: 5.17's import renamed its `--state` file to
+`<name>.json.pre-sqlite`, and no newer hub has claimed it (the database records the `--state` file
+it is of). Otherwise it starts a database of its own and logs "a hub.db of 5.17 in its directory
+names no --state file" with the `mv` command, for you to run with the hub stopped if that `hub.db`
+is its own.
+
 **The first start after the upgrade** imports the JSON files a hub before its database kept in that
-directory, all in one transaction, then renames each one to `<name>.json.pre-sqlite`. A file that
+directory, all in one transaction, then renames each one to `<name>.json.pre-sqlite`. Its own
+`--state` file and `<name>.deliveries.json` go to its own database; the files every hub in the directory
+shared (`activity.json`, `dispatch.json`, `github-app.json`, `providers.json`, `push.json`,
+`openrouter.json`) go to the first hub that imports, and the next one finds them renamed. A file that
 didn't parse is handled as before: `instances.json` and `activity.json` are moved aside
 (`.corrupt-<time>`) and the hub starts without them, the delivery IDs and OpenRouter's list are
 dropped, and a damaged or newer `dispatch.json`, `github-app.json`, `providers.json` or `push.json`

@@ -23,9 +23,9 @@ func TestThrottleBuildsWhatItSends(t *testing.T) {
 		builds++
 		return transcript.RichMessage{MessageID: "m", Role: "assistant", Content: []transcript.RichContentBlock{{Type: "text", Text: strconv.Itoa(builds)}}}, true
 	}
-	require.True(t, h.a.runOnLoop(func() {
+	require.True(t, h.a.sess.RunOnLoop(func() {
 		for range 1000 {
-			h.a.emitThrottled("m", build)
+			h.a.sess.EmitThrottled("m", build)
 		}
 	}))
 	assert.Equal(t, 1, builds, "the first change is sent at once")
@@ -101,7 +101,7 @@ func TestExitSendsWhatWaits(t *testing.T) {
 	require.Len(t, h.sink.Snapshots("result-c1"), 1)
 
 	h.pi.exit(nil)
-	<-h.a.host.LoopDone()
+	<-h.a.sess.Host.LoopDone()
 	snaps := h.sink.Snapshots("assistant-5")
 	assert.Equal(t, []string{"abc"}, texts(snaps[len(snaps)-1], "text"))
 	results := h.sink.Snapshots("result-c1")

@@ -1,9 +1,6 @@
 // Syntax highlighting of a whole file, line by line, for the file viewer.
 
-import {createLowlight} from "lowlight";
-import {common} from "./highlight-langs";
-
-const lowlight = createLowlight(common);
+import {lowlight} from "./highlight-langs";
 
 // Files longer than this are shown without highlighting, to stay fast.
 export const MAX_HIGHLIGHT_CHARS = 200_000;

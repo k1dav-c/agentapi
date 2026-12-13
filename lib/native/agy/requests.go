@@ -33,7 +33,7 @@ var optionKinds = map[string]agentstate.OptionKind{
 
 // openPermission reports an approval Antigravity CLI asks for.
 func (a *Adapter) openPermission(rpcID json.RawMessage, p permissionParams) {
-	if !a.isTurnActive() {
+	if !a.sess.TurnActive() {
 		// Nothing can answer it: ACP has the agent ask during a prompt.
 		a.answer(rpcID, permissionResult{Outcome: permissionOutcome{Outcome: "cancelled"}}, nil)
 		return
@@ -81,7 +81,7 @@ func (a *Adapter) openPermission(rpcID json.RawMessage, p permissionParams) {
 		a.answer(rpcID, permissionResult{Outcome: permissionOutcome{Outcome: "selected", OptionID: perm.allow}}, nil)
 		return
 	}
-	a.loop.sink.RequestOpened(req)
+	a.sess.Sink().RequestOpened(req)
 }
 
 // allowOption is the option that approves the call once, else always.
@@ -115,7 +115,7 @@ func (a *Adapter) approvePermissions() {
 	}
 	a.mu.Unlock()
 	for _, p := range approve {
-		a.loop.sink.RequestClosed(p.id)
+		a.sess.Sink().RequestClosed(p.id)
 		a.answer(p.rpcID, permissionResult{Outcome: permissionOutcome{Outcome: "selected", OptionID: p.allow}}, nil)
 	}
 }
@@ -124,7 +124,7 @@ func (a *Adapter) approvePermissions() {
 func (a *Adapter) Respond(ctx context.Context, requestID string, response agentstate.Response) error {
 	a.mu.Lock()
 	p := a.permissions[requestID]
-	if a.exited || p == nil || p.answer.Answering {
+	if a.sess.ExitedLocked() || p == nil || p.answer.Answering {
 		a.mu.Unlock()
 		return native.ErrRequestNotFound
 	}
@@ -168,7 +168,7 @@ func (a *Adapter) cancelPermissions(withdraw bool) {
 	a.mu.Unlock()
 	for i, id := range cancel {
 		if withdraw {
-			a.loop.sink.RequestClosed(id)
+			a.sess.Sink().RequestClosed(id)
 		}
 		a.answer(ids[i], permissionResult{Outcome: permissionOutcome{Outcome: "cancelled"}}, nil)
 	}

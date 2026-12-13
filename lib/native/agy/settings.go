@@ -122,7 +122,7 @@ func (a *Adapter) SettingOptions(context.Context) (native.SettingOptions, error)
 // session/set_model and session/set_config_option. Bypass keeps agy in
 // its default mode and has the adapter approve its requests.
 func (a *Adapter) ApplySettings(ctx context.Context, s agentstate.Settings) error {
-	if err := a.ready(); err != nil {
+	if err := a.sess.Ready(); err != nil {
 		return err
 	}
 	options, err := a.SettingOptions(ctx)
@@ -150,7 +150,7 @@ func (a *Adapter) ApplySettings(ctx context.Context, s agentstate.Settings) erro
 		a.bypass = s.PermissionMode == agentstate.PermissionModeBypass
 		a.mu.Unlock()
 		if s.PermissionMode == agentstate.PermissionModeBypass {
-			a.post(a.approvePermissions)
+			a.sess.Post(a.approvePermissions)
 		}
 	}
 	if s.Model != "" {

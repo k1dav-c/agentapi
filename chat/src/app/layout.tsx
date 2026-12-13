@@ -18,8 +18,11 @@ const geistMono = Geist_Mono({
 });
 
 // The tab title is rendered by ChatProvider: it follows the agent's state.
+// tendyard-version: the program that serves the page fills in its version
+// (lib/app-version.ts).
 export const metadata: Metadata = {
   description: "Chat with and control your remote coding agent.",
+  other: {"tendyard-version": "magic-app-version-placeholder"},
 };
 
 export const viewport: Viewport = {

@@ -113,7 +113,9 @@ Each agent message has buttons to show it as raw text instead of Markdown (each 
 to search inside it, and to copy it; your prompt has a copy button. A table wider than the column
 scrolls sideways, with a shade at the right edge while there is more; its button at the top right
 (always shown on a touch screen) opens it in a popup as wide as the window. A task with many steps
-shows its latest 40; **Show *n* earlier steps** brings back the rest.
+shows its latest 40; **Show *n* earlier steps** brings back the rest. A code block that names its
+language (```` ```go ````) is colored by its syntax; on a page's first load the colors come a moment
+after the text.
 
 Copying a selection from rendered Markdown (a message, a task's Markdown preview, a Markdown file's
 preview) copies its Markdown: list markers and indentation, code fences, emphasis and links stay as

@@ -105,7 +105,9 @@ func (h *Hub) follow(ctx context.Context, id string) {
 		if failing.IsZero() {
 			failing = now
 		}
-		grace := now.Sub(failing) < h.config.ConnectGrace
+		// An address the hub refuses won't change by waiting: unreachable
+		// at once, with the reason (and the flag to set for loopback).
+		grace := now.Sub(failing) < h.config.ConnectGrace && !refusedAddress(err)
 		if h.streamFailed(ctx, id, err, heard, now, grace) {
 			return
 		}
@@ -243,6 +245,11 @@ func (e *otherInstanceError) Error() string {
 // another instance. It returns when the stream last said anything (a
 // summary or a heartbeat), zero if it never opened.
 func (h *Hub) readSummaries(ctx context.Context, instance Instance, got func(instanceapi.SummaryBody)) (heard time.Time, err error) {
+	// Also a URL kept before the hub checked them, or one on its machine
+	// without --allow-loopback-instances.
+	if err := h.checkInstanceURL(instance.URL); err != nil {
+		return heard, err
+	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, instance.URL+"/events?only=summary", nil)

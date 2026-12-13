@@ -5,7 +5,7 @@ import {ArrowLeft, ExternalLink, X} from "lucide-react";
 import {AgentMark} from "@/components/agent-mark";
 import {Button} from "@/components/ui/button";
 import {HEADER_ACTIONS_ID} from "@/app/header";
-import {fromFrame, messageFromHub, openFromFrame, type FrameInstance} from "@/lib/hub-frame-messages";
+import {fromFrame, messageFromHub, openFromFrame, readyFromFrame, type FrameInstance} from "@/lib/hub-frame-messages";
 import {cn} from "@/lib/utils";
 import {HubClock} from "./clock";
 import {setFrameFavorites} from "./frame-favorites";
@@ -37,7 +37,7 @@ export function FrameBar() {
     };
     window.addEventListener("message", onMessage);
     // On every load of the chat, a reload too: the hub answers each.
-    window.parent.postMessage(fromFrame("ready"), window.location.origin);
+    window.parent.postMessage(readyFromFrame(), window.location.origin);
     return () => window.removeEventListener("message", onMessage);
   }, []);
   const back = () => window.parent.postMessage(fromFrame("back"), window.location.origin);

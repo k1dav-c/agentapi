@@ -89,7 +89,7 @@ emitter. Handlers call the conversation and read state from the emitter.
 | `lib/provider/` | The [model providers](#model-providers) an agent can run on instead of its own: `Provider` and its checks, its models' prices (`prices.go`: `ModelPrice`, `PriceTable`, `Source.Prices`), `Source` (the config file's `providers` section, read again when it changes, then the hub's; the models a provider lists, kept 10 minutes) and `HubSync`, which gets the hub's every minute, sealed with the hub's secret (`Seal`, `Open`) |
 | `lib/providerproxy/` | The [provider proxy](#model-providers) the agents call the model providers through, so they never get a key: on `127.0.0.1` from the first `Endpoint`, a token per process, `/<id>/anthropic/…` and `/<id>/openai/…` sent on to the provider with its key, and each provider's health over the last hour |
 | `lib/providerlog/` | The provider ledger, `provider-ledger.jsonl` beside the config file: which [model provider](#model-providers) each Claude Code or Codex session ran on, from when, which attributes Claude Code's calls to their provider |
-| `lib/native/agentio` | What those adapters share to run their agent: the process and its loop (`Host`), writing to its stdin, matching its responses to the requests waiting for them, where the answer to one of its requests stands (`Answer`), lenient decoding with drift warnings, the snapshot throttle, and `TurnGate`, the turn bookkeeping of the `pi` and `agy` adapters (whether a turn runs, its number, whether it was interrupted) |
+| `lib/native/agentio` | What those adapters share to run their agent: the process and its loop (`Host`), writing to its stdin, matching its responses to the requests waiting for them, where the answer to one of its requests stands (`Answer`), lenient decoding with drift warnings, the snapshot throttle, `TurnGate`, the turn bookkeeping (whether a turn runs, its number, whether it was interrupted), and `Session`, the skeleton the `pi` and `agy` adapters run on: the process and its loop, whether the agent started and exited, the turn, the end of its output, the close that interrupts a running turn first, the snapshot and interrupt wake; each adapter plugs in its protocol with `SessionHooks` |
 | `lib/native/jsonrpc` | The JSON-RPC 2.0 the `codex` and `agy` adapters speak: its messages, and a `Client` that sends requests, notifications and responses and matches the responses to the requests waiting for them |
 | `lib/native/demo` | `native-demo`, a simulated agent for working on the chat |
 | `lib/native/nativetest` | A scriptable fake adapter for tests |
@@ -106,6 +106,7 @@ emitter. Handlers call the conversation and read state from the emitter.
 | `lib/hub/schemagen` | The command `go generate` runs to write `lib/hub/hub-schema.json` from `hub.Schema` |
 | `lib/sse/` | Server-sent events as the HTML standard defines them: a reader (data: lines joined, comments skipped, CR, LF or CRLF line ends) and a writer, used by the hub for the instances' summary streams and the browser's stream. `lib/httpapi` writes its streams with huma's `sse` |
 | `lib/netaddr/` | The machine's IPv4 addresses: those other machines may reach it at (the hub's join URLs), and the one it reaches a host from (`Resolver`, for `{ip}` in `--public-url`) |
+| `lib/netguard/` | The addresses the hub connects to at a URL others name (a launcher's, an instance's): `Policy` refuses loopback (unless allowed), link-local, unspecified and multicast addresses, in the URL (`CheckHost`) and at every connection (the dialer's `Control`), and its `Client` follows no redirect |
 | `lib/userconfig/` | The user's settings file, `~/.agentapi/config.yaml`: flags by name, read by `agentapi server`, written by `agentapi hub` |
 | `lib/registry/` | The entries of the Tendyard instances running on a machine (`~/.agentapi/instances`): writing one atomically, listing them and removing those whose process is gone, or whose PID another process got (its start time differs, on Linux and macOS) |
 | `lib/atomicfile/` | Replacing a file at once so a crash leaves the old data or the new: a temporary file, synced, renamed into place, then the directory synced (the settings file, registry entries, through `lib/jsonstate` the launcher's files and the dispatch's without the hub's database, the GitHub App without it, the launcher's instance token, the hub's model providers an instance keeps, the provider ledger's rewrite) |
@@ -138,6 +139,8 @@ The internal imports point one way, from the commands to the leaves:
 - `lib/hub` → `lib/dispatch` → `lib/hostapi`, `lib/github`, `lib/jsonapi`: the dispatch uses the
   launcher's types from `lib/hostapi`, so the hub doesn't build the launcher; `lib/github` and
   `lib/jsonapi` import no package of the repository
+- `lib/hub`, `lib/dispatch` → `lib/netguard`, which imports no package of the repository: the
+  address checks of the instances' and the launchers' clients
 - `cmd/host` → `lib/host` → `lib/hostapi`, `lib/instanceapi`, `lib/jsonapi`, `lib/userconfig`,
   `lib/procenv`, `lib/netaddr`, `lib/atomicfile`: the launcher doesn't build the server or the hub
 
@@ -510,7 +513,11 @@ type Factory func(resume Resume) (Adapter, error)
   back (`agentio.Throttle`, 100 ms) and the 10-second wait for an
   interrupted turn to end (`agentio.InterruptDeadline`), which starts when
   the agent accepts the interrupt, even after `Interrupt` stopped waiting for
-  that answer. That goroutine calls the Sink. The agent has exited, for
+  that answer. That goroutine calls the Sink. The `pi` and `agy` adapters
+  run on `agentio.Session`, which owns that loop, the exit (what waits on
+  the agent's answer is dropped under the adapter's lock, then the calls
+  fail and the held-back snapshots go out) and the close, so a fix to
+  either reaches both. The agent has exited, for
   `Wait`, once the process is gone and the loop has handled its output, or
   2 seconds after the process is gone: a process the agent started can keep
   the output open. Stopping the agent
@@ -924,8 +931,11 @@ The queue is persisted with the conversation, on every change (`storeQueue`, fro
   through `os.Root`; symlinks and anything else are left alone. A prune that
   removed something logs the count and bytes at Info.
 
-The hub keeps its state in one SQLite database, `hub.db` in the directory of `--state`
-(`lib/hubdb`; `lib/hub/storage.go` opens it). Each part of the hub (the store, the activity, the
+The hub keeps its state in one SQLite database next to `--state`, named after it (`DatabasePath`:
+`hub.db` for the default `instances.json`, `<name>.db` for `<name>.json`; `lib/hubdb`;
+`lib/hub/storage.go` opens it, recording the `--state` file's name in its meta `state_file`, and
+`adoptLegacyDatabase` renames a 5.17 `hub.db` to `<name>.db` once when that state's import renamed
+its file and no hub recorded it). Each part of the hub (the store, the activity, the
 delivery IDs, push, the dispatch's state) keeps its state in memory, marks what changed, and
 implements `hubdb.Part`: a background flusher writes every marked part in one transaction within
 the shortest delay any of them asked for (a second), so changes made together commit together; a
@@ -1276,7 +1286,16 @@ of the content's SHA-256, so a path never changes; unused ones are removed after
   resolved, at every connection (the dialer's `Control` in
   `newLauncherClient`, which uses no proxy and follows no redirect,
   `launcher.go`). LAN addresses stay allowed, so a machine with the secret
-  can still point the hub's launcher calls at another machine there.
+  can still point the hub's launcher calls at another machine there. The
+  instances get the same checks (`lib/hub/instance_url.go`): `receiveWebhook`
+  refuses (400) a URL that isn't http or https, has credentials, a query or a
+  fragment, or names an address `netguard` never allows, and keeps one on
+  loopback without `--allow-loopback-instances`, which `follow` then shows
+  unreachable at once with the flag in its error; `readSummaries`,
+  `fetchSummary` and the proxy check the URL before every request
+  (`checkInstanceURL`), and the default client (`newInstanceClient`) checks
+  every connection but those to the environment's proxy, and follows no
+  redirect.
 
   A push endpoint is a URL a signed-in page gives the hub to POST to, so the
   hub takes only those of the browsers' push services (`checkPushService`:
@@ -1286,8 +1305,17 @@ of the content's SHA-256, so a path never changes; unused ones are removed after
   and its push client follows no redirect (`newPushClient`).
 
   Browsers sign in with the hub token for an HttpOnly, SameSite=Lax cookie
-  that holds its issue time, signed with the token, which the hub refuses
-  after 30 days. The proxy drops their cookies and `Authorization`, `Origin`,
+  that holds its issue time, signed with the token and the sessions' epoch,
+  which the hub refuses after 30 days. `POST /api/session/revoke-all`
+  (`session_epoch.go`) moves the epoch on, kept in the database's meta
+  `session_epoch`, so every cookie stops working without a new token; the
+  requests those cookies keep open end with it (`requireSession` ties them to
+  the epoch's context), and the push devices their sessions renewed go
+  (`pushStore.endSessions`). Wrong tokens, at sign-in and as bearer tokens
+  (`checkBearer`, also on `GET /api/session`), count per connection address
+  (an IPv6 one's /64) in `signin_limit.go`: 10 in 10 minutes refuse the
+  address (429, `Retry-After`) until the oldest leaves the window, at most
+  4,096 addresses kept. The proxy drops their cookies and `Authorization`, `Origin`,
   `Referer` and `Sec-Fetch-*` headers and the instances' `Set-Cookie`, so
   neither side's credentials reach the other. The hub refuses requests that
   change something from pages of other origins, as Tendyard does, and with
@@ -1374,18 +1402,14 @@ Tendyard's own `AGENTAPI_*` variables.
 build into `lib/httpmw/chat/`, which `fileserver.go` embeds with `go:embed`. The build uses a
 placeholder base path that the server rewrites to `--chat-base-path` (default `/chat`). Every
 answer carries a Content-Security-Policy (`csp.go`): each page's lists the SHA-256 hashes of its
-inline scripts, worked out at startup from the pages as served, after the base path is filled in
-(the inline scripts hold it, so a hash made at build time would match one base path only), and
+inline scripts, worked out at startup from the pages as served, after the base path and the
+program's version are filled in (the inline scripts hold both, so a hash made at build time would
+match one base path and version only), and
 lets the origins of `--allowed-origins` frame it; see [Security](security.md#a-content-security-policy-limits-what-the-chat-and-hub-pages-run). The UI also
 runs as a standalone development server (`bun run dev`, with `?url=<server>`), and `/chat/embed` is
 a variant for embedding in other pages (`hub=1`: in the hub's frame it draws the hub's bar for the
-instance, from what the hub sends it in window messages, `lib/hub-frame-messages.ts`). The page and the frame
-check each message's origin, window and `source: "agentapi.hub"`. The hub sends `instance` and
-`favorites` (all of them, for the composer's ☆, `components/message-input/favorites-menu.tsx`) when
-the chat says `ready` and when they change; the chat asks for `back`, `cancel-update`, `open` (another
-agent of the machine) and `manage-favorites`, which opens the hub's settings. Each side ignores a
-message it doesn't know, so a chat and a hub of different versions get along: without `favorites`
-the composer shows no ☆. The hub keeps the frames of the last agents opened (4, 2 on a phone;
+instance, from what the hub sends it in window messages, `lib/hub-frame-messages.ts`; see
+[the frame protocol](#frame-protocol)). The hub keeps the frames of the last agents opened (4, 2 on a phone;
 `components/hub/hub-frames.tsx`, `lib/hub-frames.ts`), hidden and inert, in a DOM order that never
 changes, since a browser reloads a moved frame. It sends each kept frame `shown`, so a hidden chat
 neither marks its tasks seen nor alerts (`components/hub/frame-shown.ts`), and takes the user's
@@ -1431,8 +1455,7 @@ job as new.
 The hub's API isn't huma's: its wire types are generated, `make gen`
 writing `lib/hub/hub-schema.json` from the Go types (`hub.Schema`) and `bun run gen:api` writing
 `lib/hub-schema.ts` from it, with `hubLimits`, the limits the page checks; `parseHubEvent` reads
-each event of `/api/events`. The frame's messages are read field by field, `parseToFrame` in the
-chat and `parseFromFrame` in the hub.
+each event of `/api/events`.
 
 - `components/chat-provider.tsx` composes the client state and API operations.
   Actions and API calls come from `useChatActions()`, an object that never
@@ -1525,7 +1548,13 @@ chat and `parseFromFrame` in the hub.
   `webhook-settings.tsx`), the Lineage panel of the
   subagents (`lineage.tsx`), the file viewer and the shell terminal
   (`shell-view.tsx`, from `/terminal/ws`, else `/terminal`, `lib/terminal-connection.ts`). Mermaid code blocks and `.mmd` files draw their
-  diagram in `mermaid-preview.tsx`, which imports Mermaid only when a diagram opens.
+  diagram in `mermaid-preview.tsx`, which imports Mermaid only when a diagram opens. A code block
+  that names its language renders plain, and `lib/markdown/lazy-highlight.ts` loads highlight.js
+  (`lib/markdown/code-block-highlight.ts`) once such a block comes near the screen or the browser is
+  idle; then every block repaints in color, the same text in spans inside the same `code` element,
+  which keeps its `data-md` mark for copying the Markdown. A block without a language stays plain,
+  as before (no detection). The file viewer highlights with the same lowlight instance
+  (`lib/highlight-langs.ts`), which comes with its dialog.
 - `lib/` holds the logic in plain modules with bun tests: task grouping, tool
   formatting, file references, diffs, slash commands, settings, usage, costs
   (`cost.ts`: a task's share of the session's calls, totals by period), the
@@ -1539,6 +1568,46 @@ chat and `parseFromFrame` in the hub.
   file that renders with effects (react-dom/client, a hook) calls `withDOM`
   (`src/test/dom.ts`) for happy-dom's document, the others render on the
   server.
+
+<a id="frame-protocol"></a>
+
+### The hub page and its frames talk a versioned protocol
+
+The hub's page and the chat in each of its frames exchange window messages
+(`lib/hub-frame-messages.ts`). Both are served by the hub, so they share its origin; each side checks
+a message's origin, that it came from the other's window, and `source: "agentapi.hub"`, and reads it
+field by field (`parseToFrame` in the chat, `parseFromFrame` in the hub). A message it doesn't know,
+and a field it doesn't know, is left out, so a chat and a hub page of different builds get along:
+without `favorites` the composer shows no ☆.
+
+| Message | From | Fields | Since |
+| --- | --- | --- | --- |
+| `ready` | chat | `v`, `app` (protocol 1) | 0 |
+| `instance` | hub | `instance` (the bar's: ID, name, state, label, tab, and optional agent, host, versions, update, the machine's agents); `v`, `app` (protocol 1) | 0 |
+| `favorites` | hub | `favorites`, all of them, for the composer's ☆ (`components/message-input/favorites-menu.tsx`) | 0 (chat 3.5) |
+| `shown` | hub | `shown`: whether the hub shows the frame | 0 (chat 4.5) |
+| `back`, `home`, `cancel-update`, `manage-favorites` | chat | none | 0 |
+| `open` | chat | `id`: another agent of the machine | 0 |
+
+The chat says `ready` on every load, a reload too; the hub answers with `instance`, `favorites` and
+`shown`, and sends each again when it changes. The handshake carries the protocol's version,
+`FRAME_PROTOCOL`: `v`, an integer, and `app`, the Tendyard build the sender's page came with. The
+program that serves a page fills its version into the page's `tendyard-version` meta tag
+(`lib/httpmw/fileserver.go`, read by `lib/app-version.ts`); only pages, which a browser checks on
+every load, hold it, not the build's assets, which it keeps for good. A message without `v` is from
+an end before protocol 1 and counts as protocol 0, of an unknown build. Protocol 1 added `v` and
+`app` to the messages of protocol 0. A change an older end would misread takes the next version, and
+the end that knows both reads the other's `v` first; a field an older end can do without doesn't.
+
+A kept frame learns nothing when the hub restarts on another release under an open page; the page
+does, from its stream's `hub_version`. Each frame's build is the `app` of its latest `ready` (for a
+chat of protocol 0, the hub's version when it said ready), and a frame whose build isn't the hub's
+loads again as it shows (`lib/hub-frames.ts`, `reloadOnShow`): not while out of sight, so the kept
+frames don't all load at once for chats nobody may open, and not while in sight, where someone may
+be typing; that one loads the next time it shows. The hub's bar heads it until its new chat is
+ready. The page itself offers a reload in a toast that stays until used or dismissed
+(`components/hub/use-hub-updated.ts`), its build being the one it was served with, or the first the
+stream said; until then it works on, as tolerant parsing lets it.
 
 <a id="testing"></a>
 

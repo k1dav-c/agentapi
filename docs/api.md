@@ -299,10 +299,12 @@ one to open it in the chat. On a phone the list and the chat take turns.
   and its [Activity](hub.md#activity) card shades each day of the last year by work time,
   tokens or spend, as GitHub draws contributions. Each card folds to its headline.
 - It keeps the instances, the favorites, the activity of the last year and the rest of its state
-  in one SQLite database, `~/.agentapi/hub/hub.db` next to `--state` (readable by its owner only),
+  in one SQLite database next to `--state`, `~/.agentapi/hub/hub.db` by default (`<name>.db` for `--state <name>.json`; readable by its owner only),
   so it knows them after a restart ([Storage, backup and downgrade](hub.md#storage-backup-and-downgrade)).
 - `--port` (default 3290) and `--bind` (such as the VPN address) set where it listens. Serve it
-  over HTTPS, or only on the private network: signing in sends the token. A sign-in lasts 30 days.
+  over HTTPS, or only on the private network: signing in sends the token. A sign-in lasts 30 days, or until
+  [**Sign out everywhere…**](hub.md#sign-out-everywhere) in the hub's settings; 10 wrong tokens from one address in 10
+  minutes refuse it for the rest of them.
   To reach the instances through a VPN client running in userspace, set `ALL_PROXY` to its SOCKS5
   proxy.
 - The hub serves the chat of its own version: run the same Tendyard version on the hub and the

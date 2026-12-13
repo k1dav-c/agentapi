@@ -135,11 +135,23 @@ func TestNative_ResumeSession(t *testing.T) {
 	var rich struct {
 		Messages []struct {
 			MessageID string `json:"message_id"`
+			TaskID    *int   `json:"task_id"`
 		} `json:"messages"`
 	}
 	n.do(http.MethodGet, "/rich-messages", nil, &rich)
 	require.Len(t, rich.Messages, 1)
 	assert.Equal(t, "history-msg_2", rich.Messages[0].MessageID)
+	// The reply belongs to the task of its prompt, so the chat shows it
+	// under the prompt, and a page of tasks has it.
+	var tasks struct {
+		Tasks []struct {
+			ID int `json:"id"`
+		} `json:"tasks"`
+	}
+	n.do(http.MethodGet, "/tasks", nil, &tasks)
+	require.Len(t, tasks.Tasks, 1)
+	require.NotNil(t, rich.Messages[0].TaskID, "the resumed reply has no task")
+	assert.Equal(t, tasks.Tasks[0].ID, *rich.Messages[0].TaskID)
 	var status convstate.StatusChangeBody
 	n.do(http.MethodGet, "/status", nil, &status)
 	assert.Equal(t, "Bug hunt", status.SessionName)
@@ -175,11 +187,23 @@ func TestNative_ResumeCarriedSession(t *testing.T) {
 	var rich struct {
 		Messages []struct {
 			MessageID string `json:"message_id"`
+			TaskID    *int   `json:"task_id"`
 		} `json:"messages"`
 	}
 	n.do(http.MethodGet, "/rich-messages", nil, &rich)
 	require.Len(t, rich.Messages, 1)
 	assert.Equal(t, "history-msg_2", rich.Messages[0].MessageID)
+	// The reply belongs to the task of its prompt, so the chat shows it
+	// under the prompt, and a page of tasks has it.
+	var tasks struct {
+		Tasks []struct {
+			ID int `json:"id"`
+		} `json:"tasks"`
+	}
+	n.do(http.MethodGet, "/tasks", nil, &tasks)
+	require.Len(t, tasks.Tasks, 1)
+	require.NotNil(t, rich.Messages[0].TaskID, "the resumed reply has no task")
+	assert.Equal(t, tasks.Tasks[0].ID, *rich.Messages[0].TaskID)
 	var status convstate.StatusChangeBody
 	n.do(http.MethodGet, "/status", nil, &status)
 	assert.Equal(t, "earlier", status.AgentSessionID)

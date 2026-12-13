@@ -89,7 +89,7 @@ flowchart TB
 | `lib/provider/` | agent 可以用來取代自己供應商的[本機代理讓供應商金鑰不必進入 agent 環境](#模型供應商)：`Provider` 和它的檢查、模型價格（`prices.go`：`ModelPrice`、`PriceTable`、`Source.Prices`）、`Source`（設定檔的 `providers` 區段，有變動就重新讀取，接著是 hub 的；供應商列出的模型保留 10 分鐘），以及 `HubSync`：每分鐘向 hub 取得供應商，以 hub 的 secret 加密（`Seal`、`Open`） |
 | `lib/providerproxy/` | agent 呼叫模型供應商時經過的[供應商代理](#模型供應商)，讓 agent 永遠拿不到金鑰：從第一次 `Endpoint` 起在 `127.0.0.1` 上監聽，每個行程一個 token，把 `/<id>/anthropic/…` 和 `/<id>/openai/…` 帶上金鑰轉送給供應商，並記錄每個供應商過去一小時的狀況 |
 | `lib/providerlog/` | 供應商帳本，設定檔旁的 `provider-ledger.jsonl`：記錄每個 Claude Code 或 Codex 工作階段從什麼時候起用哪個[本機代理讓供應商金鑰不必進入 agent 環境](#模型供應商)，Claude Code 的呼叫靠它歸到供應商 |
-| `lib/native/agentio` | 這些 adapter 執行 agent 時共用的部分：行程與它的迴圈（`Host`）、寫入 stdin、把回應對應到等待中的請求、agent 請求的回答進度（`Answer`）、寬鬆解碼與協定變動警告、快照節流，以及 `pi` 和 `agy` adapter 記錄回合的 `TurnGate`（是否有回合在跑、回合編號、是否被中斷） |
+| `lib/native/agentio` | 這些 adapter 執行 agent 時共用的部分：行程與它的迴圈（`Host`）、寫入 stdin、把回應對應到等待中的請求、agent 請求的回答進度（`Answer`）、寬鬆解碼與協定變動警告、快照節流、記錄回合的 `TurnGate`（是否有回合在跑、回合編號、是否被中斷），以及 `pi` 和 `agy` adapter 共用的骨架 `Session`：行程與它的迴圈、agent 是否已啟動或已結束、回合、輸出結束時的處理、先中斷進行中回合再關閉，以及快照與中斷逾時的喚醒；各 adapter 用 `SessionHooks` 接上自己的協定 |
 | `lib/native/jsonrpc` | `codex` 和 `agy` adapter 使用的 JSON-RPC 2.0：訊息格式，以及送出請求、通知與回應，並把回應對應到等待中請求的 `Client` |
 | `lib/native/demo` | `native-demo`，開發聊天介面用的模擬 agent |
 | `lib/native/nativetest` | 測試用、可以寫腳本控制的假 adapter |
@@ -106,6 +106,7 @@ flowchart TB
 | `lib/hub/schemagen` | `go generate` 執行的指令，依 `hub.Schema` 寫出 `lib/hub/hub-schema.json` |
 | `lib/sse/` | 依 HTML 標準讀寫 server-sent events：讀取端（合併多行 data:、略過註解、行尾可為 CR、LF 或 CRLF）和寫入端，hub 用它讀實例的摘要串流、寫給瀏覽器的串流。`lib/httpapi` 則用 huma 的 `sse` 寫它的串流 |
 | `lib/netaddr/` | 這台主機的 IPv4 位址：其他主機連得到的位址（hub 的加入網址），以及連到某台主機時使用的位址（`Resolver`，供 `--public-url` 的 `{ip}` 使用） |
+| `lib/netguard/` | hub 連到別人指定的網址（launcher 的、實例的）時可以連的位址：`Policy` 拒絕 loopback（除非允許）、link-local、未指定和 multicast 位址，網址裡檢查（`CheckHost`），每次連線也檢查（dialer 的 `Control`），它的 `Client` 不跟隨重新導向 |
 | `lib/userconfig/` | 使用者的設定檔 `~/.agentapi/config.yaml`：以旗標名稱設定，`agentapi server` 讀取、`agentapi hub` 寫入 |
 | `lib/registry/` | 一台主機上執行中 Tendyard 的登記檔（`~/.agentapi/instances`）：以原子方式寫入、列出，並刪除行程已不在或 PID 已換成別的行程（啟動時間不同，限 Linux 和 macOS）的登記檔 |
 | `lib/atomicfile/` | 一次取代整個檔案，當機後只會留下舊資料或新資料：先寫暫存檔並同步到磁碟，再改名就位，最後同步目錄（設定檔、登記檔、經由 `lib/jsonstate` 寫入的 launcher 的檔案和沒有 hub 資料庫時派工的檔案、沒有資料庫時的 GitHub App、launcher 的實例 token、實例保存的 hub 模型供應商、provider ledger 的重寫） |
@@ -136,6 +137,8 @@ flowchart TB
   不會連同伺服器一起編譯
 - `lib/hub` → `lib/dispatch` → `lib/hostapi`、`lib/github`、`lib/jsonapi`：派工使用 `lib/hostapi` 裡
   launcher 的型別，所以 hub 不會連同 launcher 一起編譯；`lib/github` 和 `lib/jsonapi` 不匯入本儲存庫的任何套件
+- `lib/hub`、`lib/dispatch` → `lib/netguard`（它不匯入本儲存庫的任何套件）：實例和 launcher 的
+  client 的位址檢查
 - `cmd/host` → `lib/host` → `lib/hostapi`、`lib/instanceapi`、`lib/jsonapi`、`lib/userconfig`、
   `lib/procenv`、`lib/netaddr`、`lib/atomicfile`：launcher 不會連同伺服器或 hub 一起編譯
 
@@ -402,7 +405,9 @@ type Factory func(resume Resume) (Adapter, error)
   執行這個行程：adapter 已關閉就不再啟動，並把輸出逐行交給同一個迴圈 goroutine。這個 goroutine
   也執行投遞給它的函式，以及唯一的計時器：送出節流暫緩的快照（`agentio.Throttle`，100 毫秒），
   以及等待被中斷的回合結束的 10 秒（`agentio.InterruptDeadline`）；agent 接受中斷時開始計時，
-  `Interrupt` 已不再等這個回應時也一樣。Sink 由它呼叫。行程結束、
+  `Interrupt` 已不再等這個回應時也一樣。Sink 由它呼叫。`pi` 和 `agy` adapter 建立在
+  `agentio.Session` 上，由它負責這個迴圈、agent 結束時的處理（先在 adapter 的鎖內丟棄等待 agent
+  回答的項目，再讓等待中的呼叫失敗、送出暫緩的快照）以及關閉，修正一處就同時套用到兩者。行程結束、
   迴圈也處理完它的輸出後，`Wait` 才視為 agent 已結束；行程結束 2 秒後則一律視為結束，因為 agent
   啟動的行程可能讓輸出一直開著。停止時會先關閉它的輸入，3 秒後對整個 group 送出 SIGTERM，
   再過 2 秒送出 SIGKILL。在那之前，adapter 會先中斷進行中的回合，最多等 3 秒讓它結束，agent
@@ -704,8 +709,10 @@ context 結束，避免不再讀取的 agent 佔住 `s.mu`。
   只有以 checksum 命名、裡面只有一般檔案的真實目錄會經由 `os.Root` 刪除；symlink 和其他東西
   都不會動。有刪除檔案時，會以 Info 記錄刪除的數量和 bytes。
 
-hub 把狀態保存在一個 SQLite 資料庫，也就是 `--state` 所在目錄的 `hub.db`（`lib/hubdb`；由
-`lib/hub/storage.go` 開啟）。hub 的每個部分（store、活動、delivery ID、推播、派工的狀態）把狀態放在
+hub 把狀態保存在 `--state` 旁、以它命名的一個 SQLite 資料庫（`DatabasePath`：預設的 `instances.json`
+是 `hub.db`，`<name>.json` 是 `<name>.db`；`lib/hubdb`；由 `lib/hub/storage.go` 開啟，並在 meta 的
+`state_file` 記下 `--state` 檔名；5.17 的 `hub.db` 若是那個 state 匯入的、又還沒有 hub 記下它，
+`adoptLegacyDatabase` 會把它改名為 `<name>.db`，只做一次）。hub 的每個部分（store、活動、delivery ID、推播、派工的狀態）把狀態放在
 記憶體、標記變動，並實作 `hubdb.Part`：背景的 flusher 在各部分要求的最短延遲（一秒）內，把所有標記的部分
 寫進同一個 transaction，所以一起發生的變動會一起 commit；transaction 失敗的部分一秒後再寫一次。
 `Update` 立刻寫入，給確定保存後才回應的變動用（供應商、新的推播金鑰、GitHub App）。`Close` 寫入剩下的部分。
@@ -943,7 +950,12 @@ Content-Security-Policy。
   launcher 網址，而且位址必須通過 `checkLauncherAddr`（沒有 `--allow-loopback-launchers` 時不能是
   loopback，也不能是 link-local 或未指定位址）：`HostEvent` 檢查一次，名稱解析後每次連線再檢查一次
   （`newLauncherClient` 裡 dialer 的 `Control`，不經 proxy、不跟隨重新導向，`launcher.go`）。內網位址
-  照常允許，所以持有 secret 的機器仍可讓 hub 對內網的其他機器呼叫 launcher API。
+  照常允許，所以持有 secret 的機器仍可讓 hub 對內網的其他機器呼叫 launcher API。實例也有同樣的檢查
+  （`lib/hub/instance_url.go`）：`receiveWebhook` 拒絕（400）不是 http 或 https、含帳密、查詢字串或
+  片段，或位址是 `netguard` 一律不允許的網址；沒有 `--allow-loopback-instances` 時 loopback 上的實例仍會
+  保留，由 `follow` 立刻顯示無法連線，錯誤裡寫明要設的旗標。`readSummaries`、`fetchSummary` 和 proxy
+  在每次請求前檢查網址（`checkInstanceURL`），預設的 client（`newInstanceClient`）除了連到環境變數的
+  proxy 之外，每次連線都檢查，也不跟隨重新導向。
 
   推播 endpoint 是已登入的頁面交給 hub、讓 hub POST 過去的網址，所以 hub 只接受瀏覽器推播服務的
   endpoint（`checkPushService`：`pushServiceHosts`、`*.googleapis.com`、`*.push.apple.com`、
@@ -951,7 +963,13 @@ Content-Security-Policy。
   檢查一次，每次推播前再檢查一次；它的推播 client 不跟隨重新導向（`newPushClient`）。
 
   瀏覽器以 hub token 登入，換取
-  帶有簽發時間、以 token 簽章的 HttpOnly、SameSite=Lax cookie，30 天後 hub 不再接受；代理會移除瀏覽器的 cookie 以及 `Authorization`、
+  帶有簽發時間、以 token 和 session 的 epoch 簽章的 HttpOnly、SameSite=Lax cookie，30 天後 hub 不再接受。
+  `POST /api/session/revoke-all`（`session_epoch.go`）把 epoch 往前推並存進資料庫 meta 的
+  `session_epoch`，所有 cookie 不必換 token 就失效；這些 cookie 開著的請求跟著結束（`requireSession` 把它們
+  綁在 epoch 的 context 上），它們的 session 續期的推播裝置也會移除（`pushStore.endSessions`）。登入和
+  bearer token 送錯的 token（`checkBearer`，`GET /api/session` 也算）依連線位址（IPv6 以 /64）在
+  `signin_limit.go` 計數：10 分鐘內 10 次就拒絕那個位址（429、`Retry-After`），直到最早的一次離開時間窗，
+  最多記 4,096 個位址。代理會移除瀏覽器的 cookie 以及 `Authorization`、
   `Origin`、`Referer`、`Sec-Fetch-*` 標頭，也會移除實例的 `Set-Cookie`，雙方的憑證都不會傳到另一邊。
   hub 和 Tendyard 一樣，拒絕其他來源的網頁送出會造成改動的請求；設定 `--allowed-hosts` 時，只回應
   用這些名稱或 IP 位址連來的瀏覽器。代理在每個回應加上 `Content-Security-Policy: sandbox`，實例送來的
@@ -1028,15 +1046,11 @@ Tendyard 從另一個 agent 工作階段中啟動時，會先清除繼承的工�
 結果複製到 `lib/httpmw/chat/`，再由 `fileserver.go` 以 `go:embed` 嵌入。建置時使用一個佔位的基礎
 路徑，由伺服器改寫成 `--chat-base-path`（預設為 `/chat`）。每個回應都帶有 Content-Security-Policy
 （`csp.go`）：每個頁面的政策列出它行內腳本的 SHA-256 雜湊值，在啟動時從實際提供的頁面算出，也就是已填入
-基礎路徑之後（行內腳本含有基礎路徑，建置時算的雜湊值只會符合一種基礎路徑），並讓 `--allowed-origins`
+基礎路徑和程式版本之後（行內腳本含有這兩者，建置時算的雜湊值只會符合一種基礎路徑和版本），並讓 `--allowed-origins`
 的來源可以嵌入它；見[安全性](security.zh-TW.md#內容安全政策限制聊天介面和-hub-頁面能執行的內容)。聊天介面也能以開發伺服器獨立執行
 （`bun run dev`，加上 `?url=<伺服器>`），`/chat/embed` 則是嵌入其他頁面用的版本（`hub=1`：在 hub
-的框架裡，它依 hub 用視窗訊息送來的內容畫出 hub 的實例列，見 `lib/hub-frame-messages.ts`）。頁面和框架都會檢查
-每則訊息的來源網域、視窗和 `source: "agentapi.hub"`。聊天介面說 `ready` 時，以及內容有變動時，hub 會送出
-`instance` 和 `favorites`（全部的我的最愛，給輸入框的 ☆ 用，見 `components/message-input/favorites-menu.tsx`）；
-聊天介面則送出 `back`、`cancel-update`、`open`（開啟同一台主機的另一個 agent）和 `manage-favorites`
-（開啟 hub 的設定）。雙方都會略過不認得的訊息，所以版本不同的聊天介面和 hub 也能搭配：沒收到
-`favorites` 時，輸入框就不顯示 ☆。hub 會保留最近開過的 agent 的框架（4 個，手機上 2 個；
+的框架裡，它依 hub 用視窗訊息送來的內容畫出 hub 的實例列，見 `lib/hub-frame-messages.ts` 和
+[框架協定](#框架協定)）。hub 會保留最近開過的 agent 的框架（4 個，手機上 2 個；
 `components/hub/hub-frames.tsx`、`lib/hub-frames.ts`），隱藏且不可操作，在 DOM 中的順序固定不變，因為瀏覽器會
 重新載入被搬動的框架。hub 會對每個保留的框架送出 `shown`，讓隱藏中的聊天介面不把任務標成已讀、也不發提醒
 （`components/hub/frame-shown.ts`），而使用者的操作（`back`、`open` 等）只接受目前顯示的框架送來的。
@@ -1067,7 +1081,7 @@ service worker、web app manifest 和圖示在 `public/hub/`，由 `scripts/hub-
 回應會先顯示在看板上，直到串流裡的 job 一樣新為止。hub 的 API 不是用 huma 寫的，它的傳輸型別是產生出來的：
 `make gen` 從 Go 型別（`hub.Schema`）寫出 `lib/hub/hub-schema.json`，`bun run gen:api` 再從它寫出
 `lib/hub-schema.ts`，連同頁面要檢查的上限 `hubLimits`；`/api/events` 的每個事件都由 `parseHubEvent`
-讀取。框架之間的訊息逐欄檢查：聊天介面用 `parseToFrame`，hub 用 `parseFromFrame`。
+讀取。
 
 - `components/chat-provider.tsx` 組合用戶端狀態與 API 操作。動作與 API 呼叫來自
   `useChatActions()`，這個物件永遠不變，所以只做動作的元件不會重新 render；狀態則用
@@ -1122,7 +1136,12 @@ service worker、web app manifest 和圖示在 `public/hub/`，由 `scripts/hub-
   它們的花費，`session-history.tsx`，以及 webhook 設定，`webhook-settings.tsx`）、sub agent 的
   Lineage 面板（`lineage.tsx`）、檔案檢視器以及 shell
   終端機（`shell-view.tsx`，來自 `/terminal/ws`，否則 `/terminal`，`lib/terminal-connection.ts`）。Mermaid 程式碼區塊和 `.mmd` 檔案由
-  `mermaid-preview.tsx` 畫出圖表，開啟圖表時才載入 Mermaid。
+  `mermaid-preview.tsx` 畫出圖表，開啟圖表時才載入 Mermaid。標明語言的程式碼區塊先以純文字
+  顯示，等這類區塊接近畫面或瀏覽器閒置時，`lib/markdown/lazy-highlight.ts` 才載入 highlight.js
+  （`lib/markdown/code-block-highlight.ts`），之後所有區塊改以顏色重繪：同樣的文字包進 span，仍在
+  同一個 `code` 元素裡，保留它複製 Markdown 用的 `data-md` 標記。沒有標明語言的區塊維持純文字，
+  和以前一樣（不自動偵測）。檔案檢視器用同一個 lowlight 實例（`lib/highlight-langs.ts`）上色，
+  隨它的對話框一起載入。
 - `lib/` 將邏輯封裝為獨立模組，並附有 Bun 測試：任務分組、工具格式化、檔案參照、diff、斜線
   指令、設定、用量、花費（`cost.ts`：任務在工作階段呼叫中的份額、各期間的加總）、chat 和 hub
   顯示的數量、金額與時間（`format.ts`）、終端機按鍵、驗證。`use-session-cost.ts` 會在回合結束時和回合執行中讀取 `GET /cost`；第一次讀取之後會帶上
@@ -1131,6 +1150,40 @@ service worker、web app manifest 和圖示在 `public/hub/`，由 `scripts/hub-
   `use-persisted.ts`）放在 `lib/`。測試共用的 fixture 和假物件放在 `src/test/`；需要執行 effect 的測試檔
   （react-dom/client、hook）會呼叫 `withDOM`（`src/test/dom.ts`）取得 happy-dom 的 document，其他測試檔
   在伺服器端算繪。
+
+<a id="框架協定"></a>
+
+### hub 頁面和它的框架以有版本的協定溝通
+
+hub 的頁面和每個框架裡的聊天介面以視窗訊息溝通（`lib/hub-frame-messages.ts`）。兩者都由 hub 提供，
+來源網域相同；雙方都會檢查訊息的來源網域、是否來自對方的視窗，以及 `source: "agentapi.hub"`，並逐欄
+讀取（聊天介面用 `parseToFrame`，hub 用 `parseFromFrame`）。不認得的訊息和欄位都會略過，所以不同建置的
+聊天介面和 hub 頁面也能搭配：沒收到 `favorites` 時，輸入框就不顯示 ☆。
+
+| 訊息 | 傳送方 | 欄位 | 起始版本 |
+| --- | --- | --- | --- |
+| `ready` | 聊天介面 | `v`、`app`（協定 1） | 0 |
+| `instance` | hub | `instance`（實例列要顯示的：ID、名稱、狀態、標籤、分頁，以及可省略的 agent、主機、版本、更新、同一台主機的 agent）；`v`、`app`（協定 1） | 0 |
+| `favorites` | hub | `favorites`，全部的我的最愛，給輸入框的 ☆ 用（`components/message-input/favorites-menu.tsx`） | 0（聊天介面 3.5） |
+| `shown` | hub | `shown`：hub 是否正顯示這個框架 | 0（聊天介面 4.5） |
+| `back`、`home`、`cancel-update`、`manage-favorites` | 聊天介面 | 無 | 0 |
+| `open` | 聊天介面 | `id`：同一台主機的另一個 agent | 0 |
+
+聊天介面每次載入（包括重新載入）都會送出 `ready`；hub 以 `instance`、`favorites` 和 `shown` 回應，之後
+內容有變動時再送一次。交握訊息帶有協定版本 `FRAME_PROTOCOL`：整數 `v`，以及 `app`，也就是傳送方頁面
+所屬的 Tendyard 建置。提供頁面的程式會把自己的版本填進頁面的 `tendyard-version` meta 標籤
+（`lib/httpmw/fileserver.go`，由 `lib/app-version.ts` 讀取）；只有瀏覽器每次載入都會檢查的頁面帶有它，
+瀏覽器永久快取的建置資源則沒有。沒有 `v` 的訊息來自協定 1 之前的一端，視為協定 0，建置不明。協定 1 在
+協定 0 的訊息上加了 `v` 和 `app`。舊的一端會讀錯的變更要升到下一個版本，由同時認得兩者的一端先看對方的
+`v`；舊的一端少了也無妨的欄位則不必。
+
+頁面開著時 hub 以另一個版本重新啟動，保留的框架不會知道，頁面則會從串流的 `hub_version` 得知。每個框架
+的建置是它最近一次 `ready` 的 `app`（協定 0 的聊天介面則是它送出 ready 時 hub 的版本），建置和 hub 不同的
+框架會在顯示時重新載入（`lib/hub-frames.ts`、`reloadOnShow`）：收在後面時不載入，免得保留的框架為了可能
+沒人再開的聊天介面同時載入；顯示中時也不載入，因為可能有人正在輸入，它會在下次顯示時載入。新的聊天介面
+就緒前，由 hub 的實例列頂替。頁面本身則以一個 toast 提供重新載入，直到使用或關閉為止
+（`components/hub/use-hub-updated.ts`）；頁面的建置是它載入時提供的版本，否則是串流第一次給的版本。
+在那之前，頁面靠寬鬆的解析繼續運作。
 
 <a id="測試"></a>
 

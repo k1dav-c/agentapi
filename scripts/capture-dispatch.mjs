@@ -662,7 +662,9 @@ try {
   await writeFile(path.join(hubDir, 'activity.json'), JSON.stringify(activityFile(new Date())), {mode: 0o600});
   await writeFile(path.join(hubDir, 'openrouter.json'), JSON.stringify({version: 1, fetched_at: pricesFetched(), models: openRouterModels}), {mode: 0o600});
   startProcess('hub', root, hubEnv, ['hub', 'serve', '--bind', '127.0.0.1', '--port', String(hubPort),
-    '--token', hubToken, '--secret', hubSecret, '--state', path.join(hubDir, 'instances.json')]);
+    '--token', hubToken, '--secret', hubSecret, '--state', path.join(hubDir, 'instances.json'),
+    // The jobs' Tendyard instances listen on loopback.
+    '--allow-loopback-instances']);
   await poll(async () => (await fetch(`${hubAPI}/api/session`)).ok, 'the hub');
   const {revision} = await hubCall('/api/providers');
   await hubCall('/api/providers', 'PUT', {revision, providers});

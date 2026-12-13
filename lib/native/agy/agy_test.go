@@ -501,6 +501,25 @@ func TestExitDuringTurn(t *testing.T) {
 	assert.True(t, errors.Is(err, errExited), err)
 }
 
+// TestExitDuringTurnDropsApprovals: once Antigravity CLI exited during a
+// turn, the approvals it waited on can't be answered; the turn is left to
+// the conversation.
+func TestExitDuringTurnDropsApprovals(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, nil, "")
+	h.handshake()
+	h.ask()
+	h.turn("edit it")
+	h.g.send(permissionRequest(6, "call-6"))
+	require.Eventually(t, func() bool { return len(h.sink.State().Requests) == 1 }, 5*time.Second, 5*time.Millisecond)
+	id := h.sink.State().Requests[0].ID
+	h.g.exit()
+	require.NoError(t, h.a.Wait())
+	err := h.a.Respond(context.Background(), id, agentstate.Response{OptionID: "once"})
+	assert.ErrorIs(t, err, native.ErrRequestNotFound)
+	assert.Empty(t, h.sink.State().Results, "the conversation ends the turn")
+}
+
 func TestPermissionWithStringID(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, nil, "")

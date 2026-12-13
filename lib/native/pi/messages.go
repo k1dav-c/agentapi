@@ -133,7 +133,7 @@ func (a *Adapter) handleMessageEvent(kind string, ev messageEvent) {
 		if s == nil || ev.AssistantMessageEvent == nil || !s.apply(ev.AssistantMessageEvent) {
 			return
 		}
-		a.emitThrottled(s.id, s.build)
+		a.sess.EmitThrottled(s.id, s.build)
 	case "message_end":
 		a.handleMessageEnd(msg, ev.Message)
 	}
@@ -151,7 +151,7 @@ func (a *Adapter) handleMessageEnd(msg agentMessage, raw json.RawMessage) {
 	switch msg.Role {
 	case "assistant":
 		if s := a.loop.stream; s != nil && s.timestamp == msg.Timestamp {
-			id, streamed = s.id, a.sent(s.id)
+			id, streamed = s.id, a.sess.Throttle().Sent(s.id)
 		} else {
 			id = a.loop.uniqueID(messageID(msg))
 		}
@@ -173,7 +173,7 @@ func (a *Adapter) handleMessageEnd(msg agentMessage, raw json.RawMessage) {
 		}
 	case "toolResult":
 		id = messageID(msg)
-		streamed = a.sent(id)
+		streamed = a.sess.Throttle().Sent(id)
 	default:
 		id = a.loop.uniqueID(messageID(msg))
 	}
@@ -193,10 +193,10 @@ func (a *Adapter) handleMessageEnd(msg agentMessage, raw json.RawMessage) {
 		rich = []transcript.RichMessage{{MessageID: id, Role: "assistant", Content: []transcript.RichContentBlock{}, Timestamp: native.UnixMilli(msg.Timestamp)}}
 	}
 	for _, m := range rich {
-		a.emitFinal(m)
+		a.sess.EmitFinal(m)
 	}
 	if len(events) > 0 {
-		a.loop.sink.SessionEvents(events)
+		a.sess.Sink().SessionEvents(events)
 	}
 }
 
@@ -275,7 +275,7 @@ func (a *Adapter) handleToolEvent(kind string, ev toolEvent) {
 			return
 		}
 		// Bash output so far; each update holds all of it.
-		a.emitThrottled(resultID(ev.ToolCallID), func() (transcript.RichMessage, bool) {
+		a.sess.EmitThrottled(resultID(ev.ToolCallID), func() (transcript.RichMessage, bool) {
 			return a.toolResultMessage(ev.ToolCallID, ev.ToolName, ev.PartialResult.Content, false, "running"), true
 		})
 	case "tool_execution_end":
@@ -289,7 +289,7 @@ func (a *Adapter) handleToolEvent(kind string, ev toolEvent) {
 			return
 		}
 		// The tool result message follows; show the result already.
-		a.emitThrottled(resultID(ev.ToolCallID), func() (transcript.RichMessage, bool) {
+		a.sess.EmitThrottled(resultID(ev.ToolCallID), func() (transcript.RichMessage, bool) {
 			return a.toolResultMessage(ev.ToolCallID, ev.ToolName, ev.Result.Content, ev.IsError || ev.Result.IsError, ""), true
 		})
 	}
@@ -319,38 +319,6 @@ func (a *Adapter) toolResultMessage(callID, toolName string, content json.RawMes
 	return msg
 }
 
-// emitThrottled sends message id, which is still changing, at most once
-// per interval; its latest state is sent when the interval ends (see
-// wake). build makes the message when it is sent, so a fast stream isn't
-// copied for every change; it returns false while there is nothing to
-// show.
-func (a *Adapter) emitThrottled(id string, build func() (transcript.RichMessage, bool)) {
-	if msg, ok := a.loop.throttle.Changed(id, build); ok {
-		a.loop.sink.RichMessage(msg)
-	}
-}
-
-// sent reports whether a snapshot of message id was sent and its final
-// state wasn't.
-func (a *Adapter) sent(id string) bool {
-	return a.loop.throttle.Sent(id)
-}
-
-// flushThrottled sends the states that waited for the end of their
-// interval: those whose interval is over, or all of them with force.
-func (a *Adapter) flushThrottled(force bool) {
-	for _, msg := range a.loop.throttle.Flush(force) {
-		a.loop.sink.RichMessage(msg)
-	}
-}
-
-// emitFinal sends the final state of a message, dropping any snapshot
-// still waiting.
-func (a *Adapter) emitFinal(msg transcript.RichMessage) {
-	a.loop.throttle.Forget(msg.MessageID)
-	a.loop.sink.RichMessage(msg)
-}
-
 // flushStream sends the last state of a message that was streaming when
 // its run ended without message_end, or Pi exited.
 func (a *Adapter) flushStream() {
@@ -359,7 +327,7 @@ func (a *Adapter) flushStream() {
 		return
 	}
 	a.loop.stream = nil
-	if a.sent(s.id) {
-		a.emitFinal(s.snapshot())
+	if a.sess.Throttle().Sent(s.id) {
+		a.sess.EmitFinal(s.snapshot())
 	}
 }

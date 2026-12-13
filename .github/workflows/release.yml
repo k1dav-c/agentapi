@@ -30,6 +30,9 @@ name: Release
 #
 # The release is created in this workflow, not by a separate release-triggered
 # one, because releases created with GITHUB_TOKEN don't trigger other workflows.
+#
+# Its notes are CHANGELOG.md's "## Unreleased" entries, which the release job
+# then moves under "## vX.Y.Z" on main (internal/changelog).
 
 permissions:
   contents: read
@@ -180,15 +183,54 @@ jobs:
             sha256sum agentapi-* > checksums.txt
           )
 
+      # The notes are CHANGELOG.md's "## Unreleased" entries at this commit;
+      # without any, GitHub's list of pull requests.
       - name: Create release
         if: steps.version.outputs.version != '' && github.event_name != 'release'
         run: |
+          go build -o "${RUNNER_TEMP}/changelog" ./internal/changelog/cmd/changelog
+          cp CHANGELOG.md "${RUNNER_TEMP}/CHANGELOG.released.md"
+          "${RUNNER_TEMP}/changelog" notes CHANGELOG.md > "${RUNNER_TEMP}/notes.md"
+          if [[ -s "${RUNNER_TEMP}/notes.md" ]]; then
+            notes=(--notes-file "${RUNNER_TEMP}/notes.md")
+          else
+            echo "::warning::CHANGELOG.md has no Unreleased entries; the release notes are GitHub's."
+            notes=(--generate-notes)
+          fi
           gh release create "v${VERSION}" out/* \
             --target "${GITHUB_SHA}" \
             --title "v${VERSION}" \
-            --generate-notes
+            "${notes[@]}"
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+
+      # Then those entries move under "## vX.Y.Z" on main as it is now, in a
+      # docs: commit (which releases nothing; a push with GITHUB_TOKEN starts
+      # no workflow either). Entries of later commits stay under Unreleased.
+      # A push that lost a race with another tries again on the new main.
+      - name: Move the changelog entries under the version
+        if: steps.version.outputs.version != '' && github.event_name != 'release'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for attempt in 1 2 3; do
+            git fetch --quiet origin main
+            git checkout --quiet --force --detach FETCH_HEAD
+            "${RUNNER_TEMP}/changelog" release -at "${RUNNER_TEMP}/CHANGELOG.released.md" -version "${VERSION}" CHANGELOG.md
+            if git diff --quiet -- CHANGELOG.md; then
+              echo "CHANGELOG.md has nothing to move under v${VERSION}."
+              exit 0
+            fi
+            git commit --quiet -m "docs: changelog for v${VERSION}" -- CHANGELOG.md
+            if git push --quiet origin HEAD:main; then
+              exit 0
+            fi
+            echo "main moved; trying again (${attempt})."
+          done
+          echo "::error::Couldn't push the changelog for v${VERSION}; rename its entries by hand."
+          exit 1
+        env:
           VERSION: ${{ steps.version.outputs.version }}
 
       - name: Upload release assets

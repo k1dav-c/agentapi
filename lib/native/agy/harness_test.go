@@ -214,7 +214,7 @@ func newHarness(t *testing.T, args []string, resumeRef string) *harness {
 		cfg.Logger = slog.New(slog.NewTextHandler(io.Discard, nil))
 	}
 	h.a = newAdapter(cfg, args, resumeRef)
-	h.a.host.InterruptGrace, h.a.host.StdinGrace, h.a.host.TermGrace = time.Second, time.Second, time.Second
+	h.a.sess.Host.InterruptGrace, h.a.sess.Host.StdinGrace, h.a.sess.Host.TermGrace = time.Second, time.Second, time.Second
 	h.sink.CheckUnlocked(func() { h.a.Settings() })
 	t.Cleanup(func() { _ = h.a.Close() })
 	go func() { h.startErr <- h.a.Start(context.Background(), h.sink) }()

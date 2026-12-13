@@ -1,7 +1,6 @@
 package pi
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -20,8 +19,7 @@ const abortedRunMessage = "This operation was aborted"
 
 // loopState is what the event loop keeps between records.
 type loopState struct {
-	sink native.Sink
-	cwd  string
+	cwd string
 	// usage is the context usage reported last.
 	usage agentstate.AgentUsage
 
@@ -37,10 +35,6 @@ type loopState struct {
 	usedOrder []string
 	// tools are the tool calls running, in start order.
 	tools []runningTool
-	// throttle holds back the snapshots of messages that stream.
-	throttle *agentio.Throttle[string]
-	// interrupt runs from when the adapter sent abort.
-	interrupt agentio.InterruptDeadline
 	// settleSince is when Pi last sent something after an agent_end
 	// that won't be retried, zero otherwise: agent_settled ends the turn
 	// right after, or the loop does settleGrace later (missingSettle).
@@ -73,35 +67,18 @@ type runningTool struct {
 	args json.RawMessage
 }
 
-func (a *Adapter) newLoopState(sink native.Sink) loopState {
+func (a *Adapter) newLoopState() loopState {
 	return loopState{
-		sink:      sink,
-		cwd:       a.cfg.CWD,
-		events:    pilog.NewEventParser(),
-		parser:    pilog.NewParser(),
-		usedIDs:   make(map[string]bool),
-		throttle:  agentio.NewThrottle[string](a.clock, snapshotInterval),
-		interrupt: agentio.NewInterruptDeadline(a.clock, a.interruptTimeout),
+		cwd:     a.cfg.CWD,
+		events:  pilog.NewEventParser(),
+		parser:  pilog.NewParser(),
+		usedIDs: make(map[string]bool),
 	}
-}
-
-// handleRecord handles a line of Pi's output on the event loop.
-func (a *Adapter) handleRecord(line []byte) {
-	a.handleLine(line)
-	if a.lineHandled != nil {
-		a.lineHandled()
-	}
-}
-
-// nextWake returns when the loop has to act without a record from Pi: to
-// send a snapshot the throttle held back, or to end an interrupted turn
-// Pi didn't end. It is the zero time if there is nothing to do.
-func (a *Adapter) nextWake() time.Time {
-	return agentio.Earliest(a.loop.throttle.Next(), a.loop.interrupt.Next(), a.settleDeadline())
 }
 
 // settleDeadline is when the loop ends a turn whose agent_settled didn't
-// come, or the zero time.
+// come, or the zero time: the session's loop wakes for it besides the
+// snapshots and the interrupt deadline (agentio.SessionHooks.NextWake).
 func (a *Adapter) settleDeadline() time.Time {
 	if a.loop.settleSince.IsZero() || a.loop.settlePaused {
 		return time.Time{}
@@ -143,54 +120,38 @@ func (a *Adapter) missingSettle() {
 	a.loop.settleSince = time.Time{}
 	a.drift.Unexpected("missing agent_settled", "after", a.settleGrace)
 	a.setRunActive(false)
-	if a.isTurnActive() {
+	if a.sess.TurnActive() {
 		a.loop.settleMissed = true
 		a.endTurn()
 	}
 }
 
-// wake sends the snapshots the throttle held back, and ends an interrupted
-// turn Pi didn't end in time: an extension command that doesn't stop, or a
-// Pi that hangs.
-func (a *Adapter) wake() {
-	a.flushThrottled(false)
-	if a.loop.interrupt.Due() {
-		a.loop.interrupt.Stop()
-		a.log.Warn("Pi didn't end the interrupted turn; ending it here")
-		a.endTurn()
-	}
+// wakeSettle ends a turn whose agent_settled is overdue, at the loop's
+// wake. The session ends an interrupted turn Pi didn't end in time before
+// it (an extension command that doesn't stop, or a Pi that hangs) with
+// endTurn.
+func (a *Adapter) wakeSettle() {
 	if d := a.settleDeadline(); !d.IsZero() && !a.clock.Now().Before(d) {
 		a.missingSettle()
 	}
 }
 
-// post runs fn on the event loop, unless the loop has stopped.
-func (a *Adapter) post(fn func()) {
-	_ = a.host.Post(context.Background(), fn)
-}
-
-// runOnLoop runs fn on the event loop and waits for it. It returns false
-// if the loop stopped without running it.
-func (a *Adapter) runOnLoop(fn func()) bool {
-	return a.host.RunOnLoop(fn)
-}
-
-// handleExit fails what waits on Pi once its stdout closed, and sends what
-// was waiting to be shown.
-func (a *Adapter) handleExit() {
-	a.mu.Lock()
-	a.exited = true
+// exitLocked drops what waits on Pi once its stdout closed, under the
+// lock: the commands and the dialogs.
+func (a *Adapter) exitLocked() {
 	a.runActive = false
 	a.cmds = make(map[string]*sentCmd)
 	for _, d := range a.dialogs {
 		d.stopTimer()
 	}
 	a.dialogs = make(map[string]*dialog)
-	a.mu.Unlock()
+}
+
+// exited fails the callers waiting on Pi and sends the message that was
+// streaming; the session sends the snapshots held back after it.
+func (a *Adapter) exited() {
 	a.calls.Close(errExited)
 	a.flushStream()
-	a.flushThrottled(true)
-	a.log.Info("Pi closed its output")
 }
 
 // decodeRecord decodes a stdout record of type typ. A field of another
@@ -249,11 +210,11 @@ func (a *Adapter) handleLine(line []byte) {
 		}
 	case "compaction_end":
 		if ev, ok := decodeRecord[compactionEnd](a, line, env.Type); ok && ev.ErrorMessage != "" && !ev.Aborted {
-			a.loop.sink.Error(ev.ErrorMessage, conv.ErrorLevelWarning)
+			a.sess.Sink().Error(ev.ErrorMessage, conv.ErrorLevelWarning)
 		}
 	case "extension_error":
 		if ev, ok := decodeRecord[extensionError](a, line, env.Type); ok && ev.Error != "" {
-			a.loop.sink.Error(fmt.Sprintf("Pi extension %s failed on %s: %s", ev.ExtensionPath, ev.Event, ev.Error), conv.ErrorLevelWarning)
+			a.sess.Sink().Error(fmt.Sprintf("Pi extension %s failed on %s: %s", ev.ExtensionPath, ev.Event, ev.Error), conv.ErrorLevelWarning)
 		}
 	default:
 		a.drift.Unknown(env.Type)
@@ -288,8 +249,8 @@ func (a *Adapter) handleResponse(r response) {
 	case cmdAbort:
 		switch {
 		case !r.Success:
-			a.loop.sink.Error("Pi couldn't stop the turn: "+r.Error, conv.ErrorLevelWarning)
-		case a.isTurnActive() && !a.isRunActive():
+			a.sess.Sink().Error("Pi couldn't stop the turn: "+r.Error, conv.ErrorLevelWarning)
+		case a.sess.TurnActive() && !a.isRunActive():
 			// An extension command waiting on a dialog: abort doesn't
 			// reach it, but cancelling its dialogs ends it.
 			a.cancelTurnDialogs(true)
@@ -308,7 +269,7 @@ func (a *Adapter) handlePromptResponse(p *sentCmd, deliver bool, r response) {
 		switch {
 		case deliver:
 			// The caller gets the error ("No API key found for …").
-		case p.turn == 0 && p.kind == cmdTurn && !a.isTurnActive():
+		case p.turn == 0 && p.kind == cmdTurn && !a.sess.TurnActive():
 			// The caller was told the prompt went out unconfirmed, so the
 			// conversation holds its turn: it ends with the error.
 			a.log.Warn("Pi rejected a prompt after its caller stopped waiting", "error", r.Error)
@@ -318,7 +279,7 @@ func (a *Adapter) handlePromptResponse(p *sentCmd, deliver bool, r response) {
 			return
 		case p.turn == 0:
 			a.log.Warn("Pi rejected a prompt after its caller stopped waiting", "error", r.Error)
-		case a.isCurrentTurn(p.turn) && !a.isRunActive():
+		case a.sess.CurrentTurn(p.turn) && !a.isRunActive():
 			// The caller was told the prompt started: an extension dialog
 			// began its turn, which ends with the error.
 			a.loop.stopReason, a.loop.errMessage = "error", r.Error
@@ -327,7 +288,7 @@ func (a *Adapter) handlePromptResponse(p *sentCmd, deliver bool, r response) {
 		default:
 			// The caller was told the prompt started, but Pi went on
 			// without the message.
-			a.loop.sink.Error("Pi refused the message: "+r.Error, conv.ErrorLevelError)
+			a.sess.Sink().Error("Pi refused the message: "+r.Error, conv.ErrorLevelError)
 		}
 		if isAuthError(r.Error) {
 			a.reportLogin()
@@ -348,7 +309,7 @@ func (a *Adapter) handlePromptResponse(p *sentCmd, deliver bool, r response) {
 	// started, it was a turn of its own.
 	if p.turn == 0 {
 		a.beginTurn()
-	} else if !a.isCurrentTurn(p.turn) {
+	} else if !a.sess.CurrentTurn(p.turn) {
 		// Its turn ended already (agent_settled of a run it waited for).
 		return
 	}
@@ -367,7 +328,7 @@ func (a *Adapter) handleState(state sessionState) {
 	a.setModelInfo(state.Model)
 	a.log.Info("Pi session open", "session", state.SessionID, "file", state.SessionFile)
 	if state.SessionID != "" {
-		a.loop.sink.SessionRef(state.SessionID)
+		a.sess.Sink().SessionRef(state.SessionID)
 	}
 	if state.SessionName != "" {
 		a.setSessionName(state.SessionName)
@@ -379,7 +340,7 @@ func (a *Adapter) handleState(state sessionState) {
 		"cwd":       a.loop.cwd,
 	})
 	if events, err := a.loop.events.ParseSessionEvents(header); err == nil && len(events) > 0 {
-		a.loop.sink.SessionEvents(events)
+		a.sess.Sink().SessionEvents(events)
 	}
 	if state.IsStreaming {
 		// A run an extension started.
@@ -392,20 +353,7 @@ func (a *Adapter) setSessionName(name string) {
 		return
 	}
 	a.loop.sessionName = name
-	a.loop.sink.SessionName(name)
-}
-
-func (a *Adapter) isTurnActive() bool {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	return a.turn.Active()
-}
-
-// isCurrentTurn reports whether turn is the one running.
-func (a *Adapter) isCurrentTurn(turn int) bool {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	return a.turn.Current(turn)
+	a.sess.Sink().SessionName(name)
 }
 
 func (a *Adapter) isRunActive() bool {
@@ -431,7 +379,7 @@ func (a *Adapter) acceptPrompt() {
 		if p.kind != cmdTurn {
 			continue
 		}
-		p.turn = a.turn.Seq()
+		p.turn = a.sess.Turn.Seq()
 		accepted = append(accepted, id)
 	}
 	a.mu.Unlock()
@@ -444,11 +392,11 @@ func (a *Adapter) acceptPrompt() {
 // beginTurn reports a turn start unless one is running.
 func (a *Adapter) beginTurn() {
 	a.mu.Lock()
-	if a.turn.Active() {
+	if a.sess.Turn.Active() {
 		a.mu.Unlock()
 		return
 	}
-	a.turn.Begin()
+	a.sess.Turn.Begin()
 	a.mu.Unlock()
 	a.loop.stopReason = ""
 	a.loop.errMessage = ""
@@ -456,19 +404,19 @@ func (a *Adapter) beginTurn() {
 	a.loop.ran = false
 	a.loop.turnDialogs = nil
 	a.loop.loginReported = false
-	a.loop.sink.TurnStarted()
+	a.sess.Sink().TurnStarted()
 }
 
 // endTurn reports the end of the running turn, once.
 func (a *Adapter) endTurn() {
 	a.mu.Lock()
-	_, interrupted, ok := a.turn.End()
+	_, interrupted, ok := a.sess.Turn.End()
 	a.mu.Unlock()
 	if !ok {
 		return
 	}
 
-	a.loop.interrupt.Stop()
+	a.sess.InterruptDeadline().Stop()
 	a.loop.settleSince, a.loop.settlePaused = time.Time{}, false
 	a.flushStream()
 	// The conversation expires the requests of the turn.
@@ -503,7 +451,7 @@ func (a *Adapter) endTurn() {
 		Transient: retriesFailed || native.IsTransientError(result.Error),
 		APIStatus: native.TransientStatus(result.Error),
 	})
-	a.loop.sink.TurnCompleted(result)
+	a.sess.Sink().TurnCompleted(result)
 }
 
 func (a *Adapter) handleAgentStart() {
@@ -554,9 +502,9 @@ func (a *Adapter) cancelTurnDialogs(withdraw bool) {
 	a.mu.Unlock()
 	for _, id := range cancel {
 		if withdraw {
-			a.loop.sink.RequestClosed(id)
+			a.sess.Sink().RequestClosed(id)
 		}
-		a.writer.WriteAsync(uiResponse{Type: "extension_ui_response", ID: id, Cancelled: true}, a.log)
+		a.sess.Writer.WriteAsync(uiResponse{Type: "extension_ui_response", ID: id, Cancelled: true}, a.log)
 	}
 }
 

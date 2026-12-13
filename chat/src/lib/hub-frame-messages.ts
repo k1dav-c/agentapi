@@ -3,6 +3,7 @@ import {instanceVersion} from "./hub-version";
 import {parseFavorites, type Favorite} from "./hub-favorites";
 import {shownUpdate} from "./hub-update";
 import {agentCLIVersion, parseAgentCLI, shownAgentUpdate, type AgentCLIUpdate} from "./agent-cli";
+import {appVersion} from "./app-version";
 
 // The hub's page and the chat of the instance it opens in a frame talk with
 // window messages. The chat draws the bar above itself (one bar, with its
@@ -13,6 +14,17 @@ import {agentCLIVersion, parseAgentCLI, shownAgentUpdate, type AgentCLIUpdate} f
 // the hub to go back, to cancel the instance's update, to
 // open another agent of its machine, or to open the favorites in the hub's
 // settings.
+//
+// The protocol has a version, FRAME_PROTOCOL, which the handshake carries:
+// the chat's ready and the hub's instance messages have it (v) and the
+// version of the Tendyard build the sender's page came with (app,
+// lib/app-version.ts). A message without v is from an end before them, of
+// protocol 0. Each end still reads what it knows and leaves the rest, so
+// ends of different versions get along: a change that an older end would
+// misread takes a new protocol version, and the end that knows both looks
+// at the other's v. Protocol 1 added v and app; the messages are those of
+// protocol 0. docs/architecture.md lists them.
+export const FRAME_PROTOCOL = 1;
 
 // What the hub tells the chat about the instance.
 export type FrameInstance = {
@@ -58,20 +70,27 @@ export type MachineAgent = {
 
 // favorites: all of them, on every ready and every change; a chat before
 // 3.5 ignores it, and a hub before it never sends it.
-type InstanceToFrame = {source: "agentapi.hub"; type: "instance"; instance: FrameInstance};
+// v and app: the hub page's protocol and build, 0 and "" from a hub page
+// before protocol 1.
+type InstanceToFrame = {source: "agentapi.hub"; type: "instance"; v: number; app: string; instance: FrameInstance};
 type FavoritesToFrame = {source: "agentapi.hub"; type: "favorites"; favorites: Favorite[]};
 // shown: false while the hub keeps the chat loaded behind another agent's
 // (or the overview), true again when it shows it; a chat shows until told
 // otherwise. A chat before 4.5 ignores it.
 type ShownToFrame = {source: "agentapi.hub"; type: "shown"; shown: boolean};
 export type ToFrame = InstanceToFrame | FavoritesToFrame | ShownToFrame;
-export type FrameAsk = "ready" | "back" | "home" | "cancel-update" | "manage-favorites";
-export type FromFrame = {source: "agentapi.hub"; type: FrameAsk} | {source: "agentapi.hub"; type: "open"; id: string};
+export type FrameAsk = "back" | "home" | "cancel-update" | "manage-favorites";
+// ready: the chat loaded (a reload too), with its protocol and the build
+// it loaded, 0 and "" from a chat before protocol 1.
+export type ReadyFromFrame = {source: "agentapi.hub"; type: "ready"; v: number; app: string};
+export type FromFrame = ReadyFromFrame | {source: "agentapi.hub"; type: FrameAsk} | {source: "agentapi.hub"; type: "open"; id: string};
 
 const SOURCE = "agentapi.hub";
 
-export function toFrame(instance: FrameInstance): InstanceToFrame {
-  return {source: SOURCE, type: "instance", instance};
+// toFrame tells the chat of the instance, with this page's protocol and
+// build (app).
+export function toFrame(instance: FrameInstance, {v = FRAME_PROTOCOL, app = appVersion()}: {v?: number; app?: string} = {}): InstanceToFrame {
+  return {source: SOURCE, type: "instance", v, app, instance};
 }
 
 // favoritesToFrame tells the chat the favorites for its composer.
@@ -86,6 +105,11 @@ export function shownToFrame(shown: boolean): ShownToFrame {
 
 export function fromFrame(type: FrameAsk): FromFrame {
   return {source: SOURCE, type};
+}
+
+// readyFromFrame says the chat is ready, with its protocol and build.
+export function readyFromFrame({v = FRAME_PROTOCOL, app = appVersion()}: {v?: number; app?: string} = {}): ReadyFromFrame {
+  return {source: SOURCE, type: "ready", v, app};
 }
 
 // openFromFrame asks the hub to open the agent id instead.
@@ -132,6 +156,12 @@ function fields(value: unknown): Fields | undefined {
 
 function text(value: unknown): string | undefined {
   return typeof value === "string" ? value : undefined;
+}
+
+// protocolOf reads a message's protocol version: 0 without one (an end
+// before protocol 1) or with one that isn't a whole number.
+function protocolOf(value: unknown): number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : 0;
 }
 
 function stateOf(value: unknown): InstanceState {
@@ -212,7 +242,7 @@ export function parseToFrame(data: unknown): ToFrame | undefined {
   switch (message.type) {
     case "instance": {
       const instance = parseFrameInstance(message.instance);
-      return instance && toFrame(instance);
+      return instance && toFrame(instance, {v: protocolOf(message.v), app: text(message.app) ?? ""});
     }
     case "favorites": {
       const favorites = parseFavorites(message.favorites);
@@ -225,12 +255,13 @@ export function parseToFrame(data: unknown): ToFrame | undefined {
   }
 }
 
-const asks: readonly FrameAsk[] = ["ready", "back", "home", "cancel-update", "manage-favorites"];
+const asks: readonly FrameAsk[] = ["back", "home", "cancel-update", "manage-favorites"];
 
 // parseFromFrame reads a message the chat in the frame posted to the hub.
 export function parseFromFrame(data: unknown): FromFrame | undefined {
   const message = fields(data);
   if (message?.source !== SOURCE) return undefined;
+  if (message.type === "ready") return readyFromFrame({v: protocolOf(message.v), app: text(message.app) ?? ""});
   if (message.type === "open") {
     const id = text(message.id);
     return id ? openFromFrame(id) : undefined;

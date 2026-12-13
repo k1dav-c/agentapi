@@ -1,3 +1,6 @@
+import {buildChanged} from "./app-version";
+import type {ReadyFromFrame} from "./hub-frame-messages";
+
 // The hub keeps the chats of the agents opened last loaded in their frames,
 // hidden behind the open one, so going back to one shows it at once instead
 // of loading the chat again (its cache, then its events through the hub).
@@ -40,4 +43,25 @@ export function keptReadies(readies: ReadonlyMap<string, number>, kept: readonly
 export function frameOrder(order: readonly string[], kept: readonly string[]): readonly string[] {
   const next = [...order.filter((id) => kept.includes(id)), ...kept.filter((id) => !order.includes(id))];
   return next.length === order.length && next.every((id, i) => id === order[i]) ? order : next;
+}
+
+// frameBuild is the Tendyard build a frame's chat loaded: the one its ready
+// says (protocol 1), else the hub's version when it said ready (a chat
+// before protocol 1 doesn't say; it just loaded from the hub, so it is
+// that build, but for a restart between the two).
+export function frameBuild(ready: ReadyFromFrame, hubVersion: string): string {
+  return ready.app || hubVersion;
+}
+
+// reloadOnShow reports whether a kept frame loads its chat again as it
+// shows: it was out of sight, and its chat came with another build than
+// the hub now runs (the hub restarted on another release while the page
+// stayed open), so its code may not match the hub's or the instance's.
+// It loads as it shows, not while out of sight, so the kept frames don't
+// all load at once, each taking its connections, for chats nobody may
+// open again. A frame in sight is left alone, for whoever is typing in
+// it: it loads the next time it shows, or with the whole page, which the
+// hub page offers to reload (use-hub-updated.ts).
+export function reloadOnShow({wasShown, shown, build, hubVersion}: {wasShown: boolean; shown: boolean; build: string; hubVersion: string}): boolean {
+  return shown && !wasShown && buildChanged(build, hubVersion);
 }
