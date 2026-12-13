@@ -1,8 +1,8 @@
 package selfupdate_test
 
 import (
-	"errors"
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
