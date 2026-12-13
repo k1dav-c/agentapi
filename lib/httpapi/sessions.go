@@ -171,7 +171,6 @@ func (s *Server) resumeSession(_ context.Context, input *ResumeSessionRequest) (
 		// The conversation, its queue and its requests are the old
 		// session's.
 		s.forgetConversationLocked()
-		s.emitter.LoadRichMessages(history.Rich)
 	})
 	switch {
 	case errors.Is(err, native.ErrTurnActive):
@@ -181,6 +180,11 @@ func (s *Server) resumeSession(_ context.Context, input *ResumeSessionRequest) (
 	case err != nil:
 		return nil, fmt.Errorf("failed to open the session: %w", err)
 	}
+	// BeginSwitch emitted the session's messages, and with them its tasks:
+	// each rich message now goes to the task it belongs to. Loaded before
+	// them, as until 5.17, none had a task, and the chat showed the prompts
+	// alone.
+	s.emitter.LoadRichMessages(history.Rich)
 	switch err := s.runReplacementLocked(replacement, nil, func() {
 		if !input.Body.Fork {
 			// A copy is named by the agent, if at all.
