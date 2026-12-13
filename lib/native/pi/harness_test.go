@@ -240,8 +240,8 @@ func newHarness(t *testing.T, cfg Config, resumeRef string, opts ...func(*harnes
 	}
 	cfg.StartProcess, cfg.Clock = h.pi.start, h.clock
 	a := newAdapter(cfg, cfg.Args, resumeRef)
-	a.lineHandled = func() { h.handled.Add(1) }
-	a.host.InterruptGrace, a.host.StdinGrace, a.host.TermGrace = time.Second, time.Second, time.Second
+	a.sess.LineHandled = func() { h.handled.Add(1) }
+	a.sess.Host.InterruptGrace, a.sess.Host.StdinGrace, a.sess.Host.TermGrace = time.Second, time.Second, time.Second
 	h.a = a
 	h.sink.CheckUnlocked(func() { a.Settings() })
 	for _, opt := range opts {
@@ -334,7 +334,7 @@ func (h *harness) settle() {
 // deadline the loop asked for. A function the loop runs comes after the
 // iteration before it, timer included. A loop that stopped has no timer.
 func (h *harness) syncLoop() {
-	_ = h.a.runOnLoop(func() {})
+	_ = h.a.sess.RunOnLoop(func() {})
 }
 
 // advance moves the clock on by d and waits until the event loop ran what
@@ -345,7 +345,7 @@ func (h *harness) advance(d time.Duration) {
 	ctx, cancel := context.WithTimeout(h.ctx, 5*time.Second)
 	defer cancel()
 	h.clock.Advance(d).MustWait(ctx)
-	require.True(h.t, h.a.runOnLoop(func() {}), "the event loop stopped")
+	require.True(h.t, h.a.sess.RunOnLoop(func() {}), "the event loop stopped")
 }
 
 // call runs an adapter call in the background and records its result.
@@ -474,7 +474,7 @@ func (h *harness) defaultDrive(m map[string]any) bool {
 	require.Eventually(h.t, func() bool {
 		h.a.mu.Lock()
 		defer h.a.mu.Unlock()
-		return h.a.started
+		return h.a.sess.StartedLocked()
 	}, 5*time.Second, time.Millisecond)
 	switch m["type"] {
 	case "prompt":
@@ -483,7 +483,7 @@ func (h *harness) defaultDrive(m map[string]any) bool {
 		case "steer":
 			h.call(id, func() error { return h.a.Steer(h.ctx, input) })
 		case nil:
-			busy := h.a.isTurnActive()
+			busy := h.a.sess.TurnActive()
 			h.call(id, func() error { return h.a.StartTurn(h.ctx, input) })
 			if busy {
 				// AgentAPI refuses it, before Pi does.
@@ -497,7 +497,7 @@ func (h *harness) defaultDrive(m map[string]any) bool {
 		h.call(id, func() error { return h.a.Steer(h.ctx, native.Input{Text: text}) })
 		return true
 	case "abort":
-		if !h.a.isTurnActive() {
+		if !h.a.sess.TurnActive() {
 			require.ErrorIs(h.t, h.a.Interrupt(h.ctx), native.ErrNoActiveTurn)
 			return false
 		}

@@ -74,5 +74,5 @@ func (a *Adapter) reportLogin() {
 		return
 	}
 	a.loop.loginReported = true
-	a.loop.sink.LoginRequired(loginHint)
+	a.sess.Sink().LoginRequired(loginHint)
 }

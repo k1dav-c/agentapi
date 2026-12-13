@@ -151,7 +151,7 @@ func (a *Adapter) addChunk(thought bool, text string, reset bool) {
 	} else {
 		last.Text += text
 	}
-	a.emitThrottled(m.id, m.build)
+	a.sess.EmitThrottled(m.id, m.build)
 }
 
 // finishMessage sends the final state of the message being streamed.
@@ -163,7 +163,7 @@ func (a *Adapter) finishMessage() {
 	a.loop.msg = nil
 	if msg, ok := m.build(); ok {
 		a.emitFinal(msg)
-	} else if a.loop.throttle.Sent(m.id) {
+	} else if a.sess.Throttle().Sent(m.id) {
 		// Replace what was streamed, e.g. whitespace-only text.
 		msg.Content = []transcript.RichContentBlock{}
 		a.emitFinal(msg)
@@ -191,7 +191,7 @@ func (a *Adapter) updateTool(u sessionUpdate) {
 		}
 		m.blocks = append(m.blocks, t.useBlock())
 		m.tools = true
-		a.emitThrottled(m.id, m.build)
+		a.sess.EmitThrottled(m.id, m.build)
 	} else {
 		t.apply(u)
 		a.refreshUse(t)
@@ -207,7 +207,7 @@ func (a *Adapter) updateTool(u sessionUpdate) {
 		a.emitFinal(t.result(a.idPrefix, a.clock.Now()))
 	case "in_progress":
 		if t.output != "" {
-			a.emitThrottled(a.idPrefix+"-result-"+t.id, func() (transcript.RichMessage, bool) {
+			a.sess.EmitThrottled(a.idPrefix+"-result-"+t.id, func() (transcript.RichMessage, bool) {
 				return t.result(a.idPrefix, a.clock.Now()), true
 			})
 		}
@@ -224,7 +224,7 @@ func (a *Adapter) refreshUse(t *toolCall) {
 	for i := range m.blocks {
 		if m.blocks[i].Type == "tool_use" && m.blocks[i].ToolUseID == t.id {
 			m.blocks[i] = t.useBlock()
-			a.emitThrottled(m.id, m.build)
+			a.sess.EmitThrottled(m.id, m.build)
 			return
 		}
 	}

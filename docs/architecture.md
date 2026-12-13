@@ -89,7 +89,7 @@ emitter. Handlers call the conversation and read state from the emitter.
 | `lib/provider/` | The [model providers](#model-providers) an agent can run on instead of its own: `Provider` and its checks, its models' prices (`prices.go`: `ModelPrice`, `PriceTable`, `Source.Prices`), `Source` (the config file's `providers` section, read again when it changes, then the hub's; the models a provider lists, kept 10 minutes) and `HubSync`, which gets the hub's every minute, sealed with the hub's secret (`Seal`, `Open`) |
 | `lib/providerproxy/` | The [provider proxy](#model-providers) the agents call the model providers through, so they never get a key: on `127.0.0.1` from the first `Endpoint`, a token per process, `/<id>/anthropic/…` and `/<id>/openai/…` sent on to the provider with its key, and each provider's health over the last hour |
 | `lib/providerlog/` | The provider ledger, `provider-ledger.jsonl` beside the config file: which [model provider](#model-providers) each Claude Code or Codex session ran on, from when, which attributes Claude Code's calls to their provider |
-| `lib/native/agentio` | What those adapters share to run their agent: the process and its loop (`Host`), writing to its stdin, matching its responses to the requests waiting for them, where the answer to one of its requests stands (`Answer`), lenient decoding with drift warnings, the snapshot throttle, and `TurnGate`, the turn bookkeeping of the `pi` and `agy` adapters (whether a turn runs, its number, whether it was interrupted) |
+| `lib/native/agentio` | What those adapters share to run their agent: the process and its loop (`Host`), writing to its stdin, matching its responses to the requests waiting for them, where the answer to one of its requests stands (`Answer`), lenient decoding with drift warnings, the snapshot throttle, `TurnGate`, the turn bookkeeping (whether a turn runs, its number, whether it was interrupted), and `Session`, the skeleton the `pi` and `agy` adapters run on: the process and its loop, whether the agent started and exited, the turn, the end of its output, the close that interrupts a running turn first, the snapshot and interrupt wake; each adapter plugs in its protocol with `SessionHooks` |
 | `lib/native/jsonrpc` | The JSON-RPC 2.0 the `codex` and `agy` adapters speak: its messages, and a `Client` that sends requests, notifications and responses and matches the responses to the requests waiting for them |
 | `lib/native/demo` | `native-demo`, a simulated agent for working on the chat |
 | `lib/native/nativetest` | A scriptable fake adapter for tests |
@@ -510,7 +510,11 @@ type Factory func(resume Resume) (Adapter, error)
   back (`agentio.Throttle`, 100 ms) and the 10-second wait for an
   interrupted turn to end (`agentio.InterruptDeadline`), which starts when
   the agent accepts the interrupt, even after `Interrupt` stopped waiting for
-  that answer. That goroutine calls the Sink. The agent has exited, for
+  that answer. That goroutine calls the Sink. The `pi` and `agy` adapters
+  run on `agentio.Session`, which owns that loop, the exit (what waits on
+  the agent's answer is dropped under the adapter's lock, then the calls
+  fail and the held-back snapshots go out) and the close, so a fix to
+  either reaches both. The agent has exited, for
   `Wait`, once the process is gone and the loop has handled its output, or
   2 seconds after the process is gone: a process the agent started can keep
   the output open. Stopping the agent

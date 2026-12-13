@@ -134,35 +134,27 @@ type Adapter struct {
 	// fork opens a copy of resumeRef's session under a new ID.
 	fork bool
 
-	// The timeouts of the constants above, which tests change, and the
+	// settleGrace is the constant's, which tests change; clock is the
 	// clock of the snapshot, dialog and interrupt timers.
-	interruptTimeout time.Duration
-	settleGrace      time.Duration
-	clock            quartz.Clock
-	// lineHandled, if set, is called after each stdout record is handled.
-	lineHandled func()
+	settleGrace time.Duration
+	clock       quartz.Clock
 
-	// writer writes Pi's commands, once Start gave it the stdin.
-	writer *agentio.Writer
-	// host runs Pi and the event loop.
-	host *agentio.Host
+	// sess runs Pi and the event loop, writes Pi's commands, and keeps
+	// whether Pi started and exited and the turn, under mu.
+	sess *agentio.Session
 
 	// calls are the callers waiting for responses, by command id; Close
 	// fails them with errExited once Pi's output ended.
 	calls agentio.Calls[string, response]
 
-	mu      sync.Mutex
-	started bool
-	exited  bool
-	nextID  int
+	mu     sync.Mutex
+	nextID int
 	// cmds are the commands waiting for their responses, by id, which
 	// calls has too.
 	cmds      map[string]*sentCmd
 	dialogs   map[string]*dialog
 	runActive bool
-	// turn runs from the turn's start until it ended.
-	turn agentio.TurnGate
-	caps agentstate.Capabilities
+	caps      agentstate.Capabilities
 	// settings are Pi's model and thinking level; models are its models,
 	// nil until listed. See settings.go.
 	settings agentstate.Settings
@@ -198,25 +190,37 @@ func newAdapter(cfg Config, args []string, resumeRef string) *Adapter {
 	}
 	log := cfg.logger().With("agent", "pi")
 	a := &Adapter{
-		cfg:              cfg,
-		args:             args,
-		log:              log,
-		drift:            agentio.NewDrift("Pi", log),
-		resumeRef:        resumeRef,
-		interruptTimeout: interruptTimeout,
-		settleGrace:      settleGrace,
-		writer:           agentio.NewWriter("pi"),
-		clock:            cfg.Clock,
-		cmds:             make(map[string]*sentCmd),
-		dialogs:          make(map[string]*dialog),
-		caps:             agentstate.Capabilities{Steer: true, Interrupt: true, Resume: true, Images: true, Settings: true, Compact: true},
+		cfg:         cfg,
+		args:        args,
+		log:         log,
+		drift:       agentio.NewDrift("Pi", log),
+		resumeRef:   resumeRef,
+		settleGrace: settleGrace,
+		clock:       cfg.Clock,
+		cmds:        make(map[string]*sentCmd),
+		dialogs:     make(map[string]*dialog),
+		caps:        agentstate.Capabilities{Steer: true, Interrupt: true, Resume: true, Images: true, Settings: true, Compact: true},
 	}
-	a.host = agentio.NewHost(agentio.HostConfig{
-		Name:   "Pi",
-		Logger: log,
-		Clock:  cfg.Clock,
-		Start:  cfg.StartProcess,
-		Writer: a.writer,
+	a.sess = agentio.NewSession(agentio.SessionConfig{
+		Name:             "Pi",
+		Short:            "pi",
+		Logger:           log,
+		Clock:            cfg.Clock,
+		Start:            cfg.StartProcess,
+		Mu:               &a.mu,
+		Exited:           errExited,
+		InterruptTimeout: interruptTimeout,
+		SnapshotInterval: snapshotInterval,
+		Hooks: agentio.SessionHooks{
+			Line:           a.handleLine,
+			NextWake:       a.settleDeadline,
+			Wake:           a.wakeSettle,
+			EndInterrupted: a.endTurn,
+			ExitLocked:     a.exitLocked,
+			Exited:         a.exited,
+			Busy:           func() bool { return a.runActive },
+			CloseTurn:      a.abortForClose,
+		},
 	})
 	return a
 }
@@ -237,23 +241,23 @@ func (a *Adapter) Start(ctx context.Context, sink native.Sink) error {
 	a.log.Info("Starting Pi in RPC mode", "program", a.cfg.Program, "resume", a.resumeRef != "")
 	a.log.Debug("Pi command line", "args", args)
 	// Before the loop runs, which owns it from then on.
-	a.loop = a.newLoopState(sink)
+	a.loop = a.newLoopState()
 	// The event loop handles Pi's records and the functions posted to it
 	// (timers); it is the only goroutine that calls the sink.
-	_, err := a.host.Launch(procutil.Command{
+	err := a.sess.Launch(procutil.Command{
 		Program: a.cfg.Program,
 		Args:    args,
 		Dir:     a.cfg.CWD,
 		Env:     procenv.ForAgent(a.cfg.Env),
 		Logger:  a.log,
-	}, agentio.Loop{Line: a.handleRecord, NextWake: a.nextWake, Wake: a.wake, Ended: a.handleExit})
+	}, sink)
 	if err != nil {
 		return err
 	}
 
 	res, err := a.query(ctx, simpleCommand{Type: "get_state"})
 	if err != nil {
-		return a.startError(err)
+		return a.sess.StartError(err)
 	}
 	var state sessionState
 	if err := a.drift.Decode("get_state response", res, &state); err != nil {
@@ -269,26 +273,17 @@ func (a *Adapter) Start(ctx context.Context, sink native.Sink) error {
 	}
 	// Before Start returns, so the conversation finds the session ref and
 	// capabilities.
-	if !a.runOnLoop(func() { a.handleState(state) }) {
-		return a.startError(errExited)
+	if !a.sess.RunOnLoop(func() { a.handleState(state) }) {
+		return a.sess.StartError(errExited)
 	}
-	a.mu.Lock()
-	a.started = true
-	a.mu.Unlock()
+	a.sess.MarkStarted()
 	return nil
-}
-
-// startError stops Pi, which didn't open its session, and says why. When
-// it exited, its exit error and stderr say why (a broken extension, a bad
-// option).
-func (a *Adapter) startError(err error) error {
-	return a.host.StartError(fmt.Errorf("pi didn't open its session: %w", err))
 }
 
 // send writes one command line, unless ctx ends first (see
 // agentio.Writer.Write).
 func (a *Adapter) send(ctx context.Context, cmd any) error {
-	return a.writer.Write(ctx, cmd)
+	return a.sess.Writer.Write(ctx, cmd)
 }
 
 // register registers a command that waits for its response under a new
@@ -296,7 +291,7 @@ func (a *Adapter) send(ctx context.Context, cmd any) error {
 func (a *Adapter) register(kind cmdKind) (string, *agentio.Call[response], error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if a.exited {
+	if a.sess.ExitedLocked() {
 		return "", nil, errExited
 	}
 	a.nextID++
@@ -354,11 +349,11 @@ func (a *Adapter) request(ctx context.Context, kind cmdKind, cmd command) (cmdRe
 // run, or an extension command started and opened a dialog, or Pi
 // answered (an extension command that finished at once).
 func (a *Adapter) StartTurn(ctx context.Context, input native.Input) error {
-	if err := a.ready(); err != nil {
+	if err := a.sess.Ready(); err != nil {
 		return err
 	}
 	a.mu.Lock()
-	busy := a.turn.Active() || a.runActive
+	busy := a.sess.Turn.Active() || a.runActive
 	a.mu.Unlock()
 	if busy {
 		// Pi would refuse it.
@@ -388,7 +383,7 @@ func (a *Adapter) StartTurn(ctx context.Context, input native.Input) error {
 // adds it to the running run or, if the run just ended, starts a new one,
 // so the message is never left queued.
 func (a *Adapter) Steer(ctx context.Context, input native.Input) error {
-	if err := a.ready(); err != nil {
+	if err := a.sess.Ready(); err != nil {
 		return err
 	}
 	images, err := readImages(input.Images)
@@ -407,11 +402,11 @@ func (a *Adapter) Steer(ctx context.Context, input native.Input) error {
 // within interruptTimeout (an extension command that doesn't stop, or an
 // abort whose write Pi didn't confirm), the adapter ends it.
 func (a *Adapter) Interrupt(ctx context.Context) error {
-	if err := a.ready(); err != nil {
+	if err := a.sess.Ready(); err != nil {
 		return err
 	}
 	a.mu.Lock()
-	turn, first, ok := a.turn.Interrupt()
+	turn, first, ok := a.sess.Turn.Interrupt()
 	a.mu.Unlock()
 	if !ok {
 		return native.ErrNoActiveTurn
@@ -431,13 +426,13 @@ func (a *Adapter) Interrupt(ctx context.Context) error {
 	if err != nil {
 		a.mu.Lock()
 		// The turn wasn't interrupted after all.
-		a.turn.Unmark(turn, first)
+		a.sess.Turn.Unmark(turn, first)
 		a.mu.Unlock()
 		return err
 	}
-	a.runOnLoop(func() {
-		if a.isCurrentTurn(turn) {
-			a.loop.interrupt.Start()
+	a.sess.RunOnLoop(func() {
+		if a.sess.CurrentTurn(turn) {
+			a.sess.InterruptDeadline().Start()
 		}
 	})
 	return nil
@@ -447,7 +442,7 @@ func (a *Adapter) Interrupt(ctx context.Context) error {
 func (a *Adapter) Respond(ctx context.Context, requestID string, response agentstate.Response) error {
 	a.mu.Lock()
 	d := a.dialogs[requestID]
-	if a.exited || d == nil || d.answer.Answering {
+	if a.sess.ExitedLocked() || d == nil || d.answer.Answering {
 		a.mu.Unlock()
 		return native.ErrRequestNotFound
 	}
@@ -483,46 +478,39 @@ func (a *Adapter) Capabilities() agentstate.Capabilities {
 // Wait returns when Pi has exited and the loop handled its output (see
 // agentio.Host).
 func (a *Adapter) Wait() error {
-	return a.host.Wait()
+	return a.sess.Wait()
 }
 
 // Close stops Pi: it aborts a running turn (closing stdin mid-turn leaves
 // the session with a tool call without result), closes stdin, then sends
 // SIGTERM and SIGKILL to the process group if Pi doesn't exit.
 func (a *Adapter) Close() error {
-	a.host.Close(a.abortForClose)
+	a.sess.Close()
 	return nil
 }
 
-// abortForClose aborts a running turn, if any, and returns a channel
-// closed once Pi answered the abort.
-func (a *Adapter) abortForClose(ctx context.Context) <-chan struct{} {
-	a.mu.Lock()
-	busy := (a.turn.Active() || a.runActive) && !a.exited
-	if busy {
-		a.turn.MarkInterrupted()
-	}
-	a.mu.Unlock()
-	if !busy {
-		return nil
-	}
-	id, call, err := a.register(cmdAbort)
-	if err != nil {
-		return nil
-	}
-	answered := make(chan struct{})
-	// A write that is stuck (Pi stopped reading) must not keep Close from
-	// going on: the wait is bounded, ctx ends with it, and Stop's closing
-	// stdin makes the write fail.
-	go func() {
-		defer close(answered)
-		if a.sendAbort(ctx, id) != nil {
-			return
+// abortForClose, under the lock as Close finds Pi busy, returns what
+// aborts the turn: it returns a channel closed once Pi answered the abort.
+func (a *Adapter) abortForClose() func(ctx context.Context) <-chan struct{} {
+	return func(ctx context.Context) <-chan struct{} {
+		id, call, err := a.register(cmdAbort)
+		if err != nil {
+			return nil
 		}
-		// The answer, or errExited once Pi's output ended.
-		_, _ = call.Wait(ctx)
-	}()
-	return answered
+		answered := make(chan struct{})
+		// A write that is stuck (Pi stopped reading) must not keep Close
+		// from going on: the wait is bounded, ctx ends with it, and Stop's
+		// closing stdin makes the write fail.
+		go func() {
+			defer close(answered)
+			if a.sendAbort(ctx, id) != nil {
+				return
+			}
+			// The answer, or errExited once Pi's output ended.
+			_, _ = call.Wait(ctx)
+		}()
+		return answered
+	}
 }
 
 // sendAbort sends the abort registered as id, which is forgotten if the
@@ -536,28 +524,9 @@ func (a *Adapter) sendAbort(ctx context.Context, id string) error {
 	return err
 }
 
-// ready returns an error until Start has completed, and after Pi exited.
-func (a *Adapter) ready() error {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if a.exited {
-		return errExited
-	}
-	if !a.started {
-		return native.ErrNotStarted
-	}
-	return nil
-}
-
 // readImages reads the attached image files for a prompt.
 func readImages(images []native.Image) ([]imageContent, error) {
-	var out []imageContent
-	for _, img := range images {
-		data, err := img.Base64()
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, imageContent{Type: "image", Data: data, MimeType: img.MediaType})
-	}
-	return out, nil
+	return agentio.ImageBlocks(images, func(data, mediaType string) imageContent {
+		return imageContent{Type: "image", Data: data, MimeType: mediaType}
+	})
 }
