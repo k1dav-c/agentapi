@@ -12,11 +12,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/coder/agentapi/lib/dispatch"
-	"github.com/coder/agentapi/lib/jsonapi"
 	"github.com/coder/quartz"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/coder/agentapi/lib/dispatch"
+	"github.com/coder/agentapi/lib/jsonapi"
 )
 
 // Ten wrong tokens in ten minutes refuse the client until the oldest

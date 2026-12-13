@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/coder/agentapi/lib/dispatch"
+	"github.com/coder/agentapi/lib/hub/internal/hubkit"
 	"github.com/coder/agentapi/lib/hubdb"
 )
 
@@ -253,7 +254,7 @@ func (a *activity) read(db *sql.DB) error {
 		s.tokens.Total = s.tokens.Input + s.tokens.Output + s.tokens.CacheWrite + s.tokens.CacheRead
 		return s, err
 	}
-	if err := each(db, "SELECT at, work, usd, input, output, cache_write, cache_read FROM activity_hours", func(scan func(...any) error) error {
+	if err := hubkit.Each(db, "SELECT at, work, usd, input, output, cache_write, cache_read FROM activity_hours", func(scan func(...any) error) error {
 		var at, work int64
 		spend, err := scanSpend(scan, &at, &work)
 		a.hours[at] = &activityHour{work: work, activitySpend: spend}
@@ -261,7 +262,7 @@ func (a *activity) read(db *sql.DB) error {
 	}); err != nil {
 		return err
 	}
-	if err := each(db, "SELECT scope, at, usd, input, output, cache_write, cache_read FROM activity_recent", func(scan func(...any) error) error {
+	if err := hubkit.Each(db, "SELECT scope, at, usd, input, output, cache_write, cache_read FROM activity_recent", func(scan func(...any) error) error {
 		var scope string
 		var at int64
 		spend, err := scanSpend(scan, &scope, &at)
@@ -273,7 +274,7 @@ func (a *activity) read(db *sql.DB) error {
 	}); err != nil {
 		return err
 	}
-	if err := each(db, "SELECT instance_id, end FROM activity_counted", func(scan func(...any) error) error {
+	if err := hubkit.Each(db, "SELECT instance_id, end FROM activity_counted", func(scan func(...any) error) error {
 		var id string
 		var end int64
 		err := scan(&id, &end)
@@ -282,7 +283,7 @@ func (a *activity) read(db *sql.DB) error {
 	}); err != nil {
 		return err
 	}
-	if err := each(db, "SELECT key, day, work, usd, count FROM activity_by", func(scan func(...any) error) error {
+	if err := hubkit.Each(db, "SELECT key, day, work, usd, count FROM activity_by", func(scan func(...any) error) error {
 		var key string
 		var day int64
 		var row activityRow
@@ -295,7 +296,7 @@ func (a *activity) read(db *sql.DB) error {
 	}); err != nil {
 		return err
 	}
-	if err := each(db, "SELECT scope, agent, project FROM activity_scopes", func(scan func(...any) error) error {
+	if err := hubkit.Each(db, "SELECT scope, agent, project FROM activity_scopes", func(scan func(...any) error) error {
 		var scope string
 		var who activityWho
 		err := scan(&scope, &who.agent, &who.project)
@@ -304,7 +305,7 @@ func (a *activity) read(db *sql.DB) error {
 	}); err != nil {
 		return err
 	}
-	return each(db, "SELECT job, round, state, pr FROM activity_jobs", func(scan func(...any) error) error {
+	return hubkit.Each(db, "SELECT job, round, state, pr FROM activity_jobs", func(scan func(...any) error) error {
 		var key, state string
 		var job jobRound
 		err := scan(&key, &job.round, &state, &job.pr)
@@ -312,21 +313,6 @@ func (a *activity) read(db *sql.DB) error {
 		a.jobs[key] = job
 		return err
 	})
-}
-
-// each calls row with the scan of each row query returns.
-func each(db *sql.DB, query string, row func(scan func(...any) error) error) error {
-	rows, err := db.Query(query)
-	if err != nil {
-		return err
-	}
-	for rows.Next() {
-		if err := row(rows.Scan); err != nil {
-			_ = rows.Close()
-			return err
-		}
-	}
-	return closeRows(rows)
 }
 
 // importActivity imports activity.json of a hub before the database

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/coder/agentapi/lib/hub/internal/hubkit"
 	"github.com/coder/agentapi/lib/jsonapi"
 )
 
@@ -174,7 +175,7 @@ func (h *Hub) requireSession(next http.Handler) http.Handler {
 			return
 		}
 		if !ok {
-			writeError(w, http.StatusUnauthorized, "sign in to the hub")
+			hubkit.WriteError(w, http.StatusUnauthorized, "sign in to the hub")
 			return
 		}
 		if ended != nil {
@@ -211,7 +212,7 @@ func (h *Hub) getSession(w http.ResponseWriter, r *http.Request) {
 func (h *Hub) createSession(w http.ResponseWriter, r *http.Request) {
 	var body signInBody
 	if err := jsonapi.ReadLimit(w, r, &body, 4<<10); err != nil {
-		writeError(w, http.StatusBadRequest, "send {\"token\": ...}")
+		hubkit.WriteError(w, http.StatusBadRequest, "send {\"token\": ...}")
 		return
 	}
 	if h.config.NoToken {
@@ -230,7 +231,7 @@ func (h *Hub) createSession(w http.ResponseWriter, r *http.Request) {
 		if limited {
 			h.signIns.fail(client, now)
 		}
-		writeError(w, http.StatusUnauthorized, "wrong token")
+		hubkit.WriteError(w, http.StatusUnauthorized, "wrong token")
 		return
 	}
 	if limited {

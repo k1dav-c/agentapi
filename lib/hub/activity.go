@@ -11,11 +11,13 @@ import (
 	"sync"
 	"time"
 
+	_ "time/tzdata"
+
+	"github.com/coder/agentapi/lib/hub/internal/hubkit"
 	"github.com/coder/agentapi/lib/hubdb"
 	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/jsonapi"
 	"github.com/coder/agentapi/lib/jsonstate"
-	_ "time/tzdata"
 )
 
 // The activity: what the agents did each hour of the last year, as the
@@ -496,7 +498,7 @@ func timeZone(w http.ResponseWriter, query url.Values) (*time.Location, bool) {
 	}
 	loc, err := time.LoadLocation(tz)
 	if err != nil || tz == "Local" {
-		writeError(w, http.StatusBadRequest, "tz must name a time zone, such as Asia/Taipei")
+		hubkit.WriteError(w, http.StatusBadRequest, "tz must name a time zone, such as Asia/Taipei")
 		return nil, false
 	}
 	return loc, true
@@ -515,7 +517,7 @@ func (h *Hub) getActivity(w http.ResponseWriter, r *http.Request) {
 	if given := query.Get("days"); given != "" {
 		n, err := strconv.Atoi(given)
 		if err != nil || n < 1 || n > maxActivityDays {
-			writeError(w, http.StatusBadRequest, fmt.Sprintf("days must be from 1 to %d", maxActivityDays))
+			hubkit.WriteError(w, http.StatusBadRequest, fmt.Sprintf("days must be from 1 to %d", maxActivityDays))
 			return
 		}
 		days = n

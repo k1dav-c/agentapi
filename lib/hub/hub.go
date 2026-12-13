@@ -19,15 +19,16 @@ import (
 	"sync"
 	"time"
 
-	"github.com/coder/agentapi/lib/dispatch"
-	"github.com/coder/agentapi/lib/httpmw"
-	"github.com/coder/agentapi/lib/hubdb"
-	"github.com/coder/agentapi/lib/instanceapi"
-	"github.com/coder/agentapi/lib/jsonapi"
-	"github.com/coder/agentapi/lib/netaddr"
-	"github.com/coder/agentapi/lib/provider"
 	"github.com/coder/quartz"
 	"github.com/go-chi/chi/v5"
+
+	"github.com/coder/agentapi/lib/dispatch"
+	"github.com/coder/agentapi/lib/httpmw"
+	"github.com/coder/agentapi/lib/hub/internal/hubkit"
+	"github.com/coder/agentapi/lib/hubdb"
+	"github.com/coder/agentapi/lib/instanceapi"
+	"github.com/coder/agentapi/lib/netaddr"
+	"github.com/coder/agentapi/lib/provider"
 )
 
 // Config is how the hub runs.
@@ -110,8 +111,8 @@ type Hub struct {
 	client     *http.Client
 	// sessions is the sessions' epoch, which "Sign out everywhere" moves
 	// on; signIns counts the clients' wrong tokens.
-	sessions *sessionEpoch
-	signIns  *signInLimiter
+	sessions   *sessionEpoch
+	signIns    *signInLimiter
 	deliveries *deliveries
 	// badSignatures limits the log of events refused for their signature.
 	badSignatures logLimiter
@@ -336,7 +337,7 @@ func (h *Hub) Handler() http.Handler {
 		r.Use(h.checkHost)
 		r.Use(httpmw.CrossOriginProtection(nil, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			h.logger.Warn("Refused a request a page of another origin sent", "method", r.Method, "path", r.URL.Path, "origin", r.Header.Get("Origin"))
-			writeError(w, http.StatusForbidden, "a page of another origin sent this request")
+			hubkit.WriteError(w, http.StatusForbidden, "a page of another origin sent this request")
 		})))
 		h.routes(r)
 	})
@@ -416,11 +417,6 @@ func (h *Hub) checkHost(next http.Handler) http.Handler {
 			return
 		}
 		h.logger.Warn("Refused a request for a name not in --allowed-hosts", "host", r.Host, "path", r.URL.Path)
-		writeError(w, http.StatusMisdirectedRequest, "the hub doesn't answer to "+host+"; add it to --allowed-hosts")
+		hubkit.WriteError(w, http.StatusMisdirectedRequest, "the hub doesn't answer to "+host+"; add it to --allowed-hosts")
 	})
-}
-
-// writeError answers jsonapi.ErrorBody, with the status's code.
-func writeError(w http.ResponseWriter, status int, message string) {
-	jsonapi.WriteError(w, &jsonapi.Error{Status: status, Code: jsonapi.StatusCode(status), Message: message})
 }
