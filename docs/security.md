@@ -210,7 +210,7 @@ server.
 
 <a id="hub"></a>
 
-## The hub sends instance tokens only to addresses it allows
+## The hub limits where it sends tokens and who stays signed in
 
 The [hub](hub.md) reaches each Tendyard instance at the URL its signed events name, or the URL a
 signed-in user adds, with the instance's token. So it reaches only http or https URLs without
@@ -220,3 +220,9 @@ at `169.254.169.254`, `0.0.0.0`, or its own machine's loopback unless it runs wi
 `--allow-loopback-instances` ([Instance addresses](hub.md#instance-addresses)). Private LAN and VPN
 addresses stay allowed, so the hub secret is still the boundary between the hub and the machines
 on its network ([Tokens grant shared access across trusted machines](hub.md#tokens-and-security)).
+
+The hub's sign-in has limits of its own. After 10 wrong tokens from one address in 10 minutes, at
+sign-in or as a bearer token, the hub refuses that address (429) until the oldest is 10 minutes
+old; behind a reverse proxy every browser shares the proxy's address. **Sign out everywhere…** in
+the hub's settings ends every browser's session without changing the token
+([Sign out everywhere](hub.md#sign-out-everywhere)); a bearer token with the hub token still works.

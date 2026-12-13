@@ -122,6 +122,15 @@ export function HubView() {
     setSettings(null);
     signedOut();
   };
+  // Every browser, this one too: the page asks for the token again.
+  const signOutEverywhere = async () => {
+    const ended = await push.signOutEverywhere();
+    toast.success("Signed out everywhere", {
+      description: ended > 0 ? `${ended} push ${ended === 1 ? "device" : "devices"} stopped until signed in again.` : "Sign in again with the hub token.",
+    });
+    setSettings(null);
+    signedOut();
+  };
   useHubTab(counts["needs-you"], counts.working > 0);
 
   const actions = useHubActions(root, instances);
@@ -325,6 +334,7 @@ export function HubView() {
           push={push}
           groups={names}
           onSignOut={signOut}
+          onSignOutEverywhere={signOutEverywhere}
         />
         <ForgetStopped instances={forgetting} onClose={() => setForgetting(null)} onForget={forgetStopped} />
         <GroupName

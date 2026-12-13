@@ -207,7 +207,17 @@ http://hub.vpn:3290 的 hub」。
 ![hub 的登入畫面](screenshots/hub-sign-in.png)
 
 token 只送給 hub 一次，換回一個以 token 簽章的 HttpOnly cookie；頁面不會保存 token。cookie
-從登入起有效 30 天，由 hub 自己檢查。更換 `--token` 會讓所有瀏覽器登出。token 錯誤時會當場拒絕，眼睛按鈕可以顯示你貼上的內容。
+從登入起有效 30 天，由 hub 自己檢查。token 錯誤時會當場拒絕，眼睛按鈕可以顯示你貼上的內容。同一個位址
+10 分鐘內送錯 10 次 token（登入和以 bearer token 帶 token 的請求一起算），hub 就會拒絕那個位址，連正確的
+token 也一樣，直到其中最早的一次滿 10 分鐘（429，附 `Retry-After`）；登入成功會清掉計數。位址是連線的位址
+（IPv6 則以它的 /64 計）：在反向代理後面時，所有瀏覽器共用代理的位址。
+
+<a id="sign-out-everywhere"></a>
+
+設定最下方的 **Sign out everywhere…** 會在確認後一次登出所有瀏覽器，包括這一個，例如弄丟的手機或被
+複製到別處的 cookie。別處開著的頁面會立刻失去 hub（事件串流，以及透過 hub 開著的對話和終端機），那些
+session 續期的[推播](#推播)裝置也會停止，直到重新登入。hub token 不變：用它重新登入即可，以 bearer token
+帶著它的腳本也照常運作。更換 `--token` 同樣會登出所有瀏覽器，但也會結束所有推播裝置。
 
 如果 hub 本身就在另一層登入後面，例如 Coder workspace app 或私人 VPN，可以不設 token：用
 `--no-token` 取代 `--token`，就不會出現這個頁面，連得到 hub 的人都能直接進入。兩個都沒給時，hub
@@ -897,7 +907,8 @@ agent 開始需要你 5 秒後，hub 才推播，而且那時它還在等才送�
 
 垃圾桶按鈕停止推播到某台裝置。從別台裝置移除的裝置會一直保持移除：它的頁面下次打開時，會在那台裝置上關掉
 推播，只有在那台裝置上重新開啟推播才會恢復。裝置的登入結束時，推播也會停止：設定最下方的
-**Sign out of this browser** 會在登出時讓 hub 停止推播到這台裝置；session 到期（登入起 30 天）或在另一個 hub token 下訂閱的裝置，hub 會忘掉它。
+**Sign out of this browser** 會在登出時讓 hub 停止推播到這台裝置；session 到期（登入起 30 天）或因
+[**Sign out everywhere…**](#sign-out-everywhere) 結束、或在另一個 hub token 下訂閱的裝置，hub 會忘掉它。
 重新登入並打開 hub，就會續期。
 
 ![Hub settings 的 Push 分頁：這台裝置收完成的任務，只收釘選的 agent 和 Client work 群組，並設了 Quiet hours](screenshots/hub-settings-push.png)
@@ -1008,7 +1019,10 @@ secret 預設遮住，按 **Show the secret** 才會顯示；複製按鈕複製�
   什麼都不送出。
 - session cookie 是 HttpOnly、SameSite=Lax，裡面是簽發時間和以 hub token 算出的簽章（HMAC），
   沒有 token 本身。超過 30 天的 cookie，不論瀏覽器還留著與否，hub 都會拒絕。登出只會清掉瀏覽器
-  裡的那一份：複製到別處的 cookie 在過期或 `--token` 更換前仍然有效。proxy 會
+  裡的那一份：複製到別處的 cookie 在過期、[**Sign out everywhere…**](#sign-out-everywhere) 結束所有 session
+（它把 session 的 epoch 往前推，cookie 的簽章涵蓋 epoch，epoch 存在 hub 的資料庫裡），或 `--token` 更換前
+仍然有效。同一個位址 10 分鐘內送錯 10 次 token，剩下的時間就會被拒絕，所以 token 無法以網路的速度猜出；
+但仍請用 32 個隨機位元組。proxy 會
   移除瀏覽器的 cookie 以及 `Authorization`、`Origin`、`Referer`、`Sec-Fetch-*` 標頭，也會移除實例的
   `Set-Cookie`，雙方的憑證都不會傳到另一邊。
 - 不論有沒有 token，其他網站的網頁都無法讓 hub 做任何改動，也無法替實例送任務：除非瀏覽器表明請求
@@ -1200,6 +1214,7 @@ Tendyard 也拿到原樣的 `{ip}`，由它們自己填入。`join` 透過登記
 | `GET /api/session` | 請求帶有 session 或 hub token 時回傳 `{"authenticated": true}` |
 | `POST /api/session` | `{"token": …}` 登入並設定 session cookie |
 | `DELETE /api/session` | 登出；帶著 `{"endpoint"}`（瀏覽器的推播 endpoint）時，hub 也會停止[推播](#推播)到它 |
+| `POST /api/session/revoke-all` | [登出所有瀏覽器](#sign-out-everywhere)，包括呼叫者，並停止推播到這些 session 續期的裝置：`{"authenticated", "ended_devices"}`（只有以 bearer token 帶 hub token 的呼叫者 `authenticated` 仍是 true，bearer token 照常有效）。`--no-token` 的 hub 回 409 |
 | `GET /api/instances` | 所有實例：各自是誰、摘要、連線、列表上顯示的狀態（`state`：`needs-you`、`working`、`unread`、`idle`、`muted`、`connecting`、`unreachable` 或 `stopped`）、這一列顯示的內容最近一次變動的時間（`changed_at`，RFC 3339；見[最近變動](#最近變動)），在釘選的實例中排第幾（`pin`，從 1 開始；沒有釘選就沒有這個欄位），以及 hub 看到它工作了多久（`work`：已結束區段在回應當下的 `last_24h_seconds` 和 `last_7d_seconds`，工作中時另有 `working_since`；見[工作時間](#工作時間)）；另外附上 hub 自己的版本（`hub_version`） |
 | `POST /api/instances` | `{"url": …, "token": …}` 以網址加入實例 |
 | `PATCH /api/instances/{id}` | `{"group": …}` 把實例放進群組，`""` 為不分組；`{"muted": true}` 把它目前在等的事靜音到改變為止（沒有在等時回 409），`false` 結束靜音；`{"pinned": true}` 把它釘選在已釘選的實例後面，`false` 取消釘選 |
@@ -1235,7 +1250,8 @@ Tendyard 也拿到原樣的 `{ip}`，由它們自己填入。`join` 透過登記
 | `GET /api/join` | 主機加入 hub 用的資訊：`urls` 的每一項是一個 webhook 網址（`url`）和這個位址所在的網路介面（`interface`；`--bind` 的位址沒有），順序和啟動時的 log 相同；只有設了 token 的 hub 才會附上 secret（`secret`，並帶 `secret_shown: true`） |
 | `/i/{id}/…` | 透過 hub 存取實例自己的 API 和聊天介面；頁面用 `POST /i/{id}/update` 更新實例，用 `DELETE` 取消，並用 `POST /i/{id}/agent/update` 更新它的 agent CLI，同樣用 `DELETE` 取消（見[更新 agent CLI](api.zh-TW.md#更新-agent-cli)）。`GET /api/instances` 的摘要裡有各實例的 `agent_cli`：CLI 的版本、能否更新，以及更新進行到哪裡 |
 
-瀏覽器 API 需要 session cookie 或 `Authorization: Bearer <hub token>`；`/api/session` 負責登入。
+瀏覽器 API 需要 session cookie 或 `Authorization: Bearer <hub token>`；`/api/session` 負責登入。同一個位址
+10 分鐘內送錯 10 次 token 後，它的登入和帶 bearer token 的請求會回 429，附 `Retry-After`。
 主機對 `/hooks`、`/api/providers/sync` 與 `/api/github/token` 的請求改用簽章；其中換取 token 的請求
 還需要 launcher 的 host token。`/api/dispatch` 也接受 dispatch token。任何回應裡都不會出現實例 token。
 請求被拒或失敗時回

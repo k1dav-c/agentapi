@@ -40,6 +40,14 @@ describe("the hub's API", () => {
     expect(await refused(api.setPins([]))).toMatchObject({message: "The hub answered 502.", status: 502});
   });
 
+  test("signing out everywhere posts to /api/session/revoke-all, and says how many devices stopped", async () => {
+    const answers = fetcher(json(200, {authenticated: false, ended_devices: 2}), json(409, {error: "this hub has no token (--no-token), so no sessions to end"}));
+    const api = createHubAPI("/hub", answers);
+    expect(await api.revokeSessions()).toBe(2);
+    expect(answers.calls.map(({url, init}) => [init.method, url])).toEqual([["POST", "/hub/api/session/revoke-all"]]);
+    await expect(api.revokeSessions()).rejects.toMatchObject({status: 409});
+  });
+
   test("a hub that doesn't answer throws too", async () => {
     const api = createHubAPI("", fetcher(new TypeError("Failed to fetch")));
     await expect(api.changeInstance("x", {muted: true})).rejects.toMatchObject({message: "The hub didn't answer.", status: 0});

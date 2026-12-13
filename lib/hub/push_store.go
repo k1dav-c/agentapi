@@ -307,6 +307,21 @@ func (s *pushStore) removeWhere(match func(pushSubscription) bool, revoke bool) 
 	return true
 }
 
+// endSessions forgets the devices a session renewed (an expiry), after
+// every session ended: not revoked, so the page of one renews it once it
+// signs in again. Those a hub token renewed stay. It returns how many it
+// forgot.
+func (s *pushStore) endSessions() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := len(s.subs)
+	s.subs = slices.DeleteFunc(s.subs, func(sub pushSubscription) bool { return !sub.ExpiresAt.IsZero() })
+	if len(s.subs) != n {
+		s.changedLocked()
+	}
+	return n - len(s.subs)
+}
+
 func byEndpoint(endpoint string) func(pushSubscription) bool {
 	return func(o pushSubscription) bool { return o.Endpoint == endpoint }
 }

@@ -1301,8 +1301,17 @@ of the content's SHA-256, so a path never changes; unused ones are removed after
   and its push client follows no redirect (`newPushClient`).
 
   Browsers sign in with the hub token for an HttpOnly, SameSite=Lax cookie
-  that holds its issue time, signed with the token, which the hub refuses
-  after 30 days. The proxy drops their cookies and `Authorization`, `Origin`,
+  that holds its issue time, signed with the token and the sessions' epoch,
+  which the hub refuses after 30 days. `POST /api/session/revoke-all`
+  (`session_epoch.go`) moves the epoch on, kept in the database's meta
+  `session_epoch`, so every cookie stops working without a new token; the
+  requests those cookies keep open end with it (`requireSession` ties them to
+  the epoch's context), and the push devices their sessions renewed go
+  (`pushStore.endSessions`). Wrong tokens, at sign-in and as bearer tokens
+  (`checkBearer`, also on `GET /api/session`), count per connection address
+  (an IPv6 one's /64) in `signin_limit.go`: 10 in 10 minutes refuse the
+  address (429, `Retry-After`) until the oldest leaves the window, at most
+  4,096 addresses kept. The proxy drops their cookies and `Authorization`, `Origin`,
   `Referer` and `Sec-Fetch-*` headers and the instances' `Set-Cookie`, so
   neither side's credentials reach the other. The hub refuses requests that
   change something from pages of other origins, as Tendyard does, and with

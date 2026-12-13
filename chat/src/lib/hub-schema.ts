@@ -676,6 +676,14 @@ export interface components {
         RemovedEvent: {
             id: string;
         };
+        RevokeSessionsBody: {
+            authenticated: boolean;
+            /**
+             * Format: int64
+             * @description How many push devices whose sessions ended the hub stopped pushing to.
+             */
+            ended_devices: number;
+        };
         SessionBody: {
             authenticated: boolean;
         };

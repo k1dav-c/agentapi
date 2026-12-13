@@ -45,6 +45,14 @@ export function createHubAPI(root: string, fetcher: Fetcher = (url, init) => fet
     // Ends this browser's session (DELETE /api/session); with its push
     // endpoint, the hub stops pushing to it too.
     signOut: (endpoint?: string) => done(call("/api/session", endpoint ? json("DELETE", {endpoint} satisfies HubWire["SignOutBody"]) : {method: "DELETE"})),
+    // Signs every browser out (POST /api/session/revoke-all), this one too,
+    // and returns how many push devices stopped with their sessions; the
+    // hub token still signs in.
+    revokeSessions: async (): Promise<number> => {
+      const response = await call("/api/session/revoke-all", {method: "POST"});
+      const body = (await response.json().catch(() => null)) as Partial<Record<keyof HubWire["RevokeSessionsBody"], unknown>> | null;
+      return typeof body?.ended_devices === "number" ? body.ended_devices : 0;
+    },
     // Adds an AgentAPI by its URL (POST /api/instances), and returns its ID.
     addInstance: async (body: HubWire["AddInstanceBody"]): Promise<string> => {
       const response = await call("/api/instances", json("POST", body));

@@ -252,7 +252,8 @@ agentapi hub serve --token "$HUB_TOKEN" --secret "$HUB_SECRET" --instance-token 
 - 實例、我的最愛、最近一年的活動和其他狀態都保存在 `--state` 旁的一個 SQLite 資料庫，預設是
   `~/.agentapi/hub/hub.db`（`--state <name>.json` 則是 `<name>.db`；只有擁有者能讀取），重新啟動後仍記得（見[儲存、備份與降版](hub.zh-TW.md#儲存備份與降版)）。
 - `--port`（預設 3290）和 `--bind`（例如 VPN 位址）設定監聽位置。請用 HTTPS 提供，或只開在私有
-  網路上：登入時會送出 token。登入的有效期限是 30 天。若 VPN 用戶端以 userspace 模式執行，
+  網路上：登入時會送出 token。登入的有效期限是 30 天，或到有人在 hub 的設定按下
+  [**Sign out everywhere…**](hub.zh-TW.md#sign-out-everywhere) 為止；同一個位址 10 分鐘內送錯 10 次 token，剩下的時間就會被拒絕。若 VPN 用戶端以 userspace 模式執行，
   把 `ALL_PROXY` 設成它的 SOCKS5 proxy，hub 才連得到實例。
 - hub 提供的是自己版本的聊天介面：hub 和實例請使用相同的 Tendyard 版本。比 hub 舊的實例會在清單上
   標出來，總覽也會依版本統計，並說明怎麼更新。

@@ -228,9 +228,21 @@ Open `http://hub.vpn:3290/` on a desktop or a phone that is on the VPN, and sign
 ![The hub's sign-in](screenshots/hub-sign-in.png)
 
 The token goes to the hub once and comes back as an HttpOnly cookie signed with it; the page never
-stores the token. The hub accepts the cookie for 30 days from the sign-in. Changing `--token`
-signs every browser out. A wrong token is refused on the spot, and the eye button shows what you
-pasted.
+stores the token. The hub accepts the cookie for 30 days from the sign-in. A wrong token is
+refused on the spot, and the eye button shows what you pasted. After 10 wrong tokens from one
+address in 10 minutes (sign-ins and requests with the token as a bearer token alike), the hub
+refuses that address, the right token too, until the oldest of them is 10 minutes old (429, with
+`Retry-After`); signing in clears the count. The address is the connection's (an IPv6 one with its
+/64): behind a reverse proxy, every browser shares the proxy's.
+
+<a id="sign-out-everywhere"></a>
+
+**Sign out everywhere…**, at the bottom of the [settings](#favorites), signs every browser out at
+once, this one too, such as a phone you lost or a cookie copied elsewhere, after asking. Pages open
+elsewhere lose the hub at once (their event streams, and the chats and terminals open through
+it), and the [push](#push) devices those sessions renewed stop until they sign in again. The hub
+token stays as it is: sign in again with it, and scripts that send it as a bearer token keep
+working. Changing `--token` also signs every browser out, but ends every push device too.
 
 A hub behind a sign-in of its own, such as a Coder workspace app or a private VPN, can run
 without a token: `--no-token` (instead of `--token`) skips this page, and everyone who reaches
@@ -1058,7 +1070,8 @@ The trash button stops pushing to a device. A device removed from another one st
 next time its page opens, it turns push off there, and only turning push on again on that device
 brings it back. A device also stops when its sign-in ends: **Sign out of this browser**, at the
 bottom of the settings, has the hub stop pushing to this one as it signs out, and the hub forgets a
-device whose session (30 days from signing in) ran out, or that subscribed under another hub token.
+device whose session (30 days from signing in) ran out or ended with
+[**Sign out everywhere…**](#sign-out-everywhere), or that subscribed under another hub token.
 Signing in again and opening the hub renews it.
 
 ![Hub settings at its Push tab: this device getting finished tasks, following the pinned agents and Client work, with quiet hours](screenshots/hub-settings-push.png)
@@ -1190,7 +1203,10 @@ right is forgotten, it closes.
 - The session cookie is HttpOnly and SameSite=Lax, and holds the time it was issued, signed with
   the hub token (HMAC), rather than the token. The hub refuses one older than 30 days, whatever the
   browser keeps. Signing out only clears the browser's copy: a cookie copied elsewhere still works
-  until it expires or `--token` changes. The proxy drops the browser's cookies and its `Authorization`, `Origin`, `Referer` and
+  until it expires, [**Sign out everywhere…**](#sign-out-everywhere) ends every session (it moves
+  on the sessions' epoch, which the cookie's signature covers and the hub's database keeps), or
+  `--token` changes. Ten wrong tokens from one address in 10 minutes refuse it for the rest of
+  them, so the token can't be guessed at the network's speed; give it 32 random bytes all the same. The proxy drops the browser's cookies and its `Authorization`, `Origin`, `Referer` and
   `Sec-Fetch-*` headers, and drops the instance's `Set-Cookie`, so neither side's credentials
   reach the other.
 - A page of another site can't make the hub change anything or send an instance a task, with or
@@ -1405,6 +1421,7 @@ running Tendyard instances, which then no longer follow their conversation for t
 | `GET /api/session` | `{"authenticated": true}` when the request carries the session or the hub token |
 | `POST /api/session` | `{"token": …}` signs in and sets the session cookie |
 | `DELETE /api/session` | Signs out; with `{"endpoint"}`, the browser's push endpoint, the hub stops [pushing](#push) to it too |
+| `POST /api/session/revoke-all` | [Signs every browser out](#sign-out-everywhere), the caller's too, and stops pushing to the devices their sessions renewed: `{"authenticated", "ended_devices"}` (`authenticated` stays true only for a caller with the hub token as a bearer token, which still works). 409 on a hub with `--no-token` |
 | `GET /api/instances` | The instances: who each one is, its summary, its connection, the state its row shows (`state`: `needs-you`, `working`, `unread`, `idle`, `muted`, `connecting`, `unreachable` or `stopped`), when what its row shows last changed (`changed_at`, RFC 3339; see [Recent changes](#recent-changes)), its place among the pinned ones (`pin`, from 1; none when it isn't pinned) and how long the hub saw it working (`work`: `last_24h_seconds` and `last_7d_seconds` of the spans that ended, as of the response, and `working_since` while it works; see [Work time](#work-time)); and the hub's own version (`hub_version`) |
 | `POST /api/instances` | `{"url": …, "token": …}` adds an instance by its URL |
 | `PATCH /api/instances/{id}` | `{"group": …}` puts an instance in a group, `""` in none; `{"muted": true}` mutes what it waits for now, until that changes (409 when it waits for nothing), `false` ends the mute; `{"pinned": true}` pins it below the pinned ones, `false` unpins it |
@@ -1441,7 +1458,8 @@ running Tendyard instances, which then no longer follow their conversation for t
 | `/i/{id}/…` | The instance's own API and chat, through the hub; the page updates an instance with `POST /i/{id}/update` and cancels with `DELETE`, and updates its agent CLI with `POST /i/{id}/agent/update` and cancels with `DELETE` ([the agent CLI](api.md#updating-the-agent-cli)). The summary in `GET /api/instances` has each one's `agent_cli`: the CLI's version, whether it is updatable, and how far an update is |
 
 Browser API routes need the session cookie or `Authorization: Bearer <hub token>`;
-`/api/session` handles sign-in. Machine requests to `/hooks`, `/api/providers/sync` and
+`/api/session` handles sign-in. After 10 wrong tokens from one address in 10 minutes, a sign-in or
+a request with a bearer token from it is 429, with `Retry-After`. Machine requests to `/hooks`, `/api/providers/sync` and
 `/api/github/token` use signatures instead; the token request also needs the launcher’s host token.
 `/api/dispatch` also accepts the dispatch token. Instance tokens never appear in any response.
 A refused or failed request answers `{"code": …, "message": …, "error": …}`: `code` is the route's own (such as

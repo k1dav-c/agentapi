@@ -108,6 +108,10 @@ type Hub struct {
 	prices     *priceBook
 	push       *pusher
 	client     *http.Client
+	// sessions is the sessions' epoch, which "Sign out everywhere" moves
+	// on; signIns counts the clients' wrong tokens.
+	sessions *sessionEpoch
+	signIns  *signInLimiter
 	deliveries *deliveries
 	// badSignatures limits the log of events refused for their signature.
 	badSignatures logLimiter
@@ -200,6 +204,10 @@ func newHub(config Config, storage *Storage, client *http.Client) (*Hub, error) 
 	if err != nil {
 		return nil, err
 	}
+	sessions, err := newSessionEpoch(db)
+	if err != nil {
+		return nil, err
+	}
 	pushClient := config.PushClient
 	if pushClient == nil {
 		pushClient = newPushClient()
@@ -207,7 +215,7 @@ func newHub(config Config, storage *Storage, client *http.Client) (*Hub, error) 
 	prices := newPriceBook(db, config.OpenRouterURL, &http.Client{Transport: newTransport()}, config.Logger, config.Clock)
 	h := &Hub{
 		config: config, logger: config.Logger, store: st, activity: activity, providers: providers, prices: prices, client: client,
-		clock: config.Clock, deliveries: deliveries,
+		clock: config.Clock, deliveries: deliveries, sessions: sessions, signIns: newSignInLimiter(),
 		interfaces: netaddr.Interfaces, watchers: map[string]context.CancelFunc{},
 		streamWriteTimeout: streamWriteTimeout,
 	}
@@ -349,6 +357,7 @@ func (h *Hub) routes(r chi.Router) {
 		if h.config.Dispatch != nil {
 			h.config.Dispatch.MountSession(r)
 		}
+		r.Post("/api/session/revoke-all", h.revokeSessions)
 		r.Get("/api/instances", h.listInstances)
 		r.Post("/api/instances", h.addInstance)
 		r.Patch("/api/instances/{id}", h.updateInstance)
