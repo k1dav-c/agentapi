@@ -706,9 +706,11 @@ try {
   const hubAPI = hub.api;
 
   // An empty hub, for the guide that connects the first agents.
+  // Its own directory: a hub keeps hub.db next to --state, one hub per directory.
   const emptyPort = port + 12;
+  await mkdir(path.join(hub.home, 'empty'), {recursive: true});
   startProcess('empty hub', root, hub.env, ['hub', 'serve', '--bind', '127.0.0.1', '--port', String(emptyPort),
-    '--token', hubToken, '--secret', hubSecret, '--state', path.join(hub.home, 'empty.json')]);
+    '--token', hubToken, '--secret', hubSecret, '--state', path.join(hub.home, 'empty', 'instances.json')]);
   await poll(async () => (await fetch(`http://127.0.0.1:${emptyPort}/api/session`)).ok, 'the empty hub');
 
   const openHub = async (options, {signIn = true, pointer = false, theme = 'light', url = hubAPI, init} = {}) => {

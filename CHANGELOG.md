@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Bug fixes
+
+- The hub's Add dialog and its prompt for an agent no longer ask to update a machine below 2.2.0
+  first; every supported install is newer.
+
 ## v5.17.0
 
 ### Features

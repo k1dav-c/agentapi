@@ -30,11 +30,6 @@ export function joinChoices(info: JoinInfo | undefined, root: string): JoinURL[]
   return info?.urls.length ? info.urls : [{url: `${root}/hooks`}];
 }
 
-// JOIN_SINCE is the first release whose join takes {ip} in --public-url
-// (the release after 2.1.2); it also checks that the hub takes its events
-// and takes --allow-update.
-export const JOIN_SINCE = "2.2.0";
-
 // PUBLIC_URL is where the hub reaches the machine's AgentAPIs: {ip} is the
 // machine's address on the route to the hub, which each AgentAPI looks up
 // again while it runs, so the hub follows it when DHCP gives the machine
@@ -99,16 +94,15 @@ export function joinPrompt(options: JoinOptions): string {
     allowUpdate ? "- Updates from the hub: yes, join with --allow-update (see Updates below)." : "- Updates from the hub: no, join without --allow-update.",
     "",
     "Steps:",
-    `1. agentapi --version: below ${JOIN_SINCE}, run sudo agentapi update first.`,
-    "2. Check that this machine reaches the hub; it must answer 401:",
+    "1. Check that this machine reaches the hub; it must answer 401:",
     `   curl -s -o /dev/null -w '%{http_code}\\n' -X POST ${url}`,
     alternatives.length > 0
       ? "   000 or a timeout: no route to the hub, so try the other URL above. 302, 303 or an HTML page: a sign-in page is in the way. If none answers 401, stop and tell me."
       : "   000 or a timeout: no route to the hub. 302, 303 or an HTML page: a sign-in page is in the way. Then stop and tell me.",
-    "3. Join. It sends the hub a signed test event first; if that fails, follow its message, and don't use --no-check:",
+    "2. Join. It sends the hub a signed test event first; if that fails, follow its message, and don't use --no-check:",
     `   AGENTAPI_HUB_SECRET=${shellQuote(secret ?? SECRET_PLACEHOLDER)} agentapi hub join ${url} --public-url ${shellQuote(PUBLIC_URL)}${allowUpdate ? " --allow-update" : ""}`,
     "   It prints the address {ip} stands for now. A running instance it calls too old for {ip} reports that address until it restarts.",
-    `4. agentapi hub status: each running instance should report to ${hub.url}.`,
+    `3. agentapi hub status: each running instance should report to ${hub.url}.`,
   ];
   if (allowUpdate) {
     lines.push(
