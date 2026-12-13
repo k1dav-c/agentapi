@@ -888,6 +888,15 @@ The queue is persisted with the conversation, on every change (`storeQueue`, fro
 - Writes are queued and flushed every 200 ms in a transaction, so streaming
   never waits for the disk. A clean shutdown marks the file clean; after a
   crash the conversation gets a new epoch and clients load it again in full.
+- A batch that fails to commit is put back before the writes queued since, merged with them by
+  key, and tried again after 50 ms, doubling up to 30 s (`write.go`). `Flush` (SIGUSR1, the history
+  reads) tries at once and returns the error. After four failures in a row `OnWriteError` is called
+  once, and `OnWriteRecovered` when a write goes through again; `restoreState` turns them into
+  warnings in the chat. More than 20,000 kept writes (`maxKept`; keyed writes replace each other, so
+  these are rows changed since the outage began) are dropped: an error wrapping
+  `ErrChangesDropped`, reported and returned by `Close`. `Close` tries a failing final write three
+  times and waits at most 10 s for it; changes it couldn't write keep the file from being marked
+  clean, so the next start gives the conversation a new epoch.
 - `LoadRecent` loads the messages and tasks, and the rich messages and
   timeline events of the latest tasks only (`Snapshot.Window`, with
   `RichBase`). The rich messages are in the order of their tasks by

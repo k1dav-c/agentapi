@@ -183,6 +183,7 @@ func (s *Server) startUploadPruning() {
 			case <-s.uploadPruneNow:
 			}
 			s.pruneUploads(time.Now())
+			s.uploadPruneRuns.Add(1)
 		}
 	}()
 }

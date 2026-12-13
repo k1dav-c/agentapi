@@ -150,7 +150,9 @@ func (d *DB) firstEventID(at time.Time) (int, error) {
 // task with prelude. The page may hold a few more, of the tasks around it:
 // the caller keeps those it wants.
 func (d *DB) RichMessagesOf(from, before int, prelude bool) ([]transcript.RichMessage, error) {
-	d.Flush()
+	// A failed write is kept and reported by the writer; the read shows
+	// what the file holds.
+	_ = d.Flush()
 	lo, hi, ok, err := d.bounds("rich_messages", "pos")
 	if err != nil || !ok {
 		return nil, err
@@ -181,7 +183,9 @@ func (d *DB) RichMessagesOf(from, before int, prelude bool) ([]transcript.RichMe
 // SessionEventsOf returns the stored timeline events from from up to
 // before (to the last for zero), and all those before from with prelude.
 func (d *DB) SessionEventsOf(from, before time.Time, prelude bool) ([]transcript.SessionEvent, error) {
-	d.Flush()
+	// A failed write is kept and reported by the writer; the read shows
+	// what the file holds.
+	_ = d.Flush()
 	lo, hi, ok, err := d.bounds("session_events", "id")
 	if err != nil || !ok {
 		return nil, err
@@ -212,7 +216,9 @@ func (d *DB) SessionEventsOf(from, before time.Time, prelude bool) ([]transcript
 // EachSessionEvent calls fn with every stored timeline event, as stored
 // (JSON), in order: the whole timeline, without holding it.
 func (d *DB) EachSessionEvent(fn func(data []byte) error) error {
-	d.Flush()
+	// A failed write is kept and reported by the writer; the read shows
+	// what the file holds.
+	_ = d.Flush()
 	lo, hi, ok, err := d.bounds("session_events", "id")
 	if err != nil || !ok {
 		return err
@@ -224,7 +230,9 @@ func (d *DB) EachSessionEvent(fn func(data []byte) error) error {
 // richPos and timeline event before ID eventID, as stored (JSON): what the
 // server doesn't hold.
 func (d *DB) EachEarlier(richPos, eventID int, fn func(data []byte) error) error {
-	d.Flush()
+	// A failed write is kept and reported by the writer; the read shows
+	// what the file holds.
+	_ = d.Flush()
 	if err := d.scanRange("rich_messages", "pos", 0, richPos, func(_ int, data []byte) error { return fn(data) }); err != nil {
 		return err
 	}

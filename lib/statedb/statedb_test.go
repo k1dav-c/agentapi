@@ -100,14 +100,14 @@ func TestDeleteIsABarrier(t *testing.T) {
 	// Written after the truncation even though a write with the same key
 	// was pending before it.
 	db.PutMessage(msg(1, "new"), 3)
-	db.Flush()
+	require.NoError(t, db.Flush())
 	snap, err := db.Load()
 	require.NoError(t, err)
 	require.Len(t, snap.Messages, 2)
 	assert.Equal(t, "new", snap.Messages[1].Message.Message)
 
 	db.TruncateMessages(1)
-	db.Flush()
+	require.NoError(t, db.Flush())
 	snap, err = db.Load()
 	require.NoError(t, err)
 	require.Len(t, snap.Messages, 1)
@@ -120,7 +120,7 @@ func TestReset(t *testing.T) {
 	db.SetMeta(statedb.MetaAgentType, "codex")
 	db.SetMeta(statedb.MetaSessionRef, "thread-1")
 	db.PutMessage(msg(0, "a"), 1)
-	db.Flush()
+	require.NoError(t, db.Flush())
 	db.PutMessage(msg(1, "pending"), 2)
 	db.PutQueue([]statedb.QueuedMessage{{ID: 1, Content: "q"}}, 1)
 	db.Reset("epoch-2")
@@ -143,7 +143,7 @@ func TestWritesAfterCloseAreIgnored(t *testing.T) {
 	db := open(t, filepath.Join(t.TempDir(), "state.db"))
 	require.NoError(t, db.Close())
 	db.PutMessage(msg(0, "late"), 1)
-	db.Flush()
+	require.NoError(t, db.Flush())
 	require.NoError(t, db.Close())
 }
 
@@ -157,7 +157,7 @@ func TestOpenCreatesPrivateFiles(t *testing.T) {
 	path := filepath.Join(dir, "a?b#c%20d.db")
 	db := open(t, path)
 	db.PutMessage(msg(0, "secret"), 1)
-	db.Flush()
+	require.NoError(t, db.Flush())
 	for file, want := range map[string]os.FileMode{dir: 0o700, path: 0o600, path + "-wal": 0o600} {
 		info, err := os.Stat(file)
 		require.NoError(t, err)
@@ -215,7 +215,7 @@ func TestCleanClose(t *testing.T) {
 	assert.True(t, snap.Clean)
 	assert.NotContains(t, snap.Meta, "clean", "the flag is not meta of the conversation")
 	db.PutMessage(msg(1, "b"), 2)
-	db.Flush()
+	require.NoError(t, db.Flush())
 	// A crash while the file is open: what was written survives, but the
 	// file isn't clean.
 	crashed := filepath.Join(dir, "crashed.db")

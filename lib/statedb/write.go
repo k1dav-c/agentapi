@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 	"time"
@@ -20,13 +22,40 @@ const flushInterval = 200 * time.Millisecond
 // the next flush.
 const maxPending = 256
 
-// A batch of changes that fails to commit is tried writeAttempts times in
-// all, waiting retryDelay before the first retry and twice as long before
-// each next one, before its changes are given up.
+// A batch of changes that fails to commit is kept, with the changes queued
+// since, and tried again: retryDelay after the first failure, twice as long
+// after each next one, up to maxRetryDelay. Writes are reported failing
+// (OnWriteError) once reportAfter attempts in a row failed, so a failure
+// the next attempt gets past isn't shown to the user.
 const (
-	writeAttempts = 4
 	retryDelay    = 50 * time.Millisecond
+	maxRetryDelay = 30 * time.Second
+	reportAfter   = 4
 )
+
+// maxKept bounds the changes kept while writes fail. Changes to the same
+// row replace each other, so this counts rows (messages, rich messages,
+// timeline events, requests, tasks) changed since writes began failing:
+// far more than hours of work make, while a file that stays broken can't
+// make the server hold an ever-growing copy of what it can't write. Past
+// it the kept changes are dropped: logged, reported, and the file is left
+// marked as not closed cleanly.
+const maxKept = 20000
+
+// On Close, a final write that fails is tried closeAttempts times in all,
+// closeRetryDelay apart, and Close waits at most closeTimeout for it: an
+// AgentAPI that stops doesn't hang on a file it can't write.
+const (
+	closeAttempts   = 3
+	closeRetryDelay = 100 * time.Millisecond
+)
+
+// closeTimeout is a variable for tests.
+var closeTimeout = 10 * time.Second
+
+// ErrChangesDropped is reported (OnWriteError) and returned by Close when
+// changes that couldn't be written were given up, so the file misses them.
+var ErrChangesDropped = errors.New("changes to the state database were dropped")
 
 // op is a pending write. Ops with the same key replace each other while
 // pending, so only the latest state of a row is written.
@@ -51,29 +80,46 @@ func (d *DB) enqueueLocked(key string, run func(*sql.Tx) error) {
 	if d.closed {
 		return
 	}
-	switch i, ok := d.index[key]; {
-	case key == "":
-		d.index = make(map[string]int)
-		d.pending = append(d.pending, op{run: run})
-	case ok:
-		d.pending[i].run = run
-	default:
-		d.index[key] = len(d.pending)
-		d.pending = append(d.pending, op{key: key, run: run})
-	}
+	d.addLocked(op{key: key, run: run})
 	select {
 	case d.wake <- struct{}{}:
 	default:
 	}
 }
 
-// OnWriteError sets a function that is called when changes are given up
-// because they can't be written, once until writes succeed again. It is
-// called on the writing goroutine with no lock held.
+// addLocked adds o to the pending writes, merged as enqueueLocked says.
+// Caller holds d.mu.
+func (d *DB) addLocked(o op) {
+	switch i, ok := d.index[o.key]; {
+	case o.key == "":
+		d.index = make(map[string]int)
+		d.pending = append(d.pending, o)
+	case ok:
+		d.pending[i].run = o.run
+	default:
+		d.index[o.key] = len(d.pending)
+		d.pending = append(d.pending, o)
+	}
+}
+
+// OnWriteError sets a function that is called when writes fail: once
+// reportAfter attempts in a row failed, then not again until writes
+// succeed, and whenever kept changes are dropped (the error then wraps
+// ErrChangesDropped). Failed changes are kept and tried again until then.
+// It is called on the writing goroutine with no lock held.
 func (d *DB) OnWriteError(fn func(error)) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.onWriteError = fn
+}
+
+// OnWriteRecovered sets a function that is called when writes succeed
+// again after OnWriteError's function was called. It is called on the
+// writing goroutine with no lock held.
+func (d *DB) OnWriteRecovered(fn func()) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.onWriteRecovered = fn
 }
 
 // SetMeta stores a meta value.
@@ -278,67 +324,160 @@ func (d *DB) writeLoop(ctx context.Context) {
 	defer close(d.done)
 	ticker := time.NewTicker(flushInterval)
 	defer ticker.Stop()
+	retry := time.NewTimer(time.Hour)
+	retry.Stop()
+	defer retry.Stop()
 	for {
 		select {
 		case <-ctx.Done():
-			d.write()
+			d.finalWrite()
 			return
 		case <-ticker.C:
-			d.write()
+		case <-retry.C:
 		case <-d.wake:
 			// Gather more changes before writing, unless there are many.
 			d.mu.Lock()
 			n := len(d.pending)
 			d.mu.Unlock()
-			if n >= maxPending {
-				d.write()
+			if n < maxPending {
+				continue
 			}
+		}
+		// While writes fail, the next attempt waits for its backoff.
+		if wait := d.untilRetry(); wait > 0 {
+			retry.Reset(wait)
+			continue
+		}
+		_ = d.write()
+		if wait := d.untilRetry(); wait > 0 {
+			retry.Reset(wait)
 		}
 	}
 }
 
+// untilRetry returns how long the next attempt waits after failed ones.
+func (d *DB) untilRetry() time.Duration {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.failures == 0 {
+		return 0
+	}
+	return time.Until(d.nextTry)
+}
+
+// finalWrite writes what is pending as the database closes, trying a
+// failing write closeAttempts times. What still isn't written then is
+// given up, which Close reports.
+func (d *DB) finalWrite() {
+	err := d.write()
+	for attempt := 1; err != nil && attempt < closeAttempts; attempt++ {
+		time.Sleep(closeRetryDelay)
+		err = d.write()
+	}
+	if err == nil {
+		return
+	}
+	d.mu.Lock()
+	n := len(d.pending)
+	d.pending = nil
+	d.index = make(map[string]int)
+	d.lost = fmt.Errorf("%w: %d not written: %w", ErrChangesDropped, n, err)
+	d.mu.Unlock()
+}
+
 // write applies the pending writes in one transaction. A batch that fails
-// is tried again before newer writes are taken, and given up after
-// writeAttempts.
-func (d *DB) write() {
+// is put back before the writes queued since, merged with them, and tried
+// again by the next write; see retryDelay.
+func (d *DB) write() error {
 	d.writeMu.Lock()
+	defer d.writeMu.Unlock()
 	d.mu.Lock()
 	ops := d.pending
 	d.pending = nil
 	d.index = make(map[string]int)
 	d.mu.Unlock()
 	if len(ops) == 0 {
-		d.writeMu.Unlock()
-		return
+		return nil
 	}
 	err := d.apply(ops)
-	for attempt, delay := 1, retryDelay; err != nil && attempt < writeAttempts; attempt, delay = attempt+1, delay*2 {
-		d.logger.Warn("Failed to write the state database; trying again", "attempt", attempt, "error", err)
-		time.Sleep(delay)
-		err = d.apply(ops)
+	if err == nil {
+		d.succeeded()
+		return nil
 	}
-	var report func(error)
+	d.failed(ops, err)
+	return fmt.Errorf("write the state database: %w", err)
+}
+
+// succeeded notes a write that went through, after failed ones maybe.
+func (d *DB) succeeded() {
 	d.mu.Lock()
-	if err != nil {
-		d.lost = err
-		if !d.failing {
-			report = d.onWriteError
-		}
-	}
-	d.failing = err != nil
+	failures, reported, recovered := d.failures, d.reported, d.onWriteRecovered
+	d.failures = 0
+	d.reported = false
 	d.mu.Unlock()
-	d.writeMu.Unlock()
-	if err != nil {
-		d.logger.Error("Failed to write the state database; changes are lost", "changes", len(ops), "error", err)
-		if report != nil {
-			report(err)
-		}
+	if failures == 0 {
+		return
+	}
+	d.logger.Info("Writing the state database works again", "failed_attempts", failures)
+	if reported && recovered != nil {
+		recovered()
+	}
+}
+
+// failed notes that ops failed with err: it puts them back before the
+// writes queued since, and schedules the next attempt. Past maxKept the
+// changes are dropped instead.
+func (d *DB) failed(ops []op, err error) {
+	d.mu.Lock()
+	newer := d.pending
+	d.pending = nil
+	d.index = make(map[string]int)
+	for _, o := range ops {
+		d.addLocked(o)
+	}
+	for _, o := range newer {
+		d.addLocked(o)
+	}
+	d.failures++
+	delay := min(retryDelay<<min(d.failures-1, 20), maxRetryDelay)
+	d.nextTry = time.Now().Add(delay)
+	kept := len(d.pending)
+	var report func(error)
+	reportErr := err
+	if kept > maxKept {
+		d.pending = nil
+		d.index = make(map[string]int)
+		reportErr = fmt.Errorf("%w: %d kept while writes failed: %w", ErrChangesDropped, kept, err)
+		d.lost = reportErr
+		d.reported = true
+		report = d.onWriteError
+	} else if d.failures >= reportAfter && !d.reported {
+		d.reported = true
+		report = d.onWriteError
+	}
+	failures := d.failures
+	d.mu.Unlock()
+	if errors.Is(reportErr, ErrChangesDropped) {
+		d.logger.Error("Failed to write the state database; dropped the changes kept since writes began failing", "changes", kept, "error", err)
+	} else {
+		d.logger.Warn("Failed to write the state database; keeping the changes and trying again", "attempt", failures, "changes", kept, "retry_in", delay, "error", err)
+	}
+	if report != nil {
+		report(reportErr)
 	}
 }
 
 // apply runs ops in one transaction, which it commits when they all
-// succeed.
+// succeed. A test's applyHook can fail it.
 func (d *DB) apply(ops []op) error {
+	d.mu.Lock()
+	hook := d.applyHook
+	d.mu.Unlock()
+	if hook != nil {
+		if err := hook(); err != nil {
+			return err
+		}
+	}
 	tx, err := d.db.Begin()
 	if err != nil {
 		return err
@@ -352,7 +491,18 @@ func (d *DB) apply(ops []op) error {
 	return tx.Commit()
 }
 
-// Flush writes the changes enqueued so far.
-func (d *DB) Flush() {
-	d.write()
+// FailWritesForTest makes every write fail with what fn returns, while it
+// returns an error; nil restores normal writes. Tests outside this package
+// use it to show how a server reports a file it can't write.
+func (d *DB) FailWritesForTest(fn func() error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.applyHook = fn
+}
+
+// Flush writes the changes enqueued so far, now, even while failed writes
+// wait for their next attempt. A failure is returned; the changes are kept
+// and tried again as any failed write.
+func (d *DB) Flush() error {
+	return d.write()
 }

@@ -156,13 +156,19 @@ type DB struct {
 	wake   chan struct{}
 	closed bool
 	// lost is the error that made changes be given up. The file then
-	// misses changes, so Close doesn't mark it clean. failing is set while
-	// writes fail, so onWriteError is called once per outage.
-	lost         error
-	failing      bool
-	onWriteError func(error)
-	done         chan struct{}
-	stop         context.CancelFunc
+	// misses changes, so Close doesn't mark it clean. failures counts the
+	// write attempts in a row that failed, nextTry is when the next one is
+	// due, and reported is set once onWriteError was called for them.
+	lost             error
+	failures         int
+	nextTry          time.Time
+	reported         bool
+	onWriteError     func(error)
+	onWriteRecovered func()
+	// applyHook, which tests set, fails a write when it returns an error.
+	applyHook func() error
+	done      chan struct{}
+	stop      context.CancelFunc
 	// writeMu serializes writes, so batches commit in the order they were
 	// taken from pending.
 	writeMu sync.Mutex
@@ -387,7 +393,10 @@ func closeRows(rows *sql.Rows) error {
 
 // Close writes what is pending and closes the database. Unless changes
 // were lost, the file is marked as closed cleanly (see Snapshot.Clean).
-// Changes that couldn't be written are reported in the error.
+// Changes that couldn't be written are reported in the error (wrapping
+// ErrChangesDropped). A write that keeps failing is tried a few times;
+// Close gives up waiting for it after closeTimeout, leaving the file open
+// until the process exits.
 func (d *DB) Close() error {
 	d.mu.Lock()
 	if d.closed {
@@ -398,13 +407,18 @@ func (d *DB) Close() error {
 	d.closed = true
 	d.mu.Unlock()
 	d.stop()
-	<-d.done
+	select {
+	case <-d.done:
+	case <-time.After(closeTimeout):
+		// The write hangs. Closing the connection would wait for it too.
+		return fmt.Errorf("%w: the final write did not finish in %s", ErrChangesDropped, closeTimeout)
+	}
 	d.mu.Lock()
 	lost := d.lost
 	d.mu.Unlock()
 	var errs []error
 	if lost != nil {
-		errs = append(errs, fmt.Errorf("changes to the state database were lost: %w", lost))
+		errs = append(errs, lost)
 	} else if err := d.apply([]op{{run: metaWrite(metaClean, "1")}, {run: metaWrite(metaWriterVersion, version.Version)}}); err != nil {
 		errs = append(errs, fmt.Errorf("mark the state database as closed: %w", err))
 	}
