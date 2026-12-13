@@ -81,6 +81,10 @@ func (d *DB) enqueueLocked(key string, run func(*sql.Tx) error) {
 		return
 	}
 	d.addLocked(op{key: key, run: run})
+	if d.failures > 0 {
+		// Writes are failing: the next attempt waits for its backoff.
+		return
+	}
 	select {
 	case d.wake <- struct{}{}:
 	default:
@@ -359,10 +363,7 @@ func (d *DB) writeLoop(ctx context.Context) {
 func (d *DB) untilRetry() time.Duration {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if d.failures == 0 {
-		return 0
-	}
-	return time.Until(d.nextTry)
+	return max(0, time.Until(d.nextTry))
 }
 
 // finalWrite writes what is pending as the database closes, trying a
@@ -414,6 +415,7 @@ func (d *DB) succeeded() {
 	failures, reported, recovered := d.failures, d.reported, d.onWriteRecovered
 	d.failures = 0
 	d.reported = false
+	d.nextTry = time.Time{}
 	d.mu.Unlock()
 	if failures == 0 {
 		return
@@ -442,9 +444,10 @@ func (d *DB) failed(ops []op, err error) {
 	delay := min(retryDelay<<min(d.failures-1, 20), maxRetryDelay)
 	d.nextTry = time.Now().Add(delay)
 	kept := len(d.pending)
+	dropped := kept > maxKept
 	var report func(error)
 	reportErr := err
-	if kept > maxKept {
+	if dropped {
 		d.pending = nil
 		d.index = make(map[string]int)
 		reportErr = fmt.Errorf("%w: %d kept while writes failed: %w", ErrChangesDropped, kept, err)
@@ -457,7 +460,7 @@ func (d *DB) failed(ops []op, err error) {
 	}
 	failures := d.failures
 	d.mu.Unlock()
-	if errors.Is(reportErr, ErrChangesDropped) {
+	if dropped {
 		d.logger.Error("Failed to write the state database; dropped the changes kept since writes began failing", "changes", kept, "error", err)
 	} else {
 		d.logger.Warn("Failed to write the state database; keeping the changes and trying again", "attempt", failures, "changes", kept, "retry_in", delay, "error", err)
