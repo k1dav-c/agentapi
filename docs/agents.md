@@ -457,22 +457,36 @@ the retry, with **Retry now** and **Cancel**.
 
 ## A state database preserves the conversation across restarts
 
-`--state-db <file>` keeps the conversation in a SQLite file: messages, rich messages (tool calls,
-thinking), the timeline, requests and the queue, plus the agent's own session ID and the webhook
-settings changed through the API. When Tendyard starts again with the same file, the chat shows the
-conversation as it was and queued messages are still queued. The agent resumes its session, so it
-remembers the conversation too. After a clean shutdown, browser caches
-stay valid because the conversation keeps its epoch. Without `--state-db`, every start of Tendyard
-is a new conversation, except a [restart in place](cli.md#agentapi-restart), which resumes the agent's
-session.
+Tendyard keeps the conversation in a SQLite file, its state database: messages, rich messages
+(tool calls, thinking), the timeline, requests and the queue, plus the agent's own session ID and
+the webhook settings changed through the API. When Tendyard starts again with the same file, the
+chat shows the conversation as it was and queued messages are still queued. The agent resumes its
+session, so it remembers the conversation too. After a clean shutdown, browser caches stay valid
+because the conversation keeps its epoch. This holds whatever restarted Tendyard: `agentapi restart`,
+systemd stopping its unit, the OOM killer or a crash.
+
+By default the file is `state/<port>-<agent>-<directory>.db` beside the config file, so
+`~/.agentapi/state/3284-claude-1a2b3c4d.db` for Claude Code on port 3284 (`<directory>` is the start
+of the SHA-256 of the working directory). Each port, agent type and working directory gets its own
+file, because a file another agent or directory wrote is refused at startup; the same agent started
+again in the same directory on the same port continues its conversation. Instances don't need a
+path of their own any more. A server on `--port 0` has no default file, since every server on a
+random port would share it. To start fresh, send `/clear` in the chat, which starts a new conversation.
+
+`--state-db off` (or `none`, or an empty `--state-db=`) turns the state database off, as do
+`AGENTAPI_STATE_DB=off` and `state-db: ""` in the config file. An empty `AGENTAPI_STATE_DB` counts
+as unset. With the state database off, every start of Tendyard is a new conversation, except a
+[restart in place](cli.md#agentapi-restart), which resumes the agent's session.
+
+`--state-db <file>` chooses another file:
 
 ```bash
 agentapi server --state-db ~/.agentapi/myproject.db -- claude
 ```
 
 `{port}` and `{hostname}` in the path are filled in, so one line in the
-[config file](cli.md#flags) gives each instance its own database file. For example, a Coder workspace
-can start Claude Code on 3286 and Codex on 3285 with separate databases:
+[config file](cli.md#flags) can give each instance its own file elsewhere. A config file with this
+line from before the default keeps working:
 
 ```yaml
 state-db: ~/.agentapi/state/{port}.db
@@ -517,8 +531,8 @@ state-db: ~/.agentapi/state/{port}.db
 - SIGUSR1 writes what the state database hasn't written yet.
 - [`agentapi restart`](cli.md#agentapi-restart) (SIGUSR2) and
   `agentapi update --restart` keep the conversation, and the agent's
-  session, of a Tendyard instance with `--state-db`. Without it they keep the
-  agent's session, and the conversation is read back from its log; the
+  session, of a Tendyard instance with a state database. With the state
+  database off they keep the agent's session, and the conversation is read back from its log; the
   queue, open requests and chosen settings start anew.
 
 <a id="earlier-sessions"></a>
@@ -527,7 +541,7 @@ state-db: ~/.agentapi/state/{port}.db
 
 Tendyard reads Claude Code, Codex and Pi session logs to list and open earlier sessions in the
 working directory. Antigravity CLI keeps its conversations as protobuf, which Tendyard doesn't read,
-so it has no list of earlier sessions and no costs. This works without `--state-db`:
+so it has no list of earlier sessions and no costs. This works with the state database off too:
 
 - `GET /sessions` lists them, the latest first, with the one the agent has
   open (`current`): each with its `id`, `title` (the agent's or the user's
@@ -901,7 +915,7 @@ JSON-RPC over stdin and stdout). Start it with `agentapi server -- agy` (or
   new one in a new session and clears the conversation and the queue; requests
   still open become `not_resumable`. The `--initial-prompt` is sent to the new
   session again, and Claude Code, Codex and Pi are [updated](#updating-the-agent-cli) first.
-- Without `--state-db`, the next start of Tendyard is a new session; the
+- With the [state database](#persistent-sessions) off, the next start of Tendyard is a new session; the
   agent's earlier session isn't resumed. A [restart in place](cli.md#agentapi-restart)
   is the exception: it resumes the session.
 - Images reach the agent only as `@"<path>"` attachments of a message, not as

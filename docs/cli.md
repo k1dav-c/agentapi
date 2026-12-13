@@ -42,13 +42,15 @@ A leading `~` in a file or directory setting expands to the home directory, rega
 the setting comes from. In the config file, `state-db` and `pid-file` paths must contain `{port}`
 so servers don't share a file; `{hostname}` is also expanded. Without `{port}`, the server logs a
 warning and ignores that setting. Flags and environment variables can still set either path.
+Conversations are kept without a `state-db` setting, in a
+[state database per instance](agents.md#persistent-sessions) by default; `state-db: ""` turns it
+off.
 
 ```yaml
 webhook-url: http://hub.vpn:3290/hooks
 webhook-secret: s3cret
 webhook-events: [instance.*, task.*, request.*]
 public-url: http://dev-1.vpn:{port}
-state-db: ~/.agentapi/state/{port}.db
 ```
 
 | Flag | Default | Description |
@@ -56,7 +58,7 @@ state-db: ~/.agentapi/state/{port}.db
 | `-t`, `--type` | from the agent command | Agent type: `claude`, `codex`, `pi`, `agy` or `native-demo`; see [Agents](../README.md#agents) |
 | `-p`, `--port` | `3284` | Port to listen on |
 | `--bind` | all interfaces | Address to listen on; see [Bind address](security.md#bind-address) |
-| `--state-db` | | SQLite file that keeps the conversation and resumes the agent's session; `{port}` and `{hostname}` are filled in; see [Persistent sessions](agents.md#persistent-sessions) |
+| `--state-db` | `~/.agentapi/state/<port>-<agent>-<directory>.db` | SQLite file that keeps the conversation and resumes the agent's session; `{port}` and `{hostname}` are filled in; `off` turns it off; none by default on `--port 0`; see [Persistent sessions](agents.md#persistent-sessions) |
 | `--terminal` | `true` | Shell in the agent's working directory for the chat; see [Terminal](agents.md#terminal) |
 | `--auto-continue` | `false` | Continue a turn stopped by a usage limit once the limit resets; see [Usage limits](agents.md#usage-limits) |
 | `--retry-delays` | `30s,1m,2m,5m*12` | Waits before a turn that failed on a transient API error is tried again, one per retry (`5m*12`: twelve times); `off` turns retries off; see [Transient API errors](agents.md#transient-api-errors) |
@@ -143,8 +145,8 @@ stays, so a PID file and a parent shell that waits for it, such as a Coder works
 script, stay valid, and its output goes to the same place. The command waits until each instance
 answers on its port again with a new `server_id`, and prints its new version.
 
-- With `--state-db`, the conversation stays and the agent resumes its
-  session. Without it, the agent resumes its session too: the restart
+- With a state database (the default), the conversation stays and the agent resumes its
+  session. With it off, the agent resumes its session too: the restart
   carries the session's ID to the new program, which reads the conversation
   back from the session's log, as when you open it from the
   [earlier sessions](agents.md#earlier-sessions). Claude Code, Codex and Pi only. The

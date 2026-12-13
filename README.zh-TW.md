@@ -97,7 +97,7 @@ Tendyard 在 [`k1dav-c/agentapi`](https://github.com/k1dav-c/agentapi) 開發；
 - [用量限制](docs/agents.zh-TW.md#達到用量限制時)會暫停佇列直到重設，也可選擇自動繼續被停止的那一輪。
 - [暫時性 API 錯誤](docs/agents.zh-TW.md#暫時性的-api-錯誤)會在 30 秒、1 分鐘、2 分鐘後重試，之後每 5 分鐘一次，
   共 15 次，再處理下一則訊息。
-- 使用 `--state-db`，[對話能在重新啟動後保留](docs/agents.zh-TW.md#持久保存的工作階段)，agent 接回原工作階段；
+- 預設保存的狀態資料庫讓[對話能在重新啟動後保留](docs/agents.zh-TW.md#持久保存的工作階段)，agent 接回原工作階段；
   也能[重新開啟或分支先前工作階段](docs/agents.zh-TW.md#先前的工作階段)。
   [長紀錄](docs/api.zh-TW.md#長對話)以分頁載入；最近 100 項任務的 rich message 與 timeline 留在記憶體，
   一般訊息與任務紀錄仍隨歷史增長。
@@ -159,8 +159,8 @@ agentapi server --bind 127.0.0.1 -- claude
 主機上不需要瀏覽器。
 
 還沒安裝 agent，也可以用 `agentapi server --bind 127.0.0.1 -- native-demo` 試用介面；
-它的工作和回覆都是模擬的。實際工作若要在重新啟動後保留，請在 `--` 前加上
-`--state-db ~/.agentapi/myproject.db`，每個實例使用各自的資料庫路徑。
+它的工作和回覆都是模擬的。每個實例會把對話保存在 `~/.agentapi/state/` 下的狀態資料庫，在同一個目錄
+再次啟動時接續；在 `--` 前加上 `--state-db off` 可以關閉。
 詳見[持久保存的工作階段](docs/agents.zh-TW.md#持久保存的工作階段)。
 
 <a id="把一個-issue-做成-pull-request"></a>
@@ -219,7 +219,7 @@ Tendyard 透過 Claude Code、Codex、Pi 和 Antigravity CLI 自己的協定驅�
 
 ```bash
 agentapi server -- claude
-agentapi server --state-db ~/.agentapi/myproject.db -- codex
+agentapi server --port 3285 -- codex
 agentapi server --type pi -- ./my-pi-wrapper
 agentapi server -- agy --sandbox
 ```

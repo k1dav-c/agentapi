@@ -1,5 +1,28 @@
 # Changelog
 
+## Unreleased
+
+### Upgrading
+
+- A server started without `--state-db` now keeps a state database,
+  `~/.agentapi/state/<port>-<agent>-<directory>.db` beside the config file, and restores the
+  conversation on its next start with the same agent in the same directory on the same port. Use
+  `--state-db off` (or `AGENTAPI_STATE_DB=off`, or `state-db: ""` in the config file) for the old
+  behaviour. Existing `state-db` settings are unchanged.
+
+### Features
+
+- `agentapi server` keeps a state database by default, one per port, agent type and working
+  directory. A server restarted by anything but itself (systemd stopping its unit, the OOM killer,
+  a crash) used to start a new session, and the chat lost the conversation; now that happens only
+  with the state database off. `--port 0` has no default database. The chat's `/clear` still
+  starts a new conversation.
+
+### Internal
+
+- End-to-end tests cover a server stopped with SIGTERM and started again with the default state
+  database, and resuming an earlier session from Sessions without one.
+
 ## v5.18.0
 
 ### Upgrading

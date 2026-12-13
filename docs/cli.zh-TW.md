@@ -37,14 +37,14 @@ agentapi server -- agy
 請只讓擁有者讀取（`chmod 600`）。檔案或目錄設定開頭的 `~` 代表家目錄，不論設定來自哪裡。
 `state-db` 和 `pid-file` 指的檔案只能給一個伺服器使用，所以寫在設定檔時，路徑中都要有 `{port}`
 （`{hostname}` 也會填入）；沒有的話，每個伺服器都會略過這個設定並記下警告，旗標或環境變數則照常
-有效。
+有效。不寫 `state-db` 也會保留對話，預設就是[每個實例一個狀態資料庫](agents.zh-TW.md#持久保存的工作階段)；
+`state-db: ""` 會關閉它。
 
 ```yaml
 webhook-url: http://hub.vpn:3290/hooks
 webhook-secret: s3cret
 webhook-events: [instance.*, task.*, request.*]
 public-url: http://dev-1.vpn:{port}
-state-db: ~/.agentapi/state/{port}.db
 ```
 
 | 旗標 | 預設值 | 說明 |
@@ -52,7 +52,7 @@ state-db: ~/.agentapi/state/{port}.db
 | `-t`, `--type` | 由 agent 指令判斷 | agent 類型：`claude`、`codex`、`pi`、`agy` 或 `native-demo`；見 [Agent](../README.zh-TW.md#agent) |
 | `-p`, `--port` | `3284` | 監聽的連接埠 |
 | `--bind` | 所有網路介面 | 監聽的位址；見[監聽位址](security.zh-TW.md#監聽位址) |
-| `--state-db` | | 保存對話、並接續 agent 工作階段的 SQLite 檔案；`{port}` 和 `{hostname}` 會填入；見[持久保存的工作階段](agents.zh-TW.md#持久保存的工作階段) |
+| `--state-db` | `~/.agentapi/state/<port>-<agent>-<directory>.db` | 保存對話、並接續 agent 工作階段的 SQLite 檔案；`{port}` 和 `{hostname}` 會填入；`off` 關閉；`--port 0` 預設沒有；見[持久保存的工作階段](agents.zh-TW.md#持久保存的工作階段) |
 | `--terminal` | `true` | 給聊天介面使用、位於 agent 工作目錄的 shell；見[終端機](agents.zh-TW.md#終端機) |
 | `--auto-continue` | `false` | 回合因用量限制停下時，在限制重置後繼續；見[達到用量限制時](agents.zh-TW.md#達到用量限制時) |
 | `--retry-delays` | `30s,1m,2m,5m*12` | 回合因暫時性的 API 錯誤失敗後，每次重試前等多久（`5m*12`：重複 12 次）；`off` 關閉重試；見[暫時性的 API 錯誤](agents.zh-TW.md#暫時性的-api-錯誤) |
@@ -134,7 +134,7 @@ agentapi restart --all      # 你在這台主機上的所有實例
 workspace 的啟動腳本）仍然有效，輸出也照舊寫到原本的地方。這個指令會等到每個實例以新的
 `server_id` 在原連接埠上回應，並印出新版本。
 
-- 使用 `--state-db` 時，對話會保留，agent 也會接續原本的工作階段。沒有時，agent 同樣會接續
+- 有狀態資料庫時（預設），對話會保留，agent 也會接續原本的工作階段。關閉時，agent 同樣會接續
   工作階段：重新啟動會把工作階段的 ID 交給新程式，新程式再從工作階段的紀錄讀回對話，就像從
   [先前的工作階段](agents.zh-TW.md#先前的工作階段)開啟它一樣。僅限 Claude Code、Codex 和 Pi。佇列、待回覆的
   請求、選擇的設定，以及用量限制的停止或重試等待都會重新開始，先前送過的 `--initial-prompt`

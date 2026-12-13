@@ -171,7 +171,7 @@ their output, the timeline). Tendyard keeps that bounded:
   in memory, and reads earlier pages from the file; a restart loads only those. The messages and
   tasks, a few KB a task, stay in memory. Nothing is deleted: `GET /timeline/export` streams the
   whole timeline from the file a part at a time.
-- Without `--state-db` the server holds the whole conversation in memory, as before, and the lists
+- With the state database off, the server holds the whole conversation in memory, as before, and the lists
   page it the same way.
 - The chat loads the latest tasks and reads earlier ones as you scroll up; see the
   [chat guide](chat-ui.md#long-conversations).
