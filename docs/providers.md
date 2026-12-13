@@ -97,7 +97,8 @@ the answer back as it comes. It looks the provider up on each call: a key or URL
 config file or on the hub applies at once, and a removed provider answers 404. It follows no
 redirect: the agent gets a 502 that names where the provider pointed, and health counts a failure. Tendyard still lists a provider's models itself,
 with the key. If the proxy can't start, the agent can't run on a provider rather than get the key.
-With an HTTP proxy set (`HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`), Tendyard adds `127.0.0.1`,
+With a proxy set in the agent's environment (`HTTP_PROXY`, `HTTPS_PROXY`, or `ALL_PROXY`, which some
+of the agents' tools read, in either case), Tendyard adds `127.0.0.1`,
 `localhost` and `::1` to the agent's `NO_PROXY` and `no_proxy`, so it reaches the proxy directly. A
 process of your user can still read the token in the agent's environment and call the providers
 through the proxy while Tendyard runs, but it can't see a key.

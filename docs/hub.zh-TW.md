@@ -1081,7 +1081,7 @@ secret 預設遮住，按 **Show the secret** 才會顯示；複製按鈕複製�
 | hub 的 log 有「Refused an instance event that names no server ID」 | 送出事件的不是 Tendyard，卻有 hub 的 secret 簽章 | 找出是哪台有 secret 的主機送的 |
 | Unreachable：`127.0.0.1 is the hub's own machine (loopback): start the hub with --allow-loopback-instances to reach it`；hub 啟動時 log 有「The hub doesn't reach instances on its own machine」 | 實例在 hub 這台主機上，以 `localhost` 加入；5.18 之前的 hub 不需要旗標就會連（見[實例位址](#instance-addresses)） | 以 `--allow-loopback-instances`（或 `AGENTAPI_HUB_ALLOW_LOOPBACK_INSTANCES=1`）啟動 hub，或改用 hub 的內網位址讓這台主機加入 |
 | 實例一直沒出現；hub 的 log 有「Refused an instance event with a URL the hub doesn't reach」 | 它的 `--public-url` 是 link-local、`0.0.0.0`、不是 http 或 https，或含有帳號密碼、查詢字串或片段 | 修正 `--public-url` 後重新執行 `agentapi hub join` |
-| Unreachable，而且 hub 的 VPN 用戶端以 userspace 模式執行 | hub 的連線沒有經過 VPN | 為 hub 設定 `ALL_PROXY`，指向 VPN 用戶端的 SOCKS5 proxy |
+| Unreachable，而且 hub 的 VPN 用戶端以 userspace 模式執行 | hub 的連線沒有經過 VPN | 為 hub 設定 `HTTP_PROXY`（`https://` 的實例還要 `HTTPS_PROXY`），指向 VPN 用戶端的 SOCKS5 proxy，例如 `socks5://127.0.0.1:1055` |
 | 加入時出現「is it AgentAPI 1.1 or later?」 | 這個網址回應的不是 Tendyard 的摘要 | 確認網址是那個實例的 |
 | 頁面說 hub 沒有回應 | 位址錯誤，或 hub 沒有執行 | 開啟 `http://<hub>:3290/api/session`；hub 執行中會回傳 JSON |
 | 透過 Coder 的 port 網址開啟時，先要求登入 Coder | Coder 的 port 網址需要登入 Coder | 在那個瀏覽器先登入 Coder，再登入 hub |
@@ -1122,7 +1122,9 @@ Tendyard 的 log 會記下傳送失敗的 webhook。
 | `--allow-loopback-launchers` | `false` | 允許呼叫 loopback 位址上的 launcher，例如在 hub 這台主機上、以 `localhost` 加入的 launcher（[`agentapi host`](#agentapi-host)） |
 | `--allow-loopback-instances` | `AGENTAPI_HUB_ALLOW_LOOPBACK_INSTANCES`，否則 `false` | 允許連到 loopback 位址上的 Tendyard 實例，例如在 hub 這台主機上、以 `localhost` 加入、位於 `http://127.0.0.1:3284` 的實例；沒設時這種實例會顯示無法連線（見[實例位址](#instance-addresses)） |
 
-hub 透過環境變數中的 proxy（`HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY`）連到實例和瀏覽器的推播服務。連線 30 秒內沒建立（TLS
+hub 透過環境變數中的 proxy 連到實例和瀏覽器的推播服務：`http://` 位址用 `HTTP_PROXY`，`https://` 位址用 `HTTPS_PROXY`，
+值可以是 `http://`、`https://` 或 `socks5://` 網址，`NO_PROXY` 列出直接連線的主機（小寫的名稱也可以；不讀 `ALL_PROXY`，
+loopback 位址一律不經 proxy）。連線 30 秒內沒建立（TLS
 交握 10 秒）、回應的標頭 15 秒內沒來，就放棄；摘要串流和經 proxy 開啟的頁面則一直保持連線。hub 不跟隨
 實例的重新導向。hub 連 launcher 則不經 proxy、直接連線，也不跟隨 launcher 的重新導向。
 

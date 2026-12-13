@@ -76,7 +76,9 @@ func ForAgent(env []string, set ...string) []string {
 	return bypassLoopback(append(out, set...))
 }
 
-// proxyEnv are the variables that send an agent's HTTP through a proxy.
+// proxyEnv are the variables that send an agent's HTTP through a proxy:
+// ALL_PROXY too, which curl and some of the agents' tools read, though Go's
+// http.ProxyFromEnvironment (AgentAPI's own clients) doesn't.
 var proxyEnv = []string{"HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"}
 
 // loopbackHosts are what a proxy must not get: the agent reaches its model
