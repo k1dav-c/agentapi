@@ -35,6 +35,7 @@ import {useHubActions} from "./hub/use-hub-actions";
 import {useHubKeys} from "./hub/use-hub-keys";
 import {useHubRoute} from "./hub/use-hub-route";
 import {useHubStream} from "./hub/use-hub-stream";
+import {useHubUpdated} from "./hub/use-hub-updated";
 import {useListFilters} from "./hub/use-list-filters";
 import {useHubAlerts} from "./hub/use-hub-alerts";
 import {getErrorMessage} from "@/lib/error-utils";
@@ -53,6 +54,7 @@ const HubSettings = dynamic(() => import("./hub/settings").then((module) => modu
 export function HubView() {
   const root = useMemo(() => (typeof window === "undefined" ? "" : hubRoot(basePath, window.location.origin)), []);
   const {session, signedIn, signedOut, retrySession, instances, hubVersion, favorites, setFavorites, dispatch, unreachable, status} = useHubStream(root);
+  useHubUpdated(hubVersion);
   // The agent open beside the list, and whether the Issues view is open
   // there instead of the overview (or below the agent, opened from it).
   const route = useHubRoute();

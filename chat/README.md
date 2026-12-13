@@ -138,6 +138,10 @@ the hub above.
   (react-dom/client, a hook) calls `withDOM` (`dom.ts`) for happy-dom's document and mounts with
   `render.tsx`; the others render on the server.
 
+- The hub's frame messages (`lib/hub-frame-messages.ts`) are read field by field on both sides, and
+  a message without `v` is protocol 0: keep reading those, since a hub page and its frames can be
+  of different builds. Raise `FRAME_PROTOCOL` for a change an older end would misread, and update
+  the table in [the architecture guide](../docs/architecture.md#frame-protocol) (and its zh-TW twin).
 - First load: a large library the first paint doesn't need loads when it is first needed, with
   `next/dynamic` or `import()`: the Explorer, the file viewer, Issues, the hub's settings, Mermaid,
   xterm, html-to-image, and highlight.js (`lib/markdown/lazy-highlight.ts`: code blocks show plain

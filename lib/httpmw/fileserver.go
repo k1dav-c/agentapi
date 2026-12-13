@@ -6,9 +6,12 @@ import (
 	"io/fs"
 	"net/http"
 	"os"
+	"regexp"
 	"strings"
 
 	"github.com/spf13/afero"
+
+	"github.com/coder/agentapi/internal/version"
 )
 
 //go:embed chat/*
@@ -17,7 +20,26 @@ var chatStaticFiles embed.FS
 // This must be kept in sync with the BASE_PATH in the Makefile.
 const magicBasePath = "/magic-base-path-placeholder"
 
-func createModifiedFS(baseFS fs.FS, oldBasePath string, newBasePath string) (afero.Fs, error) {
+// magicVersion is where the chat's pages say which Tendyard build they are
+// (a meta tag, read by chat/src/lib/app-version.ts, which has the same
+// string): the program that serves them fills in its version, so a page a
+// hub served tells the hub's frames which build it loaded. Only pages and
+// other files checked on every load hold it, never the build's assets,
+// which a browser keeps for good under the same name.
+const magicVersion = "magic-app-version-placeholder"
+
+var versionChars = regexp.MustCompile(`^[0-9A-Za-z.+-]{1,64}$`)
+
+// servedVersion is the version filled into the pages: the program's, or
+// none when it holds anything but a version's characters.
+func servedVersion() string {
+	if versionChars.MatchString(version.Version) {
+		return version.Version
+	}
+	return ""
+}
+
+func createModifiedFS(baseFS fs.FS, oldBasePath string, newBasePath string, appVersion string) (afero.Fs, error) {
 	ro := afero.FromIOFS{FS: baseFS}
 	overlay := afero.NewMemMapFs()
 	newFS := afero.NewCopyOnWriteFs(ro, overlay)
@@ -38,6 +60,7 @@ func createModifiedFS(baseFS fs.FS, oldBasePath string, newBasePath string) (afe
 			contents = strings.ReplaceAll(contents, oldBasePath+"/", newBasePath)
 		}
 		contents = strings.ReplaceAll(contents, oldBasePath, newBasePath)
+		contents = strings.ReplaceAll(contents, magicVersion, appVersion)
 		if err := afero.WriteFile(overlay, path, []byte(contents), 0o644); err != nil {
 			return fmt.Errorf("failed to write file: %w", err)
 		}
@@ -66,7 +89,7 @@ func FileServerWithIndexFallback(chatBasePath string, allowedOrigins []string) h
 // chatFileServer is FileServerWithIndexFallback of the chat's files in
 // subFS.
 func chatFileServer(subFS fs.FS, chatBasePath string, allowedOrigins []string) http.Handler {
-	modified, err := createModifiedFS(subFS, magicBasePath, chatBasePath)
+	modified, err := createModifiedFS(subFS, magicBasePath, chatBasePath, servedVersion())
 	if err != nil {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, fmt.Sprintf("failed to create modified fs: %s", err), http.StatusInternalServerError)

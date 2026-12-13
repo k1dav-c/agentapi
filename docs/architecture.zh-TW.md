@@ -1028,15 +1028,11 @@ Tendyard 從另一個 agent 工作階段中啟動時，會先清除繼承的工�
 結果複製到 `lib/httpmw/chat/`，再由 `fileserver.go` 以 `go:embed` 嵌入。建置時使用一個佔位的基礎
 路徑，由伺服器改寫成 `--chat-base-path`（預設為 `/chat`）。每個回應都帶有 Content-Security-Policy
 （`csp.go`）：每個頁面的政策列出它行內腳本的 SHA-256 雜湊值，在啟動時從實際提供的頁面算出，也就是已填入
-基礎路徑之後（行內腳本含有基礎路徑，建置時算的雜湊值只會符合一種基礎路徑），並讓 `--allowed-origins`
+基礎路徑和程式版本之後（行內腳本含有這兩者，建置時算的雜湊值只會符合一種基礎路徑和版本），並讓 `--allowed-origins`
 的來源可以嵌入它；見[安全性](security.zh-TW.md#內容安全政策限制聊天介面和-hub-頁面能執行的內容)。聊天介面也能以開發伺服器獨立執行
 （`bun run dev`，加上 `?url=<伺服器>`），`/chat/embed` 則是嵌入其他頁面用的版本（`hub=1`：在 hub
-的框架裡，它依 hub 用視窗訊息送來的內容畫出 hub 的實例列，見 `lib/hub-frame-messages.ts`）。頁面和框架都會檢查
-每則訊息的來源網域、視窗和 `source: "agentapi.hub"`。聊天介面說 `ready` 時，以及內容有變動時，hub 會送出
-`instance` 和 `favorites`（全部的我的最愛，給輸入框的 ☆ 用，見 `components/message-input/favorites-menu.tsx`）；
-聊天介面則送出 `back`、`cancel-update`、`open`（開啟同一台主機的另一個 agent）和 `manage-favorites`
-（開啟 hub 的設定）。雙方都會略過不認得的訊息，所以版本不同的聊天介面和 hub 也能搭配：沒收到
-`favorites` 時，輸入框就不顯示 ☆。hub 會保留最近開過的 agent 的框架（4 個，手機上 2 個；
+的框架裡，它依 hub 用視窗訊息送來的內容畫出 hub 的實例列，見 `lib/hub-frame-messages.ts` 和
+[框架協定](#框架協定)）。hub 會保留最近開過的 agent 的框架（4 個，手機上 2 個；
 `components/hub/hub-frames.tsx`、`lib/hub-frames.ts`），隱藏且不可操作，在 DOM 中的順序固定不變，因為瀏覽器會
 重新載入被搬動的框架。hub 會對每個保留的框架送出 `shown`，讓隱藏中的聊天介面不把任務標成已讀、也不發提醒
 （`components/hub/frame-shown.ts`），而使用者的操作（`back`、`open` 等）只接受目前顯示的框架送來的。
@@ -1067,7 +1063,7 @@ service worker、web app manifest 和圖示在 `public/hub/`，由 `scripts/hub-
 回應會先顯示在看板上，直到串流裡的 job 一樣新為止。hub 的 API 不是用 huma 寫的，它的傳輸型別是產生出來的：
 `make gen` 從 Go 型別（`hub.Schema`）寫出 `lib/hub/hub-schema.json`，`bun run gen:api` 再從它寫出
 `lib/hub-schema.ts`，連同頁面要檢查的上限 `hubLimits`；`/api/events` 的每個事件都由 `parseHubEvent`
-讀取。框架之間的訊息逐欄檢查：聊天介面用 `parseToFrame`，hub 用 `parseFromFrame`。
+讀取。
 
 - `components/chat-provider.tsx` 組合用戶端狀態與 API 操作。動作與 API 呼叫來自
   `useChatActions()`，這個物件永遠不變，所以只做動作的元件不會重新 render；狀態則用
@@ -1136,6 +1132,40 @@ service worker、web app manifest 和圖示在 `public/hub/`，由 `scripts/hub-
   `use-persisted.ts`）放在 `lib/`。測試共用的 fixture 和假物件放在 `src/test/`；需要執行 effect 的測試檔
   （react-dom/client、hook）會呼叫 `withDOM`（`src/test/dom.ts`）取得 happy-dom 的 document，其他測試檔
   在伺服器端算繪。
+
+<a id="框架協定"></a>
+
+### hub 頁面和它的框架以有版本的協定溝通
+
+hub 的頁面和每個框架裡的聊天介面以視窗訊息溝通（`lib/hub-frame-messages.ts`）。兩者都由 hub 提供，
+來源網域相同；雙方都會檢查訊息的來源網域、是否來自對方的視窗，以及 `source: "agentapi.hub"`，並逐欄
+讀取（聊天介面用 `parseToFrame`，hub 用 `parseFromFrame`）。不認得的訊息和欄位都會略過，所以不同建置的
+聊天介面和 hub 頁面也能搭配：沒收到 `favorites` 時，輸入框就不顯示 ☆。
+
+| 訊息 | 傳送方 | 欄位 | 起始版本 |
+| --- | --- | --- | --- |
+| `ready` | 聊天介面 | `v`、`app`（協定 1） | 0 |
+| `instance` | hub | `instance`（實例列要顯示的：ID、名稱、狀態、標籤、分頁，以及可省略的 agent、主機、版本、更新、同一台主機的 agent）；`v`、`app`（協定 1） | 0 |
+| `favorites` | hub | `favorites`，全部的我的最愛，給輸入框的 ☆ 用（`components/message-input/favorites-menu.tsx`） | 0（聊天介面 3.5） |
+| `shown` | hub | `shown`：hub 是否正顯示這個框架 | 0（聊天介面 4.5） |
+| `back`、`home`、`cancel-update`、`manage-favorites` | 聊天介面 | 無 | 0 |
+| `open` | 聊天介面 | `id`：同一台主機的另一個 agent | 0 |
+
+聊天介面每次載入（包括重新載入）都會送出 `ready`；hub 以 `instance`、`favorites` 和 `shown` 回應，之後
+內容有變動時再送一次。交握訊息帶有協定版本 `FRAME_PROTOCOL`：整數 `v`，以及 `app`，也就是傳送方頁面
+所屬的 Tendyard 建置。提供頁面的程式會把自己的版本填進頁面的 `tendyard-version` meta 標籤
+（`lib/httpmw/fileserver.go`，由 `lib/app-version.ts` 讀取）；只有瀏覽器每次載入都會檢查的頁面帶有它，
+瀏覽器永久快取的建置資源則沒有。沒有 `v` 的訊息來自協定 1 之前的一端，視為協定 0，建置不明。協定 1 在
+協定 0 的訊息上加了 `v` 和 `app`。舊的一端會讀錯的變更要升到下一個版本，由同時認得兩者的一端先看對方的
+`v`；舊的一端少了也無妨的欄位則不必。
+
+頁面開著時 hub 以另一個版本重新啟動，保留的框架不會知道，頁面則會從串流的 `hub_version` 得知。每個框架
+的建置是它最近一次 `ready` 的 `app`（協定 0 的聊天介面則是它送出 ready 時 hub 的版本），建置和 hub 不同的
+框架會在顯示時重新載入（`lib/hub-frames.ts`、`reloadOnShow`）：收在後面時不載入，免得保留的框架為了可能
+沒人再開的聊天介面同時載入；顯示中時也不載入，因為可能有人正在輸入，它會在下次顯示時載入。新的聊天介面
+就緒前，由 hub 的實例列頂替。頁面本身則以一個 toast 提供重新載入，直到使用或關閉為止
+（`components/hub/use-hub-updated.ts`）；頁面的建置是它載入時提供的版本，否則是串流第一次給的版本。
+在那之前，頁面靠寬鬆的解析繼續運作。
 
 <a id="測試"></a>
 
