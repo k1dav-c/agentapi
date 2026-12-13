@@ -701,7 +701,7 @@ every 30 s; a bar says when, with **Reconnect now**. The server sends a heartbea
 stream silent for 45 s counts as lost even while the tab is in front (a phone that switched
 networks). Going back online or back to the tab reconnects at once. The page title and the header show
 the current task, the agent's status and the connection state. On reopening, the chat shows the IndexedDB-cached transcript immediately
-(the tasks it had loaded), then fetches changes. The terminal reconnects the same way, its WebSocket included, and like the chat, a terminal whose
+(the latest 20 tasks, as a connection would; earlier ones load again when you scroll up), then fetches changes. The terminal reconnects the same way, its WebSocket included, and like the chat, a terminal whose
 sign-in ended asks for the token again.
 
 A chat nobody looks at lets go of its connections. Thirty seconds after its tab goes to the

@@ -1502,11 +1502,17 @@ each event of `/api/events`.
   events arrive. A task or subagent status the chat doesn't know, from a
   newer server (the hub serves its own build to instances of every
   version), becomes one it knows there too. IndexedDB keeps each server's
-  conversation for the next visit, one record per message, writing only
-  what changed, with the sequence number of what it saved. A server's cache goes after 14 days without use,
-  and the least recently used go beyond 100 servers or 50,000 records in
-  all; a hub opens each instance as a server of its own
-  (`lib/session-cache.ts`).
+  conversation for the next visit: only the latest 20 tasks, as the full
+  replay holds them (`CACHED_TASKS`), not the earlier pages the user read,
+  and fewer tasks when they hold over 10,000 records. It keeps one record
+  per message, by its place counted from where the cache began, writing
+  only what changed and deleting the records outside the kept part, with
+  the sequence number of what it saved. A server's cache goes after 14 days
+  without use or when it holds over 10,000 records, and the least recently
+  used go beyond 100 servers or 50,000 records in all, checked on load and
+  at most every minute on save; a hub opens each instance as a server of
+  its own (`lib/session-cache.ts`). A cache of the earlier layout is
+  dropped (database version 3).
 - The chat holds the tasks from the first it loaded to the latest. The full
   replay brings the latest 20; `earlierTasks` (`lib/history.ts`) counts
   the server's tasks before them from the first one's `number`, and
