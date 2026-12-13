@@ -1,6 +1,6 @@
 "use client";
 
-import {useRef, useState} from "react";
+import {useEffect, useRef, useState} from "react";
 import {ArrowLeft, RotateCw, TerminalSquare} from "lucide-react";
 import "@xterm/xterm/css/xterm.css";
 import {toast} from "sonner";
@@ -9,6 +9,8 @@ import {Button} from "./ui/button";
 import {TerminalKeyBar} from "./terminal-chrome";
 import {LatestLinkChip} from "./terminal-links";
 import {useXterm} from "./use-xterm";
+import {useChatSuspended} from "./use-chat-activity";
+import {useLatest} from "@/lib/use-stable-callback";
 import {terminalSize} from "@/lib/shell";
 import {reconnectWhenSignedIn, withCredentials} from "@/lib/auth";
 import {TerminalConnection, type TerminalTransport} from "@/lib/terminal-connection";
@@ -34,6 +36,15 @@ export function ShellView({onExit, command}: {onExit: () => void; command?: stri
   const connectionRef = useRef<TerminalConnection | null>(null);
   // Which transport the terminal uses, for tests and the curious.
   const [transport, setTransport] = useState<TerminalTransport | null>(null);
+  // A suspended chat (lib/chat-activity.ts) lets go of the terminal's
+  // connection; the shell keeps running, and its recent output comes back
+  // when the chat shows again.
+  const suspended = useChatSuspended();
+  const suspendedRef = useLatest(suspended);
+  useEffect(() => {
+    if (suspended) connectionRef.current?.suspend();
+    else connectionRef.current?.resume();
+  }, [suspended]);
 
   const {termRef, inputRef, link, modifier, setModifier, touch, keyboardOpen} = useXterm({
     containerRef,
@@ -107,6 +118,7 @@ export function ShellView({onExit, command}: {onExit: () => void; command?: stri
         },
       });
       connectionRef.current = connection;
+      if (suspendedRef.current) connection.suspend();
       connection.start();
       return () => {
         runningRef.current = false;

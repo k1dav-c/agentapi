@@ -8,7 +8,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
-	"github.com/coder/agentapi/lib/instanceapi"
+	"github.com/coder/agentapi/lib/native"
 )
 
 type DeleteMessagesResponse struct {
@@ -30,11 +30,11 @@ func (s *Server) agentCtx(timeout time.Duration) (context.Context, context.Cance
 }
 
 // errStopping is returned for a restart asked for while AgentAPI stops.
-var errStopping = errors.New("AgentAPI is stopping")
+var errStopping = native.ErrStopping
 
 // errRestarting is returned for a restart asked for while another one is
 // under way.
-var errRestarting = errors.New("the agent is restarting; try again once it is ready")
+var errRestarting = native.ErrReplacing
 
 // deleteMessages clears all conversation state (messages, rich messages,
 // requests, timeline, errors, the queue) and restarts the agent in a new
@@ -69,11 +69,21 @@ func (s *Server) forgetConversationLocked() {
 
 // restartRefusedLocked returns why the agent can't be replaced now, or
 // nil: AgentAPI stops (or restarts for an update), or another replacement
-// is under way (turnGateLocked). Caller holds s.mu.
+// the server began is under way (native.Supervisor.Refused). The
+// conversation's Begin methods check it again as they begin. Caller holds
+// s.mu.
 func (s *Server) restartRefusedLocked() error {
-	err := s.turnGateLocked(turnUser, s.clock.Now())
+	if s.shutdownCtx.Err() != nil {
+		return errStopping
+	}
+	return refusal(s.sup.Refused())
+}
+
+// refusal is the supervisor's refusal of a replacement as the server
+// answers it: AgentAPI restarting into a new version is AgentAPI
+// stopping, as Stop closes the agent.
+func refusal(err error) error {
 	if errors.Is(err, errUpdateRestarts) {
-		// Stop closes the agent: don't start another one.
 		return errStopping
 	}
 	return err
@@ -81,38 +91,31 @@ func (s *Server) restartRefusedLocked() error {
 
 // restartLocked replaces the agent with a new one, in a new session: the
 // conversation starts over. Caller holds s.mu, which is released while the
-// agent restarts (see runRestartLocked).
+// agent restarts (see runReplacementLocked).
 func (s *Server) restartLocked() error {
 	if err := s.restartRefusedLocked(); err != nil {
 		return err
 	}
-	return s.runRestartLocked(s.beginRestart())
-}
-
-// agentRestart is what is left of a replacement of the agent once it
-// began: the old agent no longer changes the conversation, and run does
-// the slow part, which can take minutes.
-type agentRestart struct {
-	// run stops the old agent, updates its CLI if the server does, and
-	// starts the new one. It runs without s.mu.
-	run func(ctx context.Context) error
-	// done, if set, completes the restart once run succeeded. Caller
-	// holds s.mu.
-	done func()
+	r, run, err := s.beginRestart()
+	if err != nil {
+		return refusal(err)
+	}
+	return s.runReplacementLocked(r, run, nil)
 }
 
 // beginRestart begins a new agent in a new session, which starts after the
-// agent CLI was updated when the server can. The old agent is retired
-// before the conversation is cleared, so nothing it still reports lands in
-// the new one, which starts empty. Caller holds s.mu.
-func (s *Server) beginRestart() agentRestart {
-	replacement := s.native.BeginRestart(func() {
-		// Once the old agent is retired, so that nothing it still reports
-		// changes it.
-		s.emitter.SetLifecycle(instanceapi.LifecycleRestarting)
-		s.forgetConversationLocked()
-	})
-	return agentRestart{run: func(ctx context.Context) error {
+// agent CLI was updated when the server can, and returns the replacement
+// with what does its slow part. The old agent is retired before the
+// conversation is cleared, so nothing it still reports lands in the new
+// one, which starts empty. Caller holds s.mu.
+func (s *Server) beginRestart() (*native.Replacement, func(context.Context) error, error) {
+	// The supervisor reports the lifecycle as restarting once the old
+	// agent is retired, before the reset.
+	replacement, err := s.native.BeginRestart(s.forgetConversationLocked)
+	if err != nil {
+		return nil, nil, err
+	}
+	return replacement, func(ctx context.Context) error {
 		if s.updateAgent != nil {
 			// The update can take minutes: the old agent stops first, so
 			// it doesn't go on working meanwhile.
@@ -124,41 +127,41 @@ func (s *Server) beginRestart() agentRestart {
 		}
 		// The conversation reports the new agent's status itself.
 		return replacement.Start(ctx)
-	}}
+	}, nil
 }
 
-// runRestartLocked does what is left of a replacement of the agent that
-// began with s.mu held: stopping the old agent, updating its CLI, starting
-// the new one can take minutes, so they run without s.mu, which the caller
-// has again when it returns. Meanwhile s.restarting is set: messages wait
-// in the queue, which sends nothing, and other replacements are refused,
-// so nothing gets in between; requests that don't take s.mu (GET /status,
-// /handoff, /queue) answer, and Stop can cancel the restart. A restart
-// that fails leaves the lifecycle failed.
-func (s *Server) runRestartLocked(r agentRestart) error {
-	s.restarting.Store(true)
-	defer s.restarting.Store(false)
-	err := s.unlocked(func() error {
-		ctx, cancel := s.agentCtx(restartTimeout)
-		defer cancel()
-		return r.run(ctx)
-	})
-	switch {
-	case s.stopping || s.shutdownCtx.Err() != nil:
-		// Stop cut the restart short, whether or not the new agent
-		// started in time, and closes what did.
-		return errStopping
-	case err != nil:
-		s.emitter.SetLifecycle(instanceapi.LifecycleFailed)
+// runReplacementLocked does what is left of a replacement of the agent
+// that began with s.mu held (see runReplacement), without s.mu, which the
+// caller has again when it returns; done, if set, completes the
+// replacement once it succeeded, with s.mu held. Meanwhile the supervisor
+// says the agent restarts: messages wait in the queue, which sends
+// nothing, and other replacements are refused, so nothing gets in
+// between; requests that don't take s.mu (GET /status, /handoff, /queue)
+// answer, and Stop can cancel the restart.
+func (s *Server) runReplacementLocked(r *native.Replacement, run func(context.Context) error, done func()) error {
+	err := s.unlocked(func() error { return s.runReplacement(r, run) })
+	if err != nil {
 		return err
 	}
-	s.replacements.Add(1)
-	if r.done != nil {
-		r.done()
+	if done != nil {
+		done()
 	}
-	// The new agent's status is the lifecycle again.
-	s.emitter.ReleaseLifecycle()
 	return nil
+}
+
+// runReplacement does the slow part of r: run (r.Start when nil) stops the
+// old agent, updates its CLI if the server does, and starts the new one,
+// which can take minutes. The supervisor reports how it ended (the
+// lifecycle: ready again, or failed). It returns errStopping when Stop cut
+// it short, whether or not the new agent started in time.
+func (s *Server) runReplacement(r *native.Replacement, run func(context.Context) error) error {
+	ctx, cancel := s.agentCtx(restartTimeout)
+	defer cancel()
+	err := r.Run(ctx, run)
+	if s.shutdownCtx.Err() != nil {
+		return errStopping
+	}
+	return err
 }
 
 // unlocked runs f without s.mu, which the caller holds, and has the caller

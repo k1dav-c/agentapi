@@ -20,7 +20,7 @@ import (
 // that move on their own, or a stream that drops and comes back.
 func TestChangedAt(t *testing.T) {
 	clock := quartz.NewMock(t)
-	st, err := newStore("", slog.New(slog.DiscardHandler), clock)
+	st, err := newStore(nil, slog.New(slog.DiscardHandler), clock)
 	require.NoError(t, err)
 	first := clock.Now()
 	instance, _ := st.update("dev:1", true, func(i *Instance) { i.URL = "http://dev:1" })
@@ -127,7 +127,7 @@ func TestChangedAt(t *testing.T) {
 	}
 }
 
-// The file keeps when each instance changed, and what it did: a summary
+// The database keeps when each instance changed, and what it did: a summary
 // after a restart that says the same isn't a change. One a hub kept before
 // it recorded changes gets its first with its next change.
 func TestChangedAtAfterARestart(t *testing.T) {
@@ -148,12 +148,12 @@ func TestChangedAtAfterARestart(t *testing.T) {
 		return instance
 	}
 
-	s, err := newStore(path, logger, clock)
+	s, err := newTrackedStore(path, logger, clock)
 	require.NoError(t, err)
 	first := clock.Now()
 	for _, id := range []string{"dev:1", "dev:2"} {
 		_, _ = s.update(id, true, func(i *Instance) { i.URL = "http://" + id })
-		follow(s, id, idle)
+		follow(s.store, id, idle)
 	}
 	clock.Advance(time.Hour)
 	_, _ = s.update("dev:2", false, func(i *Instance) { i.Connection = instanceapi.ConnectionStopped })
@@ -161,23 +161,24 @@ func TestChangedAtAfterARestart(t *testing.T) {
 
 	clock.Advance(time.Hour)
 	require.NoError(t, s.close())
-	again, err := newStore(path, logger, clock)
+	again, err := newTrackedStore(path, logger, clock)
 	require.NoError(t, err)
 	kept, _ := again.get("dev:1")
 	assert.Equal(t, first, kept.ChangedAt.UTC())
-	assert.Equal(t, first, follow(again, "dev:1", idle).ChangedAt.UTC(), "it says what it did")
+	assert.Equal(t, first, follow(again.store, "dev:1", idle).ChangedAt.UTC(), "it says what it did")
 	gone, _ := again.get("dev:2")
 	assert.Equal(t, stopped, gone.ChangedAt.UTC())
 	clock.Advance(time.Minute)
-	assert.Equal(t, clock.Now(), follow(again, "dev:1", working).ChangedAt)
+	assert.Equal(t, clock.Now(), follow(again.store, "dev:1", working).ChangedAt)
 
 	// A file of an earlier hub.
 	require.NoError(t, again.close())
+	path = filepath.Join(t.TempDir(), "instances.json")
 	require.NoError(t, os.WriteFile(path, []byte(`{"version": 1, "instances": [{"id": "dev:3", "url": "http://dev:3", "source": "webhook", "last_seen": "2026-10-30T09:00:00Z"}]}`), 0o600))
-	earlier, err := newStore(path, logger, clock)
+	earlier, err := newTrackedStore(path, logger, clock)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = earlier.close() })
-	assert.True(t, follow(earlier, "dev:3", idle).ChangedAt.IsZero(), "nothing to differ from")
+	assert.True(t, follow(earlier.store, "dev:3", idle).ChangedAt.IsZero(), "nothing to differ from")
 	clock.Advance(time.Minute)
-	assert.Equal(t, clock.Now(), follow(earlier, "dev:3", working).ChangedAt)
+	assert.Equal(t, clock.Now(), follow(earlier.store, "dev:3", working).ChangedAt)
 }

@@ -1,19 +1,17 @@
 package hub
 
 import (
-	"encoding/json"
 	"fmt"
 	"log/slog"
-	"maps"
 	"math"
 	"net/http"
 	"net/url"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"sync"
 	"time"
 
+	"github.com/coder/agentapi/lib/hubdb"
 	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/jsonapi"
 	"github.com/coder/agentapi/lib/jsonstate"
@@ -55,10 +53,12 @@ const (
 	maxActivityScopes = 1000
 	// maxActivityDays is the most days GET /api/activity answers: 53 weeks.
 	maxActivityDays = 371
-	// activityPersistInterval is how long the hub gathers changes before it
-	// writes activity.json, a file of up to a year of hours.
-	activityPersistInterval = 15 * time.Second
-	// activityVersion is the version of activity.json this hub writes.
+	// activityPersistInterval is how long the hub gathers the activity's
+	// changes before it writes them: rows of the hours and days that
+	// changed, with the instances' changes.
+	activityPersistInterval = time.Second
+	// activityVersion is the version of activity.json a hub before the
+	// database wrote, which this one imports.
 	activityVersion = 1
 )
 
@@ -105,8 +105,15 @@ type activity struct {
 	// scopes are, for each scope in recent, the instance that last set its
 	// hours: whose agent and project its spend goes to once final.
 	scopes map[string]activityWho
-	// persist writes the file; nil keeps none.
-	persist *jsonstate.Writer
+	// jobs is what the dispatch's counter last counted of each job, and
+	// jobsTracked whether it began: a job the board has that it doesn't
+	// know started since (countJobs).
+	jobs        map[string]jobRound
+	jobsTracked bool
+	// dirty is what the database is behind on, and marker has it written;
+	// nil keeps none.
+	dirty  activityDirty
+	marker *hubdb.Marker
 }
 
 // activityPath is the activity's file next to the instances' file
@@ -132,35 +139,38 @@ type activityFile struct {
 	Scopes  map[string]activityScopeWho `json:"scopes,omitempty"`
 }
 
-// newActivity returns the activity kept in path (empty keeps none), at now
-// (activityPolicy).
-func newActivity(path string, logger *slog.Logger, now time.Time) *activity {
-	a := &activity{
+// emptyActivity is an activity with nothing in it, begun at now.
+func emptyActivity(now time.Time) *activity {
+	return &activity{
 		started: now.UTC().Truncate(time.Second),
 		hours:   map[int64]*activityHour{}, recent: map[string]map[int64]activitySpend{}, counted: map[string]time.Time{},
-		by: map[string]map[int64]*activityRow{}, scopes: map[string]activityWho{},
+		by: map[string]map[int64]*activityRow{}, scopes: map[string]activityWho{}, jobs: map[string]jobRound{},
+		dirty: newActivityDirty(),
 	}
-	if path == "" {
-		return a
-	}
+}
+
+// readActivityFile returns the activity a hub before the database kept in
+// path, at now (activityPolicy), and whether it loaded.
+func readActivityFile(path string, logger *slog.Logger, now time.Time) (*activity, bool) {
+	a := emptyActivity(now)
 	policy := activityPolicy
 	policy.Now = func() time.Time { return now }
 	var file activityFile
 	res, err := jsonstate.Load(path, &file, policy)
 	switch {
 	case err != nil:
-		logger.Warn("Failed to read the hub's activity; starting a new one", "file", path, "error", err)
+		logger.Warn("Failed to read the hub's activity; not imported", "file", path, "error", err)
 	case res.Damaged != nil:
-		logger.Warn("The hub's activity doesn't parse; moved it aside and starting a new one", "file", path, "moved_to", res.MovedTo, "error", res.Damaged)
+		logger.Warn("The hub's activity doesn't parse; moved it aside and not imported", "file", path, "moved_to", res.MovedTo, "error", res.Damaged)
 	case res.Loaded:
 		a.load(file)
 		if res.BakErr != nil {
 			logger.Warn("Failed to keep a copy of the hub's activity", "file", path+".bak", "error", res.BakErr)
 		}
+		a.foldLocked(now)
+		return a, true
 	}
-	a.foldLocked(now)
-	a.persist = jsonstate.NewWriter(path, "the hub's activity", a.snapshot, jsonstate.WriterOptions{Interval: activityPersistInterval, Logger: logger})
-	return a
+	return a, false
 }
 
 // load takes what file keeps.
@@ -194,39 +204,11 @@ func spendOfRow(row []float64) activitySpend {
 	return activitySpend{usd: row[0], tokens: tokens}
 }
 
-func (s activitySpend) row() [5]float64 {
-	return [5]float64{s.usd, float64(s.tokens.Input), float64(s.tokens.Output), float64(s.tokens.CacheWrite), float64(s.tokens.CacheRead)}
-}
-
-// snapshot is the file of the activity as it is.
-func (a *activity) snapshot() ([]byte, error) {
-	a.mu.Lock()
-	file := activityFile{Version: activityVersion, Started: a.started, Hours: make([][7]float64, 0, len(a.hours)), Recent: map[string][][6]float64{}, Counted: map[string]int64{}}
-	for _, at := range slices.Sorted(maps.Keys(a.hours)) {
-		hour := a.hours[at]
-		spend := hour.row()
-		file.Hours = append(file.Hours, [7]float64{float64(at), float64(hour.work), spend[0], spend[1], spend[2], spend[3], spend[4]})
-	}
-	for scope, hours := range a.recent {
-		rows := make([][6]float64, 0, len(hours))
-		for _, at := range slices.Sorted(maps.Keys(hours)) {
-			spend := hours[at].row()
-			rows = append(rows, [6]float64{float64(at), spend[0], spend[1], spend[2], spend[3], spend[4]})
-		}
-		file.Recent[scope] = rows
-	}
-	for id, end := range a.counted {
-		file.Counted[id] = end.Unix()
-	}
-	a.snapshotBy(&file)
-	a.mu.Unlock()
-	return json.Marshal(file)
-}
-
-// changedLocked says the file is behind. Caller holds a.mu.
+// changedLocked has the database write what it is behind on soon.
+// Caller holds a.mu.
 func (a *activity) changedLocked() {
-	if a.persist != nil {
-		a.persist.Mark()
+	if a.marker != nil {
+		a.marker.Mark()
 	}
 }
 
@@ -238,6 +220,7 @@ func (a *activity) hourLocked(at int64) *activityHour {
 		hour = &activityHour{}
 		a.hours[at] = hour
 	}
+	a.dirty.hours[at] = struct{}{}
 	return hour
 }
 
@@ -269,6 +252,7 @@ func (a *activity) setSpend(scope string, who activityWho, hours []instanceapi.S
 		}
 		if old, ok := kept[at]; !ok || old != spend {
 			kept[at] = spend
+			a.dirty.recent[scope] = struct{}{}
 			changed = true
 		}
 	}
@@ -276,6 +260,7 @@ func (a *activity) setSpend(scope string, who activityWho, hours []instanceapi.S
 	who.id = ""
 	if kept != nil && a.scopes[scope] != who {
 		a.scopes[scope] = who
+		a.dirty.scopes[scope] = struct{}{}
 		changed = true
 	}
 	if changed {
@@ -296,6 +281,7 @@ func (a *activity) addWork(who activityWho, start, end, now time.Time) {
 		return
 	}
 	a.counted[who.id] = end
+	a.dirty.counted[who.id] = struct{}{}
 	splitHours(start, end, func(at, seconds int64) {
 		a.hourLocked(at).work += seconds
 		a.addByLocked(who, at, seconds, 0, now)
@@ -330,6 +316,7 @@ func (a *activity) foldLocked(now time.Time) {
 					a.addByLocked(a.scopes[scope], at, 0, spend.usd, now)
 				}
 				delete(hours, at)
+				a.dirty.recent[scope] = struct{}{}
 				changed = true
 			}
 		}
@@ -343,12 +330,14 @@ func (a *activity) foldLocked(now time.Time) {
 	for at := range a.hours {
 		if at < keep.Unix() {
 			delete(a.hours, at)
+			a.dirty.hours[at] = struct{}{}
 			changed = true
 		}
 	}
 	for id, end := range a.counted {
 		if end.Before(keep) {
 			delete(a.counted, id)
+			a.dirty.counted[id] = struct{}{}
 		}
 	}
 	if changed {
@@ -451,19 +440,36 @@ func (a *activity) totals(loc *time.Location, first time.Time, days int, now tim
 	return list, earliest
 }
 
-// close stops writing the file, after it writes what is pending.
-func (a *activity) close() error {
-	if a.persist == nil {
-		return nil
+// recordActivity is the store's subscriber that keeps the activity: the
+// spans of work that ended and the spend hours the summaries list.
+func (a *activity) recordActivity(c change) {
+	switch c.kind {
+	case changeWork:
+		a.addWork(c.who, c.start, c.end, c.at)
+	case changeSpend:
+		a.setSpend(c.spend.Scope, c.who, c.spend.Hours, c.at)
+	case changeInstance, changeRemoved, changeSettings:
 	}
-	return a.persist.Close()
+}
+
+// follow has the activity take the store's changes from now on, and the
+// work the instances' logs have that it didn't count.
+func (a *activity) follow(s *store) {
+	now := s.clock.Now()
+	s.workLogs(func(who activityWho, start, end time.Time) { a.addWork(who, start, end, now) })
+	s.onChange(a.recordActivity)
+}
+
+// close writes what the database is behind on.
+func (a *activity) close() error {
+	return a.marker.Flush()
 }
 
 // activityDays is the activity's days in loc: days of them to now, with
 // the spans of work going on.
-func (s *store) activityDays(loc *time.Location, days int) activityBody {
-	now, ongoing := s.ongoingWork()
-	return s.activity.days(loc, days, now, ongoing)
+func (h *Hub) activityDays(loc *time.Location, days int) activityBody {
+	now, ongoing := h.store.ongoingWork()
+	return h.activity.days(loc, days, now, ongoing)
 }
 
 // ongoingWork is the hub's clock now and since when each instance at work
@@ -514,5 +520,5 @@ func (h *Hub) getActivity(w http.ResponseWriter, r *http.Request) {
 		}
 		days = n
 	}
-	jsonapi.Write(w, http.StatusOK, h.store.activityDays(loc, days))
+	jsonapi.Write(w, http.StatusOK, h.activityDays(loc, days))
 }

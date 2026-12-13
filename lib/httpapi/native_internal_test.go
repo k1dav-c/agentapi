@@ -25,16 +25,26 @@ import (
 // its own (its clock is a mock), so tests can dispatch by hand.
 func newQuietNativeServer(t *testing.T, configure func(*nativetest.Adapter)) (*Server, *nativetest.Factory) {
 	t.Helper()
+	return newQuietNativeServerConfig(t, &nativetest.Factory{Configure: configure}, nil)
+}
+
+// newQuietNativeServerConfig is newQuietNativeServer with factory, and
+// change applied to the server's config.
+func newQuietNativeServerConfig(t *testing.T, factory *nativetest.Factory, change func(*ServerConfig)) (*Server, *nativetest.Factory) {
+	t.Helper()
 	ctx := logctx.WithLogger(context.Background(), slog.New(slog.NewTextHandler(io.Discard, nil)))
-	factory := &nativetest.Factory{Configure: configure}
-	srv, err := NewServer(ctx, ServerConfig{
+	config := ServerConfig{
 		AgentType:      instanceapi.AgentTypeClaude,
 		Native:         NativeConfig{Factory: factory.New},
 		ChatBasePath:   "/chat",
 		AllowedHosts:   []string{"*"},
 		AllowedOrigins: []string{"*"},
 		Clock:          quartz.NewMock(t),
-	})
+	}
+	if change != nil {
+		change(&config)
+	}
+	srv, err := NewServer(ctx, config)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = srv.Stop(context.Background()) })
 	require.Eventually(t, srv.native.Idle, 5*time.Second, 5*time.Millisecond)
@@ -175,14 +185,16 @@ func TestNativeTickContinuesWhenDue(t *testing.T) {
 	a.Sink().TurnCompleted(native.TurnResult{StopReason: native.StopReasonLimited, Error: "You've hit your limit", ResetsAt: &resets})
 	require.NoError(t, srv.native.ScheduleContinue(&resets))
 
-	srv.restarting.Store(true)
+	r, err := srv.native.BeginRelaunch()
+	require.NoError(t, err)
 	srv.beforeQueue()
 	require.Len(t, a.Turns(), 1, "not while the agent restarts")
-	srv.restarting.Store(false)
+	require.NoError(t, r.Start(t.Context()))
+	a = factory.Last()
 	srv.beforeQueue()
 	srv.dispatchNextQueuedMessage()
-	require.Len(t, a.Turns(), 2)
-	assert.Equal(t, native.ContinuePrompt, a.Turns()[1].Text)
+	require.Len(t, a.Turns(), 1)
+	assert.Equal(t, native.ContinuePrompt, a.Turns()[0].Text)
 	assert.Len(t, srv.queue.Messages(), 1, "the queued message goes after it")
 }
 

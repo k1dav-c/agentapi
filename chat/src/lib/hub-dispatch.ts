@@ -115,6 +115,19 @@ export function parseIssueRef(input: string): {repo: string; issue: number} | un
   return issue > 0 ? {repo: ref[1], issue} : undefined;
 }
 
+// prLink is a job's pull request URL to link to, if it is an http(s) one.
+// The hub checks link_pr's URL, but the page doesn't link to a
+// javascript: URL whatever the hub sent.
+export function prLink(url: string | undefined): string | undefined {
+  if (!url) return undefined;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "https:" || parsed.protocol === "http:" ? parsed.href : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 // prNumber is the number of a pull request's URL.
 export function prNumber(url: string | undefined): number | undefined {
   const match = url?.match(/\/pull\/(\d+)/);

@@ -292,10 +292,11 @@ func TestBeginRestartRetiresFirst(t *testing.T) {
 	first.Sink().RequestOpened(approval("r1"))
 
 	retired := false
-	r := c.BeginRestart(func() {
+	r, err := c.BeginRestart(func() {
 		requests := rec.get().requests
 		retired = len(requests) > 0 && requests[len(requests)-1].Status == agentstate.RequestStatusExpired
 	})
+	require.NoError(t, err)
 	assert.True(t, retired, "the agent's requests expired before the reset")
 	statuses := len(rec.get().statuses)
 	first.Sink().RichMessage(text("late", "stale"))

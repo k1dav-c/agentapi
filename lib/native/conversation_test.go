@@ -40,6 +40,7 @@ type recorded struct {
 	limitStops   []*agentstate.LimitStop
 	retryWaits   []*agentstate.RetryWait
 	exits        []native.AgentExit
+	replacements []native.ReplacementEvent
 	// state is the state last reported, states how often it was.
 	state  agentstate.ConversationState
 	states int
@@ -137,6 +138,12 @@ func (r *recorder) AgentExited(exit native.AgentExit) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.exits = append(r.exits, exit)
+}
+
+func (r *recorder) Replacement(event native.ReplacementEvent) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.replacements = append(r.replacements, event)
 }
 
 // logRecorder is a slog.Handler that keeps the messages logged.

@@ -465,8 +465,11 @@ func (s *Service) linkPR(key hostapi.Key, req Request) (Response, error) {
 	if s.job(key.String()) == nil {
 		return Response{}, jsonapi.Errorf(http.StatusNotFound, "job_not_found", "no job works on %s", key)
 	}
-	if !strings.Contains(req.PRURL, "/pull/") {
-		return Response{}, jsonapi.Errorf(http.StatusBadRequest, "bad_request", "pr_url %q isn't a pull request's", req.PRURL)
+	if err := checkPRURL(s.gh.Web, key.Repo(), req.PRURL); err != nil {
+		// The hub's page links to it: only a pull request of the issue's
+		// repository on GitHub goes there.
+		s.logger.Warn("Refused a link_pr's pr_url", "job", key.String(), "pr_url", req.PRURL, "error", err)
+		return Response{}, jsonapi.Errorf(http.StatusBadRequest, "bad_request", "pr_url %q isn't a pull request of %s on %s: %v", req.PRURL, key.Repo(), s.gh.Web, err)
 	}
 	updated := s.update(key.String(), func(j *Job) {
 		j.PRURL = req.PRURL

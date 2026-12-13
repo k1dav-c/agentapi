@@ -118,7 +118,12 @@ the hub above.
   and `useChatActions`. The conversation is one reducer, `lib/conversation-state.ts`; the hooks
   beside the provider (`use-event-stream.ts`, `use-drafts.ts`, `use-queue.ts`,
   `use-session-cache.ts`, `use-earlier-tasks.ts`, `use-session-reset.ts`, `use-agent-answers.ts`)
-  feed it.
+  feed it. A chat nobody sees suspends (`lib/chat-activity.ts`, read with `use-chat-activity.ts`):
+  3 s after the hub hides its frame, 30 s after its tab goes to the background. Anything that holds
+  a connection or reads on a timer takes `suspended` and stops until the chat shows again: the
+  event stream resumes from its watermark, the terminal reconnects, and the polls read once more.
+  A new poll or stream should do the same, or the hub's frames take the browser's connections to
+  the hub's origin again.
 - `src/components/message-input.tsx` with `message-input/` (the buttons in
   `composer-actions.tsx`, attachments, slash command suggestions, favorites) is the composer;
   `message-list/` the transcript; `hub-view.tsx` with `hub/` the hub's page.

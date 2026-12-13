@@ -3,12 +3,6 @@ package dispatch
 import (
 	"context"
 	"encoding/json"
-	"net"
-	"net/netip"
-	"net/url"
-	"slices"
-	"strings"
-	"time"
 )
 
 // taskEventData is what a task event's data has of the task's cost.
@@ -62,7 +56,7 @@ func (s *Service) TaskEvent(ctx context.Context, instanceID, serverID, instanceU
 		}
 		return
 	}
-	if !sameMachine(ctx, launcherURL, instanceURL) {
+	if !s.machines.same(ctx, launcherURL, instanceURL) {
 		s.logger.Warn("Refused a task event of an instance the hub doesn't reach on its job's machine",
 			"job", key, "instance", instanceID, "instance_url", instanceURL, "launcher_url", launcherURL, "event", eventType)
 		return
@@ -111,44 +105,6 @@ func (s *Service) TaskEvent(ctx context.Context, instanceID, serverID, instanceU
 // instanceID and serverID name.
 func isRun(run *Run, instanceID, serverID string) bool {
 	return run != nil && run.InstanceID == instanceID && serverID != "" && run.ServerID == serverID
-}
-
-// sameMachine reports whether the URLs a and b name one machine: the same
-// host, or names with an address in common.
-func sameMachine(ctx context.Context, a, b string) bool {
-	ua, errA := url.Parse(a)
-	ub, errB := url.Parse(b)
-	if errA != nil || errB != nil || ua.Hostname() == "" || ub.Hostname() == "" {
-		return false
-	}
-	if strings.EqualFold(ua.Hostname(), ub.Hostname()) {
-		return true
-	}
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	addrsA, addrsB := lookupHost(ctx, ua.Hostname()), lookupHost(ctx, ub.Hostname())
-	for _, x := range addrsA {
-		if slices.Contains(addrsB, x) {
-			return true
-		}
-	}
-	return false
-}
-
-// lookupHost is host's addresses: an IP address itself, else what DNS
-// answers; none when it doesn't.
-func lookupHost(ctx context.Context, host string) []netip.Addr {
-	if ip, err := netip.ParseAddr(host); err == nil {
-		return []netip.Addr{ip.Unmap()}
-	}
-	ips, err := net.DefaultResolver.LookupNetIP(ctx, "ip", host)
-	if err != nil {
-		return nil
-	}
-	for i, ip := range ips {
-		ips[i] = ip.Unmap()
-	}
-	return ips
 }
 
 // endRunLocked ends job's current run. s.mu is held.

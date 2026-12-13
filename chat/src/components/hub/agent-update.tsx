@@ -1,19 +1,19 @@
 "use client";
 
 import {Fragment, useEffect, useRef, useState} from "react";
-import {CircleAlert, CircleArrowUp, CircleCheck, CircleX, Hourglass, LoaderCircle, TriangleAlert} from "lucide-react";
-import {toast} from "sonner";
-import {CopyCommand} from "@/components/copy-command";
+import {CircleAlert, CircleCheck, Hourglass, LoaderCircle} from "lucide-react";
 import {Button} from "@/components/ui/button";
-import {Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle} from "@/components/ui/dialog";
-import {DropdownMenuItem, DropdownMenuSeparator} from "@/components/ui/dropdown-menu";
+import {DialogDescription, DialogHeader, DialogTitle} from "@/components/ui/dialog";
+import {DropdownMenuSeparator} from "@/components/ui/dropdown-menu";
 import {
+  agentCantUpdate,
   agentCLITotals,
+  agentCLIUpdatable,
   agentConfirmText,
   agentResultsText,
   agentUpdateAction,
   agentUpdateBadge,
-  cancelAgentUpdate,
+  agentUpToDateText,
   cliName,
   instanceAgentCLI,
   olderAgents,
@@ -21,16 +21,27 @@ import {
   QUEUE_GAP_MS,
   requestAgentUpdate,
   runOneAtATime,
-  upToDate,
   waitUntil,
   type AgentCLIUpdate,
-  type AgentUpdateAction,
   type AgentUpdateBadge,
   type AgentUpdateOutcome,
   type AgentUpdateWhen,
 } from "@/lib/agent-cli";
 import {displayName, type HubInstance} from "@/lib/hub";
-import {ALLOW_UPDATE_LINE} from "@/lib/hub-update";
+import {
+  CantUpdate,
+  ConfirmOlder,
+  ConfirmUpdate,
+  NoUpdate,
+  OlderOffer,
+  OlderResults,
+  UpdatableDialog,
+  UpdatableMenuItem,
+  UpdateUnderWay,
+  UpdatesOff,
+  cancelUpdatable,
+  hostOf,
+} from "./updatable";
 import {cn} from "@/lib/utils";
 
 const tones: Record<AgentUpdateBadge["tone"], {icon: typeof LoaderCircle; className: string}> = {
@@ -85,18 +96,8 @@ export function AgentUpdateStatus({update, name, onCancel}: {update: AgentCLIUpd
 // cancelAgentFromHub cancels an instance's agent update that waits for the
 // agent to be idle; the change comes back on the event stream, an error as
 // a toast.
-export async function cancelAgentFromHub(root: string, id: string) {
-  const answer = await cancelAgentUpdate(root, id);
-  if (!answer.ok) toast.error("Couldn't cancel the update", {description: answer.error});
-}
-
-function ItemText({title, note}: {title: string; note?: string}) {
-  return (
-    <span className="flex min-w-0 flex-col">
-      <span>{title}</span>
-      {note && <span className="truncate text-xs text-muted-foreground">{note}</span>}
-    </span>
-  );
+export function cancelAgentFromHub(root: string, id: string) {
+  return cancelUpdatable(agentCLIUpdatable, root, id);
 }
 
 // AgentUpdateMenuItems are a row's ⋯ menu items for its agent's CLI: the
@@ -106,40 +107,22 @@ function ItemText({title, note}: {title: string; note?: string}) {
 export function AgentUpdateMenuItems({instance, separate = false, onOpen, onCancel}: {instance: HubInstance; separate?: boolean; onOpen: () => void; onCancel: () => void}) {
   const action = agentUpdateAction(instance);
   if (!action) return null;
+  const name = cliName(instance.agent_type);
   return (
     <>
       {separate && <DropdownMenuSeparator />}
-      <AgentUpdateItem instance={instance} action={action} onOpen={onOpen} onCancel={onCancel} />
+      <UpdatableMenuItem
+        instance={instance}
+        updatable={agentCLIUpdatable}
+        action={action}
+        noun={{cancel: `the ${name} update`, updating: `Updating ${name}`, update: `Update ${name}`}}
+        note={action.kind === "off" ? "Off on this machine" : action.kind === "update" && action.failed ? "The last attempt failed" : instanceAgentCLI(instance)?.version}
+        onOpen={onOpen}
+        onCancel={onCancel}
+      />
     </>
   );
 }
-
-function AgentUpdateItem({instance, action, onOpen, onCancel}: {instance: HubInstance; action: AgentUpdateAction; onOpen: () => void; onCancel: () => void}) {
-  const name = cliName(instance.agent_type);
-  switch (action.kind) {
-    case "cancel":
-      return (
-        <DropdownMenuItem onSelect={onCancel}>
-          <CircleX /> <ItemText title={`Cancel the ${name} update`} note="It waits for the task to finish" />
-        </DropdownMenuItem>
-      );
-    case "busy":
-      return (
-        <DropdownMenuItem disabled>
-          <LoaderCircle className="animate-spin" /> <ItemText title={`Updating ${name}…`} note={agentUpdateBadge(action.update, name).label} />
-        </DropdownMenuItem>
-      );
-    default:
-      return (
-        <DropdownMenuItem onSelect={onOpen}>
-          <CircleArrowUp />{" "}
-          <ItemText title={`Update ${name}…`} note={action.kind === "off" ? "Off on this machine" : action.failed ? "The last attempt failed" : instanceAgentCLI(instance)?.version} />
-        </DropdownMenuItem>
-      );
-  }
-}
-
-const Path = ({children}: {children: React.ReactNode}) => <code className="font-mono text-[12.5px] [overflow-wrap:anywhere]">{children}</code>;
 
 // AgentUpdateDialogBody is what the agent update's dialog says of an
 // instance, as its summary has it now: the confirm step, that its machine
@@ -160,12 +143,6 @@ export function AgentUpdateDialogBody({
   const action = agentUpdateAction(instance);
   const name = cliName(instance.agent_type);
   const version = instanceAgentCLI(instance)?.version;
-  const host = instance.hostname ? <span data-hub-host>{instance.hostname}</span> : "its machine";
-  const alert = error && (
-    <p role="alert" className="flex items-start gap-1.5 text-sm text-destructive">
-      <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" /> <span className="min-w-0 [overflow-wrap:anywhere]">{error}</span>
-    </p>
-  );
   switch (action?.kind) {
     case "update":
       return (
@@ -175,115 +152,41 @@ export function AgentUpdateDialogBody({
               Update {name} on {displayName(instance)}?
             </DialogTitle>
             <DialogDescription>
-              It installs the latest {name} release on {host} and restarts the agent into it on the same session.{version && ` It runs ${version}.`}
+              It installs the latest {name} release on {hostOf(instance)} and restarts the agent into it on the same session.{version && ` It runs ${version}.`}
             </DialogDescription>
           </DialogHeader>
           <p className="flex items-start gap-2 text-sm">
             <Hourglass className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
             <span>The restart waits for the current task to finish, and for any approval or question to be answered.</span>
           </p>
-          {action.failed && <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]">The last attempt failed: {action.failed}</p>}
-          {alert}
-          <p className="text-xs text-muted-foreground">Update now doesn&apos;t wait: it interrupts the running task.</p>
-          <DialogFooter className="gap-2 sm:space-x-0">
-            <Button variant="outline" className="h-10" disabled={sending} onClick={() => onUpdate("now")}>
-              Update now
-            </Button>
-            <Button className="h-10" data-update-idle disabled={sending} onClick={() => onUpdate("idle")}>
-              {sending ? <LoaderCircle className="animate-spin" /> : <CircleArrowUp />} Update when idle
-            </Button>
-          </DialogFooter>
+          <ConfirmUpdate failed={action.failed} sending={sending} error={error} onUpdate={onUpdate} />
         </>
       );
     case "off":
-      return (
-        <>
-          <DialogHeader>
-            <DialogTitle>Updates from the hub are off on {host}</DialogTitle>
-            <DialogDescription>An instance updates its agent from the hub only on a machine that allows updates, as it does Tendyard.</DialogDescription>
-          </DialogHeader>
-          <div className="text-sm">
-            <p>
-              To allow them, add this line to <Path>~/.agentapi/config.yaml</Path> on {host}, or run <Path>agentapi hub join</Path> again with{" "}
-              <Path>--allow-update</Path>:
-            </p>
-            <CopyCommand text={ALLOW_UPDATE_LINE} />
-            <p className="mt-3 text-muted-foreground">
-              Its instances read it when they start: restart them once with <Path>agentapi restart --all</Path>.
-            </p>
-          </div>
-        </>
-      );
+      return <UpdatesOff instance={instance} description="An instance updates its agent from the hub only on a machine that allows updates, as it does Tendyard." />;
     case "cancel":
     case "busy":
       return (
-        <>
-          <DialogHeader>
-            <DialogTitle>Updating {name}</DialogTitle>
-            <DialogDescription>{agentUpdateBadge(action.update, name).title}.</DialogDescription>
-          </DialogHeader>
-          {alert}
-          {action.kind === "cancel" && (
-            <DialogFooter>
-              <Button variant="outline" className="h-10" onClick={onCancel}>
-                <CircleX /> Cancel the update
-              </Button>
-            </DialogFooter>
-          )}
-        </>
+        <UpdateUnderWay title={`Updating ${name}`} detail={agentUpdateBadge(action.update, name).title} cancellable={action.kind === "cancel"} error={error} onCancel={onCancel} />
       );
     default:
-      return (
-        <DialogHeader>
-          <DialogTitle>Update {name}</DialogTitle>
-          <DialogDescription>The hub isn&apos;t connected to it right now, or Tendyard can&apos;t update its agent.</DialogDescription>
-        </DialogHeader>
-      );
+      return <NoUpdate title={`Update ${name}`} detail="The hub isn't connected to it right now, or Tendyard can't update its agent." />;
   }
 }
 
 // AgentUpdateDialog confirms an instance's agent update and sends it, or
 // shows why it can't.
 export function AgentUpdateDialog({instance, root, open, onOpenChange}: {instance: HubInstance; root: string; open: boolean; onOpenChange: (open: boolean) => void}) {
-  const [sending, setSending] = useState(false);
-  const [error, setError] = useState("");
-  useEffect(() => {
-    if (open) setError("");
-  }, [open]);
-  const update = async (when: AgentUpdateWhen) => {
-    setSending(true);
-    setError("");
-    const answer = await requestAgentUpdate(root, instance.id, when);
-    setSending(false);
-    if (!answer.ok) {
-      setError(answer.error);
-      return;
-    }
-    // The chip in its row shows the update from here on.
-    onOpenChange(false);
-    if (upToDate(answer.cli?.update)) toast.info(`${displayName(instance)} runs the latest ${cliName(instance.agent_type)} already`);
-  };
-  const cancel = async () => {
-    const answer = await cancelAgentUpdate(root, instance.id);
-    if (answer.ok) onOpenChange(false);
-    else setError(answer.error);
-  };
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        className="max-h-[90dvh] grid-cols-[minmax(0,1fr)] overflow-y-auto sm:max-w-lg"
-        // The focus starts on Update when idle: Enter shouldn't interrupt a
-        // task.
-        onOpenAutoFocus={(event) => {
-          const idle = (event.currentTarget as HTMLElement).querySelector<HTMLElement>("[data-update-idle]");
-          if (!idle) return;
-          event.preventDefault();
-          idle.focus();
-        }}
-      >
-        <AgentUpdateDialogBody instance={instance} sending={sending} error={error} onUpdate={(when) => void update(when)} onCancel={() => void cancel()} />
-      </DialogContent>
-    </Dialog>
+    <UpdatableDialog
+      updatable={agentCLIUpdatable}
+      instance={instance}
+      root={root}
+      open={open}
+      onOpenChange={onOpenChange}
+      upToDate={agentUpToDateText}
+      body={(props) => <AgentUpdateDialogBody instance={instance} {...props} />}
+    />
   );
 }
 
@@ -356,11 +259,6 @@ export function AgentVersions({root, instances, timing = {gapMs: QUEUE_GAP_MS, p
     setProgress(undefined);
     setOutcomes(results);
   };
-  const failed = outcomes?.filter((outcome) => outcome.result === "failed") ?? [];
-  const cant = [
-    older.off.length > 0 && {text: `${older.off.length} ${older.off.length === 1 ? "has" : "have"} updates from the hub off`, hosts: machines(older.off)},
-    older.fixed.length > 0 && {text: `${older.fixed.length} ${older.fixed.length === 1 ? "runs a CLI" : "run CLIs"} Tendyard can't update`, hosts: machines(older.fixed)},
-  ].filter((reason) => reason !== false);
   return (
     <div className="space-y-3 md:col-span-2 md:border-t md:pt-4" data-agent-versions>
       <p className="text-xs text-muted-foreground">The CLI of each agent, by type; older is older than the newest the hub sees of that type</p>
@@ -411,87 +309,32 @@ export function AgentVersions({root, instances, timing = {gapMs: QUEUE_GAP_MS, p
             </Button>
           </div>
         ) : confirming && targets.length > 0 ? (
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <span className="text-foreground">{agentConfirmText(targets)}</span>
-            <span className="flex gap-2">
-              <Button size="sm" autoFocus onClick={() => void run()}>
-                <CircleArrowUp /> Update {targets.length}
-              </Button>
-              <Button size="sm" variant="ghost" onClick={() => setConfirming(false)}>
-                Cancel
-              </Button>
-            </span>
-          </div>
+          <ConfirmOlder text={agentConfirmText(targets)} n={targets.length} onConfirm={() => void run()} onCancel={() => setConfirming(false)} />
         ) : (
-          (targets.length > 0 || older.updating.length > 0) && (
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-              {targets.length > 0 && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => {
+          <OlderOffer
+            label="Update the older agents"
+            progress={[
+              targets.length > 0 && `${targets.length} can update from here, one at a time; each restarts once its task ends.`,
+              older.updating.length > 0 && `${older.updating.length} updating now.`,
+            ]}
+            onStart={
+              targets.length > 0
+                ? () => {
                     setOutcomes(undefined);
                     setConfirming(true);
-                  }}
-                >
-                  <CircleArrowUp /> Update the older agents
-                </Button>
-              )}
-              <span>
-                {[
-                  targets.length > 0 && `${targets.length} can update from here, one at a time; each restarts once its task ends.`,
-                  older.updating.length > 0 && `${older.updating.length} updating now.`,
-                ]
-                  .filter(Boolean)
-                  .join(" ")}
-              </span>
-            </div>
-          )
+                  }
+                : undefined
+            }
+          />
         )}
         {outcomes && (
-          <div role="status" className="text-foreground">
-            <p>{agentResultsText(outcomes) || "Nothing was updated."}</p>
-            {failed.length > 0 && (
-              <ul className="mt-1 space-y-0.5 text-destructive">
-                {failed.map((outcome) => (
-                  <li key={outcome.instance.id} className="[overflow-wrap:anywhere]">
-                    {displayName(outcome.instance)}: {outcome.result === "failed" && outcome.error}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
+          <OlderResults
+            text={agentResultsText(outcomes) || "Nothing was updated."}
+            failures={outcomes.flatMap((outcome) => (outcome.result === "failed" ? [{instance: outcome.instance, error: outcome.error}] : []))}
+          />
         )}
-        {cant.length > 0 && (
-          <p>
-            Can&apos;t update from here:{" "}
-            {cant.map(({text, hosts}, i) => (
-              <Fragment key={text}>
-                {i > 0 && "; "}
-                {text}
-                {hosts.length > 0 && (
-                  <>
-                    {" ("}
-                    {hosts.map((host, j) => (
-                      <Fragment key={host}>
-                        {j > 0 && ", "}
-                        <span data-hub-host>{host}</span>
-                      </Fragment>
-                    ))}
-                    {")"}
-                  </>
-                )}
-              </Fragment>
-            ))}
-            .{older.off.length > 0 && " The ⋯ menu of each agent says how to allow updates."}
-          </p>
-        )}
+        <CantUpdate reasons={agentCantUpdate(older)} fix={older.off.length > 0 ? "The ⋯ menu of each agent says how to allow updates." : ""} />
       </div>
     </div>
   );
-}
-
-// machines names the hosts of instances, each once, sorted.
-function machines(instances: HubInstance[]): string[] {
-  return [...new Set(instances.map((instance) => instance.hostname ?? "").filter(Boolean))].sort((a, b) => a.localeCompare(b));
 }

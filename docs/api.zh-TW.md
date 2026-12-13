@@ -249,8 +249,8 @@ agentapi hub serve --token "$HUB_TOKEN" --secret "$HUB_SECRET" --instance-token 
   它下一次送 heartbeat 時就會回來。
 - 總覽加總所有 agent 最近 24 小時和 7 天的花費、token 和工作時間；[活動](hub.zh-TW.md#活動)卡片
   像 GitHub 的貢獻圖一樣，依工作時間、token 或花費替最近一年的每一天上色。每張卡片都能收合成一行。
-- 實例和我的最愛會保存在 `~/.agentapi/hub/instances.json`（`--state`，只有擁有者能讀取），重新啟動後
-  仍記得；最近一年的活動保存在同一個目錄的 `activity.json`。
+- 實例、我的最愛、最近一年的活動和其他狀態都保存在一個 SQLite 資料庫，也就是 `--state` 旁的
+  `~/.agentapi/hub/hub.db`（只有擁有者能讀取），重新啟動後仍記得（見[儲存、備份與降版](hub.zh-TW.md#儲存備份與降版)）。
 - `--port`（預設 3290）和 `--bind`（例如 VPN 位址）設定監聽位置。請用 HTTPS 提供，或只開在私有
   網路上：登入時會送出 token。登入的有效期限是 30 天。若 VPN 用戶端以 userspace 模式執行，
   把 `ALL_PROXY` 設成它的 SOCKS5 proxy，hub 才連得到實例。
@@ -468,7 +468,9 @@ webhook，也能在這裡設定。
 這裡或 `PUT /webhook` 的變更會維持到 Tendyard 重新啟動。使用
 [`--state-db`](agents.zh-TW.md#持久保存的工作階段) 時，重新啟動後也會保留，除非新的 webhook 參數覆蓋設定。
 **Send test event**（`POST /webhook/test`）會向已儲存的網址送出一次已簽章的 `webhook.test`
-事件，不受事件選擇影響，並顯示接收端回應。
+事件，不受事件選擇影響，並顯示接收端回應。在這裡修改 webhook 不會改變
+[模型供應商](providers.zh-TW.md#在本機定義供應商或從-hub-共用)的同步來源：供應商只來自 Tendyard 啟動時的
+hub，或 `agentapi hub join` 寫入的 hub。
 
 ![Explorer 的 Webhook 分頁：接收端網址、事件群組、簽章 secret、instance ID、心跳和公開網址](screenshots/explorer-webhook.png)
 

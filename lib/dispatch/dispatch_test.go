@@ -314,6 +314,11 @@ func TestDispatchWithoutGitHub(t *testing.T) {
 	assert.False(t, resp.Created)
 	assert.Len(t, l.starts, 1)
 
+	// The hub's page links to pr_url: only the repository's pull request
+	// on GitHub is taken.
+	_, err = s.Dispatch(ctx, Request{Action: ActionLinkPR, Repo: "acme/widget", Issue: 12, PRURL: "javascript:alert(1)//x/pull/34"})
+	require.True(t, jsonapi.IsCode(err, "bad_request"), "%v", err)
+	assert.Empty(t, s.job("acme/widget#12").PRURL)
 	resp, err = s.Dispatch(ctx, Request{Action: ActionLinkPR, Repo: "acme/widget", Issue: 12, PRURL: "https://github.com/acme/widget/pull/34"})
 	require.NoError(t, err)
 	assert.Equal(t, JobReview, resp.Job.State)
@@ -492,7 +497,7 @@ func TestDispatchWithGitHubApp(t *testing.T) {
 	assert.Equal(t, 1, g.tokens, "the token is kept, not asked again")
 
 	// Another agent takes over on the same machine and worktree.
-	_, err = s.Dispatch(ctx, Request{Action: ActionLinkPR, Repo: "acme/widget", Issue: 12, PRURL: "https://github.com/acme/widget/pull/34"})
+	_, err = s.Dispatch(ctx, Request{Action: ActionLinkPR, Repo: "acme/widget", Issue: 12, PRURL: "https://github.example/acme/widget/pull/34"})
 	require.NoError(t, err)
 	replaced, err := s.Dispatch(ctx, Request{Action: ActionStart, Repo: "acme/widget", Issue: 12, Agent: "codex", Replace: ptr(false)})
 	assert.True(t, jsonapi.IsCode(err, "job_active"))
@@ -502,11 +507,11 @@ func TestDispatchWithGitHubApp(t *testing.T) {
 	require.Len(t, l.starts, 2)
 	assert.Equal(t, "codex", l.starts[1].Agent)
 	assert.Contains(t, l.starts[1].Prompt, "之前由 Claude Code 處理")
-	assert.Contains(t, l.starts[1].Prompt, "PR 是 https://github.com/acme/widget/pull/34")
+	assert.Contains(t, l.starts[1].Prompt, "PR 是 https://github.example/acme/widget/pull/34")
 	require.Len(t, replaced.Job.Runs, 2)
 	assert.Equal(t, "replaced", replaced.Job.Runs[0].EndReason)
 	assert.Equal(t, "codex", replaced.Job.Agent)
-	assert.Equal(t, "https://github.com/acme/widget/pull/34", replaced.Job.PRURL, "the pull request stays")
+	assert.Equal(t, "https://github.example/acme/widget/pull/34", replaced.Job.PRURL, "the pull request stays")
 
 	s.taskEvent("pve-1~acme~widget~12", replaced.Job.Runs[1].ServerID, "task.completed", json.RawMessage(`{"duration_seconds":600,"cost":{"usd":1.5,"tokens":{"output":5000}}}`))
 	stopped, err := s.Dispatch(ctx, Request{Action: ActionStop, Repo: "acme/widget", Issue: 12})
@@ -1593,9 +1598,10 @@ func TestTaskEventOnItsMachine(t *testing.T) {
 	assert.Equal(t, 1, got.Runs[0].Cost.Tasks)
 	assert.InDelta(t, 0.5, got.Runs[0].Cost.USD, 1e-9)
 
-	assert.True(t, sameMachine(ctx, "http://localhost:3291", "http://127.0.0.1:4100"), "a name and its address")
-	assert.True(t, sameMachine(ctx, "http://[::ffff:192.0.2.1]:3291", "http://192.0.2.1:4100"))
-	assert.False(t, sameMachine(ctx, "", "http://192.0.2.1:4100"))
+	m := newMachines(time.Now)
+	assert.True(t, m.same(ctx, "http://localhost:3291", "http://127.0.0.1:4100"), "a name and its address")
+	assert.True(t, m.same(ctx, "http://[::ffff:192.0.2.1]:3291", "http://192.0.2.1:4100"))
+	assert.False(t, m.same(ctx, "", "http://192.0.2.1:4100"))
 }
 
 // A late event of the previous AgentAPI process can't move or charge the run
@@ -1823,4 +1829,30 @@ func TestStateFilePolicy(t *testing.T) {
 	require.NoError(t, os.WriteFile(path, []byte(`{"version": 2}`), 0o600))
 	_, err := New(Config{StatePath: path})
 	assert.EqualError(t, err, "read "+path+": version 2, this hub reads 1")
+}
+
+// The board's JSON is marshalled once per change, and shared.
+func TestBoardJSON(t *testing.T) {
+	s, now := newService(t, nil)
+	first, err := s.BoardJSON()
+	require.NoError(t, err)
+	again, err := s.BoardJSON()
+	require.NoError(t, err)
+	assert.Same(t, &first[0], &again[0], "the same bytes until a change")
+
+	l := newFakeLauncher(t, "pve-1")
+	join(t, s, l, "claude")
+	joined, err := s.BoardJSON()
+	require.NoError(t, err)
+	var board Board
+	require.NoError(t, json.Unmarshal(joined, &board))
+	require.Len(t, board.Hosts, 1)
+	assert.True(t, board.Hosts[0].Online)
+
+	*now = now.Add(4 * time.Minute)
+	s.CheckOnline()
+	offline, err := s.BoardJSON()
+	require.NoError(t, err)
+	require.NoError(t, json.Unmarshal(offline, &board))
+	assert.False(t, board.Hosts[0].Online, "a machine that went offline is a change")
 }

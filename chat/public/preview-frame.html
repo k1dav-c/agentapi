@@ -1,0 +1,22 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>Preview</title></head>
+<body>
+<script>
+// The file viewer's HTML preview runs here. The chat posts the page, which
+// this frame writes into itself, once. The server sends this page with a
+// policy of its own (lib/httpmw/csp.go, previewCSP): a sandbox without an
+// origin, where the previewed page's inline scripts run, but that can't
+// fetch, connect or submit a form. An iframe's srcdoc would inherit the
+// chat's policy instead, which runs no inline script but its own.
+addEventListener("message", function show(event) {
+  var data = event.data;
+  if (event.source !== parent || !data || data.source !== "agentapi.preview" || typeof data.html !== "string") return;
+  removeEventListener("message", show);
+  document.open();
+  document.write(data.html);
+  document.close();
+});
+</script>
+</body>
+</html>

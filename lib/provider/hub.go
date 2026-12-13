@@ -132,14 +132,48 @@ const syncInterval = time.Minute
 type HubSync struct {
 	Source *Source
 	// Hub returns the hub's webhook URL (…/hooks) and secret, which can
-	// change while the server runs (agentapi hub join); an empty URL or
-	// secret is no hub.
+	// change while the server runs (agentapi hub join): JoinedHub.Hub, not
+	// the webhook's configuration the API changes. An empty URL or secret
+	// is no hub.
 	Hub    func() (url, secret string)
 	Client *http.Client
 	Logger *slog.Logger
 	// CachePath, if set, keeps the hub's providers for the next start
 	// (Restore), sealed with its secret.
 	CachePath string
+	// OnChange, if set, is called once the hub's providers were dropped
+	// because the hub is another one (another URL or secret, or none) than
+	// the one they came from, now or before the server started. A provider
+	// chosen from the previous hub must not go on as the new hub's
+	// provider of the same ID: OnChange has the agent leave it.
+	OnChange func()
+
+	// from identifies the hub the Source's hub providers came from; empty
+	// when none is known.
+	from string
+}
+
+// hubIdentity identifies a hub by its URL and secret.
+func hubIdentity(url, secret string) string {
+	if url == "" || secret == "" {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(url + "\x00" + secret))
+	return hex.EncodeToString(sum[:])
+}
+
+// changed drops the hub's providers, those in the Source and in the
+// cache, which came from another hub than the one with identity id.
+func (h *HubSync) changed(id string) {
+	h.logger().Info("The hub changed; dropping the previous hub's model providers")
+	h.from = id
+	h.Source.SetHub(nil)
+	if h.CachePath != "" {
+		_ = os.Remove(h.CachePath)
+	}
+	if h.OnChange != nil {
+		h.OnChange()
+	}
 }
 
 // hubCache is CachePath's content: the providers the hub at URL answered.
@@ -151,23 +185,35 @@ type hubCache struct {
 // Restore gives the Source the providers the hub answered last time, if
 // it is still the hub the AgentAPI reports to: a session on one of them
 // starts on it again even while the hub can't be reached.
+//
+// A cache of another hub (another URL or secret, or none now) means the
+// hub changed while the server didn't run: Restore drops it and calls
+// OnChange.
 func (h *HubSync) Restore() {
-	url, secret := h.Hub()
-	if h.CachePath == "" || url == "" || secret == "" {
+	if h.CachePath == "" {
 		return
 	}
 	data, err := os.ReadFile(h.CachePath)
 	if err != nil {
 		return
 	}
+	url, secret := h.Hub()
+	id := hubIdentity(url, secret)
 	var cache hubCache
-	if json.Unmarshal(data, &cache) != nil || cache.URL != url {
+	if json.Unmarshal(data, &cache) != nil {
+		return
+	}
+	if cache.URL != url || id == "" {
+		h.changed(id)
 		return
 	}
 	providers, err := Open(secret, cache.Sealed)
 	if err != nil {
+		// Sealed with another secret.
+		h.changed(id)
 		return
 	}
+	h.from = id
 	h.Source.RestoreHub(Valid(providers, h.logger()))
 }
 
@@ -229,7 +275,12 @@ func (h *HubSync) Sync(ctx context.Context) error {
 		h.Client = &http.Client{Timeout: 15 * time.Second}
 	}
 	url, secret := h.Hub()
-	if url == "" || secret == "" {
+	id := hubIdentity(url, secret)
+	if h.from != "" && h.from != id {
+		h.changed(id)
+	}
+	h.from = id
+	if id == "" {
 		h.Source.SetHub(nil)
 		h.keep("", "", nil)
 		return nil

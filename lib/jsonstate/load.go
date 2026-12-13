@@ -99,7 +99,7 @@ func Load(path string, v any, opts Options) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	damaged := decode(path, data, v, opts)
+	damaged := Decode(path, data, v, opts)
 	var version *VersionError
 	if damaged == nil {
 		res := Result{Loaded: true}
@@ -131,8 +131,10 @@ func Load(path string, v any, opts Options) (Result, error) {
 	return Result{}, damaged
 }
 
-// decode parses data into v and checks its version.
-func decode(path string, data []byte, v any, opts Options) error {
+// Decode parses data, the content of the file path (or what a store calls
+// it), into v and checks its version as Load does: a damaged file is the
+// error.
+func Decode(path string, data []byte, v any, opts Options) error {
 	if err := json.Unmarshal(data, v); err != nil {
 		return fmt.Errorf("read %s: %w", path, err)
 	}

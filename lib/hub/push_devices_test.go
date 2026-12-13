@@ -394,7 +394,7 @@ func TestSignOutStopsThePushes(t *testing.T) {
 
 // Past the most devices, those whose session ended go before the oldest.
 func TestPushStoreDropsTheExpiredFirst(t *testing.T) {
-	s, err := newPushStore("", "", nil)
+	s, err := newPushStore(nil, "", nil)
 	require.NoError(t, err)
 	now := time.Date(2026, 11, 23, 10, 0, 0, 0, time.UTC)
 	for i := range maxPushSubscriptions {

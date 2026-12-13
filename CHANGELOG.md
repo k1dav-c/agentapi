@@ -2,6 +2,68 @@
 
 ## Unreleased
 
+### Features
+
+- The hub keeps all its state in one SQLite database, `hub.db` next to `--state` (mode 0600, one
+  hub per directory). Changes that belong together commit in one transaction, so a hub killed
+  right after a job starts or opens a pull request no longer loses that count in the heatmap and
+  the year in review; work spans are rows instead of a file rewritten every second, and webhook
+  deliveries expire by time instead of a count. The first start imports `instances.json`,
+  `activity.json`, `dispatch.json`, `push.json`, `providers.json`, `openrouter.json`,
+  `instances.deliveries.json` and the GitHub App file once, in one transaction, and renames each
+  to `<name>.pre-sqlite`; a damaged or newer file stops the hub with nothing imported. To go back
+  to an older hub, stop it, move `hub.db*` aside and rename the `.pre-sqlite` files back
+  (docs/hub.md, "Storage, backup and downgrade").
+- The chat and hub pages send a strict Content-Security-Policy: scripts only from the page itself
+  and the hashes of its inline scripts (computed at startup, for any `--chat-base-path`),
+  `connect-src 'self'`, `frame-ancestors 'self'` plus `--allowed-origins` (for Coder Tasks), no
+  plugins, no `<base>`. Remote images in Markdown still load. The HTML preview runs in its own
+  frame page with its own policy.
+- A chat nobody sees suspends: a chat the hub hides (after 3 s) or a background tab (after 30 s)
+  closes its event stream and terminal and stops its polls, and resumes from where it was when
+  shown, without a full replay. A hub with four chats open holds two connections instead of five
+  of the browser's six. While a shown chat in a background hub tab is suspended, its alerts come
+  from the hub's own stream; a standalone chat checks `GET /status` every 15 s and still alerts
+  for a turn that started and ended in between.
+
+### Changes
+
+- Provider sync follows only the hub the machine joined (`agentapi hub join`, or the webhook the
+  server started with), never a webhook set through `PUT /webhook`. When the joined hub changes,
+  its providers are dropped and an agent on one of them goes back to its own provider.
+- The provider proxy follows no upstream redirect: a redirect is a 502 naming where it pointed,
+  and counts against the provider's health.
+- The dispatch takes as `pr_url` only an `https` pull request URL of the issue's repository on
+  the configured GitHub host, and the Issues page links only http(s) URLs.
+- `PUT /settings` answers 409 while the agent is being replaced (restart, relaunch, provider
+  switch), instead of waiting for it, and a waiting request gives up when its client does.
+- A chat served by one Tendyard can no longer use another origin's API with `?url=`
+  (`connect-src 'self'`); the development server is unaffected.
+
+### Bug fixes
+
+- The hub's upkeep (work times, machines that went offline) runs on one ticker of the hub, not in
+  every browser's event stream: it no longer stops with no page open or runs once per tab.
+- An agent update after the agent already relaunched on the new CLI no longer restarts it a
+  second time, and `POST /update` no longer stays waiting after a concurrent restart.
+- Every replacement of the agent (restart, crash restart, login retry, provider switch or
+  recovery) holds queued messages, not only the ones the server started.
+- One malformed event no longer stalls the chat's replay.
+
+### Internal
+
+- `native.Supervisor` owns every replacement of the agent, with a generation and lifecycle
+  events; `lib/httpapi` gates turns on it instead of its own copy, both updates share one
+  idle-restart run, the settings lock isn't held across an agent's start, and the lock order is
+  written down in one place.
+- The hub's store emits typed changes after it unlocks; the activity, the dispatch's sightings,
+  push and the browsers subscribe. The dispatch caches whether a run's instance is on its machine
+  and marshals the board once per change for every browser.
+- The hub page's two updates (Tendyard and the agents' CLIs) share one model and dialog, and the
+  hand-written wire types are checked against the generated schemas.
+
+## v5.16.1
+
 ### Bug fixes
 
 - Markdown copied from the chat drops the backslashes that escape punctuation (`\*`, `\_`, `\.`)

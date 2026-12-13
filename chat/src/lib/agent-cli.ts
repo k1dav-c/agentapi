@@ -2,45 +2,59 @@
 // version, whether Tendyard can update it, and how far an update got
 // (agent_cli in GET /status and the summary). The chat's Session tab
 // updates its own agent (POST /agent/update); the hub updates an
-// instance's through its proxy, one at a time for the Versions card.
+// instance's through its proxy, one at a time for the Versions card: it is
+// one of the hub's Updatables (lib/hub-updatable.ts), as Tendyard is.
 
 import {agentInfo} from "./agents";
-import type {HubInstance} from "./hub";
+import {displayName, type HubInstance} from "./hub";
 import {currentSummary} from "./hub-version";
-import {ApiError, call, jsonInit, type Fetcher} from "./http";
+import type {Fetcher} from "./http";
 import type {components} from "./api-schema";
+import {
+  NO_REASON,
+  cancelInit,
+  cantReason,
+  count,
+  proxiedURL,
+  sendUpdate,
+  sentences,
+  sortByAction,
+  updateInit,
+  type CantReason,
+  type Refused,
+  type Updatable,
+  type UpdatableAction,
+  type UpdatableBadge,
+} from "./hub-updatable";
 
 // When the agent restarts into the installed CLI: once it is idle (no turn
 // runs and nothing waits for an answer), or now, which interrupts the turn.
 export type AgentUpdateWhen = components["schemas"]["AgentUpdateWhen"];
 
 // The types below are the server's (AgentCLI, AgentCLIUpdate in
-// api-schema.ts) as parseAgentCLI reads them: its state stays a string, as
-// a newer AgentAPI may add states, and an instance the hub follows may be
-// older than this page.
+// api-schema.ts) as parseAgentCLI reads them: its state and when stay
+// strings, as a newer AgentAPI may add values and an instance the hub
+// follows may be older than this page, and an empty error is left out.
+type Wire = components["schemas"];
 
-// AgentCLIUpdate is the update asked for since the AgentAPI started. Its
-// state stays open, as a newer AgentAPI may add states: updating (the
-// CLI's own update runs), waiting (for the agent to be idle), restarting,
-// done (from == to: it was up to date) or failed (error says why).
-export interface AgentCLIUpdate {
-  state: string;
-  when: string;
-  from: string;
-  // to is "" until the installed version is known.
-  to: string;
-  error?: string;
-  at: string;
-}
+// AgentCLIUpdate is the update asked for since the AgentAPI started:
+// updating (the CLI's own update runs), waiting (for the agent to be
+// idle), restarting, done (from == to: it was up to date) or failed (error
+// says why). to is "" until the installed version is known.
+export type AgentCLIUpdate = Omit<Wire["AgentCLIUpdate"], "state" | "when" | "error"> & {state: string; when: string; error?: string};
 
-export interface AgentCLI {
-  // version is "" when the CLI doesn't say (a wrapper, native-demo).
-  version: string;
-  // updatable: the agent has an update command and the program is that
-  // CLI.
-  updatable: boolean;
-  update?: AgentCLIUpdate;
-}
+// AgentCLI: version is "" when the CLI doesn't say (a wrapper,
+// native-demo); updatable, the agent has an update command and the
+// program is that CLI.
+export type AgentCLI = Omit<Wire["AgentCLI"], "$schema" | "update"> & {update?: AgentCLIUpdate};
+
+// Every field of the two, so that a field the server adds fails to
+// typecheck until parseAgentCLI reads it (or leaves it out here, on
+// purpose).
+const cliFields = {version: true, updatable: true, update: true} as const satisfies {[K in keyof Required<AgentCLI>]: true};
+const updateFields = {state: true, when: true, from: true, to: true, error: true, at: true} as const satisfies {[K in keyof Required<AgentCLIUpdate>]: true};
+void cliFields;
+void updateFields;
 
 type Fields = Record<string, unknown>;
 
@@ -116,15 +130,8 @@ export function cliName(agentType: string | undefined): string {
   return agentInfo(agentType ?? "")?.name ?? "The agent";
 }
 
-// AgentUpdateBadge is what an agent update's chip says: a label, a shorter
-// one for a phone's bar, the whole of it for a tooltip and screen readers,
-// and its tone.
-export interface AgentUpdateBadge {
-  label: string;
-  short: string;
-  title: string;
-  tone: "working" | "waiting" | "done" | "fault";
-}
+// AgentUpdateBadge is what an agent update's chip says.
+export type AgentUpdateBadge = UpdatableBadge;
 
 export function agentUpdateBadge(update: AgentCLIUpdate, name: string): AgentUpdateBadge {
   const to = update.to ? ` ${update.to}` : "";
@@ -199,16 +206,9 @@ export function shownAgentUpdate(instance: HubInstance): AgentCLIUpdate | undefi
 }
 
 // AgentUpdateAction is what an instance's ⋯ menu offers for its agent's
-// CLI.
-export type AgentUpdateAction =
-  // The update; failed says why the last attempt failed.
-  | {kind: "update"; failed?: string}
-  // One waits for the agent to be idle: it can be cancelled.
-  | {kind: "cancel"; update: AgentCLIUpdate}
-  // One installs or restarts.
-  | {kind: "busy"; update: AgentCLIUpdate}
-  // Updates from clients are off on its machine (--allow-update).
-  | {kind: "off"};
+// CLI: busy while it installs or restarts. A CLI is never blocked: its
+// update command installs it where it is.
+export type AgentUpdateAction = Exclude<UpdatableAction<AgentCLIUpdate>, {kind: "blocked"}>;
 
 // agentUpdateAction is none for an instance the hub doesn't follow now,
 // one from before agent_cli, and an agent Tendyard can't update.
@@ -221,39 +221,50 @@ export function agentUpdateAction(instance: HubInstance): AgentUpdateAction | un
   const update = cli.update;
   if (update?.state === "waiting") return {kind: "cancel", update};
   if (update && agentUpdateBusy(update)) return {kind: "busy", update};
-  if (update?.state === "failed" && !agentUpdateCancelled(update)) return {kind: "update", failed: update.error || "It didn't say why."};
+  if (update?.state === "failed" && !agentUpdateCancelled(update)) return {kind: "update", failed: update.error || NO_REASON};
   return {kind: "update"};
 }
 
 // agentUpdateURL is an instance's /agent/update, through the hub's proxy.
 export function agentUpdateURL(root: string, id: string): string {
-  return `${root}/i/${encodeURIComponent(id)}/agent/update`;
+  return proxiedURL(root, id, "/agent/update");
 }
 
 // AgentUpdateAnswer is what an AgentAPI answered: its agent_cli, or why it
 // refused (403: updates are off; 409: the agent can't update, or one is
 // under way); status 0 when nothing answered.
-export type AgentUpdateAnswer = {ok: true; cli?: AgentCLI} | {ok: false; status: number; error: string};
+export type AgentUpdateAnswer = {ok: true; cli?: AgentCLI} | Refused;
 
-async function send(fetcher: Fetcher, url: string, init: RequestInit): Promise<AgentUpdateAnswer> {
-  let response: Response;
-  try {
-    response = await call(fetcher, url, init, {unanswered: "The hub didn't answer.", refused: (status) => `It answered ${status}.`});
-  } catch (error) {
-    const {status, message} = error as ApiError;
-    return {ok: false, status, error: refusalText(status, message)};
-  }
-  return {ok: true, cli: parseAgentCLI(await response.json().catch(() => null))};
+function send(fetcher: Fetcher, url: string, init: RequestInit): Promise<AgentUpdateAnswer> {
+  return sendUpdate(fetcher, url, init, (body) => ({cli: parseAgentCLI(body)}), refusalText);
 }
 
 // requestAgentUpdate asks an instance to update its agent's CLI;
 // cancelAgentUpdate cancels one that waits for the agent to be idle.
 export function requestAgentUpdate(root: string, id: string, when: AgentUpdateWhen, fetcher: Fetcher = fetch): Promise<AgentUpdateAnswer> {
-  return send(fetcher, agentUpdateURL(root, id), {...jsonInit("POST", {when}), credentials: "same-origin"});
+  return send(fetcher, agentUpdateURL(root, id), updateInit(when));
 }
 
 export function cancelAgentUpdate(root: string, id: string, fetcher: Fetcher = fetch): Promise<AgentUpdateAnswer> {
-  return send(fetcher, agentUpdateURL(root, id), {method: "DELETE", credentials: "same-origin"});
+  return send(fetcher, agentUpdateURL(root, id), cancelInit());
+}
+
+// agentCLIUpdatable is the agent's CLI as one of the hub's Updatables.
+export const agentCLIUpdatable: Updatable<AgentCLIUpdate> = {
+  name: (instance) => cliName(instance.agent_type),
+  action: agentUpdateAction,
+  badge: (update, instance) => agentUpdateBadge(update, cliName(instance.agent_type)),
+  request: async (root, id, when) => {
+    const answer = await requestAgentUpdate(root, id, when);
+    return answer.ok ? {ok: true, upToDate: upToDate(answer.cli?.update)} : answer;
+  },
+  cancel: (root, id) => cancelAgentUpdate(root, id),
+};
+
+// agentUpToDateText is what the hub says of an instance whose agent runs
+// the latest CLI already.
+export function agentUpToDateText(instance: HubInstance): string {
+  return `${displayName(instance)} runs the latest ${cliName(instance.agent_type)} already`;
 }
 
 // The Versions card: the CLI versions per agent type.
@@ -358,25 +369,26 @@ export interface OlderAgents {
 export function olderAgents(instances: Iterable<HubInstance>): OlderAgents {
   const all = [...instances];
   const newest = newestCLIVersions(all);
-  const older: OlderAgents = {targets: [], updating: [], off: [], fixed: []};
-  for (const {instance, cli} of connectedCLIs(all)) {
-    if (!olderCLI(cli.version, newest.get(instance.agent_type))) continue;
-    const action = agentUpdateAction(instance);
-    switch (action?.kind) {
-      case undefined:
-        older.fixed.push(instance);
-        break;
-      case "off":
-        older.off.push(instance);
-        break;
-      case "update":
-        older.targets.push(instance);
-        break;
-      default:
-        older.updating.push(instance);
-    }
-  }
-  return older;
+  const older = connectedCLIs(all)
+    .filter(({instance, cli}) => olderCLI(cli.version, newest.get(instance.agent_type)))
+    .map(({instance}) => instance);
+  return sortByAction(older, agentUpdateAction, (action) => agentBucket[action?.kind ?? "none"], {targets: [], updating: [], off: [], fixed: []});
+}
+
+const agentBucket: Record<AgentUpdateAction["kind"] | "none", keyof OlderAgents> = {
+  none: "fixed",
+  off: "off",
+  update: "targets",
+  cancel: "updating",
+  busy: "updating",
+};
+
+// agentCantUpdate says which older agents the hub can't update, and why.
+export function agentCantUpdate(older: OlderAgents): CantReason[] {
+  return [
+    cantReason(older.off, (n) => `${n} ${n === 1 ? "has" : "have"} updates from the hub off`),
+    cantReason(older.fixed, (n) => `${n} ${n === 1 ? "runs a CLI" : "run CLIs"} Tendyard can't update`),
+  ].filter((reason) => reason !== false);
 }
 
 // The queue the Versions card updates the older agents with: one at a
@@ -430,13 +442,8 @@ export function outcomeOf(instance: HubInstance, cli: AgentCLI | undefined, sinc
   const update = cli?.update;
   if (!update || update.state === "updating") return undefined;
   if (since && Date.parse(update.at) < Date.parse(since)) return undefined;
-  if (update.state === "failed") return {instance, result: "failed", error: update.error || "It didn't say why."};
+  if (update.state === "failed") return {instance, result: "failed", error: update.error || NO_REASON};
   return {instance, result: upToDate(update) ? "upToDate" : "asked"};
-}
-
-// count is n with the word that goes with it: "1 agent", "2 agents".
-function count(n: number, one: string, many: string): string {
-  return `${n} ${n === 1 ? one : many}`;
 }
 
 // agentResultsText says how the queue's updates ended.
@@ -444,12 +451,11 @@ export function agentResultsText(outcomes: AgentUpdateOutcome[]): string {
   const asked = outcomes.filter((outcome) => outcome.result === "asked").length;
   const current = outcomes.filter((outcome) => outcome.result === "upToDate").length;
   const failed = outcomes.filter((outcome) => outcome.result === "failed").length;
-  const parts = [
+  return sentences([
     asked > 0 && `Updated ${count(asked, "agent", "agents")}; each restarts into it once its task ends`,
     current > 0 && `${count(current, "runs", "run")} the latest release already`,
     failed > 0 && `${failed} failed`,
-  ].filter(Boolean);
-  return parts.length > 0 ? `${parts.join(". ")}.` : "";
+  ]);
 }
 
 // agentConfirmText asks before the hub updates targets.

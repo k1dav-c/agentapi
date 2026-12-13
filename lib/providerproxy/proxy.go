@@ -85,8 +85,11 @@ type Proxy struct {
 	providers Providers
 	logger    *slog.Logger
 	clock     quartz.Clock
-	// client sends the calls on, following redirects without the key to
-	// another origin.
+	// client sends the calls on. It follows no redirect: a gateway could
+	// otherwise point a call at an address only this machine reaches and
+	// have the answer stream back, and a 301 or 302 would turn a POST into
+	// a GET. The redirect comes back as the answer, which call.answered
+	// turns into a failure.
 	client *http.Client
 	health *healthBook
 
@@ -122,7 +125,7 @@ func New(providers Providers, opts Options) *Proxy {
 		providers: providers,
 		logger:    opts.Logger,
 		clock:     opts.Clock,
-		client:    &http.Client{Transport: opts.Transport, CheckRedirect: provider.KeepKeyOnOrigin(nil)},
+		client:    &http.Client{Transport: opts.Transport, CheckRedirect: noRedirects},
 		health:    newHealthBook(),
 	}
 }
@@ -306,7 +309,10 @@ func route(path string) (id, style, rest string) {
 	return id, parts[1], rest
 }
 
-// send sends a call on with the client, which follows redirects. The
+// noRedirects is the client's redirect hook: the redirect is the answer.
+func noRedirects(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+
+// send sends a call on with the client, which follows no redirect. The
 // call came in as a server request: net/http refuses its RequestURI in a
 // client's.
 func (p *Proxy) send(out *http.Request) (*http.Response, error) {

@@ -19,6 +19,7 @@ import (
 	"github.com/coder/agentapi/lib/dispatch"
 	"github.com/coder/agentapi/lib/httpmw"
 	"github.com/coder/agentapi/lib/hub"
+	"github.com/coder/agentapi/lib/hubdb"
 	"github.com/coder/agentapi/lib/logctx"
 )
 
@@ -83,9 +84,22 @@ func serveCmd() *cobra.Command {
 				return err
 			}
 			port = listener.Addr().(*net.TCPAddr).Port
-			dir := filepath.Dir(statePath)
+			// The hub's database, which imports the files of a hub before
+			// it the first time.
+			storage, err := hub.OpenStorage(statePath, hub.StorageOptions{Logger: logger, Dispatch: true, GitHubAppPath: githubApp})
+			if err != nil {
+				_ = listener.Close()
+				return err
+			}
+			// Closed last, after the hub and the dispatch wrote their last
+			// changes.
+			defer func() {
+				if err := storage.Close(); err != nil {
+					logger.Error("Failed to write the hub's database", "error", err)
+				}
+			}()
 			d, err := dispatch.New(dispatch.Config{
-				StatePath: filepath.Join(dir, "dispatch.json"), AppPath: firstSet(githubApp, filepath.Join(dir, "github-app.json")),
+				Store:  storage.DispatchStore(),
 				Secret: secret, DispatchToken: dispatchToken, Logger: logger, AllowLoopback: loopback,
 			})
 			if err != nil {
@@ -96,7 +110,7 @@ func serveCmd() *cobra.Command {
 			defer d.Close()
 			h, err := hub.New(hub.Config{
 				Token: token, NoToken: noToken, Secret: secret, InstanceToken: instanceToken, Bind: bind, Port: port,
-				StatePath: statePath, AllowedHosts: allowedHosts, Logger: logger, Dispatch: d,
+				Storage: storage, AllowedHosts: allowedHosts, Logger: logger, Dispatch: d,
 				OpenRouterURL: hub.OpenRouterModelsURL, PushServiceHosts: pushHosts,
 			})
 			if err != nil {
@@ -124,12 +138,12 @@ func serveCmd() *cobra.Command {
 			}()
 			serveErr := make(chan error, 1)
 			go func() { serveErr <- srv.Serve(listener) }()
-			logger.Info("Hub listening", "address", srv.Addr, "webhook", "/hooks", "state", statePath)
+			logger.Info("Hub listening", "address", srv.Addr, "webhook", "/hooks", "database", filepath.Join(filepath.Dir(statePath), hubdb.FileName))
 			logJoin(logger, h.JoinURLs(), port)
 			// The instances' last changes, on any way out.
 			defer func() {
 				if err := h.Close(); err != nil {
-					logger.Error("Failed to keep the hub's instances", "file", statePath, "error", err)
+					logger.Error("Failed to keep the hub's instances", "error", err)
 				}
 			}()
 			select {
@@ -163,10 +177,10 @@ func serveCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&noToken, "no-token", false, "Let in everyone who reaches the hub, without signing in: only behind a sign-in of its own (a Coder workspace app, a private VPN)")
 	cmd.Flags().StringVar(&secret, "secret", "", "Secret the AgentAPIs sign their events with, as given to agentapi hub join (default $AGENTAPI_HUB_SECRET); required")
 	cmd.Flags().StringVar(&instanceToken, "instance-token", "", "API token sent to the AgentAPIs (default $AGENTAPI_HUB_INSTANCE_TOKEN, else $AGENTAPI_API_TOKEN)")
-	cmd.Flags().StringVar(&statePath, "state", "", "File that keeps the instances (default ~/.agentapi/hub/instances.json)")
+	cmd.Flags().StringVar(&statePath, "state", "", "The hub's state: its database is hub.db in this path's directory, which imports the files a hub before its database kept there, this one (instances.json) included (default ~/.agentapi/hub/instances.json)")
 	cmd.Flags().StringVar(&dispatchToken, "dispatch-token", "", "Token a client (a GitHub workflow's runner) calls POST /api/dispatch with, and nothing else (default $AGENTAPI_HUB_DISPATCH_TOKEN)")
 	cmd.Flags().BoolVar(&loopback, "allow-loopback-launchers", false, "Call a launcher at a loopback address, such as one on this machine that joined the hub by localhost (by default the hub calls launchers on other addresses only)")
-	cmd.Flags().StringVar(&githubApp, "github-app-file", "", "The hub's GitHub App, which /github/connect registers (default github-app.json next to --state)")
+	cmd.Flags().StringVar(&githubApp, "github-app-file", "", "The GitHub App file of a hub before its database, which the hub's database imports once (default github-app.json next to --state); the database keeps the app /github/connect registers")
 	cmd.Flags().StringVar(&logLevel, "log-level", "", "Least important level to log: "+logctx.LevelNames+" (default $AGENTAPI_HUB_LOG_LEVEL, else info)")
 	cmd.Flags().StringSliceVar(&pushHosts, "push-service-hosts", nil, "Hosts the hub sends Web Push to besides the browsers' push services (Google's, Apple's, Mozilla's, Microsoft's): a name, or .domain for its subdomains (comma-separated)")
 	cmd.Flags().StringSliceVar(&allowedHosts, "allowed-hosts", nil, "Names browsers open the hub by, besides IP addresses and localhost, which always work (hostnames only, comma-separated; '*' for any); without it the hub answers to any name")

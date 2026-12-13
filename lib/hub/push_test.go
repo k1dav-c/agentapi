@@ -19,6 +19,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/coder/agentapi/lib/hubdb"
 	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/webpush"
 )
@@ -120,8 +121,11 @@ func TestPushRoutes(t *testing.T) {
 	var info pushInfo
 	require.NoError(t, json.Unmarshal(body, &info))
 	assert.Equal(t, webpush.PublicKey(h.push.devices.key), info.PublicKey)
-	stat, err := os.Stat(filepath.Join(filepath.Dir(state), "push.json"))
-	require.NoError(t, err, "the key is kept at once")
+	kept, _, err := hubdb.GetDocument(h.ownStorage.db.SQL(), docPush)
+	require.NoError(t, err)
+	assert.NotNil(t, kept, "the key is kept at once")
+	stat, err := os.Stat(filepath.Join(filepath.Dir(state), hubdb.FileName))
+	require.NoError(t, err)
 	assert.Equal(t, os.FileMode(0o600), stat.Mode().Perm())
 
 	bad := b.subscription("/x")
@@ -153,6 +157,7 @@ func TestPushRoutes(t *testing.T) {
 
 	// A restarted hub keeps its key and the subscriptions.
 	require.NoError(t, h.push.devices.persist.Flush())
+	require.NoError(t, h.Kill())
 	again, err := New(Config{Token: "t", Secret: "s", StatePath: state})
 	require.NoError(t, err)
 	assert.True(t, h.push.devices.key.Equal(again.push.devices.key))
@@ -189,7 +194,7 @@ func TestPushRoutesNeedSignIn(t *testing.T) {
 }
 
 func TestPushStoreKeepsTheNewest(t *testing.T) {
-	s, err := newPushStore("", "", nil)
+	s, err := newPushStore(nil, "", nil)
 	require.NoError(t, err)
 	for i := range maxPushSubscriptions + 2 {
 		_, err = s.renew(pushSubscription{Subscription: webpush.Subscription{Endpoint: "https://push.example/" + string(rune('a'+i))}}, true)

@@ -180,7 +180,8 @@ agentapi hub leave
 `--port` 和 `--bind` 設定監聽位置，`--allowed-hosts` 是瀏覽器可以用來開啟 hub 的名稱（不設定時任何名稱都可以），`--log-level`（或 `AGENTAPI_HUB_LOG_LEVEL`）設定要記錄多少。
 [issue 派工](hub.zh-TW.md#issues)用到的是 `--dispatch-token`（或 `AGENTAPI_HUB_DISPATCH_TOKEN`）：
 用戶端（GitHub workflow 的 runner）只能拿它呼叫 `POST /api/dispatch`；以及 `--github-app-file`：
-hub 的 GitHub App 存放的檔案（預設是 `--state` 旁的 `github-app.json`）。`--allow-loopback-launchers`
+資料庫之前的 hub 存放 GitHub App 的檔案，只匯入一次（預設是 `--state` 旁的 `github-app.json`；
+hub 的資料庫 `hub.db` 也在 `--state` 所在的目錄）。`--allow-loopback-launchers`
 讓 hub 可以呼叫 loopback 位址上的 launcher，也就是在 hub 這台主機上、以 `localhost` 加入的 launcher；
 預設只呼叫其他主機位址上的 launcher。`--push-service-hosts` 在瀏覽器的推播服務之外，加上 hub 可以送出
 [推播](hub.zh-TW.md#推播)的主機（主機名稱，或以 `.domain` 表示它的子網域）。

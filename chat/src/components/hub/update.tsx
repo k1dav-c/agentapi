@@ -1,46 +1,51 @@
 "use client";
 
-import {Fragment, useEffect, useState} from "react";
-import {CircleArrowUp, CircleX, Hourglass, LoaderCircle, TriangleAlert} from "lucide-react";
-import {toast} from "sonner";
+import {useState} from "react";
+import {Hourglass, TriangleAlert} from "lucide-react";
 import {CopyCommand} from "@/components/copy-command";
-import {Button} from "@/components/ui/button";
-import {Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle} from "@/components/ui/dialog";
-import {DropdownMenuItem, DropdownMenuSeparator} from "@/components/ui/dropdown-menu";
+import {DialogDescription, DialogHeader, DialogTitle} from "@/components/ui/dialog";
+import {DropdownMenuSeparator} from "@/components/ui/dropdown-menu";
 import {displayName, instanceState, type HubInstance} from "@/lib/hub";
 import {instanceVersion, versionRelation} from "@/lib/hub-version";
 import {
-  ALLOW_UPDATE_LINE,
   STATE_DB_LINE,
-  cancelUpdate,
   cantUpdate,
   confirmText,
-  requestUpdate,
   requestUpdates,
   resultsText,
   startsFresh,
+  tendyard,
   updateAction,
   updateBadge,
+  upToDateText,
   type OlderUpdates,
   type UpdateAction,
   type UpdateResults,
   type UpdateWhen,
 } from "@/lib/hub-update";
+import {
+  CantUpdate,
+  ConfirmOlder,
+  ConfirmUpdate,
+  NoUpdate,
+  OlderOffer,
+  OlderResults,
+  Path,
+  UpdatableDialog,
+  UpdatableMenuItem,
+  UpdateUnderWay,
+  UpdatesOff,
+  cancelUpdatable,
+  hostOf,
+} from "./updatable";
+
+// Tendyard's own update from the hub: its words for the parts the agent
+// CLI's update shares (updatable.tsx).
 
 // cancelFromHub cancels an instance's update that waits for its agent to be
 // idle; the change comes back on the event stream, an error as a toast.
-export async function cancelFromHub(root: string, id: string) {
-  const answer = await cancelUpdate(root, id);
-  if (!answer.ok) toast.error("Couldn't cancel the update", {description: answer.error});
-}
-
-function ItemText({title, note}: {title: string; note?: string}) {
-  return (
-    <span className="flex min-w-0 flex-col">
-      <span>{title}</span>
-      {note && <span className="truncate text-xs text-muted-foreground">{note}</span>}
-    </span>
-  );
+export function cancelFromHub(root: string, id: string) {
+  return cancelUpdatable(tendyard, root, id);
 }
 
 const notes: Partial<Record<UpdateAction["kind"], string>> = {blocked: "Needs a one-time setup", off: "Off on this machine"};
@@ -55,32 +60,18 @@ export function UpdateMenuItems({instance, onOpen, onCancel}: {instance: HubInst
   return (
     <>
       <DropdownMenuSeparator />
-      {action.kind === "cancel" ? (
-        <DropdownMenuItem onSelect={onCancel}>
-          <CircleX /> <ItemText title="Cancel the update" note="It waits for the task to finish" />
-        </DropdownMenuItem>
-      ) : action.kind === "busy" ? (
-        <DropdownMenuItem disabled>
-          <LoaderCircle className="animate-spin" /> <ItemText title="Updating…" note={updateBadge(action.update).label} />
-        </DropdownMenuItem>
-      ) : (
-        <DropdownMenuItem onSelect={onOpen}>
-          <CircleArrowUp /> <ItemText title="Update Tendyard…" note={action.kind === "update" && action.failed ? "The last attempt failed" : notes[action.kind]} />
-        </DropdownMenuItem>
-      )}
+      <UpdatableMenuItem
+        instance={instance}
+        updatable={tendyard}
+        action={action}
+        noun={{cancel: "the update", updating: "Updating", update: "Update Tendyard"}}
+        note={action.kind === "update" && action.failed ? "The last attempt failed" : notes[action.kind]}
+        onOpen={onOpen}
+        onCancel={onCancel}
+      />
     </>
   );
 }
-
-function Alert({children}: {children: React.ReactNode}) {
-  return (
-    <p role="alert" className="flex items-start gap-1.5 text-sm text-destructive">
-      <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" /> <span className="min-w-0 [overflow-wrap:anywhere]">{children}</span>
-    </p>
-  );
-}
-
-const Path = ({children}: {children: React.ReactNode}) => <code className="font-mono text-[12.5px] [overflow-wrap:anywhere]">{children}</code>;
 
 // What the agent does now that the update waits for.
 function busyWith(instance: HubInstance): string {
@@ -115,8 +106,7 @@ export function UpdateDialogBody({
 }) {
   const action = updateAction(instance);
   const name = displayName(instance);
-  // The machine, in an element of its own, as the rows name it.
-  const host = instance.hostname ? <span data-hub-host>{instance.hostname}</span> : "its machine";
+  const host = hostOf(instance);
   switch (action?.kind) {
     case "update": {
       const version = instanceVersion(instance);
@@ -156,17 +146,7 @@ export function UpdateDialogBody({
               </div>
             )
           )}
-          {action.failed && <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]">The last attempt failed: {action.failed}</p>}
-          {error && <Alert>{error}</Alert>}
-          <p className="text-xs text-muted-foreground">Update now doesn&apos;t wait: it interrupts the running task.</p>
-          <DialogFooter className="gap-2 sm:space-x-0">
-            <Button variant="outline" className="h-10" disabled={sending} onClick={() => onUpdate("now")}>
-              Update now
-            </Button>
-            <Button className="h-10" data-update-idle disabled={sending} onClick={() => onUpdate("idle")}>
-              {sending ? <LoaderCircle className="animate-spin" /> : <CircleArrowUp />} Update when idle
-            </Button>
-          </DialogFooter>
+          <ConfirmUpdate failed={action.failed} sending={sending} error={error} onUpdate={onUpdate} />
         </>
       );
     }
@@ -187,49 +167,12 @@ export function UpdateDialogBody({
         </>
       );
     case "off":
-      return (
-        <>
-          <DialogHeader>
-            <DialogTitle>Updates from the hub are off on {host}</DialogTitle>
-            <DialogDescription>An instance takes updates from the hub only on a machine that allows them.</DialogDescription>
-          </DialogHeader>
-          <div className="text-sm">
-            <p>
-              To allow them, add this line to <Path>~/.agentapi/config.yaml</Path> on {host}, or run <Path>agentapi hub join</Path> again with{" "}
-              <Path>--allow-update</Path>:
-            </p>
-            <CopyCommand text={ALLOW_UPDATE_LINE} />
-            <p className="mt-3 text-muted-foreground">
-              Its instances read it when they start: restart them once with <Path>agentapi restart --all</Path>.
-            </p>
-          </div>
-        </>
-      );
+      return <UpdatesOff instance={instance} description="An instance takes updates from the hub only on a machine that allows them." />;
     case "cancel":
     case "busy":
-      return (
-        <>
-          <DialogHeader>
-            <DialogTitle>Updating {name}</DialogTitle>
-            <DialogDescription>{updateBadge(action.update).title}.</DialogDescription>
-          </DialogHeader>
-          {error && <Alert>{error}</Alert>}
-          {action.kind === "cancel" && (
-            <DialogFooter>
-              <Button variant="outline" className="h-10" onClick={onCancel}>
-                <CircleX /> Cancel the update
-              </Button>
-            </DialogFooter>
-          )}
-        </>
-      );
+      return <UpdateUnderWay title={`Updating ${name}`} detail={updateBadge(action.update).title} cancellable={action.kind === "cancel"} error={error} onCancel={onCancel} />;
     default:
-      return (
-        <DialogHeader>
-          <DialogTitle>Update {name}</DialogTitle>
-          <DialogDescription>The hub isn&apos;t connected to it right now.</DialogDescription>
-        </DialogHeader>
-      );
+      return <NoUpdate title={`Update ${name}`} detail="The hub isn't connected to it right now." />;
   }
 }
 
@@ -248,52 +191,16 @@ export function UpdateDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const [sending, setSending] = useState(false);
-  const [error, setError] = useState("");
-  useEffect(() => {
-    if (open) setError("");
-  }, [open]);
-  const update = async (when: UpdateWhen) => {
-    setSending(true);
-    setError("");
-    const answer = await requestUpdate(root, instance.id, when);
-    setSending(false);
-    if (!answer.ok) {
-      setError(answer.error);
-      return;
-    }
-    // The chip in its row shows the update from here on.
-    onOpenChange(false);
-    if (answer.upToDate) toast.info(`${displayName(instance)} runs the latest release already`);
-  };
-  const cancel = async () => {
-    const answer = await cancelUpdate(root, instance.id);
-    if (answer.ok) onOpenChange(false);
-    else setError(answer.error);
-  };
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        className="max-h-[90dvh] grid-cols-[minmax(0,1fr)] overflow-y-auto sm:max-w-lg"
-        // The focus starts on Update when idle, not on Update now: Enter
-        // shouldn't interrupt a task.
-        onOpenAutoFocus={(event) => {
-          const idle = (event.currentTarget as HTMLElement).querySelector<HTMLElement>("[data-update-idle]");
-          if (!idle) return;
-          event.preventDefault();
-          idle.focus();
-        }}
-      >
-        <UpdateDialogBody
-          instance={instance}
-          hubVersion={hubVersion}
-          sending={sending}
-          error={error}
-          onUpdate={(when) => void update(when)}
-          onCancel={() => void cancel()}
-        />
-      </DialogContent>
-    </Dialog>
+    <UpdatableDialog
+      updatable={tendyard}
+      instance={instance}
+      root={root}
+      open={open}
+      onOpenChange={onOpenChange}
+      upToDate={upToDateText}
+      body={(props) => <UpdateDialogBody instance={instance} hubVersion={hubVersion} {...props} />}
+    />
   );
 }
 
@@ -307,90 +214,35 @@ export function UpdateOlder({root, older}: {root: string; older: OlderUpdates}) 
   const [results, setResults] = useState<UpdateResults>();
   const targets = older.targets;
   const total = targets.length + older.updating.length + older.blocked.length + older.off.length + older.unsupported.length;
-  const cant = cantUpdate(older);
   const send = async () => {
     setSending(true);
     setResults(await requestUpdates(root, targets));
     setSending(false);
     setConfirming(false);
   };
-  const progress = [
-    targets.length > 0 && `${targets.length} of ${total} can update from here; each waits for its task to finish.`,
-    older.updating.length > 0 && `${older.updating.length} updating now.`,
-  ]
-    .filter(Boolean)
-    .join(" ");
   return (
     <>
       {confirming && targets.length > 0 ? (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <span className="text-foreground">{confirmText(targets)}</span>
-          <span className="flex gap-2">
-            <Button size="sm" autoFocus disabled={sending} onClick={() => void send()}>
-              {sending ? <LoaderCircle className="animate-spin" /> : <CircleArrowUp />} Update {targets.length}
-            </Button>
-            <Button size="sm" variant="ghost" disabled={sending} onClick={() => setConfirming(false)}>
-              Cancel
-            </Button>
-          </span>
-        </div>
+        <ConfirmOlder text={confirmText(targets)} n={targets.length} sending={sending} onConfirm={() => void send()} onCancel={() => setConfirming(false)} />
       ) : (
-        progress && (
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            {targets.length > 0 && (
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => {
+        <OlderOffer
+          label="Update the older ones"
+          progress={[
+            targets.length > 0 && `${targets.length} of ${total} can update from here; each waits for its task to finish.`,
+            older.updating.length > 0 && `${older.updating.length} updating now.`,
+          ]}
+          onStart={
+            targets.length > 0
+              ? () => {
                   setResults(undefined);
                   setConfirming(true);
-                }}
-              >
-                <CircleArrowUp /> Update the older ones
-              </Button>
-            )}
-            <span>{progress}</span>
-          </div>
-        )
+                }
+              : undefined
+          }
+        />
       )}
-      {results && (
-        <div role="status" className="text-foreground">
-          <p>{resultsText(results)}</p>
-          {results.refused.length > 0 && (
-            <ul className="mt-1 space-y-0.5 text-destructive">
-              {results.refused.map(({instance, error}) => (
-                <li key={instance.id} className="[overflow-wrap:anywhere]">
-                  {displayName(instance)}: {error}
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
-      {cant.reasons.length > 0 && (
-        <p>
-          Can&apos;t update from here:{" "}
-          {cant.reasons.map(({text, hosts}, i) => (
-            <Fragment key={text}>
-              {i > 0 && "; "}
-              {text}
-              {hosts.length > 0 && (
-                <>
-                  {" ("}
-                  {hosts.map((host, j) => (
-                    <Fragment key={host}>
-                      {j > 0 && ", "}
-                      <span data-hub-host>{host}</span>
-                    </Fragment>
-                  ))}
-                  {")"}
-                </>
-              )}
-            </Fragment>
-          ))}
-          .{cant.fix && ` ${cant.fix}`}
-        </p>
-      )}
+      {results && <OlderResults text={resultsText(results)} failures={results.refused} />}
+      <CantUpdate {...cantUpdate(older)} />
     </>
   );
 }

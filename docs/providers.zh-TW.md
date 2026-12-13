@@ -31,6 +31,14 @@ Codex 呼叫 `<base_url>/responses`。Claude Code 呼叫同一個網址去掉 `/
 hub 可以替每台向它回報的主機保存供應商（見[執行 hub](api.zh-TW.md#執行-hub)）。在主機上，設定檔和 hub 有
 相同 `id` 的供應商時，以設定檔的為準。
 
+供應商來自 Tendyard 實例啟動時的 hub（`--webhook-url` 和 `--webhook-secret`、對應的 `AGENTAPI_*`
+環境變數或設定檔），或之後 `agentapi hub join`、`leave` 寫進設定檔的 hub。用 `PUT /webhook` 修改
+webhook 只會改變事件送往哪裡，不會改變供應商從哪裡來：API 的用戶端無法讓 agent 改用它自己的 hub。
+`agentapi hub join` 一直都會把 hub 的網址和 secret 寫進設定檔，所以用舊版加入的主機升級後不需要任何
+調整就會繼續同步。hub 換了（網址或 secret 不同，或不再有 hub）時，前一個 hub 的供應商會立即移除，
+`hub-providers.json` 裡的也一樣；用其中某個供應商的工作階段會改回 agent 自己的供應商，即使新的 hub
+有相同 `id` 的供應商也一樣。
+
 ## 透過設定切換供應商，並遵守各 agent 的工作階段限制
 
 `GET /settings` 在 `options.providers` 列出供應商和各自的模型，設定 `provider` 則表示 agent 目前
@@ -76,7 +84,8 @@ agent 用供應商時，代理開始在隨機的連接埠上監聽，直到 Tend
 而不是金鑰（`ANTHROPIC_AUTH_TOKEN`、Codex 的 `AGENTAPI_PROVIDER_API_KEY`）。沒帶這個 token 的呼叫，
 代理回 401；其他的呼叫則照 agent 原本的方式，以 bearer token 帶上供應商的金鑰轉送過去，回應一邊收到
 一邊傳回。代理每次呼叫都重新查詢供應商：在設定檔或 hub 上改了金鑰或網址會立即生效，已移除的供應商
-回 404。代理跟隨重新導向時，只把金鑰送往同一個 origin。供應商的模型清單仍由 Tendyard 自己帶著金鑰
+回 404。代理不跟隨重新導向：agent 會收到 502，
+裡面寫著供應商導向哪裡，供應商狀況也記一次失敗。供應商的模型清單仍由 Tendyard 自己帶著金鑰
 查詢。代理無法啟動時，agent 就無法使用供應商，而不會改拿金鑰。設有 HTTP proxy 時（`HTTP_PROXY`、
 `HTTPS_PROXY`、`ALL_PROXY`），Tendyard 會把 `127.0.0.1`、`localhost` 和 `::1` 加進 agent 的
 `NO_PROXY` 和 `no_proxy`，讓 agent 直接連到代理。你的使用者底下的其他行程，在 Tendyard 執行期間

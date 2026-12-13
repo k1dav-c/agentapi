@@ -176,6 +176,15 @@ func (s *Source) HubSettled() bool {
 	return s.hubSettled
 }
 
+// ConfigPath is the config file the providers are read from; empty
+// without one.
+func (s *Source) ConfigPath() string {
+	if s == nil {
+		return ""
+	}
+	return s.path
+}
+
 // HubCachePath is the file that keeps the hub's providers for the next
 // start, sealed with the hub's secret: hub-providers.json beside the
 // config file; empty without one.

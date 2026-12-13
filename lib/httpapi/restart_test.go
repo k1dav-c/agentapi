@@ -22,7 +22,7 @@ func TestRestartPanicKeepsTheLock(t *testing.T) {
 		_, _ = s.deleteMessages(t.Context(), nil)
 	}()
 	assert.True(t, s.mu.TryLock(), "s.mu was let go")
-	assert.False(t, s.restarting.Load())
+	assert.False(t, s.sup.Replacing(), "the replacement failed")
 	s.mu.Unlock()
 }
 

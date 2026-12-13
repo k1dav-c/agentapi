@@ -155,6 +155,26 @@ or `--api-token`, a site you open could send the agent a task or type into the t
 `*` lets every page read responses, but doesn't authorize these changes; list the origins that
 need them. Non-browser clients (curl, SDKs, the hub) aren't affected by this browser-origin check.
 
+## A content security policy limits what the chat and hub pages run
+
+The chat and the hub's page come with a `Content-Security-Policy` header. A page runs its own
+scripts only: the inline scripts of the build, each allowed by its SHA-256 hash, which Tendyard
+works out when it starts from the pages it serves (after it fills in `--chat-base-path`), and the
+scripts it serves. A script that got into a page some other way, such as through a flaw in how a
+message renders, doesn't run, and neither do plugins. The page can connect only to its own origin
+(the API, the event streams and the terminal's WebSocket), and only the hub's page or a chat of the
+same origin, or an origin in `--allowed-origins`, can frame it (`frame-ancestors`; Coder's Tasks
+page frames the chat this way). Images still load from any `https:` or `http:` address, so the
+images in a message's Markdown show as before.
+
+The file viewer's HTML preview runs in a page of its own, `preview-frame.html`, under a policy that
+sandboxes it without an origin: the previewed page's scripts, styles and assets run and load, also
+from other hosts, but it can't fetch, open connections or submit a form. Loading an image or a
+script from another host still sends that host a URL.
+
+A chat served by one Tendyard can't talk to another origin's API (`?url=` with another origin);
+use the development server for that (`bun run dev`, which sends no policy).
+
 <a id="what-an-api-client-can-do"></a>
 
 ## An authenticated client can use the agent’s capabilities
@@ -179,7 +199,8 @@ need them. Non-browser clients (curl, SDKs, the hub) aren't affected by this bro
 - Upload files of up to 100 MB; only images are served back.
 - Change the webhook and restart the agent. The webhook can send the
   conversation (`message.created`, `tool.completed`) to any URL; `GET /webhook` never returns its
-  secret.
+  secret. It doesn't change where the [model providers](providers.md) come from: that is the hub
+  the instance started with or `agentapi hub join` wrote to the config file.
 - With `--allow-update`, [update Tendyard](api.md#updating-through-the-api) to the latest official
   release and restart it, and [update the agent's CLI](api.md#updating-the-agent-cli) with its own
   update command. A client can't choose the version or where it comes from.

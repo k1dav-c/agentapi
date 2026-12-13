@@ -24,6 +24,9 @@ func (c *Conversation) awaitLogin(ctx context.Context, gen int, resume Resume, l
 	// generation of its own, so the closed one can't change the state.
 	c.generation++
 	c.adapter = nil
+	// The new agent is up, as far as a replacement goes: it waits for the
+	// user, not for AgentAPI.
+	c.sup.endLocked(ReplacementDone)
 	if c.setLoginLocked(login) {
 		c.cfg.Logger.Warn("The agent needs a login", "agent", login.Agent, "command", login.Command)
 		c.cfg.Emitter.EmitError(loginErrorText(login), conv.ErrorLevelWarning)
@@ -114,6 +117,10 @@ func (c *Conversation) RetryLogin(context.Context) error {
 		c.wakeRelaunchLocked()
 		c.mu.Unlock()
 		return nil
+	}
+	if _, err := c.sup.beginLocked(ReasonLogin); err != nil {
+		c.mu.Unlock()
+		return err
 	}
 	old := c.retireAdapterLocked()
 	c.restarts = 0

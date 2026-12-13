@@ -33,6 +33,16 @@ A hub shares its provider settings with every machine that reports to it (see
 [Running a hub](api.md#running-a-hub)). On a machine, a provider in its config file wins over the hub's
 with the same `id`.
 
+The providers come from the hub the Tendyard instance started with (`--webhook-url` and
+`--webhook-secret`, their `AGENTAPI_*` variables, or the config file), or from the one
+`agentapi hub join` or `leave` wrote to the config file since. Changing the webhook with
+`PUT /webhook` changes where events go, never where providers come from: a client of the API
+can't point the agent at a hub of its own. Machines joined with an earlier version keep syncing
+after the upgrade with no change, since `agentapi hub join` has always written the hub's URL and
+secret to the config file. When the hub changes (another URL or secret, or none), the previous
+hub's providers are dropped at once, also from `hub-providers.json`; a session on one of them
+goes back to the agent's own provider, even if the new hub has a provider with the same `id`.
+
 ## Switch providers through settings while respecting each agent’s session rules
 
 `GET /settings` lists the providers under `options.providers`, with their models, and the setting
@@ -84,8 +94,8 @@ Tendyard makes up for the process instead of the key (`ANTHROPIC_AUTH_TOKEN`, Co
 `AGENTAPI_PROVIDER_API_KEY`). The proxy answers a call without that token with 401, and sends the
 others on to the provider with its key as a bearer token, the way the agents send one, and streams
 the answer back as it comes. It looks the provider up on each call: a key or URL changed in the
-config file or on the hub applies at once, and a removed provider answers 404. It follows a
-redirect with the key only to the same origin. Tendyard still lists a provider's models itself,
+config file or on the hub applies at once, and a removed provider answers 404. It follows no
+redirect: the agent gets a 502 that names where the provider pointed, and health counts a failure. Tendyard still lists a provider's models itself,
 with the key. If the proxy can't start, the agent can't run on a provider rather than get the key.
 With an HTTP proxy set (`HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`), Tendyard adds `127.0.0.1`,
 `localhost` and `::1` to the agent's `NO_PROXY` and `no_proxy`, so it reaches the proxy directly. A

@@ -3,20 +3,16 @@
 
 import { isImeComposing, type ImeKeyEvent } from "./keys";
 import type {WaitingFor} from "./session-status";
+import type {components} from "./api-schema";
 
 export type DispatchMode = "queue" | "steer" | "interrupt";
 
-export interface Capabilities {
-  steer: boolean;
-  interrupt: boolean;
-  resume: boolean;
-  images: boolean;
-  // The permission mode, model and effort can change (GET/PUT /settings).
-  // Missing from servers that predate it.
-  settings?: boolean;
-  // The agent compacts its context on request (POST /compact).
-  compact?: boolean;
-}
+// The agent's optional operations, as the server's schema has them
+// (Capabilities in api-schema.ts): settings (the permission mode, model and
+// effort can change, GET/PUT /settings) and compact (POST /compact) are
+// missing from servers that predate them.
+type WireCapabilities = components["schemas"]["Capabilities"];
+export type Capabilities = Omit<WireCapabilities, "settings" | "compact"> & Partial<Pick<WireCapabilities, "settings" | "compact">>;
 
 export interface DispatchContext {
   // Optional operations of the agent; null while it starts, when there is

@@ -34,8 +34,13 @@ export class FakeEventSource implements EventSourceLike {
 
   // Sends an event with data as JSON, and an SSE id when given.
   emit(type: string, data: unknown = {}, lastEventId = "") {
+    this.emitRaw(type, JSON.stringify(data), lastEventId);
+  }
+
+  // Sends an event with data as it is, JSON or not.
+  emitRaw(type: string, data: string, lastEventId = "") {
     if (this.closed) return;
-    const event = new MessageEvent<string>(type, {data: JSON.stringify(data), lastEventId});
+    const event = new MessageEvent<string>(type, {data, lastEventId});
     for (const listener of this.listeners.get(type) ?? []) listener(event);
   }
 

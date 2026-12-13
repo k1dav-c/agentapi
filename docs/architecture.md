@@ -96,8 +96,8 @@ emitter. Handlers call the conversation and read state from the emitter.
 | `lib/native/procutil` | Child process groups and graceful shutdown |
 | `lib/statedb/` | SQLite persistence for `--state-db` |
 | `lib/instanceapi/` | The contract between a Tendyard instance and the clients that watch many: who it is (`WebhookInstance`, in its webhook events, summary and registry entry, with its `AgentType`), its summary, the webhook envelope with its signature (`Sign`, `Verify`, `SignRequest`, `SignRequestAt`), and the state a hub shows of each instance (`StateOf`), and the agents Tendyard runs with their names and display names (`Agents`), which `cmd/server`, `lib/host` and `lib/dispatch` share. It imports only `lib/agentstate` and `lib/util` |
-| `lib/hub/` | `agentapi hub serve`, over `lib/instanceapi` and `lib/httpmw` rather than the server: the instances, the groups and pins set on its page, when each last changed what its row shows and when the hub saw each working (`store.go`, `work.go`, kept in a file by `persist.go`), the activity of the last year hour by hour (`activity.go`, `activity.json`, `GET /api/activity`: the work, and each scope's spend from the summaries' `spend.hours`) with its breakdown by agent type, project and the dispatch's counts (`activity_by.go`) and the year in review (`wrapped.go`, `GET /api/wrapped`), the favorite prompts (`favorites.go`, `GET`/`PUT /api/favorites`, among the hub's settings in the same file), the model providers (`providers.go`, `providers.json`, `GET`/`PUT /api/providers`, `POST /api/providers/check` for the editor's Check connection, and `POST /api/providers/sync` for the Tendyard instances) and their models' prices from OpenRouter (`prices.go`, `openrouter.go`, `openrouter.json`, `POST /api/providers/prices`, `GET /api/providers/openrouter`), the schema of its wire types (`schema.go`, `hub-schema.json`, for the page's types), the signed webhook receiver (`webhook.go`), each instance's summary stream (`watch.go`), sign-in and the routes (`hub.go`), the instances' API (`instances_api.go`), the browser's event stream (`events.go`), the proxy to the instances (`proxy.go`), where machines join it (`join.go`: its addresses for `GET /api/join` and the startup log), and Web Push to the devices that subscribed (`push.go`, the pusher that sends; `push_store.go`, the devices in `push.json`; `push_api.go`, `/api/push` and `/api/push/devices`; each device's settings in `push_prefs.go`; the notifiers in `push_notify.go`: what needs you and the finished tasks from the store's changes, the issues' work from the dispatch's); the user guide is [hub.md](hub.md) |
-| `lib/dispatch/` | The hub's issue dispatch, which `lib/hub` mounts: the machines whose launchers report (`host.*` events; each name pinned to the launcher token it first came with), the jobs with their runs' costs (the tasks from `task.*` events; the spend and work time from what the hub reads of the run's Tendyard, `Saw`) and the last 50 messages their agents were sent (`send`, from the hub's page, a review or an `/agent` comment), `POST /api/dispatch` (a start answers once its job is `starting`; the hub calls the launcher in the background and keeps the start until it ends, adopting it from the machine's next report if the answer was lost), the GitHub App, kept in `dispatch.json` and `github-app.json`. `Subscribe` and `Board` give the hub's stream the machines and jobs after each change (its `dispatch` event); the spec is [issue-dispatch.zh-TW.md](specs/issue-dispatch.zh-TW.md) |
+| `lib/hub/` | `agentapi hub serve`, over `lib/instanceapi` and `lib/httpmw` rather than the server: the instances, the groups and pins set on its page, when each last changed what its row shows and when the hub saw each working (`store.go`, `work.go`, kept in the hub's database by `store_db.go`; the store is a state machine that emits typed changes after it unlocks, `changes.go`, which the activity, the dispatch's sightings (`sightings.go`), push and the browsers subscribe to), the activity of the last year hour by hour (`activity.go`, `activity_db.go`, `GET /api/activity`: the work, and each scope's spend from the summaries' `spend.hours`) with its breakdown by agent type, project and the dispatch's counts (`activity_by.go`) and the year in review (`wrapped.go`, `GET /api/wrapped`), the favorite prompts (`favorites.go`, `GET`/`PUT /api/favorites`, among the hub's settings in the database), the model providers (`providers.go`, `GET`/`PUT /api/providers`, `POST /api/providers/check` for the editor's Check connection, and `POST /api/providers/sync` for the Tendyard instances) and their models' prices from OpenRouter (`prices.go`, `openrouter.go`, `POST /api/providers/prices`, `GET /api/providers/openrouter`), the schema of its wire types (`schema.go`, `hub-schema.json`, for the page's types), the signed webhook receiver (`webhook.go`), each instance's summary stream (`watch.go`), sign-in, the routes and the upkeep ticker (`hub.go`), the database and the import of a hub's JSON files before it (`storage.go`), the instances' API (`instances_api.go`), the browser's event stream (`events.go`), the proxy to the instances (`proxy.go`), where machines join it (`join.go`: its addresses for `GET /api/join` and the startup log), and Web Push to the devices that subscribed (`push.go`, the pusher that sends; `push_store.go`, the key and the devices; `push_api.go`, `/api/push` and `/api/push/devices`; each device's settings in `push_prefs.go`; the notifiers in `push_notify.go`: what needs you and the finished tasks from the store's changes, the issues' work from the dispatch's); the user guide is [hub.md](hub.md) |
+| `lib/dispatch/` | The hub's issue dispatch, which `lib/hub` mounts: the machines whose launchers report (`host.*` events; each name pinned to the launcher token it first came with), the jobs with their runs' costs (the tasks from `task.*` events; the spend and work time from what the hub reads of the run's Tendyard, `Saw`) and the last 50 messages their agents were sent (`send`, from the hub's page, a review or an `/agent` comment), `POST /api/dispatch` (a start answers once its job is `starting`; the hub calls the launcher in the background and keeps the start until it ends, adopting it from the machine's next report if the answer was lost), the GitHub App, kept through a `Store` (the hub's database; `dispatch.json` and `github-app.json` without one). `Subscribe` and `Board` give the hub's stream the machines and jobs after each change (its `dispatch` event, marshalled once per change, `BoardJSON`); whether a run's Tendyard is on its machine is looked up once a minute at most (`machines.go`); the spec is [issue-dispatch.zh-TW.md](specs/issue-dispatch.zh-TW.md) |
 | `lib/host/` | `agentapi host`, the launcher on each machine: its settings (the `host` section of the config file), the repositories it has or clones, a git worktree and a Tendyard instance for each job the hub starts (restarted after it exits, kept in `jobs.json`), its API for the hub behind its token (`server.go`), its `host.*` events and heartbeats to the hub (`hub.go`), and each job's GitHub token over a unix socket for its `git` and `gh` (`credentials.go`) |
 | `lib/hostapi/` | The contract between the launcher and the hub that calls it: a job's key, the launcher API's bodies, the jobs as the launcher tells of them, its `host.*` events and token requests; types and small pure functions that import only `lib/util` |
 | `lib/github/` | The hub's GitHub App, with no dependency beyond the standard library: registering it from a manifest, its JWT, installation tokens for one repository (kept until five minutes before they expire) or all, and the REST calls the dispatch makes as the app |
@@ -108,8 +108,9 @@ emitter. Handlers call the conversation and read state from the emitter.
 | `lib/netaddr/` | The machine's IPv4 addresses: those other machines may reach it at (the hub's join URLs), and the one it reaches a host from (`Resolver`, for `{ip}` in `--public-url`) |
 | `lib/userconfig/` | The user's settings file, `~/.agentapi/config.yaml`: flags by name, read by `agentapi server`, written by `agentapi hub` |
 | `lib/registry/` | The entries of the Tendyard instances running on a machine (`~/.agentapi/instances`): writing one atomically, listing them and removing those whose process is gone, or whose PID another process got (its start time differs, on Linux and macOS) |
-| `lib/atomicfile/` | Replacing a file at once so a crash leaves the old data or the new: a temporary file, synced, renamed into place, then the directory synced (the settings file, registry entries, through `lib/jsonstate` the hub's, the dispatch's and the launcher's files, the GitHub App, the launcher's instance token, the hub's model providers an instance keeps, the provider ledger's rewrite) |
-| `lib/jsonstate/` | The JSON files the hub, the dispatch and the launcher keep: `Load` under each file's policy for a damaged file or another version, a background `Writer` that tries a failed write again, and `WriteFile` |
+| `lib/atomicfile/` | Replacing a file at once so a crash leaves the old data or the new: a temporary file, synced, renamed into place, then the directory synced (the settings file, registry entries, through `lib/jsonstate` the launcher's files and the dispatch's without the hub's database, the GitHub App without it, the launcher's instance token, the hub's model providers an instance keeps, the provider ledger's rewrite) |
+| `lib/hubdb/` | The hub's SQLite database, `hub.db` (modernc, WAL, synchronous FULL, an exclusive lock, 0600, migrations by `user_version`): the parts of the hub mark what changed and one background flusher writes every marked part in one transaction; `Update` writes at once; documents for state kept whole |
+| `lib/jsonstate/` | The JSON files the launcher keeps, and the hub's from before its database, which it imports: `Load` under each file's policy for a damaged file or another version, a background `Writer` that tries a failed write again, and `WriteFile` |
 | `lib/selfupdate/` | Installs the latest release of k1dav-c/agentapi in place of the program (`agentapi update`, `POST /update`): the lookup on GitHub, the binary for the platform, its check against the release's `checksums.txt` and that it runs as that version, and the rename under a lock file next to the program, the file and then the directory synced to disk (`Install`); whether the user can replace the program, with the one-time fix (`Program.Blocked`); `selfupdatetest` serves a fake release for tests |
 | `lib/shellterm/` | The shared shell terminal |
 | `lib/htmlpreview/` | Makes HTML previews self-contained for `GET /files/preview` by embedding resources referenced by relative paths as data: URLs |
@@ -269,7 +270,7 @@ The handlers are grouped by file:
 | File | Handles |
 | --- | --- |
 | `server.go`, `routes.go`, `middleware.go` | The server's setup, start and stop, with `lib/httpmw`'s host, cross-origin and compression middleware; the routes, which each feature registers; request logging |
-| `conversation_api.go`, `queue.go`, `turngate.go`, `sse.go` | Messages, status and timeline; the queue, its dispatch (with a continuation that is due first, `beforeQueue`) and `queue_update`; whether a turn may start now (`turnGateLocked`); `GET /events` |
+| `conversation_api.go`, `queue.go`, `turngate.go`, `sse.go` | Messages, status and timeline; the queue, its dispatch (with a continuation that is due first, `beforeQueue`) and `queue_update`; whether a turn may start now (`turnGateLocked`, which asks the agent's supervisor); `GET /events` |
 | `tasks_api.go` | `GET /tasks`: the tasks the emitter derives (`lib/convstate`) |
 | `history.go` | The pages of the lists (`before`, `limit`, `has_more`), read from memory or the state database; `GET /timeline/export` |
 | `summary_api.go`, `spend.go`, `registry.go` | `GET /summary` and `POST /tasks/seen`, the summary the emitter keeps for clients that watch many Tendyard instances; the spend worked out once a minute; the server's registry entry (`instanceRegistry`) |
@@ -281,14 +282,17 @@ The handlers are grouped by file:
 | `restart.go`, `statedb.go` | Restarts (`beginRestart`); restoring and persisting the state |
 | `update.go` | Updating Tendyard through its API (`POST /update`, `DELETE /update`, the `updater`) and the summary's `update`; see [Restarts validate the replacement before handing work over](#restarts-and-updates) |
 | `agent_update.go` | The agent CLI's version and its update through the API (`POST /agent/update`, `DELETE /agent/update`, `agentCLI`), the status's and summary's `agent_cli` |
+| `idle_restart.go` | The run both updates share, which restarts once the agent is idle (`idleRun`, `awaitIdle`) |
 | `models.go` | The API's types |
 | `uploads.go` | Uploaded files (`uploadAPI`: `POST /upload`, and the images `GET /uploads` serves) |
 
 Chi routes outside huma serve the chat (`/chat/*`, with `/` redirecting there), uploaded images
 (`/uploads/{checksum}/{name}`) and workspace images (`/files/image`).
 
-`Server` holds the conversation, emitter, queue and its lock (`s.mu`), webhook dispatcher, shell
-terminal and state DB. Features outside conversation changes use modules created during route
+`Server` holds the conversation and its supervisor, emitter, queue and its lock (`s.mu`), webhook
+dispatcher, shell terminal and state DB. The lock order is written down once, on `Server.mu`: the
+conversation's settings lock, `s.mu`, the conversation's lock (which guards the supervisor's
+state), the updates' locks, the emitter's, then the dispatcher's and the state DB's. Features outside conversation changes use modules created during route
 registration: `fileAPI` holds the working directory, `terminalAPI` the shell, `uploadAPI` the upload
 store, `authAPI` the token check, and `webhookAPI` the dispatcher and state DB.
 
@@ -542,7 +546,7 @@ flowchart LR
   hub["hub: POST /api/providers/sync"] -- "HubSync, every minute" --> source
   source -- "Lookup, Models" --> conv["native.Conversation"]
   conv -- "SwitchProvider" --> adapter["ProviderRunner<br/>claude, codex"]
-  adapter -. "RelaunchError" .-> http["PUT /settings<br/>relaunchOnProvider"]
+  adapter -. "RelaunchError" .-> http["PUT /settings<br/>prepareProviderRelaunch"]
   http -- "BeginProviderSwitch" --> conv
   adapter -- "Endpoint" --> proxy["providerproxy.Proxy<br/>127.0.0.1"]
   agent["Claude Code, Codex"] -- "the proxy's token" --> proxy
@@ -556,12 +560,21 @@ flowchart LR
   that defines no models offers those `GET <base_url>/models` lists, kept 10 minutes per ID, URL
   and key. `cmd/server/userconfig.go` leaves the `providers` section to `lib/provider`, so it
   isn't an unknown setting, and warns when others can read a file that has it.
-- **The hub's.** `HubSync` posts `/api/providers/sync` to the hub of the webhook's URL, signed
-  with its secret as events are, and opens the answer with the same secret. The answer also proves
+- **The hub's.** `HubSync` posts `/api/providers/sync` to the joined hub (`JoinedHub`: the
+  webhook URL and secret the server started with, or those `agentapi hub join` or `leave` wrote to
+  the config file since, which it reads at each sync; never the webhook `PUT /webhook` set, or a
+  client of the API could have the agent use its own hub's providers, and keep them across
+  restarts through the state database), signed with its secret as events are, and opens the answer with the same secret. The answer also proves
   that the sealed provider list belongs to that request's nonce, so a network observer can't replay
   an earlier list over HTTP; an answer without that proof is refused. The server syncs once (5 s at
   most) before the agent starts, which may start on one of the hub's, then every minute. Each answer is kept, sealed, in `hub-providers.json` beside the config file (`HubCachePath`),
   and `Restore` puts it back before the first sync: until the hub answers, `Source.HubSettled` is false.
+  When the hub changes (another URL or secret than the one the providers came from, or none; a
+  cache of another hub at `Restore`), `HubSync` drops them and the cache, then calls `OnChange`:
+  the server has the conversation leave a chosen provider no longer listed
+  (`native.Conversation.LeaveProviders`) and switches a running agent to its own provider,
+  trying again every 10 s while a turn runs (`leaveHubProviders`), so a provider chosen from one
+  hub never quietly becomes another hub's provider with the same ID.
 - **Model lists.** `Source.Models` keeps what a provider listed for 10 minutes, then answers with it
   while it lists again in the background; a failed list isn't made again for a minute. Each list waits
   3 seconds at most, and `SettingOptions` asks the providers at once.
@@ -586,10 +599,12 @@ flowchart LR
   call stays under the base URL): the agent's credentials and the hop-by-hop headers stay behind,
   the others go on, and `Authorization: Bearer <key>` is added, the way the agents send one.
   `httputil.ReverseProxy` streams both ways (`FlushInterval: -1`, full duplex, an upgraded
-  connection as it is), and the agent's cancellation ends the upstream call. A client follows
-  redirects with `provider.KeepKeyOnOrigin`, the model lists' rule: the key only to the same
-  origin; a redirect it doesn't follow (one with a request body) answers 502 rather than reach the
-  agent, which would follow it with the token. The upstream has 30 s to connect, 15 s for TLS and 10 minutes for its headers,
+  connection as it is), and the agent's cancellation ends the upstream call. Its client follows
+  no redirect (`http.ErrUseLastResponse`): a gateway could otherwise point a call at an address
+  only the machine reaches and have the answer stream back, and a 301 or 302 would turn a POST into
+  a GET. A redirect answers 502 and counts as a failure rather than reach the agent, which would
+  resolve a relative `Location` against the proxy and follow an absolute one with the token. Model
+  lists still follow redirects with `provider.KeepKeyOnOrigin`: the key only to the same origin. The upstream has 30 s to connect, 15 s for TLS and 10 minutes for its headers,
   as long as Claude Code waits; the body has no limit. Each call that ends counts in its provider's
   health (`agentstate.ProviderHealth`): each minute's calls, failures (no answer, 5xx, 429, a body
   that broke off) and client errors (another 4xx) of the last 60 minutes, the time to the answer's
@@ -613,10 +628,13 @@ flowchart LR
   on a provider gets these variables (and `ANTHROPIC_MODEL`) at launch, and skips the login check.
 - **A relaunch.** An adapter that can't make the switch while it runs returns a `RelaunchError`:
   Claude Code going back to its own provider, whose environment only a new process has, and
-  every Codex switch. The handler (`relaunchOnProvider`) then holds `s.mu`, as a restart does, so
-  messages wait in the queue, and calls `BeginProviderSwitch`. That refuses with `ErrTurnActive`
-  (409) while a turn runs or the context is compacted, chooses the settings, and returns the
-  `Replacement` the server starts: on the same session (`Resume.Ref`), or with `Carry` on a new
+  every Codex switch. `ApplySettingsAndRelaunch` then has the server prepare the replacement in the
+  conversation's settings lock (`prepareProviderRelaunch`, under `s.mu`, as a restart begins), which
+  calls `BeginProviderSwitch`. That refuses with `ErrTurnActive` (409) while a turn runs or the
+  context is compacted, chooses the settings, and returns the `Replacement` the server starts once
+  the settings lock is released: a start can take minutes, and a settings change meanwhile gets
+  409 (`ErrReplacing`) rather than waiting for it, while messages wait in the queue. Once the new
+  agent runs, it is checked to run on the provider asked for. It starts on the same session (`Resume.Ref`), or with `Carry` on a new
   one that gets the conversation's messages (`Resume.Carry`). Codex binds a thread to its
   provider, and an OpenAI thread holds items others refuse (additional tools, encrypted
   reasoning): app-server starts with `-c model_providers.agentapi-<id>={…}` (the Responses API at
@@ -647,10 +665,10 @@ flowchart LR
   the provider's price is gone (on a copy, as attributing does). The reading keeps a digest of the table (`pricesKey`): when it
   changes, every session is priced again, though no log changed. On the hub, `lib/hub/prices.go`
   keeps OpenRouter's list (`openrouter.go`: fetched within 30 s, `pricing` per token converted to per
-  million, models without a price, and routers with one below zero, left out) in `openrouter.json` beside `providers.json`,
+  million, models without a price, and routers with one below zero, left out) in the hub's database,
   gets it again when a day old (checked every 10 minutes while the hub has providers; an hour after a
   failure) and on `POST /api/providers/prices`; each refresh also lists the models of the providers
-  that define none (`provider.ListModels`). Each model's price is the OpenRouter model `providers.json`
+  that define none (`provider.ListModels`). Each model's price is the OpenRouter model the providers' document
   picks for it (`openrouter`: an ID, or `none`), else the one whose normalized name (lowercase,
   without the vendor prefix and a precision suffix such as `-nvfp4`) is the model's, among those
   without `:` or a leading `~`, and only if one is.
@@ -814,9 +832,13 @@ own lock so reads don't wait on the server lock; mutations also hold `s.mu`. Eve
 checks whether the first message can be delivered. A continuation or retry that is due goes out
 first (`beforeQueue`).
 
-`turnGateLocked` (`turngate.go`) decides whether a turn may start, for every caller. Nothing starts
-while Tendyard stops, restarts for an update or restarts the agent: `POST /message` queues the
-message, the human-reply protocol offers nothing, and a restart is refused. While an update waits for
+`turnGateLocked` (`turngate.go`) decides whether a turn may start, for every caller, by asking the
+agent's supervisor (`native.Supervisor.Gate`, below), which sees every replacement of the agent,
+whoever made it, and the holds the server registers with it (`registerHolds`: an update that restarts
+Tendyard, an update that waits for the agent). Nothing starts while Tendyard stops, restarts for an
+update or replaces the agent, an agent that exited and starts again included: `POST /message`
+queues the message, the human-reply protocol offers nothing, and a restart is refused (but one
+takes the place of the conversation's own start of an agent that exited). While an update waits for
 the agent, a continuation, a retry and the queued messages wait too; a message the user sends goes
 to the agent. The head of the queue also waits until the agent is idle and no usage limit stop or
 failed turn holds the queue.
@@ -902,22 +924,31 @@ The queue is persisted with the conversation, on every change (`storeQueue`, fro
   through `os.Root`; symlinks and anything else are left alone. A prune that
   removed something logs the count and bytes at Info.
 
-The hub (`lib/hub`, `persist.go`) keeps its instances in a JSON file,
-`{"version": 1, "instances": [...]}`. A change marks the file behind, and a background writer writes it at most once a second, and on
-`Hub.Close`, through a temporary file it syncs and renames. On startup the hub copies the file it
-read to `instances.json.bak`. A file that doesn't parse is moved aside (`.corrupt-<time>`) and the
-hub starts empty; one of a newer version stops the hub instead. Fields added inside version 1, such
-as each instance's work time (`work`: the spans of the last 7 days, written only when a span starts
-or ends), are ones an older hub ignores. So are the hub's
-settings, `"settings": {"favorites": [...]}` next to `instances` (`hubSettings`, changed through
-`store.updateSettings`); such a hub drops them at its next write, and the `.bak` it made keeps them. A new version
-instead would make every older hub refuse the file. The delivery
-IDs of the webhook events it took, each until its signature no longer holds, go the same way into
-`instances.deliveries.json`, so a copy replayed after a restart is refused too.
+The hub keeps its state in one SQLite database, `hub.db` in the directory of `--state`
+(`lib/hubdb`; `lib/hub/storage.go` opens it). Each part of the hub (the store, the activity, the
+delivery IDs, push, the dispatch's state) keeps its state in memory, marks what changed, and
+implements `hubdb.Part`: a background flusher writes every marked part in one transaction within
+the shortest delay any of them asked for (a second), so changes made together commit together; a
+part whose transaction failed writes it again a second later. `Update` writes at once, for a change
+answered only once it is kept (the providers, a new push key, the GitHub App). `Close` writes what is
+left. The store writes only the instances that changed, as rows (`instances`: the record as JSON,
+its stopped flag, activity key, confirmed URL and when its ongoing span started) and each span of
+work as a row of its own (`work_spans`), inserted once when it ends and deleted when older than the
+7 days kept. The hub's settings (`"favorites"`, `hubSettings`, changed through `store.updateSettings`)
+are a document. The delivery IDs of the webhook events it took are rows (`deliveries`), each until
+its signature no longer holds, so a copy replayed after a restart is refused too; they expire by
+time, not by count. Schema versions are `PRAGMA user_version` migrations; a database of a newer hub
+stops the hub. One hub opens the database at a time (`locking_mode=EXCLUSIVE`, `ErrInUse`).
 
-Push keeps `push.json` next to `instances.json` (0600, `push_store.go`): the VAPID private key, made and
+The first start imports the JSON files a hub before the database kept (`importLegacy`): each under
+the policy it had (see the table below), all in one transaction, after which it sets
+`imported_json_at` and renames each file to `<name>.pre-sqlite`, a backup for a downgrade
+([Storage, backup and downgrade](hub.md#storage-backup-and-downgrade)). Later starts read only the
+database, and warn of a JSON file next to it.
+
+Push keeps a document in the database (`push_store.go`): the VAPID private key, made and
 written when the hub first starts so a browser's subscription outlives a restart, the devices, and
-the IDs of those removed from the settings (`revoked`, the last 200), written by a `jsonstate.Writer`
+the IDs of those removed from the settings (`revoked`, the last 200), written by a `hubdb.DocumentWriter`
 within a second of a change and on `Close`, so a push's answer costs no write of its own. A device is a subscription with its label, its settings
 (`PushPrefs`, `push_prefs.go`), when its push service last took a push or refused one, and
 `expires_at`. A page renews it on each load (`PUT /api/push/subscription`), and with the session
@@ -949,34 +980,38 @@ pushes show nothing). A click focuses a window of the hub's page, which opens th
 issue (`usePush`), or, with none open, opens the page at `#<id>` or `?issue=<key>`. The page sets
 the badge itself while it is open.
 
-The activity (`activity.go`) is a file of its own, `activity.json` next to `instances.json`,
-written the same way but at most every 15 seconds: up to a year of hours, each its start in Unix
-seconds and its figures as an array of numbers. Work goes in as each span ends, split across the
+The activity (`activity.go`, `activity_db.go`) is rows in the database, written with the other
+parts and only the rows that changed: up to a year of hours (`activity_hours`), each keyed by its
+start in Unix seconds. Work goes in as each span ends, split across the
 hours it covers, and the activity keeps where it counted each instance up to (`counted`), so a span
 is never added twice: not by the backfill from the instances' spans at startup, nor by a request
 that adds the spans going on. A scope's spend stays apart (`recent`) while summaries may still list
-its hours (48 hours), and is set rather than added; past that, it folds into the hours' totals. A
-file that doesn't parse, or of another version, is moved aside and a new one starts: it holds
-statistics, not what the hub needs to run.
+its hours (48 hours), and is set rather than added; past that, it folds into the hours' totals. An
+`activity.json` that doesn't parse, or of another version, isn't imported, and a new activity starts:
+it holds statistics, not what the hub needs to run.
 
-Beside the hours, the activity keeps a breakdown by UTC day (`activity_by.go`, `by` in the file,
+Beside the hours, the activity keeps a breakdown by UTC day (`activity_by.go`, `activity_by` rows,
 since `by_since`): rows of work seconds, USD and a count under `agent/<type>`, `project/<name>`
 and `dispatch/issues`, `dispatch/pull_requests`, `dispatch/merged`. Work goes in with the totals'
 (`addWork` takes the instance's `activityWho`); a scope's spend goes in when it folds, to the agent
-and project of the instance that last set its hours (`scopes`, kept in the file while the scope is
+and project of the instance that last set its hours (`scopes`, kept while the scope is
 in `recent`). `Hub.countIssues` follows the dispatch's board as `notifyIssues` does and counts each
-job round once (`countJob`); the jobs on the board when it starts are its baseline, so a restart
-counts nothing twice. The breakdown keeps at most 500 keys (`maxActivityKeys`; the agents' and the
+job round once (`countJobs`): the activity keeps where each job stood when it last counted it
+(`activity_jobs`), and a count and that mark commit in the same transaction, so a hub killed at any
+moment counts each round once, from where the database has it; on the first start of a database
+the jobs only set where they stand. The breakdown keeps at most 500 keys (`maxActivityKeys`; the agents' and the
 dispatch's always) and the hours' year. `GET /api/wrapped` (`wrapped.go`) counts the year's days
 with `activity.totals`, as `GET /api/activity` does, sums the breakdown over them (a UTC day counts
 in the local day of its noon), and leaves the rest to `summarizeYear`, a pure function.
 
-Each of these files, and those of the dispatch and the launcher, goes through `lib/jsonstate`.
-`Load` reads a file under its policy, declared next to its type (the hub's in `persist.go`,
-`statePolicy` in `lib/dispatch/state.go`, `storePolicy` in `lib/host/jobs.go`); a file whose
-version isn't the one the program writes counts as damaged. The `Writer` writes a file in the
-background, and tries a write that failed again after a second (or its interval, if longer)
-without waiting for another change; `Close` tries it once more.
+The hub's files of before its database, as the import reads them, and the launcher's go through
+`lib/jsonstate`. `Load` reads a file under its policy, declared next to its type (the hub's in
+`persist.go`, `statePolicy` in `lib/dispatch/state.go`, `storePolicy` in `lib/host/jobs.go`); a
+file whose version isn't the one the program writes counts as damaged. A file that stops the hub
+imports nothing and renames nothing. The `Writer` writes a file in the background, and tries a
+write that failed again after a second (or its interval, if longer) without waiting for another
+change; `Close` tries it once more. The documents in the database keep these versions and
+policies.
 
 | File | Damaged, or of another version | Of a newer version | Without a version |
 |---|---|---|---|
@@ -985,7 +1020,7 @@ without waiting for another change; `Close` tries it once more.
 | `instances.deliveries.json` | Dropped, the hub starts without them | As damaged | Read as version 1 |
 | `openrouter.json` | Ignored until the next refresh replaces it | As damaged | Read as version 1 |
 | `push.json`, `providers.json` | Stops the hub | As damaged | Read as version 1 (written by an earlier hub) |
-| `dispatch.json` | Stops the hub | As damaged | Damaged |
+| `dispatch.json`, `github-app.json` | Stops the hub | As damaged | Damaged (`github-app.json` has none) |
 | `jobs.json` | Stops the launcher | As damaged | Damaged |
 
 The provider ledger (`lib/providerlog`) is `provider-ledger.jsonl` beside the config file
@@ -1014,21 +1049,36 @@ SIGUSR1 flushes the state database.
   directory (`~/.cache/agentapi/codex-update.lock` on Linux), so the Tendyard
   instances that run one CLI update it one at a time. The agent is closed and
   `Restart` starts a new session; the CLI's `--version` is read again.
-- A replacement of the agent (a restart, opening another session)
-  has two steps. `BeginRestart` and `BeginSwitch` retire the agent under `s.mu`, and its events are ignored from then on.
-  While a turn runs or the context is compacted, `BeginSwitch` refuses with
-  `ErrTurnActive` and changes nothing. `Replacement.Start` then closes the
-  old agent, updates the CLI and starts the new one without `s.mu`
-  (`runRestartLocked`). Meanwhile `s.restarting` holds the queue, and other
-  replacements and the human-reply protocol get 409 or nothing.
-  Requests that don't take `s.mu` (`/status`, `/handoff`, `/queue`)
-  answer. Stop cancels a restart under way. A resumed session's history is
-  read before `s.mu` is taken.
+- One owner replaces the agent: the conversation's supervisor
+  (`native.Supervisor`, `lib/native/supervisor.go`), whose state the
+  conversation's lock guards. Every replacement begins through it: the
+  server's (a restart, opening another session, a switch of providers, an
+  update of the agent's CLI) and the conversation's own (an agent that
+  exited started again, the recovery after a failed switch of providers, a
+  login check that starts a new agent). The server's refuse each other
+  with 409 and take the place of one the conversation makes by itself;
+  each counts once, with a generation that only grows, and goes to the
+  `Observer` as `replacing`, then `done` (the new agent accepts turns or
+  waits for a login) or `failed`. `Launches` counts the agents whose start
+  began.
+- A replacement the server makes has two steps. `BeginRestart`,
+  `BeginSwitch`, `BeginRelaunch` and `BeginProviderSwitch` begin it with the
+  supervisor and retire the agent under `s.mu`, and its events are ignored
+  from then on. While a turn runs or the context is compacted, `BeginSwitch`
+  refuses with `ErrTurnActive` and changes nothing. `Replacement.Run` then
+  closes the old agent, updates the CLI and starts the new one without
+  `s.mu` (`runReplacementLocked`); one that fails or panics before the new
+  agent's start began is `failed`. Meanwhile the supervisor holds the
+  queue, and other replacements and the human-reply protocol get 409 or
+  nothing. Requests that don't take `s.mu` (`/status`, `/handoff`,
+  `/queue`) answer. Stop cancels a restart under way. A resumed session's
+  history is read before `s.mu` is taken.
 - An agent that exits is started again by its conversation (see
-  [Native adapters translate each agent protocol into shared events](#the-native-transport)), without `s.mu` or
-  `s.restarting`: messages wait in the queue because no agent is idle. After the last failed attempt the server goes on
-  serving, with the lifecycle `failed`, until a restart or a switch starts an
-  agent.
+  [Native adapters translate each agent protocol into shared events](#the-native-transport)), without `s.mu`: one
+  replacement from the exit until an agent runs again, however many starts
+  it takes, so messages wait in the queue meanwhile. After the last failed
+  attempt the server goes on serving, with the lifecycle `failed`, until a
+  restart or a switch starts an agent.
 - Tendyard itself restarts in place on SIGUSR2 (see
   [Startup wires the agent and server; shutdown closes their resources](#startup-and-shutdown)), into the binary an update
   put where it was started from. With `--state-db` the conversation is
@@ -1054,8 +1104,11 @@ SIGUSR1 flushes the state database.
   new already because another Tendyard that shares it updated it.
   `waiting` holds the queue, and continuations and retries that fall due,
   until the agent has no turn, compaction or open request
-  (`native.Conversation.Busy`; an agent that exited has none), checked at
-  each status change. `restarting` begins
+  (`native.Conversation.Busy`; an agent that exited has none) and no
+  replacement runs. The wait (`awaitIdle` in `idle_restart.go`, which the
+  update of the agent's CLI shares) checks again at each status change, at
+  each change of a replacement (`Supervisor.Changes`: one may end without a
+  status change), when hurried with `"now"`, and every second. `restarting` begins
   under `s.mu`: from then on messages wait in the queue, no agent restart
   begins and the human-reply protocol offers nothing. It calls the restart
   SIGUSR2 uses. `"now"` skips the wait, and `DELETE /update` cancels the
@@ -1076,22 +1129,23 @@ SIGUSR1 flushes the state database.
   command (`AgentCLIConfig.Update`: `agentUpdate` in `cmd/server`, the same
   command and lock as the restart's), reads the version, and ends `done`
   without a restart when it didn't change. `waiting` holds the queue, as the
-  update of Tendyard does, until the agent isn't `Busy` and no other
-  replacement runs, checked at each status change and every second;
-  `"now"` skips the wait. `restarting` retires the agent with
-  `native.Conversation.BeginRelaunch` (the conversation stays, and the new
-  agent resumes its session, as one started again after an exit) and runs
-  `runRestartLocked` with `Replacement.Start` alone, so the CLI isn't
-  updated twice. A replacement that started the agent meanwhile
-  (`s.replacements`) runs the new CLI already: the update ends `done`.
+  update of Tendyard does and with the same wait, until the agent isn't
+  `Busy` and no replacement runs; `"now"` skips the wait. `restarting`
+  retires the agent with `native.Conversation.BeginRelaunch` (the
+  conversation stays, and the new agent resumes its session, as one started
+  again after an exit) and runs `runReplacementLocked` with
+  `Replacement.Start` alone, so the CLI isn't updated twice. An agent
+  launched after the CLI was installed (`Supervisor.Launches`), by whichever
+  replacement, runs the new CLI already: the update ends `done` without
+  restarting it again.
   `DELETE /agent/update` cancels only while `waiting`.
 - `/status` reports the lifecycle: `starting`, `ready`, `running`,
   `restarting`, `exited` or `failed`. `EmitStatus` derives the first three
   from the conversation's status; the server sets the others
-  (`SetLifecycle`), which the status doesn't replace (the old agent may
-  still report while it restarts) until
-  `ReleaseLifecycle`: when a restart is done, or an agent the
-  conversation started again accepts turns or waits for a login.
+  (`SetLifecycle`) from the supervisor's events (`nativeObserver.Replacement`:
+  `restarting` while a replacement runs, `failed` when it failed), which the
+  status doesn't replace (the old agent may still report while it restarts)
+  until `ReleaseLifecycle`, when the replacement is done.
 
 <a id="the-shell-terminal"></a>
 
@@ -1135,7 +1189,11 @@ embedded as data URLs: only files whose extension matches their resource type (a
 `.css`, a script `.js`), none in a hidden directory or above the working directory, up to 4 MiB
 each and 16 MiB in all. Each file is read once, however often stylesheets import it; once the
 16 MiB are spent nothing more is read, and a request that ends stops the work. The chat shows the
-page in an iframe sandboxed with `allow-scripts` but without `allow-same-origin`: the page has no
+page in an iframe sandboxed with `allow-scripts` but without `allow-same-origin`, which loads
+`preview-frame.html` (`chat/public/`) and writes the page the chat posts it into itself: a
+`srcdoc` would inherit the chat's Content-Security-Policy, which runs no inline script but the
+chat's own, while the server sends this page a policy of its own (`previewCSP` in
+`lib/httpmw/csp.go`, the same as the page's `PREVIEW_CSP` meta). The page has no
 origin, so its scripts can't read the chat, send its
 session cookie or call the API with it, and nothing it refers to is loaded from Tendyard (which a
 proxy's cookie wouldn't reach either). `GET /files/image` serves raster images judged by content, as
@@ -1240,7 +1298,7 @@ of the content's SHA-256, so a path never changes; unused ones are removed after
   browser gets the secret, for joining a machine (`GET /api/join`), only from
   a hub with a token; the startup log never has it.
 - Model providers' keys are in the config file, which Tendyard warns about when others can read
-  it, and in the hub's `providers.json` (0600). The hub's API never answers a key (`has_key`
+  it, and in the hub's database (`hub.db`, 0600). The hub's API never answers a key (`has_key`
   says whether there is one); `POST /api/providers/sync` answers them, to a request signed with
   the hub's secret, sealed with AES-256-GCM under a key derived from the secret (HKDF-SHA256), so
   they don't cross plain HTTP in the clear. Every machine with the secret gets every key. An
@@ -1314,7 +1372,11 @@ Tendyard's own `AGENTAPI_*` variables.
 
 `chat/` is a Next.js 15 and React 19 app, built with bun as a static export. `make embed` copies the
 build into `lib/httpmw/chat/`, which `fileserver.go` embeds with `go:embed`. The build uses a
-placeholder base path that the server rewrites to `--chat-base-path` (default `/chat`). The UI also
+placeholder base path that the server rewrites to `--chat-base-path` (default `/chat`). Every
+answer carries a Content-Security-Policy (`csp.go`): each page's lists the SHA-256 hashes of its
+inline scripts, worked out at startup from the pages as served, after the base path is filled in
+(the inline scripts hold it, so a hash made at build time would match one base path only), and
+lets the origins of `--allowed-origins` frame it; see [Security](security.md#a-content-security-policy-limits-what-the-chat-and-hub-pages-run). The UI also
 runs as a standalone development server (`bun run dev`, with `?url=<server>`), and `/chat/embed` is
 a variant for embedding in other pages (`hub=1`: in the hub's frame it draws the hub's bar for the
 instance, from what the hub sends it in window messages, `lib/hub-frame-messages.ts`). The page and the frame
@@ -1327,7 +1389,19 @@ the composer shows no ☆. The hub keeps the frames of the last agents opened (4
 `components/hub/hub-frames.tsx`, `lib/hub-frames.ts`), hidden and inert, in a DOM order that never
 changes, since a browser reloads a moved frame. It sends each kept frame `shown`, so a hidden chat
 neither marks its tasks seen nor alerts (`components/hub/frame-shown.ts`), and takes the user's
-requests (`back`, `open`, …) only from the frame shown.
+requests (`back`, `open`, …) only from the frame shown. A hidden chat also suspends after 3 s
+(`lib/chat-activity.ts`, `components/use-chat-activity.ts`), as one in a background tab does after
+30 s: it closes its `/events` stream (`ChatStream.suspend`, `EventSourceConnection.suspend`) and the
+terminal's socket or stream, and stops its polls (cost, the agent's CLI, Lineage, an older server's
+queue), so the frames all on the hub's origin don't take the browser's six HTTP/1.1 connections to
+it. Shown again, it resumes from its `since=`/`epoch=` without a notice. The hub's list, badges and
+alerts come from its own `/api/events`, not from the frames. A suspended chat the hub shows (its tab
+in the background) alerts from the instance's state the hub forwards in its `instance` messages
+(`components/hub/frame-state.ts`, `alertForHubTransition`: a turn that ended leaves the instance
+`unread`, however short); the live stream drives the alerts otherwise, so each change alerts once.
+A suspended chat on its own reads `GET /status` every 15 s (`use-suspended-status.ts`) and raises
+a turn that started and ended between two reads from the status's `turn` count (`missedFinish`,
+`lib/alert-bus.ts`).
 
 `/chat/hub/` is the hub's page (`components/hub-view.tsx`, its parts and hooks in `components/hub/`, the rows' shared
 props in `HubListContext`; its logic in `lib/hub.ts`, the instance, its state and the stream's
@@ -1391,7 +1465,10 @@ chat and `parseFromFrame` in the hub.
   again at once, without a notice, unless that keeps failing; one that fails
   (a 401, a proxy's 502), after a backoff; one with heartbeats that goes
   quiet, by a watchdog; and any when the browser comes back online or to the
-  tab. The payload types come from
+  tab. A suspended connection holds no stream and waits for nothing until it
+  resumes. Each event is checked for what its type needs and applied on its
+  own: a malformed one is skipped with a warning and still counts toward the
+  end of the replay. The payload types come from
   the generated schema (`lib/events.ts`), and null lists are made empty where
   events arrive. A task or subagent status the chat doesn't know, from a
   newer server (the hub serves its own build to instances of every
@@ -1431,7 +1508,11 @@ chat and `parseFromFrame` in the hub.
   method of the generated `paths` (`route("POST", "/queue/{id}/steer", {id})`),
   so a route the server drops fails to typecheck, and the API's types are
   aliases of the schema's. It shares `lib/http.ts` with the hub's clients
-  (`hub-api.ts`, `hub-dispatch.ts`, `hub-push.ts`, `hub-update.ts`): the
+  (`hub-api.ts`, `hub-dispatch.ts`, `hub-push.ts`, and `hub-updatable.ts`,
+  which the hub's two updates share: Tendyard's in `hub-update.ts` and the
+  agent CLI's in `agent-cli.ts` are each an `Updatable`, which the menu item,
+  the dialog and the Versions card's parts in `components/hub/updatable.tsx`
+  take): the
   `Fetcher`, `ApiError` with the answer's status, what a refusal's body says
   (`refusal`: the hub's error, or huma's detail and field errors) and a JSON
   request. `lib/` never imports from `components/`.

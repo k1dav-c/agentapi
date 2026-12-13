@@ -3,6 +3,7 @@
 import {useEffect, useMemo, useRef, useState} from "react";
 import {ChevronLeft, ChevronRight, LoaderCircle, Workflow} from "lucide-react";
 import {useChatActions, useChatSelector} from "./chat-provider";
+import {useChatSuspended} from "./use-chat-activity";
 import {Button} from "./ui/button";
 import {Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle} from "./ui/dialog";
 import {TaskGroup} from "./message-list/task-group";
@@ -55,6 +56,8 @@ export function Lineage() {
   // The tool call whose subagent to show once the list has it.
   const wanted = useRef<string | undefined>(undefined);
   const [now, setNow] = useState(() => Date.now());
+  // A suspended chat reads nothing again (lib/chat-activity.ts).
+  const suspended = useChatSuspended();
 
   useEffect(() => {
     const onOpen = (event: Event) => {
@@ -68,7 +71,7 @@ export function Lineage() {
 
   // The list, while the panel is open.
   useEffect(() => {
-    if (!open) return;
+    if (!open || suspended) return;
     let active = true;
     const load = async () => {
       try {
@@ -94,7 +97,7 @@ export function Lineage() {
       active = false;
       clearInterval(timer);
     };
-  }, [open, listSubagents]);
+  }, [open, listSubagents, suspended]);
 
   // The selected subagent's steps, again while it works.
   const selectedStatus = subagents?.find((subagent) => subagent.id === selected)?.status;
@@ -103,6 +106,7 @@ export function Lineage() {
       setRun(null);
       return;
     }
+    if (suspended) return;
     let active = true;
     const load = async () => {
       try {
@@ -119,7 +123,7 @@ export function Lineage() {
       active = false;
       clearInterval(timer);
     };
-  }, [open, selected, selectedStatus, getSubagent]);
+  }, [open, selected, selectedStatus, getSubagent, suspended]);
 
   const task = useMemo(() => (run && run.subagent.id === selected ? subagentTask(run) : null), [run, selected]);
 

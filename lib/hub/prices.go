@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -16,8 +15,8 @@ import (
 	"github.com/coder/quartz"
 	"golang.org/x/sync/singleflight"
 
+	"github.com/coder/agentapi/lib/hubdb"
 	"github.com/coder/agentapi/lib/jsonapi"
-	"github.com/coder/agentapi/lib/jsonstate"
 	"github.com/coder/agentapi/lib/provider"
 )
 
@@ -106,7 +105,7 @@ type priceCache struct {
 type priceBook struct {
 	// url is OpenRouter's list; empty looks no price up.
 	url    string
-	path   string
+	db     *hubdb.DB
 	client *http.Client
 	logger *slog.Logger
 	clock  quartz.Clock
@@ -121,25 +120,18 @@ type priceBook struct {
 	listed    map[string]listedModels
 }
 
-// newPriceBook returns the price book kept beside statePath (in memory
-// without one), with what it kept. A file it can't read is left for the
-// next refresh to replace.
-func newPriceBook(statePath, url string, client *http.Client, logger *slog.Logger, clock quartz.Clock) *priceBook {
-	b := &priceBook{url: url, client: client, logger: logger, clock: clock, listed: map[string]listedModels{}}
-	if statePath == "" {
-		return b
-	}
-	b.path = filepath.Join(filepath.Dir(statePath), "openrouter.json")
+// newPriceBook returns the price book kept in db (in memory without one),
+// with what it kept. One it can't read is left for the next refresh to
+// replace.
+func newPriceBook(db *hubdb.DB, url string, client *http.Client, logger *slog.Logger, clock quartz.Clock) *priceBook {
+	b := &priceBook{url: url, db: db, client: client, logger: logger, clock: clock, listed: map[string]listedModels{}}
 	var cache priceCache
-	res, err := jsonstate.Load(b.path, &cache, openRouterPolicy)
-	if err == nil {
-		err = res.Damaged
-	}
+	loaded, err := loadDocument(db, docOpenRouter, &cache, openRouterPolicy)
 	if err != nil {
-		logger.Warn("Failed to read the hub's copy of OpenRouter's prices; it gets them again", "path", b.path, "error", err)
+		logger.Warn("Failed to read the hub's copy of OpenRouter's prices; it gets them again", "error", err)
 		return b
 	}
-	if !res.Loaded {
+	if !loaded {
 		return b
 	}
 	b.index, b.fetchedAt = newOpenRouterIndex(cache.Models), cache.FetchedAt
@@ -254,14 +246,14 @@ func (b *priceBook) refreshOnce(ctx context.Context, providers []provider.Provid
 	}
 	b.listed = kept
 	if err := b.saveLocked(); err != nil {
-		b.logger.Warn("Failed to keep OpenRouter's prices", "path", b.path, "error", err)
+		b.logger.Warn("Failed to keep OpenRouter's prices", "error", err)
 	}
 	return fetchErr
 }
 
-// saveLocked writes openrouter.json.
+// saveLocked keeps the copy, as openrouter.json had it.
 func (b *priceBook) saveLocked() error {
-	if b.path == "" {
+	if b.db == nil {
 		return nil
 	}
 	cache := priceCache{Version: priceCacheFormat, FetchedAt: b.fetchedAt, Models: b.index.models, Listed: b.listed}
@@ -272,7 +264,7 @@ func (b *priceBook) saveLocked() error {
 	if err != nil {
 		return err
 	}
-	return jsonstate.WriteFile(b.path, data)
+	return saveDocument(b.db, docOpenRouter, priceCacheFormat, data)
 }
 
 // models are p's models to price: those it defines, else those it listed

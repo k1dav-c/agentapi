@@ -8,7 +8,9 @@
 // stream goes quiet for longer than its heartbeats allow, when the browser
 // comes back online, and when the tab comes back with the stream closed or
 // quiet. The chat's /events, the hub's /api/events and the terminals use
-// it.
+// it. A suspended connection (suspend) holds no stream and waits for
+// nothing until it resumes: the chat suspends while nobody sees it
+// (lib/chat-activity.ts).
 
 import {getReconnectDelay, reconnectAtOnce} from "./reconnect";
 
@@ -107,6 +109,7 @@ export class EventSourceConnection {
   private quickReconnects: number[] = [];
   private started = false;
   private stopped = false;
+  private suspended = false;
   private state = initialConnectionState;
 
   constructor(private readonly options: ConnectionOptions, env?: ConnectionEnvironment) {
@@ -124,8 +127,8 @@ export class EventSourceConnection {
     this.env.window.addEventListener("offline", this.handleOffline);
     this.env.window.addEventListener("focus", this.handleVisible);
     this.env.document.addEventListener("visibilitychange", this.handleVisible);
-    const {staleAfter} = this.options;
-    if (staleAfter !== undefined) this.watchdog = this.env.clock.setInterval(this.checkStale, Math.min(WATCHDOG_MS, staleAfter));
+    if (this.suspended) return;
+    this.startWatchdog();
     this.connect();
   }
 
@@ -136,15 +139,42 @@ export class EventSourceConnection {
     this.env.window.removeEventListener("offline", this.handleOffline);
     this.env.window.removeEventListener("focus", this.handleVisible);
     this.env.document.removeEventListener("visibilitychange", this.handleVisible);
-    if (this.watchdog !== undefined) this.env.clock.clearInterval(this.watchdog);
+    this.stopWatchdog();
     this.clearRetry();
     this.close();
+  }
+
+  // Closes the stream and stops waiting for anything (the backoff, the
+  // watchdog, the browser's events) until resume. The state stays as it
+  // was: nobody sees it meanwhile. Before start, start connects nothing.
+  suspend() {
+    if (this.suspended || this.stopped) return;
+    this.suspended = true;
+    this.stopWatchdog();
+    this.clearRetry();
+    this.close();
+    this.set({attempt: 0, nextAttemptAt: null});
+  }
+
+  // Opens the stream again after suspend, at once and without showing the
+  // reconnect unless it takes a while (QUIET_RECONNECT_MS); the URL says
+  // where it resumes.
+  resume() {
+    if (!this.suspended || this.stopped) return;
+    this.suspended = false;
+    if (!this.started) return;
+    this.startWatchdog();
+    this.connect(true);
+  }
+
+  get isSuspended(): boolean {
+    return this.suspended;
   }
 
   // Opens the stream again now, with the backoff from the start: the user
   // asked, or just signed in.
   reconnectNow() {
-    if (!this.started || this.stopped) return;
+    if (!this.started || this.stopped || this.suspended) return;
     this.clearRetry();
     this.set({status: "reconnecting", attempt: 0, nextAttemptAt: null});
     this.connect();
@@ -220,6 +250,17 @@ export class EventSourceConnection {
     this.source = null;
   }
 
+  private startWatchdog() {
+    const {staleAfter} = this.options;
+    if (staleAfter !== undefined && this.watchdog === undefined) this.watchdog = this.env.clock.setInterval(this.checkStale, Math.min(WATCHDOG_MS, staleAfter));
+  }
+
+  private stopWatchdog() {
+    if (this.watchdog === undefined) return;
+    this.env.clock.clearInterval(this.watchdog);
+    this.watchdog = undefined;
+  }
+
   private clearRetry() {
     if (this.retryTimer === undefined) return;
     this.env.clock.clearTimeout(this.retryTimer);
@@ -245,6 +286,7 @@ export class EventSourceConnection {
   };
 
   private readonly handleOffline = () => {
+    if (this.suspended) return;
     this.clearRetry();
     this.close();
     this.set({status: "offline", nextAttemptAt: null});

@@ -1,7 +1,6 @@
 package hub
 
 import (
-	"log/slog"
 	"testing"
 	"time"
 
@@ -160,7 +159,7 @@ func TestSummarizeYear(t *testing.T) {
 // hub kept or January 1st, to today or December 31st, in the time zone.
 func TestActivityWrapped(t *testing.T) {
 	started := time.Date(2026, 11, 3, 9, 0, 0, 0, time.UTC)
-	a := newActivity("", slog.New(slog.DiscardHandler), started)
+	a := emptyActivity(started)
 	who := activityWho{id: "dev:1", agent: "agent/claude", project: "project/api"}
 	// 16:00 UTC on Dec 31 is midnight Jan 1 in Taipei.
 	a.addWork(who, started, started.Add(time.Hour), started)
@@ -212,7 +211,7 @@ func TestActivityWrapped(t *testing.T) {
 
 // A whole year has every day, and a leap year's February 29th.
 func TestActivityWrappedWholeYear(t *testing.T) {
-	a := newActivity("", slog.New(slog.DiscardHandler), time.Date(2023, 6, 1, 0, 0, 0, 0, time.UTC))
+	a := emptyActivity(time.Date(2023, 6, 1, 0, 0, 0, 0, time.UTC))
 	a.hourLocked(time.Date(2023, 12, 31, 12, 0, 0, 0, time.UTC).Unix()).work = 60
 	now := time.Date(2024, 3, 1, 0, 0, 0, 0, time.UTC)
 	body := a.wrapped(time.UTC, 2024, now, nil)

@@ -2,8 +2,10 @@ package dispatch
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
+	"os"
 	"sync"
 	"time"
 
@@ -14,8 +16,11 @@ import (
 
 // Config is how the dispatch runs.
 type Config struct {
-	// StatePath keeps the machines and jobs (dispatch.json); empty keeps
-	// none. AppPath keeps the GitHub App (github-app.json).
+	// Store keeps the machines and jobs and the GitHub App: the hub's
+	// database. Without it, StatePath keeps the machines and jobs
+	// (dispatch.json; empty keeps none) and AppPath the GitHub App
+	// (github-app.json).
+	Store     Store
 	StatePath string
 	AppPath   string
 	// Secret is the hub's: the launchers sign their events and token
@@ -45,6 +50,8 @@ type Service struct {
 	// noWorkflows are the repositories the hub said can't take a job's
 	// change to .github/workflows/ yet, so it says so once each.
 	noWorkflows sync.Map
+	// machines keeps whether a run's AgentAPI is on its machine.
+	machines *machines
 
 	mu         sync.Mutex
 	hosts      map[string]*Host
@@ -61,6 +68,13 @@ type Service struct {
 	// (CheckOnline).
 	subs       map[chan struct{}]struct{}
 	onlineSeen map[string]bool
+	// boardVersion counts the changes the subscribers were told of, and
+	// board is the board marshalled at one of them (BoardJSON).
+	boardVersion uint64
+	board        struct {
+		data    []byte
+		version uint64
+	}
 	// jobLocks serialize the dispatches of a job, by the key's hash: a
 	// fixed set, so they don't grow with the jobs.
 	jobLocks [64]sync.Mutex
@@ -80,7 +94,7 @@ type Service struct {
 	// persist writes the state file in the background (saveLocked marks
 	// it); nil keeps none. writeState is the package's disk seam;
 	// production uses jsonstate.WriteFile.
-	persist    *jsonstate.Writer
+	persist    StateWriter
 	writeState func(string, []byte) error
 	closeOnce  sync.Once
 }
@@ -129,9 +143,17 @@ func New(config Config) (*Service, error) {
 		states: map[string]time.Time{}, tokenRequests: map[string]time.Time{},
 		subs: map[chan struct{}]struct{}{}, onlineSeen: map[string]bool{},
 		writeState: jsonstate.WriteFile,
+		machines:   newMachines(config.Now),
+	}
+	if config.Store != nil {
+		return s, s.openStore(config.Store)
 	}
 	if config.StatePath != "" {
-		if err := s.loadState(config.StatePath); err != nil {
+		data, err := os.ReadFile(config.StatePath)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return nil, err
+		}
+		if err := s.loadState(config.StatePath, data); err != nil {
 			return nil, err
 		}
 	}
@@ -146,4 +168,48 @@ func New(config Config) (*Service, error) {
 		s.persist = s.newWriter(writeDelay)
 	}
 	return s, nil
+}
+
+// Store keeps the dispatch's machines and jobs, and the GitHub App, as the
+// JSON of dispatch.json and github-app.json: the hub's database.
+type Store interface {
+	// LoadState returns the machines and jobs StateWriter last wrote; nil
+	// when there are none.
+	LoadState() ([]byte, error)
+	// StateWriter returns what writes them from snapshot in the
+	// background, within delay of a Mark.
+	StateWriter(snapshot func() ([]byte, error), delay time.Duration) StateWriter
+	// LoadApp returns the GitHub App; nil when there is none.
+	LoadApp() ([]byte, error)
+	// SaveApp keeps the GitHub App at once; nil removes it.
+	SaveApp(data []byte) error
+}
+
+// StateWriter writes the machines and jobs in the background.
+type StateWriter interface {
+	Mark()
+	Flush() error
+	Close() error
+}
+
+// openStore takes what store keeps.
+func (s *Service) openStore(store Store) error {
+	data, err := store.LoadState()
+	if err != nil {
+		return err
+	}
+	if err := s.loadState("the dispatch's machines and jobs", data); err != nil {
+		return err
+	}
+	app, err := store.LoadApp()
+	if err != nil {
+		return err
+	}
+	if app != nil {
+		if s.app, err = parseApp("the GitHub App", app); err != nil {
+			return err
+		}
+	}
+	s.persist = store.StateWriter(s.snapshot, writeDelay)
+	return nil
 }

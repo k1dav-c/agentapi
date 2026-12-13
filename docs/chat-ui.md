@@ -448,8 +448,9 @@ An HTML page renders with the stylesheets, scripts, images, fonts and media it r
 relative path inlined (`GET /files/preview`; up to 4 MiB each, 16 MiB in all; a note lists what was left out). It runs in
 a sandboxed frame without an origin of its own: its scripts run, but they can't reach the chat, its
 session or the API, and storage and cookies last only while the preview is open. Its
-Content-Security-Policy lets it load what it refers to but send nothing: no requests, sockets or
-form submissions. Script modules that import other files don't load.
+Content-Security-Policy lets it load what it refers to, also from other hosts, but not fetch, open
+sockets or submit forms; a remote image or script it loads still sends that host a URL. Script
+modules that import other files don't load.
 
 ![The preview of a Markdown file with a heading, an image, a list, a table and code](screenshots/file-markdown.png)
 
@@ -700,3 +701,15 @@ networks). Going back online or back to the tab reconnects at once. The page tit
 the current task, the agent's status and the connection state. On reopening, the chat shows the IndexedDB-cached transcript immediately
 (the tasks it had loaded), then fetches changes. The terminal reconnects the same way, its WebSocket included, and like the chat, a terminal whose
 sign-in ended asks for the token again.
+
+A chat nobody looks at lets go of its connections. Thirty seconds after its tab goes to the
+background, or three seconds after the [hub](hub.md#open-an-instance-through-the-hubs-chat-proxy)
+moves it out of sight behind another agent, it closes its event stream and the terminal's
+connection and stops reading the cost and the other things it reads now and then; a quick switch
+away and back keeps them. When it shows again it reconnects at once, without a notice, and gets
+what changed meanwhile, as any reconnect does. Its notifications and chime above keep working: in
+the hub, the hub's own stream tells the chat it shows what its agent does, so a task that finishes
+in a second still alerts; on its own, a chat in a background tab reads the agent's status every 15
+seconds, for its tab icon and title too, and counts the agent's turns, so a task that started and
+finished between two reads still alerts once (one finished between two reads while another runs is
+told when that one finishes).

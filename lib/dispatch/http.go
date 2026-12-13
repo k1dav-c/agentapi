@@ -251,7 +251,12 @@ func (s *Service) MountSession(r chi.Router) {
 		s.app = nil
 		s.mu.Unlock()
 		s.gh.Forget()
-		if s.config.AppPath != "" {
+		if s.config.Store != nil {
+			if err := s.config.Store.SaveApp(nil); err != nil {
+				jsonapi.WriteError(w, err)
+				return
+			}
+		} else if s.config.AppPath != "" {
 			if err := os.Remove(s.config.AppPath); err != nil && !errors.Is(err, os.ErrNotExist) {
 				jsonapi.WriteError(w, err)
 				return

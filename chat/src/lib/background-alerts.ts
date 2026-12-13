@@ -1,5 +1,6 @@
 import {agentMarkSvg} from "./agent-mark";
 import type { AgentStateKind } from "./session-status";
+import type {InstanceState} from "./hub";
 
 export type BackgroundAlert = "needs-you" | "finished";
 
@@ -10,6 +11,38 @@ export function alertForTransition(previous: AgentStateKind, current: AgentState
   if (current === "needs-you" && previous !== "needs-you") return "needs-you";
   if (current === "ready" && previous === "working") return "finished";
   return null;
+}
+
+// What to tell of a suspended chat the hub shows, from the instance's state
+// as the hub's own stream has it (the hub forwards it in its frame
+// messages): the chat has no stream of its own then. A turn that ended
+// leaves the instance unread until someone sees it, so even one too short
+// for the hub to show working counts as finished; a muted wait doesn't
+// alert, as on the hub.
+export function alertForHubTransition(previous: InstanceState | undefined, current: InstanceState): BackgroundAlert | null {
+  if (previous === undefined || previous === current) return null;
+  if (current === "needs-you") return "needs-you";
+  if (current === "unread") return "finished";
+  if (current === "idle" && previous === "working") return "finished";
+  return null;
+}
+
+// What GET /status says of the turns, as a suspended chat on its own reads
+// it now and then (useSuspendedStatus).
+export interface TurnPoint {
+  // turn counts the turns the agent started since the server started.
+  turn: number;
+  status: string;
+  pendingRequests: number;
+}
+
+// missedFinish reports whether a turn started and ended between two reads:
+// the agent was idle both times, yet the turn count moved on (a server
+// restart starts it over, which isn't one). The status the reads apply
+// shows no change then, so nothing else alerts.
+export function missedFinish(previous: TurnPoint | null, current: TurnPoint): boolean {
+  if (!previous) return false;
+  return current.turn > previous.turn && previous.status !== "running" && current.status === "stable" && current.pendingRequests === 0;
 }
 
 export type FaviconBadge = "needs-you" | "working" | "finished" | null;

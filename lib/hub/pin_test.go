@@ -120,7 +120,7 @@ func TestHubPins(t *testing.T) {
 	// The instance's events don't touch it; a hub that starts again knows it.
 	heartbeat(t, hubURL, "dev-1:3284", "p9")
 	assert.Equal(t, reordered, pins(t, hubURL))
-	flushHub(t, hubURL)
+	killHub(t, hubURL)
 	again := startHubWith(t, hub.Config{StatePath: statePath}, false).URL
 	assert.Equal(t, reordered, pins(t, again))
 

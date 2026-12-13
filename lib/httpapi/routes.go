@@ -95,7 +95,7 @@ func (s *Server) registerRoutes() {
 
 // registerStaticFileRoutes sets up routes for serving static files
 func (s *Server) registerStaticFileRoutes() {
-	chatHandler := httpmw.FileServerWithIndexFallback(s.chatBasePath)
+	chatHandler := httpmw.FileServerWithIndexFallback(s.chatBasePath, s.allowedOrigins)
 
 	// Mount the file server at /chat
 	s.router.Handle("/chat", http.StripPrefix("/chat", chatHandler))

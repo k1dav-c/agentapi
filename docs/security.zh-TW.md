@@ -139,6 +139,22 @@ AGENTAPI_ALLOWED_ORIGINS='https://example.com http://localhost:3000' agentapi se
 
 <a id="api-用戶端能做什麼"></a>
 
+## 內容安全政策限制聊天介面和 hub 頁面能執行的內容
+
+聊天介面和 hub 的頁面都會帶上 `Content-Security-Policy` 標頭。頁面只執行自己的腳本：建置產生的行內
+腳本（各自以 SHA-256 雜湊值放行，Tendyard 啟動時從它提供的頁面算出，已填入 `--chat-base-path`），
+以及它提供的腳本檔。用其他方式混進頁面的腳本（例如訊息算繪的漏洞）不會執行，外掛也不會。頁面只能連到
+自己的來源（API、事件串流和終端機的 WebSocket），而且只有 hub 的頁面、同一來源的聊天介面，或
+`--allowed-origins` 列出的來源可以用 frame 嵌入它（`frame-ancestors`；Coder 的 Tasks 頁面就是這樣嵌入
+聊天介面）。圖片仍然可以從任何 `https:` 或 `http:` 位址載入，所以訊息 Markdown 裡的圖片照常顯示。
+
+檔案檢視器的 HTML 預覽在自己的頁面 `preview-frame.html` 裡執行，它的政策把預覽放進沒有來源的沙箱：
+預覽頁面的腳本、樣式和資源照常執行和載入（也可以來自其他主機），但不能 fetch、建立連線或送出表單。
+從其他主機載入圖片或腳本，仍然會把一個網址送到那台主機。
+
+某個 Tendyard 提供的聊天介面無法連到其他來源的 API（`?url=` 指向其他來源）；需要時請用開發伺服器
+（`bun run dev`，它不送出政策）。
+
 ## 通過驗證的用戶端可以使用 agent 的操作能力
 
 - 讓 agent 執行它能執行的任何事。除非命令列指定了其他模式，或 Claude Code 在沙箱外以 root
@@ -154,7 +170,8 @@ AGENTAPI_ALLOWED_ORIGINS='https://example.com http://localhost:3000' agentapi se
   sub agent 的步驟和花費，並開啟其中任何一個工作階段。
 - 上傳最大 100 MB 的檔案；只有圖片會回傳。
 - 修改 webhook，以及重新啟動 agent。webhook 可以把對話（`message.created`、
-  `tool.completed`）送到任何網址；`GET /webhook` 不會回傳它的 secret。
+  `tool.completed`）送到任何網址；`GET /webhook` 不會回傳它的 secret。它不會改變
+  [模型供應商](providers.zh-TW.md)從哪裡來：那是實例啟動時的 hub，或 `agentapi hub join` 寫進設定檔的 hub。
 - 開啟 `--allow-update` 時，把 Tendyard [更新](api.zh-TW.md#透過-api-更新)到最新正式發行版並重新啟動，
   也能以 agent CLI 自己的更新指令[更新 agent 的 CLI](api.zh-TW.md#更新-agent-cli)。用戶端無法指定版本或來源。
 

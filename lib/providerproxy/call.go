@@ -37,8 +37,10 @@ const errorPeek = 4 << 10
 // messageLimit is how many characters of an error message health keeps.
 const messageLimit = 200
 
-// redirectError is a redirect the proxy didn't follow: one with a request
-// body, which it doesn't keep to send again.
+// redirectError is a redirect the provider answered. The proxy follows
+// none, and doesn't hand it to the agent either: a relative Location
+// would point at the proxy, and the agent would follow an absolute one
+// with the proxy's token.
 type redirectError struct {
 	status   int
 	location string

@@ -446,4 +446,117 @@ describe("ChatStream", () => {
     expect(batches.at(-1)?.messages).toHaveLength(1);
     expect(source.closed).toBe(true);
   });
+
+  test("suspend closes the stream; resume picks up from the watermark, without a replay of what the chat has", () => {
+    const {env, chat, batches, calls} = stream();
+    const source = env.latest();
+    source.open();
+    source.emit("session_sync", {epoch: "e1", seq: 2});
+    source.emit("message_update", message(0, 1));
+    source.emit("message_update", message(1, 2), "2");
+    env.clock.advance(0);
+    chat.suspend();
+    expect(source.closed).toBe(true);
+    // Nothing connects while suspended, however long.
+    env.clock.advance(10 * 60_000);
+    expect(env.sources).toHaveLength(1);
+    chat.resume();
+    expect(env.sources).toHaveLength(2);
+    const resumed = env.latest();
+    expect(resumed.url).toBe(`${BASE}/events?sync=1&since=2&epoch=e1`);
+    resumed.open();
+    // What changed meanwhile: two messages sent while it was out of sight.
+    resumed.emit("session_sync", {epoch: "e1", seq: 4});
+    resumed.emit("message_update", message(2, 3));
+    resumed.emit("message_update", message(3, 4), "4");
+    env.clock.advance(0);
+    const last = batches.at(-1)!;
+    expect(last).toMatchObject({replace: false, point: {epoch: "e1", seq: 4}});
+    expect(last.messages.map((m) => m.id)).toEqual([2, 3]);
+    expect(calls.at(-1)).toBe("replayed");
+    expect(calls.filter((call) => call === "opened")).toHaveLength(2);
+  });
+
+  test("rapid suspends and resumes keep one stream at a time, from the latest watermark", () => {
+    const {env, chat} = stream();
+    env.latest().open();
+    env.latest().emit("session_sync", {epoch: "e1", seq: 5});
+    env.latest().emit("message_update", message(0, 5), "5");
+    env.clock.advance(0);
+    for (let i = 0; i < 5; i++) {
+      chat.suspend();
+      chat.suspend();
+      chat.resume();
+      chat.resume();
+    }
+    expect(env.sources.filter((source) => !source.closed)).toHaveLength(1);
+    expect(env.latest().url).toBe(`${BASE}/events?sync=1&since=5&epoch=e1`);
+    chat.suspend();
+    expect(env.sources.every((source) => source.closed)).toBe(true);
+  });
+
+  test("a resume after the server restarted (another epoch) replaces the state with the full replay", () => {
+    const {env, chat, batches} = stream();
+    env.latest().open();
+    env.latest().emit("session_sync", {epoch: "e1", seq: 3});
+    env.latest().emit("message_update", message(0, 3), "3");
+    env.clock.advance(0);
+    chat.suspend();
+    chat.resume();
+    const resumed = env.latest();
+    expect(resumed.url).toBe(`${BASE}/events?sync=1&since=3&epoch=e1`);
+    resumed.open();
+    resumed.emit("session_sync", {epoch: "e2", seq: 1, full: true});
+    resumed.emit("message_update", message(0, 1), "1");
+    env.clock.advance(0);
+    expect(batches.at(-1)).toMatchObject({replace: true, point: {epoch: "e2", seq: 1}});
+    chat.suspend();
+    chat.resume();
+    expect(env.latest().url).toBe(`${BASE}/events?sync=1&since=1&epoch=e2`);
+  });
+
+  test("a stream suspended mid-replay resumes it from where the chat was", () => {
+    const sync = new SyncTracker();
+    sync.restore("e1", 5);
+    const {env, chat, batches} = stream(sync);
+    env.latest().open();
+    env.latest().emit("session_sync", {epoch: "e1", seq: 9});
+    env.latest().emit("message_update", message(6, 7));
+    chat.suspend();
+    env.clock.advance(REPLAY_FLUSH_MAX_MS);
+    chat.resume();
+    // The replay didn't complete: the watermark stayed.
+    expect(env.latest().url).toBe(`${BASE}/events?sync=1&since=5&epoch=e1`);
+    env.latest().open();
+    env.latest().emit("session_sync", {epoch: "e1", seq: 9});
+    env.latest().emit("message_update", message(6, 7));
+    env.latest().emit("message_update", message(7, 9), "9");
+    env.clock.advance(0);
+    expect(batches.at(-1)?.point).toEqual({epoch: "e1", seq: 9});
+    expect(sync.watermark).toBe(9);
+  });
+
+  test("a malformed event is skipped and doesn't hold the replay back", () => {
+    const {env, batches, calls} = stream();
+    const source = env.latest();
+    source.open();
+    source.emit("session_sync", {epoch: "e1", seq: 4});
+    source.emit("message_update", message(0, 1));
+    // Not JSON, the wrong shape, and a request without an ID.
+    source.emitRaw("message_update", "{not json");
+    source.emit("message_update", {id: "two", message: 2});
+    source.emit("request_update", {title: "no id"});
+    source.emit("status_change", {agent_type: "claude"});
+    // The replay's last event is malformed too, yet ends the replay.
+    source.emit("task_update", [], "4");
+    env.clock.advance(0);
+    expect(batches).toHaveLength(1);
+    expect(batches[0].messages.map((m) => m.id)).toEqual([0]);
+    expect(batches[0].requests).toHaveLength(0);
+    expect(calls.filter((call) => call.startsWith("status"))).toHaveLength(0);
+    // Later events still apply.
+    source.emit("message_update", message(1, 5), "5");
+    env.clock.advance(EVENT_FLUSH_MS);
+    expect(batches.at(-1)?.messages.map((m) => m.id)).toEqual([1]);
+  });
 });

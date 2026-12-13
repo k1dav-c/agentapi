@@ -138,6 +138,13 @@ function stateOf(value: unknown): InstanceState {
   return typeof value === "string" && value !== "unknown" && Object.hasOwn(stateRank, value) ? (value as InstanceState) : "unknown";
 }
 
+// Every field of InstanceUpdate (the schema's UpdateStatus), so that a field
+// the server adds fails to typecheck until parseUpdate reads it.
+const updateFields = {allowed: true, state: true, keeps_conversation: true, keeps_session: true, target: true, error: true, blocked: true} as const satisfies {
+  [K in keyof Required<InstanceUpdate>]: true;
+};
+void updateFields;
+
 // parseUpdate reads an update's chip: its state, and what the chip says.
 function parseUpdate(value: unknown): InstanceUpdate | undefined {
   const update = fields(value);

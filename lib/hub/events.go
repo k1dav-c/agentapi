@@ -59,11 +59,7 @@ func (h *Hub) streamEvents(w http.ResponseWriter, r *http.Request) {
 	// Each event gets streamWriteTimeout to reach the browser (in real
 	// time: the connection's clock); between events the stream may idle.
 	rc := http.NewResponseController(w)
-	send := func(event string, data any) bool {
-		encoded, err := json.Marshal(data)
-		if err != nil {
-			return false
-		}
+	sendRaw := func(event string, encoded []byte) bool {
 		deadline := rc.SetWriteDeadline(time.Now().Add(h.streamWriteTimeout)) == nil
 		if err := sse.Write(w, event, encoded); err != nil {
 			return false
@@ -75,6 +71,18 @@ func (h *Hub) streamEvents(w http.ResponseWriter, r *http.Request) {
 			_ = rc.SetWriteDeadline(time.Time{})
 		}
 		return true
+	}
+	send := func(event string, data any) bool {
+		encoded, err := json.Marshal(data)
+		if err != nil {
+			return false
+		}
+		return sendRaw(event, encoded)
+	}
+	// The board, marshalled once for every browser after each change.
+	sendBoard := func(d *dispatch.Service) bool {
+		data, err := d.BoardJSON()
+		return err == nil && sendRaw("dispatch", data)
 	}
 	if !send("instances", newInstanceList(instances, h.clock.Now())) {
 		return
@@ -90,7 +98,7 @@ func (h *Hub) streamEvents(w http.ResponseWriter, r *http.Request) {
 		var cancel func()
 		board, cancel = d.Subscribe()
 		defer cancel()
-		if !send("dispatch", d.Board()) {
+		if !sendBoard(d) {
 			return
 		}
 	}
@@ -104,15 +112,8 @@ func (h *Hub) streamEvents(w http.ResponseWriter, r *http.Request) {
 			if !send("heartbeat", heartbeatEvent{Time: h.clock.Now()}) {
 				return
 			}
-			// The work times that moved come as changes, to every
-			// subscriber; the store tells each instance once.
-			h.store.refreshWork()
-			// So do the machines that went offline without a word.
-			if d := h.config.Dispatch; d != nil {
-				d.CheckOnline()
-			}
 		case <-board:
-			if !send("dispatch", h.config.Dispatch.Board()) {
+			if !sendBoard(h.config.Dispatch) {
 				return
 			}
 		case event, ok := <-ch:
@@ -122,7 +123,8 @@ func (h *Hub) streamEvents(w http.ResponseWriter, r *http.Request) {
 			var sent bool
 			switch event.Kind {
 			case eventInstance:
-				sent = send("instance", event.Instance.sent(h.clock.Now()))
+				// Marshalled once, for every browser (storeEvent.Data).
+				sent = sendRaw("instance", event.Data)
 			case eventRemoved:
 				sent = send("removed", removedEvent{ID: event.Removed})
 			case eventSettings:

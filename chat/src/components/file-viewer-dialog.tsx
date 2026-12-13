@@ -1,6 +1,6 @@
 "use client";
 
-import {Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode} from "react";
+import {Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type SyntheticEvent} from "react";
 import {Eye, FileDiff, FileQuestion, FileText, GitCompare, ImageOff, RefreshCw, X} from "lucide-react";
 import {Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle} from "./ui/dialog";
 import {Tabs, TabsContent, TabsList, TabsTrigger} from "./ui/tabs";
@@ -14,7 +14,7 @@ import {MermaidDiagram} from "./mermaid-preview";
 import {useFileViewer, type FileViewerRequest, type FileViewerTab} from "./file-viewer-context";
 import {FileLoadError, LoadError, Loading, Notice} from "./file-viewer-status";
 import type {FileContent, FileDiff as FileChanges, FileDiffStatus, FilePreview} from "@/lib/chat-api";
-import {isRelativeRef, previewKind, resolveRelativeRef, withPreviewCSP, type PreviewKind} from "@/lib/file-preview";
+import {isRelativeRef, previewFrameURL, previewKind, previewMessage, resolveRelativeRef, type PreviewKind} from "@/lib/file-preview";
 import {highlightCode, languageForPath, type CodeToken} from "@/lib/code-highlight";
 import {cn} from "@/lib/utils";
 import {useLoaded, type Loaded} from "@/lib/use-loaded";
@@ -299,8 +299,26 @@ function PreviewPane({
 // An HTML page with what it refers to inlined, in an iframe sandboxed
 // without allow-same-origin: its scripts run without an origin, so they
 // can't reach the chat, its cookie or the API with them; and under a
-// policy that sends nothing out (withPreviewCSP).
+// policy that fetches nothing (withPreviewCSP). The page loads in a frame
+// of its own (previewFrameURL), which writes what it is posted into
+// itself: a srcdoc would inherit the chat's policy, which runs no inline
+// script but the chat's own.
 const HTMLPreview = memo(function HTMLPreview({page}: {page: FilePreview}) {
+  const sent = useRef(false);
+  // A new page loads a new frame: each takes one page.
+  const key = useMemo(() => previewKey(page), [page]);
+  const onLoad = useCallback(
+    (event: SyntheticEvent<HTMLIFrameElement>) => {
+      // The frame loads again once it wrote the page.
+      if (sent.current) return;
+      sent.current = true;
+      event.currentTarget.contentWindow?.postMessage(previewMessage(page.html), "*");
+    },
+    [page],
+  );
+  useEffect(() => {
+    sent.current = false;
+  }, [key]);
   return (
     <>
       {page.missing.length > 0 && (
@@ -314,8 +332,10 @@ const HTMLPreview = memo(function HTMLPreview({page}: {page: FilePreview}) {
         </p>
       )}
       <iframe
+        key={key}
         title={`Preview of ${page.relative}`}
-        srcDoc={withPreviewCSP(page.html)}
+        src={previewFrameURL()}
+        onLoad={onLoad}
         sandbox="allow-scripts allow-forms allow-modals"
         referrerPolicy="no-referrer"
         className="min-h-0 w-full flex-1 border-0 bg-white"
@@ -323,6 +343,18 @@ const HTMLPreview = memo(function HTMLPreview({page}: {page: FilePreview}) {
     </>
   );
 });
+
+// previewKey numbers each page an HTML preview shows.
+const previewKeys = new WeakMap<FilePreview, number>();
+let previews = 0;
+function previewKey(page: FilePreview): number {
+  let key = previewKeys.get(page);
+  if (key === undefined) {
+    key = ++previews;
+    previewKeys.set(page, key);
+  }
+  return key;
+}
 
 // A Markdown file as a document. Relative images load from the working
 // directory, and relative links open in the file viewer.
