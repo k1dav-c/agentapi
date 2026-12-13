@@ -278,6 +278,15 @@ func (h *Hub) receiveWebhook(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "the instance names no URL or host and port", http.StatusBadRequest)
 			return
 		}
+		// An instance on the hub's machine without
+		// --allow-loopback-instances is kept, and shows the error that
+		// says to set it (follow); any other URL the hub doesn't reach is
+		// refused.
+		if err := h.checkInstanceURL(url); err != nil && !refusedLoopback(err) {
+			h.logger.Warn("Refused an instance event with a URL the hub doesn't reach", "instance", instance.ID, "url", url, "event", event.Type, "from", r.RemoteAddr, "error", err)
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
 		// An older AgentAPI doesn't say how often it sends a heartbeat.
 		var state instanceapi.WebhookInstanceState
 		_ = json.Unmarshal(event.Data, &state)

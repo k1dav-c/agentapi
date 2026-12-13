@@ -106,6 +106,7 @@ emitter. Handlers call the conversation and read state from the emitter.
 | `lib/hub/schemagen` | The command `go generate` runs to write `lib/hub/hub-schema.json` from `hub.Schema` |
 | `lib/sse/` | Server-sent events as the HTML standard defines them: a reader (data: lines joined, comments skipped, CR, LF or CRLF line ends) and a writer, used by the hub for the instances' summary streams and the browser's stream. `lib/httpapi` writes its streams with huma's `sse` |
 | `lib/netaddr/` | The machine's IPv4 addresses: those other machines may reach it at (the hub's join URLs), and the one it reaches a host from (`Resolver`, for `{ip}` in `--public-url`) |
+| `lib/netguard/` | The addresses the hub connects to at a URL others name (a launcher's, an instance's): `Policy` refuses loopback (unless allowed), link-local, unspecified and multicast addresses, in the URL (`CheckHost`) and at every connection (the dialer's `Control`), and its `Client` follows no redirect |
 | `lib/userconfig/` | The user's settings file, `~/.agentapi/config.yaml`: flags by name, read by `agentapi server`, written by `agentapi hub` |
 | `lib/registry/` | The entries of the Tendyard instances running on a machine (`~/.agentapi/instances`): writing one atomically, listing them and removing those whose process is gone, or whose PID another process got (its start time differs, on Linux and macOS) |
 | `lib/atomicfile/` | Replacing a file at once so a crash leaves the old data or the new: a temporary file, synced, renamed into place, then the directory synced (the settings file, registry entries, through `lib/jsonstate` the launcher's files and the dispatch's without the hub's database, the GitHub App without it, the launcher's instance token, the hub's model providers an instance keeps, the provider ledger's rewrite) |
@@ -138,6 +139,8 @@ The internal imports point one way, from the commands to the leaves:
 - `lib/hub` → `lib/dispatch` → `lib/hostapi`, `lib/github`, `lib/jsonapi`: the dispatch uses the
   launcher's types from `lib/hostapi`, so the hub doesn't build the launcher; `lib/github` and
   `lib/jsonapi` import no package of the repository
+- `lib/hub`, `lib/dispatch` → `lib/netguard`, which imports no package of the repository: the
+  address checks of the instances' and the launchers' clients
 - `cmd/host` → `lib/host` → `lib/hostapi`, `lib/instanceapi`, `lib/jsonapi`, `lib/userconfig`,
   `lib/procenv`, `lib/netaddr`, `lib/atomicfile`: the launcher doesn't build the server or the hub
 
@@ -1276,7 +1279,16 @@ of the content's SHA-256, so a path never changes; unused ones are removed after
   resolved, at every connection (the dialer's `Control` in
   `newLauncherClient`, which uses no proxy and follows no redirect,
   `launcher.go`). LAN addresses stay allowed, so a machine with the secret
-  can still point the hub's launcher calls at another machine there.
+  can still point the hub's launcher calls at another machine there. The
+  instances get the same checks (`lib/hub/instance_url.go`): `receiveWebhook`
+  refuses (400) a URL that isn't http or https, has credentials, a query or a
+  fragment, or names an address `netguard` never allows, and keeps one on
+  loopback without `--allow-loopback-instances`, which `follow` then shows
+  unreachable at once with the flag in its error; `readSummaries`,
+  `fetchSummary` and the proxy check the URL before every request
+  (`checkInstanceURL`), and the default client (`newInstanceClient`) checks
+  every connection but those to the environment's proxy, and follows no
+  redirect.
 
   A push endpoint is a URL a signed-in page gives the hub to POST to, so the
   hub takes only those of the browsers' push services (`checkPushService`:

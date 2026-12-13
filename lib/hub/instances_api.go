@@ -58,6 +58,13 @@ func (h *Hub) addInstance(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	base := strings.TrimRight(body.URL, "/")
+	// The same URLs as an event's, loopback included: a signed-in user
+	// adds one on the hub's machine with --allow-loopback-instances too,
+	// or the instance would never connect after the next restart.
+	if err := h.checkInstanceURL(base); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	summary, err := h.fetchSummary(r.Context(), base, body.Token)
 	if err != nil {
 		writeError(w, http.StatusBadGateway, err.Error())
@@ -93,6 +100,9 @@ func (h *Hub) addInstance(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Hub) fetchSummary(ctx context.Context, base, token string) (*instanceapi.SummaryBody, error) {
+	if err := h.checkInstanceURL(base); err != nil {
+		return nil, err
+	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/summary", nil)

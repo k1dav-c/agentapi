@@ -201,7 +201,10 @@ runner) calls `POST /api/dispatch` with, and nothing else, and `--github-app-fil
 file of a hub before its database, imported once (default `github-app.json` next to `--state`, whose
 directory holds the hub's database, `hub.db`). `--allow-loopback-launchers` lets
 the hub call a launcher at a loopback address, one on its own machine that joined it by `localhost`;
-by default it calls launchers at other machines' addresses only. `--push-service-hosts` adds hosts
+by default it calls launchers at other machines' addresses only. `--allow-loopback-instances` (or
+`AGENTAPI_HUB_ALLOW_LOOPBACK_INSTANCES=1`) does the same for Tendyard instances, such as one at
+`http://127.0.0.1:3284` on the hub's machine; without it such an instance shows unreachable, and the
+hub never reaches an instance at a link-local address ([Instance addresses](hub.md#instance-addresses)). `--push-service-hosts` adds hosts
 the hub sends [push](hub.md#push) to besides the browsers' push services (a name, or `.domain`).
 
 `join` writes the hub's webhook into `~/.agentapi/config.yaml` and applies it to the registered

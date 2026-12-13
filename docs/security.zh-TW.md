@@ -176,3 +176,14 @@ AGENTAPI_ALLOWED_ORIGINS='https://example.com http://localhost:3000' agentapi se
   也能以 agent CLI 自己的更新指令[更新 agent 的 CLI](api.zh-TW.md#更新-agent-cli)。用戶端無法指定版本或來源。
 
 只要有其他人連得到伺服器，就請使用 `--api-token`，並搭配 `--bind` 或反向代理。
+
+<a id="hub"></a>
+
+## hub 只把實例 token 送到它允許的位址
+
+[hub](hub.zh-TW.md) 會帶著實例的 token，連到 Tendyard 實例簽章事件寫明的網址，或已登入的使用者
+手動加入的網址。所以 hub 只連 http 或 https、不含帳號密碼、查詢字串或片段的網址，不跟隨實例的重新導向，
+每次請求前和每次連線都檢查位址：絕不連到雲端 metadata `169.254.169.254` 這類 link-local 位址、
+`0.0.0.0`，也不連自己這台主機的 loopback，除非以 `--allow-loopback-instances` 執行（見
+[實例位址](hub.zh-TW.md#instance-addresses)）。內網和 VPN 位址仍然允許，所以 hub 和它網路上的主機
+之間，界線依然是 hub 的 secret（見[Token 讓受信任主機共用存取權](hub.zh-TW.md#token-讓受信任主機共用存取權)）。

@@ -207,3 +207,16 @@ use the development server for that (`bun run dev`, which sends no policy).
 
 Use `--api-token` together with `--bind` or a reverse proxy whenever someone else can reach the
 server.
+
+<a id="hub"></a>
+
+## The hub sends instance tokens only to addresses it allows
+
+The [hub](hub.md) reaches each Tendyard instance at the URL its signed events name, or the URL a
+signed-in user adds, with the instance's token. So it reaches only http or https URLs without
+credentials, a query or a fragment, never follows an instance's redirect, and checks the address
+before every request and at every connection: never a link-local address such as a cloud's metadata
+at `169.254.169.254`, `0.0.0.0`, or its own machine's loopback unless it runs with
+`--allow-loopback-instances` ([Instance addresses](hub.md#instance-addresses)). Private LAN and VPN
+addresses stay allowed, so the hub secret is still the boundary between the hub and the machines
+on its network ([Tokens grant shared access across trusted machines](hub.md#tokens-and-security)).

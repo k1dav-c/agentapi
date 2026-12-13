@@ -63,8 +63,16 @@ type Config struct {
 	ChatBasePath string
 	Logger       *slog.Logger
 	// Client reaches the instances; nil is a client that uses the proxy
-	// of the environment (HTTP_PROXY, ALL_PROXY for a VPN in userspace).
+	// of the environment (HTTP_PROXY, HTTPS_PROXY, for a VPN in
+	// userspace), connects to no address instancePolicy refuses and
+	// follows no redirect (newInstanceClient). The hub checks an instance's
+	// URL (checkInstanceURL) before any request, whichever client.
 	Client *http.Client
+	// AllowLoopbackInstances lets the hub reach an instance at a loopback
+	// address, such as one on its own machine at http://127.0.0.1:3284
+	// (--allow-loopback-instances). Without it such an instance shows
+	// unreachable, with the error that says to set it.
+	AllowLoopbackInstances bool
 	// Clock is the clock; nil is the real one.
 	Clock quartz.Clock
 	// ConnectGrace is how long the hub keeps trying an instance it can't
@@ -141,7 +149,7 @@ func New(config Config) (*Hub, error) {
 	}
 	client := config.Client
 	if client == nil {
-		client = &http.Client{Transport: newTransport()}
+		client = newInstanceClient(instancePolicy(config.AllowLoopbackInstances))
 	}
 	// The database: the caller's (agentapi hub serve, whose dispatch keeps
 	// its state in it too), else one of the hub's own next to StatePath.
@@ -213,29 +221,25 @@ func newHub(config Config, storage *Storage, client *http.Client) (*Hub, error) 
 	return h, nil
 }
 
-// newTransport is how the hub reaches the instances by default: the
-// environment's proxy, and http.DefaultTransport's limits on connecting (a
-// dial and TLS handshake that time out, keep-alives, idle connections), so
-// an instance that doesn't answer a SYN doesn't keep a watch or a proxied
-// request waiting for the system's TCP timeout. A response's headers must
-// come within 15 seconds; its body has no limit, since the summary streams
-// and the proxy's event streams stay open.
-func newTransport() *http.Transport {
-	transport := http.DefaultTransport.(*http.Transport).Clone()
-	transport.Proxy = http.ProxyFromEnvironment
-	transport.ResponseHeaderTimeout = 15 * time.Second
-	return transport
-}
-
 // Run follows the instances' summaries until ctx ends.
 func (h *Hub) Run(ctx context.Context) {
 	h.watchMu.Lock()
 	h.ctx = ctx
 	h.watchMu.Unlock()
+	var refused []string
 	for _, instance := range h.store.list() {
+		if refusedLoopback(h.checkInstanceURL(instance.URL)) {
+			refused = append(refused, instance.ID+" ("+instance.URL+")")
+		}
 		if instance.Connection != instanceapi.ConnectionStopped {
 			h.watch(instance)
 		}
+	}
+	if len(refused) > 0 {
+		// A hub before 5.18 reached them; this one doesn't without the
+		// flag, and says so once here and on each one's row.
+		h.logger.Error("The hub doesn't reach instances on its own machine (loopback) without "+loopbackInstancesFlag+
+			" (AGENTAPI_HUB_ALLOW_LOOPBACK_INSTANCES=1); they show unreachable until it is set", "instances", strings.Join(refused, ", "))
 	}
 	h.watchWG.Go(func() { h.maintain(ctx) })
 	h.watchWG.Go(func() { h.prices.run(ctx, h.providers.get) })

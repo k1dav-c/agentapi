@@ -183,7 +183,10 @@ agentapi hub leave
 資料庫之前的 hub 存放 GitHub App 的檔案，只匯入一次（預設是 `--state` 旁的 `github-app.json`；
 hub 的資料庫 `hub.db` 也在 `--state` 所在的目錄）。`--allow-loopback-launchers`
 讓 hub 可以呼叫 loopback 位址上的 launcher，也就是在 hub 這台主機上、以 `localhost` 加入的 launcher；
-預設只呼叫其他主機位址上的 launcher。`--push-service-hosts` 在瀏覽器的推播服務之外，加上 hub 可以送出
+預設只呼叫其他主機位址上的 launcher。`--allow-loopback-instances`（或
+`AGENTAPI_HUB_ALLOW_LOOPBACK_INSTANCES=1`）對 Tendyard 實例做同樣的事，例如 hub 這台主機上位於
+`http://127.0.0.1:3284` 的實例；沒設時這種實例會顯示無法連線，而 link-local 位址上的實例 hub 一律不連
+（見[實例位址](hub.zh-TW.md#instance-addresses)）。`--push-service-hosts` 在瀏覽器的推播服務之外，加上 hub 可以送出
 [推播](hub.zh-TW.md#推播)的主機（主機名稱，或以 `.domain` 表示它的子網域）。
 
 `join` 把 hub 的 webhook 寫進 `~/.agentapi/config.yaml`，並套用到正在執行、已登記的 Tendyard。

@@ -999,6 +999,10 @@ secret 預設遮住，按 **Show the secret** 才會顯示；複製按鈕複製�
   自己的 loopback（除非設了 `--allow-loopback-launchers`）、雲端 metadata 這類 link-local 位址或
   `0.0.0.0`（見 [`agentapi host`](#agentapi-host)）。內網位址都還連得到，所以持有 secret 的機器仍然
   可以讓 hub 對網路上的其他機器送出請求（`POST /jobs`、`DELETE /jobs/<key>`）。
+- 實例的事件寫明 hub 要把它的 token 送去的網址，已登入的使用者手動加入的網址也是。所以 hub 只連到其他
+  主機的位址，每次請求前和每次連線都檢查，也不跟隨重新導向：絕不連到雲端 metadata 這類 link-local
+  位址、`0.0.0.0`，也不連自己的 loopback，除非設了 `--allow-loopback-instances`（見[實例位址](#instance-addresses)）。
+  和 launcher 一樣，內網位址都還連得到。
 - 只有在已連上時，也就是 hub 正從那個網址讀到這個實例的摘要時，hub 才會轉送這個實例的請求
   （對話、核准、更新）。hub 重新啟動、串流斷線或事件把實例搬走後，連線中的期間 proxy 一律回 503，
   什麼都不送出。
@@ -1058,6 +1062,8 @@ secret 預設遮住，按 **Show the secret** 才會顯示；複製按鈕複製�
 | 開啟實例時回應 `the hub isn't connected to the instance yet`（503） | hub 啟動、串流斷線或實例搬走後，還沒在它的網址讀到摘要 | 等它那一列顯示已連上 |
 | hub 的 log 有「An instance added by hand keeps its URL」 | 它是用某個網址手動加入的，它的 webhook 卻寫了另一個網址 | 把 `--public-url` 改成加入時用的網址，或在 hub 移除它，讓它的 webhook 重新加入 |
 | hub 的 log 有「Refused an instance event that names no server ID」 | 送出事件的不是 Tendyard，卻有 hub 的 secret 簽章 | 找出是哪台有 secret 的主機送的 |
+| Unreachable：`127.0.0.1 is the hub's own machine (loopback): start the hub with --allow-loopback-instances to reach it`；hub 啟動時 log 有「The hub doesn't reach instances on its own machine」 | 實例在 hub 這台主機上，以 `localhost` 加入；5.18 之前的 hub 不需要旗標就會連（見[實例位址](#instance-addresses)） | 以 `--allow-loopback-instances`（或 `AGENTAPI_HUB_ALLOW_LOOPBACK_INSTANCES=1`）啟動 hub，或改用 hub 的內網位址讓這台主機加入 |
+| 實例一直沒出現；hub 的 log 有「Refused an instance event with a URL the hub doesn't reach」 | 它的 `--public-url` 是 link-local、`0.0.0.0`、不是 http 或 https，或含有帳號密碼、查詢字串或片段 | 修正 `--public-url` 後重新執行 `agentapi hub join` |
 | Unreachable，而且 hub 的 VPN 用戶端以 userspace 模式執行 | hub 的連線沒有經過 VPN | 為 hub 設定 `ALL_PROXY`，指向 VPN 用戶端的 SOCKS5 proxy |
 | 加入時出現「is it AgentAPI 1.1 or later?」 | 這個網址回應的不是 Tendyard 的摘要 | 確認網址是那個實例的 |
 | 頁面說 hub 沒有回應 | 位址錯誤，或 hub 沒有執行 | 開啟 `http://<hub>:3290/api/session`；hub 執行中會回傳 JSON |
@@ -1097,10 +1103,38 @@ Tendyard 的 log 會記下傳送失敗的 webhook。
 | `--github-app-file` | `--state` 旁的 `github-app.json` | 資料庫之前的 hub 的 GitHub App 檔案，只匯入一次；`/github/connect` 註冊的 app 存在資料庫裡 |
 | `--push-service-hosts` | 瀏覽器的推播服務 | 除了 Google、Apple、Mozilla 和 Microsoft 的推播服務，hub 還會送[推播](#推播)到的主機：主機名稱，或以 `.domain` 表示它的子網域（以逗號分隔） |
 | `--allow-loopback-launchers` | `false` | 允許呼叫 loopback 位址上的 launcher，例如在 hub 這台主機上、以 `localhost` 加入的 launcher（[`agentapi host`](#agentapi-host)） |
+| `--allow-loopback-instances` | `AGENTAPI_HUB_ALLOW_LOOPBACK_INSTANCES`，否則 `false` | 允許連到 loopback 位址上的 Tendyard 實例，例如在 hub 這台主機上、以 `localhost` 加入、位於 `http://127.0.0.1:3284` 的實例；沒設時這種實例會顯示無法連線（見[實例位址](#instance-addresses)） |
 
 hub 透過環境變數中的 proxy（`HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY`）連到實例和瀏覽器的推播服務。連線 30 秒內沒建立（TLS
-交握 10 秒）、回應的標頭 15 秒內沒來，就放棄；摘要串流和經 proxy 開啟的頁面則一直保持連線。hub 連
-launcher 則不經 proxy、直接連線，也不跟隨 launcher 的重新導向。
+交握 10 秒）、回應的標頭 15 秒內沒來，就放棄；摘要串流和經 proxy 開啟的頁面則一直保持連線。hub 不跟隨
+實例的重新導向。hub 連 launcher 則不經 proxy、直接連線，也不跟隨 launcher 的重新導向。
+
+<a id="instance-addresses"></a>
+
+#### 實例位址
+
+hub 會在實例事件寫明的網址（`agentapi hub join` 的 `--public-url`）或手動加入時的網址讀取它的摘要、
+把對話轉送過去，並把實例的 token 送到那裡。所以 hub 只接受 http 或 https、不含帳號密碼、查詢字串或
+片段（`#`）的網址，而且只連到其他主機的位址：內網和 VPN 位址都可以；link-local 位址
+（`169.254.0.0/16`、`fe80::/10`，例如雲端的 metadata `169.254.169.254`）、`0.0.0.0` 和 multicast 位址
+一律不行；hub 自己這台主機的 loopback（`127.0.0.1`、`::1`、`localhost`）要設了
+`--allow-loopback-instances` 才行。每次送出請求前都會檢查網址，每次連線也會檢查名稱解析出的位址。
+經過 proxy（`HTTP_PROXY`）時由 proxy 解析名稱，所以 hub 只檢查網址裡的位址或 `localhost`。
+
+- 事件裡的網址是 hub 一律不連的，就拒絕（400），並在 log 記下「Refused an instance event with a URL
+  the hub doesn't reach」。
+- 沒設這個旗標時，loopback 上的實例仍會加入，但會立刻顯示無法連線，錯誤是 `127.0.0.1 is the hub's
+  own machine (loopback): start the hub with --allow-loopback-instances to reach it`，hub 不會送任何
+  請求過去。用網址手動加入這種實例，則以同樣的錯誤拒絕（400）。
+- hub 這台主機上的實例若用 hub 的內網位址加入（就是啟動 log 裡的那個位址），不需要這個旗標：
+  `--public-url` 裡的 `{ip}` 會是這台主機的內網位址。以 `localhost` 加入的
+  （`agentapi hub join http://127.0.0.1:3290/hooks …`）則會回報 `127.0.0.1`。
+
+**從 5.17 或更早的版本升級：** 這些版本不需要旗標就會連 loopback 上的實例。升級後，hub 記得的
+loopback 網址實例會顯示無法連線並附上那個錯誤，hub 啟動時也會在 log 記下「The hub doesn't reach
+instances on its own machine (loopback) without --allow-loopback-instances」，列出這些實例。請在 hub 的
+`ExecStart` 加上 `--allow-loopback-instances`（或在它的環境變數檔加上
+`AGENTAPI_HUB_ALLOW_LOOPBACK_INSTANCES=1`）後重新啟動，或改用 hub 的內網位址讓那些主機重新加入。
 
 ### `agentapi host`
 
