@@ -164,12 +164,13 @@ func (r *uploadRefs) scanJSON(v any) bool {
 	return true
 }
 
-// startUploadPruning removes unused uploads now, every
-// uploadPruneInterval and when asked to (requestUploadPrune), until the
-// server stops.
+// startUploadPruning removes unused uploads now, before it returns, then
+// every uploadPruneInterval and when asked to (requestUploadPrune), until
+// the server stops. The run on start is done by the time NewServer
+// returns, so nothing races it.
 func (s *Server) startUploadPruning() {
+	s.pruneUploads(time.Now())
 	s.uploadPruneNow = make(chan struct{}, 1)
-	s.uploadPruneNow <- struct{}{}
 	s.uploadPruneDone = make(chan struct{})
 	go func() {
 		defer close(s.uploadPruneDone)
@@ -183,7 +184,6 @@ func (s *Server) startUploadPruning() {
 			case <-s.uploadPruneNow:
 			}
 			s.pruneUploads(time.Now())
-			s.uploadPruneRuns.Add(1)
 		}
 	}()
 }

@@ -99,9 +99,6 @@ type Server struct {
 	uploads         *uploadStore
 	uploadPruneNow  chan struct{} // nil until startUploadPruning
 	uploadPruneDone chan struct{} // closed once pruning stopped; nil until it starts
-	// uploadPruneRuns counts the finished runs of the pruning loop, so
-	// tests that age uploads by hand can wait for the one on start.
-	uploadPruneRuns atomic.Int64
 	cwd             string
 	clock           quartz.Clock
 	shutdownCtx     context.Context

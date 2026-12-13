@@ -48,7 +48,6 @@ func newQuietNativeServerConfig(t *testing.T, factory *nativetest.Factory, chang
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = srv.Stop(context.Background()) })
 	require.Eventually(t, srv.native.Idle, 5*time.Second, 5*time.Millisecond)
-	waitForStartupPrune(t, srv)
 	return srv, factory
 }
 
