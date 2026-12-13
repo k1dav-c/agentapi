@@ -1,6 +1,8 @@
 package server
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"os"
 	"path/filepath"
 	"testing"
@@ -89,6 +91,36 @@ func TestLoadServerOptions(t *testing.T) {
 			values: map[string]any{FlagStateDB: "/tmp/agent.db"},
 			check: func(t *testing.T, opts serverOptions) {
 				assert.Equal(t, "/tmp/agent.db", opts.stateDB)
+			},
+		},
+		"without --state-db, one database per port, agent and directory beside the config file": {
+			args:   []string{"claude"},
+			values: map[string]any{FlagPort: 3284, FlagConfig: "/srv/agentapi/config.yaml"},
+			check: func(t *testing.T, opts serverOptions) {
+				cwd, err := os.Getwd()
+				require.NoError(t, err)
+				sum := sha256.Sum256([]byte(cwd))
+				assert.Equal(t, filepath.Join("/srv/agentapi/state", "3284-claude-"+hex.EncodeToString(sum[:4])+".db"), opts.stateDB)
+				codex, err := loadServerOptions(flagsWith(map[string]any{FlagPort: 3284, FlagConfig: "/srv/agentapi/config.yaml"}), []string{"codex"})
+				require.NoError(t, err)
+				assert.NotEqual(t, opts.stateDB, codex.stateDB, "another agent, another file")
+				assert.NotEqual(t, defaultStateDB(flagsWith(nil), 3284, instanceapi.AgentTypeClaude, "/a"), defaultStateDB(flagsWith(nil), 3284, instanceapi.AgentTypeClaude, "/b"), "another directory, another file")
+			},
+		},
+		"--state-db off, none or empty turns the state database off; port 0 has none by default": {
+			args:   []string{"claude"},
+			values: map[string]any{FlagStateDB: "off", FlagPort: 3284},
+			check: func(t *testing.T, opts serverOptions) {
+				assert.Empty(t, opts.stateDB)
+				for _, values := range []map[string]any{
+					{FlagStateDB: "none", FlagPort: 3284},
+					{FlagStateDB: "", FlagPort: 3284},
+					{FlagPort: 0, FlagConfig: "/srv/agentapi/config.yaml"},
+				} {
+					other, err := loadServerOptions(flagsWith(values), []string{"claude"})
+					require.NoError(t, err)
+					assert.Empty(t, other.stateDB, values)
+				}
 			},
 		},
 		"a bound IPv6 address loses its brackets": {

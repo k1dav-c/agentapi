@@ -1,6 +1,8 @@
 package server
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -20,6 +22,7 @@ import (
 	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/native"
 	"github.com/coder/agentapi/lib/registry"
+	"github.com/coder/agentapi/lib/userconfig"
 	"github.com/coder/agentapi/lib/webhook"
 )
 
@@ -92,8 +95,9 @@ func loadServerOptions(flags flagSource, args []string) (serverOptions, error) {
 		pidFile:        expandHome(instanceapi.ExpandPlaceholders(flags.GetString(FlagPidFile), port)),
 		initialPrompt:  flags.GetString(FlagInitialPrompt),
 		// One setting in the config file serves every server of the user,
-		// each with its own file (also pidFile).
-		stateDB:     expandHome(instanceapi.ExpandPlaceholders(flags.GetString(FlagStateDB), port)),
+		// each with its own file (also pidFile). Unset, it is
+		// defaultStateDB, once the agent type is known.
+		stateDB:     stateDBSetting(flags, port),
 		terminal:    flags.GetBool(FlagTerminal),
 		policy:      native.Policy{AutoContinue: flags.GetBool(FlagAutoContinue)},
 		prices:      expandHome(flags.GetString(FlagPrices)),
@@ -124,6 +128,10 @@ func loadServerOptions(flags flagSource, args []string) (serverOptions, error) {
 			return serverOptions{}, err
 		}
 	}
+	if !flags.IsSet(FlagStateDB) && !opts.printOpenAPI {
+		cwd, _ := os.Getwd()
+		opts.stateDB = defaultStateDB(flags, port, opts.agentType, cwd)
+	}
 	switch {
 	case !flags.GetBool(FlagRegistry):
 		opts.registryDir = ""
@@ -145,6 +153,42 @@ func loadServerOptions(flags flagSource, args []string) (serverOptions, error) {
 		return serverOptions{}, fmt.Errorf("invalid --%s: %w", FlagBind, err)
 	}
 	return opts, nil
+}
+
+// stateDBSetting is the state database --state-db names: none when it is
+// empty, off or none, which turn the state database off.
+func stateDBSetting(flags flagSource, port int) string {
+	value := flags.GetString(FlagStateDB)
+	if value == "off" || value == "none" {
+		return ""
+	}
+	return expandHome(instanceapi.ExpandPlaceholders(value, port))
+}
+
+// defaultStateDB is the state database of a server without --state-db,
+// so that a restart, whatever its cause, keeps the conversation and the
+// agent resumes its session: state/<port>-<agent>-<directory>.db beside
+// the config file (~/.agentapi/state/3284-claude-1a2b3c4d.db), where
+// <directory> is the start of the SHA-256 of the working directory. A
+// database another agent or directory wrote is refused at startup
+// (checkRestoredIdentity), so each gets its own file; the same agent
+// started again in the same directory on the same port continues its
+// conversation. None on port 0, which every server on a random port
+// would share, or without a home directory for the config file.
+func defaultStateDB(flags flagSource, port int, agentType instanceapi.AgentType, cwd string) string {
+	if port == 0 || agentType == "" {
+		return ""
+	}
+	config := flags.GetString(FlagConfig)
+	if config == "" {
+		config, _ = userconfig.DefaultPath()
+	}
+	if config == "" {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(cwd))
+	name := fmt.Sprintf("%d-%s-%s.db", port, agentType, hex.EncodeToString(sum[:4]))
+	return expandHome(filepath.Join(filepath.Dir(config), "state", name))
 }
 
 // expandHome replaces a leading ~ of path, a path setting, with the home

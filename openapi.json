@@ -2033,7 +2033,7 @@
             "type": "string"
           },
           "task_id": {
-            "description": "The task the message belongs to: the ID of the user's message that started it (GET /tasks). Missing for a message from before the first task, and for a resumed session's messages, which belong to the task that started last before them.",
+            "description": "The task the message belongs to: the ID of the user's message that started it (GET /tasks). Missing for a message from before the first task.",
             "format": "int64",
             "type": "integer"
           },
@@ -2088,7 +2088,7 @@
             "type": "string"
           },
           "task_id": {
-            "description": "The task the message belongs to: the ID of the user's message that started it (GET /tasks). Missing for a message from before the first task, and for a resumed session's messages, which belong to the task that started last before them.",
+            "description": "The task the message belongs to: the ID of the user's message that started it (GET /tasks). Missing for a message from before the first task.",
             "format": "int64",
             "type": "integer"
           },
