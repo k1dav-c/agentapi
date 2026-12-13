@@ -2,11 +2,53 @@
 
 ## Unreleased
 
+### Upgrading
+
+- Hubs before 5.18 reached instances at loopback addresses without a flag. After upgrading, an
+  instance the hub kept at a loopback URL (e.g. `http://127.0.0.1:3286`) shows unreachable with
+  "127.0.0.1 is the hub's own machine (loopback): start the hub with --allow-loopback-instances
+  to reach it", and the hub lists them in its log at startup. Add `--allow-loopback-instances` to
+  the hub's `ExecStart` (or set `AGENTAPI_HUB_ALLOW_LOOPBACK_INSTANCES=1`) and restart, or join
+  those machines at the hub's LAN address. Instances on private LAN addresses are unaffected.
+- A hub with the default `--state` keeps `hub.db`; a hub with another `--state <name>.json` uses
+  `<name>.db` (a 5.17 `hub.db` it imported is renamed once).
+- Session cookies from before 5.18 stay valid until the first **Sign out everywhere**.
+
+### Features
+
+- The hub limits wrong tokens: after 10 in 10 minutes from one address (IPv6 by /64) at sign-in
+  or as a bearer token, it answers 429 with `Retry-After` until the oldest leaves the window.
+- **Sign out everywhere…** in the hub's settings (`POST /api/session/revoke-all`) ends every
+  browser's session, with its streams, proxied requests and the push devices it renewed; the
+  hub token keeps working.
+- The hub page and the chats in its frames name their protocol version and Tendyard build in the
+  handshake. When the hub restarts on another release, a kept chat frame of the old build loads
+  again the next time it shows, and the hub page offers its own reload.
+- Each release's notes on GitHub are this file's entries, which the release moves under its
+  version.
+
+### Performance
+
+- Syntax highlighting loads when the first code block with a language comes near the screen,
+  instead of with the chat: the chat's first load is 1312 KB → 1142 KB of JavaScript (410 KB →
+  362 KB transferred).
+
 ### Bug fixes
 
+- The hub reaches an instance only at an address it allows: no link-local (cloud metadata),
+  unspecified or multicast address, loopback only with `--allow-loopback-instances`, no
+  redirects, and an event URL with credentials, a query or a fragment is refused. A machine with
+  the hub's secret could point the hub, with the instance token, at any internal address.
+- Two hubs with their own `--state` in one directory no longer refuse each other: the database
+  is named after `--state`.
 - A session resumed from **Sessions** shows the agent's replies again. Its replies were loaded
   before its prompts, so they belonged to no task and the chat showed only the prompts; a
   reload didn't bring them back.
+
+### Internal
+
+- The Pi and Antigravity adapters share one session loop (`agentio.Session`), with no change in
+  what they report.
 
 ## v5.17.1
 
