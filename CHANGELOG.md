@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Bug fixes
+
+- A session resumed from **Sessions** shows the agent's replies again. Its replies were loaded
+  before its prompts, so they belonged to no task and the chat showed only the prompts; a
+  reload didn't bring them back.
+
 ## v5.17.1
 
 ### Bug fixes
