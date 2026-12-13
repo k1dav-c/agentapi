@@ -636,7 +636,9 @@ func (s *Server) SaveState(source string) error {
 		return nil
 	}
 	s.persistQueue()
-	s.stateDB.Flush()
+	if err := s.stateDB.Flush(); err != nil {
+		return fmt.Errorf("save the state database: %w", err)
+	}
 	s.logger.Info("Saved the state database", "source", source)
 	return nil
 }

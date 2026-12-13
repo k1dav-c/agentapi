@@ -520,8 +520,13 @@ state-db: ~/.agentapi/state/{port}.db
   the session are kept.
 - Writes are batched every 200 ms, so streaming doesn't wait for the disk.
   After a crash the last of them may be missing, so the conversation gets a
-  new epoch and clients load it again in full. Writes that keep failing are
-  reported as an error.
+  new epoch and clients load it again in full.
+- A write that fails is kept and tried again, with the changes made since,
+  waiting longer each time up to 30 s. If it still fails after a few tries, the chat shows a
+  warning, and another one when writes work again; until then the latest changes won't survive a
+  restart. A Tendyard that stops while writes fail logs the error and leaves the file marked as not
+  closed cleanly, so the next start gives the conversation a new epoch. If more than 20,000 rows
+  wait to be written, they are dropped and the chat shows an error.
 - A restored conversation doesn't get `--initial-prompt` again.
 - Webhook settings changed with `PUT /webhook` or in the Explorer apply after
   a restart, unless Tendyard starts with other webhook flags.
