@@ -75,11 +75,15 @@ func (a *Adapter) openPermission(rpcID json.RawMessage, p permissionParams) {
 	}
 	t := a.loop.tools[p.ToolCall.ToolCallID]
 	a.mu.Lock()
-	approve := perm.allow != "" && (a.bypass || a.modeID == acceptEditsMode && t != nil && a.isEdit(t))
-	if !approve {
-		a.permissions[id] = perm
-	}
+	bypass, acceptEdits := a.bypass, a.modeID == acceptEditsMode
 	a.mu.Unlock()
+	// isEdit reads the file system, so not under a.mu.
+	approve := perm.allow != "" && (bypass || acceptEdits && t != nil && a.isEdit(t))
+	if !approve {
+		a.mu.Lock()
+		a.permissions[id] = perm
+		a.mu.Unlock()
+	}
 	if approve {
 		// Bypass, or an edit in accept-edits: the adapter approves, once,
 		// as the user would. Like a call the agent runs without asking,
@@ -102,7 +106,7 @@ func (a *Adapter) isEdit(t *toolCall) bool {
 	if !editKinds[t.kind] {
 		return false
 	}
-	paths := append(slices.Clone(t.paths), t.edited...)
+	paths := slices.Concat(t.paths, t.edited)
 	if len(paths) == 0 {
 		return false
 	}
@@ -132,7 +136,7 @@ func inDir(dir, path string) bool {
 		path = filepath.Join(dir, path)
 	}
 	rel, err := filepath.Rel(realPath(dir), realPath(filepath.Clean(path)))
-	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
+	return err == nil && filepath.IsLocal(rel)
 }
 
 // realPath resolves the symlinks of path's longest part that exists: a

@@ -48,19 +48,22 @@ func DefaultPermissionMode(euid int, env []string) agentstate.PermissionMode {
 
 // RootWithoutSandbox reports whether a process that runs as euid with the
 // environment env is root outside a sandbox (IS_SANDBOX=1); see
-// DefaultPermissionMode.
+// DefaultPermissionMode. Callers pass the id the agent runs as: agy its
+// effective uid, Claude its real uid, as each agent checks.
 func RootWithoutSandbox(euid int, env []string) bool {
-	if euid != 0 {
-		return false
-	}
-	sandbox := ""
+	return euid == 0 && EnvValue(env, "IS_SANDBOX") != "1"
+}
+
+// EnvValue returns the value of the variable name in env, the last one if
+// it is set more than once (as exec does).
+func EnvValue(env []string, name string) string {
+	value := ""
 	for _, kv := range env {
-		// The last one wins, as exec has it.
-		if k, v, ok := strings.Cut(kv, "="); ok && k == "IS_SANDBOX" {
-			sandbox = v
+		if k, v, ok := strings.Cut(kv, "="); ok && k == name {
+			value = v
 		}
 	}
-	return sandbox != "1"
+	return value
 }
 
 // RootDefaultWarning is what an adapter logs once, at startup, when

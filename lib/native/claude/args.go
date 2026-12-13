@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/coder/agentapi/lib/native"
 	"github.com/coder/agentapi/lib/procenv"
 )
 
@@ -207,7 +208,7 @@ func parseArgs(args []string) (parsedArgs, error) {
 // session's environment and uid the user it runs as. It reports whether
 // it changed the mode.
 func (p *parsedArgs) avoidRootBypass(env []string, uid int) bool {
-	if uid != 0 || envValue(env, "IS_SANDBOX") == "1" || envTrue(envValue(env, "CLAUDE_CODE_BUBBLEWRAP")) {
+	if !native.RootWithoutSandbox(uid, env) || envTrue(native.EnvValue(env, "CLAUDE_CODE_BUBBLEWRAP")) {
 		return false
 	}
 	p.allowBypass = false
@@ -216,18 +217,6 @@ func (p *parsedArgs) avoidRootBypass(env []string, uid int) bool {
 	}
 	p.mode = modeDefault
 	return true
-}
-
-// envValue returns the value of the variable name in env, the last one if
-// it is set more than once (as exec does).
-func envValue(env []string, name string) string {
-	value := ""
-	for _, kv := range env {
-		if k, v, ok := strings.Cut(kv, "="); ok && k == name {
-			value = v
-		}
-	}
-	return value
 }
 
 // envTrue reports whether Claude Code reads value as an enabled flag.
