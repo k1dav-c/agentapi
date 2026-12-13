@@ -10,7 +10,8 @@ export function clampZoom(zoom: number): number {
 }
 
 // isMermaidLanguage reports whether a fenced block's class names Mermaid
-// ("language-mermaid", which rehype-highlight keeps beside "hljs").
+// ("language-mermaid", which stays beside "hljs" once the block is
+// highlighted).
 export function isMermaidLanguage(className: string | undefined): boolean {
   return /(?:^|\s)language-(?:mermaid|mmd)(?:\s|$)/.test(className ?? "");
 }

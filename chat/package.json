@@ -21,7 +21,6 @@
     "react-dropzone": "^14.4.1",
     "react-markdown": "^10.1.0",
     "react-textarea-autosize": "^8.5.9",
-    "rehype-highlight": "^7.0.2",
     "remark-breaks": "^4.0.0",
     "remark-gfm": "^4.0.1",
     "sonner": "^2.0.8",

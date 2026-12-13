@@ -138,6 +138,11 @@ the hub above.
   (react-dom/client, a hook) calls `withDOM` (`dom.ts`) for happy-dom's document and mounts with
   `render.tsx`; the others render on the server.
 
+- First load: a large library the first paint doesn't need loads when it is first needed, with
+  `next/dynamic` or `import()`: the Explorer, the file viewer, Issues, the hub's settings, Mermaid,
+  xterm, html-to-image, and highlight.js (`lib/markdown/lazy-highlight.ts`: code blocks show plain
+  until it loads). Check a new dependency's place in the build's chunks before it goes in.
+
 Run `bun run typecheck`, `bun lint` and `bun test` before a change goes in.
 
 <a id="what-the-chat-keeps-in-the-browser"></a>

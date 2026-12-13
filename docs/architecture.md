@@ -1525,7 +1525,13 @@ chat and `parseFromFrame` in the hub.
   `webhook-settings.tsx`), the Lineage panel of the
   subagents (`lineage.tsx`), the file viewer and the shell terminal
   (`shell-view.tsx`, from `/terminal/ws`, else `/terminal`, `lib/terminal-connection.ts`). Mermaid code blocks and `.mmd` files draw their
-  diagram in `mermaid-preview.tsx`, which imports Mermaid only when a diagram opens.
+  diagram in `mermaid-preview.tsx`, which imports Mermaid only when a diagram opens. A code block
+  that names its language renders plain, and `lib/markdown/lazy-highlight.ts` loads highlight.js
+  (`lib/markdown/code-block-highlight.ts`) once such a block comes near the screen or the browser is
+  idle; then every block repaints in color, the same text in spans inside the same `code` element,
+  which keeps its `data-md` mark for copying the Markdown. A block without a language stays plain,
+  as before (no detection). The file viewer highlights with the same lowlight instance
+  (`lib/highlight-langs.ts`), which comes with its dialog.
 - `lib/` holds the logic in plain modules with bun tests: task grouping, tool
   formatting, file references, diffs, slash commands, settings, usage, costs
   (`cost.ts`: a task's share of the session's calls, totals by period), the

@@ -1122,7 +1122,12 @@ service worker、web app manifest 和圖示在 `public/hub/`，由 `scripts/hub-
   它們的花費，`session-history.tsx`，以及 webhook 設定，`webhook-settings.tsx`）、sub agent 的
   Lineage 面板（`lineage.tsx`）、檔案檢視器以及 shell
   終端機（`shell-view.tsx`，來自 `/terminal/ws`，否則 `/terminal`，`lib/terminal-connection.ts`）。Mermaid 程式碼區塊和 `.mmd` 檔案由
-  `mermaid-preview.tsx` 畫出圖表，開啟圖表時才載入 Mermaid。
+  `mermaid-preview.tsx` 畫出圖表，開啟圖表時才載入 Mermaid。標明語言的程式碼區塊先以純文字
+  顯示，等這類區塊接近畫面或瀏覽器閒置時，`lib/markdown/lazy-highlight.ts` 才載入 highlight.js
+  （`lib/markdown/code-block-highlight.ts`），之後所有區塊改以顏色重繪：同樣的文字包進 span，仍在
+  同一個 `code` 元素裡，保留它複製 Markdown 用的 `data-md` 標記。沒有標明語言的區塊維持純文字，
+  和以前一樣（不自動偵測）。檔案檢視器用同一個 lowlight 實例（`lib/highlight-langs.ts`）上色，
+  隨它的對話框一起載入。
 - `lib/` 將邏輯封裝為獨立模組，並附有 Bun 測試：任務分組、工具格式化、檔案參照、diff、斜線
   指令、設定、用量、花費（`cost.ts`：任務在工作階段呼叫中的份額、各期間的加總）、chat 和 hub
   顯示的數量、金額與時間（`format.ts`）、終端機按鍵、驗證。`use-session-cost.ts` 會在回合結束時和回合執行中讀取 `GET /cost`；第一次讀取之後會帶上
