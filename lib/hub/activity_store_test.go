@@ -14,8 +14,11 @@ import (
 	"github.com/coder/agentapi/lib/instanceapi"
 )
 
+// The store's changes as the activity (lib/hub/activity) takes them,
+// read back through its routes; its own tests are in its package.
+
 // dayOf is the day date of body; it fails the test when body hasn't it.
-func dayOf(t *testing.T, body activityBody, date string) activityDay {
+func dayOf(t *testing.T, body activityDays, date string) activityDay {
 	t.Helper()
 	for _, day := range body.Days {
 		if day.Date == date {
@@ -26,13 +29,13 @@ func dayOf(t *testing.T, body activityBody, date string) activityDay {
 	return activityDay{}
 }
 
+func spendHour(at time.Time, usd float64, input int) instanceapi.SummaryHour {
+	return instanceapi.SummaryHour{Hour: at, USD: usd, Tokens: instanceapi.SummaryTokens{Input: input, Total: input}}
+}
+
 // spendSummary is a summary of scope that lists hours.
 func spendSummary(status instanceapi.AgentStatus, scope string, hours ...instanceapi.SummaryHour) instanceapi.SummaryBody {
 	return instanceapi.SummaryBody{Status: status, Attention: instanceapi.AttentionNone, Spend: &instanceapi.SummarySpend{Scope: scope, Hours: hours}}
-}
-
-func spendHour(at time.Time, usd float64, input int) instanceapi.SummaryHour {
-	return instanceapi.SummaryHour{Hour: at, USD: usd, Tokens: instanceapi.SummaryTokens{Input: input, Total: input}}
 }
 
 // The work time of each span that ends goes into the hours it covers; the
@@ -48,7 +51,6 @@ func TestActivityWork(t *testing.T) {
 	summarize(t, s.store, "dev:1", idleSummary)
 	today := dayOf(t, s.activityDays(time.UTC, 7), "2026-11-03")
 	assert.Equal(t, int64(1200), today.WorkSeconds)
-	assert.Equal(t, int64(600), s.activity.hours[time.Date(2026, 11, 3, 9, 0, 0, 0, time.UTC).Unix()].work, "split across the hours")
 
 	// Going on: counted as of the request, and once it ends, once.
 	summarize(t, s.store, "dev:1", workingSummary)
@@ -147,84 +149,37 @@ func TestActivitySpend(t *testing.T) {
 	summarize(t, s.store, "b", spendSummary(instanceapi.AgentStatusStable, "s1", spendHour(eight, 1, 100), spendHour(nine, 0.9, 30)))
 	day = dayOf(t, s.activityDays(time.UTC, 7), "2026-11-03")
 	assert.InDelta(t, 3.75, day.USD, 1e-9)
-	assert.Empty(t, s.activity.recent)
 	assert.Equal(t, "2026-11-03", s.activityDays(time.UTC, 7).Since)
 }
 
-// The days are those of the time zone asked for: an hour counts in the
-// day it starts in there.
-func TestActivityTimeZone(t *testing.T) {
-	a := emptyActivity(time.Date(2026, 11, 3, 0, 0, 0, 0, time.UTC))
-	now := time.Date(2026, 11, 3, 20, 30, 0, 0, time.UTC)
-	a.setSpend("s", activityWho{}, []instanceapi.SummaryHour{
-		spendHour(time.Date(2026, 11, 3, 15, 0, 0, 0, time.UTC), 1, 1),
-		spendHour(time.Date(2026, 11, 3, 16, 0, 0, 0, time.UTC), 2, 2),
-	}, now)
-	taipei, err := time.LoadLocation("Asia/Taipei")
+// An instance's work goes to its agent and project; an agent the hub
+// doesn't know is other, and an instance without a name is its ID. (How
+// the breakdown splits it by UTC day: lib/hub/activity's tests.)
+func TestActivityByWork(t *testing.T) {
+	clock := workClock(t) // 2026-11-03 09:00 UTC
+	s, err := newTrackedStore("", slog.New(slog.DiscardHandler), clock)
 	require.NoError(t, err)
-	body := a.days(taipei, 3, now, nil)
-	assert.Equal(t, "Asia/Taipei", body.TimeZone)
-	require.Len(t, body.Days, 3)
-	assert.Equal(t, []string{"2026-11-02", "2026-11-03", "2026-11-04"}, []string{body.Days[0].Date, body.Days[1].Date, body.Days[2].Date})
-	assert.InDelta(t, 1.0, body.Days[1].USD, 1e-9, "15:00 UTC is 23:00 in Taipei")
-	assert.InDelta(t, 2.0, body.Days[2].USD, 1e-9, "16:00 UTC is midnight")
-	assert.Equal(t, "2026-11-03", body.Since)
-}
+	_, _ = s.update("dev:1", true, func(i *Instance) {
+		i.URL, i.AgentType, i.Name = "http://dev:1", instanceapi.AgentTypeClaude, "checkout-api"
+	})
+	_, _ = s.update("dev:2", true, func(i *Instance) { i.URL, i.AgentType = "http://dev:2", "aider" })
+	assert.Empty(t, s.wrapped(2026).BreakdownSince, "nothing recorded yet")
 
-// The activity keeps a year and a day; the scopes it keeps apart are
-// bounded.
-func TestActivityPrune(t *testing.T) {
-	start := time.Date(2025, 11, 1, 0, 0, 0, 0, time.UTC)
-	a := emptyActivity(start)
-	a.addWork(activityWho{id: "dev:1"}, start, start.Add(time.Hour), start)
-	a.setSpend("s", activityWho{}, []instanceapi.SummaryHour{spendHour(start, 1, 1)}, start)
-	later := start.Add(activityKeep + 2*time.Hour)
-	a.addWork(activityWho{id: "dev:1"}, later.Add(-time.Hour), later, later)
-	assert.Len(t, a.hours, 1, "the year-old hours went")
-	assert.Empty(t, a.recent)
+	summarize(t, s.store, "dev:1", workingSummary)
+	summarize(t, s.store, "dev:2", workingSummary)
+	clock.Advance(15 * time.Hour) // to 00:00 the next day
+	clock.Advance(30 * time.Minute)
+	summarize(t, s.store, "dev:1", idleSummary)
+	summarize(t, s.store, "dev:2", idleSummary)
 
-	for n := range maxActivityScopes + 5 {
-		a.setSpend(string(rune('a'+n%26))+time.Duration(n).String(), activityWho{}, []instanceapi.SummaryHour{spendHour(later.Truncate(time.Hour), 1, 1)}, later)
-	}
-	assert.Len(t, a.recent, maxActivityScopes)
-}
+	year := s.wrapped(2026)
+	assert.Equal(t, map[string]int64{"claude": 15*3600 + 1800, "other": 15*3600 + 1800}, year.agents())
+	assert.Equal(t, map[string]int64{"checkout-api": 15*3600 + 1800, "dev:2": 15*3600 + 1800}, year.projects())
+	assert.Equal(t, "2026-11-04", year.BreakdownSince, "since the first row")
 
-// The activity in the database: read back the same; an hour that became
-// final while the hub didn't run adds up when it starts again; an
-// activity.json that doesn't parse is moved aside and not imported.
-func TestActivityFile(t *testing.T) {
-	dir := t.TempDir()
-	now := time.Date(2026, 11, 3, 9, 30, 0, 0, time.UTC)
-	a, closeA, err := openActivity(dir, now)
-	require.NoError(t, err)
-	a.addWork(activityWho{id: "dev:1"}, now.Add(-2*time.Hour), now, now)
-	a.setSpend("s", activityWho{}, []instanceapi.SummaryHour{spendHour(now.Truncate(time.Hour), 1.25, 40)}, now)
-	a.setSpend("old", activityWho{}, []instanceapi.SummaryHour{spendHour(now.Add(-47*time.Hour).Truncate(time.Hour), 2, 2)}, now)
-	require.NoError(t, closeA())
-
-	read, closeRead, err := openActivity(dir, now)
-	require.NoError(t, err)
-	assert.Equal(t, a.days(time.UTC, 3, now, nil), read.days(time.UTC, 3, now, nil))
-	assert.Equal(t, a.counted["dev:1"].Unix(), read.counted["dev:1"].Unix())
-	assert.Equal(t, a.started, read.started)
-	require.NoError(t, closeRead())
-
-	// Read two days on: the old scope's hour is final.
-	later, closeLater, err := openActivity(dir, now.Add(24*time.Hour))
-	require.NoError(t, err)
-	assert.NotContains(t, later.recent, "old")
-	require.Contains(t, later.hours, now.Add(-47*time.Hour).Truncate(time.Hour).Unix())
-	assert.InDelta(t, 2.0, later.hours[now.Add(-47*time.Hour).Truncate(time.Hour).Unix()].usd, 1e-9)
-	require.NoError(t, closeLater())
-
-	damaged := t.TempDir()
-	path := filepath.Join(damaged, "activity.json")
-	require.NoError(t, os.WriteFile(path, []byte("{nope"), 0o600))
-	fresh, closeFresh, err := openActivity(damaged, now)
-	require.NoError(t, err)
-	assert.Empty(t, fresh.hours)
-	matches, err := filepath.Glob(path + ".corrupt-*")
-	require.NoError(t, err)
-	assert.Len(t, matches, 1)
-	require.NoError(t, closeFresh())
+	// Forgetting one at work counts its work too.
+	summarize(t, s.store, "dev:1", workingSummary)
+	clock.Advance(time.Minute)
+	require.True(t, s.remove("dev:1"))
+	assert.Equal(t, int64(15*3600+1860), s.wrapped(2026).agents()["claude"])
 }

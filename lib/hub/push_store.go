@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/coder/agentapi/lib/hub/internal/hubkit"
 	"github.com/coder/agentapi/lib/hubdb"
 	"github.com/coder/agentapi/lib/webpush"
 )
@@ -112,7 +113,7 @@ func newPushStore(db *hubdb.DB, tokenID string, logger *slog.Logger) (*pushStore
 		return db.Document(docPush, pushVersion, s.snapshot, persistInterval)
 	}
 	var stored pushFile
-	loaded, err := loadDocument(db, docPush, &stored, pushPolicy)
+	loaded, err := hubkit.LoadDocument(db, docPush, &stored, pushPolicy)
 	if err != nil {
 		return nil, err
 	}

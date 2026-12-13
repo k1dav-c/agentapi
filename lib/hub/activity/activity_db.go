@@ -1,4 +1,4 @@
-package hub
+package activity
 
 import (
 	"database/sql"
@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/coder/agentapi/lib/dispatch"
+	"github.com/coder/agentapi/lib/hub/internal/hubkit"
 	"github.com/coder/agentapi/lib/hubdb"
 )
 
@@ -88,7 +89,7 @@ func spendArgs(s activitySpend) []any {
 
 // Persist writes the rows of the activity that changed, in tx (a
 // hubdb.Part).
-func (a *activity) Persist(tx *sql.Tx) (func(bool), error) {
+func (a *Activity) Persist(tx *sql.Tx) (func(bool), error) {
 	a.mu.Lock()
 	dirty := a.dirty
 	a.dirty = newActivityDirty()
@@ -111,7 +112,7 @@ func (a *activity) Persist(tx *sql.Tx) (func(bool), error) {
 
 // statementsLocked are the writes of what dirty names, as the activity has
 // it. Caller holds a.mu.
-func (a *activity) statementsLocked(dirty activityDirty) []statement {
+func (a *Activity) statementsLocked(dirty activityDirty) []statement {
 	var out []statement
 	add := func(query string, args ...any) { out = append(out, statement{query, args}) }
 	for at := range dirty.hours {
@@ -176,7 +177,7 @@ ON CONFLICT (key, day) DO UPDATE SET work = excluded.work, usd = excluded.usd, c
 
 // markAllLocked has the database write the whole activity. Caller holds
 // a.mu.
-func (a *activity) markAllLocked() {
+func (a *Activity) markAllLocked() {
 	for at := range a.hours {
 		a.dirty.hours[at] = struct{}{}
 	}
@@ -200,8 +201,8 @@ func (a *activity) markAllLocked() {
 	a.dirty.meta = true
 }
 
-// newActivity returns the activity kept in db (nil keeps none), at now.
-func newActivity(db *hubdb.DB, now time.Time) (*activity, error) {
+// New returns the activity kept in db (nil keeps none), at now.
+func New(db *hubdb.DB, now time.Time) (*Activity, error) {
 	a := emptyActivity(now)
 	if db == nil {
 		return a, nil
@@ -224,7 +225,7 @@ func newActivity(db *hubdb.DB, now time.Time) (*activity, error) {
 }
 
 // read takes what the database keeps.
-func (a *activity) read(db *sql.DB) error {
+func (a *Activity) read(db *sql.DB) error {
 	meta := func(key string) (time.Time, error) {
 		value, err := hubdb.GetMeta(db, key)
 		if err != nil || value == "" {
@@ -253,7 +254,7 @@ func (a *activity) read(db *sql.DB) error {
 		s.tokens.Total = s.tokens.Input + s.tokens.Output + s.tokens.CacheWrite + s.tokens.CacheRead
 		return s, err
 	}
-	if err := each(db, "SELECT at, work, usd, input, output, cache_write, cache_read FROM activity_hours", func(scan func(...any) error) error {
+	if err := hubkit.Each(db, "SELECT at, work, usd, input, output, cache_write, cache_read FROM activity_hours", func(scan func(...any) error) error {
 		var at, work int64
 		spend, err := scanSpend(scan, &at, &work)
 		a.hours[at] = &activityHour{work: work, activitySpend: spend}
@@ -261,7 +262,7 @@ func (a *activity) read(db *sql.DB) error {
 	}); err != nil {
 		return err
 	}
-	if err := each(db, "SELECT scope, at, usd, input, output, cache_write, cache_read FROM activity_recent", func(scan func(...any) error) error {
+	if err := hubkit.Each(db, "SELECT scope, at, usd, input, output, cache_write, cache_read FROM activity_recent", func(scan func(...any) error) error {
 		var scope string
 		var at int64
 		spend, err := scanSpend(scan, &scope, &at)
@@ -273,7 +274,7 @@ func (a *activity) read(db *sql.DB) error {
 	}); err != nil {
 		return err
 	}
-	if err := each(db, "SELECT instance_id, end FROM activity_counted", func(scan func(...any) error) error {
+	if err := hubkit.Each(db, "SELECT instance_id, end FROM activity_counted", func(scan func(...any) error) error {
 		var id string
 		var end int64
 		err := scan(&id, &end)
@@ -282,7 +283,7 @@ func (a *activity) read(db *sql.DB) error {
 	}); err != nil {
 		return err
 	}
-	if err := each(db, "SELECT key, day, work, usd, count FROM activity_by", func(scan func(...any) error) error {
+	if err := hubkit.Each(db, "SELECT key, day, work, usd, count FROM activity_by", func(scan func(...any) error) error {
 		var key string
 		var day int64
 		var row activityRow
@@ -295,16 +296,16 @@ func (a *activity) read(db *sql.DB) error {
 	}); err != nil {
 		return err
 	}
-	if err := each(db, "SELECT scope, agent, project FROM activity_scopes", func(scan func(...any) error) error {
+	if err := hubkit.Each(db, "SELECT scope, agent, project FROM activity_scopes", func(scan func(...any) error) error {
 		var scope string
-		var who activityWho
+		var who Who
 		err := scan(&scope, &who.agent, &who.project)
 		a.scopes[scope] = who
 		return err
 	}); err != nil {
 		return err
 	}
-	return each(db, "SELECT job, round, state, pr FROM activity_jobs", func(scan func(...any) error) error {
+	return hubkit.Each(db, "SELECT job, round, state, pr FROM activity_jobs", func(scan func(...any) error) error {
 		var key, state string
 		var job jobRound
 		err := scan(&key, &job.round, &state, &job.pr)
@@ -314,25 +315,10 @@ func (a *activity) read(db *sql.DB) error {
 	})
 }
 
-// each calls row with the scan of each row query returns.
-func each(db *sql.DB, query string, row func(scan func(...any) error) error) error {
-	rows, err := db.Query(query)
-	if err != nil {
-		return err
-	}
-	for rows.Next() {
-		if err := row(rows.Scan); err != nil {
-			_ = rows.Close()
-			return err
-		}
-	}
-	return closeRows(rows)
-}
-
-// importActivity imports activity.json of a hub before the database
+// Import imports activity.json of a hub before the database
 // (activityPolicy): one that doesn't parse is moved aside and the hub
 // starts a new activity.
-func importActivity(tx *sql.Tx, path string, logger *slog.Logger, now time.Time) (bool, error) {
+func Import(tx *sql.Tx, path string, logger *slog.Logger, now time.Time) (bool, error) {
 	a, ok := readActivityFile(path, logger, now)
 	if !ok {
 		return false, nil

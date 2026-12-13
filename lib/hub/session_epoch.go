@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"sync"
 
+	"github.com/coder/agentapi/lib/hub/internal/hubkit"
 	"github.com/coder/agentapi/lib/hubdb"
 	"github.com/coder/agentapi/lib/jsonapi"
 )
@@ -99,12 +100,12 @@ type revokeSessionsBody struct {
 // requests with it, are unaffected.
 func (h *Hub) revokeSessions(w http.ResponseWriter, r *http.Request) {
 	if h.config.NoToken {
-		writeError(w, http.StatusConflict, "this hub has no token (--no-token), so no sessions to end")
+		hubkit.WriteError(w, http.StatusConflict, "this hub has no token (--no-token), so no sessions to end")
 		return
 	}
 	if err := h.sessions.advance(); err != nil {
 		h.logger.Error("Failed to keep the sessions' new epoch; every session stays", "error", err)
-		writeError(w, http.StatusInternalServerError, "the hub couldn't keep the change: "+err.Error())
+		hubkit.WriteError(w, http.StatusInternalServerError, "the hub couldn't keep the change: "+err.Error())
 		return
 	}
 	ended := h.push.devices.endSessions()

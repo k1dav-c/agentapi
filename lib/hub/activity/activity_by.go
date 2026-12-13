@@ -1,4 +1,4 @@
-package hub
+package activity
 
 import (
 	"cmp"
@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/coder/quartz"
 
 	"github.com/coder/agentapi/lib/dispatch"
 	"github.com/coder/agentapi/lib/instanceapi"
@@ -45,25 +47,26 @@ type activityRow struct {
 	count int64
 }
 
-// activityWho is the instance work or spend is of, as the breakdown's
+// Who is the instance work or spend is of, as the breakdown's
 // keys: its ID, agent/<type> and project/<name>. A part left empty isn't
 // recorded.
-type activityWho struct {
+type Who struct {
 	id      string
 	agent   string
 	project string
 }
 
-// whoOf is who i is to the activity.
-func whoOf(i *Instance) activityWho {
+// WhoOf is who the instance id, of the agent type agentType and named
+// name, is to the activity.
+func WhoOf(id, name string, agentType instanceapi.AgentType) Who {
 	agent := "other"
-	if slices.ContainsFunc(instanceapi.Agents(), func(a instanceapi.Agent) bool { return a.Type == i.AgentType }) {
-		agent = string(i.AgentType)
+	if slices.ContainsFunc(instanceapi.Agents(), func(a instanceapi.Agent) bool { return a.Type == agentType }) {
+		agent = string(agentType)
 	}
-	return activityWho{id: i.ID, agent: "agent/" + agent, project: "project/" + cmp.Or(i.Name, i.ID)}
+	return Who{id: id, agent: "agent/" + agent, project: "project/" + cmp.Or(name, id)}
 }
 
-// activityScopeWho is a scope's activityWho in activity.json.
+// activityScopeWho is a scope's Who in activity.json.
 type activityScopeWho struct {
 	Agent   string `json:"agent,omitempty"`
 	Project string `json:"project,omitempty"`
@@ -81,7 +84,7 @@ func dayOfUTC(at int64) int64 {
 
 // rowLocked is key's row of the UTC day of at, made when missing; nil when
 // the breakdown has no room for a new key. Caller holds a.mu.
-func (a *activity) rowLocked(key string, at int64, now time.Time) *activityRow {
+func (a *Activity) rowLocked(key string, at int64, now time.Time) *activityRow {
 	rows, ok := a.by[key]
 	if !ok {
 		if len(a.by) >= maxActivityKeys && !alwaysKept(key) {
@@ -106,7 +109,7 @@ func (a *activity) rowLocked(key string, at int64, now time.Time) *activityRow {
 
 // addByLocked adds work seconds and usd at at to who's agent and project.
 // Caller holds a.mu.
-func (a *activity) addByLocked(who activityWho, at, work int64, usd float64, now time.Time) {
+func (a *Activity) addByLocked(who Who, at, work int64, usd float64, now time.Time) {
 	if work == 0 && usd == 0 {
 		return
 	}
@@ -122,7 +125,7 @@ func (a *activity) addByLocked(who activityWho, at, work int64, usd float64, now
 }
 
 // addCountLocked counts one under key at now. Caller holds a.mu.
-func (a *activity) addCountLocked(key string, now time.Time) {
+func (a *Activity) addCountLocked(key string, now time.Time) {
 	a.foldLocked(now)
 	if row := a.rowLocked(key, now.Unix(), now); row != nil {
 		row.count++
@@ -133,7 +136,7 @@ func (a *activity) addCountLocked(key string, now time.Time) {
 // pruneByLocked forgets the breakdown's days older than keep, and whose
 // the scopes no longer in recent are, and reports whether it forgot any
 // day. Caller holds a.mu.
-func (a *activity) pruneByLocked(keep time.Time) bool {
+func (a *Activity) pruneByLocked(keep time.Time) bool {
 	changed := false
 	for key, rows := range a.by {
 		for day := range rows {
@@ -157,7 +160,7 @@ func (a *activity) pruneByLocked(keep time.Time) bool {
 }
 
 // loadBy takes the breakdown file keeps.
-func (a *activity) loadBy(file activityFile) {
+func (a *Activity) loadBy(file activityFile) {
 	if !file.BySince.IsZero() {
 		a.bySince = file.BySince
 	}
@@ -169,7 +172,7 @@ func (a *activity) loadBy(file activityFile) {
 		a.by[key] = kept
 	}
 	for scope, who := range file.Scopes {
-		a.scopes[scope] = activityWho{agent: who.Agent, project: who.Project}
+		a.scopes[scope] = Who{agent: who.Agent, project: who.Project}
 	}
 }
 
@@ -177,7 +180,7 @@ func (a *activity) loadBy(file activityFile) {
 // in loc), and the day the breakdown started in loc ("" before it did).
 // A row counts in the day of loc its UTC day's noon falls in: the rows
 // are UTC days, which a time zone's days straddle.
-func (a *activity) breakdown(loc *time.Location, from, to string) (map[string]activityRow, string) {
+func (a *Activity) breakdown(loc *time.Location, from, to string) (map[string]activityRow, string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	sums := map[string]activityRow{}
@@ -213,7 +216,7 @@ type jobRound struct {
 // its pull request opened, the round done with a pull request. Each
 // round's counts once: a new round starts with no pull request. Caller
 // holds a.mu.
-func (a *activity) countJobLocked(before, after jobRound, now time.Time) {
+func (a *Activity) countJobLocked(before, after jobRound, now time.Time) {
 	newRound := after.round != before.round
 	if newRound {
 		a.addCountLocked(byIssues, now)
@@ -234,7 +237,7 @@ func (a *activity) countJobLocked(before, after jobRound, now time.Time) {
 // unless the counter never ran on this database (the first start after a
 // hub before it, which counted from the board as it started): then the
 // jobs only tell it where they stand.
-func (a *activity) countJobs(jobs map[string]jobRound, now time.Time) {
+func (a *Activity) countJobs(jobs map[string]jobRound, now time.Time) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	tracked := a.jobsTracked
@@ -271,15 +274,15 @@ func jobRounds(board dispatch.Board) map[string]jobRound {
 	return jobs
 }
 
-// countIssues follows the dispatch's jobs until ctx ends and counts what
+// CountIssues follows the dispatch's jobs until ctx ends and counts what
 // they do in the activity (countJobs), from where the database last
 // counted them: what they did while the hub didn't run, or after the
 // count it last wrote, counts too, once.
-func (h *Hub) countIssues(ctx context.Context, d *dispatch.Service) {
+func (a *Activity) CountIssues(ctx context.Context, d *dispatch.Service, clock quartz.Clock) {
 	changed, cancel := d.Subscribe()
 	defer cancel()
 	for {
-		h.activity.countJobs(jobRounds(d.Board()), h.clock.Now())
+		a.countJobs(jobRounds(d.Board()), clock.Now())
 		select {
 		case <-ctx.Done():
 			return

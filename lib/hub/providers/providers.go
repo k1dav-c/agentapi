@@ -1,24 +1,23 @@
-package hub
+package providers
 
 import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"maps"
 	"net/http"
 	"slices"
 	"strconv"
 	"sync"
 
+	"github.com/coder/agentapi/lib/hub/internal/hubkit"
 	"github.com/coder/agentapi/lib/hubdb"
-	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/jsonapi"
 	"github.com/coder/agentapi/lib/provider"
 )
 
-// maxProviders is how many model providers the hub keeps.
-const maxProviders = 50
+// MaxProviders is how many model providers the hub keeps.
+const MaxProviders = 50
 
 // providerView is a model provider as the hub's page sees it: without its
 // key.
@@ -80,7 +79,7 @@ type providersFile struct {
 func newProviderStore(db *hubdb.DB) (*providerStore, error) {
 	s := &providerStore{revision: 1, db: db}
 	var stored providersFile
-	loaded, err := loadDocument(db, docProviders, &stored, providersPolicy)
+	loaded, err := hubkit.LoadDocument(db, DocProviders, &stored, providersPolicy)
 	if err != nil || !loaded {
 		return s, err
 	}
@@ -146,8 +145,8 @@ func (s *providerStore) state() ([]provider.Provider, map[string]map[string]stri
 // key is inherited only at unchanged effective endpoints; a changed endpoint
 // requires an explicit replacement, and an explicitly empty key removes it.
 func (s *providerStore) replace(expected string, change []providerChange) (providersBody, error) {
-	if len(change) > maxProviders {
-		return providersBody{}, fmt.Errorf("the hub keeps at most %d model providers", maxProviders)
+	if len(change) > MaxProviders {
+		return providersBody{}, fmt.Errorf("the hub keeps at most %d model providers", MaxProviders)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -218,7 +217,7 @@ func (s *providerStore) save(list []provider.Provider, choices map[string]map[st
 	if err != nil {
 		return err
 	}
-	return saveDocument(s.db, docProviders, providersVersion, data)
+	return hubkit.SaveDocument(s.db, DocProviders, providersVersion, data)
 }
 
 func viewProviders(list []provider.Provider, choices map[string]map[string]string) providersBody {
@@ -232,11 +231,11 @@ func viewProviders(list []provider.Provider, choices map[string]map[string]strin
 
 // getProviders answers the model providers, without their keys, with
 // their models' prices (GET /api/providers).
-func (h *Hub) getProviders(w http.ResponseWriter, _ *http.Request) {
-	list, choices, revision := h.providers.state()
+func (s *Service) getProviders(w http.ResponseWriter, _ *http.Request) {
+	list, choices, revision := s.store.state()
 	body := viewProviders(list, choices)
 	body.Revision = revision
-	h.withPrices(&body)
+	s.withPrices(&body)
 	jsonapi.Write(w, http.StatusOK, body)
 }
 
@@ -244,64 +243,28 @@ func (h *Hub) getProviders(w http.ResponseWriter, _ *http.Request) {
 // client's revision is still current, which the AgentAPIs that report to the
 // hub get within a minute. A stale list is 409, an invalid one 400; both
 // change nothing.
-func (h *Hub) setProviders(w http.ResponseWriter, r *http.Request) {
+func (s *Service) setProviders(w http.ResponseWriter, r *http.Request) {
 	var body providersChange
 	if err := jsonapi.ReadLimit(w, r, &body, 1<<20); err != nil || body.Providers == nil || body.Revision == "" {
-		writeError(w, http.StatusBadRequest, `send {"revision": ..., "providers": [{"id": ..., "base_url": ..., "api_key": ...}, ...]}`)
+		hubkit.WriteError(w, http.StatusBadRequest, `send {"revision": ..., "providers": [{"id": ..., "base_url": ..., "api_key": ...}, ...]}`)
 		return
 	}
-	kept, err := h.providers.replace(body.Revision, body.Providers)
+	kept, err := s.store.replace(body.Revision, body.Providers)
 	switch {
 	case errors.Is(err, errProviderRevision):
-		writeError(w, http.StatusConflict, err.Error()+"; read the current list and retry")
+		hubkit.WriteError(w, http.StatusConflict, err.Error()+"; read the current list and retry")
 		return
 	case errors.Is(err, provider.ErrInvalid):
-		writeError(w, http.StatusBadRequest, err.Error())
+		hubkit.WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	case err != nil:
-		h.logger.Error("Failed to keep the model providers", "error", err)
-		writeError(w, http.StatusInternalServerError, "failed to keep the model providers")
+		s.logger.Error("Failed to keep the model providers", "error", err)
+		hubkit.WriteError(w, http.StatusInternalServerError, "failed to keep the model providers")
 		return
 	}
-	h.logger.Info("The model providers changed", "providers", len(kept.Providers))
-	h.withPrices(&kept)
+	s.logger.Info("The model providers changed", "providers", len(kept.Providers))
+	s.withPrices(&kept)
 	jsonapi.Write(w, http.StatusOK, kept)
-}
-
-// syncProviders answers an AgentAPI the model providers, keys and their
-// models' prices included, sealed with the hub's secret (POST
-// /api/providers/sync). The request is signed with the secret, as webhook
-// events are: every machine that joined the hub gets the keys.
-func (h *Hub) syncProviders(w http.ResponseWriter, r *http.Request) {
-	body, err := io.ReadAll(io.LimitReader(r.Body, 64<<10))
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "unreadable request")
-		return
-	}
-	if err := instanceapi.Verify(h.config.Secret, r.Header, body, h.clock.Now()); err != nil {
-		if ok, suppressed := h.badSignatures.allow(h.clock.Now(), badSignatureLogEvery); ok {
-			h.logger.Warn("Refused a request for the model providers with an invalid or missing signature, or more than 10 minutes off",
-				"reason", err, "from", r.RemoteAddr, "refused_since_last_logged", suppressed)
-		}
-		writeError(w, http.StatusUnauthorized, "invalid signature: "+err.Error())
-		return
-	}
-	var request provider.SyncRequest
-	if err := json.Unmarshal(body, &request); err != nil || request.Nonce == "" {
-		writeError(w, http.StatusBadRequest, `send {"nonce": ...}`)
-		return
-	}
-	list, choices, _ := h.providers.state()
-	for i, p := range list {
-		list[i].Prices = h.prices.prices(p, choices[p.ID])
-	}
-	sealed, err := provider.Seal(h.config.Secret, list)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "failed to seal the model providers")
-		return
-	}
-	proof := instanceapi.Sign(h.config.Secret, request.Nonce, []byte(sealed))
-	jsonapi.Write(w, http.StatusOK, provider.SyncResponse{Sealed: sealed, Nonce: request.Nonce, Proof: proof})
 }
 
 // providerCheck is the body of POST /api/providers/check: a provider as
@@ -322,16 +285,16 @@ type providerCheckResult struct {
 // /api/providers/check), so the page can tell whether its URL and key
 // work before it saves them. A provider that doesn't answer with its
 // models is 502, with the reason.
-func (h *Hub) checkProvider(w http.ResponseWriter, r *http.Request) {
+func (s *Service) checkProvider(w http.ResponseWriter, r *http.Request) {
 	var body providerCheck
 	if err := jsonapi.ReadLimit(w, r, &body, 64<<10); err != nil {
-		writeError(w, http.StatusBadRequest, `send {"base_url": ..., "api_key": ...}`)
+		hubkit.WriteError(w, http.StatusBadRequest, `send {"base_url": ..., "api_key": ...}`)
 		return
 	}
 	p := body.Provider
-	key, changed := providerAPIKey(h.providers.get(), p, body.APIKey)
+	key, changed := providerAPIKey(s.store.get(), p, body.APIKey)
 	if changed {
-		writeError(w, http.StatusBadRequest, "api_key is required when a provider URL changes")
+		hubkit.WriteError(w, http.StatusBadRequest, "api_key is required when a provider URL changes")
 		return
 	}
 	p.APIKey = key
@@ -340,14 +303,14 @@ func (h *Hub) checkProvider(w http.ResponseWriter, r *http.Request) {
 		p.ID = "check"
 	}
 	if err := p.Validate(); err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		hubkit.WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	started := h.clock.Now()
+	started := s.clock.Now()
 	models, err := provider.ListModels(r.Context(), nil, p)
 	if err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		hubkit.WriteError(w, http.StatusBadGateway, err.Error())
 		return
 	}
-	jsonapi.Write(w, http.StatusOK, providerCheckResult{Models: models, LatencyMS: h.clock.Since(started).Milliseconds()})
+	jsonapi.Write(w, http.StatusOK, providerCheckResult{Models: models, LatencyMS: s.clock.Since(started).Milliseconds()})
 }

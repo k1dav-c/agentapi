@@ -11,8 +11,10 @@ import (
 	"time"
 
 	"github.com/coder/agentapi/lib/dispatch"
+	"github.com/coder/agentapi/lib/hub/activity"
+	"github.com/coder/agentapi/lib/hub/internal/hubkit"
+	"github.com/coder/agentapi/lib/hub/providers"
 	"github.com/coder/agentapi/lib/hubdb"
-	"github.com/coder/agentapi/lib/jsonstate"
 )
 
 // The hub keeps everything in one SQLite database next to its --state path
@@ -26,12 +28,10 @@ import (
 // The documents of the database: what a JSON file kept whole, as that file
 // had it.
 const (
-	docSettings   = "settings"
-	docPush       = "push"
-	docProviders  = "providers"
-	docOpenRouter = "openrouter"
-	docDispatch   = "dispatch"
-	docGitHubApp  = "github_app"
+	docSettings  = "settings"
+	docPush      = "push"
+	docDispatch  = "dispatch"
+	docGitHubApp = "github_app"
 	// settingsVersion is the version of the settings document.
 	settingsVersion = 1
 	// dispatchVersion and appVersion are those of the dispatch's documents
@@ -223,12 +223,12 @@ func (s *Storage) importLegacy(statePath string, opts StorageOptions) error {
 		{deliveriesPath(statePath), func(tx *sql.Tx, path string) (bool, error) {
 			return importDeliveries(tx, path, s.logger, opts.Now())
 		}},
-		{activityPath(statePath), func(tx *sql.Tx, path string) (bool, error) {
-			return importActivity(tx, path, s.logger, opts.Now())
+		{activity.Path(statePath), func(tx *sql.Tx, path string) (bool, error) {
+			return activity.Import(tx, path, s.logger, opts.Now())
 		}},
-		{filepath.Join(dir, "push.json"), importDocument(docPush, pushVersion, pushPolicy, func() any { return &pushFile{} }, s.logger)},
-		{filepath.Join(dir, "providers.json"), importDocument(docProviders, providersVersion, providersPolicy, func() any { return &providersFile{} }, s.logger)},
-		{filepath.Join(dir, "openrouter.json"), importDocument(docOpenRouter, priceCacheFormat, openRouterPolicy, func() any { return &priceCache{} }, s.logger)},
+		{filepath.Join(dir, "push.json"), hubkit.ImportDocument(docPush, pushVersion, pushPolicy, func() any { return &pushFile{} }, s.logger)},
+		{filepath.Join(dir, "providers.json"), providers.ImportProviders(s.logger)},
+		{filepath.Join(dir, "openrouter.json"), providers.ImportPrices(s.logger)},
 	}
 	if opts.Dispatch {
 		files = append(files,
@@ -277,30 +277,6 @@ func (s *Storage) importLegacy(statePath string, opts StorageOptions) error {
 	return nil
 }
 
-// importDocument imports a file the database keeps whole, as the document
-// name of version, under its policy, read into a new value of its type
-// (newValue) as the hub reads it: one that fails stops the hub; one
-// dropped or moved aside is left out.
-func importDocument(name string, version int, policy jsonstate.Options, newValue func() any, logger *slog.Logger) func(*sql.Tx, string) (bool, error) {
-	return func(tx *sql.Tx, path string) (bool, error) {
-		res, err := jsonstate.Load(path, newValue(), policy)
-		if err != nil {
-			return false, err
-		}
-		if !res.Loaded {
-			if res.Damaged != nil {
-				logger.Warn("A file of the hub doesn't parse; not imported", "file", path, "moved_to", res.MovedTo, "error", res.Damaged)
-			}
-			return false, nil
-		}
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return false, err
-		}
-		return true, hubdb.PutDocument(tx, name, version, data)
-	}
-}
-
 // importDispatch imports dispatch.json, which a hub that doesn't read it
 // wouldn't start with either.
 func importDispatch(tx *sql.Tx, path string) (bool, error) {
@@ -328,36 +304,6 @@ func importApp(tx *sql.Tx, path string) (bool, error) {
 	return true, hubdb.PutDocument(tx, docGitHubApp, appVersion, data)
 }
 
-// loadDocument reads the document name into v under policy (its version
-// and what a damaged one does, as its file had) and reports whether there
-// was one; nil db keeps none.
-func loadDocument(db *hubdb.DB, name string, v any, policy jsonstate.Options) (bool, error) {
-	if db == nil {
-		return false, nil
-	}
-	data, _, err := hubdb.GetDocument(db.SQL(), name)
-	if err != nil || data == nil {
-		return false, err
-	}
-	if err := jsonstate.Decode(name+" in "+db.Path(), data, v, policy); err != nil {
-		var version *jsonstate.VersionError
-		if policy.OnDamaged == jsonstate.Fail || (errors.As(err, &version) && version.Newer() && policy.NewerFails) {
-			return false, err
-		}
-		return false, nil
-	}
-	return true, nil
-}
-
-// saveDocument keeps data as the document name at once; nil db keeps
-// none.
-func saveDocument(db *hubdb.DB, name string, version int, data []byte) error {
-	if db == nil {
-		return nil
-	}
-	return db.Update(func(tx *sql.Tx) error { return hubdb.PutDocument(tx, name, version, data) })
-}
-
 // DispatchStore is the dispatch's store in the database
 // (dispatch.Config.Store).
 func (s *Storage) DispatchStore() dispatch.Store {
@@ -383,5 +329,5 @@ func (d dispatchStore) LoadApp() ([]byte, error) {
 }
 
 func (d dispatchStore) SaveApp(data []byte) error {
-	return saveDocument(d.db, docGitHubApp, appVersion, data)
+	return hubkit.SaveDocument(d.db, docGitHubApp, appVersion, data)
 }

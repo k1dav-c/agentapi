@@ -1,4 +1,4 @@
-package hub
+package providers
 
 import (
 	"context"

@@ -96,13 +96,16 @@ flowchart TB
 | `lib/native/procutil` | 子行程：行程群組（process group）與正常關閉流程 |
 | `lib/statedb/` | `--state-db` 的 SQLite 持久保存 |
 | `lib/instanceapi/` | Tendyard 和同時監看多個實例的用戶端之間的約定：它是誰（`WebhookInstance`，出現在 webhook 事件、摘要和登記檔中，含它的 `AgentType`）、它的摘要、webhook 的外層格式和簽章（`Sign`、`Verify`、`SignRequest`、`SignRequestAt`），hub 對每個實例顯示的狀態（`StateOf`），以及 Tendyard 執行的 agent 和它們的名稱與顯示名稱（`Agents`），由 `cmd/server`、`lib/host` 和 `lib/dispatch` 共用。它只匯入 `lib/agentstate` 和 `lib/util` |
-| `lib/hub/` | `agentapi hub serve`，建立在 `lib/instanceapi` 和 `lib/httpmw` 上，不經過伺服器：實例、頁面上設定的群組和釘選、每個實例這一列顯示的內容最近一次變動的時間，以及 hub 看到它工作的區段（`store.go`、`work.go`，由 `store_db.go` 保存在 hub 的資料庫；store 是狀態機，解鎖後送出有型別的變動，`changes.go`，活動、派工的 sighting（`sightings.go`）、推播和瀏覽器都訂閱它）、最近一年逐小時的活動（`activity.go`、`activity_db.go`、`GET /api/activity`：工作時間，以及摘要 `spend.hours` 裡每個 scope 的花費），連同依 agent 種類、專案和派工數字的細目（`activity_by.go`）與年度回顧（`wrapped.go`、`GET /api/wrapped`）、我的最愛提示（`favorites.go`，`GET`／`PUT /api/favorites`，屬於 hub 的設定，保存在資料庫）、模型供應商（`providers.go`、`GET`／`PUT /api/providers`、給編輯器 Check connection 用的 `POST /api/providers/check`，以及給 Tendyard 用的 `POST /api/providers/sync`）和來自 OpenRouter 的模型價格（`prices.go`、`openrouter.go`、`POST /api/providers/prices`、`GET /api/providers/openrouter`）、傳輸型別的 schema（`schema.go`、`hub-schema.json`，給頁面的型別用）、有簽章的 webhook 接收端（`webhook.go`）、每個實例的摘要串流（`watch.go`）、登入、路由與維護用的 ticker（`hub.go`）、資料庫以及匯入資料庫之前的 JSON 檔案（`storage.go`）、實例的 API（`instances_api.go`）、瀏覽器的事件串流（`events.go`），以及到實例的代理（`proxy.go`），主機怎麼加入（`join.go`：`GET /api/join` 和啟動 log 列出的位址），以及對已訂閱裝置的 Web Push（`push.go`，負責送出的 pusher；`push_store.go`，金鑰和裝置；`push_api.go`，`/api/push` 和 `/api/push/devices`；每台裝置的設定在 `push_prefs.go`；notifier 在 `push_notify.go`：依 store 的變動推播需要你處理的事和完成的任務，依派工的變動推播 issue 的工作）；使用說明見 [hub.zh-TW.md](hub.zh-TW.md) |
+| `lib/hub/` | `agentapi hub serve`，建立在 `lib/instanceapi` 和 `lib/httpmw` 上，不經過伺服器：實例、頁面上設定的群組和釘選、每個實例這一列顯示的內容最近一次變動的時間，以及 hub 看到它工作的區段（`store.go`、`work.go`，由 `store_db.go` 保存在 hub 的資料庫；store 是狀態機，解鎖後送出有型別的變動，`changes.go`，活動、派工的 sighting（`sightings.go`）、推播和瀏覽器都訂閱它）、由 `activity_follow.go` 把 store 的變動交給活動（`lib/hub/activity`）、我的最愛提示（`favorites.go`，`GET`／`PUT /api/favorites`，屬於 hub 的設定，保存在資料庫）、把模型供應商（`lib/hub/providers`）加密交給 Tendyard 的 `POST /api/providers/sync`（`providers_sync.go`）、傳輸型別的 schema（`schema.go`、`hub-schema.json`，給頁面的型別用）、有簽章的 webhook 接收端（`webhook.go`）、每個實例的摘要串流（`watch.go`）、登入、路由與維護用的 ticker（`hub.go`）、資料庫以及匯入資料庫之前的 JSON 檔案（`storage.go`）、實例的 API（`instances_api.go`）、瀏覽器的事件串流（`events.go`），以及到實例的代理（`proxy.go`），主機怎麼加入（`join.go`：`GET /api/join` 和啟動 log 列出的位址），以及對已訂閱裝置的 Web Push（`push.go`，負責送出的 pusher；`push_store.go`，金鑰和裝置；`push_api.go`，`/api/push` 和 `/api/push/devices`；每台裝置的設定在 `push_prefs.go`；notifier 在 `push_notify.go`：依 store 的變動推播需要你處理的事和完成的任務，依派工的變動推播 issue 的工作）；使用說明見 [hub.zh-TW.md](hub.zh-TW.md) |
 | `lib/dispatch/` | hub 的 issue 派工，由 `lib/hub` 掛上：有 launcher 回報的主機（`host.*` 事件；主機名稱綁定第一次帶來的 launcher token）、job 與各次 run 的花費（任務數來自 `task.*` 事件；金額與工作時間來自 hub 讀到的 run 的 Tendyard，`Saw`）和最近 50 則送給 agent 的訊息（`send`，來自 hub 的頁面、review 或 `/agent` 留言）、`POST /api/dispatch`（`start` 在 job 進入 `starting` 時就回應，hub 在背景呼叫 launcher，並記下這次啟動直到有結果；沒收到回應時從主機下一次回報接回）、GitHub App，經由 `Store` 保存（hub 的資料庫；沒有時用 `dispatch.json` 和 `github-app.json`）。`Subscribe` 與 `Board` 讓 hub 的串流在每次變動後送出主機和 job（`dispatch` 事件，每次變動只序列化一次，`BoardJSON`）；run 的 Tendyard 是否在它的主機上，最多每分鐘查一次（`machines.go`）；規格見 [issue-dispatch.zh-TW.md](specs/issue-dispatch.zh-TW.md) |
 | `lib/host/` | `agentapi host`，每台主機上的 launcher：設定（設定檔的 `host` 區段）、它有或會 clone 的 repo、hub 每啟動一個 job 就建一個 git worktree 和一個實例（結束後重新啟動，記在 `jobs.json`）、給 hub 呼叫且需要 token 的 API（`server.go`）、送給 hub 的 `host.*` 事件與 heartbeat（`hub.go`），以及經由 unix socket 交給 job 的 `git`、`gh` 的 GitHub token（`credentials.go`） |
 | `lib/hostapi/` | launcher 與呼叫它的 hub 之間的約定：job 的 key、launcher API 的 body、launcher 回報的 job、它的 `host.*` 事件與 token 請求；只有型別和小型純函式，只匯入 `lib/util` |
 | `lib/github/` | hub 的 GitHub App，只依賴標準函式庫：以 manifest 註冊、App 的 JWT、限單一 repo（快取到到期前 5 分鐘）或整個安裝的 installation token，以及派工以 App 身分呼叫的 REST API |
 | `lib/webpush/` | 只用標準函式庫實作的 Web Push：檢查訂閱、為瀏覽器加密 payload（RFC 8291，`aes128gcm`）、VAPID 金鑰和它的 ES256 token（RFC 8292），以及 `Sender.Send`：送到推播服務，並區分訂閱已結束（404、410：`ErrGone`）和其他拒絕；`Decrypt` 是瀏覽器那一端，供測試用 |
 | `lib/jsonapi/` | hub、派工和 launcher 共用的 JSON 工具：讀取 body（最多 1 MiB，或各端點自己的上限）、寫出回應，以及 `Error`：帶 HTTP 狀態和代碼的拒絕，回應為 `{"code", "message", "error"}` |
+| `lib/hub/activity` | hub 最近一年逐小時的活動（`activity.go`、`activity_db.go`、`GET /api/activity`：工作時間，以及摘要 `spend.hours` 裡每個 scope 的花費），連同依 agent 種類、專案和派工數字的細目（`activity_by.go`）與年度回顧（`wrapped.go`、`GET /api/wrapped`）。它拿到的是 hub 的資料庫、store 的工作區段和花費小時（`AddWork`、`SetSpend`）、進行中的工作（`Ongoing`）和時鐘，而不是 `Hub` |
+| `lib/hub/providers` | hub 的模型供應商（`providers.go`、`GET`／`PUT /api/providers`、給編輯器 Check connection 用的 `POST /api/providers/check`）和來自 OpenRouter 的模型價格（`prices.go`、`openrouter.go`、`POST /api/providers/prices`、`GET /api/providers/openrouter`）；`Service.Mount` 掛上路由，`Synced` 是 `POST /api/providers/sync` 加密送出的內容。它拿到的是 hub 的資料庫、HTTP client、logger 和時鐘 |
+| `lib/hub/internal/hubkit` | `lib/hub` 和它的子套件共用的部分：以資料庫之前 JSON 檔的格式讀寫資料庫的 document、讀取資料列，以及 hub 的錯誤回應 |
 | `lib/hub/schemagen` | `go generate` 執行的指令，依 `hub.Schema` 寫出 `lib/hub/hub-schema.json` |
 | `lib/sse/` | 依 HTML 標準讀寫 server-sent events：讀取端（合併多行 data:、略過註解、行尾可為 CR、LF 或 CRLF）和寫入端，hub 用它讀實例的摘要串流、寫給瀏覽器的串流。`lib/httpapi` 則用 huma 的 `sse` 寫它的串流 |
 | `lib/netaddr/` | 這台主機的 IPv4 位址：其他主機連得到的位址（hub 的加入網址），以及連到某台主機時使用的位址（`Resolver`，供 `--public-url` 的 `{ip}` 使用） |
@@ -537,7 +540,7 @@ flowchart LR
   `sessions.Config.ProviderPrices`（`Source.Prices`）把 `provider.PriceTable` 交給花費的
   計算；呼叫歸屬完成後，`atProviderPrices` 用供應商對該模型的價格替送往該供應商的呼叫計價，價格拿掉後，先前這樣
   計價的呼叫改回 `lib/pricing` 的價格（和歸屬一樣做成副本）。計算會保留價格表的摘要（`pricesKey`）：摘要
-  改變時，即使沒有紀錄檔改變，所有工作階段都會重新計價。在 hub 上，`lib/hub/prices.go` 把 OpenRouter 的
+  改變時，即使沒有紀錄檔改變，所有工作階段都會重新計價。在 hub 上，`lib/hub/providers/prices.go` 把 OpenRouter 的
   清單（`openrouter.go`：30 秒內取得，每 token 的 `pricing` 換算成每百萬 token，沒有價格的模型和價格小於零的 router 略過）
   存在 hub 的資料庫；清單滿一天時重新取得（有供應商時每 10 分鐘檢查一次；
   失敗後一小時再試），`POST /api/providers/prices` 也會重新取得；每次重新取得都會列出沒有定義模型的供應商的模型
@@ -755,7 +758,7 @@ pull request 出現，或 job 變成 `failed` 或 `done` 時，立刻推播。�
 顯示，因為推播沒顯示任何東西的訂閱，Safari 會結束它）。點通知時，聚焦 hub 頁面的一個視窗並由它開啟 agent 或
 issue（`usePush`）；沒有開著的頁面時，以 `#<id>` 或 `?issue=<key>` 開啟頁面。頁面開著時，由它自己設定徽章。
 
-活動（`activity.go`、`activity_db.go`）是資料庫裡的資料列，和其他部分一起寫入，只寫有變動的列：最多存
+活動（`lib/hub/activity`：`activity.go`、`activity_db.go`）是資料庫裡的資料列，和其他部分一起寫入，只寫有變動的列：最多存
 一年的小時（`activity_hours`），每小時以 Unix 秒表示的開始時間為鍵。工作時間在每個
 區段結束時加入，依涵蓋的小時拆開；活動記得每個實例算到哪裡（`counted`），所以同一個區段不會加兩次：
 啟動時從實例的區段補算，或請求時加上進行中的區段，都不會重複。摘要還可能列出的 48 小時內，每個 scope
@@ -764,9 +767,9 @@ issue（`usePush`）；沒有開著的頁面時，以 `#<id>` 或 `?issue=<key>`
 
 除了各小時，活動還依 UTC 日期保存一份細目（`activity_by.go`，`activity_by` 資料列，從 `by_since` 開始）：
 `agent/<種類>`、`project/<名稱>` 以及 `dispatch/issues`、`dispatch/pull_requests`、`dispatch/merged`
-這些鍵下，每天一列工作秒數、USD 和次數。工作時間和合計一起加入（`addWork` 收到實例的
-`activityWho`）；scope 的花費在併入合計時加入，算給最後設定那些小時的實例所屬的 agent 和專案
-（`scopes`，scope 還在 `recent` 時一起保存）。`Hub.countIssues` 和 `notifyIssues` 一樣跟著
+這些鍵下，每天一列工作秒數、USD 和次數。工作時間和合計一起加入（`AddWork` 收到實例的
+`activity.Who`，由 `followActivity` 從 store 的 `changeWork` 交給它）；scope 的花費在併入合計時加入，算給最後設定那些小時的實例所屬的 agent 和專案
+（`scopes`，scope 還在 `recent` 時一起保存）。`Activity.CountIssues` 和 `notifyIssues` 一樣跟著
 派工的看板，每個 job 的每一輪只算一次（`countJobs`）：活動記得上次計算時每個 job 的位置（`activity_jobs`），計數和
 這個標記在同一個 transaction 裡 commit，所以 hub 不論在哪個時間點被砍掉，每一輪都只從資料庫記得的位置算一次；
 資料庫第一次啟動時，只記下 job 目前的位置。細目最多保留 500 個鍵（`maxActivityKeys`；agent 和派工的鍵一定保留），保留期間和各小時
@@ -971,7 +974,8 @@ Content-Security-Policy。
   `POST /api/session/revoke-all`（`session_epoch.go`）把 epoch 往前推並存進資料庫 meta 的
   `session_epoch`，所有 cookie 不必換 token 就失效；這些 cookie 開著的請求跟著結束（`requireSession` 把它們
   綁在 epoch 的 context 上），它們的 session 續期的推播裝置也會移除（`pushStore.endSessions`）。登入和
-  bearer token 送錯的 token（`checkBearer`，`GET /api/session` 也算）依連線位址（IPv6 以 /64）在
+  bearer token 送錯的 token（`checkBearer`，`GET /api/session` 也算；`POST /api/dispatch` 由 `limitDispatch`
+  計，dispatch token 也算正確）依連線位址（IPv6 以 /64）在
   `signin_limit.go` 計數：10 分鐘內 10 次就拒絕那個位址（429、`Retry-After`），直到最早的一次離開時間窗，
   最多記 4,096 個位址。代理會移除瀏覽器的 cookie 以及 `Authorization`、
   `Origin`、`Referer`、`Sec-Fetch-*` 標頭，也會移除實例的 `Set-Cookie`，雙方的憑證都不會傳到另一邊。

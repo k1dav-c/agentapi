@@ -1,4 +1,4 @@
-package hub
+package activity
 
 import (
 	"fmt"
@@ -11,11 +11,13 @@ import (
 	"sync"
 	"time"
 
+	_ "time/tzdata"
+
+	"github.com/coder/agentapi/lib/hub/internal/hubkit"
 	"github.com/coder/agentapi/lib/hubdb"
 	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/jsonapi"
 	"github.com/coder/agentapi/lib/jsonstate"
-	_ "time/tzdata"
 )
 
 // The activity: what the agents did each hour of the last year, as the
@@ -86,7 +88,7 @@ type activityHour struct {
 
 // activity is the hub's record of the hours. Its hours are keyed by their
 // start in Unix seconds.
-type activity struct {
+type Activity struct {
 	mu sync.Mutex
 	// started is when the hub began keeping it.
 	started time.Time
@@ -104,7 +106,7 @@ type activity struct {
 	bySince time.Time
 	// scopes are, for each scope in recent, the instance that last set its
 	// hours: whose agent and project its spend goes to once final.
-	scopes map[string]activityWho
+	scopes map[string]Who
 	// jobs is what the dispatch's counter last counted of each job, and
 	// jobsTracked whether it began: a job the board has that it doesn't
 	// know started since (countJobs).
@@ -116,9 +118,9 @@ type activity struct {
 	marker *hubdb.Marker
 }
 
-// activityPath is the activity's file next to the instances' file
+// Path is the activity's file next to the instances' file
 // statePath.
-func activityPath(statePath string) string {
+func Path(statePath string) string {
 	return filepath.Join(filepath.Dir(statePath), "activity.json")
 }
 
@@ -140,18 +142,18 @@ type activityFile struct {
 }
 
 // emptyActivity is an activity with nothing in it, begun at now.
-func emptyActivity(now time.Time) *activity {
-	return &activity{
+func emptyActivity(now time.Time) *Activity {
+	return &Activity{
 		started: now.UTC().Truncate(time.Second),
 		hours:   map[int64]*activityHour{}, recent: map[string]map[int64]activitySpend{}, counted: map[string]time.Time{},
-		by: map[string]map[int64]*activityRow{}, scopes: map[string]activityWho{}, jobs: map[string]jobRound{},
+		by: map[string]map[int64]*activityRow{}, scopes: map[string]Who{}, jobs: map[string]jobRound{},
 		dirty: newActivityDirty(),
 	}
 }
 
 // readActivityFile returns the activity a hub before the database kept in
 // path, at now (activityPolicy), and whether it loaded.
-func readActivityFile(path string, logger *slog.Logger, now time.Time) (*activity, bool) {
+func readActivityFile(path string, logger *slog.Logger, now time.Time) (*Activity, bool) {
 	a := emptyActivity(now)
 	policy := activityPolicy
 	policy.Now = func() time.Time { return now }
@@ -174,7 +176,7 @@ func readActivityFile(path string, logger *slog.Logger, now time.Time) (*activit
 }
 
 // load takes what file keeps.
-func (a *activity) load(file activityFile) {
+func (a *Activity) load(file activityFile) {
 	if !file.Started.IsZero() {
 		a.started = file.Started
 	}
@@ -206,7 +208,7 @@ func spendOfRow(row []float64) activitySpend {
 
 // changedLocked has the database write what it is behind on soon.
 // Caller holds a.mu.
-func (a *activity) changedLocked() {
+func (a *Activity) changedLocked() {
 	if a.marker != nil {
 		a.marker.Mark()
 	}
@@ -214,7 +216,7 @@ func (a *activity) changedLocked() {
 
 // hourLocked is the totals of the hour at, made when missing. Caller holds
 // a.mu.
-func (a *activity) hourLocked(at int64) *activityHour {
+func (a *Activity) hourLocked(at int64) *activityHour {
 	hour, ok := a.hours[at]
 	if !ok {
 		hour = &activityHour{}
@@ -224,11 +226,11 @@ func (a *activity) hourLocked(at int64) *activityHour {
 	return hour
 }
 
-// setSpend sets what scope spent in each of hours, as a summary of who at
+// SetSpend sets what scope spent in each of hours, as a summary of who at
 // now lists them: an hour no summary may list any more, or too far ahead,
 // is left as it is. The scope's spend goes to who's agent and project once
 // final.
-func (a *activity) setSpend(scope string, who activityWho, hours []instanceapi.SummaryHour, now time.Time) {
+func (a *Activity) SetSpend(scope string, who Who, hours []instanceapi.SummaryHour, now time.Time) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.foldLocked(now)
@@ -268,10 +270,10 @@ func (a *activity) setSpend(scope string, who activityWho, hours []instanceapi.S
 	}
 }
 
-// addWork adds the work of the instance who from start to end, but what
+// AddWork adds the work of the instance who from start to end, but what
 // of it the hub counted already, at now: to the totals and to who's agent
 // and project.
-func (a *activity) addWork(who activityWho, start, end, now time.Time) {
+func (a *Activity) AddWork(who Who, start, end, now time.Time) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if counted := a.counted[who.id]; start.Before(counted) {
@@ -304,7 +306,7 @@ func splitHours(start, end time.Time, add func(at, seconds int64)) {
 
 // foldLocked adds the scopes' hours that are final into the totals, and
 // forgets what is older than activityKeep. Caller holds a.mu.
-func (a *activity) foldLocked(now time.Time) {
+func (a *Activity) foldLocked(now time.Time) {
 	final := now.Add(-activityRecent).Unix()
 	keep := now.Add(-activityKeep)
 	changed := false
@@ -366,7 +368,7 @@ type activityDay struct {
 // days is the totals of the days days to now in loc, each hour in the day
 // it starts in, with the spans of work going on (ongoing: since when each
 // instance works) up to now.
-func (a *activity) days(loc *time.Location, days int, now time.Time, ongoing map[string]time.Time) activityBody {
+func (a *Activity) days(loc *time.Location, days int, now time.Time, ongoing map[string]time.Time) activityBody {
 	year, month, day := now.In(loc).Date()
 	first := time.Date(year, month, day-(days-1), 0, 0, 0, 0, loc)
 	totals, earliest := a.totals(loc, first, days, now, ongoing)
@@ -375,7 +377,7 @@ func (a *activity) days(loc *time.Location, days int, now time.Time, ongoing map
 
 // totals is the totals of the days days from the day of first in loc, as
 // days has them, and the start of the first hour the hub kept.
-func (a *activity) totals(loc *time.Location, first time.Time, days int, now time.Time, ongoing map[string]time.Time) ([]activityDay, time.Time) {
+func (a *Activity) totals(loc *time.Location, first time.Time, days int, now time.Time, ongoing map[string]time.Time) ([]activityDay, time.Time) {
 	year, month, day := first.In(loc).Date()
 	list := make([]activityDay, days)
 	index := make(map[string]int, days)
@@ -440,51 +442,9 @@ func (a *activity) totals(loc *time.Location, first time.Time, days int, now tim
 	return list, earliest
 }
 
-// recordActivity is the store's subscriber that keeps the activity: the
-// spans of work that ended and the spend hours the summaries list.
-func (a *activity) recordActivity(c change) {
-	switch c.kind {
-	case changeWork:
-		a.addWork(c.who, c.start, c.end, c.at)
-	case changeSpend:
-		a.setSpend(c.spend.Scope, c.who, c.spend.Hours, c.at)
-	case changeInstance, changeRemoved, changeSettings:
-	}
-}
-
-// follow has the activity take the store's changes from now on, and the
-// work the instances' logs have that it didn't count.
-func (a *activity) follow(s *store) {
-	now := s.clock.Now()
-	s.workLogs(func(who activityWho, start, end time.Time) { a.addWork(who, start, end, now) })
-	s.onChange(a.recordActivity)
-}
-
-// close writes what the database is behind on.
-func (a *activity) close() error {
+// Close writes what the database is behind on.
+func (a *Activity) Close() error {
 	return a.marker.Flush()
-}
-
-// activityDays is the activity's days in loc: days of them to now, with
-// the spans of work going on.
-func (h *Hub) activityDays(loc *time.Location, days int) activityBody {
-	now, ongoing := h.store.ongoingWork()
-	return h.activity.days(loc, days, now, ongoing)
-}
-
-// ongoingWork is the hub's clock now and since when each instance at work
-// works. A span that ends meanwhile is counted up to where it ended once:
-// the activity counts each instance's work from where it stopped.
-func (s *store) ongoingWork() (time.Time, map[string]time.Time) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	ongoing := map[string]time.Time{}
-	for id, i := range s.instances {
-		if !i.work.since.IsZero() {
-			ongoing[id] = i.work.since
-		}
-	}
-	return s.clock.Now(), ongoing
 }
 
 // timeZone is the time zone ?tz= names in query (an IANA name such as
@@ -496,7 +456,7 @@ func timeZone(w http.ResponseWriter, query url.Values) (*time.Location, bool) {
 	}
 	loc, err := time.LoadLocation(tz)
 	if err != nil || tz == "Local" {
-		writeError(w, http.StatusBadRequest, "tz must name a time zone, such as Asia/Taipei")
+		hubkit.WriteError(w, http.StatusBadRequest, "tz must name a time zone, such as Asia/Taipei")
 		return nil, false
 	}
 	return loc, true
@@ -505,7 +465,7 @@ func timeZone(w http.ResponseWriter, query url.Values) (*time.Location, bool) {
 // getActivity answers GET /api/activity: the totals of each day of the
 // last days (?days=, maxActivityDays by default and at most) in the time
 // zone ?tz= names (timeZone).
-func (h *Hub) getActivity(w http.ResponseWriter, r *http.Request) {
+func (a *Activity) getActivity(w http.ResponseWriter, r *http.Request, ongoing Ongoing) {
 	query := r.URL.Query()
 	loc, ok := timeZone(w, query)
 	if !ok {
@@ -515,10 +475,11 @@ func (h *Hub) getActivity(w http.ResponseWriter, r *http.Request) {
 	if given := query.Get("days"); given != "" {
 		n, err := strconv.Atoi(given)
 		if err != nil || n < 1 || n > maxActivityDays {
-			writeError(w, http.StatusBadRequest, fmt.Sprintf("days must be from 1 to %d", maxActivityDays))
+			hubkit.WriteError(w, http.StatusBadRequest, fmt.Sprintf("days must be from 1 to %d", maxActivityDays))
 			return
 		}
 		days = n
 	}
-	jsonapi.Write(w, http.StatusOK, h.activityDays(loc, days))
+	now, working := ongoing()
+	jsonapi.Write(w, http.StatusOK, a.days(loc, days, now, working))
 }

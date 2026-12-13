@@ -254,7 +254,8 @@ agentapi hub serve --token "$HUB_TOKEN" --secret "$HUB_SECRET" --instance-token 
 - `--port`（預設 3290）和 `--bind`（例如 VPN 位址）設定監聽位置。請用 HTTPS 提供，或只開在私有
   網路上：登入時會送出 token。登入的有效期限是 30 天，或到有人在 hub 的設定按下
   [**Sign out everywhere…**](hub.zh-TW.md#sign-out-everywhere) 為止；同一個位址 10 分鐘內送錯 10 次 token，剩下的時間就會被拒絕。若 VPN 用戶端以 userspace 模式執行，
-  把 `ALL_PROXY` 設成它的 SOCKS5 proxy，hub 才連得到實例。
+  把 `HTTP_PROXY`（`https://` 的實例還要 `HTTPS_PROXY`）設成它的 SOCKS5 proxy，例如 `socks5://127.0.0.1:1055`，
+  hub 才連得到實例；hub 不讀 `ALL_PROXY`。
 - hub 提供的是自己版本的聊天介面：hub 和實例請使用相同的 Tendyard 版本。比 hub 舊的實例會在清單上
   標出來，總覽也會依版本統計，並說明怎麼更新。
 

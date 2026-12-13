@@ -17,6 +17,7 @@ import (
 	"github.com/coder/quartz"
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/coder/agentapi/lib/hub/activity"
 	"github.com/coder/agentapi/lib/hubdb"
 	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/util"
@@ -477,9 +478,9 @@ func (s *store) close() error {
 }
 
 // workLogs calls add with each span of work the instances' logs have, for
-// the activity to take what it didn't count (activity.addWork): all of it
+// the activity to take what it didn't count (activity.AddWork): all of it
 // the first time, the spans a hub that was killed didn't add.
-func (s *store) workLogs(add func(who activityWho, start, end time.Time)) {
+func (s *store) workLogs(add func(who activity.Who, start, end time.Time)) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, i := range s.sortedLocked() {

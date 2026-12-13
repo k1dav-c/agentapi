@@ -9,11 +9,13 @@ import (
 	"strconv"
 	"sync"
 	"time"
+
+	"github.com/coder/agentapi/lib/hub/internal/hubkit"
 )
 
 // Signing in takes the hub token, and so does a request with it as a
-// bearer token: someone who reaches the hub could guess it at the
-// network's speed. The hub counts each client's wrong tokens, and refuses
+// bearer token, and POST /api/dispatch takes the dispatch token too:
+// someone who reaches the hub could guess them at the network's speed. The hub counts each client's wrong tokens, and refuses
 // a client with signInMaxFailures of them in signInWindow (429, with
 // Retry-After) until the oldest leaves the window, whatever it sends: a
 // right token doesn't get it through while it is refused. A sign-in with
@@ -137,5 +139,5 @@ func (l *signInLimiter) makeRoomLocked(now time.Time) {
 // Retry-After in whole seconds, rounded up.
 func refuseLimited(w http.ResponseWriter, wait time.Duration) {
 	w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(wait.Seconds()))))
-	writeError(w, http.StatusTooManyRequests, "too many wrong tokens from this address: try again in "+wait.Round(time.Second).String())
+	hubkit.WriteError(w, http.StatusTooManyRequests, "too many wrong tokens from this address: try again in "+wait.Round(time.Second).String())
 }

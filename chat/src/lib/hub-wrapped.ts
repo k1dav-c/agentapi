@@ -10,7 +10,7 @@ import {levelOf, levelThresholds} from "./hub-activity";
 import type {Fetcher} from "./http";
 import type {HubWire} from "./hub";
 
-// The answer's types, from the hub's schema (lib/hub/wrapped.go).
+// The answer's types, from the hub's schema (lib/hub/activity/wrapped.go).
 export type WrappedTokens = HubWire["SummaryTokens"];
 export type WrappedStreak = HubWire["WrappedStreak"];
 export type WrappedMonth = HubWire["WrappedMonth"];

@@ -1,4 +1,4 @@
-package hub
+package activity
 
 import (
 	"testing"
@@ -160,11 +160,11 @@ func TestSummarizeYear(t *testing.T) {
 func TestActivityWrapped(t *testing.T) {
 	started := time.Date(2026, 11, 3, 9, 0, 0, 0, time.UTC)
 	a := emptyActivity(started)
-	who := activityWho{id: "dev:1", agent: "agent/claude", project: "project/api"}
+	who := Who{id: "dev:1", agent: "agent/claude", project: "project/api"}
 	// 16:00 UTC on Dec 31 is midnight Jan 1 in Taipei.
-	a.addWork(who, started, started.Add(time.Hour), started)
+	a.AddWork(who, started, started.Add(time.Hour), started)
 	newYear := time.Date(2026, 12, 31, 16, 0, 0, 0, time.UTC)
-	a.addWork(who, newYear.Add(-30*time.Minute), newYear.Add(30*time.Minute), newYear)
+	a.AddWork(who, newYear.Add(-30*time.Minute), newYear.Add(30*time.Minute), newYear)
 	now := time.Date(2027, 1, 1, 2, 0, 0, 0, time.UTC)
 	ongoing := map[string]time.Time{"dev:2": now.Add(-time.Hour)}
 
