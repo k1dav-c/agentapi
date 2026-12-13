@@ -7,7 +7,7 @@
 - A server started without `--state-db` now keeps a state database,
   `~/.agentapi/state/<port>-<agent>-<directory>.db` beside the config file, and restores the
   conversation on its next start with the same agent in the same directory on the same port. Use
-  `--state-db off` (or `AGENTAPI_STATE_DB=off`, or `state-db: ""` in the config file) for the old
+  `--state-db off`, `AGENTAPI_STATE_DB=off` or `state-db: off` in the config file for the old
   behaviour. Existing `state-db` settings are unchanged.
 
 ### Features

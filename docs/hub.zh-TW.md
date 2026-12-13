@@ -950,7 +950,7 @@ agent 要重新啟動一次。Tendyard 自己的聊天介面也有針對它所�
 - **Prompt for an agent on that machine** 讓那台主機上的 agent 替你加入：hub 的網址和連不到時可以改試的
   其他網址、secret、`--public-url`（`{ip}` 原樣保留），以及各個步驟：確認 hub 有回應、`join`
   和 `agentapi hub status`。agent 不會重新啟動任何 Tendyard，也不會顯示 secret。勾選允許更新時，
-  它還會說明 `join` 可能印出的一次性設定，並建議設定狀態資料庫，兩件事都會先問過你。
+  它還會說明 `join` 可能印出的一次性設定；如果是 5.19 之前的 Tendyard（預設不保存狀態資料庫），也會建議設定狀態資料庫。兩件事都會先問過你。
   裝了 [agentapi-hub-join skill](../skills/agentapi-hub-join/SKILL.md) 的 agent 照 skill 做，沒裝的
   照提示裡的步驟做。
 

@@ -1120,8 +1120,8 @@ status in its header ([Session details](chat-ui.md#session-details-and-alerts)).
 - **Prompt for an agent on that machine** has an agent there join it: the hub's URL and the others
   to try, the secret, `--public-url` with `{ip}` as it is, and the steps: a check that the hub
   answers, `join` and `agentapi hub status`. The agent restarts no Tendyard and never shows
-  the secret. With updates allowed, it explains the one-time setup `join` may print and suggests a
-  state DB, asking you before either. An agent with the
+  the secret. With updates allowed, it explains the one-time setup `join` may print and, on a
+  Tendyard before 5.19, which keeps none by default, suggests a state DB, asking you before either. An agent with the
   [agentapi-hub-join skill](../skills/agentapi-hub-join/SKILL.md) follows the skill; one without
   follows the steps.
 

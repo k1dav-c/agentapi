@@ -38,7 +38,7 @@ agentapi server -- agy
 `state-db` 和 `pid-file` 指的檔案只能給一個伺服器使用，所以寫在設定檔時，路徑中都要有 `{port}`
 （`{hostname}` 也會填入）；沒有的話，每個伺服器都會略過這個設定並記下警告，旗標或環境變數則照常
 有效。不寫 `state-db` 也會保留對話，預設就是[每個實例一個狀態資料庫](agents.zh-TW.md#持久保存的工作階段)；
-`state-db: ""` 會關閉它。
+`state-db: off`（或 `""`）會關閉它。
 
 ```yaml
 webhook-url: http://hub.vpn:3290/hooks

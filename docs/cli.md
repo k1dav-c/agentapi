@@ -43,7 +43,7 @@ the setting comes from. In the config file, `state-db` and `pid-file` paths must
 so servers don't share a file; `{hostname}` is also expanded. Without `{port}`, the server logs a
 warning and ignores that setting. Flags and environment variables can still set either path.
 Conversations are kept without a `state-db` setting, in a
-[state database per instance](agents.md#persistent-sessions) by default; `state-db: ""` turns it
+[state database per instance](agents.md#persistent-sessions) by default; `state-db: off` (or `""`) turns it
 off.
 
 ```yaml

@@ -93,7 +93,8 @@ var perServerFiles = []struct{ name, use, example string }{
 // AGENTAPI_* variable names another.
 func sharedFile(config userconfig.Config, flags *pflag.FlagSet, name string) string {
 	path, ok := config[name].(string)
-	if !ok || path == "" || strings.Contains(path, "{port}") {
+	// off and none turn the state database off rather than name a file.
+	if !ok || path == "" || path == "off" || path == "none" || strings.Contains(path, "{port}") {
 		return ""
 	}
 	if flag := flags.Lookup(name); flag != nil && flag.Changed {

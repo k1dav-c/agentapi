@@ -474,7 +474,7 @@ path of their own any more. A server on `--port 0` has no default file, since ev
 random port would share it. To start fresh, send `/clear` in the chat, which starts a new conversation.
 
 `--state-db off` (or `none`, or an empty `--state-db=`) turns the state database off, as do
-`AGENTAPI_STATE_DB=off` and `state-db: ""` in the config file. An empty `AGENTAPI_STATE_DB` counts
+`AGENTAPI_STATE_DB=off` and `state-db: off` (or `""`) in the config file. An empty `AGENTAPI_STATE_DB` counts
 as unset. With the state database off, every start of Tendyard is a new conversation, except a
 [restart in place](cli.md#agentapi-restart), which resumes the agent's session.
 

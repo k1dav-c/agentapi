@@ -403,7 +403,7 @@ agent 在同一個目錄、同一個連接埠再次啟動時，會接續原本�
 對話。
 
 `--state-db off`（或 `none`，或空的 `--state-db=`）會關閉狀態資料庫，`AGENTAPI_STATE_DB=off` 和
-設定檔中的 `state-db: ""` 也一樣。空的 `AGENTAPI_STATE_DB` 視為未設定。關閉狀態資料庫時，Tendyard
+設定檔中的 `state-db: off`（或 `""`）也一樣。空的 `AGENTAPI_STATE_DB` 視為未設定。關閉狀態資料庫時，Tendyard
 每次啟動都是新的對話；只有[原地重新啟動](cli.zh-TW.md#agentapi-restart)例外，它會接續 agent 的
 工作階段。
 
