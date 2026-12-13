@@ -12,6 +12,7 @@ import (
 
 	"github.com/coder/agentapi/lib/dispatch"
 	"github.com/coder/agentapi/lib/hub/internal/hubkit"
+	"github.com/coder/agentapi/lib/hub/providers"
 	"github.com/coder/agentapi/lib/hubdb"
 )
 
@@ -26,12 +27,10 @@ import (
 // The documents of the database: what a JSON file kept whole, as that file
 // had it.
 const (
-	docSettings   = "settings"
-	docPush       = "push"
-	docProviders  = "providers"
-	docOpenRouter = "openrouter"
-	docDispatch   = "dispatch"
-	docGitHubApp  = "github_app"
+	docSettings  = "settings"
+	docPush      = "push"
+	docDispatch  = "dispatch"
+	docGitHubApp = "github_app"
 	// settingsVersion is the version of the settings document.
 	settingsVersion = 1
 	// dispatchVersion and appVersion are those of the dispatch's documents
@@ -227,8 +226,8 @@ func (s *Storage) importLegacy(statePath string, opts StorageOptions) error {
 			return importActivity(tx, path, s.logger, opts.Now())
 		}},
 		{filepath.Join(dir, "push.json"), hubkit.ImportDocument(docPush, pushVersion, pushPolicy, func() any { return &pushFile{} }, s.logger)},
-		{filepath.Join(dir, "providers.json"), hubkit.ImportDocument(docProviders, providersVersion, providersPolicy, func() any { return &providersFile{} }, s.logger)},
-		{filepath.Join(dir, "openrouter.json"), hubkit.ImportDocument(docOpenRouter, priceCacheFormat, openRouterPolicy, func() any { return &priceCache{} }, s.logger)},
+		{filepath.Join(dir, "providers.json"), providers.ImportProviders(s.logger)},
+		{filepath.Join(dir, "openrouter.json"), providers.ImportPrices(s.logger)},
 	}
 	if opts.Dispatch {
 		files = append(files,

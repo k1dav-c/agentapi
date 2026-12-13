@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/coder/agentapi/lib/dispatch"
+	"github.com/coder/agentapi/lib/hub/providers"
 	"github.com/coder/agentapi/lib/hubdb"
 )
 
@@ -66,7 +67,7 @@ func TestStorageImportsEveryFile(t *testing.T) {
 	assert.Equal(t, 2, count("SELECT COUNT(*) FROM work_spans WHERE instance_id = 'dev:1'"), "a row per span")
 	assert.Equal(t, 1, count("SELECT COUNT(*) FROM deliveries"), "the expired one is left out")
 	assert.Equal(t, 1, count("SELECT COUNT(*) FROM activity_hours"))
-	for _, name := range []string{docSettings, docProviders, docOpenRouter, docDispatch, docGitHubApp} {
+	for _, name := range []string{docSettings, providers.DocProviders, providers.DocOpenRouter, docDispatch, docGitHubApp} {
 		data, _, err := hubdb.GetDocument(db, name)
 		require.NoError(t, err)
 		assert.NotEmpty(t, data, name)

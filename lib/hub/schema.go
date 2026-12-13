@@ -6,12 +6,14 @@ import (
 	"bytes"
 	"encoding/json"
 	"reflect"
+	"slices"
 
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/coder/agentapi/lib/dispatch"
 	"github.com/coder/agentapi/lib/github"
 	"github.com/coder/agentapi/lib/hostapi"
+	"github.com/coder/agentapi/lib/hub/providers"
 	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/jsonapi"
 	"github.com/coder/agentapi/lib/webpush"
@@ -35,17 +37,13 @@ func (summaryRef) Schema(huma.Registry) *huma.Schema {
 	}
 }
 
-// wireTypes are the bodies of the hub's API and the data of its events.
-var wireTypes = []reflect.Type{
+// wireTypes are the bodies of the hub's API and the data of its events;
+// its subpackages' (providers.WireTypes) keep their own names.
+var wireTypes = slices.Concat([]reflect.Type{
 	reflect.TypeFor[hubEvents](),
 	reflect.TypeFor[instanceList](),
 	reflect.TypeFor[Instance](),
 	reflect.TypeFor[favoritesBody](),
-	reflect.TypeFor[providersBody](),
-	reflect.TypeFor[providersChange](),
-	reflect.TypeFor[providerCheck](),
-	reflect.TypeFor[providerCheckResult](),
-	reflect.TypeFor[openRouterModels](),
 	reflect.TypeFor[instanceChange](),
 	reflect.TypeFor[addInstanceBody](),
 	reflect.TypeFor[pinsBody](),
@@ -78,7 +76,7 @@ var wireTypes = []reflect.Type{
 	reflect.TypeFor[dispatch.IssuesBody](),
 	reflect.TypeFor[dispatch.CreateIssueRequest](),
 	reflect.TypeFor[dispatch.CreateIssueResponse](),
-}
+}, providers.WireTypes)
 
 // schemaPrefixes name the types of the dispatch's packages, and Web
 // Push's, apart from the hub's, whose names they share (hostapi.JobInfo
@@ -114,7 +112,7 @@ var hubLimits = []struct {
 	{"max_favorite_title", maxFavoriteTitle, "The longest favorite title, in characters."},
 	{"max_favorite_text", maxFavoriteText, "The longest favorite text, in characters."},
 	{"max_favorite_id", maxFavoriteID, "The longest favorite ID."},
-	{"max_providers", maxProviders, "The most model providers the hub keeps."},
+	{"max_providers", providers.MaxProviders, "The most model providers the hub keeps."},
 	{"max_group_name", maxGroupName, "The longest group name, in characters."},
 }
 

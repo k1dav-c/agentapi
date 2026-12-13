@@ -25,6 +25,7 @@ import (
 	"github.com/coder/agentapi/lib/dispatch"
 	"github.com/coder/agentapi/lib/httpmw"
 	"github.com/coder/agentapi/lib/hub/internal/hubkit"
+	"github.com/coder/agentapi/lib/hub/providers"
 	"github.com/coder/agentapi/lib/hubdb"
 	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/netaddr"
@@ -105,8 +106,7 @@ type Hub struct {
 	store      *store
 	activity   *activity
 	sightings  *sightings
-	providers  *providerStore
-	prices     *priceBook
+	providers  *providers.Service
 	push       *pusher
 	client     *http.Client
 	// sessions is the sessions' epoch, which "Sign out everywhere" moves
@@ -197,7 +197,9 @@ func newHub(config Config, storage *Storage, client *http.Client) (*Hub, error) 
 	if err != nil {
 		return nil, err
 	}
-	providers, err := newProviderStore(db)
+	providers, err := providers.New(providers.Config{
+		DB: db, OpenRouterURL: config.OpenRouterURL, Client: &http.Client{Transport: newTransport()}, Logger: config.Logger, Clock: config.Clock,
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -213,9 +215,8 @@ func newHub(config Config, storage *Storage, client *http.Client) (*Hub, error) 
 	if pushClient == nil {
 		pushClient = newPushClient()
 	}
-	prices := newPriceBook(db, config.OpenRouterURL, &http.Client{Transport: newTransport()}, config.Logger, config.Clock)
 	h := &Hub{
-		config: config, logger: config.Logger, store: st, activity: activity, providers: providers, prices: prices, client: client,
+		config: config, logger: config.Logger, store: st, activity: activity, providers: providers, client: client,
 		clock: config.Clock, deliveries: deliveries, sessions: sessions, signIns: newSignInLimiter(),
 		interfaces: netaddr.Interfaces, watchers: map[string]context.CancelFunc{},
 		streamWriteTimeout: streamWriteTimeout,
@@ -251,7 +252,7 @@ func (h *Hub) Run(ctx context.Context) {
 			" (AGENTAPI_HUB_ALLOW_LOOPBACK_INSTANCES=1); they show unreachable until it is set", "instances", strings.Join(refused, ", "))
 	}
 	h.watchWG.Go(func() { h.maintain(ctx) })
-	h.watchWG.Go(func() { h.prices.run(ctx, h.providers.get) })
+	h.watchWG.Go(func() { h.providers.Run(ctx) })
 	h.watchWG.Go(func() { h.notifyPush(ctx) })
 	if d := h.config.Dispatch; d != nil {
 		h.watchWG.Go(func() { h.sightings.run(ctx, d.Saw) })
@@ -368,11 +369,7 @@ func (h *Hub) routes(r chi.Router) {
 		r.Put("/api/pins", h.setPins)
 		r.Get("/api/favorites", h.getFavorites)
 		r.Put("/api/favorites", h.setFavorites)
-		r.Get("/api/providers", h.getProviders)
-		r.Put("/api/providers", h.setProviders)
-		r.Post("/api/providers/check", h.checkProvider)
-		r.Post("/api/providers/prices", h.refreshPrices)
-		r.Get("/api/providers/openrouter", h.searchOpenRouter)
+		h.providers.Mount(r)
 		r.Get("/api/events", h.streamEvents)
 		r.Get("/api/join", h.getJoin)
 		r.Get("/api/activity", h.getActivity)

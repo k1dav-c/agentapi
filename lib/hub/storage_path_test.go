@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/coder/agentapi/lib/hub/providers"
 	"github.com/coder/agentapi/lib/hubdb"
 )
 
@@ -77,7 +78,7 @@ func TestStorageImportsANamedState(t *testing.T) {
 	}
 	assert.Equal(t, 1, countRows(t, work, "SELECT COUNT(*) FROM instances WHERE id = 'dev:1'"))
 	assert.Equal(t, 1, countRows(t, work, "SELECT COUNT(*) FROM deliveries"))
-	data, _, err := hubdb.GetDocument(work.db.SQL(), docProviders)
+	data, _, err := hubdb.GetDocument(work.db.SQL(), providers.DocProviders)
 	require.NoError(t, err)
 	assert.NotEmpty(t, data)
 
@@ -85,7 +86,7 @@ func TestStorageImportsANamedState(t *testing.T) {
 	require.NoError(t, err)
 	defer func() { _ = other.Close() }()
 	assert.Equal(t, 0, countRows(t, other, "SELECT COUNT(*) FROM instances"))
-	data, _, err = hubdb.GetDocument(other.db.SQL(), docProviders)
+	data, _, err = hubdb.GetDocument(other.db.SQL(), providers.DocProviders)
 	require.NoError(t, err)
 	assert.Empty(t, data, "taken by the first")
 }

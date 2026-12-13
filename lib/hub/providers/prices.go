@@ -1,4 +1,4 @@
-package hub
+package providers
 
 import (
 	"context"
@@ -127,7 +127,7 @@ type priceBook struct {
 func newPriceBook(db *hubdb.DB, url string, client *http.Client, logger *slog.Logger, clock quartz.Clock) *priceBook {
 	b := &priceBook{url: url, db: db, client: client, logger: logger, clock: clock, listed: map[string]listedModels{}}
 	var cache priceCache
-	loaded, err := hubkit.LoadDocument(db, docOpenRouter, &cache, openRouterPolicy)
+	loaded, err := hubkit.LoadDocument(db, DocOpenRouter, &cache, openRouterPolicy)
 	if err != nil {
 		logger.Warn("Failed to read the hub's copy of OpenRouter's prices; it gets them again", "error", err)
 		return b
@@ -265,7 +265,7 @@ func (b *priceBook) saveLocked() error {
 	if err != nil {
 		return err
 	}
-	return hubkit.SaveDocument(b.db, docOpenRouter, priceCacheFormat, data)
+	return hubkit.SaveDocument(b.db, DocOpenRouter, priceCacheFormat, data)
 }
 
 // models are p's models to price: those it defines, else those it listed
@@ -371,33 +371,33 @@ func validChoices(providerID string, choices map[string]string) error {
 
 // withPrices adds the prices of its providers' models to body, and where
 // the hub's copy of OpenRouter's list stands.
-func (h *Hub) withPrices(body *providersBody) {
+func (s *Service) withPrices(body *providersBody) {
 	for i := range body.Providers {
 		view := &body.Providers[i]
-		view.ModelPrices = h.prices.resolve(view.Provider, view.OpenRouter)
+		view.ModelPrices = s.prices.resolve(view.Provider, view.OpenRouter)
 	}
-	body.Prices = h.prices.status()
+	body.Prices = s.prices.status()
 }
 
 // refreshPrices gets OpenRouter's prices again and has the providers that
 // list their models list them (POST /api/providers/prices), then answers
 // the providers as GET /api/providers does. OpenRouter failing still
 // answers them, with the error in prices.error.
-func (h *Hub) refreshPrices(w http.ResponseWriter, r *http.Request) {
-	if !h.prices.enabled() {
+func (s *Service) refreshPrices(w http.ResponseWriter, r *http.Request) {
+	if !s.prices.enabled() {
 		hubkit.WriteError(w, http.StatusConflict, "this hub doesn't look prices up on OpenRouter")
 		return
 	}
-	list, _, _ := h.providers.state()
-	if err := h.prices.refresh(context.WithoutCancel(r.Context()), list); err != nil {
-		h.logger.Warn("Couldn't get OpenRouter's prices", "error", err)
+	list, _, _ := s.store.state()
+	if err := s.prices.refresh(context.WithoutCancel(r.Context()), list); err != nil {
+		s.logger.Warn("Couldn't get OpenRouter's prices", "error", err)
 	}
-	h.getProviders(w, r)
+	s.getProviders(w, r)
 }
 
 // searchOpenRouter answers the OpenRouter models of the hub's copy whose
 // ID or name has every word of q (GET /api/providers/openrouter?q=), for
 // the editor's picker.
-func (h *Hub) searchOpenRouter(w http.ResponseWriter, r *http.Request) {
-	jsonapi.Write(w, http.StatusOK, h.prices.search(r.URL.Query().Get("q")))
+func (s *Service) searchOpenRouter(w http.ResponseWriter, r *http.Request) {
+	jsonapi.Write(w, http.StatusOK, s.prices.search(r.URL.Query().Get("q")))
 }
