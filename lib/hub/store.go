@@ -478,7 +478,7 @@ func (s *store) close() error {
 }
 
 // workLogs calls add with each span of work the instances' logs have, for
-// the activity to take what it didn't count (activity.addWork): all of it
+// the activity to take what it didn't count (activity.AddWork): all of it
 // the first time, the spans a hub that was killed didn't add.
 func (s *store) workLogs(add func(who activity.Who, start, end time.Time)) {
 	s.mu.Lock()
