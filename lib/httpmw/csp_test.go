@@ -125,3 +125,19 @@ func TestEmbeddedChatCSP(t *testing.T) {
 	}))
 	assert.NotZero(t, pages)
 }
+
+// A page says which build it is: the program's version goes where the
+// build left its placeholder, and the page's policy hashes the script as
+// served.
+func TestChatVersion(t *testing.T) {
+	t.Parallel()
+	files := fstest.MapFS{
+		"index.html": {Data: []byte(`<meta name="tendyard-version" content="` + magicVersion + `"/><script>self.__next_f.push([1,"` + magicVersion + `"])</script>`)},
+	}
+	resp := get(t, chatFileServer(files, "/chat", nil), "/")
+	body, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+	assert.NotContains(t, string(body), magicVersion)
+	assert.Contains(t, string(body), `content="`+servedVersion()+`"`)
+	assert.Contains(t, cspDirectives(resp.Header.Get("Content-Security-Policy"))["script-src"], hashOf(`self.__next_f.push([1,"`+servedVersion()+`"])`))
+}

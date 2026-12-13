@@ -98,7 +98,7 @@ describe("ProcessedMessage links", () => {
     expect(html).toContain("border-code-block-border");
     expect(html).toContain("bg-muted");
     expect(html).toContain("go test");
-    // With syntax highlighting, "func main() {}" is split across <span> elements
+    // Plain on the server: the highlighter loads in the browser.
     expect(html).toContain("func");
     expect(html).toContain("main");
   });

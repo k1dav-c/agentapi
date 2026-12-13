@@ -2,10 +2,8 @@ import React from "react";
 import {HighlightedText} from "./highlighted-text";
 import {Check, Clipboard} from "lucide-react";
 import ReactMarkdown, {type Components, type Options} from "react-markdown";
-import rehypeHighlight from "rehype-highlight";
 import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
-import {common} from "@/lib/highlight-langs";
 import {linkify, remarkLinkify} from "@/lib/markdown/remark-linkify";
 import {useCopy} from "@/lib/use-copy";
 import {fileLinkRef, parseFilePathRef, type FilePathRef} from "@/lib/file-refs";
@@ -15,6 +13,7 @@ import {MermaidPreviewButton} from "./mermaid-preview";
 import {isMermaidLanguage} from "@/lib/mermaid";
 import {useFileViewer} from "./file-viewer-context";
 import {copyMarkdown, rehypeSourceRanges, sourceProps} from "@/lib/markdown/source-copy";
+import {codeLanguage, useCodeHighlight} from "@/lib/markdown/lazy-highlight";
 
 // Set inside a link, where code that names a file stays plain: a click
 // would open the file and follow the link, and a control can't sit in a
@@ -27,8 +26,9 @@ const InsideLink = React.createContext(false);
 const MESSAGE_REMARK_PLUGINS: Options["remarkPlugins"] = [remarkLinkify, remarkGfm, remarkBreaks];
 const DOCUMENT_REMARK_PLUGINS: Options["remarkPlugins"] = [remarkLinkify, remarkGfm];
 // rehypeSourceRanges marks each element with where it came from, so a copy
-// takes the Markdown (copyMarkdown).
-const REHYPE_PLUGINS: Options["rehypePlugins"] = [rehypeSourceRanges, [rehypeHighlight, {languages: common}]];
+// takes the Markdown (copyMarkdown). Code blocks are highlighted by
+// CodeBlockCopy, with a highlighter loaded on demand (lazy-highlight.ts).
+const REHYPE_PLUGINS: Options["rehypePlugins"] = [rehypeSourceRanges];
 
 interface ProcessedMessageProps {
   messageContent: string;
@@ -80,36 +80,52 @@ function getCodeString(node: React.ReactNode): string {
   return "";
 }
 
-// codeClassName is the class of a fenced block's code element, which
-// names its language.
-function codeClassName(node: React.ReactNode): string | undefined {
-  const code = React.Children.toArray(node).find(React.isValidElement);
-  return code ? (code.props as {className?: string}).className : undefined;
+type CodeElement = React.ReactElement<{className?: string; children?: React.ReactNode}>;
+
+// codeElement is a fenced block's code element, whose class names its
+// language.
+function codeElement(node: React.ReactNode): CodeElement | undefined {
+  const elements = React.Children.toArray(node).filter(React.isValidElement);
+  return elements.length === 1 ? (elements[0] as CodeElement) : undefined;
 }
 
 const codeButtonClass =
   "grid size-8 place-items-center rounded-md border border-code-block-border bg-code-block-bg text-code-block-text opacity-0 transition hover:bg-code-block-border focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring group-hover/code:opacity-100";
 
 // A fenced code block with a copy button; a mermaid block also gets a
-// button that opens the diagram.
+// button that opens the diagram. A block that names its language is
+// highlighted once the highlighter has loaded, plain until then.
 function CodeBlockCopy({children, ...props}: {children: React.ReactNode; "data-md"?: string}) {
   const {copied, copy} = useCopy();
-  const mermaid = isMermaidLanguage(codeClassName(children));
+  const preRef = React.useRef<HTMLPreElement>(null);
+  const code = codeElement(children);
+  const className = code?.props.className;
+  const mermaid = isMermaidLanguage(className);
+  const language = codeLanguage(className);
+  const text = getCodeString(children);
+  const highlighted = useCodeHighlight(preRef, language, text);
+  // The code element as rehype-highlight made it: "hljs" before its
+  // language's class from the start, so only the colors change when the
+  // spans come; its other props (the source mark) stay.
+  const content =
+    code && typeof language === "string"
+      ? React.cloneElement(code, {className: `hljs ${className}`, ...(highlighted ? {children: highlighted} : {})})
+      : children;
 
   // Clipboard access may be blocked: the button stays as it is.
-  const handleCopy = () => copy(getCodeString(children));
+  const handleCopy = () => copy(text);
 
   return (
     // flow-root: beside the message's floated actions the block narrows as
     // a whole (the pre scrolls, so it would narrow alone), and its buttons
     // stay on it.
     <div className="group/code relative my-3 flow-root">
-      <pre {...props} className="max-w-full overflow-x-auto rounded-lg border border-code-block-border bg-code-block-bg p-4 text-code-block-text shadow-inner whitespace-pre [&>code]:border-0 [&>code]:bg-transparent [&>code]:p-0 [&>code]:font-normal [&>code]:text-inherit">
-        {children}
+      <pre {...props} ref={preRef} className="max-w-full overflow-x-auto rounded-lg border border-code-block-border bg-code-block-bg p-4 text-code-block-text shadow-inner whitespace-pre [&>code]:border-0 [&>code]:bg-transparent [&>code]:p-0 [&>code]:font-normal [&>code]:text-inherit">
+        {content}
       </pre>
       <div className="absolute right-2 top-2 flex gap-1">
         {/* Always shown, also on touch screens, which don't hover. */}
-        {mermaid && <MermaidPreviewButton source={getCodeString(children)} className={`${codeButtonClass} opacity-100`} />}
+        {mermaid && <MermaidPreviewButton source={text} className={`${codeButtonClass} opacity-100`} />}
         <button
           type="button"
           onClick={() => void handleCopy()}

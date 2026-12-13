@@ -1378,18 +1378,14 @@ Tendyard's own `AGENTAPI_*` variables.
 build into `lib/httpmw/chat/`, which `fileserver.go` embeds with `go:embed`. The build uses a
 placeholder base path that the server rewrites to `--chat-base-path` (default `/chat`). Every
 answer carries a Content-Security-Policy (`csp.go`): each page's lists the SHA-256 hashes of its
-inline scripts, worked out at startup from the pages as served, after the base path is filled in
-(the inline scripts hold it, so a hash made at build time would match one base path only), and
+inline scripts, worked out at startup from the pages as served, after the base path and the
+program's version are filled in (the inline scripts hold both, so a hash made at build time would
+match one base path and version only), and
 lets the origins of `--allowed-origins` frame it; see [Security](security.md#a-content-security-policy-limits-what-the-chat-and-hub-pages-run). The UI also
 runs as a standalone development server (`bun run dev`, with `?url=<server>`), and `/chat/embed` is
 a variant for embedding in other pages (`hub=1`: in the hub's frame it draws the hub's bar for the
-instance, from what the hub sends it in window messages, `lib/hub-frame-messages.ts`). The page and the frame
-check each message's origin, window and `source: "agentapi.hub"`. The hub sends `instance` and
-`favorites` (all of them, for the composer's ☆, `components/message-input/favorites-menu.tsx`) when
-the chat says `ready` and when they change; the chat asks for `back`, `cancel-update`, `open` (another
-agent of the machine) and `manage-favorites`, which opens the hub's settings. Each side ignores a
-message it doesn't know, so a chat and a hub of different versions get along: without `favorites`
-the composer shows no ☆. The hub keeps the frames of the last agents opened (4, 2 on a phone;
+instance, from what the hub sends it in window messages, `lib/hub-frame-messages.ts`; see
+[the frame protocol](#frame-protocol)). The hub keeps the frames of the last agents opened (4, 2 on a phone;
 `components/hub/hub-frames.tsx`, `lib/hub-frames.ts`), hidden and inert, in a DOM order that never
 changes, since a browser reloads a moved frame. It sends each kept frame `shown`, so a hidden chat
 neither marks its tasks seen nor alerts (`components/hub/frame-shown.ts`), and takes the user's
@@ -1435,8 +1431,7 @@ job as new.
 The hub's API isn't huma's: its wire types are generated, `make gen`
 writing `lib/hub/hub-schema.json` from the Go types (`hub.Schema`) and `bun run gen:api` writing
 `lib/hub-schema.ts` from it, with `hubLimits`, the limits the page checks; `parseHubEvent` reads
-each event of `/api/events`. The frame's messages are read field by field, `parseToFrame` in the
-chat and `parseFromFrame` in the hub.
+each event of `/api/events`.
 
 - `components/chat-provider.tsx` composes the client state and API operations.
   Actions and API calls come from `useChatActions()`, an object that never
@@ -1529,7 +1524,13 @@ chat and `parseFromFrame` in the hub.
   `webhook-settings.tsx`), the Lineage panel of the
   subagents (`lineage.tsx`), the file viewer and the shell terminal
   (`shell-view.tsx`, from `/terminal/ws`, else `/terminal`, `lib/terminal-connection.ts`). Mermaid code blocks and `.mmd` files draw their
-  diagram in `mermaid-preview.tsx`, which imports Mermaid only when a diagram opens.
+  diagram in `mermaid-preview.tsx`, which imports Mermaid only when a diagram opens. A code block
+  that names its language renders plain, and `lib/markdown/lazy-highlight.ts` loads highlight.js
+  (`lib/markdown/code-block-highlight.ts`) once such a block comes near the screen or the browser is
+  idle; then every block repaints in color, the same text in spans inside the same `code` element,
+  which keeps its `data-md` mark for copying the Markdown. A block without a language stays plain,
+  as before (no detection). The file viewer highlights with the same lowlight instance
+  (`lib/highlight-langs.ts`), which comes with its dialog.
 - `lib/` holds the logic in plain modules with bun tests: task grouping, tool
   formatting, file references, diffs, slash commands, settings, usage, costs
   (`cost.ts`: a task's share of the session's calls, totals by period), the
@@ -1543,6 +1544,46 @@ chat and `parseFromFrame` in the hub.
   file that renders with effects (react-dom/client, a hook) calls `withDOM`
   (`src/test/dom.ts`) for happy-dom's document, the others render on the
   server.
+
+<a id="frame-protocol"></a>
+
+### The hub page and its frames talk a versioned protocol
+
+The hub's page and the chat in each of its frames exchange window messages
+(`lib/hub-frame-messages.ts`). Both are served by the hub, so they share its origin; each side checks
+a message's origin, that it came from the other's window, and `source: "agentapi.hub"`, and reads it
+field by field (`parseToFrame` in the chat, `parseFromFrame` in the hub). A message it doesn't know,
+and a field it doesn't know, is left out, so a chat and a hub page of different builds get along:
+without `favorites` the composer shows no ☆.
+
+| Message | From | Fields | Since |
+| --- | --- | --- | --- |
+| `ready` | chat | `v`, `app` (protocol 1) | 0 |
+| `instance` | hub | `instance` (the bar's: ID, name, state, label, tab, and optional agent, host, versions, update, the machine's agents); `v`, `app` (protocol 1) | 0 |
+| `favorites` | hub | `favorites`, all of them, for the composer's ☆ (`components/message-input/favorites-menu.tsx`) | 0 (chat 3.5) |
+| `shown` | hub | `shown`: whether the hub shows the frame | 0 (chat 4.5) |
+| `back`, `home`, `cancel-update`, `manage-favorites` | chat | none | 0 |
+| `open` | chat | `id`: another agent of the machine | 0 |
+
+The chat says `ready` on every load, a reload too; the hub answers with `instance`, `favorites` and
+`shown`, and sends each again when it changes. The handshake carries the protocol's version,
+`FRAME_PROTOCOL`: `v`, an integer, and `app`, the Tendyard build the sender's page came with. The
+program that serves a page fills its version into the page's `tendyard-version` meta tag
+(`lib/httpmw/fileserver.go`, read by `lib/app-version.ts`); only pages, which a browser checks on
+every load, hold it, not the build's assets, which it keeps for good. A message without `v` is from
+an end before protocol 1 and counts as protocol 0, of an unknown build. Protocol 1 added `v` and
+`app` to the messages of protocol 0. A change an older end would misread takes the next version, and
+the end that knows both reads the other's `v` first; a field an older end can do without doesn't.
+
+A kept frame learns nothing when the hub restarts on another release under an open page; the page
+does, from its stream's `hub_version`. Each frame's build is the `app` of its latest `ready` (for a
+chat of protocol 0, the hub's version when it said ready), and a frame whose build isn't the hub's
+loads again as it shows (`lib/hub-frames.ts`, `reloadOnShow`): not while out of sight, so the kept
+frames don't all load at once for chats nobody may open, and not while in sight, where someone may
+be typing; that one loads the next time it shows. The hub's bar heads it until its new chat is
+ready. The page itself offers a reload in a toast that stays until used or dismissed
+(`components/hub/use-hub-updated.ts`), its build being the one it was served with, or the first the
+stream said; until then it works on, as tolerant parsing lets it.
 
 <a id="testing"></a>
 

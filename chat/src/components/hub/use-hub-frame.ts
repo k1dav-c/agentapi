@@ -2,7 +2,7 @@
 
 import {useCallback, useEffect, useRef, useState} from "react";
 import {messageFromFrame} from "@/lib/hub-frame-messages";
-import {frameReady, keptReadies} from "@/lib/hub-frames";
+import {frameBuild, frameReady, keptReadies} from "@/lib/hub-frames";
 import {useLatest} from "@/lib/use-stable-callback";
 
 // useHubFrame follows the chats in the hub's frames (lib/hub-frame-messages.ts): the
@@ -18,10 +18,14 @@ import {useLatest} from "@/lib/use-stable-callback";
 // back (onBack), and its × for the overview (onHome); the bar's switch asks
 // to open another agent of the machine (onOpen), its update chip to cancel
 // the update (onCancelUpdate), and the composer's menu of favorites to
-// manage them (onManageFavorites).
+// manage them (onManageFavorites). builds holds the Tendyard build each
+// frame's chat loaded (frameBuild, from its latest ready), and reload loads
+// a frame's chat again (a stale one, lib/hub-frames.ts reloadOnShow): the
+// hub's bar heads it until the new chat is ready.
 export function useHubFrame({
   current,
   kept,
+  hubVersion,
   onBack,
   onHome,
   onCancelUpdate,
@@ -30,6 +34,7 @@ export function useHubFrame({
 }: {
   current: string | undefined;
   kept: readonly string[];
+  hubVersion: string;
   onBack: () => void;
   onHome: () => void;
   onCancelUpdate: (id: string) => void;
@@ -42,7 +47,8 @@ export function useHubFrame({
   // until its new chat is ready.
   const [counted, setCounted] = useState<{kept: readonly string[]; readies: ReadonlyMap<string, number>}>({kept, readies: new Map()});
   if (counted.kept !== kept) setCounted({kept, readies: keptReadies(counted.readies, kept)});
-  const latest = useLatest({current, onBack, onHome, onCancelUpdate, onOpen, onManageFavorites});
+  const [builds, setBuilds] = useState<ReadonlyMap<string, string>>(new Map());
+  const latest = useLatest({current, hubVersion, onBack, onHome, onCancelUpdate, onOpen, onManageFavorites});
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
       for (const [instance, chat] of frames.current) {
@@ -50,6 +56,7 @@ export function useHubFrame({
         if (!message) continue;
         if (message.type === "ready") {
           setCounted((previous) => ({...previous, readies: frameReady(previous.readies, instance, previous.kept)}));
+          setBuilds((previous) => new Map(previous).set(instance, frameBuild(message, latest.current.hubVersion)));
           return;
         }
         // A chat out of sight is inert: nothing a person did there.
@@ -82,5 +89,20 @@ export function useHubFrame({
     if (element) frames.current.set(instance, element);
     else frames.current.delete(instance);
   }, []);
-  return {register, readies: keptReadies(counted.readies, kept)};
+  const reload = useCallback((instance: string) => {
+    const chat = frames.current.get(instance);
+    if (!chat) return;
+    setCounted((previous) => {
+      const readies = new Map(previous.readies);
+      readies.delete(instance);
+      return {...previous, readies};
+    });
+    setBuilds((previous) => {
+      const next = new Map(previous);
+      next.delete(instance);
+      return next;
+    });
+    chat.contentWindow?.location.reload();
+  }, []);
+  return {register, readies: keptReadies(counted.readies, kept), builds, reload};
 }

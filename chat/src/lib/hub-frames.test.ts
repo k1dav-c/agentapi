@@ -1,5 +1,6 @@
 import {describe, expect, test} from "bun:test";
-import {frameOrder, frameReady, keptFrames, keptReadies} from "./hub-frames";
+import {frameBuild, frameOrder, frameReady, keptFrames, keptReadies, reloadOnShow} from "./hub-frames";
+import {readyFromFrame} from "./hub-frame-messages";
 
 const has = (...ids: string[]) => (id: string) => ids.includes(id);
 
@@ -77,5 +78,30 @@ describe("where the frames stand in the page", () => {
   test("one that goes leaves the others in their places", () => {
     expect(frameOrder(["a", "b", "c", "d"], ["e", "d", "b", "c"])).toEqual(["b", "c", "d", "e"]);
     expect(frameOrder(["a", "b", "c"], ["c", "a"])).toEqual(["a", "c"]);
+  });
+});
+
+describe("a kept chat of another build than the hub's", () => {
+  test("its build is the one it says, else the hub's when it said it was ready", () => {
+    expect(frameBuild(readyFromFrame({app: "5.17.1"}), "5.18.0")).toBe("5.17.1");
+    // A chat before protocol 1 says none.
+    expect(frameBuild(readyFromFrame({v: 0, app: ""}), "5.17.1")).toBe("5.17.1");
+    expect(frameBuild(readyFromFrame({v: 0, app: ""}), "")).toBe("");
+  });
+
+  test("loads again as it shows, and only then", () => {
+    const stale = {build: "5.17.1", hubVersion: "5.18.0"};
+    expect(reloadOnShow({wasShown: false, shown: true, ...stale})).toBe(true);
+    // In sight: whoever is typing there keeps it until it shows again.
+    expect(reloadOnShow({wasShown: true, shown: true, ...stale})).toBe(false);
+    // Out of sight: not yet.
+    expect(reloadOnShow({wasShown: true, shown: false, ...stale})).toBe(false);
+    expect(reloadOnShow({wasShown: false, shown: false, ...stale})).toBe(false);
+  });
+
+  test("one of the hub's build, or of a build either end doesn't know, stays", () => {
+    expect(reloadOnShow({wasShown: false, shown: true, build: "5.18.0", hubVersion: "5.18.0"})).toBe(false);
+    expect(reloadOnShow({wasShown: false, shown: true, build: "", hubVersion: "5.18.0"})).toBe(false);
+    expect(reloadOnShow({wasShown: false, shown: true, build: "5.17.1", hubVersion: ""})).toBe(false);
   });
 });

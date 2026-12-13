@@ -1,7 +1,7 @@
 import {describe, expect, test} from "bun:test";
 import type {HubInstance} from "./hub";
 import {hubInstance} from "./hub-fixtures";
-import {favoritesToFrame, frameInstance, fromFrame, messageFromFrame, messageFromHub, openFromFrame, parseFromFrame, parseToFrame, shownToFrame, toFrame, type FrameInstance} from "./hub-frame-messages";
+import {FRAME_PROTOCOL, favoritesToFrame, frameInstance, fromFrame, messageFromFrame, messageFromHub, openFromFrame, parseFromFrame, parseToFrame, readyFromFrame, shownToFrame, toFrame, type FrameInstance} from "./hub-frame-messages";
 
 const ORIGIN = "http://hub.test";
 
@@ -18,14 +18,15 @@ describe("the chat's messages to the hub", () => {
   const from = (data: unknown, source: unknown = frame, origin = ORIGIN) => messageFromFrame({origin, data, source: source as MessageEventSource}, frame, ORIGIN);
 
   test("each ask, and open with the agent's ID", () => {
-    for (const ask of ["ready", "back", "cancel-update", "manage-favorites"] as const) expect(from(fromFrame(ask))).toEqual({source: "agentapi.hub", type: ask});
+    for (const ask of ["back", "home", "cancel-update", "manage-favorites"] as const) expect(from(fromFrame(ask))).toEqual({source: "agentapi.hub", type: ask});
+    expect(from(readyFromFrame({app: "5.18.0"}))).toEqual({source: "agentapi.hub", type: "ready", v: FRAME_PROTOCOL, app: "5.18.0"});
     expect(from(openFromFrame("b"))).toEqual({source: "agentapi.hub", type: "open", id: "b"});
   });
 
   test("only from the frame's chat, of the same origin, in the protocol", () => {
-    expect(from(fromFrame("ready"), {})).toBeUndefined();
-    expect(from(fromFrame("ready"), frame, "http://evil.test")).toBeUndefined();
-    expect(messageFromFrame({origin: ORIGIN, data: fromFrame("ready"), source: null}, null, ORIGIN)).toBeUndefined();
+    expect(from(readyFromFrame(), {})).toBeUndefined();
+    expect(from(readyFromFrame(), frame, "http://evil.test")).toBeUndefined();
+    expect(messageFromFrame({origin: ORIGIN, data: readyFromFrame(), source: null}, null, ORIGIN)).toBeUndefined();
     for (const data of [{source: "someone", type: "ready"}, {source: "agentapi.hub", type: "other"}, {source: "agentapi.hub", type: "open", id: 7}, {source: "agentapi.hub", type: "open", id: ""}, "ready", null, []]) {
       expect(parseFromFrame(data)).toBeUndefined();
     }
@@ -100,7 +101,7 @@ describe("the hub's messages to the chat (FrameBar)", () => {
   test("only from the page that frames it, of the same origin, in the protocol", () => {
     expect(from(toFrame(told), {})).toBeUndefined();
     expect(from(toFrame(told), parent, "http://evil.test")).toBeUndefined();
-    expect(from(fromFrame("ready"))).toBeUndefined();
+    expect(from(readyFromFrame())).toBeUndefined();
     expect(from({source: "someone", type: "instance", instance: told})).toBeUndefined();
   });
 
@@ -115,7 +116,38 @@ describe("the hub's messages to the chat (FrameBar)", () => {
       type: "instance",
       instance: {id: "a", name: "a", label: "Rebooting", tab: "t", state: "rebooting", hostname: 7, lastKnown: "yes", update: {state: 1}, machine: [{id: "x"}, "y"], extra: true},
     });
-    expect(odd).toEqual(toFrame({id: "a", name: "a", state: "unknown", label: "Rebooting", tab: "t"}));
+    expect(odd).toEqual(toFrame({id: "a", name: "a", state: "unknown", label: "Rebooting", tab: "t"}, {v: 0, app: ""}));
+  });
+});
+
+describe("the protocol's version", () => {
+  const told = frameInstance(instance, {hubVersion: "2.2.0", agent: "Claude Code", tab: "t"});
+
+  test("the handshake carries it and the sender's build", () => {
+    expect(FRAME_PROTOCOL).toBe(1);
+    expect(readyFromFrame({app: "5.18.0"})).toEqual({source: "agentapi.hub", type: "ready", v: 1, app: "5.18.0"});
+    expect(toFrame(told, {app: "5.18.0"})).toEqual({source: "agentapi.hub", type: "instance", v: 1, app: "5.18.0", instance: told});
+    // Outside a page served by Tendyard the build is unknown.
+    expect(readyFromFrame().app).toBe("");
+    expect(parseFromFrame(readyFromFrame({app: "5.18.0"}))).toEqual(readyFromFrame({app: "5.18.0"}));
+    expect(parseToFrame(toFrame(told, {app: "5.18.0"}))).toEqual(toFrame(told, {app: "5.18.0"}));
+  });
+
+  test("a message from an end before it is protocol 0, of an unknown build", () => {
+    expect(parseFromFrame({source: "agentapi.hub", type: "ready"})).toEqual(readyFromFrame({v: 0, app: ""}));
+    expect(parseToFrame({source: "agentapi.hub", type: "instance", instance: told})).toEqual(toFrame(told, {v: 0, app: ""}));
+  });
+
+  test("a version that isn't a whole number is 0, a build that isn't text unknown", () => {
+    for (const v of [-1, 1.5, "1", null, Number.NaN]) {
+      expect(parseFromFrame({source: "agentapi.hub", type: "ready", v, app: 5})).toEqual(readyFromFrame({v: 0, app: ""}));
+    }
+  });
+
+  test("a newer end's version and fields are read as far as this end knows them", () => {
+    expect(parseFromFrame({source: "agentapi.hub", type: "ready", v: 7, app: "9.0.0", more: {x: 1}})).toEqual(readyFromFrame({v: 7, app: "9.0.0"}));
+    const newer = parseToFrame({source: "agentapi.hub", type: "instance", v: 7, app: "9.0.0", instance: {...told, color: "red"}, more: true});
+    expect(newer).toEqual(toFrame(told, {v: 7, app: "9.0.0"}));
   });
 });
 

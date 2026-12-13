@@ -3,6 +3,8 @@ import {withDOM} from "@/test/dom";
 import {mount} from "@/test/render";
 import {MarkdownDocument, ProcessedMessage} from "@/components/processed-message";
 import {copyMarkdown, markdownForSelection} from "./source-copy";
+import {loadCodeHighlighter} from "./lazy-highlight";
+import {settle} from "@/test/render";
 
 withDOM();
 
@@ -121,6 +123,20 @@ describe("markdownForSelection", () => {
     expect(markdownForSelection(root, select(root, "./out", "stop."), source)).toBe(
       ["```bash", "make build", "  ./out/agentapi", "```", "", "Then stop."].join("\n"),
     );
+  });
+
+  test("a highlighted code block copies as it did plain", async () => {
+    await loadCodeHighlighter();
+    const source = ["Go:", "", "```go", "func main() {", '  fmt.Println("hi")', "}", "```", "", "Done."].join("\n");
+    const root = await message(source);
+    await settle();
+    const code = root.querySelector("pre code")!;
+    // The spans carry no mark; the code element keeps its own.
+    expect(code.querySelector(".hljs-string")).not.toBeNull();
+    expect(code.getAttribute("data-md")).toMatch(/^\d+:\d+$/);
+    expect(markdownForSelection(root, select(root, "main", "hi"), source)).toBe('main() {\n  fmt.Println("hi');
+    expect(markdownForSelection(root, select(root, "Go:", "Done."), source)).toBe(source);
+    expect(markdownForSelection(root, select(root, "Println", "Done."), source)).toBe(source.slice(source.indexOf("```go")));
   });
 
   test("headings, quotes, tables and task lists in a document", async () => {

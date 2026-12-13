@@ -688,7 +688,10 @@ shows it at once instead of loading its chat again. A chat kept out of sight hol
 a few seconds after you switch away it closes its event stream and terminal, and when you come back
 it picks up what changed meanwhile ([Connection and caching](chat-ui.md#connection-and-caching)).
 The list's states, badges and alerts come from the hub's own stream, so they keep following every
-agent.
+agent. When the hub restarts on another release while the page is open, a note offers to reload the
+page (**Reload**); until you do, each chat kept from before loads the new release the next time you
+open it, and the one you are looking at stays as it is, draft and all, until you switch away and
+back.
 **New tab** opens the chat on its own, and **×** goes back to the overview, past Issues too when you
 opened the agent from there; **Esc** steps back one level (from an agent opened from Issues, to
 Issues). The hub's mark at the top of the list also goes back to the overview from anywhere. Each

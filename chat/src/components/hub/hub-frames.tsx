@@ -1,9 +1,9 @@
 "use client";
 
-import {useCallback, useMemo, useRef, useState} from "react";
+import {useCallback, useLayoutEffect, useMemo, useRef, useState} from "react";
 import {chatURL, displayName, type HubInstance} from "@/lib/hub";
 import type {Favorite} from "@/lib/hub-favorites";
-import {frameOrder, KEPT_FRAMES, KEPT_FRAMES_PHONE, keptFrames} from "@/lib/hub-frames";
+import {frameOrder, KEPT_FRAMES, KEPT_FRAMES_PHONE, keptFrames, reloadOnShow} from "@/lib/hub-frames";
 import {useMediaQuery} from "@/lib/use-media-query";
 import {cn} from "@/lib/utils";
 import {basePath, FrameFavorites, FrameInfo, FrameShown, InstanceBar} from "./instance-bar";
@@ -47,7 +47,7 @@ export function HubFrames({
   const next = keptFrames(frames.kept, current?.id, (id) => instances.has(id), phone ? KEPT_FRAMES_PHONE : KEPT_FRAMES);
   const order = frameOrder(frames.order, next);
   if (next !== frames.kept || order !== frames.order) setFrames({kept: next, order});
-  const {register, readies} = useHubFrame({current: current?.id, kept: next, onBack, onHome, onCancelUpdate, onOpen, onManageFavorites});
+  const {register, readies, builds, reload} = useHubFrame({current: current?.id, kept: next, hubVersion, onBack, onHome, onCancelUpdate, onOpen, onManageFavorites});
   const all = useMemo(() => [...instances.values()], [instances]);
 
   return (
@@ -64,10 +64,12 @@ export function HubFrames({
               all={all}
               shown={id === current?.id}
               ready={readies.get(id) ?? 0}
+              build={builds.get(id) ?? ""}
               hubVersion={hubVersion}
               root={root}
               favorites={favorites}
               register={register}
+              reload={reload}
             />
           ))}
         </div>
@@ -80,25 +82,31 @@ export function HubFrames({
 // and hidden from screen readers then, so neither the keyboard nor a
 // pointer reaches it. It may read and write the clipboard, for the
 // terminal's Paste and the copy buttons. Once its chat is ready, it is told
-// the instance, the favorites and whether it shows, whichever shows.
+// the instance, the favorites and whether it shows, whichever shows. One
+// whose chat came with another build than the hub runs now (build) loads
+// again as it shows (reloadOnShow).
 function KeptFrame({
   instance,
   all,
   shown,
   ready,
+  build,
   hubVersion,
   root,
   favorites,
   register,
+  reload,
 }: {
   instance: HubInstance;
   all: HubInstance[];
   shown: boolean;
   ready: number;
+  build: string;
   hubVersion: string;
   root: string;
   favorites: Favorite[] | undefined;
   register: (instance: string, element: HTMLIFrameElement | null) => void;
+  reload: (instance: string) => void;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const id = instance.id;
@@ -110,6 +118,13 @@ function KeptFrame({
     [id, register],
   );
   const machine = useMemo(() => machineAgents(all, instance), [all, instance]);
+  // Before paint, so the old chat doesn't show for a frame.
+  const wasShown = useRef(shown);
+  useLayoutEffect(() => {
+    const was = wasShown.current;
+    wasShown.current = shown;
+    if (reloadOnShow({wasShown: was, shown, build, hubVersion})) reload(id);
+  }, [shown, build, hubVersion, reload, id]);
   return (
     <>
       {ready > 0 && (
