@@ -37,7 +37,7 @@ func (a *Adapter) runQuota(ctx context.Context) (string, error) {
 // closing, or agy's output ended. Close stops a read under way. With an
 // API key agy has none to show and exits with an error.
 func (a *Adapter) readQuota() {
-	if a.ctx.Err() != nil || a.host.Closing() || a.host.OutputEnded() {
+	if a.sess.Context().Err() != nil || a.sess.Host.Closing() || a.sess.Host.OutputEnded() {
 		return
 	}
 	if !a.quotaBusy.CompareAndSwap(false, true) {
@@ -45,7 +45,7 @@ func (a *Adapter) readQuota() {
 	}
 	go func() {
 		defer a.quotaBusy.Store(false)
-		ctx, cancel := context.WithTimeout(a.ctx, quotaTimeout)
+		ctx, cancel := context.WithTimeout(a.sess.Context(), quotaTimeout)
 		defer cancel()
 		out, err := a.quota(ctx)
 		limits := parseQuota(out, a.clock.Now())
@@ -53,9 +53,9 @@ func (a *Adapter) readQuota() {
 			a.log.Debug("Antigravity CLI didn't report its usage limits", "error", err)
 			return
 		}
-		a.post(func() {
+		a.sess.Post(func() {
 			a.loop.usage.RateLimits = limits
-			native.ReportUsage(a.loop.sink, a.loop.usage)
+			native.ReportUsage(a.sess.Sink(), a.loop.usage)
 		})
 	}()
 }

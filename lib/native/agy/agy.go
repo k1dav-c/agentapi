@@ -14,7 +14,6 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
-	"time"
 
 	"github.com/coder/quartz"
 
@@ -98,35 +97,27 @@ type Adapter struct {
 	// makes, so that they don't repeat those of an earlier adapter.
 	idPrefix string
 
-	// The timeout of the constant above, which tests change, and the
-	// clock of the snapshot and interrupt timers.
-	interruptTimeout time.Duration
-	clock            quartz.Clock
-	// lineHandled, if set, is called after each stdout line is handled.
-	lineHandled func()
+	// clock is the clock of the snapshot and interrupt timers.
+	clock quartz.Clock
 
 	// quota reads the account's limits; quotaBusy is set while it runs.
 	quota     quotaFunc
 	quotaBusy atomic.Bool
-	// ctx ends once Close is called; work the adapter starts on its own,
-	// such as a quota read, stops with it.
-	ctx    context.Context
-	cancel context.CancelFunc
 
-	writer *agentio.Writer
-	host   *agentio.Host
+	// sess runs Antigravity CLI and the event loop, writes its stdin, and
+	// keeps whether it started and exited and the turn, under mu. Work
+	// the adapter starts on its own, such as a quota read, stops with its
+	// Context.
+	sess *agentio.Session
 	// rpc sends the adapter's requests; handleExit fails those still
 	// waiting with errExited once Antigravity CLI's output ended.
 	rpc *jsonrpc.Client
 
 	mu        sync.Mutex
-	started   bool
-	exited    bool
 	sessionID string
 	caps      agentstate.Capabilities
-	// turn runs from StartTurn until the turn ended; prompt is the input
-	// of its latest turn.
-	turn   agentio.TurnGate
+	// prompt is the input of the latest turn, which runs (sess.Turn) from
+	// StartTurn until it ended.
 	prompt native.Input
 	// prompts numbers the session/prompt requests; livePrompt is the one
 	// whose response ends the turn: a steer's, once agy took it. steers are
@@ -171,7 +162,6 @@ func newAdapter(cfg Config, args []string, resumeRef string) *Adapter {
 		cfg.Clock = quartz.NewReal()
 	}
 	log := cfg.logger().With("agent", "agy")
-	writer := agentio.NewWriter("agy")
 	a := &Adapter{
 		cfg:              cfg,
 		args:             args,
@@ -179,26 +169,34 @@ func newAdapter(cfg Config, args []string, resumeRef string) *Adapter {
 		drift:            agentio.NewDrift("Antigravity CLI", log),
 		resumeRef:        resumeRef,
 		idPrefix:         native.IDPrefix("agy"),
-		interruptTimeout: interruptTimeout,
 		clock:            cfg.Clock,
-		writer:           writer,
-		rpc:              jsonrpc.NewClient(writer),
 		permissions:      make(map[string]*permission),
 		caps:             agentstate.Capabilities{Interrupt: true, Steer: true, Settings: true},
 		skipsPermissions: skipsPermissions(args),
 	}
-	a.ctx, a.cancel = context.WithCancel(context.Background())
+	a.sess = agentio.NewSession(agentio.SessionConfig{
+		Name:             "Antigravity CLI",
+		Short:            "agy",
+		Logger:           log,
+		Clock:            cfg.Clock,
+		Start:            cfg.StartProcess,
+		Mu:               &a.mu,
+		Exited:           errExited,
+		InterruptTimeout: interruptTimeout,
+		SnapshotInterval: snapshotInterval,
+		Hooks: agentio.SessionHooks{
+			Line:           a.handleLine,
+			EndInterrupted: func() { a.endTurn(native.TurnResult{StopReason: native.StopReasonInterrupted}) },
+			ExitLocked:     a.exitLocked,
+			Exited:         a.exited,
+			CloseTurn:      a.cancelForClose,
+		},
+	})
+	a.rpc = jsonrpc.NewClient(a.sess.Writer)
 	a.quota = cfg.Quota
 	if a.quota == nil {
 		a.quota = a.runQuota
 	}
-	a.host = agentio.NewHost(agentio.HostConfig{
-		Name:   "Antigravity CLI",
-		Logger: log,
-		Clock:  cfg.Clock,
-		Start:  cfg.StartProcess,
-		Writer: a.writer,
-	})
 	return a
 }
 
@@ -211,14 +209,14 @@ func (a *Adapter) Start(ctx context.Context, sink native.Sink) error {
 	a.log.Info("Starting Antigravity CLI in ACP mode", "program", a.cfg.Program, "resume", a.resumeRef != "")
 	a.log.Debug("Antigravity CLI command line", "args", args)
 	// Before the loop runs, which owns it from then on.
-	a.loop = a.newLoopState(sink)
-	_, err := a.host.Launch(procutil.Command{
+	a.loop = a.newLoopState()
+	err := a.sess.Launch(procutil.Command{
 		Program: a.cfg.Program,
 		Args:    args,
 		Dir:     a.cfg.CWD,
 		Env:     procenv.ForAgent(a.cfg.Env),
 		Logger:  a.log,
-	}, agentio.Loop{Line: a.handleRecord, NextWake: a.nextWake, Wake: a.wake, Ended: a.handleExit})
+	}, sink)
 	if err != nil {
 		return err
 	}
@@ -229,7 +227,7 @@ func (a *Adapter) Start(ctx context.Context, sink native.Sink) error {
 		ClientInfo:      implementation{Name: "agentapi", Title: "AgentAPI", Version: version.Version},
 	}, &init)
 	if err != nil {
-		return a.startError(err)
+		return a.sess.StartError(err)
 	}
 	if init.AgentInfo != nil {
 		a.drift.SetVersion(init.AgentInfo.Version)
@@ -245,13 +243,13 @@ func (a *Adapter) Start(ctx context.Context, sink native.Sink) error {
 		session.SessionID = a.resumeRef
 	case a.resumeRef != "":
 		if !init.AgentCapabilities.LoadSession {
-			return a.startError(errors.New("it can't load a session"))
+			return a.sess.StartError(errors.New("it can't load a session"))
 		}
 		// agy replays the session's messages before it answers; the
 		// conversation has them already.
-		a.runOnLoop(func() { a.loop.loading = true })
+		a.sess.RunOnLoop(func() { a.loop.loading = true })
 		err = a.request(ctx, "session/load", loadSessionParams{SessionID: a.resumeRef, CWD: a.cfg.CWD, MCPServers: []any{}}, &session)
-		a.runOnLoop(func() { a.loop.loading = false })
+		a.sess.RunOnLoop(func() { a.loop.loading = false })
 		session.SessionID = a.resumeRef
 	default:
 		err = a.request(ctx, "session/new", newSessionParams{CWD: a.cfg.CWD, MCPServers: []any{}}, &session)
@@ -263,10 +261,10 @@ func (a *Adapter) Start(ctx context.Context, sink native.Sink) error {
 			login.Detail = strings.TrimRight(rpcErr.Message, ".") + ". " + loginHint.Detail
 			return &native.LoginRequiredError{Login: login}
 		}
-		return a.startError(err)
+		return a.sess.StartError(err)
 	}
 	if session.SessionID == "" {
-		return a.startError(errors.New("it opened a session without an ID"))
+		return a.sess.StartError(errors.New("it opened a session without an ID"))
 	}
 
 	a.mu.Lock()
@@ -285,19 +283,11 @@ func (a *Adapter) Start(ctx context.Context, sink native.Sink) error {
 	a.bypass = a.skipsPermissions || a.modeID == "" || a.modeID == "default" || a.modeID == "accept-edits"
 	a.mu.Unlock()
 	a.log.Info("Antigravity CLI session open", "session", session.SessionID, "mode", a.modeID, "model", a.modelID)
-	if !a.runOnLoop(func() { a.handleOpened(session.SessionID) }) {
-		return a.startError(errExited)
+	if !a.sess.RunOnLoop(func() { a.handleOpened(session.SessionID) }) {
+		return a.sess.StartError(errExited)
 	}
-	a.mu.Lock()
-	a.started = true
-	a.mu.Unlock()
+	a.sess.MarkStarted()
 	return nil
-}
-
-// startError stops Antigravity CLI, which didn't open its session, and says
-// why. When it exited, its exit error and stderr say why.
-func (a *Adapter) startError(err error) error {
-	return a.host.StartError(fmt.Errorf("agy didn't open its session: %w", err))
 }
 
 // request sends a request and waits for its response, which it decodes
@@ -321,7 +311,7 @@ func (a *Adapter) request(ctx context.Context, method string, params, out any) e
 // the request was written: its response comes when the turn ends, and the
 // loop handles it.
 func (a *Adapter) StartTurn(ctx context.Context, input native.Input) error {
-	if err := a.ready(); err != nil {
+	if err := a.sess.Ready(); err != nil {
 		return err
 	}
 	prompt, err := promptBlocks(input)
@@ -329,11 +319,11 @@ func (a *Adapter) StartTurn(ctx context.Context, input native.Input) error {
 		return err
 	}
 	a.mu.Lock()
-	if a.turn.Active() {
+	if a.sess.Turn.Active() {
 		a.mu.Unlock()
 		return native.ErrTurnActive
 	}
-	turn := a.turn.Begin()
+	turn := a.sess.Turn.Begin()
 	a.prompt = input
 	a.turnEnded = make(chan struct{})
 	a.prompts++
@@ -347,7 +337,7 @@ func (a *Adapter) StartTurn(ctx context.Context, input native.Input) error {
 	if err != nil && !errors.Is(err, native.ErrUnconfirmed) {
 		// Antigravity CLI didn't get it: no turn began.
 		a.mu.Lock()
-		if a.turn.Abandon(turn) {
+		if a.sess.Turn.Abandon(turn) {
 			close(a.turnEnded)
 		}
 		a.mu.Unlock()
@@ -355,7 +345,7 @@ func (a *Adapter) StartTurn(ctx context.Context, input native.Input) error {
 	}
 	// Antigravity CLI may stream the reply before this runs; the turn began
 	// with whatever came first.
-	a.post(func() { a.beginTurn(turn) })
+	a.sess.Post(func() { a.beginTurn(turn) })
 	return err
 }
 
@@ -374,7 +364,7 @@ type steer struct {
 // approval waits, with an error at once. Steer returns once agy took the
 // message or refused it.
 func (a *Adapter) Steer(ctx context.Context, input native.Input) error {
-	if err := a.ready(); err != nil {
+	if err := a.sess.Ready(); err != nil {
 		return err
 	}
 	blocks, err := promptBlocks(input)
@@ -383,14 +373,14 @@ func (a *Adapter) Steer(ctx context.Context, input native.Input) error {
 	}
 	a.mu.Lock()
 	switch {
-	case !a.turn.Active() || a.turn.Interrupted():
+	case !a.sess.Turn.Active() || a.sess.Turn.Interrupted():
 		a.mu.Unlock()
 		return native.ErrNoActiveTurn
 	case len(a.permissions) > 0:
 		a.mu.Unlock()
 		return errors.New("agy waits for an approval: answer it before you add a message")
 	}
-	turn, before := a.turn.Seq(), a.livePrompt
+	turn, before := a.sess.Turn.Seq(), a.livePrompt
 	a.prompts++
 	s := &steer{prompt: a.prompts, input: input, done: make(chan error, 1)}
 	if a.steers == nil {
@@ -432,11 +422,11 @@ func (a *Adapter) dropSteer(before int, s *steer) {
 // stopReason "cancelled", which ends the turn; if it doesn't within
 // interruptTimeout, the adapter ends the turn.
 func (a *Adapter) Interrupt(ctx context.Context) error {
-	if err := a.ready(); err != nil {
+	if err := a.sess.Ready(); err != nil {
 		return err
 	}
 	a.mu.Lock()
-	turn, first, ok := a.turn.Interrupt()
+	turn, first, ok := a.sess.Turn.Interrupt()
 	if !ok {
 		a.mu.Unlock()
 		return native.ErrNoActiveTurn
@@ -450,16 +440,16 @@ func (a *Adapter) Interrupt(ctx context.Context) error {
 	}
 	if err != nil {
 		a.mu.Lock()
-		a.turn.Unmark(turn, first)
+		a.sess.Turn.Unmark(turn, first)
 		a.mu.Unlock()
 		return err
 	}
-	a.post(func() {
-		if a.isCurrentTurn(turn) {
+	a.sess.Post(func() {
+		if a.sess.CurrentTurn(turn) {
 			// ACP: the client answers the approvals still open as
 			// cancelled once it sent session/cancel.
 			a.cancelPermissions(true)
-			a.loop.interrupt.Start()
+			a.sess.InterruptDeadline().Start()
 		}
 	})
 	return nil
@@ -475,7 +465,7 @@ func (a *Adapter) Capabilities() agentstate.Capabilities {
 
 // Wait returns when Antigravity CLI has exited and the loop handled its output.
 func (a *Adapter) Wait() error {
-	return a.host.Wait()
+	return a.sess.Wait()
 }
 
 // Close stops Antigravity CLI: it cancels a running turn, so the session
@@ -483,58 +473,34 @@ func (a *Adapter) Wait() error {
 // Antigravity CLI, then sends SIGTERM and SIGKILL to the process group if it
 // doesn't exit.
 func (a *Adapter) Close() error {
-	a.cancel()
-	a.host.Close(a.cancelForClose)
+	a.sess.Close()
 	return nil
 }
 
-// cancelForClose cancels a running turn, if any, and returns a channel
-// closed once it ended.
-func (a *Adapter) cancelForClose(ctx context.Context) <-chan struct{} {
-	a.mu.Lock()
-	busy := a.turn.Active() && !a.exited
+// cancelForClose, under the lock as Close finds a turn running, returns
+// what cancels it: it returns a channel closed once the turn ended.
+func (a *Adapter) cancelForClose() func(ctx context.Context) <-chan struct{} {
 	ended := a.turnEnded
 	sessionID := a.sessionID
-	if busy {
-		a.turn.MarkInterrupted()
+	return func(ctx context.Context) <-chan struct{} {
+		go func() {
+			if a.rpc.Notify(ctx, "session/cancel", sessionIDParams{SessionID: sessionID}) == nil {
+				a.sess.Post(func() { a.cancelPermissions(false) })
+			}
+		}()
+		return ended
 	}
-	a.mu.Unlock()
-	if !busy {
-		return nil
-	}
-	go func() {
-		if a.rpc.Notify(ctx, "session/cancel", sessionIDParams{SessionID: sessionID}) == nil {
-			a.post(func() { a.cancelPermissions(false) })
-		}
-	}()
-	return ended
-}
-
-// ready returns an error until Start has completed, and after Antigravity CLI
-// exited.
-func (a *Adapter) ready() error {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if a.exited {
-		return errExited
-	}
-	if !a.started {
-		return native.ErrNotStarted
-	}
-	return nil
 }
 
 // promptBlocks is the prompt of a message: its text, then its images.
 func promptBlocks(input native.Input) ([]contentBlock, error) {
-	blocks := []contentBlock{{Type: "text", Text: input.Text}}
-	for _, img := range input.Images {
-		data, err := img.Base64()
-		if err != nil {
-			return nil, err
-		}
-		blocks = append(blocks, contentBlock{Type: "image", Data: data, MimeType: img.MediaType})
+	images, err := agentio.ImageBlocks(input.Images, func(data, mediaType string) contentBlock {
+		return contentBlock{Type: "image", Data: data, MimeType: mediaType}
+	})
+	if err != nil {
+		return nil, err
 	}
-	return blocks, nil
+	return append([]contentBlock{{Type: "text", Text: input.Text}}, images...), nil
 }
 
 // decodeParams decodes the params of a message from Antigravity CLI. A field of

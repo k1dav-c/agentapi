@@ -1,11 +1,9 @@
 package agy
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"strconv"
-	"time"
 
 	"github.com/coder/agentapi/lib/agentlog"
 	"github.com/coder/agentapi/lib/agentstate"
@@ -17,8 +15,7 @@ import (
 
 // loopState is what the event loop keeps between lines.
 type loopState struct {
-	sink native.Sink
-	cwd  string
+	cwd string
 	// loading is set while session/load replays the session.
 	loading bool
 	// sessionID is the session the events belong to.
@@ -33,10 +30,6 @@ type loopState struct {
 	tools map[string]*toolCall
 	// nextMsg numbers the messages the adapter made (newID).
 	nextMsg int
-	// throttle holds back the snapshots of messages that stream.
-	throttle *agentio.Throttle[string]
-	// interrupt runs from when the adapter sent session/cancel.
-	interrupt agentio.InterruptDeadline
 	// loginReported: the sink was told the login is missing, this turn.
 	loginReported bool
 	// usage is what the adapter reported last: the context, and the
@@ -44,69 +37,30 @@ type loopState struct {
 	usage agentstate.AgentUsage
 }
 
-func (a *Adapter) newLoopState(sink native.Sink) loopState {
+func (a *Adapter) newLoopState() loopState {
 	return loopState{
-		sink:      sink,
-		cwd:       a.cfg.CWD,
-		tools:     make(map[string]*toolCall),
-		throttle:  agentio.NewThrottle[string](a.clock, snapshotInterval),
-		interrupt: agentio.NewInterruptDeadline(a.clock, a.interruptTimeout),
+		cwd:   a.cfg.CWD,
+		tools: make(map[string]*toolCall),
 	}
 }
 
-// handleRecord handles a line of Antigravity CLI's output on the event loop.
-func (a *Adapter) handleRecord(line []byte) {
-	a.handleLine(line)
-	if a.lineHandled != nil {
-		a.lineHandled()
-	}
-}
-
-// nextWake returns when the loop has to act without output: to send a
-// snapshot the throttle held back, or to end an interrupted turn
-// Antigravity CLI didn't end.
-func (a *Adapter) nextWake() time.Time {
-	return agentio.Earliest(a.loop.throttle.Next(), a.loop.interrupt.Next())
-}
-
-// wake sends the snapshots the throttle held back, and ends an interrupted
-// turn Antigravity CLI didn't end in time.
-func (a *Adapter) wake() {
-	a.flushThrottled(false)
-	if a.loop.interrupt.Due() {
-		a.loop.interrupt.Stop()
-		a.log.Warn("Antigravity CLI didn't end the cancelled turn; ending it here")
-		a.endTurn(native.TurnResult{StopReason: native.StopReasonInterrupted})
-	}
-}
-
-// post runs fn on the event loop, unless the loop has stopped.
-func (a *Adapter) post(fn func()) {
-	_ = a.host.Post(context.Background(), fn)
-}
-
-// runOnLoop runs fn on the event loop and waits for it. It returns false
-// if the loop stopped without running it.
-func (a *Adapter) runOnLoop(fn func()) bool {
-	return a.host.RunOnLoop(fn)
-}
-
-// handleExit fails what waits on Antigravity CLI once its stdout closed,
-// and finishes the messages of a running turn. The turn isn't reported
-// ended: the conversation ends it when Wait returns, and reports the exit.
-func (a *Adapter) handleExit() {
-	a.mu.Lock()
-	a.exited = true
+// exitLocked drops the approvals Antigravity CLI waited on once its
+// stdout closed, under the lock.
+func (a *Adapter) exitLocked() {
 	a.permissions = make(map[string]*permission)
-	a.mu.Unlock()
+}
+
+// exited fails the requests waiting on Antigravity CLI and finishes the
+// messages of a running turn; the session sends the snapshots held back
+// after it. The turn isn't reported ended: the conversation ends it when
+// Wait returns, and reports the exit.
+func (a *Adapter) exited() {
 	a.rpc.Close(errExited)
 	if _, _, ok := a.stopTurn(); ok {
 		a.finishMessage()
 		a.finishTools()
 		a.loop.turn = 0
 	}
-	a.flushThrottled(true)
-	a.log.Info("Antigravity CLI closed its output")
 }
 
 func (a *Adapter) handleLine(line []byte) {
@@ -195,7 +149,7 @@ func (a *Adapter) handleUpdate(u sessionUpdate) {
 	case "usage_update":
 		if u.Used != nil && u.Size != nil && *u.Size > 0 {
 			a.loop.usage.Context = &agentstate.ContextUsage{Used: *u.Used, Size: *u.Size}
-			native.ReportUsage(a.loop.sink, a.loop.usage)
+			native.ReportUsage(a.sess.Sink(), a.loop.usage)
 		}
 	case "current_mode_update":
 		a.mu.Lock()
@@ -206,17 +160,17 @@ func (a *Adapter) handleUpdate(u sessionUpdate) {
 			a.bypass = false
 		}
 		a.mu.Unlock()
-		native.ReportSettings(a.loop.sink, a.Settings())
+		native.ReportSettings(a.sess.Sink(), a.Settings())
 	case "config_option_update":
 		if u.ConfigOptions != nil {
 			a.mu.Lock()
 			a.setConfig(u.ConfigOptions)
 			a.mu.Unlock()
-			native.ReportSettings(a.loop.sink, a.Settings())
+			native.ReportSettings(a.sess.Sink(), a.Settings())
 		}
 	case "session_info_update":
 		if u.Title != nil && *u.Title != "" {
-			a.loop.sink.SessionName(*u.Title)
+			a.sess.Sink().SessionName(*u.Title)
 		}
 	case "user_message_chunk", "available_commands_update", "plan":
 		a.log.Debug("Antigravity CLI update", "type", u.SessionUpdate)
@@ -228,33 +182,20 @@ func (a *Adapter) handleUpdate(u sessionUpdate) {
 // handleOpened reports the session that opened.
 func (a *Adapter) handleOpened(sessionID string) {
 	a.loop.sessionID = sessionID
-	a.loop.sink.SessionRef(sessionID)
+	a.sess.Sink().SessionRef(sessionID)
 	content := fmt.Sprintf("session started: %s (agy)", a.loop.cwd)
-	a.loop.sink.SessionEvents([]transcript.SessionEvent{
+	a.sess.Sink().SessionEvents([]transcript.SessionEvent{
 		agentlog.NewEvent("system", agentlog.Ptr("system"), &content, a.clock.Now(), agentlog.Ptr(sessionID), agentlog.Ptr(sessionID)),
 	})
-	native.ReportSettings(a.loop.sink, a.Settings())
+	native.ReportSettings(a.sess.Sink(), a.Settings())
 	a.readQuota()
-}
-
-func (a *Adapter) isTurnActive() bool {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	return a.turn.Active()
-}
-
-// isCurrentTurn reports whether turn is the one running.
-func (a *Adapter) isCurrentTurn(turn int) bool {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	return a.turn.Current(turn)
 }
 
 // ensureTurn reports the running turn started, with its user message, if
 // it wasn't: Antigravity CLI may stream before StartTurn's post ran.
 func (a *Adapter) ensureTurn() {
 	a.mu.Lock()
-	turn, active, input := a.turn.Seq(), a.turn.Active(), a.prompt
+	turn, active, input := a.sess.Turn.Seq(), a.sess.Turn.Active(), a.prompt
 	a.mu.Unlock()
 	if active {
 		a.startTurn(turn, input)
@@ -264,7 +205,7 @@ func (a *Adapter) ensureTurn() {
 // beginTurn reports turn started, unless it ended or was reported.
 func (a *Adapter) beginTurn(turn int) {
 	a.mu.Lock()
-	current, input := a.turn.Current(turn), a.prompt
+	current, input := a.sess.Turn.Current(turn), a.prompt
 	a.mu.Unlock()
 	if current {
 		a.startTurn(turn, input)
@@ -279,14 +220,14 @@ func (a *Adapter) startTurn(turn int, input native.Input) {
 	a.loop.msg = nil
 	a.loop.tools = make(map[string]*toolCall)
 	a.loop.loginReported = false
-	a.loop.sink.TurnStarted()
+	a.sess.Sink().TurnStarted()
 	a.emitFinal(userMessage(a.newID("user"), input.Text, a.clock.Now()))
 }
 
 // promptDone handles the response to prompt, of turn: the end of the
 // turn, unless a steer took over the turn (steerDone).
 func (a *Adapter) promptDone(turn, prompt int, r jsonrpc.Reply, _ error) {
-	if !a.isCurrentTurn(turn) {
+	if !a.sess.CurrentTurn(turn) {
 		a.log.Debug("Antigravity CLI answered the prompt of a turn that ended")
 		return
 	}
@@ -401,7 +342,7 @@ func (a *Adapter) endTurn(result native.TurnResult) {
 	// The conversation expires the requests of the turn.
 	a.cancelPermissions(false)
 	a.loop.turn = 0
-	a.loop.sink.TurnCompleted(result)
+	a.sess.Sink().TurnCompleted(result)
 	a.readQuota()
 }
 
@@ -410,7 +351,7 @@ func (a *Adapter) endTurn(result native.TurnResult) {
 // was interrupted, and false without a running turn.
 func (a *Adapter) stopTurn() (turn int, interrupted, ok bool) {
 	a.mu.Lock()
-	turn, interrupted, ok = a.turn.End()
+	turn, interrupted, ok = a.sess.Turn.End()
 	if !ok {
 		a.mu.Unlock()
 		return 0, false, false
@@ -425,7 +366,7 @@ func (a *Adapter) stopTurn() (turn int, interrupted, ok bool) {
 	if ended != nil {
 		close(ended)
 	}
-	a.loop.interrupt.Stop()
+	a.sess.InterruptDeadline().Stop()
 	return turn, interrupted, true
 }
 
@@ -435,7 +376,7 @@ func (a *Adapter) reportLogin() {
 		return
 	}
 	a.loop.loginReported = true
-	a.loop.sink.LoginRequired(loginHint)
+	a.sess.Sink().LoginRequired(loginHint)
 }
 
 // newID returns a message ID no earlier adapter gave out.
@@ -444,29 +385,11 @@ func (a *Adapter) newID(kind string) string {
 	return fmt.Sprintf("%s-%s-%d", a.idPrefix, kind, a.loop.nextMsg)
 }
 
-// emitThrottled sends message id, which is still changing, at most once
-// per interval; its latest state is sent when the interval ends (see
-// wake).
-func (a *Adapter) emitThrottled(id string, build func() (transcript.RichMessage, bool)) {
-	if msg, ok := a.loop.throttle.Changed(id, build); ok {
-		a.loop.sink.RichMessage(msg)
-	}
-}
-
-// flushThrottled sends the states that waited for the end of their
-// interval: those whose interval is over, or all of them with force.
-func (a *Adapter) flushThrottled(force bool) {
-	for _, msg := range a.loop.throttle.Flush(force) {
-		a.loop.sink.RichMessage(msg)
-	}
-}
-
 // emitFinal sends the final state of a message and its timeline events,
 // dropping any snapshot still waiting.
 func (a *Adapter) emitFinal(msg transcript.RichMessage) {
-	a.loop.throttle.Forget(msg.MessageID)
-	a.loop.sink.RichMessage(msg)
+	a.sess.EmitFinal(msg)
 	if events := agentlog.MessageEvents(a.loop.sessionID, msg); len(events) > 0 {
-		a.loop.sink.SessionEvents(events)
+		a.sess.Sink().SessionEvents(events)
 	}
 }
