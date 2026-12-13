@@ -157,8 +157,9 @@ AGENTAPI_ALLOWED_ORIGINS='https://example.com http://localhost:3000' agentapi se
 
 ## 通過驗證的用戶端可以使用 agent 的操作能力
 
-- 讓 agent 執行它能執行的任何事。除非命令列指定了其他模式，或 Claude Code 在沙箱外以 root
-  執行（此時以 `default` 啟動），agent 預設以 bypass 權限模式啟動，工具直接執行、不詢問。
+- 讓 agent 執行它能執行的任何事。除非命令列指定了其他模式，或 Claude Code 或 Antigravity CLI
+  在沙箱外以 root 執行（此時以 ask 啟動），agent 預設以 bypass 權限模式啟動，工具直接執行、
+  不詢問。Antigravity CLI 若因它自己的設定以 `accept-edits` 模式啟動，只會核准工作目錄內的編輯。
   Claude Code 會加上 `--allow-dangerously-skip-permissions`（在沙箱外以 root 執行時除外），
   所以用戶端可以把任何工作階段切換到 bypass。除非命令列指定了政策，Codex 的預設值會覆蓋
   `~/.codex/config.toml` 裡的政策。

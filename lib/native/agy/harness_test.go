@@ -208,12 +208,22 @@ func (h *harness) quota(ctx context.Context) (string, error) {
 
 func newHarness(t *testing.T, args []string, resumeRef string) *harness {
 	t.Helper()
+	return newHarnessWith(t, args, resumeRef, nil)
+}
+
+// newHarnessWith is newHarness with setup run on the adapter before it
+// starts.
+func newHarnessWith(t *testing.T, args []string, resumeRef string, setup func(*Adapter)) *harness {
+	t.Helper()
 	h := &harness{t: t, g: newFakeAgy(t), sink: nativetest.NewSink(t), clock: quartz.NewMock(t), startErr: make(chan error, 1)}
 	cfg := Config{CWD: "/work", StartProcess: h.g.start, Clock: h.clock, Quota: h.quota}
 	if !testing.Verbose() {
 		cfg.Logger = slog.New(slog.NewTextHandler(io.Discard, nil))
 	}
 	h.a = newAdapter(cfg, args, resumeRef)
+	if setup != nil {
+		setup(h.a)
+	}
 	h.a.sess.Host.InterruptGrace, h.a.sess.Host.StdinGrace, h.a.sess.Host.TermGrace = time.Second, time.Second, time.Second
 	h.sink.CheckUnlocked(func() { h.a.Settings() })
 	t.Cleanup(func() { _ = h.a.Close() })
@@ -224,6 +234,12 @@ func newHarness(t *testing.T, args []string, resumeRef string) *harness {
 // handshake answers initialize and the session request.
 func (h *harness) handshake() {
 	h.t.Helper()
+	h.handshakeWith(testSessionResult)
+}
+
+// handshakeWith is handshake with session/new answered with result.
+func (h *harness) handshakeWith(result map[string]any) {
+	h.t.Helper()
 	init := h.g.expect("initialize")
 	h.g.reply(init, map[string]any{
 		"protocolVersion":   1,
@@ -231,7 +247,7 @@ func (h *harness) handshake() {
 		"agentCapabilities": map[string]any{"loadSession": true, "promptCapabilities": map[string]any{"image": true}, "sessionCapabilities": map[string]any{"resume": map[string]any{}}},
 	})
 	open := h.g.expect("session/new")
-	h.g.reply(open, testSessionResult)
+	h.g.reply(open, result)
 	h.started()
 }
 

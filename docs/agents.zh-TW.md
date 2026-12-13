@@ -149,7 +149,7 @@ agent 執行期間，可以切換權限模式、模型和推理強度。`GET /se
 | --- | --- | --- | --- | --- |
 | bypass | `bypassPermissions` | 不需核准、不使用沙箱 | Pi 一向如此 | `default`，由 Tendyard 核准每個請求 |
 | auto | `auto` | 工作區沙箱，升級權限由 Codex 的 auto review 決定 | — | `auto` |
-| ask | `default` | `untrusted`：不信任的指令都會詢問 | — | `default` |
+| ask | `default` | `untrusted`：不信任的指令都會詢問 | — | `default`，每個請求都交給你 |
 | plan | `plan` | plan collaboration mode | — | `plan` |
 
 若 agent 使用未對應到上述四種模式的設定，例如 Claude Code 核准計畫後的 `acceptEdits`、agy 的
@@ -734,11 +734,17 @@ Tendyard 透過 Agent Client Protocol 執行 Antigravity CLI（`agy acp`，經�
   在等待時，agy 會拒絕 steer）、interrupt（`POST /interrupt` 會送出 `session/cancel`；agy 在
   10 秒內沒有結束回合時，Tendyard 會結束它）、resume 與圖片。不支援 fork。
 - **請求。** `session/request_permission` 會變成核准請求，選項就是 agy 給的。在 bypass 模式下，
-  Tendyard 會以 agy 的「允許一次」選項回覆每個請求，不顯示請求；切換到 bypass 時，仍開著的請求
-  也會一併核准。
+  Tendyard 會以 agy 的「允許一次」選項回覆每個請求，不顯示請求，就像其他 agent 不詢問就執行的
+  工具；切換到 bypass 時，仍開著的請求也會一併核准。在 ask、`plan` 與 `auto` 模式下，每個請求
+  都交給你。在 agy 的 `accept-edits` 模式下，Tendyard 只核准編輯：種類為 `edit`、`delete` 或
+  `move`，且涉及的檔案（解析 symlink 後）都在工作目錄內的呼叫。指令、擷取、其他種類，以及工作
+  目錄以外或沒有指出檔案的編輯，都會交給你。切換模式從下一個請求開始生效。
 - **設定。** agy 的工作階段模式對應到 `ask`（`default`）、`plan` 和 `auto`；`accept-edits`
   會顯示為 agy 自己的模式。bypass 由 Tendyard 提供：agy 維持在 `default`，由 Tendyard 核准。
-  除非 agy 以 `plan` 或 `auto` 啟動，否則預設就是 bypass。加上 `--dangerously-skip-permissions`
+  除非 agy 自己的設定指定了其他模式，否則它都以 `default` 啟動，所以這視為沒有選擇：工作階段以
+  bypass 啟動；Tendyard 在沙箱外以 root（euid 0）執行時則以 ask 啟動，和 Claude Code 相同，
+  並在啟動時記錄一則警告。在沙箱裡請設定 `IS_SANDBOX=1`，或在設定中選 bypass。agy 以
+  `accept-edits`、`plan` 或 `auto` 啟動的工作階段會維持該模式。加上 `--dangerously-skip-permissions`
   時，agy 會自己核准所有操作，bypass 就是唯一的模式。模型來自 agy 的模型設定選項
   （`session/set_config_option`；agy 在 `availableModels` 裡把每個模型依思考等級各列一次，
   Tendyard 只在沒有這個選項時才用它與 `session/set_model`），思考等級即推理強度

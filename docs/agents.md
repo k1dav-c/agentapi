@@ -175,7 +175,7 @@ own review decides what may run), **ask** (tool calls that need approval come as
 | --- | --- | --- | --- | --- |
 | bypass | `bypassPermissions` | no approvals, no sandbox | how Pi always runs | `default`, with Tendyard approving each request |
 | auto | `auto` | workspace sandbox, escalations decided by Codex's auto review | — | `auto` |
-| ask | `default` | `untrusted`: asks for every command it doesn't trust | — | `default` |
+| ask | `default` | `untrusted`: asks for every command it doesn't trust | — | `default`, with every request coming to you |
 | plan | `plan` | plan collaboration mode | — | `plan` |
 
 If the agent uses a policy outside these four modes, such as Claude Code's `acceptEdits` after plan
@@ -884,11 +884,22 @@ JSON-RPC over stdin and stdout). Start it with `agentapi server -- agy` (or
   ends it), resume and images. No fork.
 - **Requests.** `session/request_permission` becomes an approval with agy's
   options. In bypass, Tendyard answers each one with agy's allow-once option
-  and shows no request; switching to bypass approves the ones still open.
+  and shows no request, as for a tool another agent runs without asking;
+  switching to bypass approves the ones still open. In ask, `plan` and
+  `auto`, every request comes to you. In agy's `accept-edits`, Tendyard
+  approves only edits: a call of kind `edit`, `delete` or `move` whose
+  files are all in the working directory, symlinks resolved. Commands,
+  fetches, other kinds and edits outside the directory or without a file
+  come to you. A mode change applies from the next request.
 - **Settings.** agy's session modes map to `ask` (`default`), `plan` and
   `auto`; `accept-edits` shows as a mode of agy's own. Bypass is Tendyard's:
-  agy stays in `default` and Tendyard approves. It is the default unless agy
-  starts in `plan` or `auto`. With `--dangerously-skip-permissions`, agy
+  agy stays in `default` and Tendyard approves. agy starts in `default`
+  unless its own settings pick another mode, so that counts as no choice:
+  the session starts in bypass, or in ask when Tendyard runs as root (euid
+  0) outside a sandbox, as for Claude Code; Tendyard then logs a warning at
+  startup. Set `IS_SANDBOX=1` in a sandbox, or pick bypass in the settings.
+  A session agy starts in `accept-edits`, `plan` or `auto` keeps that mode.
+  With `--dangerously-skip-permissions`, agy
   approves everything itself and bypass is the only mode. The models are
   agy's model config option (`session/set_config_option`; agy lists each
   model once per thinking level in `availableModels`, which Tendyard uses

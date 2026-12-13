@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -18,7 +20,8 @@ type permission struct {
 	// rpcID is the id of Antigravity CLI's request.
 	rpcID   json.RawMessage
 	options []string
-	// allow is the option that approves the call, for bypass.
+	// allow is the option that approves the call, for bypass and
+	// accept-edits.
 	allow  string
 	answer agentio.Answer
 }
@@ -70,18 +73,83 @@ func (a *Adapter) openPermission(rpcID json.RawMessage, p permissionParams) {
 		req.Options = append(req.Options, agentstate.RequestOption{ID: o.OptionID, Label: o.Name, Kind: kind})
 		perm.options = append(perm.options, o.OptionID)
 	}
+	t := a.loop.tools[p.ToolCall.ToolCallID]
 	a.mu.Lock()
-	bypass := a.bypass && perm.allow != ""
-	if !bypass {
+	approve := perm.allow != "" && (a.bypass || a.modeID == acceptEditsMode && t != nil && a.isEdit(t))
+	if !approve {
 		a.permissions[id] = perm
 	}
 	a.mu.Unlock()
-	if bypass {
-		// Bypass: the adapter approves, once, as the user would.
+	if approve {
+		// Bypass, or an edit in accept-edits: the adapter approves, once,
+		// as the user would. Like a call the agent runs without asking,
+		// it shows as a tool call with no request.
+		a.log.Debug("Approved an Antigravity CLI request", "title", req.Title, "tool", req.ToolName)
 		a.answer(rpcID, permissionResult{Outcome: permissionOutcome{Outcome: "selected", OptionID: perm.allow}}, nil)
 		return
 	}
 	a.sess.Sink().RequestOpened(req)
+}
+
+// editKinds are the ACP tool kinds that change files: what accept-edits
+// approves when they stay in the working directory.
+var editKinds = map[string]bool{"edit": true, "delete": true, "move": true}
+
+// isEdit reports whether the call is one accept-edits approves: it
+// changes files (editKinds), all of which it names are in the working
+// directory. A call that names no file isn't.
+func (a *Adapter) isEdit(t *toolCall) bool {
+	if !editKinds[t.kind] {
+		return false
+	}
+	paths := append(slices.Clone(t.paths), t.edited...)
+	if len(paths) == 0 {
+		return false
+	}
+	dir := a.cfg.CWD
+	if dir == "" {
+		var err error
+		if dir, err = os.Getwd(); err != nil {
+			return false
+		}
+	}
+	for _, p := range paths {
+		if !inDir(dir, p) {
+			return false
+		}
+	}
+	return true
+}
+
+// inDir reports whether path, relative to dir unless absolute, is in dir
+// once the symlinks of both that exist are resolved.
+func inDir(dir, path string) bool {
+	dir, err := filepath.Abs(dir)
+	if err != nil {
+		return false
+	}
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(dir, path)
+	}
+	rel, err := filepath.Rel(realPath(dir), realPath(filepath.Clean(path)))
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
+}
+
+// realPath resolves the symlinks of path's longest part that exists: a
+// file to be created doesn't yet, its directory may be a symlink.
+func realPath(path string) string {
+	rest := ""
+	for p := path; ; {
+		if real, err := filepath.EvalSymlinks(p); err == nil {
+			return filepath.Join(real, rest)
+		}
+		parent := filepath.Dir(p)
+		if parent == p {
+			return path
+		}
+		rest = filepath.Join(filepath.Base(p), rest)
+		p = parent
+	}
 }
 
 // allowOption is the option that approves the call once, else always.

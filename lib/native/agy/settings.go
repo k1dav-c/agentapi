@@ -11,9 +11,10 @@ import (
 
 // permissionModes maps agy's session modes to AgentAPI's permission
 // modes. accept-edits, which approves edits but asks for the rest, has
-// none: the settings show it as a mode of the agent's own. agy has no
-// mode that approves everything: bypass is the adapter's, which approves
-// each request itself (see openPermission).
+// none: the settings show it as a mode of the agent's own, and the adapter
+// approves only the edits agy still asks for in it. agy has no mode that
+// approves everything: bypass is the adapter's, which approves each
+// request itself (see openPermission).
 var permissionModes = map[string]agentstate.PermissionMode{
 	"default": agentstate.PermissionModeAsk,
 	"auto":    agentstate.PermissionModeAuto,
@@ -23,6 +24,9 @@ var permissionModes = map[string]agentstate.PermissionMode{
 // bypassMode is agy's mode while the adapter approves for it: agy asks for
 // every edit and command in default, which the adapter approves.
 const bypassMode = "default"
+
+// acceptEditsMode is agy's mode that approves edits by itself.
+const acceptEditsMode = "accept-edits"
 
 // Config option categories of ACP.
 const (

@@ -181,8 +181,10 @@ use the development server for that (`bun run dev`, which sends no policy).
 
 - Have the agent run anything it can. Agents start in the bypass
   permission mode, where tools run without asking, unless the command line
-  picks another mode or Claude Code runs as root outside a sandbox (it then
-  starts in `default`). Claude Code gets `--allow-dangerously-skip-permissions`
+  picks another mode or Claude Code or Antigravity CLI runs as root outside a
+  sandbox (it then starts in ask). Antigravity CLI started in its own
+  `accept-edits` mode by its settings approves only edits in the working
+  directory. Claude Code gets `--allow-dangerously-skip-permissions`
   (except as root outside a sandbox), so a client can switch any session to
   bypass. Codex's default overrides the policies in `~/.codex/config.toml`
   unless the command line picks one.
