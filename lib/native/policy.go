@@ -4,7 +4,10 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
+
+	"github.com/coder/agentapi/lib/agentstate"
 )
 
 // Policy is what a conversation does by itself when a turn or the agent
@@ -29,6 +32,41 @@ type Policy struct {
 	// none.
 	RestartDelays []time.Duration
 }
+
+// DefaultPermissionMode is the permission mode an adapter starts a session
+// in when the user chose none: bypass, AgentAPI's default, unless AgentAPI
+// runs as root (euid 0) outside a sandbox, where it is ask, so that tools
+// don't run as root without asking. A sandbox is IS_SANDBOX=1 in env, the
+// agent's environment, as Claude Code reads it. Each adapter maps the mode
+// to its agent's; the user can still pick bypass in the settings.
+func DefaultPermissionMode(euid int, env []string) agentstate.PermissionMode {
+	if RootWithoutSandbox(euid, env) {
+		return agentstate.PermissionModeAsk
+	}
+	return agentstate.PermissionModeBypass
+}
+
+// RootWithoutSandbox reports whether a process that runs as euid with the
+// environment env is root outside a sandbox (IS_SANDBOX=1); see
+// DefaultPermissionMode.
+func RootWithoutSandbox(euid int, env []string) bool {
+	if euid != 0 {
+		return false
+	}
+	sandbox := ""
+	for _, kv := range env {
+		// The last one wins, as exec has it.
+		if k, v, ok := strings.Cut(kv, "="); ok && k == "IS_SANDBOX" {
+			sandbox = v
+		}
+	}
+	return sandbox != "1"
+}
+
+// RootDefaultWarning is what an adapter logs once, at startup, when
+// DefaultPermissionMode is ask because AgentAPI runs as root.
+const RootDefaultWarning = "AgentAPI runs as root, so the agent starts in the ask permission mode and " +
+	"asks before it runs tools, unless you choose a mode. Set IS_SANDBOX=1 if AgentAPI runs in a sandbox."
 
 // defaultRetryDelays are DefaultRetryDelays: 15 retries, about an hour in
 // all.

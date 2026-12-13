@@ -6,6 +6,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
+	"github.com/coder/agentapi/lib/agentstate"
 	"github.com/coder/agentapi/lib/native"
 )
 
@@ -23,4 +24,14 @@ func TestPolicyRetriesOff(t *testing.T) {
 	assert.False(t, native.Policy{}.RetriesOff())
 	assert.True(t, native.Policy{RetryDelays: []time.Duration{}}.RetriesOff())
 	assert.False(t, native.Policy{RetryDelays: []time.Duration{time.Second}}.RetriesOff())
+}
+
+// Bypass is the default, except as root outside a sandbox.
+func TestDefaultPermissionMode(t *testing.T) {
+	t.Parallel()
+	assert.Equal(t, agentstate.PermissionModeBypass, native.DefaultPermissionMode(1000, nil))
+	assert.Equal(t, agentstate.PermissionModeAsk, native.DefaultPermissionMode(0, nil))
+	assert.Equal(t, agentstate.PermissionModeAsk, native.DefaultPermissionMode(0, []string{"IS_SANDBOX=0"}))
+	assert.Equal(t, agentstate.PermissionModeBypass, native.DefaultPermissionMode(0, []string{"IS_SANDBOX=1"}))
+	assert.Equal(t, agentstate.PermissionModeAsk, native.DefaultPermissionMode(0, []string{"IS_SANDBOX=1", "IS_SANDBOX="}))
 }
