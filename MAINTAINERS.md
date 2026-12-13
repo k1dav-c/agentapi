@@ -83,6 +83,9 @@ with a token from `gh api -X POST repos/k1dav-c/agentapi/actions/runners/registr
 Before merging agent-specific changes, perform a local smoke test (`go test ./e2e`, plus manual
 testing where needed).
 
-After the Release workflow publishes `vX.Y.Z`, rename `## Unreleased` in `CHANGELOG.md` to
-`## vX.Y.Z` and start a new, empty `## Unreleased` section above it. Make this change in a `docs:`
-commit: `docs:` commits don't cut a release.
+Add each change to `## Unreleased` in `CHANGELOG.md` with the pull request that makes it. The
+Release workflow publishes those entries as `vX.Y.Z`'s notes (GitHub's list of pull requests when
+there are none), then moves them under `## vX.Y.Z` on `main` in a `docs:` commit of its own
+(`internal/changelog`): entries added by later commits stay under `## Unreleased`. If that push
+fails three times, the job fails after the release is out; rename the entries by hand then, in a
+`docs:` commit, which doesn't cut a release.

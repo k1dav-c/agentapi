@@ -38,6 +38,9 @@ Use these commands and conventions when changing Tendyard.
 - CI releases on every push to `main` from Conventional Commit messages, but only after these tests
   pass on that commit: the Release workflow runs `.github/workflows/go-test.yml` first. Every job
   runs on the repository's self-hosted Linux runner; nothing tests macOS or Windows
+- A release's notes are `CHANGELOG.md`'s `## Unreleased` entries; the Release workflow moves them
+  under `## vX.Y.Z` on `main` afterwards (`internal/changelog`), so add entries there and don't
+  rename the section by hand
 
 ## Development commands
 
