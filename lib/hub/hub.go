@@ -55,7 +55,7 @@ type Config struct {
 	Port int
 	// Storage is the hub's database (OpenStorage), which the caller closes
 	// after the hub. Without it, StatePath names where the hub opens one of
-	// its own (hub.db next to it, importing the files a hub before it kept
+	// its own (DatabasePath: next to it, importing the files a hub before it kept
 	// there); empty keeps nothing across restarts.
 	Storage   *Storage
 	StatePath string

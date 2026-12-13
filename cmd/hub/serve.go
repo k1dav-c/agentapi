@@ -19,7 +19,6 @@ import (
 	"github.com/coder/agentapi/lib/dispatch"
 	"github.com/coder/agentapi/lib/httpmw"
 	"github.com/coder/agentapi/lib/hub"
-	"github.com/coder/agentapi/lib/hubdb"
 	"github.com/coder/agentapi/lib/logctx"
 )
 
@@ -147,7 +146,7 @@ func serveCmd() *cobra.Command {
 			}()
 			serveErr := make(chan error, 1)
 			go func() { serveErr <- srv.Serve(listener) }()
-			logger.Info("Hub listening", "address", srv.Addr, "webhook", "/hooks", "database", filepath.Join(filepath.Dir(statePath), hubdb.FileName))
+			logger.Info("Hub listening", "address", srv.Addr, "webhook", "/hooks", "database", storage.Path())
 			logJoin(logger, h.JoinURLs(), port)
 			// The instances' last changes, on any way out.
 			defer func() {
@@ -186,7 +185,7 @@ func serveCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&noToken, "no-token", false, "Let in everyone who reaches the hub, without signing in: only behind a sign-in of its own (a Coder workspace app, a private VPN)")
 	cmd.Flags().StringVar(&secret, "secret", "", "Secret the AgentAPIs sign their events with, as given to agentapi hub join (default $AGENTAPI_HUB_SECRET); required")
 	cmd.Flags().StringVar(&instanceToken, "instance-token", "", "API token sent to the AgentAPIs (default $AGENTAPI_HUB_INSTANCE_TOKEN, else $AGENTAPI_API_TOKEN)")
-	cmd.Flags().StringVar(&statePath, "state", "", "The hub's state: its database is hub.db in this path's directory, which imports the files a hub before its database kept there, this one (instances.json) included (default ~/.agentapi/hub/instances.json)")
+	cmd.Flags().StringVar(&statePath, "state", "", "The hub's state: its database is next to this path, named after it (hub.db for instances.json, <name>.db for <name>.json), and imports the files a hub before its database kept there, this one included (default ~/.agentapi/hub/instances.json)")
 	cmd.Flags().StringVar(&dispatchToken, "dispatch-token", "", "Token a client (a GitHub workflow's runner) calls POST /api/dispatch with, and nothing else (default $AGENTAPI_HUB_DISPATCH_TOKEN)")
 	cmd.Flags().BoolVar(&loopback, "allow-loopback-launchers", false, "Call a launcher at a loopback address, such as one on this machine that joined the hub by localhost (by default the hub calls launchers on other addresses only)")
 	cmd.Flags().BoolVar(&loopbackInst, "allow-loopback-instances", false, "Reach instances at a loopback address, such as one on this machine at http://127.0.0.1:3284 (default $AGENTAPI_HUB_ALLOW_LOOPBACK_INSTANCES; by default the hub reaches instances on other addresses only, and shows one on loopback unreachable)")

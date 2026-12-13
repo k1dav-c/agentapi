@@ -1263,7 +1263,7 @@ right is forgotten, it closes.
 | A row says **Update failed** | Checking or downloading the release failed, or the new version wouldn't start with this instance's settings | Hover it, or open **Update Tendyard…**, for the error; then try again. The instance keeps its program meanwhile ([Updating from the hub](#updating-from-the-hub)) |
 | The first start after an upgrade logs "The hub's file of instances doesn't parse" | The `instances.json` it imported was damaged, such as by an edit by hand | The hub moved it aside (`instances.json.corrupt-<time>`) and started empty. Joined instances come back with their next heartbeat. To get the rest back, stop the hub, move `hub.db*` aside, copy `instances.json.bak` (the file as the hub found it) to `instances.json`, and start it again: it imports the files again |
 | The hub doesn't start: `instances.json is of a newer hub`, or `hub.db … of a newer hub` | A newer hub wrote the file or the database | Run the newer hub ([Storage, backup and downgrade](#storage-backup-and-downgrade)) |
-| The hub doesn't start: `hub.db is in use by another hub` | Another hub runs on the same `--state` directory | Stop the other hub, or give this one a directory of its own |
+| The hub doesn't start: `hub.db is in use by another hub` (or `<name>.db`) | Another hub runs with the same `--state` | Stop the other hub, or give this one a `--state` of its own, such as `--state ~/.agentapi/hub/test.json` |
 | The hub logs "The hub keeps its state in its database and doesn't read this file" | A JSON file of a hub before its database is next to `hub.db` again, such as one put back by hand | Nothing to do: the database has the state. To import the files again instead, stop the hub and move `hub.db*` aside |
 | A machine stays offline in Issues; the hub logs "Refused a host event with another launcher's token than the machine's" | The hub pins a machine's name to the launcher token it first came with. The launcher has a new token (its `~/.agentapi/host.token` was deleted, or the machine was set up again), or another machine with the hub's secret uses the name | If it is your machine: stop its jobs, and once it shows offline, forget it with its **×** in Issues ([Issues](#issues)); it joins with its next heartbeat. If it isn't, change the hub's `--secret` and join your machines again |
 | A machine doesn't show in Issues, or stays offline; the hub logs "Refused a host event with a URL the hub doesn't call" | The launcher reports a URL the hub doesn't call a launcher at: on loopback (it joined the hub by `localhost` on the hub's machine), link-local, or with a user and password in it ([`agentapi host`](#agentapi-host)) | Join the machine with the hub's LAN address (`agentapi hub join http://<hub's LAN address>:3290/hooks …`) and restart the launcher, or set the `host` section's `public-url`; for a launcher on the hub's machine, starting the hub with `--allow-loopback-launchers` also works |
@@ -1284,7 +1284,7 @@ failed.
 | `--no-token` | `false` | No sign-in: everyone who reaches the hub is in (only behind a sign-in of its own) |
 | `--secret` | `AGENTAPI_HUB_SECRET` | Secret the Tendyard instances sign their events with; required |
 | `--instance-token` | `AGENTAPI_HUB_INSTANCE_TOKEN`, else `AGENTAPI_API_TOKEN` | API token sent to the Tendyard instances |
-| `--state` | `~/.agentapi/hub/instances.json` | The hub's directory: its database is `hub.db` there, which imports this file (and the others of a hub before its database) once |
+| `--state` | `~/.agentapi/hub/instances.json` | The hub's state: its database is next to it, named after it (`hub.db` for `instances.json`, `<name>.db` for `<name>.json`), and imports this file (and the others of a hub before its database) once ([Storage, backup and downgrade](#storage-backup-and-downgrade)) |
 | `--port` | `3290` | Port to listen on |
 | `--bind` | all interfaces | Address to listen on, such as the VPN address |
 | `--allowed-hosts` | any | Names browsers open the hub by, besides IP addresses and `localhost` (comma-separated, `*` for any); instances' events come by any name |
@@ -1454,22 +1454,35 @@ A refused or failed request answers `{"code": …, "message": …, "error": …}
 | --- | --- | --- |
 | `~/.agentapi/config.yaml` | `agentapi hub join` | The hub's webhook and `allow-update`, read by every `agentapi server` |
 | `~/.agentapi/instances/` | `agentapi server` | The Tendyard instances running on this machine, for `join` and `agentapi list` |
-| `~/.agentapi/hub/hub.db` | `agentapi hub serve` | The hub's SQLite database (0600, with `hub.db-wal` beside it while the hub runs): the instances the hub knows, their groups and pins, when each last changed, the spans each worked in the last 7 days, the URL where the hub last read each one's summary, and tokens of the ones added by hand; the [favorites](#favorites); the [activity](#activity) of the last 366 days, hour by hour (UTC), with its breakdown by UTC day and the dispatch's counts; the delivery IDs of the events whose signature still holds; the [issue dispatch's](#issues) machines with their launchers' tokens and its jobs; the GitHub App and its private key; the [model providers](#model-providers) and their keys; the [push](#push) key (VAPID) and devices; and the copy of OpenRouter's prices |
+| `~/.agentapi/hub/hub.db` | `agentapi hub serve` | The hub's SQLite database (0600, with `hub.db-wal` beside it while the hub runs; `<name>.db` for `--state <name>.json`): the instances the hub knows, their groups and pins, when each last changed, the spans each worked in the last 7 days, the URL where the hub last read each one's summary, and tokens of the ones added by hand; the [favorites](#favorites); the [activity](#activity) of the last 366 days, hour by hour (UTC), with its breakdown by UTC day and the dispatch's counts; the delivery IDs of the events whose signature still holds; the [issue dispatch's](#issues) machines with their launchers' tokens and its jobs; the GitHub App and its private key; the [model providers](#model-providers) and their keys; the [push](#push) key (VAPID) and devices; and the copy of OpenRouter's prices |
 | `~/.agentapi/hub/*.json.pre-sqlite` | `agentapi hub serve` | The JSON files of a hub before its database (`instances.json`, `activity.json`, `instances.deliveries.json`, `dispatch.json`, `github-app.json`, `providers.json`, `push.json`, `openrouter.json`), as its first start imported them, kept for a downgrade |
 | `~/.agentapi/hub-providers.json` | `agentapi server` | On each machine, beside its config file: the providers the hub last answered, sealed with the hub's secret, which stand in at the next start until the hub answers |
 
 ### Storage, backup and downgrade
 
-The hub keeps everything it knows in `hub.db` in the directory of `--state`. Each change is in
+The hub keeps everything it knows in one database next to `--state`, named after it: `hub.db` for
+the default `instances.json`, `<name>.db` for `<name>.json` (or a `--state` without `.json`). Each change is in
 memory at once and in the database within a second, written in one
 transaction with the changes made with it: a dispatch's round and the count it adds to the activity
 are both kept or both lost, so a crash never counts a round twice. When the hub stops, it writes
-what it hasn't yet. One hub at a time opens the database; a second one on the same directory
-doesn't start. A database of a newer hub stops an older one rather than be written by a hub that
+what it hasn't yet. One hub at a time opens a database; a second one with the same `--state`
+doesn't start. Hubs with different `--state` files share a directory, each with its own database
+(`--state hub.json` shares `hub.db` with the default, so don't use that name beside it). A database of a newer hub stops an older one rather than be written by a hub that
 doesn't know its tables.
 
+**Hubs of 5.17** named the database `hub.db` whatever `--state` was. A hub with the default
+`--state` keeps using it. A hub with another `--state` renames it to `<name>.db` on its first
+start, once, when that `hub.db` is its own: 5.17's import renamed its `--state` file to
+`<name>.json.pre-sqlite`, and no newer hub has claimed it (the database records the `--state` file
+it is of). Otherwise it starts a database of its own and logs "a hub.db of 5.17 in its directory
+names no --state file" with the `mv` command, for you to run with the hub stopped if that `hub.db`
+is its own.
+
 **The first start after the upgrade** imports the JSON files a hub before its database kept in that
-directory, all in one transaction, then renames each one to `<name>.json.pre-sqlite`. A file that
+directory, all in one transaction, then renames each one to `<name>.json.pre-sqlite`. Its own
+`--state` file and `<name>.deliveries.json` go to its own database; the files every hub in the directory
+shared (`activity.json`, `dispatch.json`, `github-app.json`, `providers.json`, `push.json`,
+`openrouter.json`) go to the first hub that imports, and the next one finds them renamed. A file that
 didn't parse is handled as before: `instances.json` and `activity.json` are moved aside
 (`.corrupt-<time>`) and the hub starts without them, the delivery IDs and OpenRouter's list are
 dropped, and a damaged or newer `dispatch.json`, `github-app.json`, `providers.json` or `push.json`

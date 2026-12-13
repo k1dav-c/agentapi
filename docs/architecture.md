@@ -927,8 +927,11 @@ The queue is persisted with the conversation, on every change (`storeQueue`, fro
   through `os.Root`; symlinks and anything else are left alone. A prune that
   removed something logs the count and bytes at Info.
 
-The hub keeps its state in one SQLite database, `hub.db` in the directory of `--state`
-(`lib/hubdb`; `lib/hub/storage.go` opens it). Each part of the hub (the store, the activity, the
+The hub keeps its state in one SQLite database next to `--state`, named after it (`DatabasePath`:
+`hub.db` for the default `instances.json`, `<name>.db` for `<name>.json`; `lib/hubdb`;
+`lib/hub/storage.go` opens it, recording the `--state` file's name in its meta `state_file`, and
+`adoptLegacyDatabase` renames a 5.17 `hub.db` to `<name>.db` once when that state's import renamed
+its file and no hub recorded it). Each part of the hub (the store, the activity, the
 delivery IDs, push, the dispatch's state) keeps its state in memory, marks what changed, and
 implements `hubdb.Part`: a background flusher writes every marked part in one transaction within
 the shortest delay any of them asked for (a second), so changes made together commit together; a

@@ -198,8 +198,8 @@ open it by (any without it), and `--log-level` (or
 `AGENTAPI_HUB_LOG_LEVEL`) how much it logs. For the [issue dispatch](hub.md#issues),
 `--dispatch-token` (or `AGENTAPI_HUB_DISPATCH_TOKEN`) is the token a client (a GitHub workflow's
 runner) calls `POST /api/dispatch` with, and nothing else, and `--github-app-file` the GitHub App
-file of a hub before its database, imported once (default `github-app.json` next to `--state`, whose
-directory holds the hub's database, `hub.db`). `--allow-loopback-launchers` lets
+file of a hub before its database, imported once (default `github-app.json` next to `--state`, beside
+the hub's database, `hub.db` for the default `instances.json` and `<name>.db` for `<name>.json`). `--allow-loopback-launchers` lets
 the hub call a launcher at a loopback address, one on its own machine that joined it by `localhost`;
 by default it calls launchers at other machines' addresses only. `--allow-loopback-instances` (or
 `AGENTAPI_HUB_ALLOW_LOOPBACK_INSTANCES=1`) does the same for Tendyard instances, such as one at

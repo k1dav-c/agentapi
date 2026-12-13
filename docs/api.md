@@ -299,7 +299,7 @@ one to open it in the chat. On a phone the list and the chat take turns.
   and its [Activity](hub.md#activity) card shades each day of the last year by work time,
   tokens or spend, as GitHub draws contributions. Each card folds to its headline.
 - It keeps the instances, the favorites, the activity of the last year and the rest of its state
-  in one SQLite database, `~/.agentapi/hub/hub.db` next to `--state` (readable by its owner only),
+  in one SQLite database next to `--state`, `~/.agentapi/hub/hub.db` by default (`<name>.db` for `--state <name>.json`; readable by its owner only),
   so it knows them after a restart ([Storage, backup and downgrade](hub.md#storage-backup-and-downgrade)).
 - `--port` (default 3290) and `--bind` (such as the VPN address) set where it listens. Serve it
   over HTTPS, or only on the private network: signing in sends the token. A sign-in lasts 30 days.

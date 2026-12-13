@@ -707,8 +707,10 @@ context 結束，避免不再讀取的 agent 佔住 `s.mu`。
   只有以 checksum 命名、裡面只有一般檔案的真實目錄會經由 `os.Root` 刪除；symlink 和其他東西
   都不會動。有刪除檔案時，會以 Info 記錄刪除的數量和 bytes。
 
-hub 把狀態保存在一個 SQLite 資料庫，也就是 `--state` 所在目錄的 `hub.db`（`lib/hubdb`；由
-`lib/hub/storage.go` 開啟）。hub 的每個部分（store、活動、delivery ID、推播、派工的狀態）把狀態放在
+hub 把狀態保存在 `--state` 旁、以它命名的一個 SQLite 資料庫（`DatabasePath`：預設的 `instances.json`
+是 `hub.db`，`<name>.json` 是 `<name>.db`；`lib/hubdb`；由 `lib/hub/storage.go` 開啟，並在 meta 的
+`state_file` 記下 `--state` 檔名；5.17 的 `hub.db` 若是那個 state 匯入的、又還沒有 hub 記下它，
+`adoptLegacyDatabase` 會把它改名為 `<name>.db`，只做一次）。hub 的每個部分（store、活動、delivery ID、推播、派工的狀態）把狀態放在
 記憶體、標記變動，並實作 `hubdb.Part`：背景的 flusher 在各部分要求的最短延遲（一秒）內，把所有標記的部分
 寫進同一個 transaction，所以一起發生的變動會一起 commit；transaction 失敗的部分一秒後再寫一次。
 `Update` 立刻寫入，給確定保存後才回應的變動用（供應商、新的推播金鑰、GitHub App）。`Close` 寫入剩下的部分。
