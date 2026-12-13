@@ -1,5 +1,45 @@
 # Changelog
 
+## Unreleased
+
+### Upgrading
+
+- agy sessions now honor the permission mode. `ask` used to approve every request; it now asks.
+  `accept-edits` approves only edits, deletes and moves whose paths all stay inside the working
+  directory (symlinks resolved) and asks for the rest. A session with no mode chosen stays on
+  bypass, except that agy running as root without `IS_SANDBOX=1` now starts in `ask`.
+- The chat drops its conversation cache once (IndexedDB version 3) and fetches each conversation
+  from its server again on first open.
+
+### Performance
+
+- The chat's conversation cache keeps the latest 20 tasks of a conversation (fewer when they hold
+  more than 10,000 records) instead of everything it ever loaded; earlier tasks load from the
+  server when scrolled to, as after a fresh connection. Old caches are evicted on save, at most
+  once a minute, as well as on load.
+
+### Bug fixes
+
+- A wrong dispatch token now counts toward the hub's sign-in limit like a wrong hub token, so
+  `/api/dispatch` answers 429 after 10 in 10 minutes from one address.
+- The hub docs said it honors `ALL_PROXY`; it honors `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY`.
+- A state database write that fails is kept and retried (50 ms, doubling to 30 s) instead of
+  dropped. After 4 failures in a row the chat shows a warning, and it clears when a write
+  succeeds. Past 20,000 kept changes the server drops them, shows an error, and leaves the
+  database marked as not closed cleanly. Shutdown retries for up to 10
+  seconds.
+- SIGUSR1 logs an error when saving the state database fails, instead of reporting success.
+
+### Internal
+
+- `native.DefaultPermissionMode` picks the mode for a session with no mode chosen.
+- `lib/hub` moves the activity and year in review to `lib/hub/activity`, the model providers and
+  prices to `lib/hub/providers`, and shared document helpers to `lib/hub/internal/hubkit`.
+- `statedb`: `Flush` returns an error; `OnWriteRecovered`, `ErrChangesDropped` and
+  `FailWritesForTest` are new.
+- The `/upload` tests wait for the server's startup prune before aging uploads, which fixes a
+  flaky test.
+
 ## v5.19.0
 
 ### Upgrading
