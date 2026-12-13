@@ -297,7 +297,9 @@ export async function startDemoHub({root, env, hubPort, instancePort}) {
   startProcess('hub', root, hubEnv, ['hub', 'serve', '--bind', '127.0.0.1', '--port', String(hubPort),
     '--token', hubToken, '--secret', hubSecret, '--state', path.join(hubHome, 'instances.json'),
     // The push settings' shots subscribe a stand-in browser at push.invalid, which takes nothing.
-    '--push-service-hosts', 'push.invalid']);
+    '--push-service-hosts', 'push.invalid',
+    // The demo instances listen on this machine's loopback.
+    '--allow-loopback-instances']);
   await poll(async () => (await fetch(`http://127.0.0.1:${hubPort}/api/session`)).ok, 'the hub');
   // After the hub runs: join checks that it takes the events.
   execFileSync(binary, ['hub', 'join', `http://127.0.0.1:${hubPort}/hooks`, '--secret', hubSecret,
