@@ -153,10 +153,11 @@ Run `bun run typecheck`, `bun lint` and `bun test` before a change goes in.
 
 ## The browser stores transcripts and local interface preferences
 
-The chat stores one conversation per server in IndexedDB. Reopening shows the cached transcript
+The chat stores one conversation per server in IndexedDB: the latest 20 tasks, as the server's
+replay sends them, not earlier pages loaded on scroll. Reopening shows the cached transcript
 immediately, then fetches changes; saves write only changed messages. Caches expire after 14 days
-without use, and beyond 100 servers or 50,000 records in all, the least recently used go; a hub
-opens each instance as a server of its own.
+without use or past 10,000 records, and beyond 100 servers or 50,000 records in all, the least
+recently used go; a hub opens each instance as a server of its own.
 
 Drafts, failed messages and dismissed notices stay in localStorage. If the chat crashes, the error
 screen shows the error and offers to clear that server's cached conversation and reload.
