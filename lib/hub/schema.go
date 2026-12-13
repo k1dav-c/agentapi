@@ -13,6 +13,7 @@ import (
 	"github.com/coder/agentapi/lib/dispatch"
 	"github.com/coder/agentapi/lib/github"
 	"github.com/coder/agentapi/lib/hostapi"
+	"github.com/coder/agentapi/lib/hub/activity"
 	"github.com/coder/agentapi/lib/hub/providers"
 	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/jsonapi"
@@ -38,7 +39,7 @@ func (summaryRef) Schema(huma.Registry) *huma.Schema {
 }
 
 // wireTypes are the bodies of the hub's API and the data of its events;
-// its subpackages' (providers.WireTypes) keep their own names.
+// its subpackages' (providers.WireTypes, activity.WireTypes) keep their own names.
 var wireTypes = slices.Concat([]reflect.Type{
 	reflect.TypeFor[hubEvents](),
 	reflect.TypeFor[instanceList](),
@@ -54,8 +55,6 @@ var wireTypes = slices.Concat([]reflect.Type{
 	reflect.TypeFor[signOutBody](),
 	reflect.TypeFor[revokeSessionsBody](),
 	reflect.TypeFor[joinInfo](),
-	reflect.TypeFor[activityBody](),
-	reflect.TypeFor[wrappedBody](),
 	reflect.TypeFor[pushInfo](),
 	reflect.TypeFor[pushSubscribeBody](),
 	reflect.TypeFor[pushEndpointBody](),
@@ -76,7 +75,7 @@ var wireTypes = slices.Concat([]reflect.Type{
 	reflect.TypeFor[dispatch.IssuesBody](),
 	reflect.TypeFor[dispatch.CreateIssueRequest](),
 	reflect.TypeFor[dispatch.CreateIssueResponse](),
-}, providers.WireTypes)
+}, providers.WireTypes, activity.WireTypes)
 
 // schemaPrefixes name the types of the dispatch's packages, and Web
 // Push's, apart from the hub's, whose names they share (hostapi.JobInfo

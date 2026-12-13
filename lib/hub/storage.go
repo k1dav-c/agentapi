@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/coder/agentapi/lib/dispatch"
+	"github.com/coder/agentapi/lib/hub/activity"
 	"github.com/coder/agentapi/lib/hub/internal/hubkit"
 	"github.com/coder/agentapi/lib/hub/providers"
 	"github.com/coder/agentapi/lib/hubdb"
@@ -222,8 +223,8 @@ func (s *Storage) importLegacy(statePath string, opts StorageOptions) error {
 		{deliveriesPath(statePath), func(tx *sql.Tx, path string) (bool, error) {
 			return importDeliveries(tx, path, s.logger, opts.Now())
 		}},
-		{activityPath(statePath), func(tx *sql.Tx, path string) (bool, error) {
-			return importActivity(tx, path, s.logger, opts.Now())
+		{activity.Path(statePath), func(tx *sql.Tx, path string) (bool, error) {
+			return activity.Import(tx, path, s.logger, opts.Now())
 		}},
 		{filepath.Join(dir, "push.json"), hubkit.ImportDocument(docPush, pushVersion, pushPolicy, func() any { return &pushFile{} }, s.logger)},
 		{filepath.Join(dir, "providers.json"), providers.ImportProviders(s.logger)},

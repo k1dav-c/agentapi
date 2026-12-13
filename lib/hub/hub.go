@@ -24,6 +24,7 @@ import (
 
 	"github.com/coder/agentapi/lib/dispatch"
 	"github.com/coder/agentapi/lib/httpmw"
+	"github.com/coder/agentapi/lib/hub/activity"
 	"github.com/coder/agentapi/lib/hub/internal/hubkit"
 	"github.com/coder/agentapi/lib/hub/providers"
 	"github.com/coder/agentapi/lib/hubdb"
@@ -104,7 +105,7 @@ type Hub struct {
 	// ownStorage is the database New opened, which Close closes.
 	ownStorage *Storage
 	store      *store
-	activity   *activity
+	activity   *activity.Activity
 	sightings  *sightings
 	providers  *providers.Service
 	push       *pusher
@@ -189,7 +190,7 @@ func newHub(config Config, storage *Storage, client *http.Client) (*Hub, error) 
 	if err != nil {
 		return nil, err
 	}
-	activity, err := newActivity(db, config.Clock.Now())
+	act, err := activity.New(db, config.Clock.Now())
 	if err != nil {
 		return nil, err
 	}
@@ -216,13 +217,13 @@ func newHub(config Config, storage *Storage, client *http.Client) (*Hub, error) 
 		pushClient = newPushClient()
 	}
 	h := &Hub{
-		config: config, logger: config.Logger, store: st, activity: activity, providers: providers, client: client,
+		config: config, logger: config.Logger, store: st, activity: act, providers: providers, client: client,
 		clock: config.Clock, deliveries: deliveries, sessions: sessions, signIns: newSignInLimiter(),
 		interfaces: netaddr.Interfaces, watchers: map[string]context.CancelFunc{},
 		streamWriteTimeout: streamWriteTimeout,
 	}
 	// What the store's changes set off elsewhere.
-	h.activity.follow(st)
+	followActivity(h.activity, st)
 	h.sightings = newSightings()
 	if config.Dispatch != nil {
 		st.onChange(h.sightings.see)
@@ -257,7 +258,7 @@ func (h *Hub) Run(ctx context.Context) {
 	if d := h.config.Dispatch; d != nil {
 		h.watchWG.Go(func() { h.sightings.run(ctx, d.Saw) })
 		h.watchWG.Go(func() { h.notifyIssues(ctx, d) })
-		h.watchWG.Go(func() { h.countIssues(ctx, d) })
+		h.watchWG.Go(func() { h.activity.CountIssues(ctx, d, h.clock) })
 	}
 	<-ctx.Done()
 	h.watchWG.Wait()
@@ -293,7 +294,7 @@ func (h *Hub) maintain(ctx context.Context) {
 // opened it. Call it once the hub stops, after Run returned.
 func (h *Hub) Close() error {
 	// The store first: the spans of work it ends go to the activity.
-	err := errors.Join(h.store.close(), h.activity.close(), h.deliveries.close(), h.push.devices.close())
+	err := errors.Join(h.store.close(), h.activity.Close(), h.deliveries.close(), h.push.devices.close())
 	if h.ownStorage != nil {
 		err = errors.Join(err, h.ownStorage.Close())
 	}
@@ -372,8 +373,7 @@ func (h *Hub) routes(r chi.Router) {
 		h.providers.Mount(r)
 		r.Get("/api/events", h.streamEvents)
 		r.Get("/api/join", h.getJoin)
-		r.Get("/api/activity", h.getActivity)
-		r.Get("/api/wrapped", h.getWrapped)
+		h.activity.Mount(r, h.store.ongoingWork)
 		r.Get("/api/push", h.getPush)
 		r.Put("/api/push/subscription", h.putPushSubscription)
 		r.Delete("/api/push/subscription", h.deletePushSubscription)

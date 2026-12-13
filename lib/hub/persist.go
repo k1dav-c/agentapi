@@ -17,9 +17,6 @@ var (
 	// come back with their next heartbeat); one of a newer hub stops the
 	// hub instead, rather than lose its instances.
 	instancesPolicy = jsonstate.Options{Version: stateVersion, NewerFails: true, Program: "hub", OnDamaged: jsonstate.Aside, KeepBak: true}
-	// activity.json: statistics, not what the hub needs to run; moved
-	// aside, of a newer hub too, and the hub starts a new one.
-	activityPolicy = jsonstate.Options{Version: activityVersion, OnDamaged: jsonstate.Aside, KeepBak: true}
 	// instances.deliveries.json: dropped; it holds nothing the hub can't
 	// lose but copies it would refuse.
 	deliveriesPolicy = jsonstate.Options{Version: deliveriesVersion, Unversioned: true, OnDamaged: jsonstate.Drop}
