@@ -24,7 +24,7 @@
 // hub opens each of its instances as a server of its own (/i/<id>), so the
 // cap on servers is high, and the records keep the total bounded.
 
-import {normalizeRichMessage, type Message, type RichMessage, type RichMessagePayload} from "./conversation";
+import {normalizeRichMessage, richMessageTime, type Message, type RichMessage, type RichMessagePayload} from "./conversation";
 import {normalizeRequest, type NativeRequest, type RequestPayload} from "./native-requests";
 import {normalizeTask, type ServerTask} from "./server-tasks";
 import type {components} from "./api-schema";
@@ -258,7 +258,7 @@ function fromTask(session: CachedSession, first: ServerTask): CachedSession {
     tasks: session.tasks.filter((task) => task.id >= first.id),
     messages: session.messages.filter((message) => message.id >= first.id),
     richMessages: session.richMessages.filter((message) =>
-      message.task_id !== undefined ? message.task_id >= first.id : Date.parse(message.timestamp) >= since,
+      message.task_id !== undefined ? message.task_id >= first.id : richMessageTime(message) >= since,
     ),
   };
 }
@@ -280,15 +280,14 @@ function countsOf(lists: Lists): Counts {
 export function cachesToEvict(caches: {scope: string; usedAt: number; records?: number}[], now: number, current: string): string[] {
   const fresh = (usedAt: number) => now - usedAt < CACHE_TTL_MS;
   const withinCap = (cache: {records?: number}) => (cache.records ?? 0) <= MAX_CACHED_RECORDS_PER_SERVER;
-  const gone: string[] = [];
-  const open = caches.filter((cache) => cache.scope === current);
-  for (const cache of open) if (!withinCap(cache)) gone.push(cache.scope);
-  const kept = open.filter(withinCap);
-  let servers = kept.length;
-  let records = kept.reduce((sum, cache) => sum + (cache.records ?? 0), 0);
-  const others = caches.filter(({scope}) => scope !== current);
-  gone.push(...others.filter((cache) => !fresh(cache.usedAt) || !withinCap(cache)).map(({scope}) => scope));
-  for (const cache of others.filter((cache) => fresh(cache.usedAt) && withinCap(cache)).sort((a, b) => b.usedAt - a.usedAt)) {
+  const gone = caches.filter((cache) => !withinCap(cache)).map(({scope}) => scope);
+  const kept = caches.filter(withinCap);
+  const open = kept.filter((cache) => cache.scope === current);
+  let servers = open.length;
+  let records = open.reduce((sum, cache) => sum + (cache.records ?? 0), 0);
+  const others = kept.filter(({scope}) => scope !== current);
+  gone.push(...others.filter((cache) => !fresh(cache.usedAt)).map(({scope}) => scope));
+  for (const cache of others.filter((cache) => fresh(cache.usedAt)).sort((a, b) => b.usedAt - a.usedAt)) {
     const size = cache.records ?? 0;
     if (servers < MAX_CACHED_SERVERS && records + size <= MAX_CACHED_RECORDS) {
       servers++;
