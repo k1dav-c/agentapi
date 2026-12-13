@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v5.19.0
 
 ### Upgrading
 
