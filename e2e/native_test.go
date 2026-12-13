@@ -67,6 +67,65 @@ func TestNativeClaude(t *testing.T) {
 		})
 	}
 
+	// A service manager stops the server with SIGTERM (systemd stopping its
+	// unit, or the whole unit after the OOM killer took one of its
+	// processes) and starts it again: with the default state database,
+	// beside the config file, the conversation is still there and the agent
+	// resumes its session.
+	t.Run("terminate_keeps_conversation/default_state_db", func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(context.Background(), testTimeout)
+		defer cancel()
+		s := startNative(ctx, t, defaultStateDB)
+		firstID := s.waitStable(ctx, "")
+
+		s.post(ctx, "/message", `{"content":"hello native","type":"user"}`)
+		s.waitStable(ctx, "")
+		before := s.messages(ctx)
+		require.Equal(t, []string{"hello native", "Echo: hello native"}, before)
+		session := s.sessionID(ctx)
+		require.NotEmpty(t, session)
+		databases, err := filepath.Glob(filepath.Join(s.tmp, "state", "*-claude-*.db"))
+		require.NoError(t, err)
+		require.Len(t, databases, 1, "the default state database, beside the config file")
+
+		s.terminate()
+		s.startAgain()
+		s.waitStable(ctx, firstID)
+		require.Equal(t, before, s.messages(ctx), "the conversation survives the restart")
+		require.Equal(t, session, s.sessionID(ctx), "the agent resumes its session")
+		s.requireRepliesInTasks(ctx)
+	})
+
+	// Without a state database, a server started again starts a new
+	// session; resuming the earlier one from Sessions brings its replies
+	// back with its prompts (v5.18.0 fixed a resumed session showing only
+	// its prompts: its replies belonged to no task).
+	t.Run("resume_from_sessions_shows_replies/no_state_db", func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(context.Background(), testTimeout)
+		defer cancel()
+		s := startNative(ctx, t, "--state-db=off")
+		firstID := s.waitStable(ctx, "")
+
+		for _, prompt := range []string{"first turn", "second turn"} {
+			s.post(ctx, "/message", `{"content":"`+prompt+`","type":"user"}`)
+			s.waitStable(ctx, "")
+		}
+		before := s.messages(ctx)
+		require.Equal(t, []string{"first turn", "Echo: first turn", "second turn", "Echo: second turn"}, before)
+		session := s.sessionID(ctx)
+		require.NotEmpty(t, session)
+
+		s.terminate()
+		s.startAgain()
+		s.waitStable(ctx, firstID)
+		require.Empty(t, s.messages(ctx), "without a state database, a new session")
+
+		code, data := s.do(ctx, http.MethodPost, "/sessions/"+session+"/resume", `{}`)
+		require.Equal(t, http.StatusOK, code, "POST /sessions/{id}/resume: %s", data)
+		s.waitMessages(ctx, before)
+		s.requireRepliesInTasks(ctx)
+	})
+
 	t.Run("restart_twice_keeps_conversation/no_state_db", func(t *testing.T) {
 		ctx, cancel := context.WithTimeout(context.Background(), testTimeout)
 		defer cancel()
@@ -150,6 +209,14 @@ type nativeServer struct {
 	url   string
 	token string
 
+	// What spawn starts the server with, again on startAgain.
+	binary string
+	args   []string
+	dir    string
+	env    []string
+	tmp    string
+	output sync.WaitGroup
+
 	mu     sync.Mutex
 	stderr []string
 }
@@ -161,6 +228,10 @@ func startNative(ctx context.Context, t *testing.T, flags ...string) *nativeServ
 	t.Helper()
 	return startNativeWith(ctx, t, "", flags...)
 }
+
+// defaultStateDB, among startNative's flags, leaves --state-db out, so the
+// server keeps its default state database beside its config file.
+const defaultStateDB = "default-state-db"
 
 // startNativeWith is startNative with config as the server's config file
 // (none when empty).
@@ -186,46 +257,95 @@ func startNativeWith(ctx context.Context, t *testing.T, config string, flags ...
 	port, err := getFreePort()
 	require.NoError(t, err)
 
-	args := append([]string{"server", fmt.Sprintf("--port=%d", port), "--bind=127.0.0.1", "--state-db=" + filepath.Join(tmp, "state.db")}, flags...)
-	args = append(args, "--", "claude")
-	cmd := exec.Command(binaryPath, args...)
-	cmd.Dir = work
-	cmd.Env = append(cleanEnv(),
-		"HOME="+home,
-		"PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
-		"AGENTAPI_REGISTRY_DIR="+filepath.Join(tmp, "registry"),
-		"AGENTAPI_CONFIG="+filepath.Join(tmp, "config.yaml"),
-	)
-	stdout, err := cmd.StdoutPipe()
-	require.NoError(t, err)
-	stderr, err := cmd.StderrPipe()
-	require.NoError(t, err)
-	t.Logf("run: %s", cmd.String())
-	require.NoError(t, cmd.Start())
+	args := []string{"server", fmt.Sprintf("--port=%d", port), "--bind=127.0.0.1"}
+	if slices.Contains(flags, defaultStateDB) {
+		flags = slices.DeleteFunc(slices.Clone(flags), func(f string) bool { return f == defaultStateDB })
+	} else {
+		args = append(args, "--state-db="+filepath.Join(tmp, "state.db"))
+	}
+	args = append(append(args, flags...), "--", "claude")
+	s := &nativeServer{
+		t:      t,
+		url:    fmt.Sprintf("http://localhost:%d", port),
+		binary: binaryPath,
+		args:   args,
+		dir:    work,
+		tmp:    tmp,
+		env: append(cleanEnv(),
+			"HOME="+home,
+			"PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
+			"AGENTAPI_REGISTRY_DIR="+filepath.Join(tmp, "registry"),
+			"AGENTAPI_CONFIG="+filepath.Join(tmp, "config.yaml"),
+		),
+	}
+	s.spawn()
+	t.Cleanup(s.stop)
+	return s
+}
 
-	s := &nativeServer{t: t, cmd: cmd, url: fmt.Sprintf("http://localhost:%d", port)}
-	var wg sync.WaitGroup
-	wg.Add(2)
+// spawn starts the server's process.
+func (s *nativeServer) spawn() {
+	s.t.Helper()
+	cmd := exec.Command(s.binary, s.args...)
+	cmd.Dir = s.dir
+	cmd.Env = s.env
+	stdout, err := cmd.StdoutPipe()
+	require.NoError(s.t, err)
+	stderr, err := cmd.StderrPipe()
+	require.NoError(s.t, err)
+	s.t.Logf("run: %s", cmd.String())
+	require.NoError(s.t, cmd.Start())
+	s.cmd = cmd
+	s.output.Add(2)
 	go func() {
-		defer wg.Done()
-		logOutput(t, "SERVER-STDOUT", stdout)
+		defer s.output.Done()
+		logOutput(s.t, "SERVER-STDOUT", stdout)
 	}()
 	go func() {
-		defer wg.Done()
+		defer s.output.Done()
 		scanner := bufio.NewScanner(stderr)
 		for scanner.Scan() {
 			line := scanner.Text()
 			s.mu.Lock()
 			s.stderr = append(s.stderr, line)
 			s.mu.Unlock()
-			t.Logf("[SERVER-STDERR] %s", line)
+			s.t.Logf("[SERVER-STDERR] %s", line)
 		}
 	}()
-	t.Cleanup(func() {
-		stopServer(cmd)
-		wg.Wait()
-	})
-	return s
+}
+
+// stop stops the server's process, as an interrupt does.
+func (s *nativeServer) stop() {
+	stopServer(s.cmd)
+	s.output.Wait()
+}
+
+// terminate stops the server's process with SIGTERM, as a service manager
+// does (systemd stopping a unit, a container stopping), and waits for it
+// to exit.
+func (s *nativeServer) terminate() {
+	s.t.Helper()
+	require.NoError(s.t, s.cmd.Process.Signal(syscall.SIGTERM))
+	done := make(chan struct{})
+	go func() {
+		_ = s.cmd.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(15 * time.Second):
+		_ = s.cmd.Process.Kill()
+		<-done
+		s.t.Fatal("the server didn't exit on SIGTERM")
+	}
+	s.output.Wait()
+}
+
+// startAgain starts the server again, with the same arguments, home,
+// config file and port, as a service manager restarts it.
+func (s *nativeServer) startAgain() {
+	s.t.Helper()
+	s.spawn()
 }
 
 // cleanEnv is the test's environment without what would point the server
@@ -310,6 +430,30 @@ func (s *nativeServer) messages(ctx context.Context) []string {
 		contents = append(contents, strings.TrimSpace(m.Content))
 	}
 	return contents
+}
+
+// requireRepliesInTasks checks that the agent replied and that every rich
+// message belongs to a task: the chat reads the conversation a page of
+// tasks at a time, so a message without a task isn't shown.
+func (s *nativeServer) requireRepliesInTasks(ctx context.Context) {
+	s.t.Helper()
+	code, data := s.do(ctx, http.MethodGet, "/rich-messages", "")
+	require.Equal(s.t, http.StatusOK, code, "GET /rich-messages: %s", data)
+	var resp struct {
+		Messages []struct {
+			Role   string `json:"role"`
+			TaskID *int   `json:"task_id"`
+		} `json:"messages"`
+	}
+	require.NoError(s.t, json.Unmarshal(data, &resp))
+	replies := 0
+	for i, m := range resp.Messages {
+		require.NotNil(s.t, m.TaskID, "rich message %d (%s) belongs to no task: %s", i, m.Role, data)
+		if m.Role == "assistant" {
+			replies++
+		}
+	}
+	require.NotZero(s.t, replies, "no replies: %s", data)
 }
 
 // sessionID is the agent's session, as /status reports it.
