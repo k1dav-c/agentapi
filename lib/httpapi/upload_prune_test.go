@@ -39,6 +39,14 @@ func ageUpload(t *testing.T, store *uploadStore, file string) {
 	store.mu.Unlock()
 }
 
+// waitForStartupPrune waits until the pruning loop's run on start is done:
+// it runs on the real clock, so an upload a test ages before then may be
+// removed before the test makes the conversation refer to it.
+func waitForStartupPrune(t *testing.T, srv *Server) {
+	t.Helper()
+	require.Eventually(t, func() bool { return srv.uploadPruneRuns.Load() > 0 }, 5*time.Second, time.Millisecond)
+}
+
 // saveOld stores data as name and ages it.
 func saveOld(t *testing.T, store *uploadStore, name, data string) string {
 	t.Helper()
@@ -165,6 +173,7 @@ func TestPruneUploadsKeepsThoseOfEarlierTasks(t *testing.T) {
 		_ = db.Close()
 	})
 	require.Eventually(t, srv.native.Idle, 5*time.Second, 5*time.Millisecond)
+	waitForStartupPrune(t, srv)
 	a := factory.Last()
 	file := saveOld(t, srv.uploads, "early.txt", "read in the first task")
 	for i := range 3 {
