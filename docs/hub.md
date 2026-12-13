@@ -230,9 +230,10 @@ Open `http://hub.vpn:3290/` on a desktop or a phone that is on the VPN, and sign
 The token goes to the hub once and comes back as an HttpOnly cookie signed with it; the page never
 stores the token. The hub accepts the cookie for 30 days from the sign-in. A wrong token is
 refused on the spot, and the eye button shows what you pasted. After 10 wrong tokens from one
-address in 10 minutes (sign-ins and requests with the token as a bearer token alike), the hub
-refuses that address, the right token too, until the oldest of them is 10 minutes old (429, with
-`Retry-After`); signing in clears the count. The address is the connection's (an IPv6 one with its
+address in 10 minutes (sign-ins, requests with the token as a bearer token, and wrong
+[dispatch tokens](#issues) on `POST /api/dispatch` alike), the hub refuses that address, the right
+token too, until the oldest of them is 10 minutes old (429, with `Retry-After`); signing in clears
+the count, a right bearer or dispatch token doesn't. The address is the connection's (an IPv6 one with its
 /64): behind a reverse proxy, every browser shares the proxy's.
 
 <a id="sign-out-everywhere"></a>
@@ -1462,7 +1463,8 @@ running Tendyard instances, which then no longer follow their conversation for t
 
 Browser API routes need the session cookie or `Authorization: Bearer <hub token>`;
 `/api/session` handles sign-in. After 10 wrong tokens from one address in 10 minutes, a sign-in or
-a request with a bearer token from it is 429, with `Retry-After`. Machine requests to `/hooks`, `/api/providers/sync` and
+a request with a bearer token from it is 429, with `Retry-After`, whatever token it sends; a wrong
+bearer token on `/api/dispatch` (neither the dispatch token nor the hub token) counts too. Machine requests to `/hooks`, `/api/providers/sync` and
 `/api/github/token` use signatures instead; the token request also needs the launcher’s host token.
 `/api/dispatch` also accepts the dispatch token. Instance tokens never appear in any response.
 A refused or failed request answers `{"code": …, "message": …, "error": …}`: `code` is the route's own (such as

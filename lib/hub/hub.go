@@ -349,8 +349,9 @@ func (h *Hub) routes(r chi.Router) {
 	r.Post("/api/session", h.createSession)
 	r.Delete("/api/session", h.deleteSession)
 	if h.config.Dispatch != nil {
-		// A signed-in browser, or the dispatch token alone.
-		h.config.Dispatch.MountDispatch(r, h.signedIn)
+		// A signed-in browser, or the dispatch token alone; wrong bearer
+		// tokens count toward the client's limit.
+		h.config.Dispatch.MountDispatch(r.With(h.limitDispatch), h.signedIn)
 	}
 	r.Group(func(r chi.Router) {
 		r.Use(h.requireSession)

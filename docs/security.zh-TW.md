@@ -188,7 +188,8 @@ AGENTAPI_ALLOWED_ORIGINS='https://example.com http://localhost:3000' agentapi se
 [實例位址](hub.zh-TW.md#instance-addresses)）。內網和 VPN 位址仍然允許，所以 hub 和它網路上的主機
 之間，界線依然是 hub 的 secret（見[Token 讓受信任主機共用存取權](hub.zh-TW.md#token-讓受信任主機共用存取權)）。
 
-hub 的登入也有自己的限制。同一個位址 10 分鐘內送錯 10 次 token（登入或 bearer token 都算），hub 就會拒絕
-那個位址（429），直到最早的一次滿 10 分鐘；在反向代理後面時，所有瀏覽器共用代理的位址。hub 設定裡的
+hub 的登入也有自己的限制。同一個位址 10 分鐘內送錯 10 次 token（登入、bearer token，或在
+`POST /api/dispatch` 送的 dispatch token 都算），hub 就會拒絕那個位址（429），連正確的 token 也一樣，直到
+最早的一次滿 10 分鐘；只有登入成功會清掉計數；在反向代理後面時，所有瀏覽器共用代理的位址。hub 設定裡的
 **Sign out everywhere…** 會結束所有瀏覽器的 session，不必更換 token（見
 [登出所有瀏覽器](hub.zh-TW.md#sign-out-everywhere)）；以 bearer token 帶 hub token 仍然有效。

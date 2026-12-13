@@ -209,8 +209,9 @@ http://hub.vpn:3290 的 hub」。
 
 token 只送給 hub 一次，換回一個以 token 簽章的 HttpOnly cookie；頁面不會保存 token。cookie
 從登入起有效 30 天，由 hub 自己檢查。token 錯誤時會當場拒絕，眼睛按鈕可以顯示你貼上的內容。同一個位址
-10 分鐘內送錯 10 次 token（登入和以 bearer token 帶 token 的請求一起算），hub 就會拒絕那個位址，連正確的
-token 也一樣，直到其中最早的一次滿 10 分鐘（429，附 `Retry-After`）；登入成功會清掉計數。位址是連線的位址
+10 分鐘內送錯 10 次 token（登入、以 bearer token 帶 token 的請求，以及在 `POST /api/dispatch` 送錯的
+[dispatch token](#issues) 一起算），hub 就會拒絕那個位址，連正確的 token 也一樣，直到其中最早的一次滿
+10 分鐘（429，附 `Retry-After`）；登入成功會清掉計數，正確的 bearer token 或 dispatch token 則不會。位址是連線的位址
 （IPv6 則以它的 /64 計）：在反向代理後面時，所有瀏覽器共用代理的位址。
 
 <a id="sign-out-everywhere"></a>
@@ -1253,7 +1254,8 @@ Tendyard 也拿到原樣的 `{ip}`，由它們自己填入。`join` 透過登記
 | `/i/{id}/…` | 透過 hub 存取實例自己的 API 和聊天介面；頁面用 `POST /i/{id}/update` 更新實例，用 `DELETE` 取消，並用 `POST /i/{id}/agent/update` 更新它的 agent CLI，同樣用 `DELETE` 取消（見[更新 agent CLI](api.zh-TW.md#更新-agent-cli)）。`GET /api/instances` 的摘要裡有各實例的 `agent_cli`：CLI 的版本、能否更新，以及更新進行到哪裡 |
 
 瀏覽器 API 需要 session cookie 或 `Authorization: Bearer <hub token>`；`/api/session` 負責登入。同一個位址
-10 分鐘內送錯 10 次 token 後，它的登入和帶 bearer token 的請求會回 429，附 `Retry-After`。
+10 分鐘內送錯 10 次 token 後，它的登入和帶 bearer token 的請求不論送什麼 token 都會回 429，附 `Retry-After`；
+在 `/api/dispatch` 送錯的 bearer token（既不是 dispatch token 也不是 hub token）也算在內。
 主機對 `/hooks`、`/api/providers/sync` 與 `/api/github/token` 的請求改用簽章；其中換取 token 的請求
 還需要 launcher 的 host token。`/api/dispatch` 也接受 dispatch token。任何回應裡都不會出現實例 token。
 請求被拒或失敗時回

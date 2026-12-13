@@ -971,7 +971,8 @@ Content-Security-Policy。
   `POST /api/session/revoke-all`（`session_epoch.go`）把 epoch 往前推並存進資料庫 meta 的
   `session_epoch`，所有 cookie 不必換 token 就失效；這些 cookie 開著的請求跟著結束（`requireSession` 把它們
   綁在 epoch 的 context 上），它們的 session 續期的推播裝置也會移除（`pushStore.endSessions`）。登入和
-  bearer token 送錯的 token（`checkBearer`，`GET /api/session` 也算）依連線位址（IPv6 以 /64）在
+  bearer token 送錯的 token（`checkBearer`，`GET /api/session` 也算；`POST /api/dispatch` 由 `limitDispatch`
+  計，dispatch token 也算正確）依連線位址（IPv6 以 /64）在
   `signin_limit.go` 計數：10 分鐘內 10 次就拒絕那個位址（429、`Retry-After`），直到最早的一次離開時間窗，
   最多記 4,096 個位址。代理會移除瀏覽器的 cookie 以及 `Authorization`、
   `Origin`、`Referer`、`Sec-Fetch-*` 標頭，也會移除實例的 `Set-Cookie`，雙方的憑證都不會傳到另一邊。

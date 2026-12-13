@@ -119,6 +119,12 @@ func bearerToken(r *http.Request) (string, bool) {
 // it reports whether it answered. A request without a bearer token isn't
 // counted or refused.
 func (h *Hub) checkBearer(w http.ResponseWriter, r *http.Request) bool {
+	return h.limitBearer(w, r, h.bearerSignedIn)
+}
+
+// limitBearer is checkBearer with right deciding which bearer tokens are
+// right: POST /api/dispatch takes the dispatch token as well as the hub's.
+func (h *Hub) limitBearer(w http.ResponseWriter, r *http.Request, right func(*http.Request) bool) bool {
 	if _, ok := bearerToken(r); !ok || h.config.NoToken {
 		return false
 	}
@@ -131,10 +137,28 @@ func (h *Hub) checkBearer(w http.ResponseWriter, r *http.Request) bool {
 		refuseLimited(w, wait)
 		return true
 	}
-	if !h.bearerSignedIn(r) {
+	if !right(r) {
 		h.signIns.fail(client, now)
 	}
 	return false
+}
+
+// limitDispatch counts a wrong bearer token on POST /api/dispatch, which
+// takes the dispatch token or the hub's, toward its client's limit, as
+// checkBearer does: a client over it gets 429 whichever it sends, and a
+// right one doesn't clear the count (only a sign-in does). With a session
+// cookie the bearer token decides nothing there either, so it isn't
+// counted.
+func (h *Hub) limitDispatch(next http.Handler) http.Handler {
+	right := func(r *http.Request) bool {
+		return h.config.Dispatch.HasDispatchToken(r) || h.bearerSignedIn(r)
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if _, ended := h.authenticate(r); ended == nil && h.limitBearer(w, r, right) {
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // requireSession lets through a request signed in; one with a session
