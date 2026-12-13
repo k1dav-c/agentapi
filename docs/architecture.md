@@ -168,12 +168,18 @@ The internal imports point one way, from the commands to the leaves:
    and every 30 s. The events only read the last address found.
    The agent type is `--type`, else the agent command's name (`claude`,
    `codex`, `pi`, `agy` or `native-demo`); any other agent is refused.
+   Once the type is known, a server without `--state-db` gets a default one
+   (`defaultStateDB` in `cmd/server/options.go`):
+   `state/<port>-<agent>-<directory>.db` beside the config file, where
+   `<directory>` is the start of the working directory's SHA-256, since step 4
+   refuses a file another agent or directory wrote. None on port 0; `off`,
+   `none` or an empty value turn the state database off.
 2. `nativeFactory` builds a `native.Factory` for the agent type (Claude
    Code, Codex, Pi, Antigravity CLI or `native-demo`) from its `agentSpec`
    (`cmd/server/agents.go`), beside the agents of `instanceapi.Agents`
    (their names and display names). Each adapter checks the agent's
    arguments first and refuses the ones that conflict with its protocol.
-3. With `--state-db`, `statedb.Open` opens the file, takes its exclusive
+3. With a state database (the default), `statedb.Open` opens the file, takes its exclusive
    lock and migrates its schema.
 4. `httpapi.NewServer` creates the emitter, restores the saved state (refusing
    a file written for another agent type or working directory, or one

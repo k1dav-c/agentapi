@@ -171,9 +171,9 @@ for an agent on the machine: [The Add dialog prepares commands for joining a mac
   workspace restarts, its next heartbeat names the new one and the hub follows it
   ([The hub discovers instances through events and reads their summaries](#how-it-works)). A name
   that always resolves, such as `http://dev-1.vpn:{port}`, works too.
-- The same file can keep each instance's conversation when it restarts (an update, a reboot): add
-  `state-db: ~/.agentapi/state/{port}.db` to it; see
-  [Persistent sessions](agents.md#persistent-sessions).
+- Each instance keeps its conversation when it restarts (an update, a reboot) without a setting:
+  its state database is kept by default; see [Persistent sessions](agents.md#persistent-sessions).
+  A file that already has `state-db: ~/.agentapi/state/{port}.db` keeps using it.
 - Add `--allow-update` to let the hub update this machine's Tendyard instances
   ([Updating from the hub](#updating-from-the-hub)).
 - Tendyard instances that are running now get the change at once and appear in the hub within a second.
@@ -465,11 +465,11 @@ Each machine needs:
   ```
 
 - **A state DB, to keep the whole conversation.** A Tendyard instance with a state DB keeps its conversation
-  and the agent's session across the restart, and sends its queued messages after it. Without one
-  the agent resumes its session (Claude Code, Codex and Pi), and its conversation is read back from
-  the session's log, but queued messages and the settings chosen in the chat start fresh; the dialog
-  says so. Add
-  `state-db: ~/.agentapi/state/{port}.db` to the config file ([step 3](#3-join-each-machines-agentapis)).
+  and the agent's session across the restart, and sends its queued messages after it. Each instance
+  has one by default ([step 3](#3-join-each-machines-agentapis)). With the state DB off
+  (`--state-db off`) the agent resumes its session (Claude Code, Codex and Pi), and its conversation
+  is read back from the session's log, but queued messages and the settings chosen in the chat start fresh; the
+  dialog says so.
 
 #### Updating by hand
 
@@ -1120,8 +1120,8 @@ status in its header ([Session details](chat-ui.md#session-details-and-alerts)).
 - **Prompt for an agent on that machine** has an agent there join it: the hub's URL and the others
   to try, the secret, `--public-url` with `{ip}` as it is, and the steps: a check that the hub
   answers, `join` and `agentapi hub status`. The agent restarts no Tendyard and never shows
-  the secret. With updates allowed, it explains the one-time setup `join` may print and suggests a
-  state DB, asking you before either. An agent with the
+  the secret. With updates allowed, it explains the one-time setup `join` may print and, on a
+  Tendyard before 5.19, which keeps none by default, suggests a state DB, asking you before either. An agent with the
   [agentapi-hub-join skill](../skills/agentapi-hub-join/SKILL.md) follows the skill; one without
   follows the steps.
 

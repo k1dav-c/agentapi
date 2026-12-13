@@ -1982,7 +1982,7 @@ export interface components {
             stop_reason?: string;
             /**
              * Format: int64
-             * @description The task the message belongs to: the ID of the user's message that started it (GET /tasks). Missing for a message from before the first task, and for a resumed session's messages, which belong to the task that started last before them.
+             * @description The task the message belongs to: the ID of the user's message that started it (GET /tasks). Missing for a message from before the first task.
              */
             task_id?: number;
             /**
@@ -2011,7 +2011,7 @@ export interface components {
             stop_reason?: string;
             /**
              * Format: int64
-             * @description The task the message belongs to: the ID of the user's message that started it (GET /tasks). Missing for a message from before the first task, and for a resumed session's messages, which belong to the task that started last before them.
+             * @description The task the message belongs to: the ID of the user's message that started it (GET /tasks). Missing for a message from before the first task.
              */
             task_id?: number;
             /**

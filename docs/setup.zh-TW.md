@@ -184,11 +184,9 @@ agentapi hub join http://<hub>:3290/hooks --public-url 'http://{ip}:{port}' --al
 - `{ip}` 會換成這台主機通往 hub 的位址，位址變了也會跟著更新。
 - `--allow-update` 讓 hub 可以更新這台主機的實例；不加的話就自己手動更新。
 
-要讓每個實例的對話在重啟與更新後保留下來，在 `~/.agentapi/config.yaml` 加上這一行：
-
-```yaml
-state-db: ~/.agentapi/state/{port}.db
-```
+每個實例的對話預設就會在重啟與更新後保留下來，保存在 `~/.agentapi/state/` 下的
+[狀態資料庫](agents.zh-TW.md#持久保存的工作階段)。已經有 `state-db: ~/.agentapi/state/{port}.db`
+的設定檔會繼續使用那個檔案。
 
 如果這台主機要接 issue，也啟動它的 launcher：
 

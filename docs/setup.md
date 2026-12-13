@@ -194,12 +194,9 @@ agentapi hub join http://<hub>:3290/hooks --public-url 'http://{ip}:{port}' --al
 - `{ip}` becomes the machine's address on the route to the hub and follows it when it changes.
 - `--allow-update` lets the hub update this machine's instances. Leave it out to update by hand.
 
-Keep each instance's conversation across restarts and updates by adding this line to
-`~/.agentapi/config.yaml`:
-
-```yaml
-state-db: ~/.agentapi/state/{port}.db
-```
+Each instance keeps its conversation across restarts and updates by default, in a
+[state database](agents.md#persistent-sessions) under `~/.agentapi/state/`. A config file that
+already has `state-db: ~/.agentapi/state/{port}.db` keeps using that file.
 
 If the machine takes issues, start its launcher too:
 

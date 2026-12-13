@@ -388,19 +388,33 @@ Tendyard 會先判斷是不是用量限制（見[用量限制會暫停佇列，�
 
 ## 狀態資料庫讓對話在重新啟動後保留
 
-`--state-db <檔案>` 會把對話保存在一個 SQLite 檔案裡：訊息、結構化訊息（工具呼叫、
+Tendyard 會把對話保存在一個 SQLite 檔案，也就是它的狀態資料庫裡：訊息、結構化訊息（工具呼叫、
 思考）、時間軸、請求和佇列，以及 agent 的工作階段 ID 和透過 API 修改的 webhook 設定。Tendyard
 用同一個檔案再次啟動時，聊天介面會顯示原本的對話，排隊中的訊息仍在佇列裡。agent 會接續自己的
 工作階段，所以也記得先前的對話。正常關閉後再啟動時，對話的 epoch 不變，瀏覽器的快取也仍然
-有效。沒有 `--state-db` 時，Tendyard 每次啟動都是新的對話；只有[原地重新啟動](cli.zh-TW.md#agentapi-restart)
-例外，它會接續 agent 的工作階段。
+有效。不論 Tendyard 是怎麼重新啟動的都一樣：`agentapi restart`、systemd 停止它的 unit、OOM killer
+或當機。
+
+預設的檔案是設定檔旁的 `state/<port>-<agent>-<directory>.db`，例如在連接埠 3284 執行的 Claude Code 是
+`~/.agentapi/state/3284-claude-1a2b3c4d.db`（`<directory>` 是工作目錄 SHA-256 的開頭）。每個連接埠、
+agent 類型和工作目錄的組合各有自己的檔案，因為其他 agent 或目錄寫過的檔案會在啟動時被拒絕；同一個
+agent 在同一個目錄、同一個連接埠再次啟動時，會接續原本的對話。實例不必再各自指定路徑。`--port 0` 的
+伺服器沒有預設檔案，因為隨機連接埠的伺服器都會共用它。要重新開始，就在聊天介面送出 `/clear`，它會開始新的
+對話。
+
+`--state-db off`（或 `none`，或空的 `--state-db=`）會關閉狀態資料庫，`AGENTAPI_STATE_DB=off` 和
+設定檔中的 `state-db: off`（或 `""`）也一樣。空的 `AGENTAPI_STATE_DB` 視為未設定。關閉狀態資料庫時，Tendyard
+每次啟動都是新的對話；只有[原地重新啟動](cli.zh-TW.md#agentapi-restart)例外，它會接續 agent 的
+工作階段。
+
+`--state-db <檔案>` 可以改用其他檔案：
 
 ```bash
 agentapi server --state-db ~/.agentapi/myproject.db -- claude
 ```
 
-路徑中的 `{port}` 和 `{hostname}` 會自動填入，所以在[設定檔](cli.zh-TW.md#旗標)寫一行，就能讓這個使用者的
-每個實例各有自己的檔案，例如 Coder 工作區啟動的 Claude Code（3286）和 Codex（3285）：
+路徑中的 `{port}` 和 `{hostname}` 會自動填入，所以在[設定檔](cli.zh-TW.md#旗標)寫一行，就能讓每個
+實例在別處各有自己的檔案。預設檔案出現之前就有這一行的設定檔仍然有效：
 
 ```yaml
 state-db: ~/.agentapi/state/{port}.db
@@ -431,8 +445,8 @@ state-db: ~/.agentapi/state/{port}.db
 - 用戶端上次顯示對話的時間（`POST /tasks/seen`）會保存下來，所以沒看過就結束的任務在重新啟動後
   仍是[未讀](api.zh-TW.md#監看多個實例)。
 - SIGUSR1 會寫入狀態資料庫尚未寫入的變更。
-- 使用 `--state-db` 的 Tendyard 經 [`agentapi restart`](cli.zh-TW.md#agentapi-restart)（SIGUSR2）或
-  `agentapi update --restart` 重新啟動後，對話和 agent 的工作階段都會保留。沒有 `--state-db`
+- 有狀態資料庫的 Tendyard 經 [`agentapi restart`](cli.zh-TW.md#agentapi-restart)（SIGUSR2）或
+  `agentapi update --restart` 重新啟動後，對話和 agent 的工作階段都會保留。關閉狀態資料庫
   時會保留 agent 的工作階段，對話則從它的紀錄讀回；佇列、待回覆的請求和選擇的設定會重新開始。
 
 <a id="先前的工作階段"></a>
@@ -441,7 +455,7 @@ state-db: ~/.agentapi/state/{port}.db
 
 Tendyard 讀取 Claude Code、Codex 和 Pi 的紀錄，列出並開啟工作目錄中先前的工作階段。
 Antigravity CLI 以 protobuf 保存對話，Tendyard 不讀取，所以它沒有先前工作階段的清單，也沒有
-花費。這項功能不需要 `--state-db`：
+花費。關閉狀態資料庫時也能使用這項功能：
 
 - `GET /sessions` 由新到舊列出它們，以及 agent 目前開啟的那一個（`current`）：每一個都有
   `id`、`title`（agent 或使用者為它取的名字）、`first_prompt`、`prompts`（訊息數），以及開始和
@@ -746,7 +760,7 @@ Tendyard 透過 Agent Client Protocol 執行 Antigravity CLI（`agy acp`，經�
 - 重新啟動（Explorer → Restart 或 `DELETE /messages`）會換成新的 agent 並開始新的工作階段，
   同時清除對話和佇列；尚未回覆的請求會變成 `not_resumable`。`--initial-prompt` 會再送給新的
   工作階段，Claude Code、Codex 和 Pi 也會先[更新](#更新-agent-cli)。
-- 沒有 `--state-db` 時，Tendyard 下次啟動就是新的工作階段，不會接續 agent 先前的工作階段。
+- 關閉[狀態資料庫](#持久保存的工作階段)時，Tendyard 下次啟動就是新的工作階段，不會接續 agent 先前的工作階段。
   [原地重新啟動](cli.zh-TW.md#agentapi-restart)是例外：它會接續工作階段。
 - 圖片只能當成訊息附件（`@"<路徑>"`）交給 agent，不能用命令列旗標（`codex -i` 和 Pi
   的 `@file` 都會拒絕）。

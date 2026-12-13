@@ -152,6 +152,8 @@ func TestReadUserConfigPerServerFiles(t *testing.T) {
 			"with {port}":    {file: setting.file, want: setting.file},
 			"a flag":         {file: "/data/agentapi", args: []string{"--" + setting.name + "=/data/mine"}, want: "/data/mine"},
 			"a variable":     {file: "/data/agentapi", env: "/data/env", want: "/data/env"},
+			// off turns the state database off: no file, no warning.
+			"off": {file: "off", want: "off"},
 		} {
 			t.Run(setting.name+" "+name, func(t *testing.T) {
 				t.Setenv(setting.env, tc.env)

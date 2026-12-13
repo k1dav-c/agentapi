@@ -157,8 +157,9 @@ hub 的頁面已經備好這行指令，填好 hub 的位址和 secret，另附�
   Coder workspace 重新啟動後），下一次 heartbeat 就會帶著新位址，hub 也會跟著改用
   （見[hub 透過事件發現實例，再讀取各自的摘要](#運作方式)）。固定能解析的名稱，例如
   `http://dev-1.vpn:{port}`，也可以用。
-- 同一個檔案也能讓各實例重新啟動（更新、重新開機）後保留對話：加上
-  `state-db: ~/.agentapi/state/{port}.db`，見[持久保存的工作階段](agents.zh-TW.md#持久保存的工作階段)。
+- 各實例重新啟動（更新、重新開機）後會保留對話，不必另外設定：預設就會保存狀態資料庫，見
+  [持久保存的工作階段](agents.zh-TW.md#持久保存的工作階段)。已經有 `state-db: ~/.agentapi/state/{port}.db`
+  的設定檔會繼續使用它。
 - 想讓 hub 更新這台主機的 Tendyard，加入時再加上 `--allow-update`（見[從 hub 更新](#從-hub-更新)）。
 - 正在執行的 Tendyard 會立刻套用，一秒內就出現在 hub 上。
 - hub 轉送請求時，`Host` 標頭是實例網址裡的主機。Tendyard 預設接受 `localhost` 和任何 IP 位址，
@@ -407,10 +408,9 @@ hub 舊。下方再依 agent 類型和版本統計各 agent 的 CLI（見[更新
   ```
 
 - **狀態資料庫，才能保留完整的對話。** 使用狀態資料庫的 Tendyard 重新啟動後會保留對話和 agent 的
-  工作階段，並接著送出佇列中的訊息。沒有的話，agent 會接續自己的工作階段（Claude Code、Codex 和
-  Pi），對話從工作階段的紀錄讀回，但佇列中的訊息和在聊天介面選擇的設定會重新開始，對話框會說明。
-  在設定檔加上
-  `state-db: ~/.agentapi/state/{port}.db`（見[步驟 3](#3-讓每台主機的-agentapi-加入)）。
+  工作階段，並接著送出佇列中的訊息。每個實例預設都有狀態資料庫（見[步驟 3](#3-讓每台主機的-agentapi-加入)）。
+  關閉狀態資料庫（`--state-db off`）時，agent 會接續自己的工作階段（Claude Code、Codex 和 Pi），
+  對話從工作階段的紀錄讀回，但佇列中的訊息和在聊天介面選擇的設定會重新開始，對話框會說明。
 
 #### 手動更新
 
@@ -950,7 +950,7 @@ agent 要重新啟動一次。Tendyard 自己的聊天介面也有針對它所�
 - **Prompt for an agent on that machine** 讓那台主機上的 agent 替你加入：hub 的網址和連不到時可以改試的
   其他網址、secret、`--public-url`（`{ip}` 原樣保留），以及各個步驟：確認 hub 有回應、`join`
   和 `agentapi hub status`。agent 不會重新啟動任何 Tendyard，也不會顯示 secret。勾選允許更新時，
-  它還會說明 `join` 可能印出的一次性設定，並建議設定狀態資料庫，兩件事都會先問過你。
+  它還會說明 `join` 可能印出的一次性設定；如果是 5.19 之前的 Tendyard（預設不保存狀態資料庫），也會建議設定狀態資料庫。兩件事都會先問過你。
   裝了 [agentapi-hub-join skill](../skills/agentapi-hub-join/SKILL.md) 的 agent 照 skill 做，沒裝的
   照提示裡的步驟做。
 

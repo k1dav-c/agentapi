@@ -115,8 +115,8 @@ has the complete commit history.
   continue the stopped turn automatically.
 - A [temporary API failure](docs/agents.md#transient-api-errors) retries after 30 seconds, 1 and 2
   minutes, then every 5 minutes, for 15 attempts before the queue moves on.
-- With `--state-db`, [conversations survive restarts](docs/agents.md#persistent-sessions) and the
-  agent resumes its session. You can also [reopen or fork earlier sessions](docs/agents.md#earlier-sessions).
+- [Conversations survive restarts](docs/agents.md#persistent-sessions) in a state database kept by
+  default, and the agent resumes its session. You can also [reopen or fork earlier sessions](docs/agents.md#earlier-sessions).
   [Long histories](docs/api.md#long-conversations) load in pages; rich messages and timelines for the
   latest 100 tasks stay in memory, while plain messages and task records still grow with the history.
 
@@ -180,9 +180,9 @@ questions in the same page. Use `codex`, `pi` or `agy` in place of `claude` for 
 Antigravity CLI logs in with `agy acp --login`, which works without a browser on the machine.
 
 To try the interface without an agent installed, use `agentapi server --bind 127.0.0.1 -- native-demo`.
-Its work and replies are simulated. For real work that should survive a restart, add
-`--state-db ~/.agentapi/myproject.db` before `--`, with a separate database path for each instance.
-See [persistent sessions](docs/agents.md#persistent-sessions).
+Its work and replies are simulated. Each instance keeps its conversation in a state database under
+`~/.agentapi/state/` and continues it when started again in the same directory; `--state-db off`
+before `--` turns that off. See [persistent sessions](docs/agents.md#persistent-sessions).
 
 <a id="take-an-issue-through-to-a-pull-request"></a>
 
@@ -243,7 +243,7 @@ Tendyard runs Claude Code, Codex, Pi and Antigravity CLI through their own proto
 
 ```bash
 agentapi server -- claude
-agentapi server --state-db ~/.agentapi/myproject.db -- codex
+agentapi server --port 3285 -- codex
 agentapi server --type pi -- ./my-pi-wrapper
 agentapi server -- agy --sandbox
 ```

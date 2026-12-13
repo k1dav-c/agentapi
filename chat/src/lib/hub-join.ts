@@ -107,7 +107,7 @@ export function joinPrompt(options: JoinOptions): string {
   if (allowUpdate) {
     lines.push(
       "",
-      "Updates: if join prints that the hub can't update them yet because it can't replace its binary, explain the one-time setup it prints (it copies the binary to ~/.local/bin and leaves a symlink in its place, with sudo) and ask me before you run it. Also suggest this line in ~/.agentapi/config.yaml, so an update keeps each instance's conversation, and ask me before you add it:",
+      "Updates: if join prints that the hub can't update them yet because it can't replace its binary, explain the one-time setup it prints (it copies the binary to ~/.local/bin and leaves a symlink in its place, with sudo) and ask me before you run it. If agentapi --version is below 5.19, which keeps no state database by default, and ~/.agentapi/config.yaml has no state-db, also suggest this line, so an update keeps each instance's conversation, and ask me before you add it:",
       "   state-db: ~/.agentapi/state/{port}.db",
     );
   }

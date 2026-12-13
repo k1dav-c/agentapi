@@ -43,7 +43,7 @@ type RichMessage struct {
 	Timestamp  time.Time          `json:"timestamp" doc:"Timestamp of the message"`
 	// TaskID is the task the message belongs to: the ID of the user's
 	// message that started it.
-	TaskID *int `json:"task_id,omitempty" doc:"The task the message belongs to: the ID of the user's message that started it (GET /tasks). Missing for a message from before the first task, and for a resumed session's messages, which belong to the task that started last before them."`
+	TaskID *int `json:"task_id,omitempty" doc:"The task the message belongs to: the ID of the user's message that started it (GET /tasks). Missing for a message from before the first task."`
 }
 
 // Clone returns a copy of m that shares nothing with it but the image

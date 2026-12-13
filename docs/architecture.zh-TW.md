@@ -159,10 +159,14 @@ flowchart TB
    位址（結果保留 30 秒，每次查詢最多等 `netaddr.DialTimeout`）：`instance.started` 之前、設定變更後、
    每次 heartbeat 之前，以及每 30 秒一次。事件只讀取最後查到的位址。agent 類型取自 `--type`；沒有指定時，
    取自 agent 指令的名稱（`claude`、`codex`、`pi`、`agy` 或 `native-demo`）。其他 agent 一律拒絕。
+   知道類型後，沒有 `--state-db` 的伺服器會取得預設的狀態資料庫（`cmd/server/options.go` 的
+   `defaultStateDB`）：設定檔旁的 `state/<port>-<agent>-<directory>.db`，`<directory>` 是工作目錄
+   SHA-256 的開頭，因為步驟 4 會拒絕其他 agent 或目錄寫過的檔案。連接埠 0 沒有預設；`off`、`none`
+   或空值會關閉狀態資料庫。
 2. `nativeFactory` 依 agent 類型的 `agentSpec`（`cmd/server/agents.go`）建立 `native.Factory`
    （Claude Code、Codex、Pi、Antigravity CLI 或 `native-demo`）；agent 的名稱與顯示名稱在
    `instanceapi.Agents`。每個 adapter 會先檢查 agent 的參數，拒絕和它的協定衝突的參數。
-3. 使用 `--state-db` 時，`statedb.Open` 會開啟檔案、取得它的獨占鎖，並執行資料表結構的 migration。
+3. 有狀態資料庫時（預設），`statedb.Open` 會開啟檔案、取得它的獨占鎖，並執行資料表結構的 migration。
 4. `httpapi.NewServer` 建立 emitter、還原保存的狀態（檔案若屬於其他 agent 類型或
    工作目錄，或是 AgentAPI 2 為 PTY agent 保存的，就拒絕使用）、建立對話、註冊路由，並啟動對話、佇列迴圈與 webhook 傳送器。`Start` 開始監聽後寫入登記檔（除非 `--registry=false`），
    再開始服務。
