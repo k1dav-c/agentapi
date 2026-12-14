@@ -190,9 +190,10 @@ use the development server for that (`bun run dev`, which sends no policy).
   unless the command line picks one.
 - Run commands in the [terminal](agents.md#terminal) (on by default;
   `--terminal=false` turns it off).
-- Read files in the agent's working directory with the file viewer endpoints;
-  paths outside it, even through symlinks, are refused, and the diff only
-  reads the git repository. An HTML preview's scripts run in a sandbox
+- Read files in the agent's working directory with the file viewer endpoints,
+  and files in the machine's temporary directory (`/tmp`, `$TMPDIR`) by their
+  absolute path; other paths, even through symlinks, are refused, and the
+  diff only reads the git repository. An HTML preview's scripts run in a sandbox
   without access to the chat or the API. `GET /files/find` lists the paths of
   files below the working directory whose path ends with the one asked for.
 - Read the conversations, subagent steps and costs of the agent's earlier

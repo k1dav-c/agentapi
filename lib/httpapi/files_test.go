@@ -77,15 +77,21 @@ func TestFileContent(t *testing.T) {
 		"missing.txt":                 404,
 		"../x.txt":                    403,
 		"sub/../../x.txt":             403,
-		outside:                       403,
 		"/etc/hostname":               403,
 		"link.txt":                    403,
-		filepath.Join(dir, "..", "x"): 403,
+		filepath.Join(dir, "..", "x"): 404, // in the temporary directory
 	} {
 		_, err := get(path)
 		require.Error(t, err, path)
 		assert.Equal(t, status, statusOf(t, err), path)
 	}
+
+	// A file in the temporary directory, by its absolute path; a symlink
+	// in the working directory still can't lead there.
+	resp, err = get(outside)
+	require.NoError(t, err)
+	assert.Equal(t, "secret", resp.Body.Content)
+	assert.Equal(t, filepath.ToSlash(outside), resp.Body.Relative)
 }
 
 // git runs git in dir for test setup, without the user's configuration.

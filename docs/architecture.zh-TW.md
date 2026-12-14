@@ -941,7 +941,7 @@ Content-Security-Policy。
 - server、hub 和 launcher 給用戶端 10 秒送完請求的標頭，閒置 2 分鐘的 keep-alive 連線會關閉。
   回應寫多久則不設限，因為事件串流會一直開著。hub 以 secret 簽章、不需要 session 的路由（`/hooks`、
   `POST /api/providers/sync`、launcher 換 token）也只給 10 秒送完 body（`boundBodyRead`）。
-- 上傳的檔案存放在私有目錄，只回傳圖片。工作目錄以外的檔案無法開啟。
+- 上傳的檔案存放在私有目錄，只回傳圖片。工作目錄和暫存目錄（`/tmp`、`$TMPDIR`，以絕對路徑指定）以外的檔案無法開啟。
 - webhook 會把設定要送的內容（包括對話）送到它的網址，而 `PUT /webhook` 可以修改網址；它的
   HMAC secret 只能寫入、無法讀回。
 - 透過 API 更新預設關閉，要用 `--allow-update`（或設定檔中的 `allow-update: true`）開啟。它只會從

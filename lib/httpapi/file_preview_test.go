@@ -50,7 +50,7 @@ func TestFilePreview(t *testing.T) {
 		"big.html":          400,
 		"missing.html":      404,
 		"../x.html":         403,
-		outside + ".html":   403,
+		"/etc/x.html":       403,
 		"site/":             400,
 		"site/index.html/x": 400,
 	} {
@@ -98,9 +98,11 @@ func TestFileImage(t *testing.T) {
 		"":             http.StatusBadRequest,
 		"missing.png":  http.StatusNotFound,
 		"../x.png":     http.StatusForbidden,
-		outside:        http.StatusForbidden,
+		"/etc/x.png":   http.StatusForbidden,
 		"link.png":     http.StatusForbidden,
 	} {
 		assert.Equal(t, status, get(path).Code, path)
 	}
+	// An image in the temporary directory, by its absolute path.
+	assert.Equal(t, http.StatusOK, get(outside).Code)
 }

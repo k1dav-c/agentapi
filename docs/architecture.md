@@ -1263,7 +1263,8 @@ of the content's SHA-256, so a path never changes; unused ones are removed after
   `POST /api/providers/sync`, a launcher's token request) also get 10 seconds
   for the body (`boundBodyRead`).
 - Uploads go to a private directory, and only images are served back. Files
-  outside the working directory can't be opened.
+  outside the working directory and the temporary directory (`/tmp`,
+  `$TMPDIR`, by absolute path) can't be opened.
 - The webhook sends its configured events, the conversation included, to
   its URL, which `PUT /webhook` can change; its HMAC secret is write-only.
 - Updates through the API are off unless `--allow-update` (or

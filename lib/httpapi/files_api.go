@@ -17,13 +17,13 @@ import (
 
 // FilePathQuery names a file the chat shows.
 type FilePathQuery struct {
-	Path string `query:"path" required:"true" doc:"The file: an absolute path inside the agent's working directory, or a path relative to it."`
+	Path string `query:"path" required:"true" doc:"The file: a path relative to the agent's working directory, or an absolute path inside it or the machine's temporary directory (/tmp, $TMPDIR)."`
 }
 
 type FileContentResponse struct {
 	Body struct {
 		Path      string `json:"path" doc:"The path as given."`
-		Relative  string `json:"relative" doc:"The path relative to the agent's working directory."`
+		Relative  string `json:"relative" doc:"The path relative to the agent's working directory; absolute for a file in the temporary directory."`
 		Size      int64  `json:"size" doc:"Size of the file in bytes."`
 		Content   string `json:"content" doc:"The file's text, up to 1 MiB; empty for a binary file."`
 		Truncated bool   `json:"truncated" doc:"The content was cut at 1 MiB."`
@@ -56,7 +56,7 @@ func (s FileDiffStatus) Schema(r huma.Registry) *huma.Schema {
 type FileDiffResponse struct {
 	Body struct {
 		Path      string         `json:"path" doc:"The path as given."`
-		Relative  string         `json:"relative" doc:"The path relative to the agent's working directory."`
+		Relative  string         `json:"relative" doc:"The path relative to the agent's working directory; absolute for a file in the temporary directory."`
 		Status    FileDiffStatus `json:"status" doc:"modified, added (staged but not committed), deleted, untracked, unchanged, or not_in_repo when the file isn't in a git repository."`
 		Diff      string         `json:"diff" doc:"Unified diff of the working tree against HEAD (an untracked file shows as added), up to 1 MiB; empty when unchanged or not in a repository."`
 		Truncated bool           `json:"truncated" doc:"The diff was cut at 1 MiB."`
@@ -102,7 +102,7 @@ func httpStatus(err error) int {
 func (s *Server) registerFileRoutes() {
 	f := &fileAPI{cwd: s.cwd}
 	huma.Get(s.api, "/files/content", f.getFileContent, func(o *huma.Operation) {
-		o.Description = "Returns a file the chat shows, for the file paths in tool calls and messages: its text, up to 1 MiB. Only files in the agent's working directory can be read; a binary file comes back without content."
+		o.Description = "Returns a file the chat shows, for the file paths in tool calls and messages: its text, up to 1 MiB. Only files in the agent's working directory and the machine's temporary directory can be read; a binary file comes back without content."
 		o.Errors = []int{400, 403, 404}
 	})
 	huma.Get(s.api, "/files/find", f.findFile, func(o *huma.Operation) {
@@ -110,7 +110,7 @@ func (s *Server) registerFileRoutes() {
 		o.Errors = []int{400, 404}
 	})
 	huma.Get(s.api, "/files/diff", f.getFileDiff, func(o *huma.Operation) {
-		o.Description = "Returns the uncommitted changes of a file in the agent's working directory: git's unified diff of the working tree against HEAD, where an untracked file shows as added. Outside a git repository the status is not_in_repo."
+		o.Description = "Returns the uncommitted changes of a file in the agent's working directory (or the temporary directory): git's unified diff of the working tree against HEAD, where an untracked file shows as added. Outside a git repository the status is not_in_repo."
 		o.Errors = []int{400, 403, 404}
 	})
 }
@@ -171,7 +171,7 @@ func (f *fileAPI) findFile(ctx context.Context, input *FilePathQuery) (*FileFind
 type FilePreviewResponse struct {
 	Body struct {
 		Path     string                `json:"path" doc:"The path as given."`
-		Relative string                `json:"relative" doc:"The path relative to the agent's working directory."`
+		Relative string                `json:"relative" doc:"The path relative to the agent's working directory; absolute for a file in the temporary directory."`
 		HTML     string                `json:"html" doc:"The page, with the stylesheets, scripts, images, fonts and media it refers to by relative path inlined as data: URLs (up to 4 MiB each, 16 MiB in all), and in-memory localStorage, sessionStorage and document.cookie where the page can't use them: for an iframe's srcdoc, sandboxed without allow-same-origin."`
 		Missing  []htmlpreview.Missing `json:"missing" nullable:"false" doc:"References that weren't inlined: not found, outside the working directory, hidden, of a type that doesn't fit their use, or too large."`
 	}
@@ -213,11 +213,6 @@ func (f *fileAPI) getFilePreview(ctx context.Context, input *FilePathQuery) (*Fi
 // loads.
 func (f *fileAPI) serveFileImage(w http.ResponseWriter, r *http.Request) {
 	given := r.URL.Query().Get("path")
-	rel, err := f.dir().Resolve(given)
-	if err != nil {
-		writeStatusError(w, fileError(err))
-		return
-	}
 	// Checked before it is opened: opening a FIFO would wait for a writer.
 	file, info, err := f.dir().Open(given)
 	if err != nil {
@@ -227,7 +222,7 @@ func (f *fileAPI) serveFileImage(w http.ResponseWriter, r *http.Request) {
 	defer func() { _ = file.Close() }()
 
 	contentType := ""
-	if strings.EqualFold(path.Ext(rel), ".svg") {
+	if strings.EqualFold(path.Ext(given), ".svg") {
 		contentType = "image/svg+xml"
 	} else {
 		head := make([]byte, 512)

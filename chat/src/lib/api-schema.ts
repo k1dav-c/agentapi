@@ -129,7 +129,7 @@ export interface paths {
         };
         /**
          * Get files content
-         * @description Returns a file the chat shows, for the file paths in tool calls and messages: its text, up to 1 MiB. Only files in the agent's working directory can be read; a binary file comes back without content.
+         * @description Returns a file the chat shows, for the file paths in tool calls and messages: its text, up to 1 MiB. Only files in the agent's working directory and the machine's temporary directory can be read; a binary file comes back without content.
          */
         get: operations["get-files-content"];
         put?: never;
@@ -149,7 +149,7 @@ export interface paths {
         };
         /**
          * Get files diff
-         * @description Returns the uncommitted changes of a file in the agent's working directory: git's unified diff of the working tree against HEAD, where an untracked file shows as added. Outside a git repository the status is not_in_repo.
+         * @description Returns the uncommitted changes of a file in the agent's working directory (or the temporary directory): git's unified diff of the working tree against HEAD, where an untracked file shows as added. Outside a git repository the status is not_in_repo.
          */
         get: operations["get-files-diff"];
         put?: never;
@@ -1219,7 +1219,7 @@ export interface components {
             content: string;
             /** @description The path as given. */
             path: string;
-            /** @description The path relative to the agent's working directory. */
+            /** @description The path relative to the agent's working directory; absolute for a file in the temporary directory. */
             relative: string;
             /**
              * Format: int64
@@ -1240,7 +1240,7 @@ export interface components {
             diff: string;
             /** @description The path as given. */
             path: string;
-            /** @description The path relative to the agent's working directory. */
+            /** @description The path relative to the agent's working directory; absolute for a file in the temporary directory. */
             relative: string;
             /** @description modified, added (staged but not committed), deleted, untracked, unchanged, or not_in_repo when the file isn't in a git repository. */
             status: components["schemas"]["FileDiffStatus"];
@@ -1289,7 +1289,7 @@ export interface components {
             missing: components["schemas"]["Missing"][];
             /** @description The path as given. */
             path: string;
-            /** @description The path relative to the agent's working directory. */
+            /** @description The path relative to the agent's working directory; absolute for a file in the temporary directory. */
             relative: string;
         };
         HeartbeatBody: {
@@ -3457,7 +3457,7 @@ export interface operations {
     "get-files-content": {
         parameters: {
             query: {
-                /** @description The file: an absolute path inside the agent's working directory, or a path relative to it. */
+                /** @description The file: a path relative to the agent's working directory, or an absolute path inside it or the machine's temporary directory (/tmp, $TMPDIR). */
                 path: string;
             };
             header?: never;
@@ -3525,7 +3525,7 @@ export interface operations {
     "get-files-diff": {
         parameters: {
             query: {
-                /** @description The file: an absolute path inside the agent's working directory, or a path relative to it. */
+                /** @description The file: a path relative to the agent's working directory, or an absolute path inside it or the machine's temporary directory (/tmp, $TMPDIR). */
                 path: string;
             };
             header?: never;
@@ -3593,7 +3593,7 @@ export interface operations {
     "get-files-find": {
         parameters: {
             query: {
-                /** @description The file: an absolute path inside the agent's working directory, or a path relative to it. */
+                /** @description The file: a path relative to the agent's working directory, or an absolute path inside it or the machine's temporary directory (/tmp, $TMPDIR). */
                 path: string;
             };
             header?: never;
@@ -3652,7 +3652,7 @@ export interface operations {
     "get-files-preview": {
         parameters: {
             query: {
-                /** @description The file: an absolute path inside the agent's working directory, or a path relative to it. */
+                /** @description The file: a path relative to the agent's working directory, or an absolute path inside it or the machine's temporary directory (/tmp, $TMPDIR). */
                 path: string;
             };
             header?: never;
