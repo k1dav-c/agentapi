@@ -20,6 +20,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/coder/quartz"
 	sqlite "modernc.org/sqlite" // SQLite driver without cgo.
 	sqlite3 "modernc.org/sqlite/lib"
 
@@ -27,6 +28,7 @@ import (
 	"github.com/coder/agentapi/lib/agentstate"
 	conv "github.com/coder/agentapi/lib/conversation"
 	"github.com/coder/agentapi/lib/transcript"
+	"github.com/coder/agentapi/lib/writeretry"
 )
 
 // Meta keys.
@@ -144,6 +146,7 @@ func (s Snapshot) NextQueueID() int {
 type DB struct {
 	db     *sql.DB
 	logger *slog.Logger
+	clock  quartz.Clock
 
 	mu      sync.Mutex
 	pending []op
@@ -156,30 +159,66 @@ type DB struct {
 	wake   chan struct{}
 	closed bool
 	// lost is the error that made changes be given up. The file then
-	// misses changes, so Close doesn't mark it clean. failures counts the
-	// write attempts in a row that failed, nextTry is when the next one is
-	// due, and reported is set once onWriteError was called for them.
+	// misses changes, so Close doesn't mark it clean. retries counts the
+	// write attempts in a row that failed, when the next one is due, and
+	// whether onWriteError was called for them.
 	lost             error
-	failures         int
-	nextTry          time.Time
-	reported         bool
+	retries          *writeretry.State
 	onWriteError     func(error)
 	onWriteRecovered func()
-	// applyHook, which tests set, fails a write when it returns an error.
-	applyHook func() error
-	done      chan struct{}
-	stop      context.CancelFunc
+	// begin starts a write's transaction; see WithBegin.
+	begin func(*sql.DB) (*sql.Tx, error)
+	done  chan struct{}
+	stop  context.CancelFunc
 	// writeMu serializes writes, so batches commit in the order they were
 	// taken from pending.
 	writeMu sync.Mutex
+
+	// maxKeptBytes bounds the kept changes: the constant, or less in tests.
+	maxKeptBytes int
+}
+
+// Option changes how Open opens a database.
+type Option func(*options)
+
+type options struct {
+	clock        quartz.Clock
+	begin        func(*sql.DB) (*sql.Tx, error)
+	maxKeptBytes int
+}
+
+// WithClock sets the clock the writes are timed by: their batching, the
+// retries of failed ones and how long Close waits. nil is the real clock.
+func WithClock(clock quartz.Clock) Option {
+	return func(o *options) { o.clock = clock }
+}
+
+// WithBegin sets how a write starts its transaction on the database: a
+// write fails with the error begin returns. Tests use it to show what a
+// file that can't be written does. nil is (*sql.DB).Begin.
+func WithBegin(begin func(*sql.DB) (*sql.Tx, error)) Option {
+	return func(o *options) { o.begin = begin }
 }
 
 // Open opens or creates the database at path, and its directory. Both are
 // created accessible to their owner only: they hold the conversation. A
 // file can be open in one AgentAPI at a time.
-func Open(path string, logger *slog.Logger) (*DB, error) {
+func Open(path string, logger *slog.Logger, opts ...Option) (*DB, error) {
 	if logger == nil {
 		logger = slog.Default()
+	}
+	var o options
+	for _, opt := range opts {
+		opt(&o)
+	}
+	if o.clock == nil {
+		o.clock = quartz.NewReal()
+	}
+	if o.begin == nil {
+		o.begin = (*sql.DB).Begin
+	}
+	if o.maxKeptBytes == 0 {
+		o.maxKeptBytes = maxKeptBytes
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, fmt.Errorf("create state database directory: %w", err)
@@ -215,12 +254,17 @@ func Open(path string, logger *slog.Logger) (*DB, error) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	d := &DB{
-		db:     sqlDB,
-		logger: logger,
-		index:  make(map[string]int),
-		wake:   make(chan struct{}, 1),
-		done:   make(chan struct{}),
-		stop:   cancel,
+		db:      sqlDB,
+		logger:  logger,
+		clock:   o.clock,
+		begin:   o.begin,
+		index:   make(map[string]int),
+		retries: writeretry.New(retryBackoff, reportAfter, o.clock),
+		wake:    make(chan struct{}, 1),
+		done:    make(chan struct{}),
+		stop:    cancel,
+
+		maxKeptBytes: o.maxKeptBytes,
 	}
 	go d.writeLoop(ctx)
 	return d, nil
@@ -407,9 +451,11 @@ func (d *DB) Close() error {
 	d.closed = true
 	d.mu.Unlock()
 	d.stop()
+	timeout := d.clock.NewTimer(closeTimeout, "statedb", "close")
+	defer timeout.Stop()
 	select {
 	case <-d.done:
-	case <-time.After(closeTimeout):
+	case <-timeout.C:
 		// The write hangs. Closing the connection would wait for it too.
 		return fmt.Errorf("%w: the final write did not finish in %s", ErrChangesDropped, closeTimeout)
 	}

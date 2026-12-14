@@ -4,6 +4,8 @@ import (
 	"log/slog"
 	"sync"
 	"time"
+
+	"github.com/coder/agentapi/lib/writeretry"
 )
 
 // RetryDelay is how soon a Writer tries a failed write again, without
@@ -36,7 +38,8 @@ type Writer struct {
 	writeMu sync.Mutex
 	mu      sync.Mutex
 	pending bool
-	failing bool
+	// retries is the run of failed writes, logged once.
+	retries *writeretry.State
 
 	nudge     chan struct{}
 	done      chan struct{}
@@ -56,6 +59,7 @@ func NewWriter(path, what string, snapshot func() ([]byte, error), opts WriterOp
 	w := &Writer{
 		path: path, what: what, snapshot: snapshot, opts: opts,
 		nudge: make(chan struct{}, 1), done: make(chan struct{}), stopped: make(chan struct{}),
+		retries: writeretry.New(writeretry.Backoff{Base: RetryDelay, Max: RetryDelay}, 1, nil),
 	}
 	go w.run()
 	return w
@@ -120,16 +124,14 @@ func (w *Writer) Flush() error {
 	defer w.mu.Unlock()
 	if err != nil {
 		w.pending = true
-		if !w.failing {
+		if _, report := w.retries.Failed(); report {
 			w.opts.Logger.Warn("Failed to keep "+w.what, "file", w.path, "error", err)
 		}
-		w.failing = true
 		return err
 	}
-	if w.failing {
+	if w.retries.Succeeded().Recovered() {
 		w.opts.Logger.Info("Kept "+w.what+" again", "file", w.path)
 	}
-	w.failing = false
 	return nil
 }
 

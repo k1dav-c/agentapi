@@ -115,6 +115,7 @@ flowchart TB
 | `lib/atomicfile/` | 一次取代整個檔案，當機後只會留下舊資料或新資料：先寫暫存檔並同步到磁碟，再改名就位，最後同步目錄（設定檔、登記檔、經由 `lib/jsonstate` 寫入的 launcher 的檔案和沒有 hub 資料庫時派工的檔案、沒有資料庫時的 GitHub App、launcher 的實例 token、實例保存的 hub 模型供應商、provider ledger 的重寫） |
 | `lib/hubdb/` | hub 的 SQLite 資料庫 `hub.db`（modernc、WAL、synchronous FULL、獨占鎖、0600、以 `user_version` 做 migration）：hub 的各部分標記變動，由一個背景 flusher 把所有標記的部分寫進同一個 transaction；`Update` 立刻寫入；整份保存的狀態放在 document 裡 |
 | `lib/jsonstate/` | launcher 保存的 JSON 檔案，以及資料庫之前的 hub 的檔案（供匯入）：`Load` 依每個檔案的規則處理損壞或版本不同的檔案、在背景寫入並會重試失敗寫入的 `Writer`，以及 `WriteFile` |
+| `lib/writeretry/` | 一直失敗的寫入的狀態，`lib/statedb`、`lib/hubdb` 和 `lib/jsonstate` 共用：連續失敗幾次、下次何時重試（`Backoff`：基本延遲每次加倍到上限，或固定延遲）、是否已回報，以及寫入恢復時結束的這段失敗；時鐘可在測試中替換。`lib/webhook` 也用它的 `Backoff` 決定每次投遞重試之間的等待 |
 | `lib/selfupdate/` | 把 k1dav-c/agentapi 的最新 release 安裝到程式的位置（`agentapi update`、`POST /update`）：到 GitHub 查詢、挑出這個平台的執行檔、比對 release 的 `checksums.txt` 並確認執行起來是那個版本，再在程式旁的鎖定檔保護下改名取代，檔案與目錄都會寫入磁碟（`Install`）；判斷使用者能否取代程式，並提供一次性的修正方式（`Program.Blocked`）；`selfupdatetest` 為測試提供假的 release |
 | `lib/shellterm/` | 共用的 shell 終端機 |
 | `lib/htmlpreview/` | 為 `GET /files/preview` 將相對路徑引用的資源嵌入為 data: URL，產生可獨立顯示的 HTML 預覽 |
@@ -688,8 +689,9 @@ context 結束，避免不再讀取的 agent 佔住 `s.mu`。
 - 提交失敗的一批寫入會放回之後排隊的寫入前面，依 key 和它們合併，50 毫秒後重試，之後每次加倍，最多
   30 秒（`write.go`）。`Flush`（SIGUSR1、歷史紀錄的讀取）會立刻嘗試並回傳錯誤。連續失敗四次後呼叫
   `OnWriteError` 一次，寫入再次成功時呼叫 `OnWriteRecovered`；`restoreState` 把它們轉成聊天室中的警告。
-  保留的寫入超過 20,000 筆（`maxKept`；同一個 key 的寫入會互相取代，所以這是故障開始後變更過的資料列）時
-  會被丟棄：包著 `ErrChangesDropped` 的錯誤會回報，`Close` 也會回傳。`Close` 對失敗的最後一次寫入最多
+  保留的寫入會存著編碼好的資料列（訊息和結構化訊息在第一次嘗試時編碼，重試時沿用）。保留的寫入超過
+  64 MiB（`maxKeptBytes`：資料列加上每筆 256 位元組；同一個 key 的寫入會互相取代，所以這是故障開始後
+  變更過的資料列）時會被丟棄：包著 `ErrChangesDropped` 的錯誤會回報，`Close` 也會回傳。`Close` 對失敗的最後一次寫入最多
   嘗試三次，最多等 10 秒；沒能寫入的變更會讓檔案不被標示為已正常關閉，下次啟動時對話會換成新的 epoch。
 - `LoadRecent` 載入訊息和任務，但結構化訊息和時間軸事件只載入最近的任務（`Snapshot.Window`，
   加上 `RichBase`）。結構化訊息依任務順序以位置排列，事件依時間順序以 ID 排列，所以 `history.go`

@@ -115,6 +115,7 @@ emitter. Handlers call the conversation and read state from the emitter.
 | `lib/atomicfile/` | Replacing a file at once so a crash leaves the old data or the new: a temporary file, synced, renamed into place, then the directory synced (the settings file, registry entries, through `lib/jsonstate` the launcher's files and the dispatch's without the hub's database, the GitHub App without it, the launcher's instance token, the hub's model providers an instance keeps, the provider ledger's rewrite) |
 | `lib/hubdb/` | The hub's SQLite database, `hub.db` (modernc, WAL, synchronous FULL, an exclusive lock, 0600, migrations by `user_version`): the parts of the hub mark what changed and one background flusher writes every marked part in one transaction; `Update` writes at once; documents for state kept whole |
 | `lib/jsonstate/` | The JSON files the launcher keeps, and the hub's from before its database, which it imports: `Load` under each file's policy for a damaged file or another version, a background `Writer` that tries a failed write again, and `WriteFile` |
+| `lib/writeretry/` | The state of a write that keeps failing, which `lib/statedb`, `lib/hubdb` and `lib/jsonstate` share: the attempts in a row that failed, when the next is due (`Backoff`: a base delay doubled up to a maximum, or a fixed one), whether the failure was reported, and what a write that goes through again ends; with a clock tests replace. `lib/webhook` waits between a delivery's attempts by its `Backoff` |
 | `lib/selfupdate/` | Installs the latest release of k1dav-c/agentapi in place of the program (`agentapi update`, `POST /update`): the lookup on GitHub, the binary for the platform, its check against the release's `checksums.txt` and that it runs as that version, and the rename under a lock file next to the program, the file and then the directory synced to disk (`Install`); whether the user can replace the program, with the one-time fix (`Program.Blocked`); `selfupdatetest` serves a fake release for tests |
 | `lib/shellterm/` | The shared shell terminal |
 | `lib/htmlpreview/` | Makes HTML previews self-contained for `GET /files/preview` by embedding resources referenced by relative paths as data: URLs |
@@ -892,9 +893,10 @@ The queue is persisted with the conversation, on every change (`storeQueue`, fro
   key, and tried again after 50 ms, doubling up to 30 s (`write.go`). `Flush` (SIGUSR1, the history
   reads) tries at once and returns the error. After four failures in a row `OnWriteError` is called
   once, and `OnWriteRecovered` when a write goes through again; `restoreState` turns them into
-  warnings in the chat. More than 20,000 kept writes (`maxKept`; keyed writes replace each other, so
-  these are rows changed since the outage began) are dropped: an error wrapping
-  `ErrChangesDropped`, reported and returned by `Close`. `Close` tries a failing final write three
+  warnings in the chat. A kept write holds its row encoded (a message or rich message is encoded when
+  first tried, and the retries reuse it). Kept writes over 64 MiB (`maxKeptBytes`: their rows plus
+  256 bytes each; keyed writes replace each other, so these are rows changed since the outage began)
+  are dropped: an error wrapping `ErrChangesDropped`, reported and returned by `Close`. `Close` tries a failing final write three
   times and waits at most 10 s for it; changes it couldn't write keep the file from being marked
   clean, so the next start gives the conversation a new epoch.
 - `LoadRecent` loads the messages and tasks, and the rich messages and

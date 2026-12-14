@@ -177,7 +177,7 @@ func migrateTo(db *sql.DB, version int) error {
 			{metaMinWriterSchema, strconv.Itoa(minWriter)},
 			{metaMinWriterVersion, migrations[minWriter-1].since},
 		} {
-			if err := metaWrite(kv[0], kv[1])(tx); err != nil {
+			if err := metaWrite(kv[0], kv[1])(tx, nil); err != nil {
 				_ = tx.Rollback()
 				return err
 			}
