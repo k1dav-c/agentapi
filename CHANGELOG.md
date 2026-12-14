@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Features
+
+- In the chat's messages, numbered lines right after a line of text (`3. …` below "Still to
+  check:") show as a list that begins at their number, as agents mean them; Markdown requires a
+  blank line there unless the list begins at 1. Markdown files in the file viewer are unchanged.
+
+### Bug fixes
+
+- An ordered list that doesn't begin at 1 (`5.` after a bulleted list) showed 1, 2, 3 in the
+  chat, and a table column's alignment (`| :-: |`) was lost, since 5.16.0.
+
 ## v5.20.0
 
 ### Upgrading
