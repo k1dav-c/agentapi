@@ -12,7 +12,6 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
-	"github.com/coder/agentapi/lib/hub/internal/hubkit"
 	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/jsonapi"
 )
@@ -295,7 +294,7 @@ func (a *Activity) getWrapped(w http.ResponseWriter, r *http.Request, ongoing On
 	if given := query.Get("year"); given != "" {
 		n, err := strconv.Atoi(given)
 		if err != nil || n < wrappedFirstYear || n > year {
-			hubkit.WriteError(w, http.StatusBadRequest, fmt.Sprintf("year must be from %d to %d", wrappedFirstYear, year))
+			jsonapi.WriteStatus(w, http.StatusBadRequest, fmt.Sprintf("year must be from %d to %d", wrappedFirstYear, year))
 			return
 		}
 		year = n

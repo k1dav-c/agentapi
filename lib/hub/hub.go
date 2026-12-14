@@ -25,10 +25,10 @@ import (
 	"github.com/coder/agentapi/lib/dispatch"
 	"github.com/coder/agentapi/lib/httpmw"
 	"github.com/coder/agentapi/lib/hub/activity"
-	"github.com/coder/agentapi/lib/hub/internal/hubkit"
 	"github.com/coder/agentapi/lib/hub/providers"
 	"github.com/coder/agentapi/lib/hubdb"
 	"github.com/coder/agentapi/lib/instanceapi"
+	"github.com/coder/agentapi/lib/jsonapi"
 	"github.com/coder/agentapi/lib/netaddr"
 	"github.com/coder/agentapi/lib/provider"
 )
@@ -339,7 +339,7 @@ func (h *Hub) Handler() http.Handler {
 		r.Use(h.checkHost)
 		r.Use(httpmw.CrossOriginProtection(nil, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			h.logger.Warn("Refused a request a page of another origin sent", "method", r.Method, "path", r.URL.Path, "origin", r.Header.Get("Origin"))
-			hubkit.WriteError(w, http.StatusForbidden, "a page of another origin sent this request")
+			jsonapi.WriteStatus(w, http.StatusForbidden, "a page of another origin sent this request")
 		})))
 		h.routes(r)
 	})
@@ -353,8 +353,8 @@ func (h *Hub) routes(r chi.Router) {
 	r.Delete("/api/session", h.deleteSession)
 	if h.config.Dispatch != nil {
 		// A signed-in browser, or the dispatch token alone; wrong bearer
-		// tokens count toward the client's limit.
-		h.config.Dispatch.MountDispatch(r.With(h.limitDispatch), h.signedIn)
+		// tokens count toward the client's limit (authorizeDispatch).
+		h.config.Dispatch.MountDispatch(r, h.authorizeDispatch)
 	}
 	r.Group(func(r chi.Router) {
 		r.Use(h.requireSession)
@@ -414,6 +414,6 @@ func (h *Hub) checkHost(next http.Handler) http.Handler {
 			return
 		}
 		h.logger.Warn("Refused a request for a name not in --allowed-hosts", "host", r.Host, "path", r.URL.Path)
-		hubkit.WriteError(w, http.StatusMisdirectedRequest, "the hub doesn't answer to "+host+"; add it to --allowed-hosts")
+		jsonapi.WriteStatus(w, http.StatusMisdirectedRequest, "the hub doesn't answer to "+host+"; add it to --allowed-hosts")
 	})
 }

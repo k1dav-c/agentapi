@@ -27,6 +27,7 @@ import (
 	"github.com/coder/agentapi/internal/version"
 	"github.com/coder/agentapi/lib/agentstate"
 	conv "github.com/coder/agentapi/lib/conversation"
+	"github.com/coder/agentapi/lib/hubdb"
 	"github.com/coder/agentapi/lib/transcript"
 	"github.com/coder/agentapi/lib/writeretry"
 )
@@ -374,7 +375,7 @@ func (d *DB) loadMeta(snap *Snapshot) error {
 		}
 		snap.Meta[k] = v
 	}
-	if err := closeRows(rows); err != nil {
+	if err := hubdb.CloseRows(rows); err != nil {
 		return err
 	}
 	_, snap.Clean = snap.Meta[metaClean]
@@ -424,15 +425,7 @@ func (d *DB) scanJSON(table, query string, decode func(seq uint64, data []byte) 
 	if skipped > 0 {
 		d.logger.Warn("Skipped rows of the state database that can't be read", "table", table, "rows", skipped, "error", skipErr)
 	}
-	return closeRows(rows)
-}
-
-func closeRows(rows *sql.Rows) error {
-	if err := rows.Err(); err != nil {
-		_ = rows.Close()
-		return err
-	}
-	return rows.Close()
+	return hubdb.CloseRows(rows)
 }
 
 // Close writes what is pending and closes the database. Unless changes

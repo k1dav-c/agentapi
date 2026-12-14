@@ -10,7 +10,6 @@ import (
 	"strconv"
 	"sync"
 
-	"github.com/coder/agentapi/lib/hub/internal/hubkit"
 	"github.com/coder/agentapi/lib/hubdb"
 	"github.com/coder/agentapi/lib/jsonapi"
 	"github.com/coder/agentapi/lib/provider"
@@ -79,7 +78,7 @@ type providersFile struct {
 func newProviderStore(db *hubdb.DB) (*providerStore, error) {
 	s := &providerStore{revision: 1, db: db}
 	var stored providersFile
-	loaded, err := hubkit.LoadDocument(db, DocProviders, &stored, providersPolicy)
+	loaded, err := hubdb.LoadDocument(db, DocProviders, &stored, providersPolicy)
 	if err != nil || !loaded {
 		return s, err
 	}
@@ -217,7 +216,7 @@ func (s *providerStore) save(list []provider.Provider, choices map[string]map[st
 	if err != nil {
 		return err
 	}
-	return hubkit.SaveDocument(s.db, DocProviders, providersVersion, data)
+	return hubdb.SaveDocument(s.db, DocProviders, providersVersion, data)
 }
 
 func viewProviders(list []provider.Provider, choices map[string]map[string]string) providersBody {
@@ -246,20 +245,20 @@ func (s *Service) getProviders(w http.ResponseWriter, _ *http.Request) {
 func (s *Service) setProviders(w http.ResponseWriter, r *http.Request) {
 	var body providersChange
 	if err := jsonapi.ReadLimit(w, r, &body, 1<<20); err != nil || body.Providers == nil || body.Revision == "" {
-		hubkit.WriteError(w, http.StatusBadRequest, `send {"revision": ..., "providers": [{"id": ..., "base_url": ..., "api_key": ...}, ...]}`)
+		jsonapi.WriteStatus(w, http.StatusBadRequest, `send {"revision": ..., "providers": [{"id": ..., "base_url": ..., "api_key": ...}, ...]}`)
 		return
 	}
 	kept, err := s.store.replace(body.Revision, body.Providers)
 	switch {
 	case errors.Is(err, errProviderRevision):
-		hubkit.WriteError(w, http.StatusConflict, err.Error()+"; read the current list and retry")
+		jsonapi.WriteStatus(w, http.StatusConflict, err.Error()+"; read the current list and retry")
 		return
 	case errors.Is(err, provider.ErrInvalid):
-		hubkit.WriteError(w, http.StatusBadRequest, err.Error())
+		jsonapi.WriteStatus(w, http.StatusBadRequest, err.Error())
 		return
 	case err != nil:
 		s.logger.Error("Failed to keep the model providers", "error", err)
-		hubkit.WriteError(w, http.StatusInternalServerError, "failed to keep the model providers")
+		jsonapi.WriteStatus(w, http.StatusInternalServerError, "failed to keep the model providers")
 		return
 	}
 	s.logger.Info("The model providers changed", "providers", len(kept.Providers))
@@ -288,13 +287,13 @@ type providerCheckResult struct {
 func (s *Service) checkProvider(w http.ResponseWriter, r *http.Request) {
 	var body providerCheck
 	if err := jsonapi.ReadLimit(w, r, &body, 64<<10); err != nil {
-		hubkit.WriteError(w, http.StatusBadRequest, `send {"base_url": ..., "api_key": ...}`)
+		jsonapi.WriteStatus(w, http.StatusBadRequest, `send {"base_url": ..., "api_key": ...}`)
 		return
 	}
 	p := body.Provider
 	key, changed := providerAPIKey(s.store.get(), p, body.APIKey)
 	if changed {
-		hubkit.WriteError(w, http.StatusBadRequest, "api_key is required when a provider URL changes")
+		jsonapi.WriteStatus(w, http.StatusBadRequest, "api_key is required when a provider URL changes")
 		return
 	}
 	p.APIKey = key
@@ -303,13 +302,13 @@ func (s *Service) checkProvider(w http.ResponseWriter, r *http.Request) {
 		p.ID = "check"
 	}
 	if err := p.Validate(); err != nil {
-		hubkit.WriteError(w, http.StatusBadRequest, err.Error())
+		jsonapi.WriteStatus(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	started := s.clock.Now()
 	models, err := provider.ListModels(r.Context(), nil, p)
 	if err != nil {
-		hubkit.WriteError(w, http.StatusBadGateway, err.Error())
+		jsonapi.WriteStatus(w, http.StatusBadGateway, err.Error())
 		return
 	}
 	jsonapi.Write(w, http.StatusOK, providerCheckResult{Models: models, LatencyMS: s.clock.Since(started).Milliseconds()})

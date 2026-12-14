@@ -850,7 +850,7 @@ func TestMessageSourceOverHTTP(t *testing.T) {
 	join(t, s, l, "claude")
 	startJob(t, s, Request{Repo: "acme/widget", Issue: 12})
 	r := chi.NewRouter()
-	s.MountDispatch(r, func(*http.Request) bool { return true })
+	s.MountDispatch(r, func(http.ResponseWriter, *http.Request) (bool, bool) { return true, false })
 	srv := httptest.NewServer(r)
 	defer srv.Close()
 	send := func(bearer string) {

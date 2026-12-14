@@ -69,3 +69,13 @@ func TestDo(t *testing.T) {
 	require.Error(t, err)
 	assert.False(t, errors.As(err, &refused), "no answer")
 }
+
+// WriteStatus answers ErrorBody with the status's own code, as every
+// error of the hub's does.
+func TestWriteStatus(t *testing.T) {
+	rec := httptest.NewRecorder()
+	WriteStatus(rec, http.StatusTooManyRequests, "slow down")
+	assert.Equal(t, http.StatusTooManyRequests, rec.Code)
+	assert.Equal(t, "application/json", rec.Header().Get("Content-Type"))
+	assert.JSONEq(t, `{"code":"too_many_requests","message":"slow down","error":"slow down"}`, rec.Body.String())
+}

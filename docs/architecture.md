@@ -102,10 +102,9 @@ emitter. Handlers call the conversation and read state from the emitter.
 | `lib/hostapi/` | The contract between the launcher and the hub that calls it: a job's key, the launcher API's bodies, the jobs as the launcher tells of them, its `host.*` events and token requests; types and small pure functions that import only `lib/util` |
 | `lib/github/` | The hub's GitHub App, with no dependency beyond the standard library: registering it from a manifest, its JWT, installation tokens for one repository (kept until five minutes before they expire) or all, and the REST calls the dispatch makes as the app |
 | `lib/webpush/` | Web Push with the standard library only: a subscription's check, the payload encrypted for the browser (RFC 8291, `aes128gcm`), the VAPID key and its ES256 token (RFC 8292), and `Sender.Send`, which posts to the push service and tells an ended subscription (404, 410: `ErrGone`) from another refusal; `Decrypt` is the browser's side, for tests |
-| `lib/jsonapi/` | The JSON plumbing the hub, the dispatch and the launcher share: reading a body (1 MiB at most, or the endpoint's own limit), writing an answer, and `Error`, a refusal with its status and a code, answered as `{"code", "message", "error"}` |
+| `lib/jsonapi/` | The JSON plumbing the hub, the dispatch and the launcher share: reading a body (1 MiB at most, or the endpoint's own limit), writing an answer, and `Error`, a refusal with its status and a code, answered as `{"code", "message", "error"}` (`WriteStatus`: one with its status's own code, as most of the hub's are) |
 | `lib/hub/activity` | The hub's activity of the last year hour by hour (`activity.go`, `activity_db.go`, `GET /api/activity`: the work, and each scope's spend from the summaries' `spend.hours`) with its breakdown by agent type, project and the dispatch's counts (`activity_by.go`) and the year in review (`wrapped.go`, `GET /api/wrapped`). It takes the hub's database, the store's spans of work and spend hours (`AddWork`, `SetSpend`), the work going on (`Ongoing`) and a clock, not the `Hub` |
 | `lib/hub/providers` | The hub's model providers (`providers.go`, `GET`/`PUT /api/providers`, `POST /api/providers/check` for the editor's Check connection) and their models' prices from OpenRouter (`prices.go`, `openrouter.go`, `POST /api/providers/prices`, `GET /api/providers/openrouter`); `Service.Mount` adds the routes, `Synced` is what `POST /api/providers/sync` seals. It takes the hub's database, an HTTP client, a logger and a clock |
-| `lib/hub/internal/hubkit` | What `lib/hub` and its subpackages share: the database's documents read and written as the JSON files of a hub before it had them, its rows, and the hub's error answer |
 | `lib/hub/schemagen` | The command `go generate` runs to write `lib/hub/hub-schema.json` from `hub.Schema` |
 | `lib/sse/` | Server-sent events as the HTML standard defines them: a reader (data: lines joined, comments skipped, CR, LF or CRLF line ends) and a writer, used by the hub for the instances' summary streams and the browser's stream. `lib/httpapi` writes its streams with huma's `sse` |
 | `lib/netaddr/` | The machine's IPv4 addresses: those other machines may reach it at (the hub's join URLs), and the one it reaches a host from (`Resolver`, for `{ip}` in `--public-url`) |
@@ -113,7 +112,7 @@ emitter. Handlers call the conversation and read state from the emitter.
 | `lib/userconfig/` | The user's settings file, `~/.agentapi/config.yaml`: flags by name, read by `agentapi server`, written by `agentapi hub` |
 | `lib/registry/` | The entries of the Tendyard instances running on a machine (`~/.agentapi/instances`): writing one atomically, listing them and removing those whose process is gone, or whose PID another process got (its start time differs, on Linux and macOS) |
 | `lib/atomicfile/` | Replacing a file at once so a crash leaves the old data or the new: a temporary file, synced, renamed into place, then the directory synced (the settings file, registry entries, through `lib/jsonstate` the launcher's files and the dispatch's without the hub's database, the GitHub App without it, the launcher's instance token, the hub's model providers an instance keeps, the provider ledger's rewrite) |
-| `lib/hubdb/` | The hub's SQLite database, `hub.db` (modernc, WAL, synchronous FULL, an exclusive lock, 0600, migrations by `user_version`): the parts of the hub mark what changed and one background flusher writes every marked part in one transaction; `Update` writes at once; documents for state kept whole |
+| `lib/hubdb/` | The hub's SQLite database, `hub.db` (modernc, WAL, synchronous FULL, an exclusive lock, 0600, migrations by `user_version`): the parts of the hub mark what changed and one background flusher writes every marked part in one transaction; `Update` writes at once; documents for state kept whole, read and written as the JSON files of a hub before it had them (`LoadDocument`, `SaveDocument`, `ImportDocument`), and rows read with `Each` and `CloseRows`, which `lib/statedb` uses too |
 | `lib/jsonstate/` | The JSON files the launcher keeps, and the hub's from before its database, which it imports: `Load` under each file's policy for a damaged file or another version, a background `Writer` that tries a failed write again, and `WriteFile` |
 | `lib/writeretry/` | The state of a write that keeps failing, which `lib/statedb`, `lib/hubdb` and `lib/jsonstate` share: the attempts in a row that failed, when the next is due (`Backoff`: a base delay doubled up to a maximum, or a fixed one), whether the failure was reported, and what a write that goes through again ends; with a clock tests replace. `lib/webhook` waits between a delivery's attempts by its `Backoff` |
 | `lib/selfupdate/` | Installs the latest release of k1dav-c/agentapi in place of the program (`agentapi update`, `POST /update`): the lookup on GitHub, the binary for the platform, its check against the release's `checksums.txt` and that it runs as that version, and the rename under a lock file next to the program, the file and then the directory synced to disk (`Install`); whether the user can replace the program, with the one-time fix (`Program.Blocked`); `selfupdatetest` serves a fake release for tests |
@@ -135,6 +134,8 @@ The internal imports point one way, from the commands to the leaves:
 - `lib/convstate`, `lib/webhook` → `lib/instanceapi` → `lib/agentstate` → `lib/util`
 - `lib/native` and its adapters, `lib/statedb` → `lib/agentstate`: only the server reaches
   `lib/native`
+- `lib/hub` and its subpackages, `lib/statedb` → `lib/hubdb` → `lib/jsonstate`: the documents' and
+  rows' helpers
 - `lib/native`, `lib/hub` → `lib/provider` → `lib/userconfig`, `lib/instanceapi`,
   `lib/agentstate`, `lib/pricing`, `lib/atomicfile`
 - `lib/native` → `lib/providerproxy` → `lib/provider`, `lib/agentstate`
@@ -1332,8 +1333,9 @@ of the content's SHA-256, so a path never changes; unused ones are removed after
   requests those cookies keep open end with it (`requireSession` ties them to
   the epoch's context), and the push devices their sessions renewed go
   (`pushStore.endSessions`). Wrong tokens, at sign-in and as bearer tokens
-  (`checkBearer`, also on `GET /api/session`; `limitDispatch` on
-  `POST /api/dispatch`, where the dispatch token is right too), count per connection address
+  (`authorize` in `session.go`, which every route that takes one goes
+  through: `requireSession`, `GET /api/session` and `POST /api/dispatch`,
+  where the dispatch token is right too), count per connection address
   (an IPv6 one's /64) in `signin_limit.go`: 10 in 10 minutes refuse the
   address (429, `Retry-After`) until the oldest leaves the window, at most
   4,096 addresses kept. The proxy drops their cookies and `Authorization`, `Origin`,

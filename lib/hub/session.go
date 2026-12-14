@@ -10,7 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/coder/agentapi/lib/hub/internal/hubkit"
 	"github.com/coder/agentapi/lib/jsonapi"
 )
 
@@ -84,25 +83,65 @@ func (h *Hub) sessionIssued(r *http.Request) (time.Time, bool) {
 }
 
 // signedIn reports whether r carries the session cookie or the hub token;
-// everyone is, on a hub without a token.
+// everyone is, on a hub without a token. It counts nothing: only
+// DELETE /api/session asks it, which answers the same either way.
 func (h *Hub) signedIn(r *http.Request) bool {
-	ok, _ := h.authenticate(r)
-	return ok
+	return h.config.NoToken || h.cookieSession(r) != nil || h.bearerSignedIn(r)
 }
 
-// authenticate reports whether r is signed in, and for a session cookie
-// the context that ends with the session's epoch (nil otherwise: the hub
-// token and a hub without one outlast it).
-func (h *Hub) authenticate(r *http.Request) (bool, context.Context) {
+// cookieSession is the context that ends with the epoch of the valid
+// session cookie r carries; nil without one.
+func (h *Hub) cookieSession(r *http.Request) context.Context {
+	c, err := r.Cookie(sessionCookie)
+	if err != nil {
+		return nil
+	}
+	ended, ok := h.validSession(c.Value)
+	if !ok {
+		return nil
+	}
+	return ended
+}
+
+// authorize authenticates r for a route that takes a bearer token, which
+// every such route does through it, so none forgets the limit on wrong
+// tokens (signin_limit.go). ok is whether r is signed in: on a hub without
+// a token, with a valid session cookie (ended, the context that ends with
+// its epoch; nil otherwise, as the hub token and a hub without one outlast
+// it), or with the hub token as its bearer token.
+//
+// A bearer token counts only where it decides: with a session cookie the
+// framed chat's own (an instance's token, which the proxy drops) is no
+// guess at the hub's, and a hub without a token counts nothing. Otherwise
+// a client over the limit gets 429 with Retry-After whatever it sends,
+// and answered says authorize answered so; a bearer token that is neither
+// the hub's nor one alsoRight takes (nil: none; POST /api/dispatch takes
+// the dispatch token) counts toward the limit. A right one doesn't clear
+// the count: only a sign-in does. A request without one isn't counted.
+func (h *Hub) authorize(w http.ResponseWriter, r *http.Request, alsoRight func(*http.Request) bool) (ok bool, ended context.Context, answered bool) {
 	if h.config.NoToken {
-		return true, nil
+		return true, nil, false
 	}
-	if c, err := r.Cookie(sessionCookie); err == nil {
-		if ended, ok := h.validSession(c.Value); ok {
-			return true, ended
-		}
+	if ended := h.cookieSession(r); ended != nil {
+		return true, ended, false
 	}
-	return h.bearerSignedIn(r), nil
+	if _, has := bearerToken(r); !has {
+		return false, nil, false
+	}
+	ok = h.bearerSignedIn(r)
+	client, limited := clientKey(r)
+	if !limited {
+		return ok, nil, false
+	}
+	now := h.clock.Now()
+	if wait := h.signIns.retryAfter(client, now); wait > 0 {
+		refuseLimited(w, wait)
+		return false, nil, true
+	}
+	if !ok && (alsoRight == nil || !alsoRight(r)) {
+		h.signIns.fail(client, now)
+	}
+	return ok, nil, false
 }
 
 // bearerSignedIn reports whether r sends the hub token as a bearer token.
@@ -115,51 +154,13 @@ func bearerToken(r *http.Request) (string, bool) {
 	return strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 }
 
-// checkBearer counts a wrong bearer token toward its client's limit
-// (signin_limit.go), and answers 429 for a client over it that sends one;
-// it reports whether it answered. A request without a bearer token isn't
-// counted or refused.
-func (h *Hub) checkBearer(w http.ResponseWriter, r *http.Request) bool {
-	return h.limitBearer(w, r, h.bearerSignedIn)
-}
-
-// limitBearer is checkBearer with right deciding which bearer tokens are
-// right: POST /api/dispatch takes the dispatch token as well as the hub's.
-func (h *Hub) limitBearer(w http.ResponseWriter, r *http.Request, right func(*http.Request) bool) bool {
-	if _, ok := bearerToken(r); !ok || h.config.NoToken {
-		return false
-	}
-	client, ok := clientKey(r)
-	if !ok {
-		return false
-	}
-	now := h.clock.Now()
-	if wait := h.signIns.retryAfter(client, now); wait > 0 {
-		refuseLimited(w, wait)
-		return true
-	}
-	if !right(r) {
-		h.signIns.fail(client, now)
-	}
-	return false
-}
-
-// limitDispatch counts a wrong bearer token on POST /api/dispatch, which
-// takes the dispatch token or the hub's, toward its client's limit, as
-// checkBearer does: a client over it gets 429 whichever it sends, and a
-// right one doesn't clear the count (only a sign-in does). With a session
-// cookie the bearer token decides nothing there either, so it isn't
-// counted.
-func (h *Hub) limitDispatch(next http.Handler) http.Handler {
-	right := func(r *http.Request) bool {
-		return h.config.Dispatch.HasDispatchToken(r) || h.bearerSignedIn(r)
-	}
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, ended := h.authenticate(r); ended == nil && h.limitBearer(w, r, right) {
-			return
-		}
-		next.ServeHTTP(w, r)
-	})
+// authorizeDispatch is authorize for POST /api/dispatch, which takes the
+// dispatch token as well as the hub's: signedIn is whether r is signed in
+// to the hub, the dispatch token aside (dispatch.Service.MountDispatch
+// checks it).
+func (h *Hub) authorizeDispatch(w http.ResponseWriter, r *http.Request) (signedIn, answered bool) {
+	ok, _, answered := h.authorize(w, r, h.config.Dispatch.HasDispatchToken)
+	return ok, answered
 }
 
 // requireSession lets through a request signed in; one with a session
@@ -167,15 +168,12 @@ func (h *Hub) limitDispatch(next http.Handler) http.Handler {
 // or terminal through the proxy).
 func (h *Hub) requireSession(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		ok, ended := h.authenticate(r)
-		// A bearer token counts only where it decides: with a session
-		// cookie, the framed chat's own (an instance's token, which the
-		// proxy drops) is no guess at the hub's.
-		if ended == nil && h.checkBearer(w, r) {
+		ok, ended, answered := h.authorize(w, r, nil)
+		if answered {
 			return
 		}
 		if !ok {
-			hubkit.WriteError(w, http.StatusUnauthorized, "sign in to the hub")
+			jsonapi.WriteStatus(w, http.StatusUnauthorized, "sign in to the hub")
 			return
 		}
 		if ended != nil {
@@ -201,9 +199,10 @@ type signInBody struct {
 }
 
 func (h *Hub) getSession(w http.ResponseWriter, r *http.Request) {
-	ok, ended := h.authenticate(r)
-	// It would tell a guessed bearer token from a wrong one.
-	if ended == nil && h.checkBearer(w, r) {
+	// It would tell a guessed bearer token from a wrong one: authorize
+	// counts it.
+	ok, _, answered := h.authorize(w, r, nil)
+	if answered {
 		return
 	}
 	jsonapi.Write(w, http.StatusOK, sessionBody{Authenticated: ok})
@@ -212,7 +211,7 @@ func (h *Hub) getSession(w http.ResponseWriter, r *http.Request) {
 func (h *Hub) createSession(w http.ResponseWriter, r *http.Request) {
 	var body signInBody
 	if err := jsonapi.ReadLimit(w, r, &body, 4<<10); err != nil {
-		hubkit.WriteError(w, http.StatusBadRequest, "send {\"token\": ...}")
+		jsonapi.WriteStatus(w, http.StatusBadRequest, "send {\"token\": ...}")
 		return
 	}
 	if h.config.NoToken {
@@ -231,7 +230,7 @@ func (h *Hub) createSession(w http.ResponseWriter, r *http.Request) {
 		if limited {
 			h.signIns.fail(client, now)
 		}
-		hubkit.WriteError(w, http.StatusUnauthorized, "wrong token")
+		jsonapi.WriteStatus(w, http.StatusUnauthorized, "wrong token")
 		return
 	}
 	if limited {

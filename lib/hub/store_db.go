@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/coder/agentapi/lib/hub/internal/hubkit"
 	"github.com/coder/agentapi/lib/hubdb"
 	"github.com/coder/agentapi/lib/jsonstate"
 )
@@ -178,7 +177,7 @@ func readStateDB(db *hubdb.DB) (stateFile, error) {
 		index[id] = len(file.Instances)
 		file.Instances = append(file.Instances, si)
 	}
-	if err := hubkit.CloseRows(rows); err != nil {
+	if err := hubdb.CloseRows(rows); err != nil {
 		return file, err
 	}
 	spans, err := db.SQL().Query("SELECT instance_id, start, end FROM work_spans ORDER BY instance_id, start")
@@ -199,11 +198,11 @@ func readStateDB(db *hubdb.DB) (stateFile, error) {
 			work.Spans = append(work.Spans, [2]int64{start, end})
 		}
 	}
-	if err := hubkit.CloseRows(spans); err != nil {
+	if err := hubdb.CloseRows(spans); err != nil {
 		return file, err
 	}
 	var settings settingsDocument
-	ok, err := hubkit.LoadDocument(db, docSettings, &settings, settingsPolicy)
+	ok, err := hubdb.LoadDocument(db, docSettings, &settings, settingsPolicy)
 	if err != nil {
 		return file, err
 	}

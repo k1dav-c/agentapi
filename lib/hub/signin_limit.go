@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/coder/agentapi/lib/hub/internal/hubkit"
+	"github.com/coder/agentapi/lib/jsonapi"
 )
 
 // Signing in takes the hub token, and so does a request with it as a
@@ -139,5 +139,5 @@ func (l *signInLimiter) makeRoomLocked(now time.Time) {
 // Retry-After in whole seconds, rounded up.
 func refuseLimited(w http.ResponseWriter, wait time.Duration) {
 	w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(wait.Seconds()))))
-	hubkit.WriteError(w, http.StatusTooManyRequests, "too many wrong tokens from this address: try again in "+wait.Round(time.Second).String())
+	jsonapi.WriteStatus(w, http.StatusTooManyRequests, "too many wrong tokens from this address: try again in "+wait.Round(time.Second).String())
 }

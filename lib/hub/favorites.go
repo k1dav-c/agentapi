@@ -9,7 +9,6 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/coder/agentapi/lib/hub/internal/hubkit"
 	"github.com/coder/agentapi/lib/jsonapi"
 )
 
@@ -119,7 +118,7 @@ func (h *Hub) getFavorites(w http.ResponseWriter, _ *http.Request) {
 func (h *Hub) setFavorites(w http.ResponseWriter, r *http.Request) {
 	var body favoritesBody
 	if err := jsonapi.ReadLimit(w, r, &body, maxFavoritesBody); err != nil || body.Favorites == nil {
-		hubkit.WriteError(w, http.StatusBadRequest, "send {\"favorites\": [{\"title\": ..., \"text\": ...}, ...]}")
+		jsonapi.WriteStatus(w, http.StatusBadRequest, "send {\"favorites\": [{\"title\": ..., \"text\": ...}, ...]}")
 		return
 	}
 	settings, err := h.store.updateSettings(func(s *hubSettings) error {
@@ -128,7 +127,7 @@ func (h *Hub) setFavorites(w http.ResponseWriter, r *http.Request) {
 		return err
 	})
 	if err != nil {
-		hubkit.WriteError(w, http.StatusBadRequest, err.Error())
+		jsonapi.WriteStatus(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	jsonapi.Write(w, http.StatusOK, favoritesBody{Favorites: settings.Favorites})
