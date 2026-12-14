@@ -47,10 +47,8 @@ const maxKept = 20000
 const (
 	closeAttempts   = 3
 	closeRetryDelay = 100 * time.Millisecond
+	closeTimeout    = 10 * time.Second
 )
-
-// closeTimeout is a variable for tests.
-var closeTimeout = 10 * time.Second
 
 // ErrChangesDropped is reported (OnWriteError) and returned by Close when
 // changes that couldn't be written were given up, so the file misses them.
@@ -325,9 +323,9 @@ func (d *DB) Reset(epoch string) {
 
 func (d *DB) writeLoop(ctx context.Context) {
 	defer close(d.done)
-	ticker := time.NewTicker(flushInterval)
+	ticker := d.clock.NewTicker(flushInterval, "statedb", "flush")
 	defer ticker.Stop()
-	retry := time.NewTimer(time.Hour)
+	retry := d.clock.NewTimer(time.Hour, "statedb", "retry")
 	retry.Stop()
 	defer retry.Stop()
 	for {
@@ -348,12 +346,12 @@ func (d *DB) writeLoop(ctx context.Context) {
 		}
 		// While writes fail, the next attempt waits for its backoff.
 		if wait := d.untilRetry(); wait > 0 {
-			retry.Reset(wait)
+			retry.Reset(wait, "statedb", "retry")
 			continue
 		}
 		_ = d.write()
 		if wait := d.untilRetry(); wait > 0 {
-			retry.Reset(wait)
+			retry.Reset(wait, "statedb", "retry")
 		}
 	}
 }
@@ -371,7 +369,8 @@ func (d *DB) untilRetry() time.Duration {
 func (d *DB) finalWrite() {
 	err := d.write()
 	for attempt := 1; err != nil && attempt < closeAttempts; attempt++ {
-		time.Sleep(closeRetryDelay)
+		pause := d.clock.NewTimer(closeRetryDelay, "statedb", "close-retry")
+		<-pause.C
 		err = d.write()
 	}
 	if err == nil {

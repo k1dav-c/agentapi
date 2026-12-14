@@ -20,6 +20,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/coder/quartz"
 	sqlite "modernc.org/sqlite" // SQLite driver without cgo.
 	sqlite3 "modernc.org/sqlite/lib"
 
@@ -145,6 +146,7 @@ func (s Snapshot) NextQueueID() int {
 type DB struct {
 	db     *sql.DB
 	logger *slog.Logger
+	clock  quartz.Clock
 
 	mu      sync.Mutex
 	pending []op
@@ -173,12 +175,32 @@ type DB struct {
 	writeMu sync.Mutex
 }
 
+// Option changes how Open opens a database.
+type Option func(*options)
+
+type options struct {
+	clock quartz.Clock
+}
+
+// WithClock sets the clock the writes are timed by: their batching, the
+// retries of failed ones and how long Close waits. nil is the real clock.
+func WithClock(clock quartz.Clock) Option {
+	return func(o *options) { o.clock = clock }
+}
+
 // Open opens or creates the database at path, and its directory. Both are
 // created accessible to their owner only: they hold the conversation. A
 // file can be open in one AgentAPI at a time.
-func Open(path string, logger *slog.Logger) (*DB, error) {
+func Open(path string, logger *slog.Logger, opts ...Option) (*DB, error) {
 	if logger == nil {
 		logger = slog.Default()
+	}
+	var o options
+	for _, opt := range opts {
+		opt(&o)
+	}
+	if o.clock == nil {
+		o.clock = quartz.NewReal()
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, fmt.Errorf("create state database directory: %w", err)
@@ -216,8 +238,9 @@ func Open(path string, logger *slog.Logger) (*DB, error) {
 	d := &DB{
 		db:      sqlDB,
 		logger:  logger,
+		clock:   o.clock,
 		index:   make(map[string]int),
-		retries: writeretry.New(retryBackoff, reportAfter, nil),
+		retries: writeretry.New(retryBackoff, reportAfter, o.clock),
 		wake:    make(chan struct{}, 1),
 		done:    make(chan struct{}),
 		stop:    cancel,
@@ -407,9 +430,11 @@ func (d *DB) Close() error {
 	d.closed = true
 	d.mu.Unlock()
 	d.stop()
+	timeout := d.clock.NewTimer(closeTimeout, "statedb", "close")
+	defer timeout.Stop()
 	select {
 	case <-d.done:
-	case <-time.After(closeTimeout):
+	case <-timeout.C:
 		// The write hangs. Closing the connection would wait for it too.
 		return fmt.Errorf("%w: the final write did not finish in %s", ErrChangesDropped, closeTimeout)
 	}
