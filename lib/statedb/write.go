@@ -464,17 +464,9 @@ func (d *DB) failed(ops []op, err error) {
 }
 
 // apply runs ops in one transaction, which it commits when they all
-// succeed. A test's applyHook can fail it.
+// succeed.
 func (d *DB) apply(ops []op) error {
-	d.mu.Lock()
-	hook := d.applyHook
-	d.mu.Unlock()
-	if hook != nil {
-		if err := hook(); err != nil {
-			return err
-		}
-	}
-	tx, err := d.db.Begin()
+	tx, err := d.begin(d.db)
 	if err != nil {
 		return err
 	}
@@ -485,15 +477,6 @@ func (d *DB) apply(ops []op) error {
 		}
 	}
 	return tx.Commit()
-}
-
-// FailWritesForTest makes every write fail with what fn returns, while it
-// returns an error; nil restores normal writes. Tests outside this package
-// use it to show how a server reports a file it can't write.
-func (d *DB) FailWritesForTest(fn func() error) {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	d.applyHook = fn
 }
 
 // Flush writes the changes enqueued so far, now, even while failed writes

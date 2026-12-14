@@ -1,6 +1,7 @@
 package statedb
 
 import (
+	"database/sql"
 	"errors"
 	"io"
 	"log/slog"
@@ -70,6 +71,14 @@ func (f *faults) check() error {
 	return fn()
 }
 
+// begin starts a transaction on db unless the attempt fails.
+func (f *faults) begin(db *sql.DB) (*sql.Tx, error) {
+	if err := f.check(); err != nil {
+		return nil, err
+	}
+	return db.Begin()
+}
+
 // failFor makes the next n attempts fail with err.
 func (f *faults) failFor(n int64, err error) {
 	start := f.attempts.Load()
@@ -87,11 +96,10 @@ func openMocked(t *testing.T, path string, clock *quartz.Mock) (*DB, *faults) {
 	// Wait for the write loop's ticker: the clock's events start with it.
 	ticker := clock.Trap().NewTicker("statedb", "flush")
 	defer ticker.Close()
-	db, err := Open(path, quiet(), WithClock(clock))
+	f := &faults{}
+	db, err := Open(path, quiet(), WithClock(clock), WithBegin(f.begin))
 	require.NoError(t, err)
 	ticker.MustWait(t.Context()).Release()
-	f := &faults{}
-	db.FailWritesForTest(f.check)
 	return db, f
 }
 

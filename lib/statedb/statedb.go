@@ -166,10 +166,10 @@ type DB struct {
 	retries          *writeretry.State
 	onWriteError     func(error)
 	onWriteRecovered func()
-	// applyHook, which tests set, fails a write when it returns an error.
-	applyHook func() error
-	done      chan struct{}
-	stop      context.CancelFunc
+	// begin starts a write's transaction; see WithBegin.
+	begin func(*sql.DB) (*sql.Tx, error)
+	done  chan struct{}
+	stop  context.CancelFunc
 	// writeMu serializes writes, so batches commit in the order they were
 	// taken from pending.
 	writeMu sync.Mutex
@@ -180,12 +180,20 @@ type Option func(*options)
 
 type options struct {
 	clock quartz.Clock
+	begin func(*sql.DB) (*sql.Tx, error)
 }
 
 // WithClock sets the clock the writes are timed by: their batching, the
 // retries of failed ones and how long Close waits. nil is the real clock.
 func WithClock(clock quartz.Clock) Option {
 	return func(o *options) { o.clock = clock }
+}
+
+// WithBegin sets how a write starts its transaction on the database: a
+// write fails with the error begin returns. Tests use it to show what a
+// file that can't be written does. nil is (*sql.DB).Begin.
+func WithBegin(begin func(*sql.DB) (*sql.Tx, error)) Option {
+	return func(o *options) { o.begin = begin }
 }
 
 // Open opens or creates the database at path, and its directory. Both are
@@ -201,6 +209,9 @@ func Open(path string, logger *slog.Logger, opts ...Option) (*DB, error) {
 	}
 	if o.clock == nil {
 		o.clock = quartz.NewReal()
+	}
+	if o.begin == nil {
+		o.begin = (*sql.DB).Begin
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, fmt.Errorf("create state database directory: %w", err)
@@ -239,6 +250,7 @@ func Open(path string, logger *slog.Logger, opts ...Option) (*DB, error) {
 		db:      sqlDB,
 		logger:  logger,
 		clock:   o.clock,
+		begin:   o.begin,
 		index:   make(map[string]int),
 		retries: writeretry.New(retryBackoff, reportAfter, o.clock),
 		wake:    make(chan struct{}, 1),

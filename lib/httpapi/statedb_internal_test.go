@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"database/sql"
 	"errors"
 	"path/filepath"
 	"strings"
@@ -16,21 +17,23 @@ import (
 )
 
 func TestStateDBWriteFailuresShowInTheChat(t *testing.T) {
-	db, err := statedb.Open(filepath.Join(t.TempDir(), "state.db"), nil)
+	var failing atomic.Bool
+	db, err := statedb.Open(filepath.Join(t.TempDir(), "state.db"), nil, statedb.WithBegin(func(db *sql.DB) (*sql.Tx, error) {
+		if failing.Load() {
+			return nil, errors.New("disk full")
+		}
+		return db.Begin()
+	}))
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = db.Close() })
+	t.Cleanup(func() {
+		failing.Store(false)
+		_ = db.Close()
+	})
 	srv, _ := newQuietNativeServerConfig(t, &nativetest.Factory{}, func(c *ServerConfig) {
 		c.StateDB = db
 		c.CWD = "/work"
 	})
-	var failing atomic.Bool
 	failing.Store(true)
-	db.FailWritesForTest(func() error {
-		if failing.Load() {
-			return errors.New("disk full")
-		}
-		return nil
-	})
 	db.SetSeenAt(time.Now())
 	// The write loop retries with a backoff and reports once.
 	require.Eventually(t, func() bool { return len(errorMessages(srv.emitter)) == 1 }, 10*time.Second, 10*time.Millisecond)
