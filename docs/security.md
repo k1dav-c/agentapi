@@ -181,8 +181,10 @@ use the development server for that (`bun run dev`, which sends no policy).
 
 - Have the agent run anything it can. Agents start in the bypass
   permission mode, where tools run without asking, unless the command line
-  picks another mode or Claude Code runs as root outside a sandbox (it then
-  starts in `default`). Claude Code gets `--allow-dangerously-skip-permissions`
+  picks another mode or Claude Code or Antigravity CLI runs as root outside a
+  sandbox (it then starts in ask). Antigravity CLI started in its own
+  `accept-edits` mode by its settings approves only edits in the working
+  directory. Claude Code gets `--allow-dangerously-skip-permissions`
   (except as root outside a sandbox), so a client can switch any session to
   bypass. Codex's default overrides the policies in `~/.codex/config.toml`
   unless the command line picks one.
@@ -222,7 +224,8 @@ addresses stay allowed, so the hub secret is still the boundary between the hub 
 on its network ([Tokens grant shared access across trusted machines](hub.md#tokens-and-security)).
 
 The hub's sign-in has limits of its own. After 10 wrong tokens from one address in 10 minutes, at
-sign-in or as a bearer token, the hub refuses that address (429) until the oldest is 10 minutes
-old; behind a reverse proxy every browser shares the proxy's address. **Sign out everywhere…** in
+sign-in, as a bearer token or as the dispatch token on `POST /api/dispatch`, the hub refuses that
+address (429), the right token too, until the oldest is 10 minutes old; only a sign-in clears the
+count; behind a reverse proxy every browser shares the proxy's address. **Sign out everywhere…** in
 the hub's settings ends every browser's session without changing the token
 ([Sign out everywhere](hub.md#sign-out-everywhere)); a bearer token with the hub token still works.

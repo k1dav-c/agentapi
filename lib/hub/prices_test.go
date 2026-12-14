@@ -54,7 +54,7 @@ type fakeOpenRouter struct {
 
 func newFakeOpenRouter(t *testing.T) *fakeOpenRouter {
 	t.Helper()
-	data, err := os.ReadFile("testdata/openrouter-models.json")
+	data, err := os.ReadFile("providers/testdata/openrouter-models.json")
 	require.NoError(t, err)
 	f := &fakeOpenRouter{}
 	f.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

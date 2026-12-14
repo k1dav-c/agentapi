@@ -92,6 +92,12 @@ func WriteError(w http.ResponseWriter, err error) {
 	Write(w, e.Status, ErrorBody{Code: e.Code, Message: e.Message, Error: e.Message})
 }
 
+// WriteStatus answers an Error of status, with the status's code
+// (StatusCode), and message.
+func WriteStatus(w http.ResponseWriter, status int, message string) {
+	WriteError(w, &Error{Status: status, Code: StatusCode(status), Message: message})
+}
+
 // Do sends req with client and decodes the answer, at most MaxBody, into
 // out (nil, or an empty answer, decodes nothing). An answer that isn't 2xx
 // is an *Error with its status and its body's code and message

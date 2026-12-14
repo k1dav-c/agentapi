@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/coder/agentapi/lib/hubdb"
 	"github.com/coder/agentapi/lib/transcript"
 )
 
@@ -150,7 +151,7 @@ func (d *DB) firstEventID(at time.Time) (int, error) {
 // task with prelude. The page may hold a few more, of the tasks around it:
 // the caller keeps those it wants.
 func (d *DB) RichMessagesOf(from, before int, prelude bool) ([]transcript.RichMessage, error) {
-	d.Flush()
+	d.flushForRead()
 	lo, hi, ok, err := d.bounds("rich_messages", "pos")
 	if err != nil || !ok {
 		return nil, err
@@ -181,7 +182,7 @@ func (d *DB) RichMessagesOf(from, before int, prelude bool) ([]transcript.RichMe
 // SessionEventsOf returns the stored timeline events from from up to
 // before (to the last for zero), and all those before from with prelude.
 func (d *DB) SessionEventsOf(from, before time.Time, prelude bool) ([]transcript.SessionEvent, error) {
-	d.Flush()
+	d.flushForRead()
 	lo, hi, ok, err := d.bounds("session_events", "id")
 	if err != nil || !ok {
 		return nil, err
@@ -212,7 +213,7 @@ func (d *DB) SessionEventsOf(from, before time.Time, prelude bool) ([]transcript
 // EachSessionEvent calls fn with every stored timeline event, as stored
 // (JSON), in order: the whole timeline, without holding it.
 func (d *DB) EachSessionEvent(fn func(data []byte) error) error {
-	d.Flush()
+	d.flushForRead()
 	lo, hi, ok, err := d.bounds("session_events", "id")
 	if err != nil || !ok {
 		return err
@@ -224,7 +225,7 @@ func (d *DB) EachSessionEvent(fn func(data []byte) error) error {
 // richPos and timeline event before ID eventID, as stored (JSON): what the
 // server doesn't hold.
 func (d *DB) EachEarlier(richPos, eventID int, fn func(data []byte) error) error {
-	d.Flush()
+	d.flushForRead()
 	if err := d.scanRange("rich_messages", "pos", 0, richPos, func(_ int, data []byte) error { return fn(data) }); err != nil {
 		return err
 	}
@@ -254,7 +255,7 @@ func (d *DB) scanRange(table, key string, lo, end int, fn func(key int, data []b
 			}
 			chunk = append(chunk, r)
 		}
-		if err := closeRows(rows); err != nil {
+		if err := hubdb.CloseRows(rows); err != nil {
 			return err
 		}
 		if len(chunk) == 0 {
@@ -268,4 +269,14 @@ func (d *DB) scanRange(table, key string, lo, end int, fn func(key int, data []b
 		lo = chunk[len(chunk)-1].key + 1
 	}
 	return nil
+}
+
+// flushForRead writes what is pending before a read, unless writes are
+// failing and the next attempt waits for its backoff. A failed write is
+// kept and reported by the writer; the read shows what the file holds.
+func (d *DB) flushForRead() {
+	if d.untilRetry() > 0 {
+		return
+	}
+	_ = d.Flush()
 }

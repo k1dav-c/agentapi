@@ -9,6 +9,7 @@ import (
 	"strconv"
 
 	"github.com/coder/agentapi/internal/version"
+	"github.com/coder/agentapi/lib/hubdb"
 )
 
 // migration takes the schema from one version to the next.
@@ -76,7 +77,7 @@ func checkWriter(db *sql.DB, schema, knows int, program string) error {
 		}
 		meta[k] = v
 	}
-	if err := closeRows(rows); err != nil {
+	if err := hubdb.CloseRows(rows); err != nil {
 		return err
 	}
 	minWriter := 1
@@ -177,7 +178,7 @@ func migrateTo(db *sql.DB, version int) error {
 			{metaMinWriterSchema, strconv.Itoa(minWriter)},
 			{metaMinWriterVersion, migrations[minWriter-1].since},
 		} {
-			if err := metaWrite(kv[0], kv[1])(tx); err != nil {
+			if err := metaWrite(kv[0], kv[1])(tx, nil); err != nil {
 				_ = tx.Rollback()
 				return err
 			}

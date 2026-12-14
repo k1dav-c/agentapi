@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -51,16 +52,29 @@ type Config struct {
 // options the native transport can't pass on. A resume ref is an agy
 // session ID reported earlier with Sink.SessionRef, which the new process
 // resumes. agy can't fork a session over ACP.
+// The session starts in native.DefaultPermissionMode unless agy starts
+// in a mode of its own (see Start).
 func NewFactory(cfg Config) (native.Factory, error) {
+	return newFactory(cfg, os.Geteuid())
+}
+
+// newFactory is NewFactory for a process that runs as the user euid.
+func newFactory(cfg Config, euid int) (native.Factory, error) {
 	args, err := filterArgs(cfg.Args)
 	if err != nil {
 		return nil, err
+	}
+	defaultMode := native.DefaultPermissionMode(euid, procenv.ForAgent(cfg.Env))
+	if defaultMode != agentstate.PermissionModeBypass && !skipsPermissions(args) {
+		cfg.logger().Warn(native.RootDefaultWarning, "agent", "agy")
 	}
 	return func(resume native.Resume) (native.Adapter, error) {
 		if resume.Fork && resume.Ref != "" {
 			return nil, fmt.Errorf("agy can't fork a session: %w", native.ErrUnsupported)
 		}
-		return newAdapter(cfg, args, resume.Ref), nil
+		a := newAdapter(cfg, args, resume.Ref)
+		a.defaultMode = defaultMode
+		return a, nil
 	}, nil
 }
 
@@ -132,7 +146,10 @@ type Adapter struct {
 	// modes, models and config are what the session offers; modeID,
 	// modelID and effort what it runs with. bypass: the adapter approves
 	// agy's requests; skipsPermissions: agy approves everything itself
-	// (--dangerously-skip-permissions). See settings.go.
+	// (--dangerously-skip-permissions); defaultMode is the permission mode
+	// a session agy starts in default takes (bypass or ask, see
+	// native.DefaultPermissionMode). See settings.go.
+	defaultMode      agentstate.PermissionMode
 	modes            []sessionMode
 	models           []modelInfo
 	config           []configOption
@@ -173,6 +190,7 @@ func newAdapter(cfg Config, args []string, resumeRef string) *Adapter {
 		permissions:      make(map[string]*permission),
 		caps:             agentstate.Capabilities{Interrupt: true, Steer: true, Settings: true},
 		skipsPermissions: skipsPermissions(args),
+		defaultMode:      agentstate.PermissionModeBypass,
 	}
 	a.sess = agentio.NewSession(agentio.SessionConfig{
 		Name:             "Antigravity CLI",
@@ -278,9 +296,12 @@ func (a *Adapter) Start(ctx context.Context, sink native.Sink) error {
 		a.models, a.modelID = session.Models.AvailableModels, session.Models.CurrentModelID
 	}
 	a.setConfig(session.ConfigOptions)
-	// The adapter approves for agy unless it starts planning or in its
-	// own review (auto), as the user's agy settings may have it.
-	a.bypass = a.skipsPermissions || a.modeID == "" || a.modeID == "default" || a.modeID == "accept-edits"
+	// agy starts in default unless the user's agy settings pick another
+	// mode, so default is no choice: the session takes the default
+	// permission mode, bypass (the adapter approves for agy) or ask. In
+	// accept-edits, plan or auto agy keeps its mode.
+	a.bypass = a.skipsPermissions ||
+		a.defaultMode == agentstate.PermissionModeBypass && (a.modeID == "" || a.modeID == bypassMode)
 	a.mu.Unlock()
 	a.log.Info("Antigravity CLI session open", "session", session.SessionID, "mode", a.modeID, "model", a.modelID)
 	if !a.sess.RunOnLoop(func() { a.handleOpened(session.SessionID) }) {

@@ -19,6 +19,7 @@ import (
 	"github.com/coder/agentapi/lib/dispatch"
 	"github.com/coder/agentapi/lib/httpmw"
 	"github.com/coder/agentapi/lib/hub"
+	"github.com/coder/agentapi/lib/hub/providers"
 	"github.com/coder/agentapi/lib/logctx"
 )
 
@@ -119,7 +120,7 @@ func serveCmd() *cobra.Command {
 			h, err := hub.New(hub.Config{
 				Token: token, NoToken: noToken, Secret: secret, InstanceToken: instanceToken, Bind: bind, Port: port,
 				Storage: storage, AllowedHosts: allowedHosts, Logger: logger, Dispatch: d,
-				OpenRouterURL: hub.OpenRouterModelsURL, PushServiceHosts: pushHosts, AllowLoopbackInstances: loopbackInst,
+				OpenRouterURL: providers.OpenRouterModelsURL, PushServiceHosts: pushHosts, AllowLoopbackInstances: loopbackInst,
 			})
 			if err != nil {
 				_ = listener.Close()

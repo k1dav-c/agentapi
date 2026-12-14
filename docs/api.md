@@ -305,8 +305,9 @@ one to open it in the chat. On a phone the list and the chat take turns.
   over HTTPS, or only on the private network: signing in sends the token. A sign-in lasts 30 days, or until
   [**Sign out everywhere…**](hub.md#sign-out-everywhere) in the hub's settings; 10 wrong tokens from one address in 10
   minutes refuse it for the rest of them.
-  To reach the instances through a VPN client running in userspace, set `ALL_PROXY` to its SOCKS5
-  proxy.
+  To reach the instances through a VPN client running in userspace, set `HTTP_PROXY` (and
+  `HTTPS_PROXY` for `https://` instances) to its SOCKS5 proxy, such as `socks5://127.0.0.1:1055`;
+  the hub doesn't read `ALL_PROXY`.
 - The hub serves the chat of its own version: run the same Tendyard version on the hub and the
   instances. A row marks an instance older than the hub, and the overview counts the versions and
   says how to update the older ones.

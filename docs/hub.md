@@ -230,9 +230,10 @@ Open `http://hub.vpn:3290/` on a desktop or a phone that is on the VPN, and sign
 The token goes to the hub once and comes back as an HttpOnly cookie signed with it; the page never
 stores the token. The hub accepts the cookie for 30 days from the sign-in. A wrong token is
 refused on the spot, and the eye button shows what you pasted. After 10 wrong tokens from one
-address in 10 minutes (sign-ins and requests with the token as a bearer token alike), the hub
-refuses that address, the right token too, until the oldest of them is 10 minutes old (429, with
-`Retry-After`); signing in clears the count. The address is the connection's (an IPv6 one with its
+address in 10 minutes (sign-ins, requests with the token as a bearer token, and wrong
+[dispatch tokens](#issues) on `POST /api/dispatch` alike), the hub refuses that address, the right
+token too, until the oldest of them is 10 minutes old (429, with `Retry-After`); signing in clears
+the count, a right bearer or dispatch token doesn't. The address is the connection's (an IPv6 one with its
 /64): behind a reverse proxy, every browser shares the proxy's.
 
 <a id="sign-out-everywhere"></a>
@@ -1272,7 +1273,7 @@ right is forgotten, it closes.
 | The hub logs "Refused an instance event that names no server ID" | Something that isn't Tendyard sent it, signed with the hub's secret | Find which machine with the secret sends it |
 | Unreachable: `127.0.0.1 is the hub's own machine (loopback): start the hub with --allow-loopback-instances to reach it`; the hub logs "The hub doesn't reach instances on its own machine" at startup | The instance is on the hub's machine and joined it by `localhost`; hubs before 5.18 reached it without a flag ([Instance addresses](#instance-addresses)) | Start the hub with `--allow-loopback-instances` (or `AGENTAPI_HUB_ALLOW_LOOPBACK_INSTANCES=1`), or join the machine with the hub's LAN address |
 | An instance never appears; the hub logs "Refused an instance event with a URL the hub doesn't reach" | Its `--public-url` is link-local, `0.0.0.0`, not http or https, or has a user and password, a query or a fragment | Fix `--public-url` and run `agentapi hub join` again |
-| Unreachable, and the hub's VPN client runs in userspace | The hub's connections don't go through the VPN | Set `ALL_PROXY` to the VPN client's SOCKS5 proxy for the hub |
+| Unreachable, and the hub's VPN client runs in userspace | The hub's connections don't go through the VPN | Set `HTTP_PROXY` (and `HTTPS_PROXY` for `https://` instances) to the VPN client's SOCKS5 proxy for the hub, such as `socks5://127.0.0.1:1055` |
 | "is it AgentAPI 1.1 or later?" when adding | The URL answers without a Tendyard summary | Check that the URL is the instance's |
 | The page says the hub didn't answer | Wrong address, or the hub isn't running | Open `http://<hub>:3290/api/session`; it answers JSON when the hub runs |
 | Behind Coder's port URL, the page asks for Coder first | Coder's port URLs need a Coder login | Sign in to Coder in that browser, then to the hub |
@@ -1314,8 +1315,10 @@ failed.
 | `--allow-loopback-launchers` | `false` | Calls a launcher at a loopback address, such as one on the hub's machine that joined it by `localhost` ([`agentapi host`](#agentapi-host)) |
 | `--allow-loopback-instances` | `AGENTAPI_HUB_ALLOW_LOOPBACK_INSTANCES`, else `false` | Reaches a Tendyard instance at a loopback address, such as one on the hub's machine at `http://127.0.0.1:3284` that joined it by `localhost`; without it such an instance shows unreachable ([Instance addresses](#instance-addresses)) |
 
-The hub reaches the instances, and the browsers' push services, through the proxy of the environment (`HTTP_PROXY`, `HTTPS_PROXY`,
-`ALL_PROXY`). It gives up connecting after 30 seconds (10 for the TLS handshake) and waiting for an
+The hub reaches the instances, and the browsers' push services, through the proxy of the environment: `HTTP_PROXY` for
+`http://` addresses, `HTTPS_PROXY` for `https://` ones, either an `http://`, `https://` or `socks5://` URL, with `NO_PROXY`
+for the hosts to reach directly (lowercase names too; `ALL_PROXY` isn't read, and loopback addresses are never proxied).
+It gives up connecting after 30 seconds (10 for the TLS handshake) and waiting for an
 answer's headers after 15; the summary streams and the pages it proxies stay open. It follows no
 redirect of an instance's. It reaches the launchers directly, without the proxy, and follows no
 redirect of theirs.
@@ -1462,7 +1465,8 @@ running Tendyard instances, which then no longer follow their conversation for t
 
 Browser API routes need the session cookie or `Authorization: Bearer <hub token>`;
 `/api/session` handles sign-in. After 10 wrong tokens from one address in 10 minutes, a sign-in or
-a request with a bearer token from it is 429, with `Retry-After`. Machine requests to `/hooks`, `/api/providers/sync` and
+a request with a bearer token from it is 429, with `Retry-After`, whatever token it sends; a wrong
+bearer token on `/api/dispatch` (neither the dispatch token nor the hub token) counts too. Machine requests to `/hooks`, `/api/providers/sync` and
 `/api/github/token` use signatures instead; the token request also needs the launcher’s host token.
 `/api/dispatch` also accepts the dispatch token. Instance tokens never appear in any response.
 A refused or failed request answers `{"code": …, "message": …, "error": …}`: `code` is the route's own (such as

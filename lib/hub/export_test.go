@@ -1,15 +1,21 @@
 package hub
 
 import (
+	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
-	"testing"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"time"
 
 	"github.com/coder/quartz"
-	"github.com/stretchr/testify/require"
+	"github.com/go-chi/chi/v5"
 
+	"github.com/coder/agentapi/lib/hub/activity"
 	"github.com/coder/agentapi/lib/hubdb"
+	"github.com/coder/agentapi/lib/instanceapi"
 )
 
 // Flush writes what the database is behind on now, for a test that starts
@@ -30,17 +36,12 @@ func (h *Hub) Kill() error {
 	return h.ownStorage.db.Kill()
 }
 
-// flush writes what the database is behind on now.
-func (a *activity) flush() error {
-	return a.marker.Flush()
-}
-
 // trackedStore is a store with its activity following it, as New wires
 // them, on the database next to path (none for an empty path), for the
 // tests of the store and the activity.
 type trackedStore struct {
 	*store
-	activity *activity
+	activity *activity.Activity
 	storage  *Storage
 }
 
@@ -66,23 +67,85 @@ func newTrackedStore(path string, logger *slog.Logger, clock quartz.Clock) (*tra
 	if err != nil {
 		return fail(err)
 	}
-	a, err := newActivity(db, clock.Now())
+	a, err := activity.New(db, clock.Now())
 	if err != nil {
 		return fail(err)
 	}
-	a.follow(s)
+	followActivity(a, s)
 	return &trackedStore{store: s, activity: a, storage: storage}, nil
 }
 
-func (s *trackedStore) activityDays(loc *time.Location, days int) activityBody {
-	now, ongoing := s.ongoingWork()
-	return s.activity.days(loc, days, now, ongoing)
+// activityDays is GET /api/activity, as the activity answers it.
+type activityDays struct {
+	Days  []activityDay `json:"days"`
+	Since string        `json:"since"`
+}
+
+type activityDay struct {
+	Date        string                    `json:"date"`
+	WorkSeconds int64                     `json:"work_seconds"`
+	USD         float64                   `json:"usd"`
+	Tokens      instanceapi.SummaryTokens `json:"tokens"`
+}
+
+// activityGet is the activity's answer to GET path, through its routes.
+func (s *trackedStore) activityGet(path string, out any) {
+	router := chi.NewRouter()
+	s.activity.Mount(router, s.ongoingWork)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), out) != nil {
+		panic("GET " + path + ": " + rec.Body.String())
+	}
+}
+
+// activityDays is the activity's days in loc: days of them to now.
+func (s *trackedStore) activityDays(loc *time.Location, days int) activityDays {
+	var body activityDays
+	s.activityGet(fmt.Sprintf("/api/activity?days=%d&tz=%s", days, url.QueryEscape(loc.String())), &body)
+	return body
+}
+
+// wrappedYear is what the tests read of GET /api/wrapped.
+type wrappedYear struct {
+	BreakdownSince string `json:"breakdown_since"`
+	Agents         []struct {
+		Agent       string `json:"agent"`
+		WorkSeconds int64  `json:"work_seconds"`
+	} `json:"agents"`
+	Projects []struct {
+		Name        string `json:"name"`
+		WorkSeconds int64  `json:"work_seconds"`
+	} `json:"projects"`
+}
+
+func (y wrappedYear) agents() map[string]int64 {
+	out := map[string]int64{}
+	for _, a := range y.Agents {
+		out[a.Agent] = a.WorkSeconds
+	}
+	return out
+}
+
+func (y wrappedYear) projects() map[string]int64 {
+	out := map[string]int64{}
+	for _, p := range y.Projects {
+		out[p.Name] = p.WorkSeconds
+	}
+	return out
+}
+
+// wrapped is the year in review of year, in UTC.
+func (s *trackedStore) wrapped(year int) wrappedYear {
+	var body wrappedYear
+	s.activityGet(fmt.Sprintf("/api/wrapped?year=%d", year), &body)
+	return body
 }
 
 // close closes the store and the activity, as the hub does, and their
 // database.
 func (s *trackedStore) close() error {
-	err := errors.Join(s.store.close(), s.activity.close())
+	err := errors.Join(s.store.close(), s.activity.Close())
 	if s.storage != nil {
 		err = errors.Join(err, s.storage.Close())
 	}
@@ -104,46 +167,7 @@ func (s *trackedStore) kill() error {
 	return s.storage.db.Kill()
 }
 
-// addCount counts one under key at now.
-func (a *activity) addCount(key string, now time.Time) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	a.addCountLocked(key, now)
-}
-
-// countJob counts what a job did from before to after (countJobLocked).
-func (a *activity) countJob(before, after jobRound, now time.Time) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	a.countJobLocked(before, after, now)
-}
-
-// openActivity opens the activity in the database in dir at now (which
-// imports activity.json there the first time); close closes both.
-func openActivity(dir string, now time.Time) (a *activity, close func() error, err error) {
-	storage, err := OpenStorage(dir+"/instances.json", StorageOptions{Now: func() time.Time { return now }})
-	if err != nil {
-		return nil, nil, err
-	}
-	if a, err = newActivity(storage.db, now); err != nil {
-		_ = storage.Close()
-		return nil, nil, err
-	}
-	return a, func() error { return errors.Join(a.close(), storage.Close()) }, nil
-}
-
 // storeOf is a store, or a trackedStore, for the tests' helpers.
 type storeOf interface{ base() *store }
 
 func (s *store) base() *store { return s }
-
-// openActivityStorage opens the activity in the database in dir at now,
-// with the database, which the test closes or kills.
-func openActivityStorage(t *testing.T, dir string, now time.Time) (*activity, *Storage) {
-	t.Helper()
-	storage, err := OpenStorage(dir+"/instances.json", StorageOptions{Now: func() time.Time { return now }})
-	require.NoError(t, err)
-	a, err := newActivity(storage.db, now)
-	require.NoError(t, err)
-	return a, storage
-}

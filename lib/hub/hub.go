@@ -19,15 +19,18 @@ import (
 	"sync"
 	"time"
 
+	"github.com/coder/quartz"
+	"github.com/go-chi/chi/v5"
+
 	"github.com/coder/agentapi/lib/dispatch"
 	"github.com/coder/agentapi/lib/httpmw"
+	"github.com/coder/agentapi/lib/hub/activity"
+	"github.com/coder/agentapi/lib/hub/providers"
 	"github.com/coder/agentapi/lib/hubdb"
 	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/jsonapi"
 	"github.com/coder/agentapi/lib/netaddr"
 	"github.com/coder/agentapi/lib/provider"
-	"github.com/coder/quartz"
-	"github.com/go-chi/chi/v5"
 )
 
 // Config is how the hub runs.
@@ -83,7 +86,7 @@ type Config struct {
 	// routes (POST /api/dispatch, the machines, the jobs, GitHub).
 	Dispatch *dispatch.Service
 	// OpenRouterURL is where the hub gets OpenRouter's models and their
-	// prices (OpenRouterModelsURL), for its providers' models; empty looks
+	// prices (providers.OpenRouterModelsURL), for its providers' models; empty looks
 	// no price up.
 	OpenRouterURL string
 	// PushClient reaches the browsers' push services; nil is a client that
@@ -102,16 +105,15 @@ type Hub struct {
 	// ownStorage is the database New opened, which Close closes.
 	ownStorage *Storage
 	store      *store
-	activity   *activity
+	activity   *activity.Activity
 	sightings  *sightings
-	providers  *providerStore
-	prices     *priceBook
+	providers  *providers.Service
 	push       *pusher
 	client     *http.Client
 	// sessions is the sessions' epoch, which "Sign out everywhere" moves
 	// on; signIns counts the clients' wrong tokens.
-	sessions *sessionEpoch
-	signIns  *signInLimiter
+	sessions   *sessionEpoch
+	signIns    *signInLimiter
 	deliveries *deliveries
 	// badSignatures limits the log of events refused for their signature.
 	badSignatures logLimiter
@@ -188,7 +190,7 @@ func newHub(config Config, storage *Storage, client *http.Client) (*Hub, error) 
 	if err != nil {
 		return nil, err
 	}
-	activity, err := newActivity(db, config.Clock.Now())
+	act, err := activity.New(db, config.Clock.Now())
 	if err != nil {
 		return nil, err
 	}
@@ -196,7 +198,9 @@ func newHub(config Config, storage *Storage, client *http.Client) (*Hub, error) 
 	if err != nil {
 		return nil, err
 	}
-	providers, err := newProviderStore(db)
+	providers, err := providers.New(providers.Config{
+		DB: db, OpenRouterURL: config.OpenRouterURL, Client: &http.Client{Transport: newTransport()}, Logger: config.Logger, Clock: config.Clock,
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -212,15 +216,14 @@ func newHub(config Config, storage *Storage, client *http.Client) (*Hub, error) 
 	if pushClient == nil {
 		pushClient = newPushClient()
 	}
-	prices := newPriceBook(db, config.OpenRouterURL, &http.Client{Transport: newTransport()}, config.Logger, config.Clock)
 	h := &Hub{
-		config: config, logger: config.Logger, store: st, activity: activity, providers: providers, prices: prices, client: client,
+		config: config, logger: config.Logger, store: st, activity: act, providers: providers, client: client,
 		clock: config.Clock, deliveries: deliveries, sessions: sessions, signIns: newSignInLimiter(),
 		interfaces: netaddr.Interfaces, watchers: map[string]context.CancelFunc{},
 		streamWriteTimeout: streamWriteTimeout,
 	}
 	// What the store's changes set off elsewhere.
-	h.activity.follow(st)
+	followActivity(h.activity, st)
 	h.sightings = newSightings()
 	if config.Dispatch != nil {
 		st.onChange(h.sightings.see)
@@ -250,12 +253,12 @@ func (h *Hub) Run(ctx context.Context) {
 			" (AGENTAPI_HUB_ALLOW_LOOPBACK_INSTANCES=1); they show unreachable until it is set", "instances", strings.Join(refused, ", "))
 	}
 	h.watchWG.Go(func() { h.maintain(ctx) })
-	h.watchWG.Go(func() { h.prices.run(ctx, h.providers.get) })
+	h.watchWG.Go(func() { h.providers.Run(ctx) })
 	h.watchWG.Go(func() { h.notifyPush(ctx) })
 	if d := h.config.Dispatch; d != nil {
 		h.watchWG.Go(func() { h.sightings.run(ctx, d.Saw) })
 		h.watchWG.Go(func() { h.notifyIssues(ctx, d) })
-		h.watchWG.Go(func() { h.countIssues(ctx, d) })
+		h.watchWG.Go(func() { h.activity.CountIssues(ctx, d, h.clock) })
 	}
 	<-ctx.Done()
 	h.watchWG.Wait()
@@ -291,7 +294,7 @@ func (h *Hub) maintain(ctx context.Context) {
 // opened it. Call it once the hub stops, after Run returned.
 func (h *Hub) Close() error {
 	// The store first: the spans of work it ends go to the activity.
-	err := errors.Join(h.store.close(), h.activity.close(), h.deliveries.close(), h.push.devices.close())
+	err := errors.Join(h.store.close(), h.activity.Close(), h.deliveries.close(), h.push.devices.close())
 	if h.ownStorage != nil {
 		err = errors.Join(err, h.ownStorage.Close())
 	}
@@ -336,7 +339,7 @@ func (h *Hub) Handler() http.Handler {
 		r.Use(h.checkHost)
 		r.Use(httpmw.CrossOriginProtection(nil, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			h.logger.Warn("Refused a request a page of another origin sent", "method", r.Method, "path", r.URL.Path, "origin", r.Header.Get("Origin"))
-			writeError(w, http.StatusForbidden, "a page of another origin sent this request")
+			jsonapi.WriteStatus(w, http.StatusForbidden, "a page of another origin sent this request")
 		})))
 		h.routes(r)
 	})
@@ -349,8 +352,9 @@ func (h *Hub) routes(r chi.Router) {
 	r.Post("/api/session", h.createSession)
 	r.Delete("/api/session", h.deleteSession)
 	if h.config.Dispatch != nil {
-		// A signed-in browser, or the dispatch token alone.
-		h.config.Dispatch.MountDispatch(r, h.signedIn)
+		// A signed-in browser, or the dispatch token alone; wrong bearer
+		// tokens count toward the client's limit (authorizeDispatch).
+		h.config.Dispatch.MountDispatch(r, h.authorizeDispatch)
 	}
 	r.Group(func(r chi.Router) {
 		r.Use(h.requireSession)
@@ -366,15 +370,10 @@ func (h *Hub) routes(r chi.Router) {
 		r.Put("/api/pins", h.setPins)
 		r.Get("/api/favorites", h.getFavorites)
 		r.Put("/api/favorites", h.setFavorites)
-		r.Get("/api/providers", h.getProviders)
-		r.Put("/api/providers", h.setProviders)
-		r.Post("/api/providers/check", h.checkProvider)
-		r.Post("/api/providers/prices", h.refreshPrices)
-		r.Get("/api/providers/openrouter", h.searchOpenRouter)
+		h.providers.Mount(r)
 		r.Get("/api/events", h.streamEvents)
 		r.Get("/api/join", h.getJoin)
-		r.Get("/api/activity", h.getActivity)
-		r.Get("/api/wrapped", h.getWrapped)
+		h.activity.Mount(r, h.store.ongoingWork)
 		r.Get("/api/push", h.getPush)
 		r.Put("/api/push/subscription", h.putPushSubscription)
 		r.Delete("/api/push/subscription", h.deletePushSubscription)
@@ -415,11 +414,6 @@ func (h *Hub) checkHost(next http.Handler) http.Handler {
 			return
 		}
 		h.logger.Warn("Refused a request for a name not in --allowed-hosts", "host", r.Host, "path", r.URL.Path)
-		writeError(w, http.StatusMisdirectedRequest, "the hub doesn't answer to "+host+"; add it to --allowed-hosts")
+		jsonapi.WriteStatus(w, http.StatusMisdirectedRequest, "the hub doesn't answer to "+host+"; add it to --allowed-hosts")
 	})
-}
-
-// writeError answers jsonapi.ErrorBody, with the status's code.
-func writeError(w http.ResponseWriter, status int, message string) {
-	jsonapi.WriteError(w, &jsonapi.Error{Status: status, Code: jsonapi.StatusCode(status), Message: message})
 }

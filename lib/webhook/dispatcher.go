@@ -19,6 +19,7 @@ import (
 
 	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/netaddr"
+	"github.com/coder/agentapi/lib/writeretry"
 )
 
 const (
@@ -428,8 +429,7 @@ func (d *Dispatcher) renderBody(event instanceapi.WebhookEvent) ([]byte, error) 
 // webhookRetryDelay is the wait after failed attempt number attempt: a
 // second, then twice as long each time, up to maxWebhookRetryDelay.
 func webhookRetryDelay(attempt int) time.Duration {
-	delay := time.Second << min(attempt-1, 16)
-	return min(delay, maxWebhookRetryDelay)
+	return writeretry.Backoff{Base: time.Second, Max: maxWebhookRetryDelay}.Delay(attempt)
 }
 
 func (d *Dispatcher) deliver(ctx context.Context, event queuedEvent) {

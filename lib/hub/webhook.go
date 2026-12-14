@@ -135,7 +135,7 @@ func newDeliveries(db *hubdb.DB, now func() time.Time) (*deliveries, error) {
 	if db == nil {
 		return d, nil
 	}
-	err := each(db.SQL(), "SELECT id, expires FROM deliveries", func(scan func(...any) error) error {
+	err := hubdb.Each(db.SQL(), "SELECT id, expires FROM deliveries", func(scan func(...any) error) error {
 		var id string
 		var expires int64
 		if err := scan(&id, &expires); err != nil {

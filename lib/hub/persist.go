@@ -17,20 +17,14 @@ var (
 	// come back with their next heartbeat); one of a newer hub stops the
 	// hub instead, rather than lose its instances.
 	instancesPolicy = jsonstate.Options{Version: stateVersion, NewerFails: true, Program: "hub", OnDamaged: jsonstate.Aside, KeepBak: true}
-	// activity.json: statistics, not what the hub needs to run; moved
-	// aside, of a newer hub too, and the hub starts a new one.
-	activityPolicy = jsonstate.Options{Version: activityVersion, OnDamaged: jsonstate.Aside, KeepBak: true}
 	// instances.deliveries.json: dropped; it holds nothing the hub can't
 	// lose but copies it would refuse.
 	deliveriesPolicy = jsonstate.Options{Version: deliveriesVersion, Unversioned: true, OnDamaged: jsonstate.Drop}
-	// openrouter.json: ignored until the next refresh replaces it.
-	openRouterPolicy = jsonstate.Options{Version: priceCacheFormat, Unversioned: true, OnDamaged: jsonstate.Drop}
-	// push.json and providers.json: the hub doesn't start rather than
-	// lose its VAPID key, which every device subscribed with, or the
-	// providers' keys. A file written before they had a version reads as
-	// version 1.
-	pushPolicy      = jsonstate.Options{Version: pushVersion, Unversioned: true, Program: "hub"}
-	providersPolicy = jsonstate.Options{Version: providersVersion, Unversioned: true, Program: "hub"}
+	// push.json: the hub doesn't start rather than lose its VAPID key,
+	// which every device subscribed with. A file written before it had a
+	// version reads as version 1. (providers.json's and openrouter.json's
+	// are lib/hub/providers'.)
+	pushPolicy = jsonstate.Options{Version: pushVersion, Unversioned: true, Program: "hub"}
 )
 
 // stateVersion is the version of the file of instances a hub before the database wrote, which it imports.

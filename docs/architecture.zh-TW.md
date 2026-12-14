@@ -96,13 +96,15 @@ flowchart TB
 | `lib/native/procutil` | 子行程：行程群組（process group）與正常關閉流程 |
 | `lib/statedb/` | `--state-db` 的 SQLite 持久保存 |
 | `lib/instanceapi/` | Tendyard 和同時監看多個實例的用戶端之間的約定：它是誰（`WebhookInstance`，出現在 webhook 事件、摘要和登記檔中，含它的 `AgentType`）、它的摘要、webhook 的外層格式和簽章（`Sign`、`Verify`、`SignRequest`、`SignRequestAt`），hub 對每個實例顯示的狀態（`StateOf`），以及 Tendyard 執行的 agent 和它們的名稱與顯示名稱（`Agents`），由 `cmd/server`、`lib/host` 和 `lib/dispatch` 共用。它只匯入 `lib/agentstate` 和 `lib/util` |
-| `lib/hub/` | `agentapi hub serve`，建立在 `lib/instanceapi` 和 `lib/httpmw` 上，不經過伺服器：實例、頁面上設定的群組和釘選、每個實例這一列顯示的內容最近一次變動的時間，以及 hub 看到它工作的區段（`store.go`、`work.go`，由 `store_db.go` 保存在 hub 的資料庫；store 是狀態機，解鎖後送出有型別的變動，`changes.go`，活動、派工的 sighting（`sightings.go`）、推播和瀏覽器都訂閱它）、最近一年逐小時的活動（`activity.go`、`activity_db.go`、`GET /api/activity`：工作時間，以及摘要 `spend.hours` 裡每個 scope 的花費），連同依 agent 種類、專案和派工數字的細目（`activity_by.go`）與年度回顧（`wrapped.go`、`GET /api/wrapped`）、我的最愛提示（`favorites.go`，`GET`／`PUT /api/favorites`，屬於 hub 的設定，保存在資料庫）、模型供應商（`providers.go`、`GET`／`PUT /api/providers`、給編輯器 Check connection 用的 `POST /api/providers/check`，以及給 Tendyard 用的 `POST /api/providers/sync`）和來自 OpenRouter 的模型價格（`prices.go`、`openrouter.go`、`POST /api/providers/prices`、`GET /api/providers/openrouter`）、傳輸型別的 schema（`schema.go`、`hub-schema.json`，給頁面的型別用）、有簽章的 webhook 接收端（`webhook.go`）、每個實例的摘要串流（`watch.go`）、登入、路由與維護用的 ticker（`hub.go`）、資料庫以及匯入資料庫之前的 JSON 檔案（`storage.go`）、實例的 API（`instances_api.go`）、瀏覽器的事件串流（`events.go`），以及到實例的代理（`proxy.go`），主機怎麼加入（`join.go`：`GET /api/join` 和啟動 log 列出的位址），以及對已訂閱裝置的 Web Push（`push.go`，負責送出的 pusher；`push_store.go`，金鑰和裝置；`push_api.go`，`/api/push` 和 `/api/push/devices`；每台裝置的設定在 `push_prefs.go`；notifier 在 `push_notify.go`：依 store 的變動推播需要你處理的事和完成的任務，依派工的變動推播 issue 的工作）；使用說明見 [hub.zh-TW.md](hub.zh-TW.md) |
+| `lib/hub/` | `agentapi hub serve`，建立在 `lib/instanceapi` 和 `lib/httpmw` 上，不經過伺服器：實例、頁面上設定的群組和釘選、每個實例這一列顯示的內容最近一次變動的時間，以及 hub 看到它工作的區段（`store.go`、`work.go`，由 `store_db.go` 保存在 hub 的資料庫；store 是狀態機，解鎖後送出有型別的變動，`changes.go`，活動、派工的 sighting（`sightings.go`）、推播和瀏覽器都訂閱它）、由 `activity_follow.go` 把 store 的變動交給活動（`lib/hub/activity`）、我的最愛提示（`favorites.go`，`GET`／`PUT /api/favorites`，屬於 hub 的設定，保存在資料庫）、把模型供應商（`lib/hub/providers`）加密交給 Tendyard 的 `POST /api/providers/sync`（`providers_sync.go`）、傳輸型別的 schema（`schema.go`、`hub-schema.json`，給頁面的型別用）、有簽章的 webhook 接收端（`webhook.go`）、每個實例的摘要串流（`watch.go`）、登入、路由與維護用的 ticker（`hub.go`）、資料庫以及匯入資料庫之前的 JSON 檔案（`storage.go`）、實例的 API（`instances_api.go`）、瀏覽器的事件串流（`events.go`），以及到實例的代理（`proxy.go`），主機怎麼加入（`join.go`：`GET /api/join` 和啟動 log 列出的位址），以及對已訂閱裝置的 Web Push（`push.go`，負責送出的 pusher；`push_store.go`，金鑰和裝置；`push_api.go`，`/api/push` 和 `/api/push/devices`；每台裝置的設定在 `push_prefs.go`；notifier 在 `push_notify.go`：依 store 的變動推播需要你處理的事和完成的任務，依派工的變動推播 issue 的工作）；使用說明見 [hub.zh-TW.md](hub.zh-TW.md) |
 | `lib/dispatch/` | hub 的 issue 派工，由 `lib/hub` 掛上：有 launcher 回報的主機（`host.*` 事件；主機名稱綁定第一次帶來的 launcher token）、job 與各次 run 的花費（任務數來自 `task.*` 事件；金額與工作時間來自 hub 讀到的 run 的 Tendyard，`Saw`）和最近 50 則送給 agent 的訊息（`send`，來自 hub 的頁面、review 或 `/agent` 留言）、`POST /api/dispatch`（`start` 在 job 進入 `starting` 時就回應，hub 在背景呼叫 launcher，並記下這次啟動直到有結果；沒收到回應時從主機下一次回報接回）、GitHub App，經由 `Store` 保存（hub 的資料庫；沒有時用 `dispatch.json` 和 `github-app.json`）。`Subscribe` 與 `Board` 讓 hub 的串流在每次變動後送出主機和 job（`dispatch` 事件，每次變動只序列化一次，`BoardJSON`）；run 的 Tendyard 是否在它的主機上，最多每分鐘查一次（`machines.go`）；規格見 [issue-dispatch.zh-TW.md](specs/issue-dispatch.zh-TW.md) |
 | `lib/host/` | `agentapi host`，每台主機上的 launcher：設定（設定檔的 `host` 區段）、它有或會 clone 的 repo、hub 每啟動一個 job 就建一個 git worktree 和一個實例（結束後重新啟動，記在 `jobs.json`）、給 hub 呼叫且需要 token 的 API（`server.go`）、送給 hub 的 `host.*` 事件與 heartbeat（`hub.go`），以及經由 unix socket 交給 job 的 `git`、`gh` 的 GitHub token（`credentials.go`） |
 | `lib/hostapi/` | launcher 與呼叫它的 hub 之間的約定：job 的 key、launcher API 的 body、launcher 回報的 job、它的 `host.*` 事件與 token 請求；只有型別和小型純函式，只匯入 `lib/util` |
 | `lib/github/` | hub 的 GitHub App，只依賴標準函式庫：以 manifest 註冊、App 的 JWT、限單一 repo（快取到到期前 5 分鐘）或整個安裝的 installation token，以及派工以 App 身分呼叫的 REST API |
 | `lib/webpush/` | 只用標準函式庫實作的 Web Push：檢查訂閱、為瀏覽器加密 payload（RFC 8291，`aes128gcm`）、VAPID 金鑰和它的 ES256 token（RFC 8292），以及 `Sender.Send`：送到推播服務，並區分訂閱已結束（404、410：`ErrGone`）和其他拒絕；`Decrypt` 是瀏覽器那一端，供測試用 |
-| `lib/jsonapi/` | hub、派工和 launcher 共用的 JSON 工具：讀取 body（最多 1 MiB，或各端點自己的上限）、寫出回應，以及 `Error`：帶 HTTP 狀態和代碼的拒絕，回應為 `{"code", "message", "error"}` |
+| `lib/jsonapi/` | hub、派工和 launcher 共用的 JSON 工具：讀取 body（最多 1 MiB，或各端點自己的上限）、寫出回應，以及 `Error`：帶 HTTP 狀態和代碼的拒絕，回應為 `{"code", "message", "error"}`（`WriteStatus`：以 HTTP 狀態本身為代碼，hub 多數的錯誤都是這種） |
+| `lib/hub/activity` | hub 最近一年逐小時的活動（`activity.go`、`activity_db.go`、`GET /api/activity`：工作時間，以及摘要 `spend.hours` 裡每個 scope 的花費），連同依 agent 種類、專案和派工數字的細目（`activity_by.go`）與年度回顧（`wrapped.go`、`GET /api/wrapped`）。它拿到的是 hub 的資料庫、store 的工作區段和花費小時（`AddWork`、`SetSpend`）、進行中的工作（`Ongoing`）和時鐘，而不是 `Hub` |
+| `lib/hub/providers` | hub 的模型供應商（`providers.go`、`GET`／`PUT /api/providers`、給編輯器 Check connection 用的 `POST /api/providers/check`）和來自 OpenRouter 的模型價格（`prices.go`、`openrouter.go`、`POST /api/providers/prices`、`GET /api/providers/openrouter`）；`Service.Mount` 掛上路由，`Synced` 是 `POST /api/providers/sync` 加密送出的內容。它拿到的是 hub 的資料庫、HTTP client、logger 和時鐘 |
 | `lib/hub/schemagen` | `go generate` 執行的指令，依 `hub.Schema` 寫出 `lib/hub/hub-schema.json` |
 | `lib/sse/` | 依 HTML 標準讀寫 server-sent events：讀取端（合併多行 data:、略過註解、行尾可為 CR、LF 或 CRLF）和寫入端，hub 用它讀實例的摘要串流、寫給瀏覽器的串流。`lib/httpapi` 則用 huma 的 `sse` 寫它的串流 |
 | `lib/netaddr/` | 這台主機的 IPv4 位址：其他主機連得到的位址（hub 的加入網址），以及連到某台主機時使用的位址（`Resolver`，供 `--public-url` 的 `{ip}` 使用） |
@@ -110,8 +112,9 @@ flowchart TB
 | `lib/userconfig/` | 使用者的設定檔 `~/.agentapi/config.yaml`：以旗標名稱設定，`agentapi server` 讀取、`agentapi hub` 寫入 |
 | `lib/registry/` | 一台主機上執行中 Tendyard 的登記檔（`~/.agentapi/instances`）：以原子方式寫入、列出，並刪除行程已不在或 PID 已換成別的行程（啟動時間不同，限 Linux 和 macOS）的登記檔 |
 | `lib/atomicfile/` | 一次取代整個檔案，當機後只會留下舊資料或新資料：先寫暫存檔並同步到磁碟，再改名就位，最後同步目錄（設定檔、登記檔、經由 `lib/jsonstate` 寫入的 launcher 的檔案和沒有 hub 資料庫時派工的檔案、沒有資料庫時的 GitHub App、launcher 的實例 token、實例保存的 hub 模型供應商、provider ledger 的重寫） |
-| `lib/hubdb/` | hub 的 SQLite 資料庫 `hub.db`（modernc、WAL、synchronous FULL、獨占鎖、0600、以 `user_version` 做 migration）：hub 的各部分標記變動，由一個背景 flusher 把所有標記的部分寫進同一個 transaction；`Update` 立刻寫入；整份保存的狀態放在 document 裡 |
+| `lib/hubdb/` | hub 的 SQLite 資料庫 `hub.db`（modernc、WAL、synchronous FULL、獨占鎖、0600、以 `user_version` 做 migration）：hub 的各部分標記變動，由一個背景 flusher 把所有標記的部分寫進同一個 transaction；`Update` 立刻寫入；整份保存的狀態放在 document 裡，以資料庫之前 JSON 檔的格式讀寫（`LoadDocument`、`SaveDocument`、`ImportDocument`），資料列以 `Each` 和 `CloseRows` 讀取，`lib/statedb` 也用後者 |
 | `lib/jsonstate/` | launcher 保存的 JSON 檔案，以及資料庫之前的 hub 的檔案（供匯入）：`Load` 依每個檔案的規則處理損壞或版本不同的檔案、在背景寫入並會重試失敗寫入的 `Writer`，以及 `WriteFile` |
+| `lib/writeretry/` | 一直失敗的寫入的狀態，`lib/statedb`、`lib/hubdb` 和 `lib/jsonstate` 共用：連續失敗幾次、下次何時重試（`Backoff`：基本延遲每次加倍到上限，或固定延遲）、是否已回報，以及寫入恢復時結束的這段失敗；時鐘可在測試中替換。`lib/webhook` 也用它的 `Backoff` 決定每次投遞重試之間的等待 |
 | `lib/selfupdate/` | 把 k1dav-c/agentapi 的最新 release 安裝到程式的位置（`agentapi update`、`POST /update`）：到 GitHub 查詢、挑出這個平台的執行檔、比對 release 的 `checksums.txt` 並確認執行起來是那個版本，再在程式旁的鎖定檔保護下改名取代，檔案與目錄都會寫入磁碟（`Install`）；判斷使用者能否取代程式，並提供一次性的修正方式（`Program.Blocked`）；`selfupdatetest` 為測試提供假的 release |
 | `lib/shellterm/` | 共用的 shell 終端機 |
 | `lib/htmlpreview/` | 為 `GET /files/preview` 將相對路徑引用的資源嵌入為 data: URL，產生可獨立顯示的 HTML 預覽 |
@@ -130,6 +133,7 @@ flowchart TB
   `lib/httpmw`
 - `lib/convstate`、`lib/webhook` → `lib/instanceapi` → `lib/agentstate` → `lib/util`
 - `lib/native` 與各 adapter、`lib/statedb` → `lib/agentstate`：只有伺服器會用到 `lib/native`
+- `lib/hub` 與它的子套件、`lib/statedb` → `lib/hubdb` → `lib/jsonstate`：document 和資料列的工具
 - `lib/native`、`lib/hub` → `lib/provider` → `lib/userconfig`、`lib/instanceapi`、`lib/agentstate`、
   `lib/pricing`、`lib/atomicfile`
 - `lib/native` → `lib/providerproxy` → `lib/provider`、`lib/agentstate`
@@ -426,7 +430,7 @@ type Factory func(resume Resume) (Adapter, error)
 | `claude` | `claude -p --input-format stream-json --output-format stream-json ...` | stdin 與 stdout 上的 stream-json 訊息，加上 Claude Code 的 control protocol：`initialize`、`can_use_tool`（核准、提問、計畫）、`set_permission_mode`、`set_model`、`apply_flag_settings`、`get_settings`、`get_context_usage`、`interrupt` |
 | `codex` | `codex app-server` | JSON-RPC：`thread/start`、`thread/resume` 或 `thread/fork`、`thread/inject_items`（新 thread 從另一個供應商帶過來的對話）、`turn/start`（帶著設定）、`turn/steer`、`turn/interrupt`、`thread/compact/start`、`model/list`；核准、提問和 MCP elicitation 以伺服器請求送來；plan 模式是一種 collaboration mode |
 | `pi` | `pi --mode rpc --session-id <id>`（副本加上 `--fork <id>`） | JSON lines：`prompt`（steer 也用它）、`abort`、`get_state`、`get_available_models`、`set_model`、`set_thinking_level`、`compact`；擴充功能的對話框以 UI 請求送來，用 `extension_ui_response` 回答 |
-| `agy` | `agy acp` | Agent Client Protocol 的 JSON-RPC：`initialize`、`session/new`、`session/resume` 或 `session/load`、`session/prompt`（它的回應結束回合；回合中再送一個即為 steer）、`session/cancel`、`session/set_mode`、`session/set_model`、`session/set_config_option`（思考等級）；`session/update` 通知串流回覆與工具呼叫，核准以 `session/request_permission` 送來，bypass 模式下由 adapter 自行核准 |
+| `agy` | `agy acp` | Agent Client Protocol 的 JSON-RPC：`initialize`、`session/new`、`session/resume` 或 `session/load`、`session/prompt`（它的回應結束回合；回合中再送一個即為 steer）、`session/cancel`、`session/set_mode`、`session/set_model`、`session/set_config_option`（思考等級）；`session/update` 通知串流回覆與工具呼叫，核准以 `session/request_permission` 送來，bypass 模式下由 adapter 自行核准，在 agy 的 `accept-edits` 模式下只核准工作目錄內的編輯 |
 | `demo` | 無 | 模擬的 agent，會串流思考、一個工具呼叫和回覆，並能開啟每一種請求 |
 
 <a id="模型供應商"></a>
@@ -537,7 +541,7 @@ flowchart LR
   `sessions.Config.ProviderPrices`（`Source.Prices`）把 `provider.PriceTable` 交給花費的
   計算；呼叫歸屬完成後，`atProviderPrices` 用供應商對該模型的價格替送往該供應商的呼叫計價，價格拿掉後，先前這樣
   計價的呼叫改回 `lib/pricing` 的價格（和歸屬一樣做成副本）。計算會保留價格表的摘要（`pricesKey`）：摘要
-  改變時，即使沒有紀錄檔改變，所有工作階段都會重新計價。在 hub 上，`lib/hub/prices.go` 把 OpenRouter 的
+  改變時，即使沒有紀錄檔改變，所有工作階段都會重新計價。在 hub 上，`lib/hub/providers/prices.go` 把 OpenRouter 的
   清單（`openrouter.go`：30 秒內取得，每 token 的 `pricing` 換算成每百萬 token，沒有價格的模型和價格小於零的 router 略過）
   存在 hub 的資料庫；清單滿一天時重新取得（有供應商時每 10 分鐘檢查一次；
   失敗後一小時再試），`POST /api/providers/prices` 也會重新取得；每次重新取得都會列出沒有定義模型的供應商的模型
@@ -682,6 +686,13 @@ context 結束，避免不再讀取的 agent 佔住 `s.mu`。
   （`seen_at`），以及哪些 Tendyard 可以寫入這個檔案、最後由哪個寫入（見下文）。
 - 寫入會先排隊，每 200 毫秒在一個交易中寫入，所以串流不必等待磁碟。正常關閉時會將檔案標示為
   已正常關閉；當機之後，對話會換成新的 epoch，用戶端會重新載入完整的對話。
+- 提交失敗的一批寫入會放回之後排隊的寫入前面，依 key 和它們合併，50 毫秒後重試，之後每次加倍，最多
+  30 秒（`write.go`）。`Flush`（SIGUSR1、歷史紀錄的讀取）會立刻嘗試並回傳錯誤。連續失敗四次後呼叫
+  `OnWriteError` 一次，寫入再次成功時呼叫 `OnWriteRecovered`；`restoreState` 把它們轉成聊天室中的警告。
+  保留的寫入會存著編碼好的資料列（訊息和結構化訊息在第一次嘗試時編碼，重試時沿用）。保留的寫入超過
+  64 MiB（`maxKeptBytes`：資料列加上每筆 256 位元組；同一個 key 的寫入會互相取代，所以這是故障開始後
+  變更過的資料列）時會被丟棄：包著 `ErrChangesDropped` 的錯誤會回報，`Close` 也會回傳。`Close` 對失敗的最後一次寫入最多
+  嘗試三次，最多等 10 秒；沒能寫入的變更會讓檔案不被標示為已正常關閉，下次啟動時對話會換成新的 epoch。
 - `LoadRecent` 載入訊息和任務，但結構化訊息和時間軸事件只載入最近的任務（`Snapshot.Window`，
   加上 `RichBase`）。結構化訊息依任務順序以位置排列，事件依時間順序以 ID 排列，所以 `history.go`
   用二分搜尋找出一個任務的第一筆，每次只讀一列的 `task_id` 或 `time`（`json_extract`），不必改
@@ -755,7 +766,7 @@ pull request 出現，或 job 變成 `failed` 或 `done` 時，立刻推播。�
 顯示，因為推播沒顯示任何東西的訂閱，Safari 會結束它）。點通知時，聚焦 hub 頁面的一個視窗並由它開啟 agent 或
 issue（`usePush`）；沒有開著的頁面時，以 `#<id>` 或 `?issue=<key>` 開啟頁面。頁面開著時，由它自己設定徽章。
 
-活動（`activity.go`、`activity_db.go`）是資料庫裡的資料列，和其他部分一起寫入，只寫有變動的列：最多存
+活動（`lib/hub/activity`：`activity.go`、`activity_db.go`）是資料庫裡的資料列，和其他部分一起寫入，只寫有變動的列：最多存
 一年的小時（`activity_hours`），每小時以 Unix 秒表示的開始時間為鍵。工作時間在每個
 區段結束時加入，依涵蓋的小時拆開；活動記得每個實例算到哪裡（`counted`），所以同一個區段不會加兩次：
 啟動時從實例的區段補算，或請求時加上進行中的區段，都不會重複。摘要還可能列出的 48 小時內，每個 scope
@@ -764,9 +775,9 @@ issue（`usePush`）；沒有開著的頁面時，以 `#<id>` 或 `?issue=<key>`
 
 除了各小時，活動還依 UTC 日期保存一份細目（`activity_by.go`，`activity_by` 資料列，從 `by_since` 開始）：
 `agent/<種類>`、`project/<名稱>` 以及 `dispatch/issues`、`dispatch/pull_requests`、`dispatch/merged`
-這些鍵下，每天一列工作秒數、USD 和次數。工作時間和合計一起加入（`addWork` 收到實例的
-`activityWho`）；scope 的花費在併入合計時加入，算給最後設定那些小時的實例所屬的 agent 和專案
-（`scopes`，scope 還在 `recent` 時一起保存）。`Hub.countIssues` 和 `notifyIssues` 一樣跟著
+這些鍵下，每天一列工作秒數、USD 和次數。工作時間和合計一起加入（`AddWork` 收到實例的
+`activity.Who`，由 `followActivity` 從 store 的 `changeWork` 交給它）；scope 的花費在併入合計時加入，算給最後設定那些小時的實例所屬的 agent 和專案
+（`scopes`，scope 還在 `recent` 時一起保存）。`Activity.CountIssues` 和 `notifyIssues` 一樣跟著
 派工的看板，每個 job 的每一輪只算一次（`countJobs`）：活動記得上次計算時每個 job 的位置（`activity_jobs`），計數和
 這個標記在同一個 transaction 裡 commit，所以 hub 不論在哪個時間點被砍掉，每一輪都只從資料庫記得的位置算一次；
 資料庫第一次啟動時，只記下 job 目前的位置。細目最多保留 500 個鍵（`maxActivityKeys`；agent 和派工的鍵一定保留），保留期間和各小時
@@ -971,7 +982,8 @@ Content-Security-Policy。
   `POST /api/session/revoke-all`（`session_epoch.go`）把 epoch 往前推並存進資料庫 meta 的
   `session_epoch`，所有 cookie 不必換 token 就失效；這些 cookie 開著的請求跟著結束（`requireSession` 把它們
   綁在 epoch 的 context 上），它們的 session 續期的推播裝置也會移除（`pushStore.endSessions`）。登入和
-  bearer token 送錯的 token（`checkBearer`，`GET /api/session` 也算）依連線位址（IPv6 以 /64）在
+  bearer token 送錯的 token（由 `session.go` 的 `authorize` 計，每個收 bearer token 的路由都經過它：
+  `requireSession`、`GET /api/session` 和 `POST /api/dispatch`，後者的 dispatch token 也算正確）依連線位址（IPv6 以 /64）在
   `signin_limit.go` 計數：10 分鐘內 10 次就拒絕那個位址（429、`Retry-After`），直到最早的一次離開時間窗，
   最多記 4,096 個位址。代理會移除瀏覽器的 cookie 以及 `Authorization`、
   `Origin`、`Referer`、`Sec-Fetch-*` 標頭，也會移除實例的 `Set-Cookie`，雙方的憑證都不會傳到另一邊。
@@ -1109,8 +1121,11 @@ service worker、web app manifest 和圖示在 `public/hub/`，由 `scripts/hub-
   並各自套用：格式錯誤的事件會略過並記下警告，但仍算進重播的結尾。事件內容的型別來自產生的 schema（`lib/events.ts`），null 的清單在
   事件抵達時就換成空清單。chat 不認得的任務或 sub agent 狀態（來自較新的伺服器；hub 會用自己的
   建置開啟各版本的實例），也在這裡換成認得的值。IndexedDB 為每個伺服器保存對話供下次開啟時載入：
-  每則訊息一筆紀錄，只寫入改變的部分，並記下所存內容的序號；超過 14 天沒用的伺服器快取會刪除，超過 100 個伺服器或
-  總計 50,000 筆紀錄時，刪除最久沒用的；hub 的每個實例各算一個伺服器（`lib/session-cache.ts`）。
+  只存最近 20 個任務，和完整重播一樣（`CACHED_TASKS`），不存使用者讀過的更早分頁；這些任務超過 10,000 筆紀錄時存得更少。
+  每則訊息一筆紀錄，位置從快取開始的地方算起，只寫入改變的部分並刪除保留範圍以外的紀錄，同時記下所存內容的序號。
+  超過 14 天沒用或超過 10,000 筆紀錄的伺服器快取會刪除，超過 100 個伺服器或總計 50,000 筆紀錄時，刪除最久沒用的；
+  載入時檢查，儲存時最多每分鐘檢查一次；hub 的每個實例各算一個伺服器（`lib/session-cache.ts`）。舊格式的快取會直接捨棄
+  （資料庫版本 3）。
 - chat 保留從它載入的第一個任務到最新任務的內容。完整重播帶來最近 20 個任務；`earlierTasks`
   （`lib/history.ts`）從第一個任務的 `number` 算出伺服器在它之前還有幾個任務，`loadEarlier` 讀取
   前一頁（`getHistoryPage`：用同一個 `before` 讀 `GET /tasks`、`/messages` 和

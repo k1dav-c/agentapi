@@ -16,6 +16,7 @@ import (
 
 	"github.com/coder/agentapi/lib/agentstate"
 	conv "github.com/coder/agentapi/lib/conversation"
+	"github.com/coder/agentapi/lib/hubdb"
 )
 
 // A row Load can't decode is skipped, and logged: the server still starts
@@ -26,7 +27,7 @@ func TestLoadSkipsRowsItCantRead(t *testing.T) {
 	require.NoError(t, err)
 	db.PutMessage(conv.Message{Id: 0, Message: "kept"}, 1)
 	db.PutRequest(agentstate.RequestState{Request: agentstate.Request{ID: "r1"}, Status: agentstate.RequestStatusResolved}, 2)
-	db.Flush()
+	require.NoError(t, db.Flush())
 	for _, query := range []string{
 		`INSERT INTO messages (id, seq, data) VALUES (1, 3, '{"id": "not a number"}')`,
 		`INSERT INTO messages (id, seq, data) VALUES (2, 4, 'not JSON')`,
@@ -114,7 +115,7 @@ func metaOf(t *testing.T, db *sql.DB) map[string]string {
 		require.NoError(t, rows.Scan(&k, &v))
 		meta[k] = v
 	}
-	require.NoError(t, closeRows(rows))
+	require.NoError(t, hubdb.CloseRows(rows))
 	return meta
 }
 
@@ -127,7 +128,7 @@ func TestCheck(t *testing.T) {
 	db, err := Open(path, quiet())
 	require.NoError(t, err)
 	db.PutMessage(conv.Message{Id: 0, Message: "kept"}, 1)
-	db.Flush()
+	require.NoError(t, db.Flush())
 	assert.ErrorIs(t, Check(path), ErrInUse)
 	require.NoError(t, db.Close())
 	require.NoError(t, Check(path))

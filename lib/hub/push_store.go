@@ -112,7 +112,7 @@ func newPushStore(db *hubdb.DB, tokenID string, logger *slog.Logger) (*pushStore
 		return db.Document(docPush, pushVersion, s.snapshot, persistInterval)
 	}
 	var stored pushFile
-	loaded, err := loadDocument(db, docPush, &stored, pushPolicy)
+	loaded, err := hubdb.LoadDocument(db, docPush, &stored, pushPolicy)
 	if err != nil {
 		return nil, err
 	}

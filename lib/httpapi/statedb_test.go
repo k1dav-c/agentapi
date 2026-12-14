@@ -215,7 +215,7 @@ func TestStateDB_CrashStartsNewEpoch(t *testing.T) {
 	require.NoError(t, err)
 	a := n.factory.Last()
 	n.send("hello", "")
-	db.Flush()
+	require.NoError(t, db.Flush())
 	// Not written yet when the crash happens.
 	a.Sink().RichMessage(transcript.RichMessage{MessageID: "m1", Role: "assistant", Content: []transcript.RichContentBlock{{Type: "text", Text: "Hi"}}})
 	epoch := n.epoch()
@@ -712,7 +712,7 @@ func TestStateDB_StoresEveryQueueChange(t *testing.T) {
 	}, 5*time.Second, 5*time.Millisecond)
 
 	stored := func() []string {
-		db.Flush()
+		require.NoError(t, db.Flush())
 		snap, err := db.Load()
 		require.NoError(t, err)
 		var contents []string

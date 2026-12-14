@@ -49,12 +49,12 @@ type addInstanceBody struct {
 func (h *Hub) addInstance(w http.ResponseWriter, r *http.Request) {
 	var body addInstanceBody
 	if err := jsonapi.ReadLimit(w, r, &body, 16<<10); err != nil {
-		writeError(w, http.StatusBadRequest, "send {\"url\": ..., \"token\": ...}")
+		jsonapi.WriteStatus(w, http.StatusBadRequest, "send {\"url\": ..., \"token\": ...}")
 		return
 	}
 	u, err := url.Parse(body.URL)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		writeError(w, http.StatusBadRequest, "url must be an http or https URL")
+		jsonapi.WriteStatus(w, http.StatusBadRequest, "url must be an http or https URL")
 		return
 	}
 	base := strings.TrimRight(body.URL, "/")
@@ -62,12 +62,12 @@ func (h *Hub) addInstance(w http.ResponseWriter, r *http.Request) {
 	// adds one on the hub's machine with --allow-loopback-instances too,
 	// or the instance would never connect after the next restart.
 	if err := h.checkInstanceURL(base); err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		jsonapi.WriteStatus(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	summary, err := h.fetchSummary(r.Context(), base, body.Token)
 	if err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		jsonapi.WriteStatus(w, http.StatusBadGateway, err.Error())
 		return
 	}
 	id := summary.Instance.ID
@@ -77,7 +77,7 @@ func (h *Hub) addInstance(w http.ResponseWriter, r *http.Request) {
 	if existing, ok := h.store.get(id); ok && existing.URL != base {
 		// Adding a URL is no way to move an instance: the hub would send
 		// its token there.
-		writeError(w, http.StatusConflict, "the hub has "+id+" at "+existing.URL+" already; forget it first")
+		jsonapi.WriteStatus(w, http.StatusConflict, "the hub has "+id+" at "+existing.URL+" already; forget it first")
 		return
 	}
 	instance, _ := h.store.update(id, true, func(i *Instance) {
@@ -153,14 +153,14 @@ type instanceChange struct {
 func (h *Hub) updateInstance(w http.ResponseWriter, r *http.Request) {
 	var body instanceChange
 	if err := jsonapi.ReadLimit(w, r, &body, 4<<10); err != nil || (body.Group == nil && body.Muted == nil && body.Pinned == nil) {
-		writeError(w, http.StatusBadRequest, "send {\"group\": ...}, {\"muted\": ...} or {\"pinned\": ...}")
+		jsonapi.WriteStatus(w, http.StatusBadRequest, "send {\"group\": ...}, {\"muted\": ...} or {\"pinned\": ...}")
 		return
 	}
 	var group string
 	if body.Group != nil {
 		group = strings.Join(strings.Fields(*body.Group), " ")
 		if utf8.RuneCountInString(group) > maxGroupName {
-			writeError(w, http.StatusBadRequest, fmt.Sprintf("a group name has at most %d characters", maxGroupName))
+			jsonapi.WriteStatus(w, http.StatusBadRequest, fmt.Sprintf("a group name has at most %d characters", maxGroupName))
 			return
 		}
 	}
@@ -189,11 +189,11 @@ func (h *Hub) updateInstance(w http.ResponseWriter, r *http.Request) {
 		}
 	})
 	if !ok {
-		writeError(w, http.StatusNotFound, "no such instance")
+		jsonapi.WriteStatus(w, http.StatusNotFound, "no such instance")
 		return
 	}
 	if nothingToMute {
-		writeError(w, http.StatusConflict, "it doesn't need you now: nothing to mute")
+		jsonapi.WriteStatus(w, http.StatusConflict, "it doesn't need you now: nothing to mute")
 		return
 	}
 	jsonapi.Write(w, http.StatusOK, updated.sent(h.clock.Now()))
@@ -220,13 +220,13 @@ type pinsConflict struct {
 func (h *Hub) setPins(w http.ResponseWriter, r *http.Request) {
 	var body pinsBody
 	if err := jsonapi.ReadLimit(w, r, &body, 64<<10); err != nil || body.IDs == nil {
-		writeError(w, http.StatusBadRequest, "send {\"ids\": [...]}: the pinned instances, from the top")
+		jsonapi.WriteStatus(w, http.StatusBadRequest, "send {\"ids\": [...]}: the pinned instances, from the top")
 		return
 	}
 	listed := make(map[string]bool, len(body.IDs))
 	for _, id := range body.IDs {
 		if listed[id] {
-			writeError(w, http.StatusBadRequest, id+" is listed twice")
+			jsonapi.WriteStatus(w, http.StatusBadRequest, id+" is listed twice")
 			return
 		}
 		listed[id] = true
@@ -235,7 +235,7 @@ func (h *Hub) setPins(w http.ResponseWriter, r *http.Request) {
 	var unknown unknownInstanceError
 	switch {
 	case errors.As(err, &unknown):
-		writeError(w, http.StatusNotFound, err.Error())
+		jsonapi.WriteStatus(w, http.StatusNotFound, err.Error())
 		return
 	case errors.Is(err, errPinsDiffer):
 		jsonapi.Write(w, http.StatusConflict, pinsConflict{ErrorBody: jsonapi.ErrorBody{Code: jsonapi.StatusCode(http.StatusConflict), Message: err.Error(), Error: err.Error()}, IDs: pins})
@@ -248,7 +248,7 @@ func (h *Hub) removeInstance(w http.ResponseWriter, r *http.Request) {
 	id := instanceParam(r)
 	h.unwatch(id)
 	if !h.store.remove(id) {
-		writeError(w, http.StatusNotFound, "no such instance")
+		jsonapi.WriteStatus(w, http.StatusNotFound, "no such instance")
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -268,7 +268,7 @@ type forgetBody struct {
 func (h *Hub) forgetStopped(w http.ResponseWriter, r *http.Request) {
 	var body forgetBody
 	if err := jsonapi.ReadLimit(w, r, &body, 64<<10); err != nil || body.IDs == nil {
-		writeError(w, http.StatusBadRequest, "send {\"ids\": [...]}: the stopped instances to forget")
+		jsonapi.WriteStatus(w, http.StatusBadRequest, "send {\"ids\": [...]}: the stopped instances to forget")
 		return
 	}
 	// Under watchMu, so that a run of one that starts meanwhile keeps the

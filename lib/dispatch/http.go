@@ -22,13 +22,20 @@ import (
 )
 
 // MountDispatch adds POST /api/dispatch, for a signed-in browser or a
-// client with the dispatch token.
-func (s *Service) MountDispatch(r chi.Router, signedIn func(*http.Request) bool) {
+// client with the dispatch token. authorize is the hub's: it reports
+// whether r is signed in to the hub, having counted a bearer token that is
+// neither the hub's nor the dispatch token toward its client's limit on
+// wrong tokens, and answered says it refused r already (429).
+func (s *Service) MountDispatch(r chi.Router, authorize func(http.ResponseWriter, *http.Request) (signedIn, answered bool)) {
 	r.Post("/api/dispatch", func(w http.ResponseWriter, r *http.Request) {
+		signedIn, answered := authorize(w, r)
+		if answered {
+			return
+		}
 		// A client with the dispatch token is the workflow's runner, even
 		// on a hub without sign-in.
-		token := s.dispatchToken(r)
-		browser := !token && signedIn(r)
+		token := s.HasDispatchToken(r)
+		browser := !token && signedIn
 		if !browser && !token {
 			jsonapi.WriteError(w, jsonapi.Errorf(http.StatusUnauthorized, "unauthorized", "sign in to the hub, or send the dispatch token"))
 			return
@@ -54,7 +61,10 @@ func (s *Service) MountDispatch(r chi.Router, signedIn func(*http.Request) bool)
 	})
 }
 
-func (s *Service) dispatchToken(r *http.Request) bool {
+// HasDispatchToken reports whether r sends the dispatch token as a bearer
+// token. The hub's authorize, which POST /api/dispatch asks first, counts
+// a wrong one toward its client's limit on wrong tokens.
+func (s *Service) HasDispatchToken(r *http.Request) bool {
 	bearer, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	return ok && s.config.DispatchToken != "" && hmac.Equal([]byte(bearer), []byte(s.config.DispatchToken))
 }

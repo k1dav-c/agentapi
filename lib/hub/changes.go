@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"time"
 
+	"github.com/coder/agentapi/lib/hub/activity"
 	"github.com/coder/agentapi/lib/instanceapi"
 )
 
@@ -54,7 +55,7 @@ type change struct {
 	readAt   string
 	settings hubSettings
 	// who, start and end are changeWork's; who and spend changeSpend's.
-	who        activityWho
+	who        activity.Who
 	start, end time.Time
 	spend      *instanceapi.SummarySpend
 }

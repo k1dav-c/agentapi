@@ -10,6 +10,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/coder/agentapi/lib/instanceapi"
+	"github.com/coder/agentapi/lib/jsonapi"
 )
 
 // instanceParam is the {id} of the route, unescaped: an ID such as
@@ -30,28 +31,28 @@ func (h *Hub) proxy(w http.ResponseWriter, r *http.Request) {
 	id := instanceParam(r)
 	instance, ok := h.store.get(id)
 	if !ok {
-		writeError(w, http.StatusNotFound, "no such instance")
+		jsonapi.WriteStatus(w, http.StatusNotFound, "no such instance")
 		return
 	}
 	switch {
 	case instance.answeredBy != "":
 		// Its approvals would go to another agent.
-		writeError(w, http.StatusBadGateway, "another AgentAPI answers at this instance's URL ("+instance.answeredBy+")")
+		jsonapi.WriteStatus(w, http.StatusBadGateway, "another AgentAPI answers at this instance's URL ("+instance.answeredBy+")")
 		return
 	case instance.Connection != instanceapi.ConnectionConnected:
 		// Only to a URL where the hub reads the instance's summary: one an
 		// event just named gets no request, nor the instance's token,
 		// before it answers as the instance.
-		writeError(w, http.StatusServiceUnavailable, proxyRefusal(instance))
+		jsonapi.WriteStatus(w, http.StatusServiceUnavailable, proxyRefusal(instance))
 		return
 	}
 	if err := h.checkInstanceURL(instance.URL); err != nil {
-		writeError(w, http.StatusBadGateway, "the hub doesn't reach this instance: "+err.Error())
+		jsonapi.WriteStatus(w, http.StatusBadGateway, "the hub doesn't reach this instance: "+err.Error())
 		return
 	}
 	target, err := url.Parse(instance.URL)
 	if err != nil {
-		writeError(w, http.StatusBadGateway, "the instance's URL is invalid")
+		jsonapi.WriteStatus(w, http.StatusBadGateway, "the instance's URL is invalid")
 		return
 	}
 	// The path after /i/<id>, as the browser escaped it.
@@ -61,7 +62,7 @@ func (h *Hub) proxy(w http.ResponseWriter, r *http.Request) {
 		// The instance's webhook is how it reaches the hub; changed from
 		// here, it could send the hub's events, and the token the hub
 		// sends to the URL they name, elsewhere.
-		writeError(w, http.StatusForbidden, "change an instance's webhook on its machine (agentapi hub join or leave), not through the hub")
+		jsonapi.WriteStatus(w, http.StatusForbidden, "change an instance's webhook on its machine (agentapi hub join or leave), not through the hub")
 		return
 	}
 	token := h.tokenFor(instance)
@@ -98,7 +99,7 @@ func (h *Hub) proxy(w http.ResponseWriter, r *http.Request) {
 			return nil
 		},
 		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, err error) {
-			writeError(w, http.StatusBadGateway, "the instance is unreachable: "+err.Error())
+			jsonapi.WriteStatus(w, http.StatusBadGateway, "the instance is unreachable: "+err.Error())
 		},
 	}
 	rp.ServeHTTP(w, r)

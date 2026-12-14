@@ -1,4 +1,4 @@
-package hub
+package activity
 
 import (
 	"cmp"
@@ -252,7 +252,7 @@ func roundUSD(usd float64) float64 {
 // wrapped is the year in review of year in loc at now, with the spans of
 // work going on (ongoing, as days has them). Its days are those of
 // January 1st to December 31st or today, from the first the hub kept.
-func (a *activity) wrapped(loc *time.Location, year int, now time.Time, ongoing map[string]time.Time) wrappedBody {
+func (a *Activity) wrapped(loc *time.Location, year int, now time.Time, ongoing map[string]time.Time) wrappedBody {
 	local := now.In(loc)
 	today := local.Format(time.DateOnly)
 	last := time.Date(year, time.December, 31, 0, 0, 0, 0, loc)
@@ -283,21 +283,21 @@ func (a *activity) wrapped(loc *time.Location, year int, now time.Time, ongoing 
 // getWrapped answers GET /api/wrapped: the year in review of ?year= (the
 // current one by default, none later) in the time zone ?tz= names
 // (timeZone).
-func (h *Hub) getWrapped(w http.ResponseWriter, r *http.Request) {
+func (a *Activity) getWrapped(w http.ResponseWriter, r *http.Request, ongoing Ongoing) {
 	query := r.URL.Query()
 	loc, ok := timeZone(w, query)
 	if !ok {
 		return
 	}
-	now, ongoing := h.store.ongoingWork()
+	now, working := ongoing()
 	year := now.In(loc).Year()
 	if given := query.Get("year"); given != "" {
 		n, err := strconv.Atoi(given)
 		if err != nil || n < wrappedFirstYear || n > year {
-			writeError(w, http.StatusBadRequest, fmt.Sprintf("year must be from %d to %d", wrappedFirstYear, year))
+			jsonapi.WriteStatus(w, http.StatusBadRequest, fmt.Sprintf("year must be from %d to %d", wrappedFirstYear, year))
 			return
 		}
 		year = n
 	}
-	jsonapi.Write(w, http.StatusOK, h.activity.wrapped(loc, year, now, ongoing))
+	jsonapi.Write(w, http.StatusOK, a.wrapped(loc, year, now, working))
 }

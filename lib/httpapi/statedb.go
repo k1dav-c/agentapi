@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
@@ -43,7 +44,16 @@ func restoreState(config ServerConfig, db *statedb.DB, emitter *convstate.EventE
 		return restoredState{}, err
 	}
 	db.OnWriteError(func(err error) {
-		emitter.EmitError(fmt.Sprintf("Failed to save the conversation in the state database; the latest changes won't survive a restart: %v", err), conv.ErrorLevelError)
+		if errors.Is(err, statedb.ErrChangesDropped) {
+			emitter.EmitError(fmt.Sprintf("Failed to save the conversation in the state database; changes were dropped and won't survive a restart: %v", err), conv.ErrorLevelError)
+			return
+		}
+		// The changes are kept and tried again: nothing is lost unless
+		// AgentAPI stops before a write succeeds.
+		emitter.EmitError(fmt.Sprintf("Failed to save the conversation in the state database; trying again, and the latest changes won't survive a restart until it works: %v", err), conv.ErrorLevelWarning)
+	})
+	db.OnWriteRecovered(func() {
+		emitter.EmitError("Saving the conversation in the state database works again.", conv.ErrorLevelWarning)
 	})
 	if snap.Empty() {
 		db.SetMeta(statedb.MetaAgentType, string(config.AgentType))

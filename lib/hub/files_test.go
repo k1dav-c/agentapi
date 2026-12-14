@@ -3,15 +3,19 @@ package hub
 import (
 	"encoding/json"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/coder/quartz"
+	"github.com/go-chi/chi/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/coder/agentapi/lib/hub/providers"
 	"github.com/coder/agentapi/lib/webpush"
 )
 
@@ -96,18 +100,11 @@ func TestProvidersFilePolicy(t *testing.T) {
 	storage, err := openStorage(t, dir)
 	require.NoError(t, err)
 	assertImported(t, path, old)
-	s, err := newProviderStore(storage.db)
+	// The revision and its next one: lib/hub/providers' TestProvidersRevision.
+	s, err := providers.New(providers.Config{DB: storage.db, Logger: slog.New(slog.DiscardHandler), Clock: quartz.NewMock(t)})
 	require.NoError(t, err)
-	list, _, revision := s.state()
-	assert.Equal(t, "3", revision)
+	list := s.Synced()
 	require.Len(t, list, 1)
-	assert.Equal(t, "sk-1", list[0].APIKey)
-	_, err = s.replace("3", []providerChange{{Provider: list[0]}})
-	require.NoError(t, err)
-	again, err := newProviderStore(storage.db)
-	require.NoError(t, err)
-	list, _, revision = again.state()
-	assert.Equal(t, "4", revision)
 	assert.Equal(t, "sk-1", list[0].APIKey)
 
 	for name, content := range map[string]string{
@@ -173,8 +170,19 @@ func TestOpenRouterFilePolicy(t *testing.T) {
 		require.NoError(t, os.WriteFile(path, []byte(test.content), 0o600))
 		storage, err := openStorage(t, dir)
 		require.NoError(t, err, name)
-		b := newPriceBook(storage.db, "", nil, logger, quartz.NewMock(t))
-		assert.Equal(t, test.models, b.status().Models, name)
+		s, err := providers.New(providers.Config{DB: storage.db, Logger: logger, Clock: quartz.NewMock(t)})
+		require.NoError(t, err)
+		router := chi.NewRouter()
+		s.Mount(router)
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/providers", nil))
+		var body struct {
+			Prices struct {
+				Models int `json:"models"`
+			} `json:"prices"`
+		}
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
+		assert.Equal(t, test.models, body.Prices.Models, name)
 		if test.models > 0 {
 			assertImported(t, path, test.content)
 			continue

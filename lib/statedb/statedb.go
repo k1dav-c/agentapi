@@ -20,13 +20,16 @@ import (
 	"sync"
 	"time"
 
+	"github.com/coder/quartz"
 	sqlite "modernc.org/sqlite" // SQLite driver without cgo.
 	sqlite3 "modernc.org/sqlite/lib"
 
 	"github.com/coder/agentapi/internal/version"
 	"github.com/coder/agentapi/lib/agentstate"
 	conv "github.com/coder/agentapi/lib/conversation"
+	"github.com/coder/agentapi/lib/hubdb"
 	"github.com/coder/agentapi/lib/transcript"
+	"github.com/coder/agentapi/lib/writeretry"
 )
 
 // Meta keys.
@@ -144,6 +147,7 @@ func (s Snapshot) NextQueueID() int {
 type DB struct {
 	db     *sql.DB
 	logger *slog.Logger
+	clock  quartz.Clock
 
 	mu      sync.Mutex
 	pending []op
@@ -156,24 +160,66 @@ type DB struct {
 	wake   chan struct{}
 	closed bool
 	// lost is the error that made changes be given up. The file then
-	// misses changes, so Close doesn't mark it clean. failing is set while
-	// writes fail, so onWriteError is called once per outage.
-	lost         error
-	failing      bool
-	onWriteError func(error)
-	done         chan struct{}
-	stop         context.CancelFunc
+	// misses changes, so Close doesn't mark it clean. retries counts the
+	// write attempts in a row that failed, when the next one is due, and
+	// whether onWriteError was called for them.
+	lost             error
+	retries          *writeretry.State
+	onWriteError     func(error)
+	onWriteRecovered func()
+	// begin starts a write's transaction; see WithBegin.
+	begin func(*sql.DB) (*sql.Tx, error)
+	done  chan struct{}
+	stop  context.CancelFunc
 	// writeMu serializes writes, so batches commit in the order they were
 	// taken from pending.
 	writeMu sync.Mutex
+
+	// maxKeptBytes bounds the kept changes: the constant, or less in tests.
+	maxKeptBytes int
+}
+
+// Option changes how Open opens a database.
+type Option func(*options)
+
+type options struct {
+	clock        quartz.Clock
+	begin        func(*sql.DB) (*sql.Tx, error)
+	maxKeptBytes int
+}
+
+// WithClock sets the clock the writes are timed by: their batching, the
+// retries of failed ones and how long Close waits. nil is the real clock.
+func WithClock(clock quartz.Clock) Option {
+	return func(o *options) { o.clock = clock }
+}
+
+// WithBegin sets how a write starts its transaction on the database: a
+// write fails with the error begin returns. Tests use it to show what a
+// file that can't be written does. nil is (*sql.DB).Begin.
+func WithBegin(begin func(*sql.DB) (*sql.Tx, error)) Option {
+	return func(o *options) { o.begin = begin }
 }
 
 // Open opens or creates the database at path, and its directory. Both are
 // created accessible to their owner only: they hold the conversation. A
 // file can be open in one AgentAPI at a time.
-func Open(path string, logger *slog.Logger) (*DB, error) {
+func Open(path string, logger *slog.Logger, opts ...Option) (*DB, error) {
 	if logger == nil {
 		logger = slog.Default()
+	}
+	var o options
+	for _, opt := range opts {
+		opt(&o)
+	}
+	if o.clock == nil {
+		o.clock = quartz.NewReal()
+	}
+	if o.begin == nil {
+		o.begin = (*sql.DB).Begin
+	}
+	if o.maxKeptBytes == 0 {
+		o.maxKeptBytes = maxKeptBytes
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, fmt.Errorf("create state database directory: %w", err)
@@ -209,12 +255,17 @@ func Open(path string, logger *slog.Logger) (*DB, error) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	d := &DB{
-		db:     sqlDB,
-		logger: logger,
-		index:  make(map[string]int),
-		wake:   make(chan struct{}, 1),
-		done:   make(chan struct{}),
-		stop:   cancel,
+		db:      sqlDB,
+		logger:  logger,
+		clock:   o.clock,
+		begin:   o.begin,
+		index:   make(map[string]int),
+		retries: writeretry.New(retryBackoff, reportAfter, o.clock),
+		wake:    make(chan struct{}, 1),
+		done:    make(chan struct{}),
+		stop:    cancel,
+
+		maxKeptBytes: o.maxKeptBytes,
 	}
 	go d.writeLoop(ctx)
 	return d, nil
@@ -324,7 +375,7 @@ func (d *DB) loadMeta(snap *Snapshot) error {
 		}
 		snap.Meta[k] = v
 	}
-	if err := closeRows(rows); err != nil {
+	if err := hubdb.CloseRows(rows); err != nil {
 		return err
 	}
 	_, snap.Clean = snap.Meta[metaClean]
@@ -374,20 +425,15 @@ func (d *DB) scanJSON(table, query string, decode func(seq uint64, data []byte) 
 	if skipped > 0 {
 		d.logger.Warn("Skipped rows of the state database that can't be read", "table", table, "rows", skipped, "error", skipErr)
 	}
-	return closeRows(rows)
-}
-
-func closeRows(rows *sql.Rows) error {
-	if err := rows.Err(); err != nil {
-		_ = rows.Close()
-		return err
-	}
-	return rows.Close()
+	return hubdb.CloseRows(rows)
 }
 
 // Close writes what is pending and closes the database. Unless changes
 // were lost, the file is marked as closed cleanly (see Snapshot.Clean).
-// Changes that couldn't be written are reported in the error.
+// Changes that couldn't be written are reported in the error (wrapping
+// ErrChangesDropped). A write that keeps failing is tried a few times;
+// Close gives up waiting for it after closeTimeout, leaving the file open
+// until the process exits.
 func (d *DB) Close() error {
 	d.mu.Lock()
 	if d.closed {
@@ -398,13 +444,20 @@ func (d *DB) Close() error {
 	d.closed = true
 	d.mu.Unlock()
 	d.stop()
-	<-d.done
+	timeout := d.clock.NewTimer(closeTimeout, "statedb", "close")
+	defer timeout.Stop()
+	select {
+	case <-d.done:
+	case <-timeout.C:
+		// The write hangs. Closing the connection would wait for it too.
+		return fmt.Errorf("%w: the final write did not finish in %s", ErrChangesDropped, closeTimeout)
+	}
 	d.mu.Lock()
 	lost := d.lost
 	d.mu.Unlock()
 	var errs []error
 	if lost != nil {
-		errs = append(errs, fmt.Errorf("changes to the state database were lost: %w", lost))
+		errs = append(errs, lost)
 	} else if err := d.apply([]op{{run: metaWrite(metaClean, "1")}, {run: metaWrite(metaWriterVersion, version.Version)}}); err != nil {
 		errs = append(errs, fmt.Errorf("mark the state database as closed: %w", err))
 	}
