@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/coder/agentapi/lib/hubdb"
 	"github.com/coder/agentapi/lib/transcript"
 )
 
@@ -254,7 +255,7 @@ func (d *DB) scanRange(table, key string, lo, end int, fn func(key int, data []b
 			}
 			chunk = append(chunk, r)
 		}
-		if err := closeRows(rows); err != nil {
+		if err := hubdb.CloseRows(rows); err != nil {
 			return err
 		}
 		if len(chunk) == 0 {

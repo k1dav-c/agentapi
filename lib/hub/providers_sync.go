@@ -5,7 +5,6 @@ import (
 	"io"
 	"net/http"
 
-	"github.com/coder/agentapi/lib/hub/internal/hubkit"
 	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/jsonapi"
 	"github.com/coder/agentapi/lib/provider"
@@ -18,7 +17,7 @@ import (
 func (h *Hub) syncProviders(w http.ResponseWriter, r *http.Request) {
 	body, err := io.ReadAll(io.LimitReader(r.Body, 64<<10))
 	if err != nil {
-		hubkit.WriteError(w, http.StatusBadRequest, "unreadable request")
+		jsonapi.WriteStatus(w, http.StatusBadRequest, "unreadable request")
 		return
 	}
 	if err := instanceapi.Verify(h.config.Secret, r.Header, body, h.clock.Now()); err != nil {
@@ -26,18 +25,18 @@ func (h *Hub) syncProviders(w http.ResponseWriter, r *http.Request) {
 			h.logger.Warn("Refused a request for the model providers with an invalid or missing signature, or more than 10 minutes off",
 				"reason", err, "from", r.RemoteAddr, "refused_since_last_logged", suppressed)
 		}
-		hubkit.WriteError(w, http.StatusUnauthorized, "invalid signature: "+err.Error())
+		jsonapi.WriteStatus(w, http.StatusUnauthorized, "invalid signature: "+err.Error())
 		return
 	}
 	var request provider.SyncRequest
 	if err := json.Unmarshal(body, &request); err != nil || request.Nonce == "" {
-		hubkit.WriteError(w, http.StatusBadRequest, `send {"nonce": ...}`)
+		jsonapi.WriteStatus(w, http.StatusBadRequest, `send {"nonce": ...}`)
 		return
 	}
 	list := h.providers.Synced()
 	sealed, err := provider.Seal(h.config.Secret, list)
 	if err != nil {
-		hubkit.WriteError(w, http.StatusInternalServerError, "failed to seal the model providers")
+		jsonapi.WriteStatus(w, http.StatusInternalServerError, "failed to seal the model providers")
 		return
 	}
 	proof := instanceapi.Sign(h.config.Secret, request.Nonce, []byte(sealed))

@@ -15,7 +15,6 @@ import (
 	"github.com/coder/quartz"
 	"golang.org/x/sync/singleflight"
 
-	"github.com/coder/agentapi/lib/hub/internal/hubkit"
 	"github.com/coder/agentapi/lib/hubdb"
 	"github.com/coder/agentapi/lib/jsonapi"
 	"github.com/coder/agentapi/lib/provider"
@@ -127,7 +126,7 @@ type priceBook struct {
 func newPriceBook(db *hubdb.DB, url string, client *http.Client, logger *slog.Logger, clock quartz.Clock) *priceBook {
 	b := &priceBook{url: url, db: db, client: client, logger: logger, clock: clock, listed: map[string]listedModels{}}
 	var cache priceCache
-	loaded, err := hubkit.LoadDocument(db, DocOpenRouter, &cache, openRouterPolicy)
+	loaded, err := hubdb.LoadDocument(db, DocOpenRouter, &cache, openRouterPolicy)
 	if err != nil {
 		logger.Warn("Failed to read the hub's copy of OpenRouter's prices; it gets them again", "error", err)
 		return b
@@ -265,7 +264,7 @@ func (b *priceBook) saveLocked() error {
 	if err != nil {
 		return err
 	}
-	return hubkit.SaveDocument(b.db, DocOpenRouter, priceCacheFormat, data)
+	return hubdb.SaveDocument(b.db, DocOpenRouter, priceCacheFormat, data)
 }
 
 // models are p's models to price: those it defines, else those it listed
@@ -385,7 +384,7 @@ func (s *Service) withPrices(body *providersBody) {
 // answers them, with the error in prices.error.
 func (s *Service) refreshPrices(w http.ResponseWriter, r *http.Request) {
 	if !s.prices.enabled() {
-		hubkit.WriteError(w, http.StatusConflict, "this hub doesn't look prices up on OpenRouter")
+		jsonapi.WriteStatus(w, http.StatusConflict, "this hub doesn't look prices up on OpenRouter")
 		return
 	}
 	list, _, _ := s.store.state()

@@ -16,6 +16,7 @@ import (
 
 	"github.com/coder/agentapi/lib/agentstate"
 	conv "github.com/coder/agentapi/lib/conversation"
+	"github.com/coder/agentapi/lib/hubdb"
 )
 
 // A row Load can't decode is skipped, and logged: the server still starts
@@ -114,7 +115,7 @@ func metaOf(t *testing.T, db *sql.DB) map[string]string {
 		require.NoError(t, rows.Scan(&k, &v))
 		meta[k] = v
 	}
-	require.NoError(t, closeRows(rows))
+	require.NoError(t, hubdb.CloseRows(rows))
 	return meta
 }
 

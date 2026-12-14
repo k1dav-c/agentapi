@@ -12,7 +12,6 @@ import (
 
 	"github.com/coder/agentapi/lib/dispatch"
 	"github.com/coder/agentapi/lib/hub/activity"
-	"github.com/coder/agentapi/lib/hub/internal/hubkit"
 	"github.com/coder/agentapi/lib/hub/providers"
 	"github.com/coder/agentapi/lib/hubdb"
 )
@@ -226,7 +225,7 @@ func (s *Storage) importLegacy(statePath string, opts StorageOptions) error {
 		{activity.Path(statePath), func(tx *sql.Tx, path string) (bool, error) {
 			return activity.Import(tx, path, s.logger, opts.Now())
 		}},
-		{filepath.Join(dir, "push.json"), hubkit.ImportDocument(docPush, pushVersion, pushPolicy, func() any { return &pushFile{} }, s.logger)},
+		{filepath.Join(dir, "push.json"), hubdb.ImportDocument(docPush, pushVersion, pushPolicy, func() any { return &pushFile{} }, s.logger)},
 		{filepath.Join(dir, "providers.json"), providers.ImportProviders(s.logger)},
 		{filepath.Join(dir, "openrouter.json"), providers.ImportPrices(s.logger)},
 	}
@@ -329,5 +328,5 @@ func (d dispatchStore) LoadApp() ([]byte, error) {
 }
 
 func (d dispatchStore) SaveApp(data []byte) error {
-	return hubkit.SaveDocument(d.db, docGitHubApp, appVersion, data)
+	return hubdb.SaveDocument(d.db, docGitHubApp, appVersion, data)
 }

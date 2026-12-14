@@ -9,7 +9,6 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"github.com/coder/agentapi/lib/hub/internal/hubkit"
 	"github.com/coder/agentapi/lib/jsonapi"
 	"github.com/coder/agentapi/lib/webpush"
 )
@@ -92,15 +91,15 @@ func (h *Hub) getPush(w http.ResponseWriter, _ *http.Request) {
 func (h *Hub) putPushSubscription(w http.ResponseWriter, r *http.Request) {
 	var body pushSubscribeBody
 	if err := jsonapi.ReadLimit(w, r, &body, 8<<10); err != nil {
-		hubkit.WriteError(w, http.StatusBadRequest, "send a push subscription: {\"endpoint\": ..., \"keys\": {\"p256dh\": ..., \"auth\": ...}}")
+		jsonapi.WriteStatus(w, http.StatusBadRequest, "send a push subscription: {\"endpoint\": ..., \"keys\": {\"p256dh\": ..., \"auth\": ...}}")
 		return
 	}
 	if err := body.Validate(); err != nil {
-		hubkit.WriteError(w, http.StatusBadRequest, err.Error())
+		jsonapi.WriteStatus(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	if err := checkPushService(body.Endpoint, h.push.hosts); err != nil {
-		hubkit.WriteError(w, http.StatusBadRequest, err.Error())
+		jsonapi.WriteStatus(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	now := h.clock.Now()
@@ -114,7 +113,7 @@ func (h *Hub) putPushSubscription(w http.ResponseWriter, r *http.Request) {
 	}
 	kept, err := h.push.devices.renew(sub, body.Enable)
 	if err != nil {
-		hubkit.WriteError(w, http.StatusGone, err.Error())
+		jsonapi.WriteStatus(w, http.StatusGone, err.Error())
 		return
 	}
 	jsonapi.Write(w, http.StatusOK, kept.device())
@@ -123,7 +122,7 @@ func (h *Hub) putPushSubscription(w http.ResponseWriter, r *http.Request) {
 func readEndpoint(w http.ResponseWriter, r *http.Request) (string, bool) {
 	var body pushEndpointBody
 	if err := jsonapi.ReadLimit(w, r, &body, 8<<10); err != nil || body.Endpoint == "" {
-		hubkit.WriteError(w, http.StatusBadRequest, "send {\"endpoint\": ...}")
+		jsonapi.WriteStatus(w, http.StatusBadRequest, "send {\"endpoint\": ...}")
 		return "", false
 	}
 	return body.Endpoint, true
@@ -152,16 +151,16 @@ func (h *Hub) listPushDevices(w http.ResponseWriter, _ *http.Request) {
 func (h *Hub) patchPushDevice(w http.ResponseWriter, r *http.Request) {
 	var change pushPrefsChange
 	if err := jsonapi.ReadLimit(w, r, &change, 8<<10); err != nil {
-		hubkit.WriteError(w, http.StatusBadRequest, "send the settings to change: {\"finished\", \"issues\", \"quiet_hours\", \"groups\", \"pinned\"}")
+		jsonapi.WriteStatus(w, http.StatusBadRequest, "send the settings to change: {\"finished\", \"issues\", \"quiet_hours\", \"groups\", \"pinned\"}")
 		return
 	}
 	if err := change.validate(); err != nil {
-		hubkit.WriteError(w, http.StatusBadRequest, err.Error())
+		jsonapi.WriteStatus(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	sub, ok := h.push.devices.update(chi.URLParam(r, "id"), func(sub *pushSubscription) { change.apply(&sub.PushPrefs) })
 	if !ok {
-		hubkit.WriteError(w, http.StatusNotFound, "no such device")
+		jsonapi.WriteStatus(w, http.StatusNotFound, "no such device")
 		return
 	}
 	jsonapi.Write(w, http.StatusOK, sub.device())
@@ -172,7 +171,7 @@ func (h *Hub) patchPushDevice(w http.ResponseWriter, r *http.Request) {
 // still has push on, gets 410 when it renews it, and turns push off.
 func (h *Hub) deletePushDevice(w http.ResponseWriter, r *http.Request) {
 	if !h.push.devices.revoke(chi.URLParam(r, "id")) {
-		hubkit.WriteError(w, http.StatusNotFound, "no such device")
+		jsonapi.WriteStatus(w, http.StatusNotFound, "no such device")
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -190,7 +189,7 @@ func (h *Hub) testPush(w http.ResponseWriter, r *http.Request) {
 	}
 	sub, ok := h.push.devices.find(endpoint)
 	if !ok || sub.expired(h.clock.Now()) {
-		hubkit.WriteError(w, http.StatusNotFound, "the hub doesn't push to this browser")
+		jsonapi.WriteStatus(w, http.StatusNotFound, "the hub doesn't push to this browser")
 		return
 	}
 	payload := pushPayload{Kind: pushTest, Title: "Tendyard Hub", Body: "Notifications reach this device.", Tag: "agentapi-hub-test", Badge: h.needingYou()}
@@ -200,10 +199,10 @@ func (h *Hub) testPush(w http.ResponseWriter, r *http.Request) {
 	case err == nil:
 		w.WriteHeader(http.StatusNoContent)
 	case errors.Is(err, webpush.ErrGone):
-		hubkit.WriteError(w, http.StatusGone, "the push service ended this subscription; turn push on again")
+		jsonapi.WriteStatus(w, http.StatusGone, "the push service ended this subscription; turn push on again")
 	case errors.As(err, &status):
-		hubkit.WriteError(w, http.StatusBadGateway, err.Error())
+		jsonapi.WriteStatus(w, http.StatusBadGateway, err.Error())
 	default:
-		hubkit.WriteError(w, http.StatusBadGateway, "couldn't reach the push service: "+err.Error())
+		jsonapi.WriteStatus(w, http.StatusBadGateway, "couldn't reach the push service: "+err.Error())
 	}
 }

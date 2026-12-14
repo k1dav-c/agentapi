@@ -3,8 +3,12 @@ package hubdb
 import (
 	"database/sql"
 	"errors"
+	"log/slog"
+	"os"
 	"sync"
 	"time"
+
+	"github.com/coder/agentapi/lib/jsonstate"
 )
 
 // Querier is what reads: the database, or a transaction.
@@ -36,6 +40,60 @@ func PutDocument(tx Execer, name string, version int, data []byte) error {
 	}
 	_, err := tx.Exec("INSERT INTO documents (name, version, data) VALUES (?, ?, ?) ON CONFLICT (name) DO UPDATE SET version = excluded.version, data = excluded.data", name, version, data)
 	return err
+}
+
+// LoadDocument reads the document name into v under policy (its version
+// and what a damaged one does, as its file had) and reports whether there
+// was one; nil db keeps none.
+func LoadDocument(db *DB, name string, v any, policy jsonstate.Options) (bool, error) {
+	if db == nil {
+		return false, nil
+	}
+	data, _, err := GetDocument(db.SQL(), name)
+	if err != nil || data == nil {
+		return false, err
+	}
+	if err := jsonstate.Decode(name+" in "+db.Path(), data, v, policy); err != nil {
+		var version *jsonstate.VersionError
+		if policy.OnDamaged == jsonstate.Fail || (errors.As(err, &version) && version.Newer() && policy.NewerFails) {
+			return false, err
+		}
+		return false, nil
+	}
+	return true, nil
+}
+
+// SaveDocument keeps data as the document name at once; nil db keeps
+// none.
+func SaveDocument(db *DB, name string, version int, data []byte) error {
+	if db == nil {
+		return nil
+	}
+	return db.Update(func(tx *sql.Tx) error { return PutDocument(tx, name, version, data) })
+}
+
+// ImportDocument imports a file the database keeps whole, as the document
+// name of version, under its policy, read into a new value of its type
+// (newValue) as the hub reads it: one that fails stops the hub; one
+// dropped or moved aside is left out.
+func ImportDocument(name string, version int, policy jsonstate.Options, newValue func() any, logger *slog.Logger) func(*sql.Tx, string) (bool, error) {
+	return func(tx *sql.Tx, path string) (bool, error) {
+		res, err := jsonstate.Load(path, newValue(), policy)
+		if err != nil {
+			return false, err
+		}
+		if !res.Loaded {
+			if res.Damaged != nil {
+				logger.Warn("A file of the hub doesn't parse; not imported", "file", path, "moved_to", res.MovedTo, "error", res.Damaged)
+			}
+			return false, nil
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return false, err
+		}
+		return true, PutDocument(tx, name, version, data)
+	}
 }
 
 // GetMeta returns the meta value key, "" when there is none.

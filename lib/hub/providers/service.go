@@ -16,7 +16,6 @@ import (
 	"github.com/coder/quartz"
 	"github.com/go-chi/chi/v5"
 
-	"github.com/coder/agentapi/lib/hub/internal/hubkit"
 	"github.com/coder/agentapi/lib/hubdb"
 	"github.com/coder/agentapi/lib/jsonstate"
 	"github.com/coder/agentapi/lib/provider"
@@ -42,12 +41,12 @@ var (
 
 // ImportProviders imports providers.json of a hub before the database.
 func ImportProviders(logger *slog.Logger) func(*sql.Tx, string) (bool, error) {
-	return hubkit.ImportDocument(DocProviders, providersVersion, providersPolicy, func() any { return &providersFile{} }, logger)
+	return hubdb.ImportDocument(DocProviders, providersVersion, providersPolicy, func() any { return &providersFile{} }, logger)
 }
 
 // ImportPrices imports openrouter.json of a hub before the database.
 func ImportPrices(logger *slog.Logger) func(*sql.Tx, string) (bool, error) {
-	return hubkit.ImportDocument(DocOpenRouter, priceCacheFormat, openRouterPolicy, func() any { return &priceCache{} }, logger)
+	return hubdb.ImportDocument(DocOpenRouter, priceCacheFormat, openRouterPolicy, func() any { return &priceCache{} }, logger)
 }
 
 // WireTypes are the bodies of the providers' routes, for the hub's schema.

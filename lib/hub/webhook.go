@@ -13,7 +13,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/coder/agentapi/lib/hub/internal/hubkit"
 	"github.com/coder/agentapi/lib/hubdb"
 	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/jsonstate"
@@ -136,7 +135,7 @@ func newDeliveries(db *hubdb.DB, now func() time.Time) (*deliveries, error) {
 	if db == nil {
 		return d, nil
 	}
-	err := hubkit.Each(db.SQL(), "SELECT id, expires FROM deliveries", func(scan func(...any) error) error {
+	err := hubdb.Each(db.SQL(), "SELECT id, expires FROM deliveries", func(scan func(...any) error) error {
 		var id string
 		var expires int64
 		if err := scan(&id, &expires); err != nil {
