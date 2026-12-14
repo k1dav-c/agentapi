@@ -235,11 +235,59 @@ export function recentWindow(session: CachedSession): CachedSession | null {
   const {tasks} = session;
   const pages = tasks.length > 0 && tasks.every((task) => typeof task.number === "number");
   if (!pages) return fits(session) ? session : null;
-  for (let keep = Math.min(tasks.length, CACHED_TASKS); keep > 0; keep--) {
-    const recent = keep === tasks.length ? session : fromTask(session, tasks[tasks.length - keep]);
-    if (fits(recent)) return recent;
+  if (fits(session) && tasks.length <= CACHED_TASKS) return session;
+  const keep = tasksThatFit(session);
+  if (keep === 0) return null;
+  return keep === tasks.length ? session : fromTask(session, tasks[tasks.length - keep]);
+}
+
+// tasksThatFit returns how many of session's latest tasks, up to
+// CACHED_TASKS and fewer than all of them, fromTask keeps within
+// MAX_CACHED_RECORDS_PER_SERVER records: 0 when not even the latest one
+// fits. One pass over the lists counts, for each message, the fewest of
+// the latest tasks that hold it.
+function tasksThatFit(session: CachedSession): number {
+  const {tasks} = session;
+  // The candidate first tasks, oldest first; all of them would be the
+  // whole session, which the caller checks.
+  const most = Math.min(tasks.length - 1, CACHED_TASKS);
+  if (most <= 0) return 0;
+  const firsts = tasks.slice(tasks.length - most);
+  const ids = firsts.map((task) => task.id);
+  const starts = firsts.map((task) => Date.parse(task.started_at));
+  // added[k] counts the records kept from k of the latest tasks on.
+  const added = new Array<number>(most + 1).fill(0);
+  const add = (thresholds: number[], value: number) => {
+    const index = lastAtMost(thresholds, value);
+    if (index >= 0) added[most - index]++;
+  };
+  for (const task of firsts) add(ids, task.id);
+  for (const message of session.messages) add(ids, message.id);
+  for (const message of session.richMessages) {
+    if (message.task_id !== undefined) add(ids, message.task_id);
+    else add(starts, richMessageTime(message));
   }
-  return null;
+  let records = session.requests.length;
+  let keep = 0;
+  for (let k = 1; k <= most; k++) {
+    records += added[k];
+    if (records > MAX_CACHED_RECORDS_PER_SERVER) break;
+    keep = k;
+  }
+  return keep;
+}
+
+// lastAtMost returns the index of the last of sorted that is at most
+// value, -1 when none is.
+function lastAtMost(sorted: number[], value: number): number {
+  let low = 0;
+  let high = sorted.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (sorted[middle] <= value) low = middle + 1;
+    else high = middle;
+  }
+  return low - 1;
 }
 
 // fits says whether session's records are few enough to cache.

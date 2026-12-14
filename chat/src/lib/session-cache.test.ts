@@ -10,6 +10,7 @@ import {
   cachesToEvict,
   loadSession,
   parseCachedSession,
+  recentWindow,
   type CacheMeta,
   type CacheStorage,
   type CachedSession,
@@ -452,5 +453,76 @@ describe("cachesToEvict", () => {
       {scope: "s", usedAt: now, records: 1},
     ];
     expect(cachesToEvict(caches, now, "open")).toEqual(["open", "huge"]);
+  });
+});
+
+describe("recentWindow", () => {
+  // The window as it was found before the single pass: try the latest
+  // CACHED_TASKS tasks, then one fewer, until they fit.
+  function reference(session: CachedSession): CachedSession | null {
+    const size = (s: CachedSession) => s.messages.length + s.richMessages.length + s.requests.length + s.tasks.length;
+    const {tasks} = session;
+    for (let keep = Math.min(tasks.length, CACHED_TASKS); keep > 0; keep--) {
+      if (keep === tasks.length) {
+        if (size(session) <= MAX_CACHED_RECORDS_PER_SERVER) return session;
+        continue;
+      }
+      const first = tasks[tasks.length - keep];
+      const since = Date.parse(first.started_at);
+      const recent = {
+        ...session,
+        tasks: tasks.filter((task) => task.id >= first.id),
+        messages: session.messages.filter((message) => message.id >= first.id),
+        richMessages: session.richMessages.filter((message) =>
+          message.task_id !== undefined ? message.task_id >= first.id : Date.parse(message.timestamp) >= since,
+        ),
+      };
+      if (size(recent) <= MAX_CACHED_RECORDS_PER_SERVER) return recent;
+    }
+    return null;
+  }
+
+  // A conversation of n tasks with random sizes, some rich messages
+  // without a task, and some requests.
+  function randomSession(seed: number, n: number, perTask: number): CachedSession {
+    let state = seed;
+    const random = () => ((state = (state * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
+    const messages: Message[] = [];
+    const richMessages: RichMessage[] = [];
+    const tasks: ServerTask[] = [];
+    const at = (minute: number) => new Date(Date.UTC(2026, 11, 1, 0, minute)).toISOString();
+    let minute = 0;
+    // A rich message before the first task.
+    richMessages.push({message_id: "pre", role: "assistant", content: [], timestamp: at(minute++)} as RichMessage);
+    for (let i = 0; i < n; i++) {
+      const id = messages.length;
+      const started = minute++;
+      messages.push({id, role: "user", content: `t${i}`, time: at(started)} as Message);
+      tasks.push({id, number: i + 1, status: "completed", started_at: at(started)} as unknown as ServerTask);
+      const count = Math.floor(random() * perTask);
+      for (let j = 0; j < count; j++) {
+        const withTask = random() < 0.8;
+        richMessages.push({message_id: `r${i}-${j}`, role: "assistant", content: [], timestamp: at(minute++), ...(withTask ? {task_id: id} : {})} as RichMessage);
+      }
+      messages.push({id: id + 1, role: "agent", content: "ok", time: at(minute++)} as Message);
+    }
+    return {epoch: "e", seq: 1, messages, richMessages, requests: [], tasks};
+  }
+
+  test("keeps what trying fewer tasks one at a time kept", () => {
+    const perTask = [1, 50, 400, 900, 1500, 11_000];
+    for (let seed = 1; seed <= 6; seed++) {
+      for (const n of [1, 2, 5, CACHED_TASKS, CACHED_TASKS + 1, 30]) {
+        const session = randomSession(seed, n, perTask[seed % perTask.length]);
+        const got = recentWindow(session);
+        const want = reference(session);
+        expect(got === null).toBe(want === null);
+        if (got && want) {
+          expect(got.tasks.map((task) => task.id)).toEqual(want.tasks.map((task) => task.id));
+          expect(got.messages.length).toBe(want.messages.length);
+          expect(got.richMessages.map((message) => message.message_id)).toEqual(want.richMessages.map((message) => message.message_id));
+        }
+      }
+    }
   });
 });
