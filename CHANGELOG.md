@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Features
+
+- The file viewer opens files in the machine's temporary directory (`/tmp`, `$TMPDIR`) by their
+  absolute path, such as a pull request's body an agent wrote to `/tmp`, instead of refusing them
+  as outside the working directory. A file there is opened inside that directory, so a symlink
+  can't lead out; the rest of the machine stays refused.
+
 ## v5.21.0
 
 ### Features
