@@ -17,6 +17,10 @@
   more than 10,000 records) instead of everything it ever loaded; earlier tasks load from the
   server when scrolled to, as after a fresh connection. Old caches are evicted on save, at most
   once a minute, as well as on load.
+- A state database write that fails is encoded once, and its retries reuse the bytes. The changes
+  kept while writes fail are bounded by size (64 MiB), so large tool outputs can't hold unbounded
+  memory.
+- The chat finds that window in one pass over the conversation instead of up to 20.
 
 ### Bug fixes
 
@@ -25,20 +29,24 @@
 - The hub docs said it honors `ALL_PROXY`; it honors `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY`.
 - A state database write that fails is kept and retried (50 ms, doubling to 30 s) instead of
   dropped. After 4 failures in a row the chat shows a warning, and it clears when a write
-  succeeds. Past 20,000 kept changes the server drops them, shows an error, and leaves the
-  database marked as not closed cleanly. Shutdown retries for up to 10
-  seconds.
+  succeeds. Past 64 MiB of kept changes the server drops them, shows an error, and leaves the
+  database marked as not closed cleanly. Shutdown retries for up to 10 seconds.
 - SIGUSR1 logs an error when saving the state database fails, instead of reporting success.
 
 ### Internal
 
 - `native.DefaultPermissionMode` picks the mode for a session with no mode chosen.
 - `lib/hub` moves the activity and year in review to `lib/hub/activity`, the model providers and
-  prices to `lib/hub/providers`, and shared document helpers to `lib/hub/internal/hubkit`.
-- `statedb`: `Flush` returns an error; `OnWriteRecovered`, `ErrChangesDropped` and
-  `FailWritesForTest` are new.
-- The `/upload` tests wait for the server's startup prune before aging uploads, which fixes a
-  flaky test.
+  prices to `lib/hub/providers`; the document and row helpers they share are in `lib/hubdb`, and
+  JSON error answers use `jsonapi.WriteStatus`.
+- The hub authorizes every route that takes a bearer token through one function, which counts
+  wrong tokens toward the sign-in limit; a test walks the hub's routes so a new one can't skip it.
+- `lib/writeretry` holds the failing-write state (backoff, report once, recovery) that
+  `lib/statedb`, `lib/hubdb` and `lib/jsonstate` share; the webhook retries use its `Backoff`.
+- `statedb`: `Flush` returns an error; `OnWriteRecovered`, `ErrChangesDropped`, and the `Open`
+  options `WithClock` and `WithBegin` are new. Its tests run on a mock clock.
+- The server's first prune of unused uploads runs before it starts serving, which fixes a flaky
+  `/upload` test.
 
 ## v5.19.0
 
