@@ -103,6 +103,17 @@ describe("ProcessedMessage links", () => {
     expect(html).toContain("main");
   });
 
+  test("an ordered list that doesn't begin at 1 keeps its numbers", () => {
+    const html = render("- note\n\n5. Five\n6. Six", true);
+    expect(html).toMatch(/<ol[^>]* start="5"/);
+  });
+
+  test("a table column keeps its alignment", () => {
+    const html = render("| Left | Mid | Right |\n| :-- | :-: | --: |\n| a | b | c |", true);
+    expect(html).toMatch(/<th[^>]*style="text-align:center"[^>]*>Mid<\/th>/);
+    expect(html).toMatch(/<td[^>]*style="text-align:right"[^>]*>c<\/td>/);
+  });
+
   test("renders blockquotes with a visible rule", () => {
     const html = render("> Important context", true);
     expect(html).toContain("<blockquote");

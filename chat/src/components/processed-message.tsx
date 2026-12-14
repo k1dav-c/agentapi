@@ -208,8 +208,10 @@ function markdownComponents(linkFilePaths: boolean): Components {
         {children}
       </ul>
     ),
-    ol: ({children, ...props}) => (
-      <ol {...sourceProps(props)} className="my-3 list-outside list-decimal space-y-1 pl-6 marker:font-mono marker:text-[0.8em] marker:text-muted-foreground">
+    // start: a list that doesn't begin at 1 (5. after other text) keeps
+    // its numbers.
+    ol: ({children, start, ...props}) => (
+      <ol {...sourceProps(props)} start={start} className="my-3 list-outside list-decimal space-y-1 pl-6 marker:font-mono marker:text-[0.8em] marker:text-muted-foreground">
         {children}
       </ol>
     ),
@@ -225,13 +227,14 @@ function markdownComponents(linkFilePaths: boolean): Components {
     thead: ({children, ...props}) => (
       <thead {...sourceProps(props)} className="bg-muted/70">{children}</thead>
     ),
-    th: ({children, ...props}) => (
-      <th {...sourceProps(props)} className="border-b border-r px-3 py-2 font-semibold last:border-r-0">
+    // style: a column's alignment (| :-: |) comes as text-align.
+    th: ({children, style, ...props}) => (
+      <th {...sourceProps(props)} style={style} className="border-b border-r px-3 py-2 font-semibold last:border-r-0">
         {children}
       </th>
     ),
-    td: ({children, ...props}) => (
-      <td {...sourceProps(props)} className="border-b border-r px-3 py-2 align-top last:border-r-0">
+    td: ({children, style, ...props}) => (
+      <td {...sourceProps(props)} style={style} className="border-b border-r px-3 py-2 align-top last:border-r-0">
         {children}
       </td>
     ),
