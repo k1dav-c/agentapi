@@ -1330,8 +1330,9 @@ of the content's SHA-256, so a path never changes; unused ones are removed after
   requests those cookies keep open end with it (`requireSession` ties them to
   the epoch's context), and the push devices their sessions renewed go
   (`pushStore.endSessions`). Wrong tokens, at sign-in and as bearer tokens
-  (`checkBearer`, also on `GET /api/session`; `limitDispatch` on
-  `POST /api/dispatch`, where the dispatch token is right too), count per connection address
+  (`authorize` in `session.go`, which every route that takes one goes
+  through: `requireSession`, `GET /api/session` and `POST /api/dispatch`,
+  where the dispatch token is right too), count per connection address
   (an IPv6 one's /64) in `signin_limit.go`: 10 in 10 minutes refuse the
   address (429, `Retry-After`) until the oldest leaves the window, at most
   4,096 addresses kept. The proxy drops their cookies and `Authorization`, `Origin`,
