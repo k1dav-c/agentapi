@@ -1,6 +1,6 @@
 import {describe, expect, test} from "bun:test";
 import {renderToStaticMarkup} from "react-dom/server";
-import {ProcessedMessage} from "./processed-message";
+import {MarkdownDocument, ProcessedMessage} from "./processed-message";
 import {FileViewerContext} from "./file-viewer-context";
 import {TooltipProvider} from "./ui/tooltip";
 
@@ -106,6 +106,33 @@ describe("ProcessedMessage links", () => {
   test("an ordered list that doesn't begin at 1 keeps its numbers", () => {
     const html = render("- note\n\n5. Five\n6. Six", true);
     expect(html).toMatch(/<ol[^>]* start="5"/);
+  });
+
+  test("numbered lines after text start a list, from their number", () => {
+    const html = render("Still to check:\n3. **Smoke test**: run it\non the VM\n4. LINE\n- DMs arrive", true);
+    expect(html).toMatch(/<p[^>]*>Still to check:<\/p>/);
+    expect(html).toMatch(/<ol[^>]* start="3"/);
+    expect(html).toMatch(/<li[^>]*><strong[^>]*>Smoke test<\/strong>: run it<br\/>\s*on the VM<\/li>/);
+    expect(html).toMatch(/<li[^>]*>LINE<\/li>/);
+    expect(html).toContain("<ul");
+    expect(html).not.toContain("3. ");
+  });
+
+  test("a numbered line after a hard break starts a list too", () => {
+    const html = render("Next:  \n2. Deploy", true);
+    expect(html).toMatch(/<ol[^>]* start="2"/);
+    expect(html).toMatch(/<li[^>]*>Deploy<\/li>/);
+  });
+
+  test("a number that isn't a list item stays text", () => {
+    for (const content of ["Version\n2.5 is out", "We shipped in\n2026.", "```\nnotes:\n3. not a list\n```"]) {
+      expect(render(content, true)).not.toContain("<ol");
+    }
+  });
+
+  test("a Markdown file keeps CommonMark's paragraph", () => {
+    const html = renderToStaticMarkup(<MarkdownDocument content={"Still to check:\n3. Smoke test"} imageURL={() => undefined} openLink={() => false} />);
+    expect(html).not.toContain("<ol");
   });
 
   test("a table column keeps its alignment", () => {

@@ -115,7 +115,9 @@ scrolls sideways, with a shade at the right edge while there is more; its button
 (always shown on a touch screen) opens it in a popup as wide as the window. A task with many steps
 shows its latest 40; **Show *n* earlier steps** brings back the rest. A code block that names its
 language (```` ```go ````) is colored by its syntax; on a page's first load the colors come a moment
-after the text.
+after the text. A message keeps its line breaks, and numbered lines right after a line of
+text (`3. …` below "Still to check:") show as a list from their number, which Markdown files don't
+do.
 
 Copying a selection from rendered Markdown (a message, a task's Markdown preview, a Markdown file's
 preview) copies its Markdown: list markers and indentation, code fences, emphasis and links stay as

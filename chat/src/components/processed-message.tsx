@@ -5,6 +5,7 @@ import ReactMarkdown, {type Components, type Options} from "react-markdown";
 import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
 import {linkify, remarkLinkify} from "@/lib/markdown/remark-linkify";
+import {remarkOrderedLines} from "@/lib/markdown/remark-ordered-lines";
 import {useCopy} from "@/lib/use-copy";
 import {fileLinkRef, parseFilePathRef, type FilePathRef} from "@/lib/file-refs";
 import {FilePathCode, inlineCodeClass} from "./file-path";
@@ -21,9 +22,10 @@ import {codeLanguage, useCodeHighlight} from "@/lib/markdown/lazy-highlight";
 const InsideLink = React.createContext(false);
 
 // The Markdown pipelines, made once rather than on every render. A
-// message keeps its line breaks (remark-breaks), as the agent wrote them; a
+// message keeps its line breaks (remark-breaks), as the agent wrote them,
+// and its numbered lines after text start a list (remarkOrderedLines); a
 // Markdown file (MarkdownDocument) renders as Markdown does.
-const MESSAGE_REMARK_PLUGINS: Options["remarkPlugins"] = [remarkLinkify, remarkGfm, remarkBreaks];
+const MESSAGE_REMARK_PLUGINS: Options["remarkPlugins"] = [remarkLinkify, remarkGfm, remarkOrderedLines, remarkBreaks];
 const DOCUMENT_REMARK_PLUGINS: Options["remarkPlugins"] = [remarkLinkify, remarkGfm];
 // rehypeSourceRanges marks each element with where it came from, so a copy
 // takes the Markdown (copyMarkdown). Code blocks are highlighted by
