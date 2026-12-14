@@ -5,6 +5,7 @@ import ReactMarkdown, {type Components, type Options} from "react-markdown";
 import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
 import {linkify, remarkLinkify} from "@/lib/markdown/remark-linkify";
+import {remarkOrderedLines} from "@/lib/markdown/remark-ordered-lines";
 import {useCopy} from "@/lib/use-copy";
 import {fileLinkRef, parseFilePathRef, type FilePathRef} from "@/lib/file-refs";
 import {FilePathCode, inlineCodeClass} from "./file-path";
@@ -21,9 +22,10 @@ import {codeLanguage, useCodeHighlight} from "@/lib/markdown/lazy-highlight";
 const InsideLink = React.createContext(false);
 
 // The Markdown pipelines, made once rather than on every render. A
-// message keeps its line breaks (remark-breaks), as the agent wrote them; a
+// message keeps its line breaks (remark-breaks), as the agent wrote them,
+// and its numbered lines after text start a list (remarkOrderedLines); a
 // Markdown file (MarkdownDocument) renders as Markdown does.
-const MESSAGE_REMARK_PLUGINS: Options["remarkPlugins"] = [remarkLinkify, remarkGfm, remarkBreaks];
+const MESSAGE_REMARK_PLUGINS: Options["remarkPlugins"] = [remarkLinkify, remarkGfm, remarkOrderedLines, remarkBreaks];
 const DOCUMENT_REMARK_PLUGINS: Options["remarkPlugins"] = [remarkLinkify, remarkGfm];
 // rehypeSourceRanges marks each element with where it came from, so a copy
 // takes the Markdown (copyMarkdown). Code blocks are highlighted by
@@ -208,8 +210,10 @@ function markdownComponents(linkFilePaths: boolean): Components {
         {children}
       </ul>
     ),
-    ol: ({children, ...props}) => (
-      <ol {...sourceProps(props)} className="my-3 list-outside list-decimal space-y-1 pl-6 marker:font-mono marker:text-[0.8em] marker:text-muted-foreground">
+    // start: a list that doesn't begin at 1 (5. after other text) keeps
+    // its numbers.
+    ol: ({children, start, ...props}) => (
+      <ol {...sourceProps(props)} start={start} className="my-3 list-outside list-decimal space-y-1 pl-6 marker:font-mono marker:text-[0.8em] marker:text-muted-foreground">
         {children}
       </ol>
     ),
@@ -225,13 +229,14 @@ function markdownComponents(linkFilePaths: boolean): Components {
     thead: ({children, ...props}) => (
       <thead {...sourceProps(props)} className="bg-muted/70">{children}</thead>
     ),
-    th: ({children, ...props}) => (
-      <th {...sourceProps(props)} className="border-b border-r px-3 py-2 font-semibold last:border-r-0">
+    // style: a column's alignment (| :-: |) comes as text-align.
+    th: ({children, style, ...props}) => (
+      <th {...sourceProps(props)} style={style} className="border-b border-r px-3 py-2 font-semibold last:border-r-0">
         {children}
       </th>
     ),
-    td: ({children, ...props}) => (
-      <td {...sourceProps(props)} className="border-b border-r px-3 py-2 align-top last:border-r-0">
+    td: ({children, style, ...props}) => (
+      <td {...sourceProps(props)} style={style} className="border-b border-r px-3 py-2 align-top last:border-r-0">
         {children}
       </td>
     ),
