@@ -893,9 +893,10 @@ The queue is persisted with the conversation, on every change (`storeQueue`, fro
   key, and tried again after 50 ms, doubling up to 30 s (`write.go`). `Flush` (SIGUSR1, the history
   reads) tries at once and returns the error. After four failures in a row `OnWriteError` is called
   once, and `OnWriteRecovered` when a write goes through again; `restoreState` turns them into
-  warnings in the chat. More than 20,000 kept writes (`maxKept`; keyed writes replace each other, so
-  these are rows changed since the outage began) are dropped: an error wrapping
-  `ErrChangesDropped`, reported and returned by `Close`. `Close` tries a failing final write three
+  warnings in the chat. A kept write holds its row encoded (a message or rich message is encoded when
+  first tried, and the retries reuse it). Kept writes over 64 MiB (`maxKeptBytes`: their rows plus
+  256 bytes each; keyed writes replace each other, so these are rows changed since the outage began)
+  are dropped: an error wrapping `ErrChangesDropped`, reported and returned by `Close`. `Close` tries a failing final write three
   times and waits at most 10 s for it; changes it couldn't write keep the file from being marked
   clean, so the next start gives the conversation a new epoch.
 - `LoadRecent` loads the messages and tasks, and the rich messages and

@@ -173,14 +173,18 @@ type DB struct {
 	// writeMu serializes writes, so batches commit in the order they were
 	// taken from pending.
 	writeMu sync.Mutex
+
+	// maxKeptBytes bounds the kept changes: the constant, or less in tests.
+	maxKeptBytes int
 }
 
 // Option changes how Open opens a database.
 type Option func(*options)
 
 type options struct {
-	clock quartz.Clock
-	begin func(*sql.DB) (*sql.Tx, error)
+	clock        quartz.Clock
+	begin        func(*sql.DB) (*sql.Tx, error)
+	maxKeptBytes int
 }
 
 // WithClock sets the clock the writes are timed by: their batching, the
@@ -212,6 +216,9 @@ func Open(path string, logger *slog.Logger, opts ...Option) (*DB, error) {
 	}
 	if o.begin == nil {
 		o.begin = (*sql.DB).Begin
+	}
+	if o.maxKeptBytes == 0 {
+		o.maxKeptBytes = maxKeptBytes
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, fmt.Errorf("create state database directory: %w", err)
@@ -256,6 +263,8 @@ func Open(path string, logger *slog.Logger, opts ...Option) (*DB, error) {
 		wake:    make(chan struct{}, 1),
 		done:    make(chan struct{}),
 		stop:    cancel,
+
+		maxKeptBytes: o.maxKeptBytes,
 	}
 	go d.writeLoop(ctx)
 	return d, nil

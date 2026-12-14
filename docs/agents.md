@@ -525,8 +525,8 @@ state-db: ~/.agentapi/state/{port}.db
   waiting longer each time up to 30 s. If it still fails after a few tries, the chat shows a
   warning, and another one when writes work again; until then the latest changes won't survive a
   restart. A Tendyard that stops while writes fail logs the error and leaves the file marked as not
-  closed cleanly, so the next start gives the conversation a new epoch. If more than 20,000 rows
-  wait to be written, they are dropped and the chat shows an error.
+  closed cleanly, so the next start gives the conversation a new epoch. If the changes waiting to
+  be written take more than 64 MiB, they are dropped and the chat shows an error.
 - A restored conversation doesn't get `--initial-prompt` again.
 - Webhook settings changed with `PUT /webhook` or in the Explorer apply after
   a restart, unless Tendyard starts with other webhook flags.

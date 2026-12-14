@@ -2,10 +2,12 @@ package statedb
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -91,13 +93,13 @@ func (f *faults) failFor(n int64, err error) {
 }
 
 // openMocked opens a database at path on clock whose writes f can fail.
-func openMocked(t *testing.T, path string, clock *quartz.Mock) (*DB, *faults) {
+func openMocked(t *testing.T, path string, clock *quartz.Mock, opts ...Option) (*DB, *faults) {
 	t.Helper()
 	// Wait for the write loop's ticker: the clock's events start with it.
 	ticker := clock.Trap().NewTicker("statedb", "flush")
 	defer ticker.Close()
 	f := &faults{}
-	db, err := Open(path, quiet(), WithClock(clock), WithBegin(f.begin))
+	db, err := Open(path, quiet(), append([]Option{WithClock(clock), WithBegin(f.begin)}, opts...)...)
 	require.NoError(t, err)
 	ticker.MustWait(t.Context()).Release()
 	return db, f
@@ -321,20 +323,60 @@ func TestCloseDoesNotWaitForAHungWrite(t *testing.T) {
 	require.ErrorIs(t, <-closed, ErrChangesDropped)
 }
 
-func TestWriteDropsLoudlyPastTheBound(t *testing.T) {
+// keepAtMost bounds the bytes of kept changes to n.
+func keepAtMost(n int) Option {
+	return func(o *options) { o.maxKeptBytes = n }
+}
+
+func TestWriteEncodesAKeptChangeOnce(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "state.db")
 	db, f := openMocked(t, path, quartz.NewMock(t))
+	f.failFor(2, errors.New("disk full"))
+	db.PutMessage(conv.Message{Id: 0, Message: "kept"}, 1)
+	db.mu.Lock()
+	require.NotNil(t, db.pending[0].encode, "encoded when first tried, not when queued")
+	db.mu.Unlock()
+	require.Error(t, db.Flush())
+	db.mu.Lock()
+	kept := db.pending[0]
+	db.mu.Unlock()
+	assert.Nil(t, kept.encode, "the next attempts reuse the row")
+	assert.JSONEq(t, string(mustJSON(t, conv.Message{Id: 0, Message: "kept"})), string(kept.data))
+	assert.Equal(t, len(kept.data), kept.size)
+	require.Error(t, db.Flush())
+	require.NoError(t, db.Flush())
+	require.NoError(t, db.Close())
+	assert.Equal(t, []string{"kept"}, messageTexts(reopen(t, path)))
+}
+
+func mustJSON(t *testing.T, v any) []byte {
+	t.Helper()
+	data, err := json.Marshal(v)
+	require.NoError(t, err)
+	return data
+}
+
+func TestWriteDropsLoudlyPastTheBound(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.db")
+	db, f := openMocked(t, path, quartz.NewMock(t), keepAtMost(64<<10))
 	_, err := db.Load()
 	require.NoError(t, err)
 	var r recorder
 	r.watch(db)
 	broken := errors.New("disk full")
 	f.set(func() error { return broken })
-	for i := range maxKept + 1 {
-		db.PutMessage(conv.Message{Id: i, Message: "row"}, uint64(i+1))
+	big := strings.Repeat("x", 16<<10)
+	for i := range 3 {
+		db.PutMessage(conv.Message{Id: i, Message: big}, uint64(i+1))
 	}
 	require.Error(t, db.Flush())
 	errs, _ := r.get()
+	assert.Empty(t, errs, "about 48 KiB is kept")
+	// Changes queued since count once they were tried.
+	db.PutMessage(conv.Message{Id: 3, Message: big}, 4)
+	db.PutMessage(conv.Message{Id: 4, Message: big}, 5)
+	require.Error(t, db.Flush())
+	errs, _ = r.get()
 	require.Len(t, errs, 1)
 	assert.ErrorIs(t, errs[0], ErrChangesDropped)
 	assert.ErrorIs(t, errs[0], broken)
