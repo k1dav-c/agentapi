@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v5.22.0
 
 ### Features
 
