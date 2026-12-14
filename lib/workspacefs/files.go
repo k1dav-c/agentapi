@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -80,7 +81,8 @@ const (
 
 // Resolve resolves path, absolute or relative to the agent's working
 // directory, to a path relative to that directory. Paths outside it are
-// refused: the chat shows the agent's work, not the machine.
+// refused: the chat shows the agent's work, not the machine. Content, Diff,
+// Preview and Open also take a file in a temporary directory (locate).
 func (d Dir) Resolve(path string) (string, error) {
 	if strings.TrimSpace(path) == "" {
 		return "", refuse(Invalid, "path is empty")
@@ -104,6 +106,47 @@ func (d Dir) Resolve(path string) (string, error) {
 	return rel, nil
 }
 
+// A file the chat may show: the directory it is opened in (the working
+// directory or a temporary one), its path there, and the path the chat is
+// told (Relative): relative to the working directory, or absolute in a
+// temporary directory, both with slashes.
+type located struct {
+	root  Dir
+	rel   string
+	shown string
+}
+
+// locate resolves path as Resolve does, and also takes an absolute path in
+// the machine's temporary directory (TempDirs): agents write scratch files
+// there (a pull request's body, a log) and name them in their replies.
+func (d Dir) locate(path string) (located, error) {
+	rel, err := d.Resolve(path)
+	if err == nil {
+		return located{root: d, rel: rel, shown: filepath.ToSlash(rel)}, nil
+	}
+	if errorKind(err) != Forbidden || !filepath.IsAbs(path) {
+		return located{}, err
+	}
+	clean := filepath.Clean(path)
+	for _, tmp := range TempDirs() {
+		if rel := relativeTo(tmp, clean); rel != "" && rel != "." {
+			return located{root: Dir(tmp), rel: rel, shown: filepath.ToSlash(clean)}, nil
+		}
+	}
+	return located{}, refuse(Forbidden, fmt.Sprintf("%s is outside the agent's working directory and the temporary directory", path))
+}
+
+// TempDirs are the temporary directories whose files the chat shows besides
+// the working directory's: os.TempDir ($TMPDIR) and, on Unix, /tmp. A file
+// there is opened inside its directory, so a symlink can't lead out.
+func TempDirs() []string {
+	dirs := []string{filepath.Clean(os.TempDir())}
+	if runtime.GOOS != "windows" && dirs[0] != "/tmp" {
+		dirs = append(dirs, "/tmp")
+	}
+	return dirs
+}
+
 // relativeTo returns path relative to base, or "" if it isn't inside it.
 func relativeTo(base, path string) string {
 	rel, err := filepath.Rel(base, path)
@@ -115,7 +158,8 @@ func relativeTo(base, path string) string {
 
 // Content is a file's text, as Dir.Content returns it.
 type Content struct {
-	// Relative is the path relative to the directory, with slashes.
+	// Relative is the path relative to the working directory, or absolute
+	// in a temporary directory, with slashes.
 	Relative string
 	Size     int64
 	// Text is up to MaxViewedBytes of the file; empty for a binary file.
@@ -127,22 +171,22 @@ type Content struct {
 
 // Content reads the file at path: up to MaxViewedBytes of its text.
 func (d Dir) Content(path string) (Content, error) {
-	rel, err := d.Resolve(path)
+	at, err := d.locate(path)
 	if err != nil {
 		return Content{}, err
 	}
-	// The root keeps symlinks inside the working directory from leading out.
-	root, err := os.OpenRoot(string(d))
+	// The root keeps symlinks inside the directory from leading out.
+	root, err := os.OpenRoot(string(at.root))
 	if err != nil {
-		return Content{}, fmt.Errorf("open the agent's working directory: %w", err)
+		return Content{}, fmt.Errorf("open %s: %w", at.root, err)
 	}
 	defer func() { _ = root.Close() }()
-	data, info, err := readRegular(root, rel, path, MaxViewedBytes)
+	data, info, err := readRegular(root, at.rel, path, MaxViewedBytes)
 	if err != nil {
 		return Content{}, err
 	}
 
-	content := Content{Relative: filepath.ToSlash(rel), Size: info.Size()}
+	content := Content{Relative: at.shown, Size: info.Size()}
 	if len(data) > MaxViewedBytes {
 		data = trimPartialRune(data[:MaxViewedBytes])
 		content.Truncated = true
@@ -202,7 +246,7 @@ func trimPartialRune(data []byte) []byte {
 
 // Diff is a file's uncommitted changes, as Dir.Diff returns them.
 type Diff struct {
-	// Relative is the path relative to the directory, with slashes.
+	// Relative is as Content's.
 	Relative string
 	Status   DiffStatus
 	// Text is git's unified diff of the working tree against HEAD, up to
@@ -219,14 +263,15 @@ type Diff struct {
 // directory of its own; the working copy is read through the root, so a
 // symlink can't lead out.
 func (d Dir) Diff(ctx context.Context, path string) (Diff, error) {
-	rel, err := d.Resolve(path)
+	at, err := d.locate(path)
 	if err != nil {
 		return Diff{}, err
 	}
-	diff := Diff{Relative: filepath.ToSlash(rel)}
-	root, err := os.OpenRoot(string(d))
+	rel := at.rel
+	diff := Diff{Relative: at.shown}
+	root, err := os.OpenRoot(string(at.root))
 	if err != nil {
-		return Diff{}, fmt.Errorf("open the agent's working directory: %w", err)
+		return Diff{}, fmt.Errorf("open %s: %w", at.root, err)
 	}
 	defer func() { _ = root.Close() }()
 
@@ -239,7 +284,7 @@ func (d Dir) Diff(ctx context.Context, path string) (Diff, error) {
 
 	ctx, cancel := context.WithTimeout(ctx, gitTimeout)
 	defer cancel()
-	dir, spec, err := d.gitDir(root, rel, path)
+	dir, spec, err := at.root.gitDir(root, rel, path)
 	if err != nil {
 		return Diff{}, err
 	}
@@ -302,8 +347,8 @@ func (d Dir) Diff(ctx context.Context, path string) (Diff, error) {
 // gitDir returns the directory git runs in for the file rel (path as the
 // client named it) and the file's path relative to it. That is the closest
 // directory that exists (a deleted file's directory may be gone too), which
-// must be inside the working directory itself, not reached through a
-// symlink.
+// must be inside d itself (the working directory or a temporary one), not
+// reached through a symlink.
 func (d Dir) gitDir(root *os.Root, rel, path string) (dir, spec string, err error) {
 	dirRel := filepath.Dir(rel)
 	for dirRel != "." {
