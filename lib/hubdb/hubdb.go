@@ -27,6 +27,8 @@ import (
 
 	sqlite "modernc.org/sqlite" // SQLite driver without cgo.
 	sqlite3 "modernc.org/sqlite/lib"
+
+	"github.com/coder/agentapi/lib/writeretry"
 )
 
 // FileName is the database's file in the hub's directory.
@@ -35,6 +37,9 @@ const FileName = "hub.db"
 // retryDelay is how long the database waits to write again after a failed
 // write.
 const retryDelay = time.Second
+
+// retryBackoff waits retryDelay after every failed flush.
+var retryBackoff = writeretry.Backoff{Base: retryDelay, Max: retryDelay}
 
 // ErrInUse says that another hub has the database open.
 var ErrInUse = errors.New("in use by another hub")
@@ -58,11 +63,12 @@ type DB struct {
 	// writeMu serializes the transactions.
 	writeMu sync.Mutex
 
-	mu      sync.Mutex
-	parts   []*part
-	wake    chan struct{}
-	closed  bool
-	failing bool
+	mu     sync.Mutex
+	parts  []*part
+	wake   chan struct{}
+	closed bool
+	// retries is the run of failed flushes, logged once.
+	retries *writeretry.State
 	stop    context.CancelFunc
 	done    chan struct{}
 }
@@ -125,7 +131,10 @@ func Open(path string, logger *slog.Logger) (*DB, error) {
 		return nil, fmt.Errorf("the hub's database %s: %w", path, err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	d := &DB{sql: db, path: path, logger: logger, wake: make(chan struct{}, 1), stop: cancel, done: make(chan struct{})}
+	d := &DB{
+		sql: db, path: path, logger: logger, wake: make(chan struct{}, 1), stop: cancel, done: make(chan struct{}),
+		retries: writeretry.New(retryBackoff, 1, nil),
+	}
 	go d.run(ctx)
 	return d, nil
 }
@@ -269,25 +278,24 @@ func (d *DB) flush(explicit bool) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if err != nil {
-		retry := time.Now().Add(retryDelay)
+		_, report := d.retries.Failed()
+		retry := d.retries.Next()
 		for _, p := range marked {
 			if p.due.IsZero() || retry.Before(p.due) {
 				p.due = retry
 			}
 		}
-		if !d.failing && !explicit {
+		if report && !explicit {
 			d.logger.Error("Failed to write the hub's database; trying again", "file", d.path, "error", err)
 		}
-		d.failing = true
 		select {
 		case d.wake <- struct{}{}:
 		default:
 		}
 		return err
 	}
-	if d.failing {
+	if d.retries.Succeeded().Recovered() {
 		d.logger.Info("The hub's database is written again", "file", d.path)
-		d.failing = false
 	}
 	return nil
 }

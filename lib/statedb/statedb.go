@@ -27,6 +27,7 @@ import (
 	"github.com/coder/agentapi/lib/agentstate"
 	conv "github.com/coder/agentapi/lib/conversation"
 	"github.com/coder/agentapi/lib/transcript"
+	"github.com/coder/agentapi/lib/writeretry"
 )
 
 // Meta keys.
@@ -156,13 +157,11 @@ type DB struct {
 	wake   chan struct{}
 	closed bool
 	// lost is the error that made changes be given up. The file then
-	// misses changes, so Close doesn't mark it clean. failures counts the
-	// write attempts in a row that failed, nextTry is when the next one is
-	// due, and reported is set once onWriteError was called for them.
+	// misses changes, so Close doesn't mark it clean. retries counts the
+	// write attempts in a row that failed, when the next one is due, and
+	// whether onWriteError was called for them.
 	lost             error
-	failures         int
-	nextTry          time.Time
-	reported         bool
+	retries          *writeretry.State
 	onWriteError     func(error)
 	onWriteRecovered func()
 	// applyHook, which tests set, fails a write when it returns an error.
@@ -215,12 +214,13 @@ func Open(path string, logger *slog.Logger) (*DB, error) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	d := &DB{
-		db:     sqlDB,
-		logger: logger,
-		index:  make(map[string]int),
-		wake:   make(chan struct{}, 1),
-		done:   make(chan struct{}),
-		stop:   cancel,
+		db:      sqlDB,
+		logger:  logger,
+		index:   make(map[string]int),
+		retries: writeretry.New(retryBackoff, reportAfter, nil),
+		wake:    make(chan struct{}, 1),
+		done:    make(chan struct{}),
+		stop:    cancel,
 	}
 	go d.writeLoop(ctx)
 	return d, nil

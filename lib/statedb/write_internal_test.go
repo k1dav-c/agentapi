@@ -169,8 +169,9 @@ func TestCloseWhileWritesFail(t *testing.T) {
 	db.PutMessage(conv.Message{Id: 1, Message: "not written"}, 2)
 	// Let the backoff grow past what Close waits for.
 	db.mu.Lock()
-	db.failures = 20
-	db.nextTry = time.Now().Add(maxRetryDelay)
+	for range 20 {
+		db.retries.Failed()
+	}
 	db.mu.Unlock()
 
 	start := time.Now()

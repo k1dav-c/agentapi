@@ -13,6 +13,7 @@ import (
 	"github.com/coder/agentapi/lib/agentstate"
 	conv "github.com/coder/agentapi/lib/conversation"
 	"github.com/coder/agentapi/lib/transcript"
+	"github.com/coder/agentapi/lib/writeretry"
 )
 
 // flushInterval is how long changes may wait before they are written.
@@ -23,15 +24,13 @@ const flushInterval = 200 * time.Millisecond
 const maxPending = 256
 
 // A batch of changes that fails to commit is kept, with the changes queued
-// since, and tried again: retryDelay after the first failure, twice as long
-// after each next one, up to maxRetryDelay. Writes are reported failing
+// since, and tried again: 50 ms after the first failure, twice as long
+// after each next one, up to 30 s (retryBackoff). Writes are reported failing
 // (OnWriteError) once reportAfter attempts in a row failed, so a failure
 // the next attempt gets past isn't shown to the user.
-const (
-	retryDelay    = 50 * time.Millisecond
-	maxRetryDelay = 30 * time.Second
-	reportAfter   = 4
-)
+var retryBackoff = writeretry.Backoff{Base: 50 * time.Millisecond, Max: 30 * time.Second}
+
+const reportAfter = 4
 
 // maxKept bounds the changes kept while writes fail. Changes to the same
 // row replace each other, so this counts rows (messages, rich messages,
@@ -81,7 +80,7 @@ func (d *DB) enqueueLocked(key string, run func(*sql.Tx) error) {
 		return
 	}
 	d.addLocked(op{key: key, run: run})
-	if d.failures > 0 {
+	if d.retries.Failing() {
 		// Writes are failing: the next attempt waits for its backoff.
 		return
 	}
@@ -363,7 +362,7 @@ func (d *DB) writeLoop(ctx context.Context) {
 func (d *DB) untilRetry() time.Duration {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	return max(0, time.Until(d.nextTry))
+	return d.retries.Wait()
 }
 
 // finalWrite writes what is pending as the database closes, trying a
@@ -388,7 +387,7 @@ func (d *DB) finalWrite() {
 
 // write applies the pending writes in one transaction. A batch that fails
 // is put back before the writes queued since, merged with them, and tried
-// again by the next write; see retryDelay.
+// again by the next write; see retryBackoff.
 func (d *DB) write() error {
 	d.writeMu.Lock()
 	defer d.writeMu.Unlock()
@@ -412,16 +411,13 @@ func (d *DB) write() error {
 // succeeded notes a write that went through, after failed ones maybe.
 func (d *DB) succeeded() {
 	d.mu.Lock()
-	failures, reported, recovered := d.failures, d.reported, d.onWriteRecovered
-	d.failures = 0
-	d.reported = false
-	d.nextTry = time.Time{}
+	r, recovered := d.retries.Succeeded(), d.onWriteRecovered
 	d.mu.Unlock()
-	if failures == 0 {
+	if !r.Recovered() {
 		return
 	}
-	d.logger.Info("Writing the state database works again", "failed_attempts", failures)
-	if reported && recovered != nil {
+	d.logger.Info("Writing the state database works again", "failed_attempts", r.Failures)
+	if r.Reported && recovered != nil {
 		recovered()
 	}
 }
@@ -440,25 +436,23 @@ func (d *DB) failed(ops []op, err error) {
 	for _, o := range newer {
 		d.addLocked(o)
 	}
-	d.failures++
-	delay := min(retryDelay<<min(d.failures-1, 20), maxRetryDelay)
-	d.nextTry = time.Now().Add(delay)
+	delay, reportNow := d.retries.Failed()
 	kept := len(d.pending)
 	dropped := kept > maxKept
-	var report func(error)
 	reportErr := err
 	if dropped {
 		d.pending = nil
 		d.index = make(map[string]int)
 		reportErr = fmt.Errorf("%w: %d kept while writes failed: %w", ErrChangesDropped, kept, err)
 		d.lost = reportErr
-		d.reported = true
-		report = d.onWriteError
-	} else if d.failures >= reportAfter && !d.reported {
-		d.reported = true
+		d.retries.MarkReported()
+		reportNow = true
+	}
+	var report func(error)
+	if reportNow {
 		report = d.onWriteError
 	}
-	failures := d.failures
+	failures := d.retries.Failures()
 	d.mu.Unlock()
 	if dropped {
 		d.logger.Error("Failed to write the state database; dropped the changes kept since writes began failing", "changes", kept, "error", err)
