@@ -188,6 +188,14 @@ describe("ProcessedMessage file paths", () => {
     expect(html).toContain('aria-haspopup="dialog"');
   });
 
+  test("a file: link, as agy writes them, opens the file", () => {
+    const html = renderLinked("Screenshots: [login.png](file:///home/me/app/screenshots/login.png).");
+    expect(html).toContain('title="Open /home/me/app/screenshots/login.png"');
+    expect(html).not.toContain("file:///");
+    // Without the file viewer, the link keeps its URL rather than losing it.
+    expect(renderLinked("[a](file:///home/me/a.png)", false)).toContain('href="file:///home/me/a.png"');
+  });
+
   test("a Markdown link to a file opens it instead of going to the page's address", () => {
     const html = renderLinked("See [the table](/home/me/research/%E5%B0%8D%E7%85%A7.csv) and [the docs](https://example.com/docs).");
     expect(html).toContain('title="Open /home/me/research/對照.csv"');

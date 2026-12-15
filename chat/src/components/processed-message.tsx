@@ -1,7 +1,7 @@
 import React from "react";
 import {HighlightedText} from "./highlighted-text";
 import {Check, Clipboard} from "lucide-react";
-import ReactMarkdown, {type Components, type Options} from "react-markdown";
+import ReactMarkdown, {defaultUrlTransform, type Components, type Options} from "react-markdown";
 import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
 import {linkify, remarkLinkify} from "@/lib/markdown/remark-linkify";
@@ -31,6 +31,9 @@ const DOCUMENT_REMARK_PLUGINS: Options["remarkPlugins"] = [remarkLinkify, remark
 // takes the Markdown (copyMarkdown). Code blocks are highlighted by
 // CodeBlockCopy, with a highlighter loaded on demand (lazy-highlight.ts).
 const REHYPE_PLUGINS: Options["rehypePlugins"] = [rehypeSourceRanges];
+// Links keep their file: URLs, which the file viewer opens (fileURLRef;
+// agy writes its links so); react-markdown's default drops them as unsafe.
+const urlTransform: Options["urlTransform"] = (url) => (/^file:\/\//i.test(url) ? url : defaultUrlTransform(url));
 
 interface ProcessedMessageProps {
   messageContent: string;
@@ -171,6 +174,7 @@ export const ProcessedMessage = React.memo(function ProcessedMessage({
       <ReactMarkdown
         remarkPlugins={MESSAGE_REMARK_PLUGINS}
         rehypePlugins={REHYPE_PLUGINS}
+        urlTransform={urlTransform}
         components={linkFilePaths ? linkingComponents : plainComponents}
       >
         {messageContent}
@@ -304,6 +308,7 @@ export const MarkdownDocument = React.memo(function MarkdownDocument({
       <ReactMarkdown
         remarkPlugins={DOCUMENT_REMARK_PLUGINS}
         rehypePlugins={REHYPE_PLUGINS}
+        urlTransform={urlTransform}
         components={components}
       >
         {content}

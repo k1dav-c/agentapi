@@ -77,8 +77,9 @@ function isFileName(name: string, bare: boolean): boolean {
 // of a few known names like Makefile), and a bare file name needs a known
 // extension. URLs, versions (1.2.3, v0.23.0), flags (-v), abbreviations
 // (e.g.), module names (next/navigation), directories and ~ paths (the
-// server doesn't expand ~) are not.
+// server doesn't expand ~) are not; a file: URL on this machine is.
 export function parseFilePathRef(text: string): FilePathRef | null {
+  if (/^file:\/\//i.test(text)) return fileURLRef(text);
   if (!text || text.length > MAX_PATH_LENGTH || /\s/.test(text)) return null;
   let path = text;
   let line: number | undefined;
@@ -100,12 +101,33 @@ export function parseFilePathRef(text: string): FilePathRef | null {
   return {path, ...(line ? {line} : {}), ...(col ? {col} : {})};
 }
 
+// fileURLRef is the file a file: URL on this machine names (file:///abs,
+// file://localhost/abs; agy writes its links so), with a line from #L42,
+// or null for anything else: another host, a directory, a query.
+export function fileURLRef(url: string): FilePathRef | null {
+  const match = /^file:\/\/(?:localhost)?(\/[^?#]*)(?:#(.*))?$/i.exec(url.trim());
+  if (!match) return null;
+  let path: string;
+  try {
+    path = decodeURIComponent(match[1]);
+  } catch {
+    return null;
+  }
+  // file:///C:/dir/a.txt on Windows.
+  if (/^\/[a-z]:\//i.test(path)) path = path.slice(1);
+  if (path.length > MAX_PATH_LENGTH || path.endsWith("/") || /[\0\n\r]/.test(path)) return null;
+  const line = Number(/^L(\d{1,7})$/.exec(match[2] ?? "")?.[1]) || undefined;
+  return {path, ...(line ? {line} : {})};
+}
+
 // fileLinkRef is the file a Markdown link's target names, or null for a
 // URL: a target without a scheme (http:, mailto:, ...) that isn't an
 // anchor, a query or another host (//), percent-decoded, with a line from
-// #L42 or :42. In the chat such a link would resolve against the page's
-// address, the hub's in its frame, and miss.
+// #L42 or :42, or a file: URL on this machine (fileURLRef). In the chat
+// such a link would resolve against the page's address, the hub's in its
+// frame, and miss.
 export function fileLinkRef(href: string): FilePathRef | null {
+  if (/^file:/i.test(href)) return fileURLRef(href);
   if (!href || /^[a-z][a-z0-9+.-]*:/i.test(href) || /^[#?]/.test(href) || href.startsWith("//")) return null;
   let target = href;
   let line: number | undefined;

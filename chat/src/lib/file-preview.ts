@@ -1,3 +1,5 @@
+import {fileURLRef} from "./file-refs";
+
 // What the file viewer can preview: an HTML page (rendered in a sandboxed
 // iframe), a Markdown document, a Mermaid diagram, or an image.
 export type PreviewKind = "html" | "markdown" | "mermaid" | "image";
@@ -37,9 +39,12 @@ export function isRelativeRef(ref: string): boolean {
 // Where a relative link or image in a document points: the file's path
 // relative to the agent's working directory, and the line of a GitHub-style
 // #L12 fragment. fromPath is the document's own path, relative to the same
-// directory; a ref starting with "/" is from that directory. Undefined when
-// ref isn't a relative path, or leads out of the working directory.
+// directory; a ref starting with "/" is from that directory, and a file:
+// URL names its file by absolute path. Undefined when ref isn't a relative
+// path or a file: URL, or leads out of the working directory.
 export function resolveRelativeRef(fromPath: string, ref: string): {path: string; line?: number} | undefined {
+  // A file: URL on this machine names its file by absolute path.
+  if (/^file:/i.test(ref.trim())) return fileURLRef(ref) ?? undefined;
   if (!isRelativeRef(ref.trim())) return undefined;
   const [withoutFragment, fragment = ""] = ref.trim().split("#", 2);
   const target = withoutFragment.split("?", 1)[0];

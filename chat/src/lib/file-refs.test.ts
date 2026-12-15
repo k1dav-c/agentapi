@@ -1,5 +1,5 @@
 import {describe, expect, test} from "bun:test";
-import {fileLinkRef, fileName, parseFilePathRef, toolFileTargets, viewerTab, type FileTarget} from "./file-refs";
+import {fileLinkRef, fileName, fileURLRef, parseFilePathRef, toolFileTargets, viewerTab, type FileTarget} from "./file-refs";
 
 describe("parseFilePathRef", () => {
   test("paths with a directory or a file name", () => {
@@ -248,9 +248,28 @@ describe("fileLinkRef", () => {
     expect(fileLinkRef("My%20Notes/plan.md")).toEqual({path: "My Notes/plan.md"});
   });
 
+  test("a file: URL on this machine, as agy writes its links", () => {
+    expect(fileLinkRef("file:///home/me/app/frontend/screenshots/desktop-1440/login.png")).toEqual({path: "/home/me/app/frontend/screenshots/desktop-1440/login.png"});
+    expect(fileLinkRef("file:///home/me/My%20Notes/%E8%A8%88%E7%95%AB.md#L12")).toEqual({path: "/home/me/My Notes/計畫.md", line: 12});
+    expect(fileLinkRef("file://localhost/tmp/a.txt")).toEqual({path: "/tmp/a.txt"});
+  });
+
   test("a URL, an anchor or a directory is none", () => {
-    for (const href of ["https://example.com/a.md", "mailto:a@b.c", "file:///tmp/a", "#section", "?q=1", "//cdn.example.com/a.js", "docs/", "", "%E5%"]) {
+    for (const href of ["https://example.com/a.md", "mailto:a@b.c", "file://server/share/a.txt", "file:///tmp/", "file:///tmp/a?x=1", "#section", "?q=1", "//cdn.example.com/a.js", "docs/", "", "%E5%"]) {
       expect(fileLinkRef(href)).toBeNull();
     }
+  });
+});
+
+describe("fileURLRef", () => {
+  test("the path of a file: URL on this machine", () => {
+    expect(fileURLRef("file:///C:/work/a.txt")).toEqual({path: "C:/work/a.txt"});
+    expect(fileURLRef("FILE:///tmp/a.txt#L3")).toEqual({path: "/tmp/a.txt", line: 3});
+    expect(fileURLRef("file:///tmp/%E5%")).toBeNull();
+    expect(fileURLRef("https://example.com/a.txt")).toBeNull();
+  });
+
+  test("inline code holding one names the file", () => {
+    expect(parseFilePathRef("file:///home/me/a.go#L7")).toEqual({path: "/home/me/a.go", line: 7});
   });
 });
