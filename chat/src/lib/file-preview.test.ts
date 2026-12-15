@@ -33,6 +33,11 @@ describe("isRelativeRef", () => {
 });
 
 describe("resolveRelativeRef", () => {
+  test("a file: URL names its file by absolute path", () => {
+    expect(resolveRelativeRef("docs/README.md", "file:///home/me/shots/login.png")).toEqual({path: "/home/me/shots/login.png"});
+    expect(resolveRelativeRef("docs/README.md", "file://other-host/a.png")).toBeUndefined();
+  });
+
   test("from the document's directory", () => {
     expect(resolveRelativeRef("docs/guide/README.md", "img/shot.png")).toEqual({path: "docs/guide/img/shot.png"});
     expect(resolveRelativeRef("docs/guide/README.md", "./a.md")).toEqual({path: "docs/guide/a.md"});

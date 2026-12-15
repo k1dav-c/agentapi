@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Features
+
+- A `file://` link in a message (`[login.png](file:///home/me/app/login.png)`, as Antigravity CLI
+  writes them), in inline code or in a Markdown file opens the file in the file viewer, with a
+  line from `#L12`. Such a link used to lose its URL and do nothing.
+
 ## v5.22.0
 
 ### Features
