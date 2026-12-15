@@ -418,7 +418,8 @@ every 5 seconds, and messages wait in the queue meanwhile, marked *held until th
 
 File names in the chat open a viewer on the file the agent works on: a file name on a tool call's
 row, a path in inline code in the agent's reply (`lib/foo.go:12` opens at line 12), a Markdown link
-to a path (`[table](/home/me/notes.csv)`, also with `#L12`) and the Explorer's Files tab. Only files inside the agent's working directory
+to a path (`[table](/home/me/notes.csv)`, also with `#L12`) or a `file://` URL, as Antigravity CLI
+writes them (`[login.png](file:///home/me/app/login.png)`), and the Explorer's Files tab. Only files inside the agent's working directory
 open, and files in the machine's temporary directory (`/tmp`, `$TMPDIR`) by their absolute path,
 where agents write scratch files such as a pull request's body. The viewer's header
 reloads the file; on a phone the viewer takes the whole screen.
