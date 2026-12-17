@@ -934,8 +934,7 @@ after a restart or a stretch without the instance), and the time the hub saw it 
 events still count the tasks; where they add up to more than the hub read (the hub reached the
 instance after hours had left its summary), the run shows theirs, and only then does the cost comment
 say the hub may have missed some. The detail's **Elapsed** and the comment's 總經歷時間 are from the
-first run's start to the last one's end. A hub before 5.5 counted the events only; the runs it kept
-keep that count.
+first run's start to the last one's end.
 
 #### The list's rows
 

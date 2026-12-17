@@ -79,13 +79,7 @@ func (s *Service) loadState(name string, data []byte) error {
 	}
 	for _, j := range file.Jobs {
 		for i := range j.Runs {
-			run := &j.Runs[i]
-			// A hub before 5.5 kept only the events' cost, as the
-			// run's.
-			if run.Events == (Cost{}) && run.Seen == nil {
-				run.Events = run.Cost
-			}
-			run.Cost = run.shown()
+			j.Runs[i].Cost = j.Runs[i].shown()
 		}
 		// The hub may have missed the cost of the tasks that ended
 		// while it didn't run.
