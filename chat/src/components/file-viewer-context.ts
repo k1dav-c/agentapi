@@ -2,8 +2,8 @@
 
 import {createContext, useContext} from "react";
 
-// The file viewer's tabs. Preview is there for HTML, Markdown and SVG
-// files.
+// The file viewer's tabs. Preview is there for HTML, Markdown, Mermaid,
+// SVG and PDF files.
 export type FileViewerTab = "file" | "preview" | "diff";
 
 // What to show in the file viewer.
@@ -17,7 +17,7 @@ export interface FileViewerRequest {
   // the Diff tab.
   change?: string;
   // The tab to open on: by default Diff when there is a change, else
-  // Preview for Markdown and File for the rest.
+  // Preview for Markdown, Mermaid and PDF files and File for the rest.
   tab?: FileViewerTab;
   // The path the agent named, when it wasn't there and path is the file
   // found for it.

@@ -114,12 +114,14 @@ const API_CALLS = [
   // A file in the agent's working directory and its uncommitted changes,
   // for the file viewer (GET /files/content, GET /files/diff); the files
   // whose path ends with one the agent named that isn't there (GET
-  // /files/find).
+  // /files/find); an image's URL and a PDF's bytes (GET /files/image,
+  // /files/pdf).
   "getFileContent",
   "getFileDiff",
   "getFilePreview",
   "findFile",
   "fileImageURL",
+  "getFilePDF",
   "uploadFiles",
 ] as const;
 

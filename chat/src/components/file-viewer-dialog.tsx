@@ -11,6 +11,7 @@ import {DiffView} from "./diff-view";
 import {PathLabel} from "./file-path";
 import {MarkdownDocument} from "./processed-message";
 import {MermaidDiagram} from "./mermaid-preview";
+import {PDFPreview} from "./pdf-preview";
 import {useFileViewer, type FileViewerRequest, type FileViewerTab} from "./file-viewer-context";
 import {FileLoadError, LoadError, Loading, Notice} from "./file-viewer-status";
 import type {FileContent, FileDiff as FileChanges, FileDiffStatus, FilePreview} from "@/lib/chat-api";
@@ -21,7 +22,7 @@ import {useLoaded, type Loaded} from "@/lib/use-loaded";
 import {formatBytes} from "@/lib/format-size";
 
 // The file viewer: a file the agent works on, with its contents (File), a
-// preview of an HTML, Markdown or SVG file (Preview), and its changes
+// preview of an HTML, Markdown, Mermaid, SVG or PDF file (Preview), and its changes
 // (Diff): the change of the tool call it was opened from, and the
 // uncommitted changes git sees. Wide on desktops, full screen on phones.
 export function FileViewerDialog({
@@ -71,11 +72,11 @@ function FileViewerBody({request}: {request: FileViewerRequest}) {
   // preview.
   // A Markdown or Mermaid preview renders the file's text.
   const textPreview = kind === "markdown" || kind === "mermaid";
-  const hasPreview = kind === "html" || textPreview || (kind === "image" && /\.svg$/i.test(path));
+  const hasPreview = kind === "html" || kind === "pdf" || textPreview || (kind === "image" && /\.svg$/i.test(path));
   const [tab, setTab] = useState<FileViewerTab>(() => {
     if (request.tab && (request.tab !== "preview" || hasPreview)) return request.tab;
     if (change) return "diff";
-    return textPreview ? "preview" : "file";
+    return textPreview || kind === "pdf" ? "preview" : "file";
   });
   const [file, loadFile] = useLoaded(useCallback(() => getFileContent(path), [getFileContent, path]));
   const [changes, loadChanges] = useLoaded(useCallback(() => getFileDiff(path), [getFileDiff, path]));
@@ -102,8 +103,8 @@ function FileViewerBody({request}: {request: FileViewerRequest}) {
     (page?.state === "ready" && page.data.relative) ||
     (changes?.state === "ready" && changes.data.relative) ||
     path;
-  // What the shown tab loads: an SVG preview is an <img>, which loads by
-  // itself.
+  // What the shown tab loads: an SVG preview is an <img> and a PDF's
+  // preview reads its file, each by itself.
   const current = tab === "diff" ? changes : tab !== "preview" || textPreview ? file : kind === "html" ? page : null;
   const loading = current?.state === "loading";
   const reload = () => {
@@ -169,10 +170,19 @@ function FileViewerBody({request}: {request: FileViewerRequest}) {
           </TabsList>
         </div>
         <TabsContent value="file" className={panelClass}>
-          <FilePane loaded={file} path={path} line={line} kind={kind} imageVersion={imageVersion} onRetry={loadFile} request={request} />
+          <FilePane
+            loaded={file}
+            path={path}
+            line={line}
+            kind={kind}
+            imageVersion={imageVersion}
+            onRetry={loadFile}
+            request={request}
+            onShowPreview={hasPreview ? () => setTab("preview") : undefined}
+          />
         </TabsContent>
         {hasPreview && kind && (
-          <TabsContent value="preview" className={cn(panelClass, kind === "html" && "flex flex-col overflow-hidden pb-0")}>
+          <TabsContent value="preview" className={cn(panelClass, (kind === "html" || kind === "pdf") && "flex flex-col overflow-hidden pb-0")}>
             <PreviewPane kind={kind} path={path} file={file} page={page} imageVersion={imageVersion} onRetry={kind === "html" ? loadPage : loadFile} request={request} />
           </TabsContent>
         )}
@@ -192,6 +202,7 @@ function FilePane({
   imageVersion,
   onRetry,
   request,
+  onShowPreview,
 }: {
   loaded: Loaded<FileContent> | null;
   path: string;
@@ -200,11 +211,26 @@ function FilePane({
   imageVersion: number;
   onRetry: () => void;
   request: FileViewerRequest;
+  onShowPreview?: () => void;
 }) {
   if (!loaded || loaded.state === "loading") return <Loading>Loading the file…</Loading>;
   if (loaded.state === "error") return <FileLoadError error={loaded.error} subject="file" request={request} onRetry={onRetry} />;
   const file = loaded.data;
   if (file.binary && kind === "image") return <ImageView path={file.relative} size={file.size} version={imageVersion} />;
+  if (file.binary && kind === "pdf" && onShowPreview) {
+    return (
+      <div className="flex flex-col items-center gap-3 px-6 py-16 text-center" role="status">
+        <p className="flex items-center gap-2 text-sm font-medium">
+          <FileText className="size-4 shrink-0 text-muted-foreground" />
+          PDF file, {formatBytes(file.size)}
+        </p>
+        <Button type="button" size="sm" variant="outline" onClick={onShowPreview}>
+          <Eye />
+          Show its pages
+        </Button>
+      </div>
+    );
+  }
   if (file.binary) return <Notice icon={FileQuestion} title={`Binary file, ${formatBytes(file.size)}`} text="It isn't text, so it can't be shown here." />;
   if (!file.content) return <Notice icon={FileText} title={file.size === 0 ? "Empty file" : "No text to show"} />;
   return (
@@ -265,7 +291,7 @@ function renderToken(token: CodeToken, index: number): ReactNode {
 }
 
 // The Preview tab: an HTML page in a sandboxed iframe, a Markdown document,
-// or an SVG image.
+// a Mermaid diagram, an SVG image or a PDF's pages.
 function PreviewPane({
   kind,
   path,
@@ -284,6 +310,7 @@ function PreviewPane({
   request: FileViewerRequest;
 }) {
   if (kind === "image") return <ImageView path={path} version={imageVersion} />;
+  if (kind === "pdf") return <PDFPreview path={path} version={imageVersion} />;
   if (kind === "html") {
     if (!page || page.state === "loading") return <Loading>Loading the preview…</Loading>;
     if (page.state === "error") return <FileLoadError error={page.error} subject="preview" request={request} onRetry={onRetry} />;
