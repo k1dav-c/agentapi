@@ -11,6 +11,7 @@ import (
 	conv "github.com/coder/agentapi/lib/conversation"
 	"github.com/coder/agentapi/lib/convstate"
 	"github.com/coder/agentapi/lib/native"
+	"github.com/coder/agentapi/lib/provider"
 	"github.com/coder/agentapi/lib/sessions"
 )
 
@@ -63,10 +64,21 @@ type ResumeSessionRequest struct {
 	}
 }
 
+// sessionAPI lists the agent's sessions and what they spent, read from
+// its session logs (store, nil for an agent whose logs AgentAPI doesn't
+// read), with the names providers has for their providers; sessionRef is
+// the session the agent has open. Opening another one replaces the
+// conversation: that is the server's (resumeSession).
+type sessionAPI struct {
+	store      *sessions.Store
+	providers  *provider.Source
+	sessionRef func() string
+}
+
 // requireSessionHistory fails for a server whose agent's sessions can't be
 // listed: Claude Code's, Codex's and Pi's only.
-func (s *Server) requireSessionHistory() error {
-	if s.sessions == nil {
+func (a *sessionAPI) requireSessionHistory() error {
+	if a.store == nil {
 		return huma.Error400BadRequest("this agent's sessions can't be listed")
 	}
 	return nil
@@ -74,22 +86,22 @@ func (s *Server) requireSessionHistory() error {
 
 // listSessions handles GET /sessions, without s.mu: it only reads the
 // agent's session logs.
-func (s *Server) listSessions(_ context.Context, _ *struct{}) (*SessionsResponse, error) {
-	list, err := s.sessions.List(sessionListLimit)
+func (a *sessionAPI) listSessions(_ context.Context, _ *struct{}) (*SessionsResponse, error) {
+	list, err := a.store.List(sessionListLimit)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list the sessions: %w", err)
 	}
-	costs, err := s.sessions.Costs()
+	costs, err := a.store.Costs()
 	if err != nil {
 		return nil, fmt.Errorf("failed to read what the sessions spent: %w", err)
 	}
 	resp := &SessionsResponse{}
 	resp.Body.Sessions = make([]SessionInfo, 0, len(list))
 	for _, session := range list {
-		resp.Body.Sessions = append(resp.Body.Sessions, SessionInfo{SessionSummary: session, Cost: s.namedCost(costs.Cost(session.ID))})
+		resp.Body.Sessions = append(resp.Body.Sessions, SessionInfo{SessionSummary: session, Cost: a.namedCost(costs.Cost(session.ID))})
 	}
-	resp.Body.Current = s.native.SessionRef()
-	resp.Body.TotalCost = s.namedCost(costs.Total)
+	resp.Body.Current = a.sessionRef()
+	resp.Body.TotalCost = a.namedCost(costs.Total)
 	return resp, nil
 }
 
@@ -98,12 +110,12 @@ func (s *Server) listSessions(_ context.Context, _ *struct{}) (*SessionsResponse
 // digest) gets the ones after them only: a long session has thousands,
 // and a chat reads them again while a turn runs. Without s.mu: it only
 // reads the agent's session logs.
-func (s *Server) getCost(_ context.Context, input *CostRequest) (*CostResponse, error) {
+func (a *sessionAPI) getCost(_ context.Context, input *CostRequest) (*CostResponse, error) {
 	resp := &CostResponse{}
-	resp.Body.AgentSessionID = s.native.SessionRef()
+	resp.Body.AgentSessionID = a.sessionRef()
 	calls := []sessions.ModelCall{}
 	if resp.Body.AgentSessionID != "" {
-		costs, err := s.sessions.Costs()
+		costs, err := a.store.Costs()
 		if err != nil {
 			return nil, fmt.Errorf("failed to read what the session spent: %w", err)
 		}
@@ -111,7 +123,7 @@ func (s *Server) getCost(_ context.Context, input *CostRequest) (*CostResponse, 
 			calls = found
 		}
 	}
-	resp.Body.Cost = s.namedCost(sessions.CostOf(calls))
+	resp.Body.Cost = a.namedCost(sessions.CostOf(calls))
 	resp.Body.TotalCalls = len(calls)
 	resp.Body.Digest = sessions.CallsDigest(calls)
 	resp.Body.Calls = calls
@@ -126,9 +138,9 @@ func (s *Server) getCost(_ context.Context, input *CostRequest) (*CostResponse, 
 
 // namedCost is cost with the names of its providers, as the server's
 // providers have them now.
-func (s *Server) namedCost(cost sessions.SessionCost) sessions.SessionCost {
+func (a *sessionAPI) namedCost(cost sessions.SessionCost) sessions.SessionCost {
 	return cost.WithProviderNames(func(id string) string {
-		if p, ok := s.providers.source.Lookup(id); ok {
+		if p, ok := a.providers.Lookup(id); ok {
 			return p.Name
 		}
 		return ""
@@ -235,19 +247,20 @@ func resumeCarriedSession(ref string, history *sessions.Store, emitter *convstat
 }
 
 func (s *Server) registerSessionRoutes() {
-	huma.Get(s.api, "/sessions", guard(s.requireSessionHistory, s.listSessions), func(o *huma.Operation) {
+	a := &sessionAPI{store: s.sessions, providers: s.providers.source, sessionRef: s.native.SessionRef}
+	huma.Get(s.api, "/sessions", guard(a.requireSessionHistory, a.listSessions), func(o *huma.Operation) {
 		o.Tags = []string{"Sessions"}
 		o.Summary = "List the agent's sessions"
 		o.Description = "Lists the sessions the agent had in the working directory, read from its session logs (Claude Code's projects directory, Codex's sessions, Pi's session directory), the latest first, with the one it has open. Sessions in which the user sent nothing are left out. Claude Code, Codex and Pi only."
 		o.Errors = []int{400}
 	})
-	huma.Get(s.api, "/cost", guard(s.requireSessionHistory, s.getCost), func(o *huma.Operation) {
+	huma.Get(s.api, "/cost", guard(a.requireSessionHistory, a.getCost), func(o *huma.Operation) {
 		o.Tags = []string{"Sessions"}
 		o.Summary = "What the session spent"
 		o.Description = "Returns what the session the agent has open spent, its subagents included, and its model calls one by one, read from the agent's logs: the tokens of each call priced at the model providers' list prices (the API-equivalent cost, which a subscription doesn't charge), or at Pi's own prices for Pi. A model without a known price counts its tokens and no cost; --prices adds prices. For Claude Code, the tokens it counted but didn't log call by call (compacting the context) come as unitemized calls, priced as any call. Claude Code, Codex and Pi only."
 		o.Errors = []int{400}
 	})
-	huma.Post(s.api, "/sessions/{id}/resume", guard(s.requireSessionHistory, s.resumeSession), func(o *huma.Operation) {
+	huma.Post(s.api, "/sessions/{id}/resume", guard(a.requireSessionHistory, s.resumeSession), func(o *huma.Operation) {
 		o.Tags = []string{"Sessions"}
 		o.Summary = "Open another session"
 		o.Description = "Restarts the agent on one of its sessions from GET /sessions, or with `fork` on a copy of it under a new id, and replaces the conversation with that session's, read from its log. The queue and the open requests are cleared, as on a restart. Claude Code, Codex and Pi only; returns 404 for a session the agent has no log of here, and 409 while the agent works on a turn or compacts its context (nothing changes then) or another restart is under way."
