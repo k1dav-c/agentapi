@@ -101,8 +101,8 @@ func httpStatus(err error) int {
 	return 0
 }
 
-func (s *Server) registerFileRoutes() {
-	f := &fileAPI{cwd: s.cwd}
+func (s *Server) registerFileRoutes(cwd string) {
+	f := &fileAPI{cwd: cwd}
 	huma.Get(s.api, "/files/content", f.getFileContent, func(o *huma.Operation) {
 		o.Description = "Returns a file the chat shows, for the file paths in tool calls and messages: its text, up to 1 MiB. Only files in the agent's working directory and the machine's temporary directory can be read; a binary file comes back without content."
 		o.Errors = []int{400, 403, 404}
@@ -181,8 +181,8 @@ type FilePreviewResponse struct {
 
 // registerFilePreviewRoutes adds the routes that preview files: an HTML
 // page, and the images of Markdown files and the file viewer.
-func (s *Server) registerFilePreviewRoutes() {
-	f := &fileAPI{cwd: s.cwd}
+func (s *Server) registerFilePreviewRoutes(cwd string) {
+	f := &fileAPI{cwd: cwd}
 	huma.Get(s.api, "/files/preview", f.getFilePreview, func(o *huma.Operation) {
 		o.Description = "Returns an HTML file in the agent's working directory as a page that shows by itself, for the chat's preview: the stylesheets, scripts, images, fonts and media it refers to by relative path are inlined. Show it in an iframe sandboxed without allow-same-origin, so its scripts get no access to the chat or the API."
 		o.Errors = []int{400, 403, 404}

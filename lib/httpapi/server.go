@@ -43,9 +43,6 @@ import (
 type Server struct {
 	router chi.Router
 	api    huma.API
-	port   int
-	bind   string
-	auth   *tokenAuth // nil when no API token is configured
 	srv    *http.Server
 	// mu serializes what changes the agent or acts on its state: messages
 	// and their queue, answers, the beginning of a replacement of the
@@ -85,7 +82,6 @@ type Server struct {
 	providers *provider.Source     // the model providers, which name the costs'; nil for none
 	ledger    *ledgerWriter        // appends to the provider ledger
 	proxy     *providerproxy.Proxy // where the agent calls the model providers; nil without them
-	accounts  Accounts             // the agent's accounts (POST /accounts); nil without them
 	stateDB   *statedb.DB          // nil unless the conversation is kept
 	// queueStoreMu guards what storeQueue last stored in stateDB: the
 	// queue, its last ID and the version of the queue they are.
@@ -95,28 +91,21 @@ type Server struct {
 	savedQueueVersion uint64
 	agentType         instanceapi.AgentType
 	emitter           *convstate.EventEmitter
-	chatBasePath      string
-	// allowedOrigins may frame the chat (--allowed-origins).
-	allowedOrigins  []string
-	uploads         *uploadStore
-	uploadPruneNow  chan struct{} // nil until startUploadPruning
-	uploadPruneDone chan struct{} // closed once pruning stopped; nil until it starts
-	cwd             string
-	// gitDraftAgent drafts commit messages and pull request descriptions
-	// (POST /git/draft); nil when the agent can't.
-	gitDraftAgent gitdraft.Agent
-	clock         quartz.Clock
-	shutdownCtx   context.Context
-	shutdown      context.CancelFunc
-	queue         messageQueue  // guarded by mu
-	queueLoop     quartz.Waiter // the queue's loop, nil until it starts
-	webhook       *webhook.Dispatcher
-	registry      *instanceRegistry // nil without a registry directory
-	updater       *updater
-	agentCLI      *agentCLI
-	handoff       handoffState
-	updateAgent   func(context.Context)
-	terminal      *shellterm.Terminal // nil without a terminal
+	uploads           *uploadStore
+	uploadPruneNow    chan struct{} // nil until startUploadPruning
+	uploadPruneDone   chan struct{} // closed once pruning stopped; nil until it starts
+	clock             quartz.Clock
+	shutdownCtx       context.Context
+	shutdown          context.CancelFunc
+	queue             messageQueue  // guarded by mu
+	queueLoop         quartz.Waiter // the queue's loop, nil until it starts
+	webhook           *webhook.Dispatcher
+	registry          *instanceRegistry // nil without a registry directory
+	updater           *updater
+	agentCLI          *agentCLI
+	handoff           handoffState
+	updateAgent       func(context.Context)
+	terminal          *shellterm.Terminal // nil without a terminal
 }
 
 type ServerConfig struct {
@@ -325,32 +314,24 @@ func NewServer(ctx context.Context, config ServerConfig) (*Server, error) {
 	ledger := newLedgerWriter(config.Native.ProviderLedger, string(config.AgentType), logger)
 
 	s := &Server{
-		router:         router,
-		api:            api,
-		port:           config.Port,
-		bind:           bind,
-		auth:           auth,
-		native:         newNativeConversation(config, restored, emitter, uploads, ledger, logger),
-		ledger:         ledger,
-		proxy:          config.Native.ProviderProxy,
-		logger:         logger,
-		agentType:      config.AgentType,
-		emitter:        emitter,
-		chatBasePath:   strings.TrimSuffix(config.ChatBasePath, "/"),
-		allowedOrigins: allowedOrigins,
-		uploads:        uploads,
-		cwd:            config.CWD,
-		gitDraftAgent:  config.Native.GitDraft,
-		clock:          config.Clock,
-		shutdownCtx:    shutdownCtx,
-		shutdown:       shutdownCancel,
-		webhook:        dispatcher,
-		updateAgent:    config.Native.UpdateAgent,
-		terminal:       terminal,
-		stateDB:        stateDB,
-		sessions:       history,
-		providers:      config.Native.Providers,
-		accounts:       config.Native.Accounts,
+		router:      router,
+		api:         api,
+		native:      newNativeConversation(config, restored, emitter, uploads, ledger, logger),
+		ledger:      ledger,
+		proxy:       config.Native.ProviderProxy,
+		logger:      logger,
+		agentType:   config.AgentType,
+		emitter:     emitter,
+		uploads:     uploads,
+		clock:       config.Clock,
+		shutdownCtx: shutdownCtx,
+		shutdown:    shutdownCancel,
+		webhook:     dispatcher,
+		updateAgent: config.Native.UpdateAgent,
+		terminal:    terminal,
+		stateDB:     stateDB,
+		sessions:    history,
+		providers:   config.Native.Providers,
 	}
 	// Clients follow the queue through queue_update events, and the state
 	// database has every change: a message that went out isn't sent again
@@ -367,7 +348,7 @@ func NewServer(ctx context.Context, config ServerConfig) (*Server, error) {
 	}
 
 	s.startWebhook(config)
-	s.registry = s.newInstanceRegistry(config.RegistryDir, bind, config.RestartsInPlace)
+	s.registry = newInstanceRegistry(config.RegistryDir, bind, config.RestartsInPlace, auth != nil, dispatcher, config.Clock, logger)
 	s.startSpend()
 	s.startProviderHealth()
 	// Without a state database, a restart in place carries the agent's
@@ -378,14 +359,20 @@ func NewServer(ctx context.Context, config ServerConfig) (*Server, error) {
 	s.sup = s.native.Supervisor()
 	s.registerHolds()
 
-	// Register API routes
-	s.registerRoutes()
+	s.registerRoutes(routeOptions{
+		cwd:            config.CWD,
+		gitDraft:       config.Native.GitDraft,
+		chatBasePath:   strings.TrimSuffix(config.ChatBasePath, "/"),
+		allowedOrigins: allowedOrigins,
+		accounts:       config.Native.Accounts,
+		auth:           auth,
+	})
 	// Created here rather than in Start, so Stop can shut it down whichever
 	// runs first. A client gets 10 s to send a request's headers and an idle
 	// keep-alive connection is closed after 2 minutes; there is no write
 	// timeout, as the event streams stay open.
 	s.srv = &http.Server{
-		Addr:              s.ListenAddr(),
+		Addr:              net.JoinHostPort(bind, strconv.Itoa(config.Port)),
 		Handler:           s.router,
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       2 * time.Minute,
@@ -569,7 +556,7 @@ func (w *responseWriter) WriteHeader(code int) {
 // ListenAddr returns the address Start listens on, e.g. ":3284" (all
 // interfaces), "127.0.0.1:3284" or "[::1]:3284".
 func (s *Server) ListenAddr() string {
-	return net.JoinHostPort(s.bind, strconv.Itoa(s.port))
+	return s.srv.Addr
 }
 
 // Start starts the HTTP server

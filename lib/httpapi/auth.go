@@ -214,8 +214,8 @@ type authAPI struct {
 	auth *tokenAuth
 }
 
-func (s *Server) registerAuthRoutes() {
-	a := &authAPI{auth: s.auth}
+func (s *Server) registerAuthRoutes(auth *tokenAuth) {
+	a := &authAPI{auth: auth}
 	huma.Get(s.api, authSessionPath, a.getAuthSession, func(o *huma.Operation) {
 		o.Tags = []string{"Auth"}
 		o.Summary = "Get authentication state"

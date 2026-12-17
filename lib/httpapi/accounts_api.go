@@ -57,8 +57,8 @@ type accountAPI struct {
 	list Accounts
 }
 
-func (s *Server) registerAccountRoutes() {
-	a := &accountAPI{list: s.accounts}
+func (s *Server) registerAccountRoutes(accounts Accounts) {
+	a := &accountAPI{list: accounts}
 	huma.Post(s.api, "/accounts", a.create, func(o *huma.Operation) {
 		o.Summary = "Create an account"
 		o.Description = "Creates a subscription account for the agent (Claude Code, Codex), as `agentapi account add " +

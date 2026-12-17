@@ -7,7 +7,10 @@ import (
 	"strconv"
 	"sync"
 
+	"github.com/coder/quartz"
+
 	"github.com/coder/agentapi/lib/registry"
+	"github.com/coder/agentapi/lib/webhook"
 )
 
 // instanceRegistry keeps this AgentAPI's entry in the registry directory
@@ -72,24 +75,26 @@ func (r *instanceRegistry) stop() {
 	}
 }
 
-// newInstanceRegistry returns the registry of s in dir, nil without one.
-func (s *Server) newInstanceRegistry(dir string, bind string, restartsInPlace bool) *instanceRegistry {
+// newInstanceRegistry returns the registry in dir of the server that
+// listens on bind, whose instance dispatcher describes; nil without a
+// directory. authRequired says it takes an API token.
+func newInstanceRegistry(dir, bind string, restartsInPlace, authRequired bool, dispatcher *webhook.Dispatcher, clock quartz.Clock, logger *slog.Logger) *instanceRegistry {
 	if dir == "" {
 		return nil
 	}
-	started := s.clock.Now().UTC()
+	started := clock.Now().UTC()
 	return &instanceRegistry{
 		dir:    dir,
-		logger: s.logger,
+		logger: logger,
 		entry: func(port int) registry.Entry {
-			instance := s.webhook.Instance()
+			instance := dispatcher.Instance()
 			if instance.URL == "" {
 				instance.URL = localURL(bind, port)
 			}
 			instance.Port = port
 			instance.PID = os.Getpid()
 			return registry.Entry{
-				WebhookInstance: instance, AuthRequired: s.auth != nil, StartedAt: started, RestartsInPlace: restartsInPlace,
+				WebhookInstance: instance, AuthRequired: authRequired, StartedAt: started, RestartsInPlace: restartsInPlace,
 				ProcessStart: registry.ProcessStart(instance.PID),
 			}
 		},
