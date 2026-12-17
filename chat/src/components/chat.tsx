@@ -1,5 +1,6 @@
 "use client";
 
+import {ReviewNotesDock} from "./review-notes";
 import {useCallback, useEffect, useState} from "react";
 import {ExternalLink, FolderSearch, RefreshCw, TerminalSquare} from "lucide-react";
 import {useChatActions, useChatSelector} from "./chat-provider";
@@ -186,6 +187,7 @@ export function Chat() {
                 <LimitCard />
                 <RetryCard />
                 <CacheNotice />
+                <ReviewNotesDock />
               </>
             }
             onSendMessage={sendMessage}

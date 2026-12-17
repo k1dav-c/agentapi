@@ -22,6 +22,8 @@ export interface FileViewerRequest {
   // The path the agent named, when it wasn't there and path is the file
   // found for it.
   requestedPath?: string;
+  // Open with the notes on the changes shown beside the file.
+  notes?: boolean;
 }
 
 export interface FileViewer {

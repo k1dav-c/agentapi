@@ -1,7 +1,7 @@
 "use client";
 
 import {Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type SyntheticEvent} from "react";
-import {Eye, FileDiff, FileQuestion, FileText, GitCompare, ImageOff, RefreshCw, X} from "lucide-react";
+import {Eye, FileDiff, FileQuestion, FileText, GitCompare, ImageOff, MessageSquareText, RefreshCw, X} from "lucide-react";
 import {Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle} from "./ui/dialog";
 import {Tabs, TabsContent, TabsList, TabsTrigger} from "./ui/tabs";
 import {Button} from "./ui/button";
@@ -12,6 +12,8 @@ import {PathLabel} from "./file-path";
 import {MarkdownDocument} from "./processed-message";
 import {MermaidDiagram} from "./mermaid-preview";
 import {PDFPreview} from "./pdf-preview";
+import {lineNotesContainer, lineNumberClass, useLineNotes} from "./line-notes";
+import {ReviewNotesPanel, countNotes, useReviewNotes} from "./review-notes";
 import {useFileViewer, type FileViewerRequest, type FileViewerTab} from "./file-viewer-context";
 import {FileLoadError, LoadError, Loading, Notice} from "./file-viewer-status";
 import type {FileContent, FileDiff as FileChanges, FileDiffStatus, FilePreview} from "@/lib/chat-api";
@@ -83,6 +85,9 @@ function FileViewerBody({request}: {request: FileViewerRequest}) {
   const [page, loadPage] = useLoaded(useCallback(() => getFilePreview(path), [getFilePreview, path]));
   // Bumped to show an image again (Reload): its URL changes.
   const [imageVersion, setImageVersion] = useState(0);
+  const reviewNotes = useReviewNotes();
+  const [notesOpen, setNotesOpen] = useState(Boolean(request.notes));
+  const noteCount = reviewNotes?.notes.length ?? 0;
 
   // Each tab reads its part when it is first shown.
   const needsFile = tab === "file" || (tab === "preview" && textPreview);
@@ -126,6 +131,21 @@ function FileViewerBody({request}: {request: FileViewerRequest}) {
           The file&apos;s contents and changes in the agent&apos;s working directory.
         </DialogDescription>
         <CopyButton content={shownPath} label="path" />
+        {reviewNotes && (
+          <Button
+            type="button"
+            size="sm"
+            variant={notesOpen ? "secondary" : "ghost"}
+            className="h-9 gap-1 px-2 text-muted-foreground sm:h-8"
+            onClick={() => setNotesOpen((open) => !open)}
+            aria-pressed={notesOpen}
+            aria-label={noteCount > 0 ? `Notes on the changes: ${countNotes(noteCount)}` : "Notes on the changes"}
+            title="Notes on the changes, sent to the agent together"
+          >
+            <MessageSquareText className="size-4" />
+            {noteCount > 0 && <span className="tabular-nums text-xs font-medium text-foreground">{noteCount}</span>}
+          </Button>
+        )}
         <Button
           type="button"
           size="icon"
@@ -150,46 +170,49 @@ function FileViewerBody({request}: {request: FileViewerRequest}) {
           found for it.
         </p>
       )}
-      <Tabs value={tab} onValueChange={(value) => setTab(value as FileViewerTab)} className="min-h-0 flex-1 gap-0">
-        <div className="shrink-0 border-b px-3 py-2 sm:px-4">
-          <TabsList className={cn("grid w-full sm:inline-flex sm:w-auto", hasPreview ? "grid-cols-3" : "grid-cols-2")}>
-            <TabsTrigger value="file" className="sm:px-4">
-              <FileText />
-              File
-            </TabsTrigger>
-            {hasPreview && (
-              <TabsTrigger value="preview" className="sm:px-4">
-                <Eye />
-                Preview
+      <div className="flex min-h-0 flex-1">
+        <Tabs value={tab} onValueChange={(value) => setTab(value as FileViewerTab)} className={cn("min-h-0 min-w-0 flex-1 gap-0", notesOpen && "max-sm:hidden")}>
+          <div className="shrink-0 border-b px-3 py-2 sm:px-4">
+            <TabsList className={cn("grid w-full sm:inline-flex sm:w-auto", hasPreview ? "grid-cols-3" : "grid-cols-2")}>
+              <TabsTrigger value="file" className="sm:px-4">
+                <FileText />
+                File
               </TabsTrigger>
-            )}
-            <TabsTrigger value="diff" className="sm:px-4">
-              <FileDiff />
-              Diff
-            </TabsTrigger>
-          </TabsList>
-        </div>
-        <TabsContent value="file" className={panelClass}>
-          <FilePane
-            loaded={file}
-            path={path}
-            line={line}
-            kind={kind}
-            imageVersion={imageVersion}
-            onRetry={loadFile}
-            request={request}
-            onShowPreview={hasPreview ? () => setTab("preview") : undefined}
-          />
-        </TabsContent>
-        {hasPreview && kind && (
-          <TabsContent value="preview" className={cn(panelClass, (kind === "html" || kind === "pdf") && "flex flex-col overflow-hidden pb-0")}>
-            <PreviewPane kind={kind} path={path} file={file} page={page} imageVersion={imageVersion} onRetry={kind === "html" ? loadPage : loadFile} request={request} />
+              {hasPreview && (
+                <TabsTrigger value="preview" className="sm:px-4">
+                  <Eye />
+                  Preview
+                </TabsTrigger>
+              )}
+              <TabsTrigger value="diff" className="sm:px-4">
+                <FileDiff />
+                Diff
+              </TabsTrigger>
+            </TabsList>
+          </div>
+          <TabsContent value="file" className={panelClass}>
+            <FilePane
+              loaded={file}
+              path={path}
+              line={line}
+              kind={kind}
+              imageVersion={imageVersion}
+              onRetry={loadFile}
+              request={request}
+              onShowPreview={hasPreview ? () => setTab("preview") : undefined}
+            />
           </TabsContent>
-        )}
-        <TabsContent value="diff" className={panelClass}>
-          <DiffPane loaded={changes} change={change} onRetry={loadChanges} />
-        </TabsContent>
-      </Tabs>
+          {hasPreview && kind && (
+            <TabsContent value="preview" className={cn(panelClass, (kind === "html" || kind === "pdf") && "flex flex-col overflow-hidden pb-0")}>
+              <PreviewPane kind={kind} path={path} file={file} page={page} imageVersion={imageVersion} onRetry={kind === "html" ? loadPage : loadFile} request={request} />
+            </TabsContent>
+          )}
+          <TabsContent value="diff" className={panelClass}>
+            <DiffPane loaded={changes} change={change} onRetry={loadChanges} />
+          </TabsContent>
+        </Tabs>
+        {notesOpen && reviewNotes && <ReviewNotesPanel path={shownPath} onClose={() => setNotesOpen(false)} className="w-full sm:w-80 sm:shrink-0 sm:border-l" />}
+      </div>
     </>
   );
 }
@@ -246,10 +269,12 @@ function FilePane({
 }
 
 // A file with line numbers, highlighted for its type; line is scrolled to
-// and marked. The numbers stay in view while long lines scroll sideways.
+// and marked. The numbers stay in view while long lines scroll sideways;
+// each starts a note on its line (useLineNotes).
 // Memoized: the chat re-renders the dialog while the agent streams.
 const CodeView = memo(function CodeView({code, path, line}: {code: string; path: string; line?: number}) {
   const lines = useMemo(() => highlightCode(code, languageForPath(path)), [code, path]);
+  const notes = useLineNotes(path, (n) => lines[n - 1]?.map((token) => token.text).join(""));
   const target = line !== undefined && line >= 1 && line <= lines.length ? line : undefined;
   const targetRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -257,25 +282,30 @@ const CodeView = memo(function CodeView({code, path, line}: {code: string; path:
   }, [target, lines]);
   const gutterWidth = `calc(${String(lines.length).length}ch + 1.5rem)`;
   return (
-    <div className="min-h-full min-w-max bg-term py-2 font-mono text-[12.5px] leading-5 text-term-foreground [tab-size:4]">
+    <div className="min-h-full min-w-max bg-term py-2 font-mono text-[12.5px] leading-5 text-term-foreground [tab-size:4]" {...lineNotesContainer}>
       {lines.map((tokens, index) => {
         const number = index + 1;
         const isTarget = number === target;
+        const gutterClass = cn(
+          "sticky left-0 shrink-0 select-none bg-term px-3 text-right tabular-nums text-term-dim",
+          isTarget && "bg-[color-mix(in_oklab,var(--state-working)_20%,var(--term))] text-term-foreground shadow-[inset_3px_0_0_var(--state-working)]",
+        );
         return (
-          <div key={number} ref={isTarget ? targetRef : undefined} className={cn("flex", isTarget && "bg-state-working/20")}>
-            <span
-              aria-hidden="true"
-              style={{width: gutterWidth}}
-              className={cn(
-                "sticky left-0 shrink-0 select-none bg-term px-3 text-right tabular-nums text-term-dim",
-                isTarget &&
-                  "bg-[color-mix(in_oklab,var(--state-working)_20%,var(--term))] text-term-foreground shadow-[inset_3px_0_0_var(--state-working)]",
+          <Fragment key={number}>
+            <div ref={isTarget ? targetRef : undefined} className={cn("flex", isTarget && "bg-state-working/20", notes?.picked(number) && "bg-state-working/15")}>
+              {notes ? (
+                <button {...notes.numberProps(number)} style={{width: gutterWidth}} className={cn(gutterClass, lineNumberClass(notes, number))}>
+                  {number}
+                </button>
+              ) : (
+                <span aria-hidden="true" style={{width: gutterWidth}} className={gutterClass}>
+                  {number}
+                </span>
               )}
-            >
-              {number}
-            </span>
-            <span className="whitespace-pre pl-1 pr-6">{tokens.length > 0 ? tokens.map(renderToken) : " "}</span>
-          </div>
+              <span className="whitespace-pre pl-1 pr-6">{tokens.length > 0 ? tokens.map(renderToken) : " "}</span>
+            </div>
+            {notes?.after(number)}
+          </Fragment>
         );
       })}
     </div>
@@ -463,7 +493,7 @@ function DiffPane({loaded, change, onRetry}: {loaded: Loaded<FileChanges> | null
   } else {
     uncommitted = (
       <>
-        <DiffView diff={loaded.data.diff} label="Uncommitted changes" />
+        <DiffView diff={loaded.data.diff} label="Uncommitted changes" notesPath={loaded.data.relative} />
         {loaded.data.truncated && <p className="text-xs text-status-warning">The diff is cut at 1 MiB.</p>}
       </>
     );

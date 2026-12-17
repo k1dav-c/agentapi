@@ -1,5 +1,5 @@
 import {describe, expect, test} from "bun:test";
-import {classifyDiffLines, deleteDiff, diffHeader, diffLines, editDiff, textLines, writeDiff} from "./diff";
+import {classifyDiffLines, deleteDiff, diffHeader, diffLineNumbers, diffLines, editDiff, textLines, writeDiff} from "./diff";
 
 const kinds = (diff: string) => classifyDiffLines(diff).map((line) => line.kind);
 
@@ -104,5 +104,27 @@ describe("classifyDiffLines", () => {
 
   test("text around a diff is neither a header nor a change", () => {
     expect(kinds("Moved to: x.go\n--- a/x\n+++ b/x\n@@\n+y\nnot part of it")).toEqual(["meta", "header", "header", "hunk", "add", "meta"]);
+  });
+});
+
+describe("diffLineNumbers", () => {
+  test("numbers each side from the hunk's header", () => {
+    const diff = "--- a/x\n+++ b/x\n@@ -3,3 +3,4 @@\n a\n-b\n+B\n+C\n c\n@@ -20 +21 @@\n-y\n+Y";
+    expect(diffLineNumbers(classifyDiffLines(diff))).toEqual([
+      {},
+      {},
+      {},
+      {old: 3, new: 3},
+      {old: 4},
+      {new: 4},
+      {new: 5},
+      {old: 5, new: 6},
+      {},
+      {old: 20},
+      {new: 21},
+    ]);
+  });
+  test("none in a hunk without numbers", () => {
+    expect(diffLineNumbers(classifyDiffLines(editDiff("x", [{oldText: "a\n", newText: "b\n"}])))).toEqual([{}, {}, {}, {}, {}]);
   });
 });
