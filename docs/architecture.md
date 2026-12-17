@@ -78,6 +78,7 @@ emitter. Handlers call the conversation and read state from the emitter.
 | `lib/convstate/` | The conversation state clients read, without HTTP: the `EventEmitter` (its changes numbered by epoch and seq, subscriptions and replay), the tasks and the summary it derives, the queue as the server reported it, and the `Persister` it hands every change to |
 | `lib/webhook/` | Webhook delivery (`Dispatcher`: queue, retries, signatures, heartbeats, `{ip}` in the public URL) and the observer that turns the emitter's events into webhook events (`Observe`, through `Source`) |
 | `lib/workspacefs/` | What the file viewer reads of the working directory (`Dir`): a file's text, its diff through git, an HTML preview, a file to serve, the search for a path; a refusal is an `Error` whose kind `lib/httpapi` turns into a status |
+| `lib/gitdraft/` | The Explorer's Changes tab: the uncommitted changes of the working directory's repository, read without running anything the repository configures, and the commit message or pull request description the agent's CLI drafts from them, run headless (`Drafter`, `Agent`: `Claude`, `Codex`, `Demo`) |
 | `lib/conversation/` | Shared types (imported as `conv`): messages, roles, status and error levels, and the `Emitter` the agent's conversation (`lib/native`) reports changes to |
 | `lib/transcript/` | The structured transcript's types: rich messages with their content blocks, and timeline events |
 | `lib/agentlog/` | The agents' session-log formats, one package each (`claudelog`, `codexlog`, `pilog`): their records, the parsers into rich messages and timeline events (the adapters use them too), prompts and injected context, model calls and file layout; plus `MessageEvents` (the timeline events of rich messages, which the `pi` and `agy` adapters use), line reading, the incremental file index and format-drift warnings |
@@ -291,6 +292,7 @@ The handlers are grouped by file:
 | `native.go` | Delivering a message, requests, settings, interrupt, compaction, login retry; the observer (`nativeObserver`) |
 | `limit.go`, `retry.go`, `sessions.go`, `subagents.go` | A turn a usage limit stopped (`/limit`); a failed turn that waits to be tried again (`/retry`); the agent's earlier sessions and what they cost (`/sessions`, `/cost`); its subagents (`/subagents`) |
 | `terminal.go`, `terminal_ws.go`, `files_api.go` | The shell terminal (`terminalAPI`), also over a WebSocket; the file viewer and the search for a file the agent named relative to a repository (`fileAPI`, over `lib/workspacefs`) |
+| `git_api.go` | The uncommitted changes and the drafts (`GET /git/changes`, `POST /git/draft`; `gitAPI`, over `lib/gitdraft`) |
 | `webhook_api.go`, `handoff.go` | The webhook's configuration (`GET`/`PUT /webhook`, `POST /webhook/test`), the instance it describes and its start (`lib/webhook` delivers); the human-reply API |
 | `auth.go` | Token auth and the chat's sign-in (`authAPI`) |
 | `restart.go`, `statedb.go` | Restarts (`beginRestart`); restoring and persisting the state |
@@ -307,7 +309,7 @@ Chi routes outside huma serve the chat (`/chat/*`, with `/` redirecting there), 
 dispatcher, shell terminal and state DB. The lock order is written down once, on `Server.mu`: the
 conversation's settings lock, `s.mu`, the conversation's lock (which guards the supervisor's
 state), the updates' locks, the emitter's, then the dispatcher's and the state DB's. Features outside conversation changes use modules created during route
-registration: `fileAPI` holds the working directory, `terminalAPI` the shell, `uploadAPI` the upload
+registration: `fileAPI` holds the working directory, `gitAPI` the working directory and the drafter, `terminalAPI` the shell, `uploadAPI` the upload
 store, `authAPI` the token check, and `webhookAPI` the dispatcher and state DB.
 
 `lib/httpapi` wires three packages that don't know HTTP:
@@ -1214,6 +1216,22 @@ are read, up to 1 MiB. The diff runs git read-only in the repository (`rev-parse
 `git diff --no-index` in a temporary directory, without the user's or the system's git
 configuration, so repository-configured programs are not executed.
 
+`GET /git/changes` and `POST /git/draft` (`lib/gitdraft`) follow the same rule for the whole
+repository. Git only lists trees and the index (`ls-tree`, `ls-files --stage --debug`,
+`ls-files --others`), prints objects (`cat-file --batch`, no filters) and reads refs and commits
+(`rev-parse`, `symbolic-ref`, `merge-base`, `log` without signatures), with fsmonitor off, lazy
+fetches and every transport refused (`GIT_NO_LAZY_FETCH`, `GIT_ALLOW_PROTOCOL`). Tendyard compares
+the index with the working tree itself: the index's stat data (size and mtime, unless the file
+changed when the index was written, "racily clean"), else a hash of the file's bytes as git hashes a
+blob. A file a filter changes (Git LFS, line endings) therefore shows as modified once its stat data
+changed. A draft's patch is made from copies of both sides in a temporary directory, as the file
+viewer's diff is: at most 300 files, 1 MiB per side and 32 MiB in all, then cut to 200,000 bytes
+shared fairly across the files on line boundaries (`TruncateDiff`), so one large generated file
+can't crowd out the rest. `Drafter` runs one draft at a time, for at most 90 seconds, with the
+agent's CLI as `cmd/server` names it (`gitDraftAgent`: the program the adapter runs), the prompt on
+stdin and `procenv.ForAgent`'s environment; see
+[Security](security.md#drafts-run-the-agents-cli).
+
 Previews use the same working-directory root. `GET /files/preview` (`lib/htmlpreview`) returns an
 HTML file with the stylesheets, scripts, images, fonts and media it references by relative path
 embedded as data URLs: only files whose extension matches their resource type (a stylesheet must be
@@ -1369,7 +1387,8 @@ of the content's SHA-256, so a path never changes; unused ones are removed after
 
 When Tendyard starts inside another agent session, it removes inherited session
 markers and secrets before launching the agent, and before the
-CLI's update (`claude update`, `codex update`, `pi update --self`, `agy update`) and its `--version`, so a
+CLI's update (`claude update`, `codex update`, `pi update --self`, `agy update`), its `--version` and the
+headless commit and pull request drafts (`claude -p`, `codex exec`), so a
 child agent doesn't inherit the parent session's identity or sandbox markers.
 The filter is in [lib/procenv/procenv.go](../lib/procenv/procenv.go).
 

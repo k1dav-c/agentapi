@@ -484,7 +484,7 @@ textconv or fsmonitor of the repository or the user runs.
 
 ## Explorer brings session history, files and integrations together
 
-The Explorer (⌘K / Ctrl+K, or the folder button) has five tabs. The Index, Files and Links lists
+The Explorer (⌘K / Ctrl+K, or the folder button) has six tabs. The Index, Files and Links lists
 have a filter box.
 
 ### Index
@@ -500,6 +500,29 @@ The tasks of the session, newest first, each with its state; click one to jump t
 **Files** lists the absolute file paths the session mentions, to open in the file viewer. **Links**
 lists the web links, each with the task it came from, including links a terminal wrapped onto the
 next line.
+
+### Changes
+
+![The Explorer's Changes tab: two unstaged files, and a drafted commit message with Copy and Ask the agent to commit with it](screenshots/explorer-changes.png)
+
+The uncommitted changes in the agent's git repository, grouped as conflicted, staged, unstaged and
+untracked, with the branch and how many commits it is ahead of its base branch (`origin/HEAD`, else
+`origin/main`, `origin/master`, `main` or `master`). Click a file to open its diff in the file
+viewer. **Refresh** reads the changes again.
+
+With Claude Code or Codex, **Draft commit message** and **Draft PR description** run the agent's CLI
+once, headless, on the changes (`claude -p` on Sonnet, or `codex exec`), outside the conversation:
+the session doesn't see it and nothing is saved to it. A draft takes a few seconds to a minute. The
+commit message covers every uncommitted change, or only the staged ones while **Commit message for
+the staged changes only** is checked (the default when something is staged). The pull request
+description covers the changes since the branch left its base, including those not committed yet,
+and keeps the headings of the repository's pull request template if it has one. Edit the draft,
+then **Copy** it, or **Ask the agent to commit with it** (or **to open the PR with it**), which sends
+the agent a normal message with the text. Tendyard itself never commits or pushes.
+
+The draft uses the CLI's own login, not a model provider the conversation switched to; when the CLI
+isn't logged in, the tab shows its error. Pi and Antigravity CLI have no draft buttons. See
+[Security](security.md#drafts-run-the-agents-cli) for what the headless run can do.
 
 ### Session
 

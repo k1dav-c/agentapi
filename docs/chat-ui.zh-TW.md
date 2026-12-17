@@ -440,7 +440,7 @@ diff driver、textconv 或 fsmonitor。
 
 ## Explorer 集中提供工作階段紀錄、檔案與整合設定
 
-Explorer（⌘K / Ctrl+K，或資料夾按鈕）有五個分頁。Index、Files 和 Links 清單有篩選框。
+Explorer（⌘K / Ctrl+K，或資料夾按鈕）有六個分頁。Index、Files 和 Links 清單有篩選框。
 
 ### Index 分頁
 
@@ -454,6 +454,28 @@ Explorer（⌘K / Ctrl+K，或資料夾按鈕）有五個分頁。Index、Files 
 
 **Files** 列出工作階段中提到的絕對檔案路徑，可以在檔案檢視器中開啟。
 **Links** 列出網頁連結，每個都附上它出自的任務，終端機折到下一行的連結也包括在內。
+
+### Changes 分頁
+
+![Explorer 的 Changes 分頁：兩個未暫存的檔案，以及擬好的 commit 訊息，附 Copy 和 Ask the agent to commit with it](screenshots/explorer-changes.png)
+
+agent 所在 git 儲存庫中尚未 commit 的變更，分成 conflicted、staged、unstaged 和 untracked
+四組，並顯示目前分支，以及它比基準分支多幾個 commit（`origin/HEAD`，沒有的話依序找
+`origin/main`、`origin/master`、`main`、`master`）。點檔案會在檔案檢視器開啟它的 diff。
+**Refresh** 重新讀取變更。
+
+agent 是 Claude Code 或 Codex 時，**Draft commit message** 和 **Draft PR description** 會在對話之外，
+以 headless 方式對這些變更執行一次 agent 的 CLI（Sonnet 上的 `claude -p`，或 `codex exec`）：
+工作階段看不到這次執行，也不會存進去。擬稿要幾秒到一分鐘。commit 訊息涵蓋所有尚未 commit 的
+變更；勾選 **Commit message for the staged changes only** 時只涵蓋已暫存的變更（有暫存內容時
+預設勾選）。PR 說明涵蓋分支離開基準分支以來的變更，包括還沒 commit 的部分；儲存庫有 pull request
+範本時，會保留範本的標題。修改草稿後，可以 **Copy**，或按 **Ask the agent to commit with it**
+（PR 是 **Ask the agent to open the PR with it**），把內容當成一般訊息送給 agent。Tendyard 本身
+不會 commit 或 push。
+
+擬稿用的是 CLI 自己的登入，不是對話切換過去的模型供應商；CLI 沒登入時，分頁會顯示它的錯誤。
+Pi 和 Antigravity CLI 沒有擬稿按鈕。headless 執行能做什麼，見
+[安全性](security.zh-TW.md#擬稿會執行-agent-的-cli)。
 
 ### Session 分頁
 

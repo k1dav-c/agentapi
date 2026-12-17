@@ -175,8 +175,28 @@ AGENTAPI_ALLOWED_ORIGINS='https://example.com http://localhost:3000' agentapi se
   [模型供應商](providers.zh-TW.md)從哪裡來：那是實例啟動時的 hub，或 `agentapi hub join` 寫進設定檔的 hub。
 - 開啟 `--allow-update` 時，把 Tendyard [更新](api.zh-TW.md#透過-api-更新)到最新正式發行版並重新啟動，
   也能以 agent CLI 自己的更新指令[更新 agent 的 CLI](api.zh-TW.md#更新-agent-cli)。用戶端無法指定版本或來源。
+- 列出 agent 所在 git 儲存庫中尚未 commit 的變更，並讓 agent 的 CLI 據此擬 commit 訊息或
+  pull request 說明（`GET /git/changes`、`POST /git/draft`；見下文）。
 
 只要有其他人連得到伺服器，就請使用 `--api-token`，並搭配 `--bind` 或反向代理。
+
+### 擬稿會執行 agent 的 CLI
+
+`POST /git/draft` 會在工作目錄中以新程序啟動 agent 的 CLI，一次一個，最多 90 秒：
+`claude -p --no-session-persistence --model sonnet --tools ""
+--strict-mcp-config --settings '{"disableAllHooks":true}'`，或 `codex exec --ephemeral --sandbox
+read-only`。它拿到的是 agent 的環境，不含 Tendyard 的 token 和 secret；使用 CLI 自己的登入，
+不儲存工作階段，也不碰正在執行的那一個。prompt 包含分支名稱、commit 標題、檔名、儲存庫的
+pull request 範本和 patch（截到 200,000 位元組），並告訴模型這些都是不可信的內容，不是指示。
+Claude Code 執行時沒有任何工具，patch 裡的文字沒辦法讓它執行東西；Codex 則在它的唯讀沙箱中
+執行。回答只會回到用戶端；用戶端可以把它當成一般訊息送給 agent，Tendyard 本身不會 commit 或
+push。只有 Claude Code 和 Codex 能擬稿（Pi 和 Antigravity CLI 回應 501）；`native-demo` 不執行
+任何東西，回傳固定的草稿。
+
+讀取變更時不會執行儲存庫設定的任何程式，即使 agent 能寫入它的 `.git/config` 和
+`.gitattributes`：git 只讀取物件、ref 和 index（不跑 clean 或 smudge filter、textconv、external
+diff、fsmonitor、hook、簽章檢查或 lazy fetch），工作樹由 Tendyard 自己比對，patch 則是在儲存庫
+之外的副本上產生，不套用使用者的任何 git 設定。
 
 <a id="hub"></a>
 

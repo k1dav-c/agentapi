@@ -78,7 +78,7 @@ Tendyard 在 [`k1dav-c/agentapi`](https://github.com/k1dav-c/agentapi) 開發；
 
 - 每項[任務](docs/chat-ui.zh-TW.md#任務與對話紀錄)把工具呼叫、思考與回覆整理成對話紀錄，附上花費並可
   匯出 Markdown。[Session Explorer](docs/chat-ui.zh-TW.md#工作階段瀏覽器) 集中提供連結、檔案、任務索引、
-  先前工作階段、Restart 與 webhook 設定。
+  尚未 commit 的變更（可由 agent 的 CLI 擬 commit 訊息或 PR 說明）、先前工作階段、Restart 與 webhook 設定。
 - 用[決策卡片](docs/chat-ui.zh-TW.md#請求與決策卡片)回覆核准、問題與計畫。在工作階段內調整
   [權限、模型與推理強度](docs/agents.zh-TW.md#工作階段設定)：bypass 為預設，另有 auto、ask 與 plan。
 - 把訊息中的 `mermaid` 程式區塊開成[圖表](docs/chat-ui.zh-TW.md#訊息與較長的任務)，自動符合視窗並可縮放。

@@ -78,6 +78,7 @@ flowchart TB
 | `lib/convstate/` | 用戶端讀取的對話狀態，不碰 HTTP：`EventEmitter`（變更以 epoch 和 seq 編號、訂閱與重播）、它推導出的任務和摘要、伺服器最後回報的佇列，以及它把每個變更交給的 `Persister` |
 | `lib/webhook/` | Webhook 傳送（`Dispatcher`：佇列、重試、簽章、心跳、public URL 中的 `{ip}`），以及把 emitter 的事件轉成 webhook 事件的 observer（`Observe`，透過 `Source`） |
 | `lib/workspacefs/` | 檔案檢視器從工作目錄讀取的內容（`Dir`）：檔案文字、透過 git 取得的 diff、HTML 預覽、要提供的檔案、路徑搜尋；拒絕的請求是 `Error`，由 `lib/httpapi` 依它的種類轉成狀態碼 |
+| `lib/gitdraft/` | Explorer 的 Changes 分頁：工作目錄所在儲存庫尚未 commit 的變更（讀取時不執行儲存庫設定的任何東西），以及 agent 的 CLI 以 headless 方式據此擬出的 commit 訊息或 pull request 說明（`Drafter`、`Agent`：`Claude`、`Codex`、`Demo`） |
 | `lib/conversation/` | 共用型別（以 `conv` 匯入）：訊息、角色、狀態與錯誤等級，以及 agent 的對話（`lib/native`）回報變更的 `Emitter` |
 | `lib/transcript/` | 結構化對話的型別：結構化訊息與其內容區塊、時間軸事件 |
 | `lib/agentlog/` | 各 agent 工作階段紀錄的格式，一種 agent 一個套件（`claudelog`、`codexlog`、`pilog`）：紀錄型別、解析成結構化訊息與時間軸事件的 parser（adapter 也使用）、prompt 與注入內容的辨識、模型呼叫與檔案配置；另有 `MessageEvents`（由結構化訊息產生時間軸事件，`pi` 和 `agy` adapter 使用）、逐行讀取、增量檔案索引和格式變動警告 |
@@ -239,6 +240,7 @@ flowchart TB
 | `summary_api.go`、`spend.go`、`registry.go` | `GET /summary` 與 `POST /tasks/seen`，也就是 emitter 為監看多個實例的用戶端保存的摘要；每分鐘計算的花費；伺服器的登記檔（`instanceRegistry`） |
 | `native.go` | 送出訊息、請求、設定、中斷、壓縮、重試登入；observer（`nativeObserver`） |
 | `limit.go`、`retry.go`、`sessions.go`、`subagents.go` | 因用量限制停下的回合（`/limit`）；等待重試的失敗回合（`/retry`）；agent 先前的工作階段和它們的花費（`/sessions`、`/cost`）；它的 sub agent（`/subagents`） |
+| `git_api.go` | 尚未 commit 的變更與擬稿（`GET /git/changes`、`POST /git/draft`；`gitAPI`，底層是 `lib/gitdraft`） |
 | `terminal.go`、`terminal_ws.go`、`files_api.go` | Shell 終端機（`terminalAPI`），也可走 WebSocket；檔案檢視器與搜尋 agent 用 repo 相對路徑提到的檔案（`fileAPI`，底層是 `lib/workspacefs`） |
 | `webhook_api.go`、`handoff.go` | Webhook 設定（`GET`／`PUT /webhook`、`POST /webhook/test`）、它描述的實例與啟動（由 `lib/webhook` 傳送）；人工回覆 API |
 | `auth.go` | Token 驗證與聊天介面登入（`authAPI`） |
@@ -254,7 +256,7 @@ huma 以外的 chi 路由提供聊天介面（`/chat/*`，`/` 會重新導向到
 
 `Server` 持有對話與它的 supervisor、emitter、佇列與鎖（`s.mu`）、webhook 傳送器、shell 終端機和
 狀態資料庫。鎖的順序只寫在一個地方，也就是 `Server.mu` 的註解：對話的設定鎖、`s.mu`、對話的鎖
-（也保護 supervisor 的狀態）、兩種更新的鎖、emitter 的鎖，最後是傳送器和狀態資料庫的鎖。對話變更以外的功能交給註冊路由時建立的小模組：`fileAPI` 持有工作目錄，
+（也保護 supervisor 的狀態）、兩種更新的鎖、emitter 的鎖，最後是傳送器和狀態資料庫的鎖。對話變更以外的功能交給註冊路由時建立的小模組：`fileAPI` 持有工作目錄，`gitAPI` 持有工作目錄與擬稿器，
 `terminalAPI` 持有 shell，`uploadAPI` 持有上傳儲存，`authAPI` 持有 token 檢查，
 `webhookAPI` 持有傳送器與狀態資料庫。
 
@@ -904,6 +906,19 @@ socket，socket 在第一則訊息前就關閉時，改用串流和請求。關�
 以 `git diff --no-index` 比對已 commit 和目前檔案的副本，不使用使用者或系統的 git 設定，所以不會
 執行儲存庫設定的任何程式。
 
+`GET /git/changes` 和 `POST /git/draft`（`lib/gitdraft`）對整個儲存庫遵守同樣的規則。git 只列出
+tree 和 index（`ls-tree`、`ls-files --stage --debug`、`ls-files --others`）、印出物件（`cat-file
+--batch`，不套用 filter），以及讀取 ref 和 commit（`rev-parse`、`symbolic-ref`、`merge-base`、
+不檢查簽章的 `log`），並關閉 fsmonitor、拒絕 lazy fetch 和所有傳輸協定（`GIT_NO_LAZY_FETCH`、
+`GIT_ALLOW_PROTOCOL`）。index 和工作樹由 Tendyard 自己比對：先看 index 記下的 stat 資料（大小和
+mtime，除非檔案是在寫入 index 的同一刻改的，也就是 racily clean），否則就像 git 計算 blob 一樣
+雜湊檔案內容。因此被 filter 改寫的檔案（Git LFS、換行字元）只要 stat 資料變了，就會顯示為已修改。
+擬稿用的 patch 和檔案檢視器的 diff 一樣，是在暫存目錄中比對兩邊的副本：最多 300 個檔案、每邊
+1 MiB、合計 32 MiB，再截到 200,000 位元組，由各檔案公平分配、在行尾切斷（`TruncateDiff`），
+所以一個很大的產生檔不會擠掉其他檔案。`Drafter` 一次只跑一份草稿，最多 90 秒，使用 `cmd/server`
+指定的 agent CLI（`gitDraftAgent`：adapter 執行的程式），prompt 從 stdin 傳入，環境是
+`procenv.ForAgent` 的；見[安全性](security.zh-TW.md#擬稿會執行-agent-的-cli)。
+
 預覽同樣以 agent 的工作目錄為根目錄讀取檔案。`GET /files/preview`（`lib/htmlpreview`）回傳的 HTML 檔中，
 以相對路徑引用的樣式表、腳本、圖片、字型和影音都會轉成 data: URL：只收副檔名符合用途的檔案
 （樣式表必須是 `.css`，腳本必須是 `.js`），不接受隱藏目錄內或工作目錄外的檔案，每個最多
@@ -1006,8 +1021,8 @@ Content-Security-Policy。
 ### 子程序保留登入設定，但移除父工作階段的秘密資訊
 
 Tendyard 從另一個 agent 工作階段中啟動時，會先清除繼承的工作階段標記與機密資訊，再啟動
-子 agent；CLI 的更新（`claude update`、`codex update`、`pi update --self`、`agy update`）和它的 `--version`
-也一樣。這可避免子 agent 沿用上層的工作階段識別或沙箱標記。
+子 agent；CLI 的更新（`claude update`、`codex update`、`pi update --self`、`agy update`）、它的 `--version`，
+以及以 headless 方式擬 commit 和 pull request 說明（`claude -p`、`codex exec`）也一樣。這可避免子 agent 沿用上層的工作階段識別或沙箱標記。
 實作見 [lib/procenv/procenv.go](../lib/procenv/procenv.go)。
 
 **Claude Code 工作階段變數**
