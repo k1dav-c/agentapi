@@ -41,7 +41,7 @@ reproduce the captures, use [scripts/capture-docs.mjs](../scripts/capture-docs.m
 - **Header.** The agent's mark (the logo of Claude, of OpenAI for Codex, of Pi, or Gemini's sparkle for Antigravity CLI; a square for other agents) and type, the session name and the Tendyard version. On the right:
   the status (Ready, Working with a timer, or Needs you; click it for the
   [session details](#session-details-and-alerts)), the tokens used so far, and buttons for
-  [search](#search), the [shell terminal](#shell-terminal), the [Explorer brings session history, files and integrations together](#session-explorer)
+  [search](#search), the [shell terminal](#shell-terminal), the [Explorer](#session-explorer)
   and the light or dark theme.
 - **Transcript.** One block per task, oldest first. The left column shows when each task started
   and how long it took.
@@ -318,8 +318,8 @@ that account and the same session; the button then shows the account after the m
 ![The context popover: the tokens in the context window, and the 5-hour and weekly usage limits](screenshots/context-usage.png)
 
 The ring shows context-window usage. Open it to see the token count after the last turn and the
-account's limits, usage and reset times: Claude Code's 5-hour and weekly limits, or Codex's usage
-windows. The agent compacts a full context automatically; use `/compact` to request it now.
+account's limits, usage and reset times: Claude Code's 5-hour and weekly limits, Codex's usage
+windows, or Antigravity CLI's 5-hour and weekly limits for each model group. The agent compacts a full context automatically; use `/compact` to request it now.
 
 ![A note above the composer: the prompt cache expired and the next message reads 120k tokens again, with Compact](screenshots/cold-cache.png)
 
@@ -343,6 +343,10 @@ agent go on with the task a minute after the reset, **Continue now** sends it no
 tasks** lets the queue go at once. A task you send yourself goes out right away. Until the reset
 the agent needs you, as with a request: the header, the tab title and its icon say so, and a background
 tab with notifications on shows a notification.
+
+With `--account-auto-switch` and another [account](agents.md#accounts) signed in and free, Tendyard
+moves the agent to that account instead and continues the turn there; a warning says which account
+took over.
 
 <a id="a-failed-api-request"></a>
 
@@ -411,7 +415,7 @@ ask mode.
 ![A login card: the command to run, the host and user to run it as, Run in terminal and Check again](screenshots/login-card.png)
 
 When the agent isn't logged in, or loses its login during a session, a login card names the command
-to run (`claude auth login`, `codex login --device-auth`, or Pi's `/login`) and the host and user to
+to run (`claude auth login`, `codex login --device-auth`, Pi's `/login` or `agy acp --login`) and the host and user to
 run it as. Codex signs in with a device code: open the link it prints, on any device, and enter its
 one-time code, so no browser has to run where Tendyard runs. **Run in terminal** runs it in the
 [shell terminal](#shell-terminal); **Check again** checks right away. Tendyard also tries again
@@ -425,7 +429,7 @@ every 5 seconds, and messages wait in the queue meanwhile, marked *held until th
 File names in the chat open a viewer on the file the agent works on: a file name on a tool call's
 row, a path in inline code in the agent's reply (`lib/foo.go:12` opens at line 12), a Markdown link
 to a path (`[table](/home/me/notes.csv)`, also with `#L12`) or a `file://` URL, as Antigravity CLI
-writes them (`[login.png](file:///home/me/app/login.png)`), and the Explorer's Files tab. Only files inside the agent's working directory
+writes them (`[login.png](file:///home/me/app/login.png)`), and the Explorer's Files and Changes tabs. Only files inside the agent's working directory
 open, and files in the machine's temporary directory (`/tmp`, `$TMPDIR`) by their absolute path,
 where agents write scratch files such as a pull request's body. The viewer's header
 reloads the file; on a phone the viewer takes the whole screen.
@@ -617,10 +621,11 @@ and queue, and require a second click.
 
 ![The Explorer's Session tab asking for a second click to restart the agent](screenshots/explorer-session.png)
 
-The tab names the agent with the version of its CLI (`Claude Code 2.1.302`). When Tendyard can
-update that CLI (Claude Code, Codex and Pi, when Tendyard starts their CLI directly), **Update
-<agent>** installs its latest release and restarts the agent into it on the same session, once the
-agent is idle: its task finished and nothing waits for an answer. **Update now** doesn't wait: it
+The tab names the agent with the version of its CLI (`Claude Code 2.1.302`). Tendyard can update
+the CLI of Claude Code, Codex, Pi and Antigravity CLI when it starts the CLI directly. Then
+**Update** and the agent's name (**Update Claude Code**) installs the latest release and restarts the
+agent into it on the same session, once the agent is idle: its task finished and nothing waits for
+an answer. **Update now** doesn't wait: it
 interrupts the task. The tab shows how far it got (updating, waiting for the task, restarting,
 updated or already the latest), **Cancel the update** while it waits (the installed release stays,
 and the agent runs it from its next start), and a failure with the installer's error. The server
@@ -629,11 +634,11 @@ Tendyard); otherwise the tab says so.
 
 **Restart agent** stops the agent, clears the conversation and starts it again in a new session; it
 asks for a second click. When Tendyard has given up on an agent that kept exiting, this starts it
-again. Claude Code, Codex and Pi, when Tendyard starts their CLI directly, update to their latest
-release first.
-**Download conversation JSONL** saves every message, tool call and result of the session, one event per line, followed by those of the subagents the agent ran; the session
-details menu has it too. The server streams it, including earlier tasks the chat may not have
-loaded.
+again. An agent whose CLI Tendyard can update is updated to its latest release first.
+
+**Download conversation JSONL** saves every message, tool call and result of the session, one event
+per line, followed by those of the subagents the agent ran; the session details menu has it too.
+The server streams it, including earlier tasks the chat may not have loaded.
 
 ### Webhook
 
@@ -717,8 +722,7 @@ the agent's session ID (its first characters, with a copy button), Tendyard vers
 the agent is doing, the queue and the tokens in and out. Its menu downloads the conversation as
 JSONL (as the Explorer's Session tab does), turns on browser notifications and a sound, shows the keyboard
 shortcuts, and shows how to add this instance to a [hub](hub.md). (How full the context is and
-the usage limits are in the composer's toolbar; see
-[Usage indicators show context and account capacity](#context-and-usage-limits).)
+the usage limits are in the composer's toolbar; see [Usage indicators](#context-and-usage-limits).)
 
 While the tab is in the background, its icon shows an amber dot when the agent needs you, a blue dot
 while it works and a green dot when a task finishes. With notifications on, the browser also shows
@@ -780,9 +784,9 @@ beside the list (or instead of it on a phone, with a back button), under one bar
 the chat's own buttons in it, and a button for each other agent of its machine, which opens it in
 place. It opens through the hub, which sends the instance's token.
 
-The gear opens the hub's settings, where you keep favorite prompts that ☆ in this chat's composer
-inserts ([The composer combines prompts, attachments and send controls](#the-composer)), and the model providers the model menu offers
-([The model menu selects the model, effort and provider](#model-and-reasoning-effort)).
+The gear opens the hub's settings, where you keep the favorite prompts that ☆ in the
+[composer](#the-composer) inserts and the model providers the [model menu](#model-and-reasoning-effort)
+offers.
 `+` adds an instance by its URL and token. Each row's `⋯` menu pins the instance to the top, puts it in a group of your own (the list
 then shows a folding header per group), mutes what it waits for until that changes, or forgets a
 stopped or unreachable one. Rows and group headers show what the agents spent in the last 24 hours
