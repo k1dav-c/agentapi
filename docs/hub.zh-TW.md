@@ -1199,9 +1199,8 @@ loopback（`127.0.0.1`、`::1`）、link-local 位址（`169.254.0.0/16`、`fe80
 時，它也會停下來。做這些檢查時，它會以通往 hub 的路由填入 `{ip}`，並印出這個位址。
 
 `join` 把 `webhook-url`、`webhook-secret`、`webhook-events` 和 `public-url` 寫進設定檔，並用
-`PUT /webhook` 套用到執行中的實例，保留各自的逾時和重試次數。設定檔保留 `{ip}`，能自己填入的
-執行中 Tendyard（依登記資料判斷，比 2.1.2 新的版本）也拿到原樣的 `{ip}`；較舊的則拿到當下的位址，
-維持到它重新啟動為止，`join` 也會說明。`join` 透過登記的網址連到各個 Tendyard，連不到
+`PUT /webhook` 套用到執行中的實例，保留各自的逾時和重試次數。設定檔保留 `{ip}`，執行中的
+Tendyard 也拿到原樣的 `{ip}`，由它們自己填入。`join` 透過登記的網址連到各個 Tendyard，連不到
 時改用 localhost 上它的 port。`leave` 移除這些設定，並關掉執行中 Tendyard 的 webhook。當下無法
 修改的 Tendyard，會在重新啟動時套用設定檔。加上 `--allow-update` 時，
 `join` 還會寫入 `allow-update: true`，Tendyard 啟動時才會讀取。執行中的 Tendyard 從 `join` 和 `leave`

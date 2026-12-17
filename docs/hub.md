@@ -1406,9 +1406,8 @@ For these checks it fills in `{ip}` toward the hub, and prints the address.
 
 `join` writes `webhook-url`, `webhook-secret`, `webhook-events` and `public-url` into the config
 file and applies them to the running Tendyard instances with `PUT /webhook`, keeping their timeout and
-attempts. The file keeps `{ip}`, and so do the running Tendyard instances that fill it in themselves (newer
-than 2.1.2, by their registry entry); an older one gets the address now, keeps it until it restarts,
-and `join` says so. `join` reaches each one at its registry URL, or else at its port on localhost.
+attempts. The file keeps `{ip}`, and so do the running Tendyard instances, which fill it in
+themselves. `join` reaches each one at its registry URL, or else at its port on localhost.
 `leave` removes them and turns the running Tendyard instances' webhook off. A Tendyard instance that can't be changed
 now applies the file when it restarts. With `--allow-update`, `join` also writes
 `allow-update: true`, which Tendyard instances read when they start. The running Tendyard instances

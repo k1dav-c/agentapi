@@ -178,8 +178,8 @@ func TestJoinNeedsToken(t *testing.T) {
 }
 
 // join --public-url 'http://{ip}:{port}': the config file keeps the
-// template; an AgentAPI that fills in {ip} itself gets it too, and follows
-// the machine's address; an older one gets the address now. join reaches
+// template, and the AgentAPIs running get it too, and follow the machine's
+// address. join reaches
 // an AgentAPI whose registry URL names an address the machine no longer
 // has at its port on localhost.
 func TestJoinIP(t *testing.T) {
@@ -198,13 +198,13 @@ func TestJoinIP(t *testing.T) {
 
 	hostname, _ := os.Hostname()
 	fakes := map[string]*fakeAgentAPI{}
-	for i, v := range []string{"2.1.2", "2.2.0", "0.0.0-dev", ""} {
+	for i, v := range []string{"5.24.0", "5.20.0"} {
 		fake := &fakeAgentAPI{current: map[string]any{"url": "", "timeout_seconds": 5, "max_attempts": 3}}
 		srv := httptest.NewServer(fake)
 		t.Cleanup(srv.Close)
 		port := srv.Listener.Addr().(*net.TCPAddr).Port
 		url := srv.URL
-		if v == "2.2.0" {
+		if v == "5.20.0" {
 			// Its public URL, from before DHCP gave the machine another
 			// address.
 			url = "http://127.0.0.2:1"
@@ -220,7 +220,7 @@ func TestJoinIP(t *testing.T) {
 	require.NoError(t, err, out)
 	assert.Equal(t, []string{"http://192.168.9.210:3290/hooks"}, resolvedFor, "toward the hub")
 	assert.Contains(t, out, "{ip} is 192.168.9.49 now")
-	assert.Equal(t, 2, strings.Count(out, "too old for {ip}, it reports http://192.168.9.49:"), out)
+	assert.Equal(t, 2, strings.Count(out, "): applied\n"), out)
 	config, err := userconfig.Load(configPath)
 	require.NoError(t, err)
 	assert.Equal(t, "http://{ip}:{port}", config[keyPublic], "the file keeps the template")
@@ -233,10 +233,8 @@ func TestJoinIP(t *testing.T) {
 		require.Len(t, fake.puts, 1, v)
 		return fake.puts[0]["public_url"]
 	}
-	assert.Regexp(t, `^http://192\.168\.9\.49:\d+$`, publicURL("2.1.2"), "too old for {ip}")
-	assert.Regexp(t, `^http://192\.168\.9\.49:\d+$`, publicURL(""), "too old to say its version")
-	assert.Regexp(t, `^http://\{ip\}:\d+$`, publicURL("2.2.0"), "fills it in itself; reached on localhost")
-	assert.Regexp(t, `^http://\{ip\}:\d+$`, publicURL("0.0.0-dev"), "a development build")
+	assert.Regexp(t, `^http://\{ip\}:\d+$`, publicURL("5.24.0"), "fills it in itself")
+	assert.Regexp(t, `^http://\{ip\}:\d+$`, publicURL("5.20.0"), "reached on localhost")
 
 	// No address for {ip}: nothing is written.
 	resolveIP = func(string) (string, error) { return "", errors.New("no interface has an IPv4 address") }
@@ -245,30 +243,6 @@ func TestJoinIP(t *testing.T) {
 	require.ErrorContains(t, err, "no address of this machine for {ip}")
 	_, statErr := os.Stat(other)
 	assert.True(t, os.IsNotExist(statErr))
-}
-
-// The AgentAPIs that fill in {ip} themselves: those of a release after
-// 2.1.2, development builds, and those at least as new as this agentapi.
-func TestSupportsIP(t *testing.T) {
-	for _, tc := range []struct {
-		version, own string
-		want         bool
-	}{
-		{"2.1.2", "2.2.0", false},
-		{"2.1.1", "0.0.0-dev", false},
-		{"1.4.0", "2.2.0", false},
-		{"", "2.2.0", false},
-		{"not a version", "2.2.0", false},
-		{"2.1.3", "2.1.3", true},
-		{"2.2.0", "2.2.0", true},
-		{"3.0.0", "2.2.0", true},
-		{"0.0.0-dev", "2.2.0", true},
-		{"2.1.2-4-g3e48afc", "2.1.2-4-g3e48afc", true},
-		{"2.1.2-9-gabcdef0", "2.1.2-4-g3e48afc", true},
-		{"2.1.2-1-gabcdef0", "2.1.2-4-g3e48afc", false},
-	} {
-		assert.Equal(t, tc.want, supportsIP(tc.version, tc.own), "%s with agentapi %s", tc.version, tc.own)
-	}
 }
 
 // join first checks that the hub takes this machine's events, and says why
