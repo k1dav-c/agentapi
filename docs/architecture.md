@@ -1046,7 +1046,7 @@ within a second of a change and on `Close`, so a push's answer costs no write of
 (`PushPrefs`, `push_prefs.go`), when its push service last took a push or refused one, and
 `expires_at`. A page renews it on each load (`PUT /api/push/subscription`), and with the session
 cookie it ends with that session (issued + 30 days). `token_id`, an HMAC of the hub token, makes a
-hub started with another token forget it; a device of 5.8, kept without one, takes the hub's.
+hub started with another token forget it.
 Removing a device from the settings (`revoke`) makes its page's renewals 410 until that page turns
 push on again (`enable`), and its page then turns push off; signing out with the endpoint
 (`DELETE /api/session`) removes the device on the hub, whatever the browser's own unsubscribe does.

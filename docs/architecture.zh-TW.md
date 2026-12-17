@@ -796,7 +796,7 @@ hub 停止啟動。同一時間只有一個 hub 能開啟資料庫（`locking_mo
 在變動後一秒內和 `Close` 時寫入，所以推播服務的回應不必各自寫一次檔。一台裝置就是一個訂閱，加上它的
 名稱、設定（`PushPrefs`，`push_prefs.go`）、它的推播服務最近一次收下和拒絕推播的時間，以及 `expires_at`：
 頁面每次載入都會為它續期（`PUT /api/push/subscription`），帶著 session cookie 時，它隨那個 session 結束
-（簽發時間 + 30 天）；`token_id` 是 hub token 的 HMAC，換了 token 啟動的 hub 會忘掉這台裝置；5.8 版留下、沒有 `token_id` 的裝置，會取用 hub 的。
+（簽發時間 + 30 天）；`token_id` 是 hub token 的 HMAC，換了 token 啟動的 hub 會忘掉這台裝置。
 從設定中移除裝置（`revoke`）後，它的頁面續期會回 410，直到那個頁面重新開啟推播（`enable`），頁面接著會關掉推播；
 帶著 endpoint 登出（`DELETE /api/session`）會在 hub 上移除這台裝置，不論瀏覽器自己的取消訂閱結果如何。
 超過 50 台裝置時，新的裝置先取代 session 已結束的，再取代最舊的。API 以 endpoint

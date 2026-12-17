@@ -650,8 +650,6 @@ export interface components {
             enable?: boolean;
             /** @description The push service's URL for this browser (https). */
             endpoint: string;
-            /** @description For a new device: push the finished tasks too. Its settings are changed with PATCH /api/push/devices/{id}. */
-            finished?: boolean;
             keys: components["schemas"]["WebPushKeys"];
             /** @description What the device is, as the page names it (such as iPhone · Home Screen); at most 60 characters. */
             label?: string;

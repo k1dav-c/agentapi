@@ -1958,10 +1958,6 @@
             "description": "The push service's URL for this browser (https).",
             "type": "string"
           },
-          "finished": {
-            "description": "For a new device: push the finished tasks too. Its settings are changed with PATCH /api/push/devices/{id}.",
-            "type": "boolean"
-          },
           "keys": {
             "$ref": "#/components/schemas/WebPushKeys"
           },
