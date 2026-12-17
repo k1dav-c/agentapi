@@ -8,39 +8,7 @@ import (
 	"sync"
 
 	"github.com/coder/agentapi/lib/agentstate"
-	conv "github.com/coder/agentapi/lib/conversation"
 )
-
-// awaitLogin records that the agent of generation gen needs a login and
-// starts it again after LoginRetryInterval, or sooner on RetryLogin.
-func (c *Conversation) awaitLogin(ctx context.Context, gen int, resume Resume, login agentstate.LoginRequired) {
-	login = withLocalAccount(login)
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if gen != c.generation {
-		return
-	}
-	// The adapter that found no login is closed; the next start gets a
-	// generation of its own, so the closed one can't change the state.
-	c.generation++
-	c.adapter = nil
-	// The new agent is up, as far as a replacement goes: it waits for the
-	// user, not for AgentAPI.
-	c.sup.endLocked(ReplacementDone)
-	if c.setLoginLocked(login) {
-		c.cfg.Logger.Warn("The agent needs a login", "agent", login.Agent, "command", login.Command)
-		c.cfg.Emitter.EmitError(loginErrorText(login), conv.ErrorLevelWarning)
-	}
-	c.awaitLoginLocked(ctx, resume)
-}
-
-// awaitLoginLocked starts the agent again, on the session resume says,
-// after LoginRetryInterval, or sooner on RetryLogin; a start that finds no
-// login waits again.
-func (c *Conversation) awaitLoginLocked(ctx context.Context, resume Resume) {
-	c.loginWaiting = true
-	c.relaunchLocked(ctx, resume, c.cfg.LoginRetryInterval, "loginRetry")
-}
 
 // setLoginLocked records that the agent waits for login and reports whether
 // that is news. Observers only hear about changes.
@@ -109,27 +77,16 @@ func (c *Conversation) LoginRequired() *agentstate.LoginRequired {
 // a new process that resumes the session.
 func (c *Conversation) RetryLogin(context.Context) error {
 	c.mu.Lock()
+	defer c.mu.Unlock()
 	if c.login == nil {
-		c.mu.Unlock()
 		return ErrNoLoginRequired
 	}
-	if !c.started {
-		c.wakeRelaunchLocked()
-		c.mu.Unlock()
+	if !c.runningLocked() {
+		if c.life.phase.waiting() {
+			c.endWaitLocked()
+			c.stepLocked(evTimer{attempt: c.life.attempt})
+		}
 		return nil
 	}
-	if _, err := c.sup.beginLocked(ReasonLogin); err != nil {
-		c.mu.Unlock()
-		return err
-	}
-	old := c.retireAdapterLocked()
-	c.restarts = 0
-	gen, resume, runCtx := c.generation, c.resumeLocked(), c.ctx
-	c.cfg.Emitter.EmitStatus(conv.StatusInitializing)
-	c.mu.Unlock()
-	if old != nil {
-		_ = old.Close()
-	}
-	c.launchAsync(runCtx, gen, resume, true)
-	return nil
+	return c.autoReplaceLocked(ReasonLogin, c.resumeLocked(), nil)
 }

@@ -86,7 +86,7 @@ func (c *Conversation) onAccountLocked(name string) {
 // awaitingLoginLocked reports whether the agent waits for a login with no
 // agent running: the only time an account switch needs none.
 func (c *Conversation) awaitingLoginLocked() bool {
-	return !c.started && c.login != nil && c.sup.active == nil
+	return !c.runningLocked() && c.login != nil && c.sup.active == nil
 }
 
 // accountChangeAwaitingLogin checks the account change s asks for while
@@ -189,7 +189,7 @@ func (c *Conversation) beginAccountSwitch(change agentstate.Settings) (*Replacem
 	switch {
 	case c.cfg.Accounts == nil:
 		return nil, fmt.Errorf("%w: the agent has no accounts", ErrInvalidSetting)
-	case !awaiting && (!c.started || c.adapter == nil):
+	case !awaiting && (!c.runningLocked() || c.adapter == nil):
 		return nil, ErrNotStarted
 	case c.turnActive || c.compacting:
 		return nil, ErrTurnActive
@@ -231,7 +231,7 @@ func (c *Conversation) leaveAccountLocked(to string) {
 func (c *Conversation) runsOnAccount(name string) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if name == "" || !c.started || c.accountLocked() == name {
+	if name == "" || !c.runningLocked() || c.accountLocked() == name {
 		return nil
 	}
 	return fmt.Errorf("%w: account %q can't be used; the agent started on the default account", ErrInvalidSetting, name)
@@ -262,7 +262,7 @@ func (c *Conversation) accountLimitedLocked() {
 	c.stateChangedLocked()
 	if c.cfg.AccountAutoSwitch {
 		// The accounts are listed without the lock: it reads files.
-		go c.autoSwitchAccount(c.generation, ls, from)
+		go c.autoSwitchAccount(c.life.attempt, ls, from)
 	}
 }
 
@@ -281,7 +281,7 @@ func (c *Conversation) autoSwitchAccount(gen int, ls *agentstate.LimitStop, from
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if gen != c.generation || c.hold.limit != ls || c.turnActive || !c.started {
+	if gen != c.life.attempt || c.hold.limit != ls || c.turnActive || !c.runningLocked() {
 		return
 	}
 	now := c.cfg.Clock.Now()
@@ -295,37 +295,24 @@ func (c *Conversation) autoSwitchAccount(gen int, ls *agentstate.LimitStop, from
 		return
 	}
 	resume := c.restartResumeLocked()
-	r, err := c.replaceLocked(resume, ReasonAccountLimit)
+	err = c.autoReplaceLocked(ReasonAccountLimit, resume, func() {
+		c.cfg.Logger.Info("A usage limit stopped the turn; switching accounts and continuing", "from", from, "to", next)
+		reset := ""
+		if ls.ResetsAt != nil {
+			reset = fmt.Sprintf(" (it resets at %s)", ls.ResetsAt.Local().Format("Jan 2 15:04 MST"))
+		}
+		c.cfg.Emitter.EmitError(fmt.Sprintf("The %s account reached its usage limit%s. AgentAPI switched to the %s account and continues the turn.", from, reset, next), conv.ErrorLevelWarning)
+		c.chosen.Account = next
+		c.sessionRef, c.forking = resume.Ref, resume.Fork
+		stop := *ls
+		stop.ContinueAt = &now
+		c.hold = hold{limit: &stop, switched: true}
+		c.leaveAccountLocked(next)
+	})
 	if err != nil {
 		// AgentAPI stops.
 		return
 	}
-	c.cfg.Logger.Info("A usage limit stopped the turn; switching accounts and continuing", "from", from, "to", next)
-	reset := ""
-	if ls.ResetsAt != nil {
-		reset = fmt.Sprintf(" (it resets at %s)", ls.ResetsAt.Local().Format("Jan 2 15:04 MST"))
-	}
-	c.cfg.Emitter.EmitError(fmt.Sprintf("The %s account reached its usage limit%s. AgentAPI switched to the %s account and continues the turn.", from, reset, next), conv.ErrorLevelWarning)
-	c.chosen.Account = next
-	c.sessionRef, c.forking = resume.Ref, resume.Fork
-	stop := *ls
-	stop.ContinueAt = &now
-	c.hold = hold{limit: &stop, switched: true}
-	c.leaveAccountLocked(next)
-	r.rec.launched = true
-	newGen, ctx := r.gen, c.ctx
-	c.cfg.Emitter.EmitStatus(conv.StatusInitializing)
-	go func() {
-		// Closed first, as Replacement.Start does: the new agent opens the
-		// same session.
-		r.CloseOld()
-		if !c.current(newGen) {
-			return
-		}
-		if err := c.launch(ctx, newGen, resume); err != nil {
-			c.failStart(newGen, err, true)
-		}
-	}()
 }
 
 // AccountLimits returns the accounts a usage limit stopped, with when it

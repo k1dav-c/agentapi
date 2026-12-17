@@ -401,6 +401,9 @@ func (r *Replacement) abandon() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.sup.active == r.rec && !r.rec.launched {
+		if c.life.phase == phaseReplacing && c.currentLocked(r.attempt) {
+			c.life.phase = phaseFailed
+		}
 		c.sup.endLocked(ReplacementFailed)
 	}
 }

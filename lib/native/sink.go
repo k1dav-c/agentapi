@@ -23,7 +23,7 @@ var (
 func (s *sink) update(f func(c *Conversation)) {
 	s.c.mu.Lock()
 	defer s.c.mu.Unlock()
-	if s.gen == s.c.generation {
+	if s.gen == s.c.life.attempt {
 		f(s.c)
 	}
 }
@@ -150,10 +150,10 @@ func (s *sink) SessionRef(ref string) {
 
 func (s *sink) Error(message string, level conv.ErrorLevel) {
 	s.update(func(c *Conversation) {
-		if !c.started {
+		if !c.runningLocked() {
 			// While the agent waits for a login it is started again every
 			// few seconds; what a start reports again was shown already.
-			if c.loginWaiting && c.startErrors[message] {
+			if c.life.loginCheck && c.startErrors[message] {
 				c.cfg.Logger.Debug("Agent message while it waits for a login", "message", message)
 				return
 			}
