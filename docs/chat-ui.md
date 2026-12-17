@@ -11,7 +11,7 @@ desktop or phone, through the same [HTTP API](api.md#http-api-reference) other c
 - **Inspect the workspace:** open files, diffs, earlier sessions and the shared shell terminal.
 - **Stay connected:** use alerts, cached transcripts and the hub to follow agents across machines.
 
-Screenshots and animations show Tendyard v5.11.2 running `native-demo` on a sample site. The demo's
+Screenshots and animations show Tendyard v5.24.0 running `native-demo` on a sample site. The demo's
 replies, tool results, models and usage are simulated. In the animations, a blue dot marks the pointer and clicks. To
 reproduce the captures, use [scripts/capture-docs.mjs](../scripts/capture-docs.mjs) as described in the
 [screenshot guide](screenshots/README.md).
@@ -305,6 +305,8 @@ provider's name after the model. A provider that lists no models isn't in the me
 whose calls fail now (the agent's latest call to it failed, or half of the last hour's did) has an
 amber warning beside its name; hover for how many calls failed and the last error, with when.
 
+![Claude Code's model menu ending with its Account section: default chosen, personal not signed in, and work limited until its usage limit resets](screenshots/account-menu.png)
+
 With more than one [account](agents.md#accounts) (`agentapi account add`), the menu ends with an
 **Account** section: each account by name, with **Not signed in** under one without credentials and
 **Limited until** and the time under one a usage limit holds. Picking one starts the agent again on
@@ -454,6 +456,8 @@ A tab keeps its view (File, Preview or Diff), its line and the tool call's chang
 another, and switching back doesn't read the file again. Opening a file that has a tab shows that
 tab and reads the file again, at the new line if the link has one.
 
+![The file viewer's tabs: styles.css pinned, README.md kept, docs/README.md in the preview tab in italics, the two READMEs told apart by their directories, and the preview tab's menu](screenshots/file-tabs.png)
+
 A file opens in the preview tab, whose name is in italics: the next file opened takes its place.
 Double-click the tab, pin it, choose **Keep open** in its menu or write a note on the file to keep
 it. A pinned tab moves to the left and shows a pin in place of its ×; click the pin to unpin it.
@@ -508,6 +512,8 @@ files show as images (`GET /files/image`).
 A Mermaid file opens on its preview too, which draws the diagram fitted to the viewer; inline code
 that names one (`flow.mmd`) opens it.
 
+![The preview of docs/release-1.1.0.pdf: its first page drawn at 120%, with the page count and the zoom buttons](screenshots/file-pdf.png)
+
 A PDF opens on its preview, which draws its pages with pdf.js as wide as the viewer (`GET
 /files/pdf`, up to 50 MiB). The toolbar shows the page in view and the page count, and zooms in, out
 and back to the width. Pages are drawn as they scroll into view, and their text can be selected and
@@ -535,10 +541,14 @@ or drag over the numbers, for several lines; on a touch screen, tap the last lin
 note is empty. With the keyboard, Tab reaches the numbers, the arrow keys move between them, Enter
 starts a note and Shift+Enter extends it. ⌘/Ctrl+Enter saves a note and Escape cancels it.
 
+![Notes on the changes to README.md: one saved on line 3, one being written on lines 20-22, and the notes panel](screenshots/file-notes.png)
+
 The notes button in the viewer's header counts the notes and opens the notes panel, which lists
 them, the file shown first. There you add a note on the whole file, edit or delete a note, and send
 this file's notes or all of them. While notes wait, a card above the composer counts them, with
 **Review** and **Send notes**.
+
+![The card above the composer: 2 notes on the changes, not sent yet, with Review and Send notes](screenshots/notes-dock.png)
 
 Sending makes one message, which queues like any message while the agent works; the notes sent are
 removed. Each note names its file, its lines (or `Scope: whole file`) and the first line's text, so

@@ -11,7 +11,7 @@
 - **檢查工作區：**開啟檔案、差異、先前工作階段與共用 shell 終端機。
 - **保持連線：**透過提醒、對話快取與 hub 跨主機追蹤 agent。
 
-截圖和動畫是 Tendyard v5.11.2 搭配內建 `native-demo` agent 處理一個小型範例網站的畫面；
+截圖和動畫是 Tendyard v5.24.0 搭配內建 `native-demo` agent 處理一個小型範例網站的畫面；
 demo 的回覆、工具結果、模型和用量都是模擬的。動畫會
 在滑鼠指標所在及點擊的位置畫上藍點。[scripts/capture-docs.mjs](../scripts/capture-docs.mjs)
 可以重新擷取所有截圖和動畫（見[截圖說明](screenshots/README.md)）。
@@ -273,6 +273,8 @@ agent 切換時會怎麼做。選供應商的模型，agent 就換到那個供�
 目前呼叫失敗的供應商（agent 最近一次呼叫它失敗，或過去一小時有一半失敗），名稱旁會有琥珀色的警告；
 游標移上去可以看到失敗的次數和最後一次錯誤，以及發生時間。
 
+![Claude Code 的模型選單最後是 Account 區塊：目前用 default，personal 尚未登入，work 受用量上限限制到重置時間](screenshots/account-menu.png)
+
 有一個以上的[帳號](agents.zh-TW.md#帳號)（`agentapi account add`）時，選單最後會有
 **Account** 區段：依名稱列出每個帳號，沒有憑證的帳號下方標示 **Not signed in**，受用量限制的
 帳號下方標示 **Limited until** 和時間。選擇一個帳號會在那個帳號、同一個工作階段上重新啟動
@@ -409,6 +411,8 @@ module cache（除非路徑本身就在裡面），走過 50,000 筆或滿 2 秒
 Preview 或 Diff）、行號和工具呼叫的變更，切回來也不會重新讀取檔案。開啟已有分頁的檔案時，會切到
 那個分頁並重新讀取檔案；連結帶行號時會跳到該行。
 
+![檔案檢視器的分頁：styles.css 已釘選、README.md 已保留、docs/README.md 在預覽分頁以斜體顯示，兩個 README 以所在目錄區分，並開著預覽分頁的選單](screenshots/file-tabs.png)
+
 檔案會開在預覽分頁，檔名以斜體顯示，下一個開啟的檔案會取代它。雙擊分頁、釘選、在選單選
 **Keep open**，或在檔案上寫筆記，都會把它留下來。釘選的分頁移到左邊，原本的 × 改成圖釘；點圖釘
 取消釘選。
@@ -458,6 +462,8 @@ Markdown 檔案會直接開在預覽。相對路徑的圖片會從工作目錄�
 Mermaid 檔案也會先開在預覽，畫出符合檢視器大小的圖表；行內程式碼寫出這類檔名（`flow.mmd`）時
 也能點開。
 
+![docs/release-1.1.0.pdf 的預覽：以 120% 畫出第一頁，並顯示頁數和縮放按鈕](screenshots/file-pdf.png)
+
 PDF 會開在預覽，以 pdf.js 依檢視器寬度畫出各頁（`GET /files/pdf`，最多 50 MiB）。工具列顯示目前
 看到的頁碼與總頁數，可以放大、縮小或回到符合寬度。頁面捲到附近才會繪製，文字可以選取與複製。
 pdf.js 只在第一次開啟 PDF 時載入。有密碼保護的 PDF 不會顯示。
@@ -483,9 +489,13 @@ diff driver、textconv 或 fsmonitor。
 涵蓋多行；在觸控螢幕上，筆記還沒寫字時點最後一行的行號即可。用鍵盤時，Tab 會移到行號，方向鍵在
 行號間移動，Enter 開始寫筆記，Shift+Enter 延伸範圍。⌘/Ctrl+Enter 儲存筆記，Escape 取消。
 
+![README.md 變更上的筆記：第 3 行已存一則，第 20-22 行正在寫一則，旁邊是筆記面板](screenshots/file-notes.png)
+
 檢視器標頭的筆記按鈕會顯示筆記數量，並開啟筆記面板；面板列出所有筆記，目前檔案的排在前面。
 可以在面板中為整個檔案寫筆記、編輯或刪除筆記，並傳送這個檔案的筆記或全部筆記。有筆記等著傳送時，
 輸入框上方會有一張卡片顯示數量，附 **Review** 和 **Send notes**。
+
+![輸入框上方的卡片：2 則變更筆記尚未送出，附 Review 與 Send notes](screenshots/notes-dock.png)
 
 傳送時會合成一則訊息，agent 忙碌時會像一般訊息一樣排入佇列；傳出的筆記隨即刪除。每則筆記都寫出
 檔案、行號（或 `Scope: whole file`）和第一行的內容，行號移動後 agent 仍找得到位置：

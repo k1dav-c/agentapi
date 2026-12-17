@@ -46,6 +46,9 @@
 
 ### Internal
 
+- The documentation screenshots and GIFs are captured again from 5.24.0, with new views of the PDF
+  preview, the file viewer's tabs, notes on the changes and the model menu's accounts. Every guide
+  was checked against the code and proofread again.
 - `procutil.Command` takes `Stdin`, and `OutputStderr` returns stdout and the end of stderr
   separately.
 - New packages `lib/gitdraft` and `lib/accounts`. `native.Config.Accounts`, `Resume.Account`,
