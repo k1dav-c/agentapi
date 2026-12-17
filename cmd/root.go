@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/coder/agentapi/cmd/account"
 	"github.com/coder/agentapi/cmd/host"
 	"github.com/coder/agentapi/cmd/hub"
 	"github.com/coder/agentapi/cmd/list"
@@ -38,4 +39,5 @@ func init() {
 	rootCmd.AddCommand(restart.RestartCmd)
 	rootCmd.AddCommand(hub.HubCmd())
 	rootCmd.AddCommand(host.HostCmd())
+	rootCmd.AddCommand(account.Cmd())
 }
