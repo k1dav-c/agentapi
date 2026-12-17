@@ -1,10 +1,10 @@
 {
-  "captured_at": "2026-12-03T05:42:43.843Z",
-  "agentapi_version": "5.11.2",
+  "captured_at": "2026-12-17T02:50:15.546Z",
+  "agentapi_version": "5.24.0",
   "agents": [
     "native-demo",
     "native-demo posing as Claude Code",
-    "nine native-demo instances behind agentapi hub serve, posing as Claude Code, Codex and Pi"
+    "nine native-demo instances behind agentapi hub serve, posing as Claude Code, Codex, Pi and Antigravity CLI"
   ],
   "browser": "153.0.8010.12",
   "desktop_viewport": {
@@ -50,6 +50,10 @@
     "cold-cache.png",
     "mermaid-preview.png",
     "file-mermaid.png",
+    "file-pdf.png",
+    "file-tabs.png",
+    "file-notes.png",
+    "notes-dock.png",
     "demo-task.gif",
     "demo-approval.gif",
     "demo-question.gif",
@@ -62,6 +66,7 @@
     "explorer-sessions.png",
     "lineage.png",
     "file-find.png",
+    "account-menu.png",
     "login-card.png",
     "hub-sign-in.png",
     "hub-push.png",

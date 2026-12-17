@@ -8,9 +8,10 @@ import path from 'node:path';
 import os from 'node:os';
 import {mkdtemp, mkdir, writeFile, rm, utimes} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
+import {execFileSync} from 'node:child_process';
 import crypto from 'node:crypto';
 import {
-  chromium, requireBeside, repo, notes, createProject, portFree, servers, startServer, startProcess, poll, client,
+  chromium, requireBeside, repo, binary, notes, createProject, portFree, servers, startServer, startProcess, poll, client,
   pointerScript, tap, typeSlowly, contextOptions, hubToken, hubSecret, startDemoHub, hubMachines, machinesScript,
 } from './capture-common.mjs';
 
@@ -124,6 +125,18 @@ const regionShot = async (page, name, locators, pad = 16) => {
   if (viewport.height - bottom < 48) bottom = viewport.height;
   await save(page, name, {clip: {x, y, width: right - x, height: bottom - y}});
 };
+// Scrolls the transcript to the latest message if it isn't there, so it follows the new ones: a
+// task sent through the API can leave the page above it, with a count of new updates.
+const toLatest = async page => {
+  const latest = page.locator('button[title="Jump to latest message"]');
+  await page.waitForTimeout(300);
+  if (await latest.isVisible()) {
+    await latest.click();
+    // It scrolls smoothly.
+    await page.waitForTimeout(800);
+  }
+  await latest.waitFor({state: 'hidden'});
+};
 // The top of a tall dialog, whose lower part would be empty.
 const topShot = async (page, locator, name, height) => {
   await settle(page);
@@ -236,6 +249,12 @@ try {
   // The demo posing as Claude Code, one directory above the project: its earlier sessions and
   // subagents come from the Claude Code logs written into the script's home.
   await writeClaudeSessions(home, root);
+  // Three accounts for the model menu's Account section, as agentapi account add makes them in the
+  // script's home: the default one and work signed in, personal not. Tendyard only looks for the
+  // credentials file, so an empty one stands in for a login.
+  for (const name of ['work', 'personal']) execFileSync(binary, ['account', 'add', 'claude', name], {env, stdio: 'ignore'});
+  await writeFile(path.join(home, '.claude', '.credentials.json'), '{}\n', {mode: 0o600});
+  await writeFile(path.join(home, '.agentapi', 'accounts', 'claude', 'work', '.credentials.json'), '{}\n', {mode: 0o600});
   startServer('demo as Claude Code', root, env, ['--port', String(port + 1), '--type', 'claude', '--', 'native-demo']);
   const demo = client(`http://127.0.0.1:${port}`);
   const posing = client(`http://127.0.0.1:${port + 1}`);
@@ -374,6 +393,9 @@ try {
   await page.waitForTimeout(600);
   await shot(page, 'search.png');
   await page.getByRole('button', {name: 'Close search'}).click();
+  // Search scrolled to the first match: back to the latest, so the views after follow new messages
+  // instead of showing a count of new updates over an earlier task.
+  await toLatest(page);
 
   await page.getByRole('button', {name: 'Open the terminal'}).click();
   const terminalRows = page.locator('.xterm-rows');
@@ -386,6 +408,7 @@ try {
   await page.waitForTimeout(500);
   await shot(page, 'terminal.png');
   await page.getByRole('button', {name: 'Back to chat'}).click();
+  await toLatest(page);
 
   const phoneOptions = {viewport: {width: 390, height: 844}, isMobile: true, hasTouch: true};
   const phone = await openPage(browser, demo.base, phoneOptions);
@@ -397,12 +420,14 @@ try {
   await demo.send('Rebuild the release artifacts; I will approve the command.');
   await demo.pending('approval');
   await page.locator('[data-request-kind="approval"]').waitFor();
+  await toLatest(page);
   await shot(page, 'native-approval.png');
   await demo.request('/interrupt', 'POST');
   await demo.idle();
   await demo.send('Ask me which checks to run before the release.');
   await demo.pending('question');
   await page.locator('[data-request-kind="question"]').waitFor();
+  await toLatest(page);
   await shot(page, 'native-question.png');
   const phoneQuestion = await openPage(browser, demo.base, phoneOptions);
   await phoneQuestion.locator('[data-request-kind="question"]').waitFor();
@@ -413,6 +438,7 @@ try {
   await demo.send('Plan the dark theme before changing anything.');
   await demo.pending('plan');
   await page.locator('[data-request-kind="plan"]').waitFor();
+  await toLatest(page);
   await shot(page, 'native-plan.png');
   await demo.request('/interrupt', 'POST');
   await demo.idle();
@@ -492,6 +518,78 @@ try {
   await elementShot(page, page.getByRole('dialog').last(), 'file-mermaid.png');
   await page.keyboard.press('Escape');
   await page.waitForTimeout(300);
+  await demo.request('/messages', 'DELETE');
+  await demo.idle();
+
+  // The file viewer's tabs, a PDF's preview and notes on the changes, on a page of their own: the
+  // browser keeps the tabs and the notes for each server, and the views before show one tab.
+  // The demo's reply repeats the start of a prompt, whose files it links.
+  await demo.send('Check `docs/release-1.1.0.pdf` and `styles.css`.');
+  await demo.idle();
+  await demo.send('Tidy `README.md` and `docs/README.md`.');
+  await demo.idle();
+  {
+    const files = await openPage(browser, demo.base);
+    const fileButton = name => files.getByRole('button', {name: `Open file: ${name}`, exact: true}).last();
+    const dialog = files.getByRole('dialog').last();
+    const fileTab = name => dialog.getByRole('tablist', {name: 'Open files'}).getByRole('tab', {name: new RegExp(`^${name.replace(/[.]/g, '\\.')}\\b`)});
+    // The PDF's preview, zoomed out from the viewer's width so its first page shows whole.
+    await fileButton('docs/release-1.1.0.pdf').click();
+    await dialog.getByRole('tab', {name: 'Preview', exact: true}).click();
+    await dialog.locator('[aria-label="Page 1"] canvas').waitFor();
+    for (let i = 0; i < 2; i++) await dialog.getByRole('button', {name: 'Zoom out'}).click();
+    await files.waitForTimeout(1500);
+    await elementShot(files, dialog, 'file-pdf.png');
+    // Tabs: the PDF kept, styles.css pinned, README.md kept, and docs/README.md in the preview tab,
+    // the two READMEs told apart by their directories.
+    await fileTab('release-1.1.0.pdf').dblclick();
+    await files.keyboard.press('Escape');
+    await fileButton('styles.css').click();
+    await dialog.getByRole('button', {name: 'Pin styles.css'}).click();
+    await files.keyboard.press('Escape');
+    await fileButton('README.md').click();
+    await fileTab('README.md').first().dblclick();
+    await files.keyboard.press('Escape');
+    await fileButton('docs/README.md').click();
+    const previewTab = dialog.getByRole('tab', {name: 'README.md (docs), preview', exact: true});
+    await previewTab.waitFor();
+    await files.waitForTimeout(800);
+    // The preview tab's menu, from the keyboard, so it opens below the tab.
+    await previewTab.focus();
+    await files.keyboard.press('Shift+F10');
+    const tabMenu = files.getByRole('menu');
+    await tabMenu.getByRole('menuitem', {name: 'Keep open'}).waitFor();
+    await settle(files);
+    const dialogBox = await dialog.boundingBox();
+    const menuBox = await tabMenu.boundingBox();
+    await save(files, 'file-tabs.png', {clip: {x: dialogBox.x, y: dialogBox.y, width: dialogBox.width,
+      height: Math.min(dialogBox.height, menuBox.y + menuBox.height + 40 - dialogBox.y)}});
+    await files.keyboard.press('Escape');
+    await tabMenu.waitFor({state: 'detached'});
+    // Notes on the changes to README.md: one on its new opening line, and one being written on its
+    // Deploy section, with the notes panel open.
+    await dialog.getByRole('tab', {name: 'README.md (.)', exact: true}).click();
+    await dialog.getByRole('tab', {name: 'Diff', exact: true}).click();
+    const noteLine = n => dialog.locator(`[data-note-line="${n}"]`).first();
+    const noteBox = dialog.getByPlaceholder('What should the agent change here?');
+    await noteLine(3).click();
+    await noteBox.fill('Say what the page is for, not only how it looks.');
+    await dialog.getByRole('button', {name: 'Save note'}).click();
+    await noteLine(20).click();
+    await noteLine(22).click({modifiers: ['Shift']});
+    await noteBox.fill('Name a host or two, and say the folder is copied as it is.');
+    await dialog.getByRole('button', {name: /^Notes on the changes/}).click();
+    await files.waitForTimeout(500);
+    await elementShot(files, dialog, 'file-notes.png');
+    await dialog.getByRole('button', {name: 'Save note'}).click();
+    // The card above the composer while the notes wait.
+    await files.keyboard.press('Escape');
+    const dock = files.locator('[data-review-notes]');
+    await dock.waitFor();
+    await files.waitForTimeout(300);
+    await regionShot(files, 'notes-dock.png', [dock, files.locator('form:has(textarea[aria-label="Task message"])')]);
+    await files.context().close();
+  }
   await demo.request('/messages', 'DELETE');
   await demo.idle();
 
@@ -695,6 +793,19 @@ try {
   await topShot(claude, claude.getByRole('dialog').last(), 'file-find.png', 520);
   await claude.keyboard.press('Escape');
   await claude.context().close();
+  // The model menu's accounts: work hits its usage limit, and the agent goes back to the default
+  // account, so the menu shows one account limited and one not signed in.
+  await posing.request('/settings', 'PUT', {account: 'work'});
+  await posing.idle();
+  await posing.send('Summarize the release notes; stop at the usage limit.');
+  await poll(async () => (await posing.request('/settings')).options.accounts.some(a => a.name === 'work' && a.limited_until), 'the work account\'s limit');
+  await posing.request('/settings', 'PUT', {account: 'default'});
+  await posing.idle();
+  const accountPage = await openPage(browser, posing.base);
+  await accountPage.locator('button[title="Model and reasoning effort"]').click();
+  await accountPage.getByRole('menuitemradio', {name: /personal/}).waitFor();
+  await regionShot(accountPage, 'account-menu.png', [accountPage.getByRole('menu'), accountPage.locator('form:has(textarea[aria-label="Task message"])')]);
+  await accountPage.context().close();
 
   // A lost login. The card names the host and user to log in as; the screenshot shows placeholders.
   await demo.send('Review `README.md` and the page in `index.html`.');
@@ -930,7 +1041,7 @@ try {
   await writeFile(path.join(output, 'capture.json'), JSON.stringify({
     captured_at: new Date().toISOString(),
     agentapi_version: version,
-    agents: ['native-demo', 'native-demo posing as Claude Code', 'nine native-demo instances behind agentapi hub serve, posing as Claude Code, Codex and Pi'],
+    agents: ['native-demo', 'native-demo posing as Claude Code', 'nine native-demo instances behind agentapi hub serve, posing as Claude Code, Codex, Pi and Antigravity CLI'],
     browser: browser.version(),
     desktop_viewport: {width: 1440, height: 1000},
     mobile_viewport: {width: 390, height: 844},
