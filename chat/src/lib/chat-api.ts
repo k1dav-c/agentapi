@@ -54,6 +54,9 @@ export type SettingOptions = Schemas["SettingOptions"];
 export type ProviderOption = Schemas["ProviderOption"];
 // A subscription account the agent can switch to (agentapi account add).
 export type AccountOption = Schemas["AccountOption"];
+// POST /accounts: the account made, what it shares, and the command that
+// signs it in.
+export type CreatedAccount = Body<Schemas["CreateAccountResponseBody"]>;
 // How a provider answered the agent's calls over the last hour, through
 // AgentAPI's provider proxy (GET /settings, the summary's provider_health).
 export type ProviderHealth = Schemas["ProviderHealth"];
@@ -182,6 +185,12 @@ export function createChatAPI(baseURL: string) {
     // Changes the settings set in change and leaves the others.
     updateSettings(change: AgentSettings): Promise<SettingsResponse> {
       return jsonRequest(route("PUT", "/settings"), {body: change, fallback: "Failed to change the agent's settings"});
+    },
+
+    // Creates the account name for the agent (Claude Code, Codex), not
+    // signed in; the agent stays on its account.
+    createAccount(name: string): Promise<CreatedAccount> {
+      return jsonRequest(route("POST", "/accounts"), {body: {name}, fallback: "Failed to create the account"});
     },
 
     async compact(): Promise<void> {

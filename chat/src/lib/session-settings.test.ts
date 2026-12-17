@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { accountChoices, accountNote, effortsOf, modeMeta, modelChange, modelGroups, modelLabel, modelValue, providerLabel } from "./session-settings";
+import { accountChoices, accountNameError, accountNote, effortsOf, hasAccounts, modeMeta, modelChange, modelGroups, modelLabel, modelValue, providerLabel } from "./session-settings";
 import type { SettingOptions } from "./chat-api";
 
 const options: SettingOptions = {
@@ -77,5 +77,31 @@ describe("session settings", () => {
     expect(accountNote(accounts[1]!, now)).toContain("Not signed in");
     expect(accountNote(accounts[2]!, now)).toStartWith("Limited until ");
     expect(accountNote(accounts[2]!, Date.parse("2026-12-17T16:00:00Z"))).toBe("");
+  });
+
+  test("the Account section shows for an agent with accounts, default alone too", () => {
+    expect(hasAccounts(null)).toBe(false);
+    expect(hasAccounts(options)).toBe(false);
+    expect(hasAccounts({ ...options, accounts: [] })).toBe(false);
+    // Only default: Add account… and no choice of account.
+    const one = { ...options, accounts: [{ name: "default", signed_in: true }] };
+    expect(hasAccounts(one)).toBe(true);
+    expect(accountChoices(one)).toEqual([]);
+  });
+
+  test("an account's name, as the server checks it", () => {
+    const existing = ["default", "work"];
+    for (const name of ["", "personal", "a", "Side.project_2", "x-1", "9lives", "a".repeat(64)]) {
+      expect(accountNameError(name, existing)).toBe("");
+    }
+    expect(accountNameError("work", existing)).toBe("There is an account named work already.");
+    expect(accountNameError("default", [])).toContain("already");
+    expect(accountNameError("a".repeat(65), existing)).toBe("At most 64 characters.");
+    for (const name of [".", "..", "../x", ".hidden", "-x", "_x", "/etc", "ä"]) {
+      expect(accountNameError(name, existing)).toBe("Start with a letter or a digit.");
+    }
+    for (const name of ["a/../x", "a/b", "a b", "a\\b", "aä", "a\u0000"]) {
+      expect(accountNameError(name, existing)).toBe("Use letters, digits, '.', '_' and '-' only.");
+    }
   });
 });
