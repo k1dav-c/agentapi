@@ -126,6 +126,7 @@ flowchart TB
 | `lib/handoff/` | 人工回覆 API 的型別 |
 | `lib/logctx/`、`lib/util/` | 透過 context 傳遞的 logger 與共用輔助函式 |
 | `internal/version/` | 版本號，建置時寫入 |
+| `internal/protorecord/` | 原生 adapter 錄製的通訊協定 fixture：錄製器（包在 adapter 的 `StartProcess` 外的 tee）、去識別化工具、`protoreplay`（把 fixture 重播給 adapter）和 `record`（`make record-fixtures`） |
 | `chat/` | 聊天介面（Next.js） |
 | `e2e/` | 對腳本化 Claude Code（`e2e/fakeclaude`）的端對端測試 |
 
@@ -1292,6 +1293,16 @@ hub 的頁面和每個框架裡的聊天介面以視窗訊息溝通（`lib/hub-f
 - Adapter 有模擬 agent 行程的測試骨架、以真實 CLI 的去識別化擷取資料建立的重播測試
   （`testdata/`），以及把它們的結構化訊息和工作階段紀錄解析器的結果相比對的一致性測試。
   `nativetest` 為對話與 HTTP 測試提供假 adapter。
+- 錄製的通訊協定測試能抓到改了通訊協定的 CLI 新版。`make record-fixtures`
+  （`internal/protorecord/record`）讓每個 adapter 對已登入的真實 CLI 跑幾個便宜的情境：一般回合、
+  詢問模式下的核准、中斷、切換模型和接續工作階段。包在 adapter 的 `StartProcess` 外的 tee 記下每一行
+  stdin 和 stdout 的方向與時間，以及對 adapter 的呼叫。寫入 `lib/native/<agent>/testdata/recorded/`
+  之前，去識別化工具會替換暫存專案、家目錄、使用者、主機、email、憑證、帳號欄位和 UUID，並把 CLI 回報的
+  機器與帳號資訊（外掛、技能、指令、子 agent、MCP 伺服器、方案、Claude Code 的用量報告）換成固定的中性內容；fixture 的
+  標頭記錄 CLI 版本。`protoreplay` 不需要 CLI 就能重播 CLI 那一端：adapter 寫出的內容必須和錄製的相符
+  （ID 會對應、時間不比對、順序不拘），adapter 記錄的警告（通訊協定漂移）也會讓測試失敗。各 adapter 的
+  `recorded_test.go` 再檢查它回報給 Sink 的內容。CLI 更新後重新錄製並執行測試：請求改變、出現新的紀錄
+  類型或回合結束不見，都會讓測試失敗。`TestFixturesAreScrubbed` 在 fixture 含有疑似機密或家目錄時失敗。
 - `e2e/` 以腳本化的 Claude Code `e2e/fakeclaude` 測試伺服器執行檔，包括原地重新啟動。
 - CI 執行 `golangci-lint`（包含對列舉的 exhaustive 檢查）、`paralleltestctx` 和 `make gen`
   （OpenAPI schema、hub 的 schema 和由它們產生的聊天介面型別都必須和程式碼一致）；聊天介面有 eslint、`bun test` 和

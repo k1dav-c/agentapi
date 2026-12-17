@@ -34,6 +34,10 @@ Use these commands and conventions when changing Tendyard.
 - `go test ./e2e` - Run the end-to-end tests: the server binary with `e2e/fakeclaude`, a scripted Claude Code
 - `go test ./internal/docscheck` - Check the docs: relative links, images and anchors resolve, and each zh-TW twin has its English page's structure
 - `cd chat && bun test` - Run the chat UI tests
+- `make record-fixtures` - Record the native adapters' protocol fixtures again with the real, signed-in
+  CLIs (a few cheap turns; `AGENTS=` and `SCENARIOS=` narrow it). Each adapter's `recorded_test.go`
+  replays them without the CLI (`internal/protorecord/protoreplay`), so after a CLI update the tests
+  show what changed in its protocol
 - Tests are located alongside source files (e.g., `lib/httpapi/server_test.go`)
 - CI releases on every push to `main` from Conventional Commit messages, but only after these tests
   pass on that commit: the Release workflow runs `.github/workflows/go-test.yml` first. Every job

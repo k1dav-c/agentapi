@@ -126,6 +126,7 @@ emitter. Handlers call the conversation and read state from the emitter.
 | `lib/handoff/` | Types of the human-reply API |
 | `lib/logctx/`, `lib/util/` | Context-based logging and shared helpers |
 | `internal/version/` | The version, stamped at build time |
+| `internal/protorecord/` | Recorded protocol fixtures of the native adapters: the recorder (a tee around an adapter's `StartProcess`), the scrubber, `protoreplay` (plays a fixture back to an adapter) and `record` (`make record-fixtures`) |
 | `chat/` | The chat UI (Next.js) |
 | `e2e/` | End-to-end tests against a scripted Claude Code (`e2e/fakeclaude`) |
 
@@ -1745,6 +1746,24 @@ stream said; until then it works on, as tolerant parsing lets it.
   parity tests that compare their rich messages with what the session-log
   parsers produce. `nativetest` provides a fake adapter for the conversation
   and HTTP tests.
+- Recorded protocol tests catch a CLI release that changes its protocol.
+  `make record-fixtures` (`internal/protorecord/record`) drives each adapter
+  against the real, signed-in CLI through a few cheap scenarios: a plain
+  turn, an approval in ask mode, an interrupt, a model change and a resumed
+  session. A tee around the adapter's `StartProcess` records every stdin and
+  stdout line with its direction and time, and the calls made on the
+  adapter. The scrubber replaces the scratch project, home directory, user,
+  host, emails, credentials, account fields and UUIDs, and empties what the
+  CLIs report of the machine and account (plugins, skills, commands,
+  subagents, MCP servers, the plan, Claude Code's usage report) before the
+  fixture is written to `lib/native/<agent>/testdata/recorded/`; its header holds the
+  CLI version. `protoreplay` plays the CLI's side back without the CLI: the
+  adapter's writes must match the recorded ones (IDs bound, times ignored,
+  order free), and a warning it logs (drift) fails the test. Each adapter's
+  `recorded_test.go` then checks what it reported to its Sink. After a CLI
+  update, record again and run the tests: a changed request, a new record
+  type or a lost turn end fails them. `TestFixturesAreScrubbed` fails on a
+  fixture with anything that looks like a secret or a home directory.
 - `e2e/` runs the server binary against `e2e/fakeclaude`, a scripted
   Claude Code, through a restart in place.
 - `golangci-lint` (including the exhaustive check over enums),

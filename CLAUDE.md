@@ -39,11 +39,16 @@ go test -run TestOpenAPISchema ./lib/httpapi/...  # Run a single test
 go test ./e2e                           # Run e2e tests (smoke test)
 go test ./internal/docscheck            # Check the docs' links, anchors and zh-TW twins
 cd chat && bun test                     # Run the chat UI tests
+make record-fixtures                    # Record the adapters' protocol fixtures again with the real CLIs
 ```
 
 Use `CGO_ENABLED=0` for tests. The project uses `testify` (assert/require) and `coder/quartz` for
 deterministic time mocking. Tests are colocated with source files. E2E tests in `e2e/` use
-`e2e/fakeclaude`, a scripted Claude Code. CI also runs `CGO_ENABLED=1 go test -race ./lib/...
+`e2e/fakeclaude`, a scripted Claude Code. Each native adapter's `recorded_test.go` replays
+recordings of it driving the real CLI (`lib/native/<agent>/testdata/recorded/`, through
+`internal/protorecord/protoreplay`) without the CLI; after a CLI update, `make record-fixtures`
+(signed-in CLIs, a few cheap turns; `AGENTS=` and `SCENARIOS=` narrow it) records them again and
+the tests show what changed. CI also runs `CGO_ENABLED=1 go test -race ./lib/...
 ./cmd/...`. CI runs on the repository's self-hosted Linux runner only; nothing tests macOS or
 Windows, so check code for them by hand (`GOOS=windows CGO_ENABLED=0 go vet ./...`).
 
