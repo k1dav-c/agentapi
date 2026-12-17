@@ -291,29 +291,40 @@ The handlers are grouped by file:
 | `conversation_api.go`, `queue.go`, `turngate.go`, `sse.go` | Messages, status and timeline; the queue, its dispatch (with a continuation that is due first, `beforeQueue`) and `queue_update`; whether a turn may start now (`turnGateLocked`, which asks the agent's supervisor); `GET /events` |
 | `tasks_api.go` | `GET /tasks`: the tasks the emitter derives (`lib/convstate`) |
 | `history.go` | The pages of the lists (`before`, `limit`, `has_more`), read from memory or the state database; `GET /timeline/export` |
-| `summary_api.go`, `spend.go`, `registry.go` | `GET /summary` and `POST /tasks/seen`, the summary the emitter keeps for clients that watch many Tendyard instances; the spend worked out once a minute; the server's registry entry (`instanceRegistry`) |
+| `summary_api.go`, `spend.go`, `registry.go` | `GET /summary` and `POST /tasks/seen`, the summary the emitter keeps for clients that watch many Tendyard instances (`summaryAPI`); the spend worked out once a minute (`spendReporter`); the server's registry entry (`instanceRegistry`) |
 | `native.go` | Delivering a message, requests, settings, interrupt, compaction, login retry; the observer (`nativeObserver`) |
-| `limit.go`, `retry.go`, `sessions.go`, `subagents.go` | A turn a usage limit stopped (`/limit`); a failed turn that waits to be tried again (`/retry`); the agent's earlier sessions and what they cost (`/sessions`, `/cost`); its subagents (`/subagents`) |
+| `limit.go`, `retry.go`, `sessions.go`, `subagents.go` | A turn a usage limit stopped (`/limit`); a failed turn that waits to be tried again (`/retry`); the agent's earlier sessions and what they cost (`/sessions`, `/cost`: `sessionAPI`); its subagents (`/subagents`) |
 | `terminal.go`, `terminal_ws.go`, `files_api.go` | The shell terminal (`terminalAPI`), also over a WebSocket; the file viewer and the search for a file the agent named relative to a repository (`fileAPI`, over `lib/workspacefs`) |
 | `git_api.go` | The uncommitted changes and the drafts (`GET /git/changes`, `POST /git/draft`; `gitAPI`, over `lib/gitdraft`) |
 | `webhook_api.go`, `handoff.go` | The webhook's configuration (`GET`/`PUT /webhook`, `POST /webhook/test`), the instance it describes and its start (`lib/webhook` delivers); the human-reply API |
 | `auth.go` | Token auth and the chat's sign-in (`authAPI`) |
 | `restart.go`, `statedb.go` | Restarts (`beginRestart`); restoring and persisting the state |
-| `update.go` | Updating Tendyard through its API (`POST /update`, `DELETE /update`, the `updater`) and the summary's `update`; see [Restarts validate the replacement before handing work over](#restarts-and-updates) |
+| `update.go` | Updating Tendyard through its API (`POST /update`, `DELETE /update`, the `updater` module with its holds) and the summary's `update`; see [Restarts validate the replacement before handing work over](#restarts-and-updates) |
 | `agent_update.go` | The agent CLI's version and its update through the API (`POST /agent/update`, `DELETE /agent/update`, `agentCLI`), the status's and summary's `agent_cli` |
-| `idle_restart.go` | The run both updates share, which restarts once the agent is idle (`idleRun`, `awaitIdle`) |
+| `idle_restart.go` | The run both updates share, which restarts once the agent is idle (`idleRun`, `idleWaiter`) |
+| `provider_health.go`, `provider_ledger.go`, `provider_hub.go` | The model providers (`modelProviders`): the hub's providers kept in sync, the provider ledger, each provider's health; switching the agent off a provider the hub dropped |
 | `models.go` | The API's types |
-| `uploads.go` | Uploaded files (`uploadAPI`: `POST /upload`, and the images `GET /uploads` serves) |
+| `uploads.go`, `upload_prune.go` | Uploaded files (`uploadAPI`: `POST /upload`, and the images `GET /uploads` serves); removing the ones the conversation no longer refers to (`uploadPruner`) |
 
 Chi routes outside huma serve the chat (`/chat/*`, with `/` redirecting there), uploaded images
 (`/uploads/{checksum}/{name}`) and workspace images and PDFs (`/files/image`, `/files/pdf`).
 
-`Server` holds the conversation and its supervisor, emitter, queue and its lock (`s.mu`), webhook
-dispatcher, shell terminal and state DB. The lock order is written down once, on `Server.mu`: the
-conversation's settings lock, `s.mu`, the conversation's lock (which guards the supervisor's
-state), the updates' locks and the queue's stored copy (`queueStoreMu`), the emitter's, then the dispatcher's and the state DB's. Features outside conversation changes use modules created during route
-registration: `fileAPI` holds the working directory, `gitAPI` the working directory and the drafter, `terminalAPI` the shell, `uploadAPI` the upload
-store, `authAPI` the token check, and `webhookAPI` the dispatcher and state DB.
+`Server` holds the conversation: the native conversation and its supervisor, the emitter, the queue
+and its lock (`s.mu`), the state DB, and the modules it wires. `s.mu` guards only the conversation.
+The lock order is written down once, on `Server.mu`: the conversation's settings lock, `s.mu`, the
+conversation's lock (which guards the supervisor's state), one feature module's lock, the
+emitter's, then the dispatcher's and the state DB's.
+
+Every other feature is a module with its own fields and lock, and a narrow view of the server.
+Created during route registration: `fileAPI` (the working directory), `gitAPI` (the working
+directory and the drafter), `terminalAPI` (the shell), `uploadAPI` (the upload store), `authAPI`
+(the token check), `webhookAPI` (the dispatcher and state DB), `accountAPI`, `sessionAPI` (the
+session logs and the providers' names) and `summaryAPI` (the emitter). Created with the server:
+`modelProviders`, `spendReporter`, `uploadPruner` (handed `scanUploadRefs`, which reads the
+conversation under `s.mu`), `instanceRegistry`, and the two updates, `updater` and `agentCLI`. The
+updates register their holds on the supervisor themselves and reach the conversation only through
+`updateHost` and `relaunchHost`, which `Server` implements: the one step of each that needs the
+agent idle runs under `s.mu`.
 
 `lib/httpapi` wires three packages that don't know HTTP:
 
@@ -928,7 +939,7 @@ first (`beforeQueue`).
 
 `turnGateLocked` (`turngate.go`) decides whether a turn may start, for every caller, by asking the
 agent's supervisor (`native.Supervisor.Gate`, below), which sees every replacement of the agent,
-whoever made it, and the holds the server registers with it (`registerHolds`: an update that restarts
+whoever made it, and the holds the update modules register with it (`registerHolds`: an update that restarts
 Tendyard, an update that waits for the agent). Nothing starts while Tendyard stops, restarts for an
 update or replaces the agent, an agent that exited and starts again included: `POST /message`
 queues the message, the human-reply protocol offers nothing, and a restart is refused (but one
@@ -1200,7 +1211,7 @@ SIGUSR1 flushes the state database.
   `waiting` holds the queue, and continuations and retries that fall due,
   until the agent has no turn, compaction or open request
   (`native.Conversation.Busy`; an agent that exited has none) and no
-  replacement runs. The wait (`awaitIdle` in `idle_restart.go`, which the
+  replacement runs. The wait (`idleWaiter` in `idle_restart.go`, which the
   update of the agent's CLI shares) checks again at each status change, at
   each change of a replacement (`Supervisor.Changes`: one may end without a
   status change), when hurried with `"now"`, and every second. `restarting` begins

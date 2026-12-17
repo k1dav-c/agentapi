@@ -241,28 +241,37 @@ flowchart TB
 | `conversation_api.go`、`queue.go`、`turngate.go`、`sse.go` | 訊息、狀態與時間軸；佇列、派送（先送出到期的繼續，`beforeQueue`）與 `queue_update`；現在能不能開始回合（`turnGateLocked`，它去問 agent 的 supervisor）；`GET /events` |
 | `tasks_api.go` | `GET /tasks`：emitter 推導出的任務（`lib/convstate`） |
 | `history.go` | 清單的分頁（`before`、`limit`、`has_more`），從記憶體或狀態資料庫讀取；`GET /timeline/export` |
-| `summary_api.go`、`spend.go`、`registry.go` | `GET /summary` 與 `POST /tasks/seen`，也就是 emitter 為監看多個實例的用戶端保存的摘要；每分鐘計算的花費；伺服器的登記檔（`instanceRegistry`） |
+| `summary_api.go`、`spend.go`、`registry.go` | `GET /summary` 與 `POST /tasks/seen`，也就是 emitter 為監看多個實例的用戶端保存的摘要（`summaryAPI`）；每分鐘計算的花費（`spendReporter`）；伺服器的登記檔（`instanceRegistry`） |
 | `native.go` | 送出訊息、請求、設定、中斷、壓縮、重試登入；observer（`nativeObserver`） |
-| `limit.go`、`retry.go`、`sessions.go`、`subagents.go` | 因用量限制停下的回合（`/limit`）；等待重試的失敗回合（`/retry`）；agent 先前的工作階段和它們的花費（`/sessions`、`/cost`）；它的 sub agent（`/subagents`） |
+| `limit.go`、`retry.go`、`sessions.go`、`subagents.go` | 因用量限制停下的回合（`/limit`）；等待重試的失敗回合（`/retry`）；agent 先前的工作階段和它們的花費（`/sessions`、`/cost`：`sessionAPI`）；它的 sub agent（`/subagents`） |
 | `terminal.go`、`terminal_ws.go`、`files_api.go` | Shell 終端機（`terminalAPI`），也可走 WebSocket；檔案檢視器與搜尋 agent 用 repo 相對路徑提到的檔案（`fileAPI`，底層是 `lib/workspacefs`） |
 | `git_api.go` | 尚未 commit 的變更與擬稿（`GET /git/changes`、`POST /git/draft`；`gitAPI`，底層是 `lib/gitdraft`） |
 | `webhook_api.go`、`handoff.go` | Webhook 設定（`GET`／`PUT /webhook`、`POST /webhook/test`）、它描述的實例與啟動（由 `lib/webhook` 傳送）；人工回覆 API |
 | `auth.go` | Token 驗證與聊天介面登入（`authAPI`） |
 | `restart.go`、`statedb.go` | 重新啟動（`beginRestart`）；還原與保存狀態 |
-| `update.go` | 透過 API 更新 Tendyard（`POST /update`、`DELETE /update`、`updater`）與摘要的 `update`；見[重新啟動前先驗證替換程式，再交接工作](#重新啟動與更新) |
+| `update.go` | 透過 API 更新 Tendyard（`POST /update`、`DELETE /update`、`updater` 模組與它的暫停）與摘要的 `update`；見[重新啟動前先驗證替換程式，再交接工作](#重新啟動與更新) |
 | `agent_update.go` | agent CLI 的版本與透過 API 更新它（`POST /agent/update`、`DELETE /agent/update`、`agentCLI`），以及狀態與摘要的 `agent_cli` |
-| `idle_restart.go` | 兩種更新共用的執行流程：等 agent 閒置後再重新啟動（`idleRun`、`awaitIdle`） |
+| `idle_restart.go` | 兩種更新共用的執行流程：等 agent 閒置後再重新啟動（`idleRun`、`idleWaiter`） |
+| `provider_health.go`、`provider_ledger.go`、`provider_hub.go` | 模型供應商（`modelProviders`）：和 hub 同步的供應商、供應商紀錄、各供應商的健康狀況；hub 拿掉某個供應商時讓 agent 換下來 |
 | `models.go` | API 的型別 |
-| `uploads.go` | 上傳的檔案（`uploadAPI`：`POST /upload`，以及 `GET /uploads` 送出的圖片） |
+| `uploads.go`、`upload_prune.go` | 上傳的檔案（`uploadAPI`：`POST /upload`，以及 `GET /uploads` 送出的圖片）；刪除對話不再參照的檔案（`uploadPruner`） |
 
 huma 以外的 chi 路由提供聊天介面（`/chat/*`，`/` 會重新導向到這裡）、上傳圖片
 （`/uploads/{checksum}/{name}`）與工作目錄圖片和 PDF（`/files/image`、`/files/pdf`）。
 
-`Server` 持有對話與它的 supervisor、emitter、佇列與鎖（`s.mu`）、webhook 傳送器、shell 終端機和
-狀態資料庫。鎖的順序只寫在一個地方，也就是 `Server.mu` 的註解：對話的設定鎖、`s.mu`、對話的鎖
-（也保護 supervisor 的狀態）、兩種更新的鎖與佇列保存副本的鎖（`queueStoreMu`）、emitter 的鎖，最後是傳送器和狀態資料庫的鎖。對話變更以外的功能交給註冊路由時建立的小模組：`fileAPI` 持有工作目錄，`gitAPI` 持有工作目錄與擬稿器，
-`terminalAPI` 持有 shell，`uploadAPI` 持有上傳儲存，`authAPI` 持有 token 檢查，
-`webhookAPI` 持有傳送器與狀態資料庫。
+`Server` 持有對話：native 對話與它的 supervisor、emitter、佇列與鎖（`s.mu`）、狀態資料庫，以及它
+接起來的模組。`s.mu` 只保護對話。鎖的順序只寫在一個地方，也就是 `Server.mu` 的註解：對話的設定鎖、
+`s.mu`、對話的鎖（也保護 supervisor 的狀態）、某一個功能模組的鎖、emitter 的鎖，最後是傳送器和
+狀態資料庫的鎖。
+
+其他功能都是模組，有自己的欄位和鎖，只看得到伺服器的一小部分。註冊路由時建立的有：`fileAPI`
+（工作目錄）、`gitAPI`（工作目錄與擬稿器）、`terminalAPI`（shell）、`uploadAPI`（上傳儲存）、
+`authAPI`（token 檢查）、`webhookAPI`（傳送器與狀態資料庫）、`accountAPI`、`sessionAPI`（工作階段
+紀錄與供應商名稱）和 `summaryAPI`（emitter）。和伺服器一起建立的有：`modelProviders`、
+`spendReporter`、`uploadPruner`（拿到 `scanUploadRefs`，它在 `s.mu` 底下讀對話）、
+`instanceRegistry`，以及兩種更新 `updater` 和 `agentCLI`。這兩種更新自己向 supervisor 登記暫停，
+只透過 `Server` 實作的 `updateHost` 和 `relaunchHost` 碰到對話：各自需要 agent 閒置的那一步在
+`s.mu` 底下執行。
 
 `lib/httpapi` 接起三個不認識 HTTP 的套件：
 
@@ -715,7 +724,7 @@ agent 忙碌時，訊息會在 `s.queue` 等待；對 agent 最後一則訊息�
 
 能不能開始回合，所有呼叫端都問 `turnGateLocked`（`turngate.go`），它再去問 agent 的 supervisor
 （`native.Supervisor.Gate`，見下文）。supervisor 看得到每一次替換 agent，不論是誰發起的，也看得到
-伺服器向它登記的暫停（`registerHolds`：重新啟動 Tendyard 的更新、等 agent 閒置的更新）。Tendyard
+更新模組向它登記的暫停（`registerHolds`：重新啟動 Tendyard 的更新、等 agent 閒置的更新）。Tendyard
 停止、為了更新重新啟動，或正在替換 agent 時（包括結束後再啟動的 agent），什麼都不會開始：
 `POST /message` 把訊息排入佇列，人工回覆協定不提供內容，重新啟動一律拒絕（不過它可以取代對話
 自己對結束的 agent 所做的再啟動）。更新等 agent 閒置期間，繼續、重試和排隊的訊息也一起等；使用者自己送的
@@ -899,7 +908,7 @@ SIGUSR1 會把排隊中的變更寫入狀態資料庫。
   磁碟上的程式。`downloading` 把發行版安裝到程式的位置（`lib/selfupdate`）；共用程式的另一個
   Tendyard 已經更新過、磁碟上的程式夠新時就略過。`waiting` 會暫停佇列，到期的繼續和重試也一起等，
   直到 agent 沒有進行中的回合、壓縮或待回覆的請求（`native.Conversation.Busy`；已經結束的 agent
-  沒有這些），而且沒有替換在進行。這段等待（`idle_restart.go` 的 `awaitIdle`，更新 agent 的 CLI
+  沒有這些），而且沒有替換在進行。這段等待（`idle_restart.go` 的 `idleWaiter`，更新 agent 的 CLI
   時也共用）會在每次狀態變化、每次替換有變化（`Supervisor.Changes`：替換結束時不一定改變狀態）、
   以 `"now"` 催促時，以及每秒檢查一次。`restarting` 在 `s.mu` 底下開始：從此
   訊息留在佇列、不會開始重新啟動 agent，人工回覆協定也不提供內容。接著呼叫和 SIGUSR2 相同的
