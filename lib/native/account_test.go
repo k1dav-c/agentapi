@@ -171,10 +171,49 @@ func TestAccountRestoredAndRemoved(t *testing.T) {
 	assert.Equal(t, "default", c.Settings().Account)
 }
 
-func TestLimitRecordsTheAccount(t *testing.T) {
+func TestAutoSwitchOnLimit(t *testing.T) {
+	clock := quartz.NewMock(t)
+	c, factory, rec := startOnAccounts(t, threeAccounts(), native.Config{Clock: clock, Policy: native.Policy{AccountAutoSwitch: true}})
+	first := factory.Last()
+	resets := clock.Now().Add(3 * time.Hour)
+
+	limitTurn(t, c, first.Sink(), native.TurnResult{Error: "You've hit your limit", ResetsAt: &resets})
+	require.Eventually(t, func() bool { return len(factory.Adapters()) == 2 && c.Idle() }, 5*time.Second, time.Millisecond)
+	second := factory.Last()
+	assert.Equal(t, "work", second.Account.Name, "spare isn't signed in")
+	assert.Equal(t, "session-1", second.ResumeRef)
+	assert.Equal(t, "work", c.Settings().Account)
+	assert.Equal(t, map[string]time.Time{"default": resets}, c.AccountLimits())
+	errs := rec.get().errors
+	require.NotEmpty(t, errs)
+	assert.Contains(t, errs[len(errs)-1], "AgentAPI switched to the work account and continues the turn")
+
+	// The continuation is due now, on the new account.
+	ls := c.LimitStop()
+	require.NotNil(t, ls)
+	require.NotNil(t, ls.ContinueAt)
+	kind, err := c.ContinueIfDue(context.Background(), clock.Now())
+	require.NoError(t, err)
+	assert.Equal(t, native.HoldLimit, kind)
+	require.Len(t, second.Turns(), 1)
+	assert.Equal(t, native.ContinuePrompt, second.Turns()[0].Text)
+
+	// work is limited too, and no other account is free: the stop stays,
+	// with nothing scheduled without --auto-continue.
+	second.Sink().TurnCompleted(native.TurnResult{StopReason: native.StopReasonLimited, Error: "limit again"})
+	ls = c.LimitStop()
+	require.NotNil(t, ls)
+	assert.Nil(t, ls.ContinueAt)
+	assert.Never(t, func() bool { return len(factory.Adapters()) > 2 }, 50*time.Millisecond, time.Millisecond)
+	assert.Contains(t, c.AccountLimits(), "work")
+	assert.Contains(t, c.AccountLimits(), "default")
+}
+
+func TestNoAutoSwitchWithoutThePolicy(t *testing.T) {
 	clock := quartz.NewMock(t)
 	c, factory, _ := startOnAccounts(t, threeAccounts(), native.Config{Clock: clock})
 	limitTurn(t, c, factory.Last().Sink(), native.TurnResult{Error: "limit"})
+	assert.Never(t, func() bool { return len(factory.Adapters()) > 1 }, 50*time.Millisecond, time.Millisecond)
 	assert.Equal(t, map[string]time.Time{"default": clock.Now().Add(time.Hour)}, c.AccountLimits(), "an unknown reset counts an hour")
 }
 

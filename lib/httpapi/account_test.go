@@ -102,3 +102,29 @@ func TestNative_SettingsAccountRelaunchAndRestore(t *testing.T) {
 	require.NotNil(t, got.Body.Options.Accounts[1].LimitedUntil)
 	assert.True(t, resets.Equal(*got.Body.Options.Accounts[1].LimitedUntil))
 }
+
+func TestNative_AccountAutoSwitchContinuesTheTurn(t *testing.T) {
+	acc := scratchAccounts(t)
+	n := newNativeServerConfig(t, func(a *nativetest.Adapter) {
+		configurableAdapter(a)
+		a.Ref = "session-1"
+	}, func(config *httpapi.ServerConfig) {
+		config.Native.Accounts = acc
+		config.Native.AccountAutoSwitch = true
+	})
+	code, _ := n.send("work hard", "")
+	require.Equal(t, http.StatusOK, code)
+	a := n.factory.Last()
+	require.Eventually(t, func() bool { return len(a.Turns()) == 1 }, 5*time.Second, 5*time.Millisecond)
+	a.Sink().TurnCompleted(native.TurnResult{StopReason: native.StopReasonLimited, Error: "You've hit your limit"})
+
+	// The agent starts on work and is asked to go on, by itself.
+	require.Eventually(t, func() bool {
+		next := n.factory.Last()
+		return next != a && len(next.Turns()) == 1
+	}, 10*time.Second, 5*time.Millisecond)
+	next := n.factory.Last()
+	assert.Equal(t, "work", next.Account.Name)
+	assert.Equal(t, "session-1", next.ResumeRef)
+	assert.Equal(t, native.ContinuePrompt, next.Turns()[0].Text)
+}

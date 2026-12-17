@@ -87,6 +87,14 @@ func TestLoadServerOptions(t *testing.T) {
 				}
 			},
 		},
+		"the usage limit policy": {
+			args:   []string{"claude"},
+			values: map[string]any{FlagAutoContinue: true, FlagAccountAutoSwitch: true},
+			check: func(t *testing.T, opts serverOptions) {
+				assert.True(t, opts.policy.AutoContinue)
+				assert.True(t, opts.policy.AccountAutoSwitch)
+			},
+		},
 		"native with a state DB": {
 			values: map[string]any{FlagStateDB: "/tmp/agent.db"},
 			check: func(t *testing.T, opts serverOptions) {
