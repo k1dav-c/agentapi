@@ -78,11 +78,9 @@ type Server struct {
 	// sup is the native conversation's supervisor: the one owner of the
 	// agent's replacements, and of the gate turns go through.
 	sup       *native.Supervisor
-	sessions  *sessions.Store      // the agent's sessions; nil unless it keeps logs
-	providers *provider.Source     // the model providers, which name the costs'; nil for none
-	ledger    *ledgerWriter        // appends to the provider ledger
-	proxy     *providerproxy.Proxy // where the agent calls the model providers; nil without them
-	stateDB   *statedb.DB          // nil unless the conversation is kept
+	sessions  *sessions.Store // the agent's sessions; nil unless it keeps logs
+	providers *modelProviders // the model providers; its parts are nil without them
+	stateDB   *statedb.DB     // nil unless the conversation is kept
 	// queueStore keeps the queue in stateDB.
 	queueStore      queueStore
 	agentType       instanceapi.AgentType
@@ -313,8 +311,6 @@ func NewServer(ctx context.Context, config ServerConfig) (*Server, error) {
 		router:      router,
 		api:         api,
 		native:      newNativeConversation(config, restored, emitter, uploads, ledger, logger),
-		ledger:      ledger,
-		proxy:       config.Native.ProviderProxy,
 		logger:      logger,
 		agentType:   config.AgentType,
 		emitter:     emitter,
@@ -328,7 +324,10 @@ func NewServer(ctx context.Context, config ServerConfig) (*Server, error) {
 		stateDB:     stateDB,
 		queueStore:  queueStore{db: stateDB},
 		sessions:    history,
-		providers:   config.Native.Providers,
+		providers: &modelProviders{
+			source: config.Native.Providers, proxy: config.Native.ProviderProxy, ledger: ledger,
+			emitter: emitter, logger: logger,
+		},
 	}
 	// Clients follow the queue through queue_update events, and the state
 	// database has every change: a message that went out isn't sent again
@@ -347,7 +346,7 @@ func NewServer(ctx context.Context, config ServerConfig) (*Server, error) {
 	s.startWebhook(config)
 	s.registry = newInstanceRegistry(config.RegistryDir, bind, config.RestartsInPlace, auth != nil, dispatcher, config.Clock, logger)
 	s.startSpend()
-	s.startProviderHealth()
+	s.providers.startHealth(s.shutdownCtx)
 	// Without a state database, a restart in place carries the agent's
 	// session, which the next run resumes if it can read its log.
 	s.updater = newUpdater(config.Update, logger, emitter, stateDB != nil, stateDB != nil || s.sessions != nil)
@@ -377,40 +376,13 @@ func NewServer(ctx context.Context, config ServerConfig) (*Server, error) {
 
 	// Without a factory (--print-openapi) no agent runs.
 	if config.Native.Factory != nil {
-		s.syncProviders(config.Native.Providers, config.Webhook)
+		s.providers.syncHub(s.shutdownCtx, config.Webhook, func() { s.leaveHubProviders(config.Native.Providers) })
 		s.native.Start(ctx)
 		go s.agentCLI.readVersion(s.shutdownCtx)
 		s.startMessageQueue()
 		s.startUploadPruning()
 	}
 	return s, nil
-}
-
-// syncProviders keeps the hub's providers in providers while the server
-// runs. The first sync is done before the agent starts, which may start
-// on one of them. The hub is the one startup (the webhook the server
-// started with) or agentapi hub join named, never one PUT /webhook set:
-// see provider.JoinedHub.
-func (s *Server) syncProviders(providers *provider.Source, startup webhook.Config) {
-	if providers == nil {
-		return
-	}
-	joined := provider.NewJoinedHub(providers.ConfigPath(), startup.URL, startup.Secret)
-	sync := &provider.HubSync{
-		Source:    providers,
-		Hub:       joined.Hub,
-		Logger:    s.logger,
-		CachePath: providers.HubCachePath(),
-		OnChange:  func() { s.leaveHubProviders(providers) },
-	}
-	// What the hub answered last time stands in until it answers.
-	sync.Restore()
-	ctx, cancel := context.WithTimeout(s.shutdownCtx, 5*time.Second)
-	defer cancel()
-	if err := sync.Sync(ctx); err != nil {
-		s.logger.Warn("Couldn't get the hub's model providers; trying again in a minute", "error", err)
-	}
-	go sync.Run(s.shutdownCtx)
 }
 
 // newServerID returns a random ID for this run of the server.
@@ -613,11 +585,7 @@ func (s *Server) Stop(ctx context.Context) error {
 			_ = s.terminal.Close()
 		}
 		// The agent stopped: nothing calls a provider.
-		if err := s.proxy.Close(); err != nil {
-			s.logger.Warn("Failed to close the model provider proxy", "error", err)
-		}
-		// The provider ledger has what the agent reported.
-		s.ledger.wait()
+		s.providers.stop()
 		s.persistQueue()
 		if s.uploadPruneDone != nil {
 			<-s.uploadPruneDone

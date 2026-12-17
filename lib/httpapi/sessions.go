@@ -128,7 +128,7 @@ func (s *Server) getCost(_ context.Context, input *CostRequest) (*CostResponse, 
 // providers have them now.
 func (s *Server) namedCost(cost sessions.SessionCost) sessions.SessionCost {
 	return cost.WithProviderNames(func(id string) string {
-		if p, ok := s.providers.Lookup(id); ok {
+		if p, ok := s.providers.source.Lookup(id); ok {
 			return p.Name
 		}
 		return ""
