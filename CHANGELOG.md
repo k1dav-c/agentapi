@@ -41,6 +41,9 @@
 
 ### Bug fixes
 
+- With the transcript at its end, a task sent from elsewhere (the API, another tab, the hub) no
+  longer leaves the page above it with "N new updates". The task that had been the latest folded to
+  its prompt for a frame when a newer one came, which moved the view up; it now stays drawn.
 - Codex's errors for a flag Tendyard can't pass on no longer name `--transport native`, a flag
   that was removed.
 
