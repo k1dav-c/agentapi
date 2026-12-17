@@ -43,9 +43,12 @@ type Server struct {
 	router chi.Router
 	api    huma.API
 	srv    *http.Server
-	// mu serializes what changes the agent or acts on its state: messages
-	// and their queue, answers, the beginning of a replacement of the
-	// agent. Reads that only need a snapshot don't take it.
+	// mu guards the conversation: it serializes what changes the agent or
+	// acts on its state (messages and their queue, answers, handoff
+	// replies, the beginning of a replacement of the agent, the update
+	// modules' steps that need the agent idle, through updateHost and
+	// relaunchHost). Reads that only need a snapshot don't take it, and
+	// the feature modules keep their own state under their own locks.
 	//
 	// The lock order, the one place it is written down: locks are taken in
 	// this order, never the other way round.
@@ -61,14 +64,14 @@ type Server struct {
 	//     supervisor's state too; it is never held while an adapter is
 	//     called, and the holds registered with the supervisor read only
 	//     atomic values under it.
-	//  4. The updates' updater.mu and agentCLI.mu; agentCLI.readMu, which
-	//     has one --version run at a time, is taken without mu, before
-	//     agentCLI.mu. queueStore.mu.
-	//  5. The emitter's lock (convstate.EventEmitter).
-	//  6. The webhook dispatcher's and the state DB's.
+	//  4. The feature modules' locks: webhookAPI.updateMu (PUT /webhook,
+	//     without mu), then one of updater.mu, agentCLI.mu, queueStore.mu
+	//     and instanceRegistry.mu, never two of them at once.
+	//  5. The emitter's lock (convstate.EventEmitter), then the webhook
+	//     dispatcher's and the state DB's.
 	//
-	// webhookAPI.updateMu (PUT /webhook) is taken without mu, before the
-	// dispatcher's, the state DB's and the emitter's.
+	// Any other lock (the queue's, the handoff's, the upload store's, the
+	// ledger writer's) is taken last, with nothing called while it is held.
 	mu       sync.Mutex
 	stopOnce sync.Once
 	logger   *slog.Logger

@@ -86,19 +86,19 @@ type agentCLI struct {
 	// starts a new agent (NativeConfig.UpdateAgent).
 	updateOnRestart func(context.Context)
 
-	// readMu has one --version run at a time, so the last to run says
-	// last what it read.
-	readMu sync.Mutex
-
 	// holding is set while an update waits for the agent: queued messages
 	// stay queued, for the restarted agent.
 	holding atomic.Bool
 
-	// mu guards status and run. It is a module's lock (see the lock order
-	// on Server.mu), taken after readMu: publishing the status takes the
-	// emitter's.
+	// mu guards status, run and the reads of the version. It is a
+	// module's lock (see the lock order on Server.mu): publishing the
+	// status takes the emitter's.
 	mu     sync.Mutex
 	status instanceapi.AgentCLI
+	// reads counts the runs of --version begun; read is the latest whose
+	// answer is recorded, so an earlier run that ends later doesn't undo
+	// what a later one read.
+	reads, read uint64
 	// run is the update under way, nil when there is none.
 	run *agentUpdateRun
 }
@@ -162,19 +162,24 @@ func (a *agentCLI) readVersion(ctx context.Context) string {
 	if a.config.Version == nil {
 		return ""
 	}
-	a.readMu.Lock()
-	defer a.readMu.Unlock()
+	a.mu.Lock()
+	a.reads++
+	run := a.reads
+	a.mu.Unlock()
 	ctx, cancel := context.WithTimeout(ctx, agentVersionTimeout)
 	defer cancel()
 	version := a.config.Version(ctx)
-	if ctx.Err() != nil && version == "" {
-		// Cut short: what it said before stands.
-		a.mu.Lock()
-		defer a.mu.Unlock()
-		return a.status.Version
-	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if ctx.Err() != nil && version == "" {
+		// Cut short: what it said before stands.
+		return a.status.Version
+	}
+	if run < a.read {
+		// A later run told already.
+		return version
+	}
+	a.read = run
 	if a.status.Version != version {
 		a.status.Version = version
 		a.publishLocked()
