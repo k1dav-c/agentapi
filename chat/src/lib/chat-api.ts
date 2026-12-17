@@ -496,6 +496,25 @@ export function createChatAPI(baseURL: string) {
       return `${baseURL}/files/image?path=${encodeURIComponent(path)}${version ? `&v=${version}` : ""}`;
     },
 
+    // A PDF file in the agent's working directory (GET /files/pdf), for the
+    // file viewer's preview. ApiError 415: not a PDF, 413: larger than the
+    // server serves (50 MiB). The route is the router's, not in
+    // openapi.json; it answers a refusal in plain text.
+    async getFilePDF(path: string): Promise<Uint8Array> {
+      const url = `${baseURL}/files/pdf?path=${encodeURIComponent(path)}`;
+      let response: Response;
+      try {
+        response = await authFetch(baseURL, url);
+      } catch {
+        throw new ApiError("Couldn't reach the server for the PDF", 0);
+      }
+      if (!response.ok) {
+        const text = (await response.text().catch(() => "")).trim();
+        throw new ApiError(text || `Failed to read the PDF (${response.status})`, response.status);
+      }
+      return new Uint8Array(await response.arrayBuffer());
+    },
+
     // The whole timeline as JSON Lines, the subagents' events after the
     // agent's own: GET /timeline/export streams it from the state database.
     // A server that predates it has it all in GET /timeline.

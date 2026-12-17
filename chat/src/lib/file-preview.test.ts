@@ -11,11 +11,14 @@ describe("previewKind", () => {
     expect(previewKind("Flow.MERMAID")).toBe("mermaid");
     expect(previewKind("img/logo.PNG")).toBe("image");
     expect(previewKind("icon.svg")).toBe("image");
+    expect(previewKind("docs/spec.pdf")).toBe("pdf");
+    expect(previewKind("/tmp/Report.PDF")).toBe("pdf");
   });
   test("none for other files", () => {
     expect(previewKind("main.go")).toBeUndefined();
     expect(previewKind("Makefile")).toBeUndefined();
     expect(previewKind("archive.html.gz")).toBeUndefined();
+    expect(previewKind("spec.pdf.txt")).toBeUndefined();
   });
 });
 

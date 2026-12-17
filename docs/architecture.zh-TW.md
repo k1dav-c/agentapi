@@ -250,7 +250,7 @@ flowchart TB
 | `uploads.go` | 上傳的檔案（`uploadAPI`：`POST /upload`，以及 `GET /uploads` 送出的圖片） |
 
 huma 以外的 chi 路由提供聊天介面（`/chat/*`，`/` 會重新導向到這裡）、上傳圖片
-（`/uploads/{checksum}/{name}`）與工作目錄圖片（`/files/image`）。
+（`/uploads/{checksum}/{name}`）與工作目錄圖片和 PDF（`/files/image`、`/files/pdf`）。
 
 `Server` 持有對話與它的 supervisor、emitter、佇列與鎖（`s.mu`）、webhook 傳送器、shell 終端機和
 狀態資料庫。鎖的順序只寫在一個地方，也就是 `Server.mu` 的註解：對話的設定鎖、`s.mu`、對話的鎖
@@ -916,7 +916,10 @@ sandbox iframe 中，iframe 載入 `preview-frame.html`（`chat/public/`），�
 呼叫 API，而且頁面引用的東西都不會從 Tendyard 載入（前面若有代理，代理的 cookie 也帶不過
 去）。`GET /files/image` 和 `GET /uploads` 一樣依內容判斷點陣圖，另外也依副檔名提供 SVG
 （`GET /uploads` 從不提供 SVG）；兩者都會加上 `nosniff` 和會開啟 sandbox 的
-Content-Security-Policy。
+Content-Security-Policy。`GET /files/pdf` 只提供前 1 KiB 內有 `%PDF-` 的一般檔案，最多 50 MiB
+（超過回 413），以 `application/pdf` 和相同標頭送出；`http.ServeContent` 會處理 Range 請求。聊天介面
+用 pdf.js 繪製，打包工具把它的 worker 輸出成聊天介面的一個 chunk，所以聊天介面的政策
+（`worker-src 'self'`）不需要放寬；pdf.js 不使用 WebAssembly，政策也就不需要 `'wasm-unsafe-eval'`。
 
 上傳的檔案存成 `<checksum>/<name>`（`upload_store.go`），checksum 是內容 SHA-256 的前 8 bytes，
 所以路徑不會改變；沒有被引用的檔案在 7 天後刪除（見[持久保存的狀態在重新啟動後還原對話與 hub 紀錄](#持久保存)）。
@@ -1153,7 +1156,9 @@ service worker、web app manifest 和圖示在 `public/hub/`，由 `scripts/hub-
   輸入框（`message-input.tsx`，含斜線指令、工作階段設定和用量指示；模型選單把 agent 自己的模型和
   每個供應商的模型分組列出，`lib/session-settings.ts`）、Explorer（含先前的工作階段和
   它們的花費，`session-history.tsx`，以及 webhook 設定，`webhook-settings.tsx`）、sub agent 的
-  Lineage 面板（`lineage.tsx`）、檔案檢視器以及 shell
+  Lineage 面板（`lineage.tsx`）、檔案檢視器（含 PDF 預覽 `pdf-preview.tsx`，開啟 PDF 時才載入
+  pdf.js，`lib/pdf.ts`；以及變更筆記 `review-notes.tsx`、`line-notes.tsx`，依伺服器存在
+  localStorage，直到送出或對話的 epoch 改變，`lib/review-notes.ts`）以及 shell
   終端機（`shell-view.tsx`，來自 `/terminal/ws`，否則 `/terminal`，`lib/terminal-connection.ts`）。Mermaid 程式碼區塊和 `.mmd` 檔案由
   `mermaid-preview.tsx` 畫出圖表，開啟圖表時才載入 Mermaid。標明語言的程式碼區塊先以純文字
   顯示，等這類區塊接近畫面或瀏覽器閒置時，`lib/markdown/lazy-highlight.ts` 才載入 highlight.js

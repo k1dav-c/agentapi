@@ -114,12 +114,14 @@ const API_CALLS = [
   // A file in the agent's working directory and its uncommitted changes,
   // for the file viewer (GET /files/content, GET /files/diff); the files
   // whose path ends with one the agent named that isn't there (GET
-  // /files/find).
+  // /files/find); an image's URL and a PDF's bytes (GET /files/image,
+  // /files/pdf).
   "getFileContent",
   "getFileDiff",
   "getFilePreview",
   "findFile",
   "fileImageURL",
+  "getFilePDF",
   "uploadFiles",
 ] as const;
 
@@ -239,6 +241,9 @@ export interface ChatState {
   reconnectAttempt: number;
   nextReconnectAt: number | null;
   storageScope: string;
+  // The conversation's epoch the chat holds (session_sync), which changes
+  // when the conversation is cleared or rewritten; "" until it is known.
+  epoch: string;
   agentType: AgentType;
   // AgentAPI server version (e.g. "0.14.0"); empty until the first status
   // event or when talking to a server that predates version reporting.
@@ -486,6 +491,7 @@ function ChatSession({ agentAPIUrl, children }: PropsWithChildren<{agentAPIUrl: 
     reconnectAttempt,
     nextReconnectAt,
     storageScope: agentAPIUrl,
+    epoch: synced.epoch,
     agentType,
     agentapiVersion,
     sessionName,

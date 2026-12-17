@@ -649,6 +649,7 @@ default.
 | `GET /files/diff` | The file's uncommitted changes against HEAD |
 | `GET /files/preview` | An HTML file with the files it refers to inlined, for a sandboxed iframe |
 | `GET /files/image` | An image file in the agent's working directory (raster images judged by content, and SVG) |
+| `GET /files/pdf` | A PDF file in the agent's working directory, up to 50 MiB, for the file viewer's preview (ranges answered) |
 | `GET /files/find` | The files below the working directory whose path ends with the one given, ignoring case |
 
 ### Uploads

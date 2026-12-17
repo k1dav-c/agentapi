@@ -3,6 +3,7 @@
 import {useEffect, useMemo, useRef, useState, type ReactNode} from "react";
 import dynamic from "next/dynamic";
 import {FileViewerContext, type FileViewer, type FileViewerRequest} from "./file-viewer-context";
+import {ReviewNotesProvider} from "./review-notes";
 
 // The dialog loads after the page (it isn't needed for the first paint),
 // like the Explorer, and is fetched in the background soon after so the
@@ -11,7 +12,8 @@ const loadDialog = () => import("./file-viewer-dialog").then((module) => module.
 const FileViewerDialog = dynamic(loadDialog, {ssr: false});
 
 // Lets anything in the chat open a file the agent works on: its contents
-// and its changes (useFileViewer().open).
+// and its changes (useFileViewer().open), and holds the notes the user
+// writes on them (useReviewNotes).
 export function FileViewerProvider({children}: {children: ReactNode}) {
   const [request, setRequest] = useState<(FileViewerRequest & {id: number}) | null>(null);
   const [open, setOpen] = useState(false);
@@ -36,8 +38,10 @@ export function FileViewerProvider({children}: {children: ReactNode}) {
 
   return (
     <FileViewerContext.Provider value={viewer}>
-      {children}
-      {request && <FileViewerDialog request={request} open={open} onOpenChange={setOpen} />}
+      <ReviewNotesProvider>
+        {children}
+        {request && <FileViewerDialog request={request} open={open} onOpenChange={setOpen} />}
+      </ReviewNotesProvider>
     </FileViewerContext.Provider>
   );
 }

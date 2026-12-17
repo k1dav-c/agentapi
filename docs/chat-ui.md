@@ -441,13 +441,14 @@ for you to choose from.
 ![The file viewer on index.html, with line numbers and syntax highlighting](screenshots/file-viewer.png)
 
 **File** shows the file with line numbers and syntax highlighting, up to 1 MiB (`GET /files/content`).
+A line number starts a [note](#notes-on-the-changes) on that line.
 
 <a id="the-preview"></a>
 
 ### Preview renders supported documents and images
 
-HTML, Markdown, Mermaid (`.mmd`, `.mermaid`) and SVG files have a **Preview** tab, and an image file
-shows as the image.
+HTML, Markdown, Mermaid (`.mmd`, `.mermaid`), SVG and PDF files have a **Preview** tab, and an
+image file shows as the image.
 
 ![The preview of index.html: the page with its stylesheet and logo](screenshots/file-preview.png)
 
@@ -470,6 +471,11 @@ files show as images (`GET /files/image`).
 A Mermaid file opens on its preview too, which draws the diagram fitted to the viewer; inline code
 that names one (`flow.mmd`) opens it.
 
+A PDF opens on its preview, which draws its pages with pdf.js as wide as the viewer (`GET
+/files/pdf`, up to 50 MiB). The toolbar shows the page in view and the page count, and zooms in, out
+and back to the width. Pages are drawn as they scroll into view, and their text can be selected and
+copied. pdf.js loads only when the first PDF opens. A password-protected PDF isn't shown.
+
 <a id="the-diff"></a>
 
 ### Diff view shows edits in their file context
@@ -479,6 +485,39 @@ that names one (`flow.mmd`) opens it.
 **Diff** shows the change the tool call made (**This change**) and the file's uncommitted changes
 against `HEAD` (**Uncommitted changes**), up to 1 MiB (`GET /files/diff`). The diff reads only the git repository: no diff driver,
 textconv or fsmonitor of the repository or the user runs.
+
+In the uncommitted changes, the lines of the file as it is now (added and unchanged) have their line
+number, which starts a [note](#notes-on-the-changes) on that line.
+
+<a id="notes-on-the-changes"></a>
+
+### Notes on the changes go to the agent in one message
+
+Click a line number in the Diff or File tab to write a note on that line. Shift-click another number,
+or drag over the numbers, for several lines; on a touch screen, tap the last line's number while the
+note is empty. With the keyboard, Tab reaches the numbers, the arrow keys move between them, Enter
+starts a note and Shift+Enter extends it. ⌘/Ctrl+Enter saves a note and Escape cancels it.
+
+The notes button in the viewer's header counts the notes and opens the notes panel, which lists
+them, the file shown first. There you add a note on the whole file, edit or delete a note, and send
+this file's notes or all of them. While notes wait, a card above the composer counts them, with
+**Review** and **Send notes**.
+
+Sending makes one message, which queues like any message while the agent works; the notes sent are
+removed. Each note names its file, its lines (or `Scope: whole file`) and the first line's text, so
+the agent finds it after the lines moved:
+
+```text
+Notes on the changes:
+
+File: lib/foo.go
+Lines: 12-18
+Excerpt: func parse(input string) (Config, error) {
+Note: rename this and add a test
+```
+
+Notes are kept in the browser for each server, so a reload keeps them, until they are sent or the
+conversation is cleared (its epoch changes).
 
 <a id="session-explorer"></a>
 

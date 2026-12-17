@@ -1,8 +1,9 @@
 import {fileURLRef} from "./file-refs";
 
 // What the file viewer can preview: an HTML page (rendered in a sandboxed
-// iframe), a Markdown document, a Mermaid diagram, or an image.
-export type PreviewKind = "html" | "markdown" | "mermaid" | "image";
+// iframe), a Markdown document, a Mermaid diagram, an image, or a PDF
+// (its pages, drawn with pdf.js).
+export type PreviewKind = "html" | "markdown" | "mermaid" | "image" | "pdf";
 
 const previewKinds: Record<string, PreviewKind> = {
   html: "html",
@@ -22,6 +23,7 @@ const previewKinds: Record<string, PreviewKind> = {
   bmp: "image",
   ico: "image",
   svg: "image",
+  pdf: "pdf",
 };
 
 // The preview the file at path has, by its extension.
