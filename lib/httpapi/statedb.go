@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/coder/agentapi/lib/agentstate"
@@ -181,41 +182,58 @@ func (s *Server) restoreQueue(snap statedb.Snapshot) {
 		lastID = max(lastID, q.ID)
 	}
 	// Stored already: the restore isn't written back.
-	s.queueStoreMu.Lock()
-	s.savedQueue, s.savedNextQueueID = slices.Clone(queued), lastID
-	s.queueStoreMu.Unlock()
+	s.queueStore.restored(queued, lastID)
 	s.queue.Restore(queued, snap.NextQueueID())
 }
 
-// storeQueue stores the queue, as of its version-th change, unless it is
+// queueStore keeps the message queue in the state database (db, nil
+// without one).
+type queueStore struct {
+	db *statedb.DB
+	// mu guards what store last stored in db: the queue, its last ID and
+	// the version of the queue they are.
+	mu      sync.Mutex
+	saved   []convstate.QueuedMessage
+	savedID int
+	version uint64
+}
+
+// restored records that db holds queued, with lastID, already.
+func (q *queueStore) restored(queued []convstate.QueuedMessage, lastID int) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.saved, q.savedID = slices.Clone(queued), lastID
+}
+
+// store stores the queue, as of its version-th change, unless it is
 // stored already or a later change was. The queue's onChange calls it
 // after every change: the state database's write of the queue replaces
 // the one still pending, so changes in quick succession are written once.
-func (s *Server) storeQueue(queued []convstate.QueuedMessage, lastID int, version uint64) {
-	if s.stateDB == nil {
+func (q *queueStore) store(queued []convstate.QueuedMessage, lastID int, version uint64) {
+	if q.db == nil {
 		return
 	}
-	s.queueStoreMu.Lock()
-	defer s.queueStoreMu.Unlock()
-	if version < s.savedQueueVersion {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if version < q.version {
 		return
 	}
-	s.savedQueueVersion = version
-	if lastID == s.savedNextQueueID && slices.Equal(queued, s.savedQueue) {
+	q.version = version
+	if lastID == q.savedID && slices.Equal(queued, q.saved) {
 		return
 	}
 	stored := make([]statedb.QueuedMessage, len(queued))
-	for i, q := range queued {
-		stored[i] = statedb.QueuedMessage{ID: q.ID, Content: q.Content, Time: q.Time}
+	for i, m := range queued {
+		stored[i] = statedb.QueuedMessage{ID: m.ID, Content: m.Content, Time: m.Time}
 	}
-	s.stateDB.PutQueue(stored, lastID)
-	s.savedQueue = queued
-	s.savedNextQueueID = lastID
+	q.db.PutQueue(stored, lastID)
+	q.saved = queued
+	q.savedID = lastID
 }
 
 // persistQueue stores the queue if it changed since it was last stored:
-// storeQueue does after every change, and Stop and SaveState check once
+// the store does after every change, and Stop and SaveState check once
 // more.
 func (s *Server) persistQueue() {
-	s.storeQueue(s.queue.state())
+	s.queueStore.store(s.queue.state())
 }

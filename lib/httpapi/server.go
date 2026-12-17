@@ -64,7 +64,7 @@ type Server struct {
 	//     atomic values under it.
 	//  4. The updates' updater.mu and agentCLI.mu; agentCLI.readMu, which
 	//     has one --version run at a time, is taken without mu, before
-	//     agentCLI.mu. queueStoreMu.
+	//     agentCLI.mu. queueStore.mu.
 	//  5. The emitter's lock (convstate.EventEmitter).
 	//  6. The webhook dispatcher's and the state DB's.
 	//
@@ -83,29 +83,25 @@ type Server struct {
 	ledger    *ledgerWriter        // appends to the provider ledger
 	proxy     *providerproxy.Proxy // where the agent calls the model providers; nil without them
 	stateDB   *statedb.DB          // nil unless the conversation is kept
-	// queueStoreMu guards what storeQueue last stored in stateDB: the
-	// queue, its last ID and the version of the queue they are.
-	queueStoreMu      sync.Mutex
-	savedQueue        []convstate.QueuedMessage
-	savedNextQueueID  int
-	savedQueueVersion uint64
-	agentType         instanceapi.AgentType
-	emitter           *convstate.EventEmitter
-	uploads           *uploadStore
-	uploadPruneNow    chan struct{} // nil until startUploadPruning
-	uploadPruneDone   chan struct{} // closed once pruning stopped; nil until it starts
-	clock             quartz.Clock
-	shutdownCtx       context.Context
-	shutdown          context.CancelFunc
-	queue             messageQueue  // guarded by mu
-	queueLoop         quartz.Waiter // the queue's loop, nil until it starts
-	webhook           *webhook.Dispatcher
-	registry          *instanceRegistry // nil without a registry directory
-	updater           *updater
-	agentCLI          *agentCLI
-	handoff           handoffState
-	updateAgent       func(context.Context)
-	terminal          *shellterm.Terminal // nil without a terminal
+	// queueStore keeps the queue in stateDB.
+	queueStore      queueStore
+	agentType       instanceapi.AgentType
+	emitter         *convstate.EventEmitter
+	uploads         *uploadStore
+	uploadPruneNow  chan struct{} // nil until startUploadPruning
+	uploadPruneDone chan struct{} // closed once pruning stopped; nil until it starts
+	clock           quartz.Clock
+	shutdownCtx     context.Context
+	shutdown        context.CancelFunc
+	queue           messageQueue  // guarded by mu
+	queueLoop       quartz.Waiter // the queue's loop, nil until it starts
+	webhook         *webhook.Dispatcher
+	registry        *instanceRegistry // nil without a registry directory
+	updater         *updater
+	agentCLI        *agentCLI
+	handoff         handoffState
+	updateAgent     func(context.Context)
+	terminal        *shellterm.Terminal // nil without a terminal
 }
 
 type ServerConfig struct {
@@ -330,6 +326,7 @@ func NewServer(ctx context.Context, config ServerConfig) (*Server, error) {
 		updateAgent: config.Native.UpdateAgent,
 		terminal:    terminal,
 		stateDB:     stateDB,
+		queueStore:  queueStore{db: stateDB},
 		sessions:    history,
 		providers:   config.Native.Providers,
 	}
@@ -338,7 +335,7 @@ func NewServer(ctx context.Context, config ServerConfig) (*Server, error) {
 	// after a crash.
 	s.queue.onChange = func(queue []convstate.QueuedMessage, lastID int, version uint64) {
 		emitter.SetQueue(queue, version)
-		s.storeQueue(queue, lastID, version)
+		s.queueStore.store(queue, lastID, version)
 	}
 	// The summary and the registry entry name the new address.
 	dispatcher.OnURLChange(s.instanceChanged)
