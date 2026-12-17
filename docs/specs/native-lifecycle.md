@@ -134,7 +134,7 @@ Every event goes through `Conversation.stepLocked`, under `Conversation.mu`:
 | `evStart` | `Start` | `new` | `starting` |
 | `evReplace{reason}` (server) | `BeginRestart`, `BeginSwitch`, `BeginRelaunch`, `beginProviderSwitch`, `beginAccountSwitch` | not `closed`; `Supervisor` may refuse | `replacing`, attempt + 1 |
 | `evLaunch{replacement}` | `Replacement.Start` | `replacing` with the replacement's attempt | `starting`, `retry = false` |
-| `evAbandon{replacement}` | `Replacement.Run` when its run failed before the launch | `replacing` with that replacement | `failed` |
+| `evAbandon{replacement}` | `Replacement.Run` when its run failed before the launch | `replacing` with that replacement | `failed`; `Run` then closes the retired agent |
 | `evCreate{attempt, account}` | the launch effect, once the account's directory is linked | `starting` with that attempt | same; creates and installs the adapter |
 | `evStartFailed{attempt, err}` | the launch effect: `Factory` or `Start` failed | `starting` with that attempt | `waitingLogin` (`LoginRequiredError`), `restartDelay` or `failed` (by `retry` and the delays left), attempt + 1 |
 | `evStarted{attempt, caps, settings}` | the launch effect, once the chosen settings were applied | `starting` with that attempt | `running`; the replacement is done; the initial prompt's turn begins |
@@ -232,19 +232,31 @@ Unchanged, and written once on `httpapi.Server.mu`: the conversation's settings 
 
 ## 5. Migration
 
-1. Add the transition core (`machine.go`): phases, events, effects, `stepLocked`, the launch
-   effect, with unit tests of the transitions.
-2. Move the paths onto it one at a time: crash restart, login wait and retry, limit hold and
-   account auto-switch, provider recovery and switches, server replacements and `Close`.
-3. Delete the old coordination: `launchAsync`, `relaunchLocked`, `relaunchAfter`, `failStart`,
-   `current`, `relaunchWake`, `loginWaiting`, `started`, `generation`.
-4. Add the model-based test and update the architecture docs, `CLAUDE.md` and `AGENTS.md`.
+1. Add the transition core (`machine.go`): phases, attempts, events, effects, `stepLocked`, and
+   move the launch steps, failed starts, exits, the restart delay and the login wait onto it, with
+   unit tests of the transitions (`machine_test.go`). This deletes `launchAsync`,
+   `relaunchLocked`, `relaunchAfter`, `failStart`, `signalExit`, `awaitLogin`, `relaunchWake`,
+   `loginWaiting`, `started` and `generation`.
+2. Make `RetryLogin`, the provider recovery and the account auto-switch events (`evRetryLogin`,
+   `evRecover`, `evAccounts` with `fxAccounts`), deleting `autoSwitchAccount` and
+   `recoverProviderLocked`.
+3. Make the server's replacements and `Close` events (`evReplace`, `evAbandon`, `evClose`), so only
+   `machine.go` changes the phase, the attempt and the adapter.
+4. Name the adapter epoch the attempt everywhere.
+5. Add the model-based test (`machine_model_test.go`) and update the architecture docs,
+   `CLAUDE.md` and `AGENTS.md`.
+
+The model test found that a replacement whose run failed before its start left the retired agent
+open; `Replacement.Run` now closes it.
 
 ## 6. Risks
 
 - `Factory` now runs under `Conversation.mu`. A factory that blocks or calls back into the
   conversation would stall or deadlock it. The four adapters' factories only build a struct; the
   test factory's `Configure` must stay as simple.
+- The lifecycle counts its running launches and account lookups (`lifecycle.effects`) and calls a
+  test hook on each transition (`stepHook`, an atomic pointer that is nil outside tests). Both are
+  for the model test.
 - Launches are counted when the transition enters `starting`, before the old adapter is closed and
   before `Factory`. `Supervisor.Launches` can only be earlier than before, which makes an agent CLI
   update restart once more rather than once less.
