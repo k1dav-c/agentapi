@@ -43,7 +43,7 @@ type runningAgent struct {
 	proxy     *providerproxy.Proxy
 	// accounts are the accounts the agent can switch between (Claude
 	// Code, Codex); nil for the others.
-	accounts native.Accounts
+	accounts httpapi.Accounts
 }
 
 // startAgent prepares the agent's adapter factory for cwd. Nothing is
@@ -239,9 +239,9 @@ func tailLines(s string, n int) string {
 	return strings.Join(lines, "\n")
 }
 
-// accountSource gives the conversation the agent's accounts
-// (native.Accounts), logging what couldn't be linked into an account's
-// directory before the agent starts on it.
+// accountSource gives the server the agent's accounts (httpapi.Accounts):
+// the conversation's, and the one POST /accounts creates, logging what
+// couldn't be linked into an account's directory.
 type accountSource struct {
 	store  accounts.Store
 	logger *slog.Logger
@@ -249,12 +249,27 @@ type accountSource struct {
 
 func (s accountSource) List() ([]accounts.Account, error) { return s.store.List() }
 
+func (s accountSource) Create(name string) (accounts.Created, error) {
+	created, err := s.store.Create(name)
+	_, _, failed := accounts.Shared(created.Links)
+	s.logFailed(name, failed)
+	if err == nil {
+		s.logger.Info("Created an account", "account", name, "dir", created.Account.Dir)
+	}
+	return created, err
+}
+
+// logFailed logs the entries that couldn't be linked into the account
+// name's directory.
+func (s accountSource) logFailed(name string, failed []accounts.Link) {
+	for _, l := range failed {
+		s.logger.Warn("Failed to share an entry with the account", "account", name, "entry", l.Name, "error", l.Err)
+	}
+}
+
 func (s accountSource) Env(name string) ([]string, error) {
 	env, links, err := s.store.Env(name)
-	for _, l := range links {
-		if l.Err != nil {
-			s.logger.Warn("Failed to share an entry with the account", "account", name, "entry", l.Name, "error", l.Err)
-		}
-	}
+	_, _, failed := accounts.Shared(links)
+	s.logFailed(name, failed)
 	return env, err
 }

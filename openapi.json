@@ -1,6 +1,24 @@
 {
   "components": {
     "schemas": {
+      "AccountLinkFailure": {
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "description": "Why it couldn't be linked.",
+            "type": "string"
+          },
+          "name": {
+            "description": "The entry of the agent's own directory, e.g. settings.json.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "error",
+          "name"
+        ],
+        "type": "object"
+      },
       "AccountOption": {
         "additionalProperties": false,
         "properties": {
@@ -339,6 +357,79 @@
           "digest",
           "from",
           "total_calls"
+        ],
+        "type": "object"
+      },
+      "CreateAccountRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "example": "https://example.com/schemas/CreateAccountRequestBody.json",
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "name": {
+            "description": "The account's name, its directory under ~/.agentapi/accounts/<agent>/: letters, digits, '.', '_' and '-', starting with a letter or digit, at most 64 characters. Not default, the agent's own directory.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "CreateAccountResponseBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "example": "https://example.com/schemas/CreateAccountResponseBody.json",
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "account": {
+            "$ref": "#/components/schemas/AccountOption",
+            "description": "The new account, as GET /settings lists it: not signed in."
+          },
+          "dir": {
+            "description": "The account's directory, its CLAUDE_CONFIG_DIR or CODEX_HOME.",
+            "type": "string"
+          },
+          "failed": {
+            "description": "Shared entries that couldn't be linked; missing when all were.",
+            "items": {
+              "$ref": "#/components/schemas/AccountLinkFailure"
+            },
+            "type": "array"
+          },
+          "kept": {
+            "description": "What the account has of its own in place of a shared entry; empty for a new account.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "login_command": {
+            "description": "The command that signs the account in, with its CLAUDE_CONFIG_DIR or CODEX_HOME, to run in a terminal on this machine. AgentAPI never runs it.",
+            "type": "string"
+          },
+          "shared": {
+            "description": "What the account shares with the agent's own directory (links to it): the session logs and history, and the settings, instructions, skills and commands the agent's own directory has.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "account",
+          "dir",
+          "kept",
+          "login_command",
+          "shared"
         ],
         "type": "object"
       },
@@ -4234,6 +4325,75 @@
   },
   "openapi": "3.0.3",
   "paths": {
+    "/accounts": {
+      "post": {
+        "description": "Creates a subscription account for the agent (Claude Code, Codex), as `agentapi account add <agent> <name>` does: the directory ~/.agentapi/accounts/<agent>/<name> with links to what the accounts share with the agent's own directory (the session logs, history, settings and skills; a new Claude Code account also gets the MCP servers and project trust of its .claude.json). It doesn't sign the account in or switch the agent to it: it returns the command that signs it in, which the user runs, and `PUT /settings {\"account\"}` switches to it, after which the agent waits for its login. GET /settings lists it from then on. 400 for a name an account can't have or an agent without accounts (Pi, agy); 409 for an account that exists, default included.",
+        "operationId": "post-accounts",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAccountRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateAccountResponseBody"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Create an account"
+      }
+    },
     "/agent/update": {
       "delete": {
         "description": "Cancels the update of the agent's CLI that waits for the agent to be idle: the state is failed, saying it was cancelled. The updated CLI stays installed, and the agent starts it when it restarts. 409 when no update waits (one that runs the update command or restarts the agent can't be cancelled); 403 unless AgentAPI runs with --allow-update.",
