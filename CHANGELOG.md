@@ -34,6 +34,10 @@
 - The chat's model menu and `PUT /settings {"account"}` switch Claude Code or Codex to another
   account on the same session. `GET /settings` lists the accounts, whether each is signed in, and
   when a usage limit on one resets. The choice survives a restart.
+- **Add account…** in the model menu creates a Claude Code or Codex account from the chat
+  (`POST /accounts`, as `agentapi account add` does), then offers Switch and sign in, which leads to
+  the login card. While the agent waits for an account's login, the menu can still switch to
+  another account, `default` included, without signing in.
 - `--account-auto-switch` (`AGENTAPI_ACCOUNT_AUTO_SWITCH`): when a usage limit stops the agent,
   Tendyard remembers that account as limited until its reset, starts the agent on the next
   signed-in account that isn't limited, and continues the turn there, with a warning in the
@@ -54,7 +58,7 @@
   was checked against the code and proofread again.
 - `procutil.Command` takes `Stdin`, and `OutputStderr` returns stdout and the end of stderr
   separately.
-- New packages `lib/gitdraft` and `lib/accounts`. `native.Config.Accounts`, `Resume.Account`,
+- New packages `lib/gitdraft` and `lib/accounts` (`Store.Create`, `Shared`). `native.Config.Accounts`, `Resume.Account`,
   `StoredState.AccountLimits` and `Policy.AccountAutoSwitch` are added, with the replacement
   reasons `account` and `account_limit`.
 
