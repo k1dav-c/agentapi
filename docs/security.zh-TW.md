@@ -166,7 +166,7 @@ AGENTAPI_ALLOWED_ORIGINS='https://example.com http://localhost:3000' agentapi se
 - 在[終端機](agents.zh-TW.md#終端機)裡執行指令（預設開啟；`--terminal=false` 可以關閉）。
 - 透過檔案檢視器的端點讀取 agent 工作目錄中的檔案，以及主機暫存目錄（`/tmp`、`$TMPDIR`）裡
   以絕對路徑指定的檔案；其他路徑（包括透過 symlink）一律拒絕，diff 也只會讀取 git 儲存庫。HTML 預覽的腳本在沙箱中執行，無法存取聊天介面或
-  API。`GET /files/find` 會列出工作目錄底下路徑結尾相符的檔案路徑。
+  API；PDF 只會以 PDF 送出，由聊天介面用 pdf.js 繪製。`GET /files/find` 會列出工作目錄底下路徑結尾相符的檔案路徑。
 - 從 agent 自己的紀錄（`~/.claude`、`~/.codex`、`~/.pi`）讀取它在工作目錄中先前工作階段的對話、
   sub agent 的步驟和花費，並開啟其中任何一個工作階段。
 - 上傳最大 100 MB 的檔案；只有圖片會回傳。

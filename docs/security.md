@@ -194,7 +194,8 @@ use the development server for that (`bun run dev`, which sends no policy).
   and files in the machine's temporary directory (`/tmp`, `$TMPDIR`) by their
   absolute path; other paths, even through symlinks, are refused, and the
   diff only reads the git repository. An HTML preview's scripts run in a sandbox
-  without access to the chat or the API. `GET /files/find` lists the paths of
+  without access to the chat or the API; a PDF is served only as a PDF, drawn
+  by the chat with pdf.js. `GET /files/find` lists the paths of
   files below the working directory whose path ends with the one asked for.
 - Read the conversations, subagent steps and costs of the agent's earlier
   sessions in its working directory from the agent's own logs (`~/.claude`,

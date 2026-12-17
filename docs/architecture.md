@@ -301,7 +301,7 @@ The handlers are grouped by file:
 | `uploads.go` | Uploaded files (`uploadAPI`: `POST /upload`, and the images `GET /uploads` serves) |
 
 Chi routes outside huma serve the chat (`/chat/*`, with `/` redirecting there), uploaded images
-(`/uploads/{checksum}/{name}`) and workspace images (`/files/image`).
+(`/uploads/{checksum}/{name}`) and workspace images and PDFs (`/files/image`, `/files/pdf`).
 
 `Server` holds the conversation and its supervisor, emitter, queue and its lock (`s.mu`), webhook
 dispatcher, shell terminal and state DB. The lock order is written down once, on `Server.mu`: the
@@ -1229,7 +1229,11 @@ origin, so its scripts can't read the chat, send its
 session cookie or call the API with it, and nothing it refers to is loaded from Tendyard (which a
 proxy's cookie wouldn't reach either). `GET /files/image` serves raster images judged by content, as
 `GET /uploads` does, and SVG judged by extension, which `GET /uploads` never serves; both send
-`nosniff` and a sandboxing Content-Security-Policy.
+`nosniff` and a sandboxing Content-Security-Policy. `GET /files/pdf` serves only a regular file with
+`%PDF-` in its first KiB, up to 50 MiB (else 413), as `application/pdf` with the same headers;
+`http.ServeContent` answers ranges. The chat draws it with pdf.js, whose worker the bundler emits as
+a chunk of the chat, so the chat's policy (`worker-src 'self'`) needs nothing more; pdf.js runs
+without WebAssembly, so the policy has no `'wasm-unsafe-eval'`.
 
 Uploads are stored as `<checksum>/<name>` (`upload_store.go`), the checksum being the first 8 bytes
 of the content's SHA-256, so a path never changes; unused ones are removed after 7 days
@@ -1576,7 +1580,10 @@ each event of `/api/events`.
   models and each provider's, `lib/session-settings.ts`), the Explorer (with the
   earlier sessions and what they cost, `session-history.tsx`, and the webhook,
   `webhook-settings.tsx`), the Lineage panel of the
-  subagents (`lineage.tsx`), the file viewer and the shell terminal
+  subagents (`lineage.tsx`), the file viewer (with the PDF preview, `pdf-preview.tsx`,
+  which imports pdf.js only when a PDF opens, `lib/pdf.ts`; and the notes on the changes,
+  `review-notes.tsx` and `line-notes.tsx`, kept per server in localStorage until sent or the
+  conversation's epoch changes, `lib/review-notes.ts`) and the shell terminal
   (`shell-view.tsx`, from `/terminal/ws`, else `/terminal`, `lib/terminal-connection.ts`). Mermaid code blocks and `.mmd` files draw their
   diagram in `mermaid-preview.tsx`, which imports Mermaid only when a diagram opens. A code block
   that names its language renders plain, and `lib/markdown/lazy-highlight.ts` loads highlight.js

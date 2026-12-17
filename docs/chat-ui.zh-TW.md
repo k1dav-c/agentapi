@@ -399,13 +399,14 @@ module cache（除非路徑本身就在裡面），走過 50,000 筆或滿 2 秒
 ![檔案檢視器開啟 index.html，顯示行號與語法高亮](screenshots/file-viewer.png)
 
 **File** 以行號和語法高亮顯示檔案，最多 1 MiB（`GET /files/content`）。
+點行號可以在那一行寫[筆記](#變更筆記)。
 
 <a id="預覽"></a>
 
 ### 預覽會呈現支援的文件與圖片
 
-HTML、Markdown、Mermaid（`.mmd`、`.mermaid`）和 SVG 檔案有 **Preview** 分頁，圖片檔則直接
-顯示圖片。
+HTML、Markdown、Mermaid（`.mmd`、`.mermaid`）、SVG 和 PDF 檔案有 **Preview** 分頁，圖片檔
+則直接顯示圖片。
 
 ![index.html 的預覽：套用樣式表並顯示 logo 的頁面](screenshots/file-preview.png)
 
@@ -426,6 +427,10 @@ Markdown 檔案會直接開在預覽。相對路徑的圖片會從工作目錄�
 Mermaid 檔案也會先開在預覽，畫出符合檢視器大小的圖表；行內程式碼寫出這類檔名（`flow.mmd`）時
 也能點開。
 
+PDF 會開在預覽，以 pdf.js 依檢視器寬度畫出各頁（`GET /files/pdf`，最多 50 MiB）。工具列顯示目前
+看到的頁碼與總頁數，可以放大、縮小或回到符合寬度。頁面捲到附近才會繪製，文字可以選取與複製。
+pdf.js 只在第一次開啟 PDF 時載入。有密碼保護的 PDF 不會顯示。
+
 <a id="差異"></a>
 
 ### 差異檢視會顯示修改及前後內容
@@ -435,6 +440,35 @@ Mermaid 檔案也會先開在預覽，畫出符合檢視器大小的圖表；行
 **Diff** 顯示工具呼叫造成的變更（**This change**），以及檔案相對於 `HEAD` 尚未 commit 的
 變更（**Uncommitted changes**），最多 1 MiB（`GET /files/diff`）。diff 只讀取 git 儲存庫：不會執行儲存庫或使用者設定的
 diff driver、textconv 或 fsmonitor。
+
+在尚未 commit 的變更中，檔案目前內容的行（新增與未變更的行）會顯示行號，點一下就能在那一行寫
+[筆記](#變更筆記)。
+
+<a id="變更筆記"></a>
+
+### 變更筆記會合成一則訊息傳給 agent
+
+在 Diff 或 File 分頁點行號，就能在那一行寫筆記。按住 Shift 再點另一個行號，或在行號上拖曳，可以
+涵蓋多行；在觸控螢幕上，筆記還沒寫字時點最後一行的行號即可。用鍵盤時，Tab 會移到行號，方向鍵在
+行號間移動，Enter 開始寫筆記，Shift+Enter 延伸範圍。⌘/Ctrl+Enter 儲存筆記，Escape 取消。
+
+檢視器標頭的筆記按鈕會顯示筆記數量，並開啟筆記面板；面板列出所有筆記，目前檔案的排在前面。
+可以在面板中為整個檔案寫筆記、編輯或刪除筆記，並傳送這個檔案的筆記或全部筆記。有筆記等著傳送時，
+輸入框上方會有一張卡片顯示數量，附 **Review** 和 **Send notes**。
+
+傳送時會合成一則訊息，agent 忙碌時會像一般訊息一樣排入佇列；傳出的筆記會被移除。每則筆記都寫出
+檔案、行號（或 `Scope: whole file`）和第一行的內容，行號移動後 agent 仍找得到位置：
+
+```text
+Notes on the changes:
+
+File: lib/foo.go
+Lines: 12-18
+Excerpt: func parse(input string) (Config, error) {
+Note: rename this and add a test
+```
+
+筆記依伺服器保存在瀏覽器中，重新載入也會保留，直到傳送出去或對話被清除（epoch 改變）為止。
 
 <a id="工作階段瀏覽器"></a>
 

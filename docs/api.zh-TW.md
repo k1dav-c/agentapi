@@ -572,6 +572,7 @@ hub，或 `agentapi hub join` 寫入的 hub。
 | `GET /files/diff` | 檔案相對於 HEAD 尚未 commit 的變更 |
 | `GET /files/preview` | 內嵌了引用檔案的 HTML 檔，供有 sandbox 的 iframe 顯示 |
 | `GET /files/image` | agent 工作目錄中的圖片檔（點陣圖依內容判斷，以及 SVG） |
+| `GET /files/pdf` | agent 工作目錄中的 PDF 檔，最多 50 MiB，供檔案檢視器預覽（支援 Range 請求） |
 | `GET /files/find` | 工作目錄底下路徑結尾相符的檔案（不分大小寫） |
 
 ### 上傳
