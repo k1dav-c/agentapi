@@ -37,8 +37,9 @@ type accountState struct {
 	limited map[string]time.Time
 }
 
-// accountLocked is the account the agent runs on, default until one
-// started.
+// accountLocked is the account the agent runs on, or waits for the login
+// of: the one a switch was accepted to, or the last launch started on;
+// default until then.
 func (c *Conversation) accountLocked() string {
 	if c.acct.name == "" {
 		return accounts.Default
@@ -71,12 +72,48 @@ func (c *Conversation) launchAccount(name string) *AccountRun {
 	return &AccountRun{Name: accounts.Default}
 }
 
-// startedOnAccountLocked records the account the agent of a launch
-// started on.
-func (c *Conversation) startedOnAccountLocked(run *AccountRun) {
-	if run != nil {
-		c.acct.name = run.Name
+// onAccountLocked records that the agent runs on the account name, or is
+// about to (an accepted switch, a launch on it), and puts it in the
+// settings the status reports.
+func (c *Conversation) onAccountLocked(name string) {
+	c.acct.name = name
+	if c.cfg.Accounts != nil {
+		c.settings.Account = c.accountLocked()
 	}
+	c.stateChangedLocked()
+}
+
+// awaitingLoginLocked reports whether the agent waits for a login with no
+// agent running: the only time an account switch needs none.
+func (c *Conversation) awaitingLoginLocked() bool {
+	return !c.started && c.login != nil && c.sup.active == nil
+}
+
+// accountChangeAwaitingLogin checks the account change s asks for while
+// the agent waits for a login, when no agent can take the other settings:
+// handled is false in any other state. A change of another setting with it
+// is ErrNotStarted; one to the account it waits on changes nothing; any
+// other needs a new agent (ErrProviderRelaunch), as when it runs.
+func (c *Conversation) accountChangeAwaitingLogin(s agentstate.Settings) (handled bool, err error) {
+	c.mu.Lock()
+	awaiting := c.cfg.Accounts != nil && c.awaitingLoginLocked()
+	running := c.prov.id
+	c.mu.Unlock()
+	if !awaiting {
+		return false, nil
+	}
+	other := s
+	other.Account = ""
+	if other.Provider == running {
+		other.Provider = ""
+	}
+	if !other.IsZero() {
+		return true, ErrNotStarted
+	}
+	if _, err := c.checkAccountChange(s, running); err != nil {
+		return true, err
+	}
+	return true, nil
 }
 
 // withAccountLocked is settings with the account the agent runs on, for a
@@ -89,9 +126,9 @@ func (c *Conversation) withAccountLocked(settings agentstate.Settings) agentstat
 	return settings
 }
 
-// AccountOptions are the accounts the agent can switch to, nil without
-// accounts. Unlike SettingOptions, it needs no running agent.
-func (c *Conversation) AccountOptions() []AccountOption {
+// accountOptions are the accounts the agent can switch to, nil without
+// accounts. It needs no running agent.
+func (c *Conversation) accountOptions() []AccountOption {
 	if c.cfg.Accounts == nil {
 		return nil
 	}
@@ -148,10 +185,11 @@ func (c *Conversation) checkAccountChange(s agentstate.Settings, running string)
 func (c *Conversation) beginAccountSwitch(change agentstate.Settings) (*Replacement, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	awaiting := c.awaitingLoginLocked()
 	switch {
 	case c.cfg.Accounts == nil:
 		return nil, fmt.Errorf("%w: the agent has no accounts", ErrInvalidSetting)
-	case !c.started || c.adapter == nil:
+	case !awaiting && (!c.started || c.adapter == nil):
 		return nil, ErrNotStarted
 	case c.turnActive || c.compacting:
 		return nil, ErrTurnActive
@@ -166,20 +204,26 @@ func (c *Conversation) beginAccountSwitch(change agentstate.Settings) (*Replacem
 	c.chosen = c.chosen.Merge(change)
 	c.sessionRef, c.forking = resume.Ref, resume.Fork
 	c.hold = hold{}
-	c.leaveAccountLocked()
+	if awaiting {
+		// The login was the account's the agent leaves; the new one's
+		// agent says if it needs one. Retiring ended the wait and its
+		// timer: the replacement's launch is the next start.
+		c.clearLoginLocked()
+	}
+	c.leaveAccountLocked(change.Account)
 	return r, nil
 }
 
 // leaveAccountLocked forgets the rate limits of the account the agent
-// leaves: the next one's are its own, which its agent reports. It reports
-// the state, which changed with the switch.
-func (c *Conversation) leaveAccountLocked() {
+// leaves for the account to: the next one's are its own, which its agent
+// reports. The status says to from now on.
+func (c *Conversation) leaveAccountLocked(to string) {
 	if c.usageReported && c.usage.RateLimits != nil {
 		usage := c.usage
 		usage.RateLimits = nil
 		c.usage = usage
 	}
-	c.stateChangedLocked()
+	c.onAccountLocked(to)
 }
 
 // runsOnAccount checks, after a relaunch on the account name, that the new
@@ -267,7 +311,7 @@ func (c *Conversation) autoSwitchAccount(gen int, ls *agentstate.LimitStop, from
 	stop := *ls
 	stop.ContinueAt = &now
 	c.hold = hold{limit: &stop, switched: true}
-	c.leaveAccountLocked()
+	c.leaveAccountLocked(next)
 	r.rec.launched = true
 	newGen, ctx := r.gen, c.ctx
 	c.cfg.Emitter.EmitStatus(conv.StatusInitializing)

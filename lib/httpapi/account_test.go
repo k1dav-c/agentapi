@@ -227,7 +227,7 @@ func TestAccounts_CreateNeedsTheToken(t *testing.T) {
 	assert.NoDirExists(t, acc.Dir("other"))
 }
 
-func TestAccounts_SwitchToANewAccountWaitsForItsLogin(t *testing.T) {
+func TestAccounts_SwitchToANewAccountWaitsForItsLoginAndBack(t *testing.T) {
 	acc := scratchAccounts(t)
 	n := newNativeServerConfig(t, func(a *nativetest.Adapter) {
 		configurableAdapter(a)
@@ -246,5 +246,24 @@ func TestAccounts_SwitchToANewAccountWaitsForItsLogin(t *testing.T) {
 
 	var status convstate.StatusChangeBody
 	n.do(http.MethodGet, "/status", nil, &status)
-	assert.NotNil(t, status.LoginRequired)
+	require.NotNil(t, status.LoginRequired)
+	require.NotNil(t, status.Settings)
+	assert.Equal(t, "new", status.Settings.Account, "as the PUT answered")
+
+	// While it waits, the menu reads the accounts, and only the account
+	// changes.
+	got = httpapi.SettingsResponse{}
+	require.Equal(t, http.StatusOK, n.do(http.MethodGet, "/settings", nil, &got.Body))
+	assert.Len(t, got.Body.Options.Accounts, 3)
+	assert.Equal(t, http.StatusConflict, n.do(http.MethodPut, "/settings", map[string]any{"model": "fast"}, nil))
+
+	// Back to default, without signing new in.
+	require.Equal(t, http.StatusOK, n.do(http.MethodPut, "/settings", map[string]any{"account": "default"}, &got.Body))
+	assert.Equal(t, "default", got.Body.Settings.Account)
+	assert.NotEmpty(t, got.Body.Options.Models, "the agent runs")
+	assert.Equal(t, "default", n.factory.Last().Account.Name)
+	status = convstate.StatusChangeBody{}
+	n.do(http.MethodGet, "/status", nil, &status)
+	assert.Nil(t, status.LoginRequired)
+	assert.Equal(t, "default", status.Settings.Account)
 }

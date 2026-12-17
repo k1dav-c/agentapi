@@ -6830,7 +6830,7 @@
     },
     "/settings": {
       "get": {
-        "description": "Returns the agent's permission mode, model and reasoning effort, and the values they can take. The current settings are also part of GET /status and `status_change` events. For agents with the settings capability; returns 409 while the agent restarts or waits for a login.",
+        "description": "Returns the agent's permission mode, model and reasoning effort, and the values they can take. The current settings are also part of GET /status and `status_change` events. For agents with the settings capability; returns 409 while the agent restarts, and while it waits for a login, except for an agent with accounts, whose options are then the accounts only (`models` and `permission_modes` empty).",
         "operationId": "get-settings",
         "responses": {
           "200": {
@@ -6877,7 +6877,7 @@
         "summary": "Get the agent's settings"
       },
       "put": {
-        "description": "Changes the settings that are set in the body and leaves the others: `permission_mode` (bypass, auto, ask or plan, as the agent offers), `model` (one of the model ids GET /settings lists) and `effort` (one of the model's efforts), `provider` (default or one of the providers GET /settings lists) and `account` (default or one of the accounts GET /settings lists). A provider or account change starts the agent again on the same session; change them one at a time (400 otherwise), and not during a turn (409). A change made during a turn may apply from the next one (Codex). A switch to an account that isn't signed in answers once the agent waits for its login (`login_required` in GET /status), with only the accounts in `options`. The agent that replaces this one after a restart, a new login or an AgentAPI restart (with --state-db) gets the chosen settings too. Returns 400 for a value a setting can't take and 409 while the agent restarts or waits for a login.",
+        "description": "Changes the settings that are set in the body and leaves the others: `permission_mode` (bypass, auto, ask or plan, as the agent offers), `model` (one of the model ids GET /settings lists) and `effort` (one of the model's efforts), `provider` (default or one of the providers GET /settings lists) and `account` (default or one of the accounts GET /settings lists). A provider or account change starts the agent again on the same session; change them one at a time (400 otherwise), and not during a turn (409). A change made during a turn may apply from the next one (Codex). A switch to an account that isn't signed in answers once the agent waits for its login (`login_required` in GET /status), with only the accounts in `options`. While the agent waits for a login, only `account` can change: another account starts the agent on it, and any other setting returns 409. The agent that replaces this one after a restart, a new login or an AgentAPI restart (with --state-db) gets the chosen settings too. Returns 400 for a value a setting can't take and 409 while the agent restarts.",
         "operationId": "put-settings",
         "requestBody": {
           "content": {

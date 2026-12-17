@@ -63,6 +63,10 @@ func (c *Conversation) launch(ctx context.Context, gen int, resume Resume) error
 		return nil
 	}
 	c.adapter = adapter
+	if resume.Account != nil {
+		// It runs on the account, or waits for its login.
+		c.onAccountLocked(resume.Account.Name)
+	}
 	c.mu.Unlock()
 
 	startCtx, cancel := context.WithTimeout(ctx, c.cfg.StartTimeout)
@@ -100,7 +104,6 @@ func (c *Conversation) launch(ctx context.Context, gen int, resume Resume) error
 		return nil
 	}
 	c.startedOnLocked(adapter, resume.Provider)
-	c.startedOnAccountLocked(resume.Account)
 	c.markStartedLocked(caps, settings)
 	// The prompt's turn begins before the lock is released, so no other
 	// message can start a turn first.

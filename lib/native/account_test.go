@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -224,4 +225,134 @@ func TestAccountLogin(t *testing.T) {
 	assert.True(t, strings.HasSuffix(login.Message, "(account work)"))
 	var none *native.AccountRun
 	assert.Equal(t, "claude auth login", none.Login(agentstate.LoginRequired{Command: "claude auth login"}, "CLAUDE_CONFIG_DIR").Command)
+}
+
+// loginAccounts starts a conversation on default whose agent finds no
+// login on spare unless loggedIn says so; block, if set, holds the start
+// of an agent on work until it is closed.
+func loginAccounts(t *testing.T, clock quartz.Clock, loggedIn *atomic.Bool, block chan struct{}) (*native.Conversation, *nativetest.Factory, *recorder) {
+	t.Helper()
+	c, factory, rec := start(t, func(a *nativetest.Adapter) {
+		configurable(agentstate.Settings{PermissionMode: agentstate.PermissionModeBypass, Model: "fast", Effort: "low"})(a)
+		a.Ref = "session-1"
+		switch {
+		case a.Account == nil:
+		case a.Account.Name == "spare" && !loggedIn.Load():
+			a.StartErr = needsLogin("Claude Code", "claude auth login")
+		case a.Account.Name == "work" && block != nil:
+			a.StartBlock = block
+		}
+	}, native.Config{Clock: clock, Accounts: threeAccounts(), LoginRetryInterval: time.Minute})
+	require.Eventually(t, func() bool { return c.SessionRef() == "session-1" }, 5*time.Second, time.Millisecond)
+	return c, factory, rec
+}
+
+// statusAccount is the account in the settings the observer was told last.
+func statusAccount(rec *recorder) string {
+	return rec.get().state.Settings.Account
+}
+
+func TestSwitchAccountAwayWhileWaitingForLogin(t *testing.T) {
+	for _, to := range []string{"default", "work"} {
+		t.Run(to, func(t *testing.T) {
+			ctx := waitCtx(t)
+			clock, retry := loginClock(t)
+			var loggedIn atomic.Bool
+			c, factory, rec := loginAccounts(t, clock, &loggedIn, nil)
+
+			// To spare, which isn't signed in: the agent waits for its login.
+			require.NoError(t, c.ApplySettingsAndRelaunch(ctx, agentstate.Settings{Account: "spare"}, relaunchPrepare(ctx)))
+			retry.MustWait(ctx).Release()
+			require.NotNil(t, c.LoginRequired())
+			assert.Equal(t, "spare", c.Settings().Account, "the account it waits on")
+			assert.Equal(t, "spare", statusAccount(rec))
+			waiting := len(factory.Adapters())
+
+			// Only the accounts can change now.
+			options, err := c.SettingOptions(ctx)
+			require.NoError(t, err)
+			assert.Empty(t, options.Models)
+			assert.Len(t, options.Accounts, 3)
+			assert.ErrorIs(t, c.ApplySettings(ctx, agentstate.Settings{Model: "plain"}), native.ErrNotStarted)
+			assert.ErrorIs(t, c.ApplySettings(ctx, agentstate.Settings{Account: to, Model: "plain"}), native.ErrNotStarted)
+			require.NoError(t, c.ApplySettings(ctx, agentstate.Settings{Account: "spare"}), "the account it waits on")
+			assert.Len(t, factory.Adapters(), waiting)
+
+			require.NoError(t, c.ApplySettingsAndRelaunch(ctx, agentstate.Settings{Account: to}, relaunchPrepare(ctx)))
+			assert.Nil(t, c.LoginRequired(), "the login was spare's")
+			require.Eventually(t, c.Idle, 5*time.Second, time.Millisecond)
+			last := factory.Last()
+			assert.Equal(t, to, last.Account.Name)
+			assert.Equal(t, "session-1", last.ResumeRef, "the same session")
+			assert.Equal(t, to, c.Settings().Account)
+			assert.Equal(t, to, statusAccount(rec))
+			assert.Equal(t, to, rec.get().state.Stored.Settings.Account, "chosen")
+
+			// The wait for spare's login ended with its timer: no start of it
+			// follows.
+			count := len(factory.Adapters())
+			clock.Advance(time.Minute)
+			assert.Never(t, func() bool { return len(factory.Adapters()) != count }, 100*time.Millisecond, 5*time.Millisecond)
+			assert.Nil(t, c.LoginRequired())
+		})
+	}
+}
+
+func TestAccountSwitchShowsInTheStatusOnceAccepted(t *testing.T) {
+	ctx := waitCtx(t)
+	block := make(chan struct{})
+	var loggedIn atomic.Bool
+	c, factory, rec := loginAccounts(t, quartz.NewMock(t), &loggedIn, block)
+	done := make(chan error, 1)
+	go func() { done <- c.ApplySettingsAndRelaunch(ctx, agentstate.Settings{Account: "work"}, relaunchPrepare(ctx)) }()
+	// While the agent on work starts, the status says work already.
+	require.Eventually(t, func() bool { return len(factory.Adapters()) == 2 && factory.Last().Sink() != nil }, 5*time.Second, time.Millisecond)
+	assert.Equal(t, "work", statusAccount(rec))
+	assert.Equal(t, "work", c.Settings().Account)
+	close(block)
+	require.NoError(t, <-done)
+	assert.Equal(t, "work", statusAccount(rec))
+}
+
+func TestAccountSwitchRacesTheLoginWhileWaiting(t *testing.T) {
+	for i := range 20 {
+		t.Run(fmt.Sprint(i), func(t *testing.T) {
+			ctx := waitCtx(t)
+			clock, retry := loginClock(t)
+			var loggedIn atomic.Bool
+			c, factory, rec := loginAccounts(t, clock, &loggedIn, nil)
+			require.NoError(t, c.ApplySettingsAndRelaunch(ctx, agentstate.Settings{Account: "spare"}, relaunchPrepare(ctx)))
+			retry.MustWait(ctx).Release()
+			require.NotNil(t, c.LoginRequired())
+
+			// The user signs spare in, and switches to work, at once.
+			loggedIn.Store(true)
+			var wg sync.WaitGroup
+			wg.Add(2)
+			go func() {
+				defer wg.Done()
+				err := c.RetryLogin(ctx)
+				if err != nil {
+					assert.ErrorIs(t, err, native.ErrNoLoginRequired)
+				}
+			}()
+			go func() {
+				defer wg.Done()
+				assert.NoError(t, c.ApplySettingsAndRelaunch(ctx, agentstate.Settings{Account: "work"}, relaunchPrepare(ctx)))
+			}()
+			wg.Wait()
+
+			// Whichever came first, the agent runs on work, which the
+			// status says, and every other agent was closed.
+			require.Eventually(t, func() bool { return c.Idle() && factory.Last().Account.Name == "work" }, 5*time.Second, time.Millisecond)
+			assert.Nil(t, c.LoginRequired())
+			assert.Equal(t, "work", c.Settings().Account)
+			assert.Equal(t, "work", statusAccount(rec))
+			adapters := factory.Adapters()
+			for _, a := range adapters[:len(adapters)-1] {
+				assert.True(t, a.Closed(), "an agent on %s", a.Account.Name)
+			}
+			assert.False(t, factory.Last().Closed())
+		})
+	}
 }
