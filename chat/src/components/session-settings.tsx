@@ -44,7 +44,10 @@ export function SessionSettings({ className }: { className?: string }) {
   const features = useChatSelector((chat) => chat.features);
   const agentSettings = useChatSelector((chat) => chat.agentSettings);
   const agentType = useChatSelector((chat) => chat.agentType);
-  const busy = useChatSelector((chat) => chat.serverStatus === "running");
+  // The agent works on a turn, which an account switch waits for; while it
+  // waits for a login the status says running too, but no turn runs.
+  const busy = useChatSelector((chat) => chat.serverStatus === "running" && chat.loginRequired === null);
+  const awaitingLogin = useChatSelector((chat) => chat.loginRequired !== null);
   const {getSettings, updateSettings, createAccount} = useChatActions();
   // The Add account dialog is open.
   const [adding, setAdding] = useState(false);
@@ -223,6 +226,12 @@ export function SessionSettings({ className }: { className?: string }) {
           <DropdownMenuContent align="start" side="top" collisionPadding={8} className="max-h-[70dvh] w-72 overflow-y-auto">
             <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">Model</DropdownMenuLabel>
             {status}
+            {awaitingLogin && hasAccounts(options) && options?.models.length === 0 && (
+              <p className="mx-1 mb-0.5 flex items-start gap-1.5 rounded-md bg-muted/60 px-2 py-1.5 text-[11px] leading-4 text-muted-foreground" data-login-wait-hint>
+                <Info className="mt-px size-3 shrink-0" aria-hidden="true" />
+                The agent waits for a login: sign in to change the model, or switch the account.
+              </p>
+            )}
             {options && (
               <DropdownMenuRadioGroup
                 value={modelValue(provider, agentSettings.model)}
