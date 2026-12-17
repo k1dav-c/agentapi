@@ -1,5 +1,43 @@
 # Changelog
 
+## Unreleased
+
+### Features
+
+- The file viewer previews PDF files: a Preview tab draws the pages with pdf.js, loaded only when a
+  PDF opens, as wide as the viewer, with zoom, a page counter and selectable text. `GET /files/pdf`
+  serves the bytes (PDF files only, up to 50 MiB, with range requests).
+- Notes on the changes: click a line number in the file viewer's Diff or File tab (shift-click or
+  drag for a range, or a note on the whole file) to write a note. Notes collect across files,
+  survive a reload, and go to the agent as one message from the viewer or the card above the
+  composer.
+- The chat's Explorer has a Changes tab that lists the working directory's uncommitted changes
+  (staged, unstaged, untracked, conflicted). Click a file to open its diff.
+- With Claude Code or Codex, the Changes tab drafts a commit message or a pull request
+  description. The agent's CLI runs once, headless, outside the conversation. You can edit, copy,
+  or send the draft to the agent as a message. Tendyard never commits or pushes. New
+  `GET /git/changes` and `POST /git/draft` endpoints; git only reads objects, refs and the index,
+  so nothing the repository configures runs (filters, textconv, external diff, fsmonitor).
+- `agentapi account add|list|remove` sets up more subscription accounts for Claude Code and Codex.
+  Each is a directory under `~/.agentapi/accounts/<agent>/`. It shares the session logs, history,
+  settings and skills with the agent's own directory but keeps its own credentials. Tendyard never
+  runs a login; `add` prints the command to run yourself.
+- The chat's model menu and `PUT /settings {"account"}` switch Claude Code or Codex to another
+  account on the same session. `GET /settings` lists the accounts, whether each is signed in, and
+  when a usage limit on one resets. The choice survives a restart.
+- `--account-auto-switch` (`AGENTAPI_ACCOUNT_AUTO_SWITCH`): when a usage limit stops the agent,
+  Tendyard remembers that account as limited until its reset, starts the agent on the next
+  signed-in account that isn't limited, and continues the turn there, with a warning in the
+  conversation.
+
+### Internal
+
+- `procutil.Command` takes `Stdin`, and `OutputStderr` returns stdout and the end of stderr
+  separately.
+- New packages `lib/gitdraft` and `lib/accounts`. `native.Config.Accounts`, `Resume.Account`,
+  `StoredState.AccountLimits` and `Policy.AccountAutoSwitch` are added, with the replacement
+  reasons `account` and `account_limit`.
+
 ## v5.23.0
 
 ### Features
