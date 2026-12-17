@@ -72,12 +72,12 @@ flowchart TB
 
 | 路徑 | 內容 |
 | --- | --- |
-| `main.go`、`cmd/` | Cobra CLI：`server`（旗標、agent 類型、啟動 agent、訊號、原地重新啟動）、`list`（已登記的 Tendyard 和它們的摘要）、`hub`（`serve`：hub；`join`、`leave`、`status`：設定檔和執行中 Tendyard 的 hub webhook）、`restart`（讓已登記的 Tendyard 原地重新啟動）、`update`（會驗證 checksum 的自我更新），以及 `host`（`cmd/host`：issue 派工的 launcher，`serve`、`status`，以及安裝與移除 systemd user service 的 `install`、`uninstall`，另有 job 執行的隱藏指令 `git-credential`、`gh-token`） |
+| `main.go`、`cmd/` | Cobra CLI：`server`（旗標、agent 類型、啟動 agent、訊號、原地重新啟動）、`list`（已登記的 Tendyard 和它們的摘要）、`hub`（`serve`：hub；`join`、`leave`、`status`：設定檔和執行中 Tendyard 的 hub webhook）、`restart`（讓已登記的 Tendyard 原地重新啟動）、`update`（會驗證 checksum 的自我更新）、`account`（[帳號](#帳號)的 `add`、`list`、`remove`），以及 `host`（`cmd/host`：issue 派工的 launcher，`serve`、`status`，以及安裝與移除 systemd user service 的 `install`、`uninstall`，另有 job 執行的隱藏指令 `git-credential`、`gh-token`） |
 | `lib/httpapi/` | HTTP 伺服器：路由與處理常式、佇列、token 驗證、CORS、事件串流、檔案／終端機／webhook 端點；由它把下面三個套件接起來 |
 | `lib/httpmw/` | 伺服器和 hub 共用的 HTTP 元件：`Host` 檢查與 `--allowed-hosts`、`--allowed-origins`、`--bind` 的解析、跨來源防護、壓縮，以及嵌入的聊天介面的檔案伺服器（`lib/httpmw/chat/`） |
 | `lib/convstate/` | 用戶端讀取的對話狀態，不碰 HTTP：`EventEmitter`（變更以 epoch 和 seq 編號、訂閱與重播）、它推導出的任務和摘要、伺服器最後回報的佇列，以及它把每個變更交給的 `Persister` |
 | `lib/webhook/` | Webhook 傳送（`Dispatcher`：佇列、重試、簽章、心跳、public URL 中的 `{ip}`），以及把 emitter 的事件轉成 webhook 事件的 observer（`Observe`，透過 `Source`） |
-| `lib/workspacefs/` | 檔案檢視器從工作目錄讀取的內容（`Dir`）：檔案文字、透過 git 取得的 diff、HTML 預覽、要提供的檔案、路徑搜尋；拒絕的請求是 `Error`，由 `lib/httpapi` 依它的種類轉成狀態碼 |
+| `lib/workspacefs/` | 檔案檢視器從工作目錄讀取的內容（`Dir`），以及以絕對路徑讀取的暫存目錄（`TempDirs`）：檔案文字、透過 git 取得的 diff、HTML 預覽、要提供的檔案（圖片、PDF）、路徑搜尋；拒絕的請求是 `Error`，由 `lib/httpapi` 依它的種類轉成狀態碼 |
 | `lib/gitdraft/` | Explorer 的 Changes 分頁：工作目錄所在儲存庫尚未 commit 的變更（讀取時不執行儲存庫設定的任何東西），以及 agent 的 CLI 以 headless 方式據此擬出的 commit 訊息或 pull request 說明（`Drafter`、`Agent`：`Claude`、`Codex`、`Demo`） |
 | `lib/conversation/` | 共用型別（以 `conv` 匯入）：訊息、角色、狀態與錯誤等級，以及 agent 的對話（`lib/native`）回報變更的 `Emitter` |
 | `lib/transcript/` | 結構化對話的型別：結構化訊息與其內容區塊、時間軸事件 |
@@ -85,12 +85,12 @@ flowchart TB
 | `lib/sessions/` | 伺服器持有的 `Store` 讀取目錄中先前的工作階段與對話（`history.go`）、sub agent（`subagents.go`）及花費（`cost.go`；加總在 `cost_sum.go`，呼叫的計價在 `cost_price.go`） |
 | `lib/pricing/` | 每百萬 tokens 的模型價格（內建 `prices.json` 與 `--prices` 檔案），以及單次呼叫的花費計算 |
 | `lib/native/` | Native transport：`Conversation`、`Adapter` 與 `Sink` 的約定、請求、設定、用量、登入、暫停佇列的狀態（`hold.go`：用量限制停下的回合或等待重試的失敗回合）、它的 `Policy`（`policy.go`：繼續、重試與重新啟動的間隔）、`ClassifyFailure`（失敗回合的停止原因），以及切換模型供應商（`provider.go`）和帳號（`account.go`） |
-| `lib/accounts/` | Claude Code 和 Codex 可以使用的[帳號](#帳號)：每個帳號是 `~/.agentapi/accounts/<agent>/` 下的一個目錄，agent 自己的目錄是 `default`；建立帳號並連結共用的部分（`Store.Add`、`Link`）、列出帳號與是否已登入、移除帳號、以某個帳號啟動 agent 的變數（`Env`），以及用量限制後的下一個帳號（`Next`） |
 | `lib/agentstate/` | Native agent 回報、API 提供的值：功能、登入、設定、用量、請求、用量限制停止與重試等待，以及 `ConversationState`（observer 整份收到的對話狀態），連同重新啟動後保留的 `StoredState`。它是末端套件（只用 huma 和 `lib/util`），提供這些值的套件因此不必依賴 `lib/native` |
 | `lib/native/claude`、`codex`、`pi`、`agy` | 每種 agent 協定各一個 adapter |
-| `lib/provider/` | agent 可以用來取代自己供應商的[本機代理讓供應商金鑰不必進入 agent 環境](#模型供應商)：`Provider` 和它的檢查、模型價格（`prices.go`：`ModelPrice`、`PriceTable`、`Source.Prices`）、`Source`（設定檔的 `providers` 區段，有變動就重新讀取，接著是 hub 的；供應商列出的模型保留 10 分鐘），以及 `HubSync`：每分鐘向 hub 取得供應商，以 hub 的 secret 加密（`Seal`、`Open`） |
+| `lib/provider/` | agent 可以用來取代自己供應商的[模型供應商](#模型供應商)：`Provider` 和它的檢查、模型價格（`prices.go`：`ModelPrice`、`PriceTable`、`Source.Prices`）、`Source`（設定檔的 `providers` 區段，有變動就重新讀取，接著是 hub 的；供應商列出的模型保留 10 分鐘），以及 `HubSync`：每分鐘向 hub 取得供應商，以 hub 的 secret 加密（`Seal`、`Open`） |
 | `lib/providerproxy/` | agent 呼叫模型供應商時經過的[供應商代理](#模型供應商)，讓 agent 永遠拿不到金鑰：從第一次 `Endpoint` 起在 `127.0.0.1` 上監聽，每個行程一個 token，把 `/<id>/anthropic/…` 和 `/<id>/openai/…` 帶上金鑰轉送給供應商，並記錄每個供應商過去一小時的狀況 |
-| `lib/providerlog/` | 供應商帳本，設定檔旁的 `provider-ledger.jsonl`：記錄每個 Claude Code 或 Codex 工作階段從什麼時候起用哪個[本機代理讓供應商金鑰不必進入 agent 環境](#模型供應商)，Claude Code 的呼叫靠它歸到供應商 |
+| `lib/accounts/` | Claude Code 和 Codex 可以使用的[帳號](#帳號)：每個帳號是 `~/.agentapi/accounts/<agent>/` 下的一個目錄，agent 自己的目錄是 `default`；建立帳號並連結共用的部分（`Store.Add`、`Link`）、列出帳號與是否已登入、移除帳號、以某個帳號啟動 agent 的變數（`Env`），以及用量限制後的下一個帳號（`Next`） |
+| `lib/providerlog/` | 供應商帳本，設定檔旁的 `provider-ledger.jsonl`：記錄每個 Claude Code 或 Codex 工作階段從什麼時候起用哪個[模型供應商](#模型供應商)，Claude Code 的呼叫靠它歸到供應商 |
 | `lib/native/agentio` | 這些 adapter 執行 agent 時共用的部分：行程與它的迴圈（`Host`）、寫入 stdin、把回應對應到等待中的請求、agent 請求的回答進度（`Answer`）、寬鬆解碼與協定變動警告、快照節流、記錄回合的 `TurnGate`（是否有回合在跑、回合編號、是否被中斷），以及 `pi` 和 `agy` adapter 共用的骨架 `Session`：行程與它的迴圈、agent 是否已啟動或已結束、回合、輸出結束時的處理、先中斷進行中回合再關閉，以及快照與中斷逾時的喚醒；各 adapter 用 `SessionHooks` 接上自己的協定 |
 | `lib/native/jsonrpc` | `codex` 和 `agy` adapter 使用的 JSON-RPC 2.0：訊息格式，以及送出請求、通知與回應，並把回應對應到等待中請求的 `Client` |
 | `lib/native/demo` | `native-demo`，開發聊天介面用的模擬 agent |
@@ -132,15 +132,17 @@ flowchart TB
 內部的匯入只有一個方向，從指令往末端套件：
 
 - `cmd/server` → `lib/httpapi` → `lib/convstate`、`lib/webhook`、`lib/native`、`lib/statedb`、
-  `lib/httpmw`
+  `lib/httpmw`、`lib/workspacefs`、`lib/gitdraft`
 - `lib/convstate`、`lib/webhook` → `lib/instanceapi` → `lib/agentstate` → `lib/util`
 - `lib/native` 與各 adapter、`lib/statedb` → `lib/agentstate`：只有伺服器會用到 `lib/native`
-- `lib/hub` 與它的子套件、`lib/statedb` → `lib/hubdb` → `lib/jsonstate`：document 和資料列的工具
+- `lib/hub` 與它的子套件、`lib/statedb` → `lib/hubdb` → `lib/jsonstate` → `lib/atomicfile`：
+  document 和資料列的工具；`lib/statedb`、`lib/hubdb`、`lib/jsonstate` 和 `lib/webhook` →
+  `lib/writeretry`（它不匯入本儲存庫的任何套件）
 - `lib/native`、`lib/hub` → `lib/provider` → `lib/userconfig`、`lib/instanceapi`、`lib/agentstate`、
   `lib/pricing`、`lib/atomicfile`
 - `lib/native` → `lib/providerproxy` → `lib/provider`、`lib/agentstate`
 - `cmd/account`、`cmd/server`、`lib/native` → `lib/accounts` → `lib/agenthome`、`lib/atomicfile`
-- `cmd/hub`、`lib/hub` → `lib/instanceapi`、`lib/httpmw`（它不匯入本儲存庫的任何套件）：hub
+- `cmd/hub`、`lib/hub` → `lib/instanceapi`、`lib/httpmw`（它只匯入 `internal/version`）：hub
   不會連同伺服器一起編譯
 - `lib/hub` → `lib/dispatch` → `lib/hostapi`、`lib/github`、`lib/jsonapi`：派工使用 `lib/hostapi` 裡
   launcher 的型別，所以 hub 不會連同 launcher 一起編譯；`lib/github` 和 `lib/jsonapi` 不匯入本儲存庫的任何套件
@@ -242,8 +244,8 @@ flowchart TB
 | `summary_api.go`、`spend.go`、`registry.go` | `GET /summary` 與 `POST /tasks/seen`，也就是 emitter 為監看多個實例的用戶端保存的摘要；每分鐘計算的花費；伺服器的登記檔（`instanceRegistry`） |
 | `native.go` | 送出訊息、請求、設定、中斷、壓縮、重試登入；observer（`nativeObserver`） |
 | `limit.go`、`retry.go`、`sessions.go`、`subagents.go` | 因用量限制停下的回合（`/limit`）；等待重試的失敗回合（`/retry`）；agent 先前的工作階段和它們的花費（`/sessions`、`/cost`）；它的 sub agent（`/subagents`） |
-| `git_api.go` | 尚未 commit 的變更與擬稿（`GET /git/changes`、`POST /git/draft`；`gitAPI`，底層是 `lib/gitdraft`） |
 | `terminal.go`、`terminal_ws.go`、`files_api.go` | Shell 終端機（`terminalAPI`），也可走 WebSocket；檔案檢視器與搜尋 agent 用 repo 相對路徑提到的檔案（`fileAPI`，底層是 `lib/workspacefs`） |
+| `git_api.go` | 尚未 commit 的變更與擬稿（`GET /git/changes`、`POST /git/draft`；`gitAPI`，底層是 `lib/gitdraft`） |
 | `webhook_api.go`、`handoff.go` | Webhook 設定（`GET`／`PUT /webhook`、`POST /webhook/test`）、它描述的實例與啟動（由 `lib/webhook` 傳送）；人工回覆 API |
 | `auth.go` | Token 驗證與聊天介面登入（`authAPI`） |
 | `restart.go`、`statedb.go` | 重新啟動（`beginRestart`）；還原與保存狀態 |
@@ -258,7 +260,7 @@ huma 以外的 chi 路由提供聊天介面（`/chat/*`，`/` 會重新導向到
 
 `Server` 持有對話與它的 supervisor、emitter、佇列與鎖（`s.mu`）、webhook 傳送器、shell 終端機和
 狀態資料庫。鎖的順序只寫在一個地方，也就是 `Server.mu` 的註解：對話的設定鎖、`s.mu`、對話的鎖
-（也保護 supervisor 的狀態）、兩種更新的鎖、emitter 的鎖，最後是傳送器和狀態資料庫的鎖。對話變更以外的功能交給註冊路由時建立的小模組：`fileAPI` 持有工作目錄，`gitAPI` 持有工作目錄與擬稿器，
+（也保護 supervisor 的狀態）、兩種更新的鎖與佇列保存副本的鎖（`queueStoreMu`）、emitter 的鎖，最後是傳送器和狀態資料庫的鎖。對話變更以外的功能交給註冊路由時建立的小模組：`fileAPI` 持有工作目錄，`gitAPI` 持有工作目錄與擬稿器，
 `terminalAPI` 持有 shell，`uploadAPI` 持有上傳儲存，`authAPI` 持有 token 檢查，
 `webhookAPI` 持有傳送器與狀態資料庫。
 
@@ -290,7 +292,6 @@ type Emitter interface {
 
 `stable` 對應到 API 向下相容的 `stable` 狀態（agent 閒置中，或只是在等回覆）；
 `initializing` 和 `changing` 對應到 `running`。
-
 
 ```mermaid
 flowchart LR
@@ -467,7 +468,7 @@ flowchart LR
   webhook 網址和 secret，或之後 `agentapi hub join`、`leave` 寫進設定檔的，每次同步都會重讀；絕不是
   `PUT /webhook` 設定的 webhook，否則 API 的用戶端可以讓 agent 改用它自己 hub 的供應商，還會透過狀態
   資料庫在重新啟動後保留下來），和事件一樣以 secret 簽章，再用同一個 secret 解開回應。回應也會證明這份加密的供應商清單屬於這次請求的 nonce，
-  避免網路觀察者透過一般 HTTP 重播舊清單；沒有這項證明的回應會被拒絕。伺服器在 agent 啟動前先同步一次
+  避免網路觀察者透過一般 HTTP 重播舊清單；沒有這項證明的回應一律拒絕。伺服器在 agent 啟動前先同步一次
   （最多 5 秒），因為 agent 可能一開始就用 hub 的供應商，之後每分鐘一次。每次的回應都會加密存進設定檔旁的
   `hub-providers.json`（`HubCachePath`），`Restore` 在第一次同步前先放回去；hub 回應之前，
   `Source.HubSettled` 為 false。hub 換了（網址或 secret 和供應商來源的 hub 不同，或不再有 hub；
@@ -567,8 +568,8 @@ Claude Code 和 Codex 把登入和狀態放在一個目錄中，可以用變數�
   連結有目標；以及使用者自己的設定（`settings.json`、`CLAUDE.md`、`config.toml`、`AGENTS.md`、
   `skills` 等），預設目錄有時才連結。帳號自己已有的項目會保留：非空目錄、檔案，或指向別處的連結。
   以 rename 儲存共用檔案的 agent（Claude Code 的設定、Codex 的 config）會把帳號中的連結換成
-  帳號自己的檔案，之後兩者各自變化，但絕不會寫穿到預設目錄。Codex 的 thread 資料庫透過設為預設
-  目錄的 `CODEX_SQLITE_HOME` 共用。憑證留在帳號中。Claude Code 的 `.claude.json` 記錄登入的
+  帳號自己的檔案，之後兩者各自變化，但絕不會寫穿到預設目錄。Codex 的 thread 資料庫透過 `CODEX_SQLITE_HOME`
+  共用，伺服器自己沒有設定這個變數時，它設為預設目錄。憑證留在帳號中。Claude Code 的 `.claude.json` 記錄登入的
   帳號，不能共用；`Add` 會從預設目錄的檔案複製 MCP 伺服器、幾項選擇，以及每個專案的信任設定和
   允許的工具給新帳號，只複製一次。工作階段紀錄放在預設目錄中，所以不論由哪個帳號寫入，
   `lib/sessions` 和 `lib/agentlog` 都用伺服器自己的環境在那裡讀取。
@@ -581,13 +582,13 @@ Claude Code 和 Codex 把登入和狀態放在一個目錄中，可以用變數�
 - **切換。** 換成另一個帳號時，`ApplySettings` 回傳 `ErrProviderRelaunch`，
   `ApplySettingsAndRelaunch` 就像重新啟動供應商一樣替換 agent：`beginAccountSwitch`
   （`ReasonAccount`）在同一個工作階段上啟動（`restartResumeLocked`），放下用量限制停止的暫停
-  狀態，並忘掉舊帳號的用量限制。同時改變帳號和供應商會被拒絕。
+  狀態，並忘掉舊帳號的用量限制。不接受同時改變帳號和供應商。
 - **用量限制。** 用量限制停止會記錄發生的帳號，直到限制重置（`StoredState.AccountLimits`；agent
   沒說時為一小時）。使用 `Policy.AccountAutoSwitch`（`--account-auto-switch`）時，
   `autoSwitchAccount` 在不持有對話鎖的情況下列出帳號，接著若停止仍是當初那一次、也沒有回合開始，
   就選出下一個帳號（`accounts.Next`：在目前帳號之後依序、已登入、未受限制），自行替換 agent
   （`ReasonAccountLimit`，伺服器的替換可以取代的自動替換），並讓停止的繼續立刻到期。新的 agent
-  就緒後，佇列的 tick 會送出它（`ContinueIfDue`）。這次繼續會被標記（`hold.switched`），所以它
+  就緒後，佇列的 tick 會送出它（`ContinueIfDue`）。這次繼續帶有標記（`hold.switched`），所以它
   再停下時，只有 `--auto-continue` 才會再排定。
 
 <a id="事件與對話狀態"></a>
@@ -700,7 +701,7 @@ agent 忙碌時，訊息會在 `s.queue` 等待；對 agent 最後一則訊息�
 （`native.Supervisor.Gate`，見下文）。supervisor 看得到每一次替換 agent，不論是誰發起的，也看得到
 伺服器向它登記的暫停（`registerHolds`：重新啟動 Tendyard 的更新、等 agent 閒置的更新）。Tendyard
 停止、為了更新重新啟動，或正在替換 agent 時（包括結束後再啟動的 agent），什麼都不會開始：
-`POST /message` 把訊息排入佇列，人工回覆協定不提供內容，重新啟動會被拒絕（不過它可以取代對話
+`POST /message` 把訊息排入佇列，人工回覆協定不提供內容，重新啟動一律拒絕（不過它可以取代對話
 自己對結束的 agent 所做的再啟動）。更新等 agent 閒置期間，繼續、重試和排隊的訊息也一起等；使用者自己送的
 訊息照樣送給 agent。佇列的第一則訊息還要等到 agent 閒置，而且沒有用量限制或失敗回合暫停佇列。
 
@@ -732,7 +733,7 @@ context 結束，避免不再讀取的 agent 佔住 `s.mu`。
   `OnWriteError` 一次，寫入再次成功時呼叫 `OnWriteRecovered`；`restoreState` 把它們轉成聊天室中的警告。
   保留的寫入會存著編碼好的資料列（訊息和結構化訊息在第一次嘗試時編碼，重試時沿用）。保留的寫入超過
   64 MiB（`maxKeptBytes`：資料列加上每筆 256 位元組；同一個 key 的寫入會互相取代，所以這是故障開始後
-  變更過的資料列）時會被丟棄：包著 `ErrChangesDropped` 的錯誤會回報，`Close` 也會回傳。`Close` 對失敗的最後一次寫入最多
+  變更過的資料列）時會丟棄：包著 `ErrChangesDropped` 的錯誤會回報，`Close` 也會回傳。`Close` 對失敗的最後一次寫入最多
   嘗試三次，最多等 10 秒；沒能寫入的變更會讓檔案不被標示為已正常關閉，下次啟動時對話會換成新的 epoch。
 - `LoadRecent` 載入訊息和任務，但結構化訊息和時間軸事件只載入最近的任務（`Snapshot.Window`，
   加上 `RichBase`）。結構化訊息依任務順序以位置排列，事件依時間順序以 ID 排列，所以 `history.go`
@@ -753,10 +754,10 @@ context 結束，避免不再讀取的 agent 佔住 `s.mu`。
 - `conversation_state` 把為工作階段選擇的設定、用量限制造成的停止和等待重試的失敗回合存成一個
   JSON 物件：`{"version": 2, "settings": {...}, "limit_stop": {...}, "retry_wait": {...}}`；
   重設時保留。新增欄位不改版本，較舊的 Tendyard 讀它認得的部分；會誤導舊版的改變才提高版本。第 2 版把
-  供應商與模型存成一組：第 1 版的讀取端只認得模型，而只還原模型可能在錯誤的端點上使用它。遇到更高版本的 Tendyard 啟動時不帶保存的狀態，之後的狀態
+  供應商與模型存成一組，因為只還原模型可能在錯誤的端點上選用它。遇到更高版本的 Tendyard 啟動時不帶保存的狀態，之後的狀態
   變更與正常關閉也會保留這個未知的 envelope，不會用預設值覆寫。
 - 較舊的 Tendyard 不認得的資料，它重設或移除訊息時也不會清掉。還原時，訊息已不存在或已換成
-  另一則的任務會被丟棄；訊息資料列無法讀取的任務也一樣。
+  另一則的任務會丟棄；訊息資料列無法讀取的任務也一樣。
 - 上傳的檔案放在 `<state-db>.uploads`，與資料庫一起保留（沒有狀態資料庫時放在暫存目錄，停止時
   刪除）。啟動時、每小時，以及重新啟動或切換工作階段清空對話後，`upload_prune.go` 會刪除對話
   （訊息、rich message、時間軸、請求、佇列）完全沒有引用、而且超過 7 天的 checksum 目錄：只要
@@ -940,7 +941,9 @@ socket，socket 在第一則訊息前就關閉時，改用串流和請求。關�
 `GET /files/content` 和 `GET /files/diff` 提供聊天介面的檔案檢視器。路徑不存在時，檢視器會向
 `GET /files/find` 查詢工作目錄底下路徑結尾相符的檔案（不分大小寫）：以廣度優先走訪，略過隱藏
 目錄、相依套件和 Go 的 module cache（除非路徑本身就在裡面），並在走過 50,000 筆或 2 秒後停止。
-路徑在 agent 的工作目錄內解析，並追蹤、檢查 symlink；只讀取一般檔案，最多 1 MiB。diff 在儲存庫
+路徑在 agent 的工作目錄內解析，並追蹤、檢查 symlink；也可以用絕對路徑指向這台主機的暫存目錄
+（`TempDirs`：`os.TempDir`，Unix 上另有 `/tmp`），agent 會把暫存檔寫在那裡；那裡的檔案在該目錄內
+開啟（`os.Root`），symlink 無法通到外面。只讀取一般檔案，最多 1 MiB。diff 在儲存庫
 中只以唯讀方式執行 git（`rev-parse`、`ls-files`、`cat-file`，並關閉 fsmonitor），再在暫存目錄中
 以 `git diff --no-index` 比對已 commit 和目前檔案的副本，不使用使用者或系統的 git 設定，所以不會
 執行儲存庫設定的任何程式。
@@ -958,9 +961,9 @@ mtime，除非檔案是在寫入 index 的同一刻改的，也就是 racily cle
 指定的 agent CLI（`gitDraftAgent`：adapter 執行的程式），prompt 從 stdin 傳入，環境是
 `procenv.ForAgent` 的；見[安全性](security.zh-TW.md#擬稿會執行-agent-的-cli)。
 
-預覽同樣以 agent 的工作目錄為根目錄讀取檔案。`GET /files/preview`（`lib/htmlpreview`）回傳的 HTML 檔中，
+預覽使用同樣的根目錄。`GET /files/preview`（`lib/htmlpreview`）回傳的 HTML 檔中，
 以相對路徑引用的樣式表、腳本、圖片、字型和影音都會轉成 data: URL：只收副檔名符合用途的檔案
-（樣式表必須是 `.css`，腳本必須是 `.js`），不接受隱藏目錄內或工作目錄外的檔案，每個最多
+（樣式表必須是 `.css`，腳本必須是 `.js`），不接受隱藏目錄內或檔案所在根目錄外的檔案，每個最多
 4 MiB，合計 16 MiB。不論樣式表 import 同一個檔案多少次，每個檔案只讀一次；16 MiB 用完後就不再讀取，
 請求結束時也會停止。聊天介面把頁面放在設了 `allow-scripts`、但沒有 `allow-same-origin` 的
 sandbox iframe 中，iframe 載入 `preview-frame.html`（`chat/public/`），再把聊天介面傳來的頁面寫進
@@ -1013,8 +1016,8 @@ Content-Security-Policy。`GET /files/pdf` 只提供前 1 KiB 內有 `%PDF-` 的
   實例（超過連線寬限仍連不上，或那裡回應的是另一個實例），已連上或連線中的實例、手動加入的實例
   一律不動；實例搬走後，hub 不再送出它自己的 token。檔案記下 hub 最後一次讀到各實例摘要的網址，hub
   重新啟動後先從那裡追蹤。每台加入的主機都有同一個 secret，所以任何一台仍然可以把新的實例 ID，或位址
-  已經不回應的實例 ID，指向自己的位址，拿到 `--instance-token`；每台主機各用一把金鑰才能根除。job 的 Tendyard 則改用它的 launcher 的 token（`instance.token`，放在 launcher token 背書的 `host.*` 事件裡），hub 只把它送給 ID 是某個 job、網址又位在那個 job 所在主機的 launcher 位址上的實例。派工
-  （`lib/dispatch`）只採計 hub 讀到的、job 目前這次 run 的 Tendyard process（`server_id`）送來的
+  已經不回應的實例 ID，指向自己的位址，拿到 `--instance-token`；每台主機各用一把金鑰才能根除。job 的 Tendyard 則改用它的 launcher 的 token（`instance.token`，放在 launcher token 背書的 `host.*` 事件裡），hub 只把它送給 ID 是某個 job、網址又位在那個 job 所在主機的 launcher 位址上的實例。
+- 派工（`lib/dispatch`）只採計 hub 讀到的、job 目前這次 run 的 Tendyard process（`server_id`）送來的
   `task.*` 事件：hub 傳入以那次執行讀到這個實例摘要的網址（`taskInstanceURL`），`TaskEvent` 檢查
   這個網址位在 run 所在主機的 launcher 網址的位址上；launcher 網址有綁定的 launcher token 背書
   （`sameMachine`）。在自己的位址宣告某個 job 實例 ID 的主機，改不了那個 job 的狀態或花費；複製實例
@@ -1135,14 +1138,15 @@ hub 自己的 `/api/events`，不靠框架。hub 顯示中、但已暫停（分�
 實例狀態提醒（`components/hub/frame-state.ts`、`alertForHubTransition`：回合結束後實例會是 `unread`，不論多短）；
 其他時候由即時串流觸發提醒，所以每個變化只提醒一次。單獨開啟的已暫停聊天介面每 15 秒讀一次 `GET /status`
 （`use-suspended-status.ts`），並依狀態中的 `turn` 計數補上兩次讀取之間開始又結束的回合（`missedFinish`、
-`lib/alert-bus.ts`）。`/chat/hub/`
-是 hub 的頁面（`components/hub-view.tsx`，各部分與 hook 在 `components/hub/`，各列共用的 props 在
+`lib/alert-bus.ts`）。
+
+`/chat/hub/` 是 hub 的頁面（`components/hub-view.tsx`，各部分與 hook 在 `components/hub/`，各列共用的 props 在
 `HubListContext`；邏輯在 `lib/hub.ts`，也就是實例、它的狀態和串流的事件，旁邊還有 `lib/hub-groups.ts`、
 `hub-machines.ts`、`hub-filter.ts`、`hub-format.ts`、`hub-spend.ts`、`hub-work.ts`、`hub-version.ts`
 和 `hub-order.ts`；所做的變更經由 `lib/hub-api.ts`；瀏覽器保存的設定經由 `lib/hub-settings.ts`；推播經由 `lib/hub-push.ts`（hub 端）和 `lib/hub-push-browser.ts`（瀏覽器端），提醒（含鈴鐺選單）經由 `components/hub/use-hub-alerts.ts`（`alerts-menu.tsx`、`use-push.ts`、`push-settings.tsx`），
 service worker、web app manifest 和圖示在 `public/hub/`，由 `scripts/hub-icons.mjs` 繪製），由
-`agentapi hub serve` 以同一份建置提供。頁面目前的位置（開著的 agent，以及它下面是否開著 Issues）各是
-瀏覽器歷史紀錄中的一頁（`lib/hub-route.ts`、`useHubRoute`）。它的 Issues 頁（`components/hub/issues/`：
+`agentapi hub serve` 以同一份建置提供。開啟的每個 agent 和 Issues 頁，各是瀏覽器歷史紀錄中的
+一頁（`lib/hub-route.ts`、`useHubRoute`）。它的 Issues 頁（`components/hub/issues/`：
 頁面、卡片、含狀態和 run 時間軸的詳細資料、交辦選單；`use-dispatch.ts` 讀 issue 並執行動作）建立在
 `lib/hub-issues.ts` 的看板模型上（依區塊排列的卡片、建議的 agent 與主機、時間軸），派工的呼叫在
 `lib/hub-dispatch.ts`，每個回應進來時都會檢查。hub 的 GitHub App 由 Issues 和設定的 GitHub 分頁共用一份
@@ -1151,7 +1155,9 @@ service worker、web app manifest 和圖示在 `public/hub/`，由 `scripts/hub-
 `provider-editor.tsx`，邏輯在 `lib/hub-providers.ts`）用來編輯模型供應商，供應商清單和總覽的 Providers
 卡片共用一份（`lib/hub-providers-store.ts`、`useHubProviders`），`components/hub/provider-prices.tsx` 顯示並選擇模型價格。主機和 job 隨串流的 `dispatch`
 事件送來，Issues 按鈕上的數字和清單上處理 issue 的 agent 的標籤（`HubListContext.jobs`）也用它；操作的
-回應會先顯示在看板上，直到串流裡的 job 一樣新為止。hub 的 API 不是用 huma 寫的，它的傳輸型別是產生出來的：
+回應會先顯示在看板上，直到串流裡的 job 一樣新為止。
+
+hub 的 API 不是用 huma 寫的，它的傳輸型別是產生出來的：
 `make gen` 從 Go 型別（`hub.Schema`）寫出 `lib/hub/hub-schema.json`，`bun run gen:api` 再從它寫出
 `lib/hub-schema.ts`，連同頁面要檢查的上限 `hubLimits`；`/api/events` 的每個事件都由 `parseHubEvent`
 讀取。
@@ -1208,8 +1214,10 @@ service worker、web app manifest 和圖示在 `public/hub/`，由 `scripts/hub-
 - `components/chat.tsx` 負責頁面版面：訊息清單（任務、工具呼叫列、思考）、輸入框上方的停靠區
   （狀態列、登入卡片、請求卡片、用量限制卡片、重試卡片、prompt cache 過期提醒）、
   輸入框（`message-input.tsx`，含斜線指令、工作階段設定和用量指示；模型選單把 agent 自己的模型和
-  每個供應商的模型分組列出，`lib/session-settings.ts`）、Explorer（含先前的工作階段和
-  它們的花費，`session-history.tsx`，以及 webhook 設定，`webhook-settings.tsx`）、sub agent 的
+  每個供應商的模型分組列出，帳號不只一個時也列出帳號，`lib/session-settings.ts`）、Explorer
+  （`explorer.tsx`：尚未 commit 的變更與 commit、pull request 擬稿，`git-changes.tsx` 和
+  `lib/git-changes.ts`；先前的工作階段和它們的花費，`session-history.tsx`；webhook 設定，
+  `webhook-settings.tsx`）、sub agent 的
   Lineage 面板（`lineage.tsx`）、檔案檢視器（含 PDF 預覽 `pdf-preview.tsx`，開啟 PDF 時才載入
   pdf.js，`lib/pdf.ts`；以及變更筆記 `review-notes.tsx`、`line-notes.tsx`，依伺服器存在
   localStorage，直到送出或對話的 epoch 改變，`lib/review-notes.ts`；以及檔案分頁 `file-tabs.tsx`，
@@ -1276,7 +1284,7 @@ hub 的頁面和每個框架裡的聊天介面以視窗訊息溝通（`lib/hub-f
   `nativetest` 為對話與 HTTP 測試提供假 adapter。
 - `e2e/` 以腳本化的 Claude Code `e2e/fakeclaude` 測試伺服器執行檔，包括原地重新啟動。
 - CI 執行 `golangci-lint`（包含對列舉的 exhaustive 檢查）、`paralleltestctx` 和 `make gen`
-  （OpenAPI schema 和由它產生的聊天介面型別都必須和程式碼一致）；聊天介面有 eslint、`bun test` 和
+  （OpenAPI schema、hub 的 schema 和由它們產生的聊天介面型別都必須和程式碼一致）；聊天介面有 eslint、`bun test` 和
   `tsc`。CI 也以 race detector 執行 `lib/` 和 `cmd/` 的測試，全都在 repo 自架的 Linux 測試 runner 上；
   沒有任何 job 測 macOS 或 Windows。Release workflow 先問 `release-version.sh` 這個 commit 會不會
   發行任何版本，會的話才對它執行這些測試（以可重複使用的 workflow 呼叫 `go-test.yml`），通過後才發行；
