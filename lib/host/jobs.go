@@ -9,8 +9,8 @@ import (
 	"slices"
 	"time"
 
+	"github.com/coder/agentapi/lib/atomicfile"
 	"github.com/coder/agentapi/lib/hostapi"
-	"github.com/coder/agentapi/lib/jsonstate"
 )
 
 // Job is an issue a machine works on: a worktree on the issue's branch and
@@ -109,15 +109,24 @@ type storeFile struct {
 
 const storeVersion = 1
 
-// storePolicy is jobs.json's: the launcher doesn't start on a file that
-// doesn't parse or is of another version, rather than lose its jobs.
-var storePolicy = jsonstate.Options{Version: storeVersion, Program: "launcher"}
-
+// loadStore reads jobs.json; a missing one has no jobs. The launcher
+// doesn't start on a file that doesn't parse or is of another version,
+// rather than lose its jobs.
 func loadStore(path string) (*store, error) {
 	s := &store{path: path}
-	var file storeFile
-	if _, err := jsonstate.Load(path, &file, storePolicy); err != nil {
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return s, nil
+	}
+	if err != nil {
 		return nil, err
+	}
+	var file storeFile
+	if err := json.Unmarshal(data, &file); err != nil {
+		return nil, fmt.Errorf("read %s: %w", path, err)
+	}
+	if file.Version != storeVersion {
+		return nil, fmt.Errorf("read %s: version %d, this launcher reads %d", path, file.Version, storeVersion)
 	}
 	for _, job := range file.Jobs {
 		if _, err := hostapi.ParseKey(job.Key); err == nil {
@@ -132,7 +141,10 @@ func (s *store) save() error {
 	if err != nil {
 		return err
 	}
-	return jsonstate.WriteFile(s.path, append(data, '\n'))
+	if err := os.MkdirAll(filepath.Dir(s.path), 0o700); err != nil {
+		return err
+	}
+	return atomicfile.Write(s.path, ".jobs-*", append(data, '\n'))
 }
 
 func (s *store) get(key string) *Job {

@@ -2,11 +2,11 @@ package hubdb
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"sync"
 	"time"
-
-	"github.com/coder/agentapi/lib/jsonstate"
 )
 
 // Querier is what reads: the database, or a transaction.
@@ -40,23 +40,31 @@ func PutDocument(tx Execer, name string, version int, data []byte) error {
 	return err
 }
 
-// LoadDocument reads the document name into v under policy (its version
-// and what a damaged one does) and reports whether there was one; nil db
-// keeps none.
-func LoadDocument(db *DB, name string, v any, policy jsonstate.Options) (bool, error) {
+// LoadDocument reads the document name, of version, into v and reports
+// whether there was one; nil db keeps none. One that doesn't parse, or is
+// of another version, is an error, or with drop left out (false): a cache
+// the hub fills again.
+func LoadDocument(db *DB, name string, version int, v any, drop bool) (bool, error) {
 	if db == nil {
 		return false, nil
 	}
-	data, _, err := GetDocument(db.SQL(), name)
+	data, kept, err := GetDocument(db.SQL(), name)
 	if err != nil || data == nil {
 		return false, err
 	}
-	if err := jsonstate.Decode(name+" in "+db.Path(), data, v, policy); err != nil {
-		var version *jsonstate.VersionError
-		if policy.OnDamaged == jsonstate.Fail || (errors.As(err, &version) && version.Newer() && policy.NewerFails) {
-			return false, err
+	switch {
+	case kept != version:
+		err = fmt.Errorf("read %s in %s: version %d, this hub reads %d", name, db.Path(), kept, version)
+	default:
+		if err = json.Unmarshal(data, v); err != nil {
+			err = fmt.Errorf("read %s in %s: %w", name, db.Path(), err)
 		}
-		return false, nil
+	}
+	if err != nil {
+		if drop {
+			return false, nil
+		}
+		return false, err
 	}
 	return true, nil
 }
@@ -87,7 +95,7 @@ func PutMeta(tx Execer, key, value string) error {
 }
 
 // DocumentWriter writes a document from its snapshot in the background, as
-// a Part: Mark, Flush and Close, the interface of jsonstate.Writer.
+// a Part: Mark, Flush and Close.
 type DocumentWriter struct {
 	marker   *Marker
 	name     string

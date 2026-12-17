@@ -9,7 +9,6 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -145,8 +144,7 @@ func TestBadSignaturesLogOnceAMinute(t *testing.T) {
 func TestSignedBodyReadTimeout(t *testing.T) {
 	defer func(d time.Duration) { bodyReadTimeout = d }(bodyReadTimeout)
 	bodyReadTimeout = 200 * time.Millisecond
-	dir := t.TempDir()
-	d, err := dispatch.New(dispatch.Config{StatePath: filepath.Join(dir, "dispatch.json"), Secret: "s"})
+	d, err := dispatch.New(dispatch.Config{Secret: "s"})
 	require.NoError(t, err)
 	t.Cleanup(d.Close)
 	h, err := New(Config{Token: "t", Secret: "s", Dispatch: d})

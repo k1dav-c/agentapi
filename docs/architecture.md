@@ -113,10 +113,9 @@ emitter. Handlers call the conversation and read state from the emitter.
 | `lib/netguard/` | The addresses the hub connects to at a URL others name (a launcher's, an instance's): `Policy` refuses loopback (unless allowed), link-local, unspecified and multicast addresses, in the URL (`CheckHost`) and at every connection (the dialer's `Control`), and its `Client` follows no redirect |
 | `lib/userconfig/` | The user's settings file, `~/.agentapi/config.yaml`: flags by name, read by `agentapi server`, written by `agentapi hub` |
 | `lib/registry/` | The entries of the Tendyard instances running on a machine (`~/.agentapi/instances`): writing one atomically, listing them and removing those whose process is gone, or whose PID another process got (its start time differs, on Linux and macOS) |
-| `lib/atomicfile/` | Replacing a file at once so a crash leaves the old data or the new: a temporary file, synced, renamed into place, then the directory synced (the settings file, registry entries, through `lib/jsonstate` the launcher's files and the dispatch's without the hub's database, the GitHub App without it, the launcher's instance token, the hub's model providers an instance keeps, the provider ledger's rewrite) |
+| `lib/atomicfile/` | Replacing a file at once so a crash leaves the old data or the new: a temporary file, synced, renamed into place, then the directory synced (the settings file, registry entries, the launcher's `jobs.json` and instance token, the hub's model providers an instance keeps, the provider ledger's rewrite) |
 | `lib/hubdb/` | The hub's SQLite database, `hub.db` (modernc, WAL, synchronous FULL, an exclusive lock, 0600, migrations by `user_version`): the parts of the hub mark what changed and one background flusher writes every marked part in one transaction; `Update` writes at once; documents for state kept whole, each with its version (`LoadDocument`, `SaveDocument`), and rows read with `Each` and `CloseRows`, which `lib/statedb` uses too |
-| `lib/jsonstate/` | The JSON files the launcher keeps, and the policies of the hub's documents: `Load` under each file's policy for a damaged file or another version, a background `Writer` that tries a failed write again, and `WriteFile` |
-| `lib/writeretry/` | The state of a write that keeps failing, which `lib/statedb`, `lib/hubdb` and `lib/jsonstate` share: the attempts in a row that failed, when the next is due (`Backoff`: a base delay doubled up to a maximum, or a fixed one), whether the failure was reported, and what a write that goes through again ends; with a clock tests replace. `lib/webhook` waits between a delivery's attempts by its `Backoff` |
+| `lib/writeretry/` | The state of a write that keeps failing, which `lib/statedb` and `lib/hubdb` share: the attempts in a row that failed, when the next is due (`Backoff`: a base delay doubled up to a maximum, or a fixed one), whether the failure was reported, and what a write that goes through again ends; with a clock tests replace. `lib/webhook` waits between a delivery's attempts by its `Backoff` |
 | `lib/selfupdate/` | Installs the latest release of k1dav-c/agentapi in place of the program (`agentapi update`, `POST /update`): the lookup on GitHub, the binary for the platform, its check against the release's `checksums.txt` and that it runs as that version, and the rename under a lock file next to the program, the file and then the directory synced to disk (`Install`); whether the user can replace the program, with the one-time fix (`Program.Blocked`); `selfupdatetest` serves a fake release for tests |
 | `lib/shellterm/` | The shared shell terminal |
 | `lib/htmlpreview/` | Makes HTML previews self-contained for `GET /files/preview` by embedding resources referenced by relative paths as data: URLs |
@@ -136,8 +135,8 @@ The internal imports point one way, from the commands to the leaves:
 - `lib/convstate`, `lib/webhook` → `lib/instanceapi` → `lib/agentstate` → `lib/util`
 - `lib/native` and its adapters, `lib/statedb` → `lib/agentstate`: only the server reaches
   `lib/native`
-- `lib/hub` and its subpackages, `lib/statedb` → `lib/hubdb` → `lib/jsonstate` → `lib/atomicfile`:
-  the documents' and rows' helpers; `lib/statedb`, `lib/hubdb`, `lib/jsonstate` and `lib/webhook` →
+- `lib/hub` and its subpackages, `lib/statedb` → `lib/hubdb`: the documents' and rows' helpers;
+  `lib/statedb`, `lib/hubdb` and `lib/webhook` →
   `lib/writeretry`, which imports no package of the repository
 - `lib/native`, `lib/hub` → `lib/provider` → `lib/userconfig`, `lib/instanceapi`,
   `lib/agentstate`, `lib/pricing`, `lib/atomicfile`
@@ -1098,20 +1097,13 @@ dispatch's always) and the hours' year. `GET /api/wrapped` (`wrapped.go`) counts
 with `activity.totals`, as `GET /api/activity` does, sums the breakdown over them (a UTC day counts
 in the local day of its noon), and leaves the rest to `summarizeYear`, a pure function.
 
-The hub's documents and the launcher's file go through `lib/jsonstate`. `Load` reads a file under
-its policy, declared next to its type (the hub's documents' in their packages, `statePolicy` in
-`lib/dispatch/state.go`, `storePolicy` in `lib/host/jobs.go`); a file whose version isn't the one the
-program writes counts as damaged. The `Writer` writes a file in the background, and tries a
-write that failed again after a second (or its interval, if longer) without waiting for another
-change; `Close` tries it once more. The documents in the database keep these versions and
-policies.
-
-| File | Damaged, or of another version | Of a newer version | Without a version |
-|---|---|---|---|
-| `openrouter.json` | Ignored until the next refresh replaces it | As damaged | Read as version 1 |
-| `push.json`, `providers.json` | Stops the hub | As damaged | Read as version 1 (written by an earlier hub) |
-| `dispatch.json`, `github-app.json` | Stops the hub | As damaged | Damaged (`github-app.json` has none) |
-| `jobs.json` | Stops the launcher | As damaged | Damaged |
+Each document of the hub's database has the version of its kind in the `documents` table, which
+`hubdb.LoadDocument` checks: one of another version, or one that doesn't parse, stops the hub
+(`settings`, `push`, `providers`), but for `openrouter`, a cache ignored until the next refresh
+replaces it. The dispatch reads its own (`dispatch`, whose JSON `version` `decodeState` checks, and
+`github_app`), and doesn't start on one it can't read either. The launcher's `jobs.json` is
+read the same way (`loadStore` in `lib/host/jobs.go`: a damaged file, or one of another version,
+stops the launcher) and written whole through `lib/atomicfile`.
 
 The provider ledger (`lib/providerlog`) is `provider-ledger.jsonl` beside the config file
 (`~/.agentapi/provider-ledger.jsonl` by default), mode 0600, shared by every instance of the user on

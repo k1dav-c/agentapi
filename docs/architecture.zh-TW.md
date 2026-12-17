@@ -113,10 +113,9 @@ flowchart TB
 | `lib/netguard/` | hub 連到別人指定的網址（launcher 的、實例的）時可以連的位址：`Policy` 拒絕 loopback（除非允許）、link-local、未指定和 multicast 位址，網址裡檢查（`CheckHost`），每次連線也檢查（dialer 的 `Control`），它的 `Client` 不跟隨重新導向 |
 | `lib/userconfig/` | 使用者的設定檔 `~/.agentapi/config.yaml`：以旗標名稱設定，`agentapi server` 讀取、`agentapi hub` 寫入 |
 | `lib/registry/` | 一台主機上執行中 Tendyard 的登記檔（`~/.agentapi/instances`）：以原子方式寫入、列出，並刪除行程已不在或 PID 已換成別的行程（啟動時間不同，限 Linux 和 macOS）的登記檔 |
-| `lib/atomicfile/` | 一次取代整個檔案，當機後只會留下舊資料或新資料：先寫暫存檔並同步到磁碟，再改名就位，最後同步目錄（設定檔、登記檔、經由 `lib/jsonstate` 寫入的 launcher 的檔案和沒有 hub 資料庫時派工的檔案、沒有資料庫時的 GitHub App、launcher 的實例 token、實例保存的 hub 模型供應商、provider ledger 的重寫） |
+| `lib/atomicfile/` | 一次取代整個檔案，當機後只會留下舊資料或新資料：先寫暫存檔並同步到磁碟，再改名就位，最後同步目錄（設定檔、登記檔、launcher 的 `jobs.json` 和實例 token、實例保存的 hub 模型供應商、provider ledger 的重寫） |
 | `lib/hubdb/` | hub 的 SQLite 資料庫 `hub.db`（modernc、WAL、synchronous FULL、獨占鎖、0600、以 `user_version` 做 migration）：hub 的各部分標記變動，由一個背景 flusher 把所有標記的部分寫進同一個 transaction；`Update` 立刻寫入；整份保存的狀態放在帶版本的 document 裡（`LoadDocument`、`SaveDocument`），資料列以 `Each` 和 `CloseRows` 讀取，`lib/statedb` 也用後者 |
-| `lib/jsonstate/` | launcher 保存的 JSON 檔案，以及 hub 的 document 的規則：`Load` 依每個檔案的規則處理損壞或版本不同的檔案、在背景寫入並會重試失敗寫入的 `Writer`，以及 `WriteFile` |
-| `lib/writeretry/` | 一直失敗的寫入的狀態，`lib/statedb`、`lib/hubdb` 和 `lib/jsonstate` 共用：連續失敗幾次、下次何時重試（`Backoff`：基本延遲每次加倍到上限，或固定延遲）、是否已回報，以及寫入恢復時結束的這段失敗；時鐘可在測試中替換。`lib/webhook` 也用它的 `Backoff` 決定每次投遞重試之間的等待 |
+| `lib/writeretry/` | 一直失敗的寫入的狀態，`lib/statedb` 和 `lib/hubdb` 共用：連續失敗幾次、下次何時重試（`Backoff`：基本延遲每次加倍到上限，或固定延遲）、是否已回報，以及寫入恢復時結束的這段失敗；時鐘可在測試中替換。`lib/webhook` 也用它的 `Backoff` 決定每次投遞重試之間的等待 |
 | `lib/selfupdate/` | 把 k1dav-c/agentapi 的最新 release 安裝到程式的位置（`agentapi update`、`POST /update`）：到 GitHub 查詢、挑出這個平台的執行檔、比對 release 的 `checksums.txt` 並確認執行起來是那個版本，再在程式旁的鎖定檔保護下改名取代，檔案與目錄都會寫入磁碟（`Install`）；判斷使用者能否取代程式，並提供一次性的修正方式（`Program.Blocked`）；`selfupdatetest` 為測試提供假的 release |
 | `lib/shellterm/` | 共用的 shell 終端機 |
 | `lib/htmlpreview/` | 為 `GET /files/preview` 將相對路徑引用的資源嵌入為 data: URL，產生可獨立顯示的 HTML 預覽 |
@@ -135,8 +134,8 @@ flowchart TB
   `lib/httpmw`、`lib/workspacefs`、`lib/gitdraft`
 - `lib/convstate`、`lib/webhook` → `lib/instanceapi` → `lib/agentstate` → `lib/util`
 - `lib/native` 與各 adapter、`lib/statedb` → `lib/agentstate`：只有伺服器會用到 `lib/native`
-- `lib/hub` 與它的子套件、`lib/statedb` → `lib/hubdb` → `lib/jsonstate` → `lib/atomicfile`：
-  document 和資料列的工具；`lib/statedb`、`lib/hubdb`、`lib/jsonstate` 和 `lib/webhook` →
+- `lib/hub` 與它的子套件、`lib/statedb` → `lib/hubdb`：document 和資料列的工具；
+  `lib/statedb`、`lib/hubdb` 和 `lib/webhook` →
   `lib/writeretry`（它不匯入本儲存庫的任何套件）
 - `lib/native`、`lib/hub` → `lib/provider` → `lib/userconfig`、`lib/instanceapi`、`lib/agentstate`、
   `lib/pricing`、`lib/atomicfile`
@@ -834,17 +833,11 @@ issue（`usePush`）；沒有開著的頁面時，以 `#<id>` 或 `?issue=<key>`
 相同。`GET /api/wrapped`（`wrapped.go`）和 `GET /api/activity` 一樣用 `activity.totals` 算出那一年
 每天的合計，加總那些日子的細目（UTC 日期算在它中午所在的當地日期），其餘交給純函式 `summarizeYear`。
 
-hub 的 document 和 launcher 的檔案，都經由 `lib/jsonstate` 讀寫。`Load` 依每個檔案的
-規則讀取，規則寫在檔案型別旁（hub 的 document 的在各自的套件，派工的是 `lib/dispatch/state.go` 的 `statePolicy`，
-launcher 的是 `lib/host/jobs.go` 的 `storePolicy`）；版本和程式寫入的版本不同的檔案算是損壞。`Writer` 在背景寫入檔案，寫入失敗時不等下一次變動，一秒後（或間隔更長時，
-在下一個間隔後）再試；`Close` 時再試一次。資料庫裡的 document 沿用這些版本和規則。
-
-| 檔案 | 損壞或版本不同 | 版本較新 | 沒有版本 |
-|---|---|---|---|
-| `openrouter.json` | 略過，直到下次更新取代它 | 同損壞 | 當成 version 1 讀取 |
-| `push.json`、`providers.json` | hub 停止啟動 | 同損壞 | 當成 version 1 讀取（較早的 hub 寫的） |
-| `dispatch.json`、`github-app.json` | hub 停止啟動 | 同損壞 | 算是損壞（`github-app.json` 沒有版本） |
-| `jobs.json` | launcher 停止啟動 | 同損壞 | 算是損壞 |
+hub 資料庫裡的每份 document 在 `documents` 資料表記著它那一類的版本，由 `hubdb.LoadDocument` 檢查：
+版本不同或無法解析的 document 會讓 hub 停止啟動（`settings`、`push`、`providers`），
+只有 `openrouter` 例外：它是快取，會略過，直到下次更新取代它。派工自己讀它的 document（`dispatch`，由 `decodeState`
+檢查 JSON 裡的 `version`，以及 `github_app`），讀不懂時同樣不啟動。launcher 的 `jobs.json` 也用同樣的方式讀取
+（`lib/host/jobs.go` 的 `loadStore`：損壞或版本不同的檔案會讓 launcher 停止啟動），並經由 `lib/atomicfile` 整份寫入。
 
 供應商帳本（`lib/providerlog`）是設定檔旁的 `provider-ledger.jsonl`（預設為
 `~/.agentapi/provider-ledger.jsonl`），權限 0600，同一台主機上這位使用者的所有 Tendyard 共用。每一行是一筆紀錄，

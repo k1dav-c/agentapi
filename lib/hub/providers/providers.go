@@ -78,7 +78,7 @@ type providersFile struct {
 func newProviderStore(db *hubdb.DB) (*providerStore, error) {
 	s := &providerStore{revision: 1, db: db}
 	var stored providersFile
-	loaded, err := hubdb.LoadDocument(db, DocProviders, &stored, providersPolicy)
+	loaded, err := hubdb.LoadDocument(db, DocProviders, providersVersion, &stored, false)
 	if err != nil || !loaded {
 		return s, err
 	}

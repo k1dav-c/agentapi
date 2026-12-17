@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/coder/agentapi/lib/hubdb"
-	"github.com/coder/agentapi/lib/jsonstate"
 	"github.com/coder/agentapi/lib/webpush"
 )
 
@@ -91,10 +90,6 @@ type pushStore struct {
 // pushVersion is the version of push.json this hub writes.
 const pushVersion = 1
 
-// pushPolicy is the push document's: the hub doesn't start rather than
-// lose its VAPID key, which every device subscribed with.
-var pushPolicy = jsonstate.Options{Version: pushVersion, Unversioned: true, Program: "hub"}
-
 // pushFile is push.json.
 type pushFile struct {
 	Version       int                `json:"version"`
@@ -117,7 +112,7 @@ func newPushStore(db *hubdb.DB, tokenID string, logger *slog.Logger) (*pushStore
 		return db.Document(docPush, pushVersion, s.snapshot, persistInterval)
 	}
 	var stored pushFile
-	loaded, err := hubdb.LoadDocument(db, docPush, &stored, pushPolicy)
+	loaded, err := hubdb.LoadDocument(db, docPush, pushVersion, &stored, false)
 	if err != nil {
 		return nil, err
 	}

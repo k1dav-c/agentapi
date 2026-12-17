@@ -76,10 +76,11 @@ func TestPushDocumentPolicy(t *testing.T) {
 }
 
 // The providers document keeps the providers' keys; a damaged one, or one
-// of a newer hub, stops the hub rather than lose them.
+// of a newer hub, stops the hub rather than lose them. Its version is the
+// database's: one imported from a file without a version reads.
 func TestProvidersDocumentPolicy(t *testing.T) {
 	dir := t.TempDir()
-	putDocument(t, dir, providers.DocProviders, 1, `{"version": 1, "revision": "3", "providers": [{"id": "gw", "name": "Gateway", "base_url": "https://gw.example/v1", "api_key": "sk-1"}]}`)
+	putDocument(t, dir, providers.DocProviders, 1, `{"revision": "3", "providers": [{"id": "gw", "name": "Gateway", "base_url": "https://gw.example/v1", "api_key": "sk-1"}]}`)
 	storage, err := openStorage(t, dir)
 	require.NoError(t, err)
 	// The revision and its next one: lib/hub/providers' TestProvidersRevision.

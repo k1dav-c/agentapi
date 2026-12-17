@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/coder/agentapi/lib/hubdb"
-	"github.com/coder/agentapi/lib/jsonstate"
 )
 
 // The instances in the database: a row each (instances), with what the
@@ -19,9 +18,6 @@ import (
 // instances before it writes them: a summary stream that changes many
 // times a second costs one write, not one per change.
 const persistInterval = time.Second
-
-// settingsPolicy is the settings document's.
-var settingsPolicy = jsonstate.Options{Version: settingsVersion, Program: "hub"}
 
 // settingsDocument is the settings document.
 type settingsDocument struct {
@@ -208,7 +204,7 @@ func readStateDB(db *hubdb.DB) (storedState, error) {
 		return file, err
 	}
 	var settings settingsDocument
-	ok, err := hubdb.LoadDocument(db, docSettings, &settings, settingsPolicy)
+	ok, err := hubdb.LoadDocument(db, docSettings, settingsVersion, &settings, false)
 	if err != nil {
 		return file, err
 	}

@@ -16,7 +16,6 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/coder/agentapi/lib/hubdb"
-	"github.com/coder/agentapi/lib/jsonstate"
 	"github.com/coder/agentapi/lib/provider"
 )
 
@@ -24,15 +23,6 @@ import (
 const (
 	DocProviders  = "providers"
 	DocOpenRouter = "openrouter"
-)
-
-// The policies of the providers' documents.
-var (
-	// openrouter: ignored until the next refresh replaces it.
-	openRouterPolicy = jsonstate.Options{Version: priceCacheFormat, Unversioned: true, OnDamaged: jsonstate.Drop}
-	// providers: the hub doesn't start rather than lose the providers'
-	// keys.
-	providersPolicy = jsonstate.Options{Version: providersVersion, Unversioned: true, Program: "hub"}
 )
 
 // WireTypes are the bodies of the providers' routes, for the hub's schema.

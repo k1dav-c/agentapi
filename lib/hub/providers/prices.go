@@ -126,7 +126,7 @@ type priceBook struct {
 func newPriceBook(db *hubdb.DB, url string, client *http.Client, logger *slog.Logger, clock quartz.Clock) *priceBook {
 	b := &priceBook{url: url, db: db, client: client, logger: logger, clock: clock, listed: map[string]listedModels{}}
 	var cache priceCache
-	loaded, err := hubdb.LoadDocument(db, DocOpenRouter, &cache, openRouterPolicy)
+	loaded, err := hubdb.LoadDocument(db, DocOpenRouter, priceCacheFormat, &cache, true)
 	if err != nil {
 		logger.Warn("Failed to read the hub's copy of OpenRouter's prices; it gets them again", "error", err)
 		return b

@@ -1,8 +1,8 @@
 // Package writeretry keeps the state of a write that keeps failing: how
 // many attempts in a row failed, when the next one is due, and whether the
 // failure was reported. The writers that keep what they couldn't write and
-// try it again later (lib/statedb, lib/hubdb, lib/jsonstate) share it, so
-// they count, back off and report one way; each logs in its own words.
+// try it again later (lib/statedb, lib/hubdb) share it, so they count, back
+// off and report one way; each logs in its own words.
 //
 // A State is not safe for concurrent use: its writer holds its own lock.
 package writeretry
