@@ -554,14 +554,7 @@ try {
     const previewTab = dialog.getByRole('tab', {name: 'README.md (docs), preview', exact: true});
     await previewTab.waitFor();
     await files.waitForTimeout(800);
-    // The preview tab's menu, from the keyboard, so it opens below the tab. The menu opens where
-    // its previous anchor was (its zero-size trigger moving isn't noticed), so it is opened once,
-    // closed, and opened again in place.
-    await previewTab.focus();
-    await files.keyboard.press('Shift+F10');
-    await files.getByRole('menu').waitFor();
-    await files.keyboard.press('Escape');
-    await files.getByRole('menu').waitFor({state: 'detached'});
+    // The preview tab's menu, from the keyboard, so it opens below the tab.
     await previewTab.focus();
     await files.keyboard.press('Shift+F10');
     const tabMenu = files.getByRole('menu');
