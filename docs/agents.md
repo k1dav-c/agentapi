@@ -7,7 +7,7 @@ work, answer requests and manage sessions from the chat or API.
 
 - **Start and configure:** log in and choose the agent, permission mode, model and effort.
 - **Control a turn:** send, queue, steer or interrupt work, and answer approvals, questions and plans.
-- **Recover work:** hold the queue for usage limits, retry temporary errors and preserve conversations.
+- **Recover work:** hold the queue for usage limits or move to another account, retry temporary errors and preserve conversations.
 - **Inspect history:** reopen sessions and estimate task and session costs from agent logs.
 
 Agent-specific details follow the shared controls; [model providers](providers.md) have a separate guide.
@@ -304,7 +304,7 @@ close to or at the limit). Claude Code reports its context after every turn, and
 limits (5-hour, weekly and a model's own weekly limit, such as Fable's) at the start and after every
 turn, from its `get_usage` request, which calls no model. Codex reports its context and its usage
 windows, Pi its context, and Antigravity CLI its context and, at the start and after every turn, the
-5-hour and weekly limits of each model group (Gemini; Claude and GPT) from `agy -p /quota`; with a
+5-hour and weekly limits of each model group (Gemini; Claude and GPT) from `agy -p /quota`. With a
 `GEMINI_API_KEY` agy has none. A new session starts with an empty context; the
 rate limits belong to the account and stay. In the chat, a ring in the composer's toolbar shows how
 full the context is, and its menu shows the limits with the time to each reset.
@@ -332,9 +332,9 @@ them:
   (`/permissions`) switch a setting by its id or name, or open its menu;
   `/plan` switches to the plan mode;
 - `/compact` compacts the context;
-- `/clear` (`/new`) starts a new conversation;
-- `/terminal` opens the terminal, and `/login` runs the agent's login command
-  in it;
+- `/clear` (`/new`, `/reset`) starts a new conversation;
+- `/terminal` (`/shell`) opens the terminal, and `/login` runs the agent's
+  login command in it;
 - `/help` lists them.
 
 The composer suggests commands as you type their names. Tab completes the first suggestion. Anything
@@ -362,7 +362,8 @@ as a login URL, also appears above the terminal for opening or copying.
 
 The key bar supplies arrows, Enter, Esc, Tab, Shift+Tab, Ctrl+C, Ctrl+R, Ctrl+A, Ctrl+E, Ctrl+U,
 Ctrl+W, Home, End, Page up, Page down, / - | ~, Alt+↑ and Ctrl+L. Ctrl+D and Ctrl+Z require a second
-press. The Ctrl and Alt buttons hold the modifier for the next key.
+press. The Ctrl and Alt buttons hold the modifier for the next key. **Paste** pastes the clipboard;
+see [the chat guide](chat-ui.md#shell-terminal).
 
 - `GET /terminal` streams its output as server-sent events (`output` events
   with base64 data, the first one the recent output to replay; `exit` when the
@@ -431,7 +432,7 @@ agentapi account list
 ```
 
 `agentapi account add` creates the directory and prints the command that signs the account in. Run
-it yourself: Tendyard never runs a login. The account keeps its own credentials
+it yourself, in any terminal or the chat's; Tendyard doesn't run it on its own. The account keeps its own credentials
 (`.credentials.json`, Codex's `auth.json`) and shares the rest with `default` through links: the
 session logs and history (Claude Code's `projects`, `todos`, `file-history`, `plans`; Codex's
 `sessions` and `history.jsonl`, and its databases through `CODEX_SQLITE_HOME`), and your settings,
@@ -444,16 +445,22 @@ and so isn't shared. See [`agentapi account`](cli.md#agentapi-account) for the d
 `GET /settings` lists the accounts (`options.accounts`: the name, whether it is signed in, and when
 a usage limit on it resets) and reports the one the agent runs on (`settings.account`).
 `PUT /settings` with `{"account": "work"}` starts the agent again on that account and the same
-session, as a restart does: the conversation stays. It can't be made during a turn. The account is
-kept with the other settings, so a restart of Tendyard starts on it; one you removed falls back to
-`default` with a warning. An account without credentials makes the agent wait for its
+session, as a restart does: the conversation stays. During a turn or a compaction it returns 409, and
+one request can't change both the account and the provider (400). The account is kept with the other settings, so with
+`--state-db` a restart of Tendyard starts on it; one you removed falls back to `default` with a
+warning. An account without credentials makes the agent wait for its
 [login](#logging-in), with the command that signs that account in. After a switch, the usage limits in
 the context popover are the new account's, once the agent reports them.
 
+In the chat, the model menu has an Account section once there is more than one account. It marks an
+account that isn't signed in or is limited, with the time the limit ends, and the menu's button
+names the account unless it is `default`.
+
 With `--account-auto-switch` (or `account-auto-switch: true` in the config file), a
-[usage limit](#usage-limits) on one account doesn't stop the work: Tendyard remembers the account as
-limited until its reset, starts the agent on the next account in order (`default`, then the others
-by name) that is signed in and not limited, on the same session, and continues the turn there. A
+[usage limit](#usage-limits) on one account doesn't stop the work. Tendyard remembers the account as
+limited until its reset (an hour when the agent doesn't say; kept with `--state-db`). It starts the
+agent on the next account after it that is signed in and not limited, in the order `default`, then
+the others by name, on the same session, and continues the turn there. A
 warning in the conversation says which account reached its limit and which one took over. When no
 account is free, the stop stays as it is, and `--auto-continue` applies.
 
@@ -757,7 +764,7 @@ Command line and environment:
   bypass later. Claude Code refuses `bypassPermissions` as root outside a
   sandbox. When Tendyard runs as root, it adds `--permission-mode default`
   instead, leaves out `--allow-dangerously-skip-permissions` and logs a
-  warning. Set `IS_SANDBOX=1` in a sandbox, or choose a mode yourself
+  warning. Set `IS_SANDBOX=1` (or Claude Code's `CLAUDE_CODE_BUBBLEWRAP=1`) in a sandbox, or choose a mode yourself
   (`--allow-dangerously-skip-permissions` alone still makes Claude Code exit
   as root). It also adds `--thinking adaptive --thinking-display summarized`
   (without it thinking is empty). Your `--permission-mode`,
@@ -814,8 +821,8 @@ Codex's command line after `codex` is handled like this:
 - A prompt, a subcommand (other than `app-server`), `-p`/`--profile`,
   `-i`/`--image`, `--oss`, `--local-provider`, `--search`, `--add-dir`,
   `--approve-for-me`, `--dangerously-bypass-hook-trust`, `--remote`,
-  `--remote-auth-token-env`, `--worktree`, `--listen`, `--help`, `--version`
-  and unknown flags are rejected at startup with an explanation. Use
+  `--remote-auth-token-env`, `--worktree`, `--listen`, `-h`/`--help`,
+  `-V`/`--version` and unknown flags are rejected at startup with an explanation. Use
   `--initial-prompt` for a first message and attach images to messages
   instead.
 
@@ -823,7 +830,7 @@ Codex supports `steer`, `interrupt`, `resume` and `images`. Command, file-edit a
 approvals, permission requests, MCP form elicitations and `request_user_input` questions arrive as
 requests. Codex asks those questions in the plan mode; with codex-cli 0.160,
 `--enable default_mode_request_user_input` lets it ask them in the default mode too. The plan mode
-is Codex's plan collaboration mode, an experimental part of app-server's API that instance opts
+is Codex's plan collaboration mode, an experimental part of app-server's API that Tendyard opts
 into. Codex ends its turn with a plan, and Tendyard asks "Implement this plan?" as the Codex TUI
 does. The Yes options (`implement_bypass`, `implement_auto` and `implement_ask`, the mode before
 the plan first) leave the plan mode for that permission mode, and Codex implements the plan in the
@@ -975,7 +982,7 @@ JSON-RPC over stdin and stdout). Start it with `agentapi server -- agy` (or
 - Restart (Explorer → Restart or `DELETE /messages`) replaces the agent with a
   new one in a new session and clears the conversation and the queue; requests
   still open become `not_resumable`. The `--initial-prompt` is sent to the new
-  session again, and Claude Code, Codex and Pi are [updated](#updating-the-agent-cli) first.
+  session again, and the agent CLI is [updated](#updating-the-agent-cli) first.
 - With the [state database](#persistent-sessions) off, the next start of Tendyard is a new session; the
   agent's earlier session isn't resumed. A [restart in place](cli.md#agentapi-restart)
   is the exception: it resumes the session.

@@ -7,7 +7,7 @@ Tendyard 透過 Claude Code、Codex、Pi 與 Antigravity CLI（`agy`）的結構
 
 - **啟動與設定：**登入並選擇 agent、權限模式、模型與推理強度。
 - **控制單輪工作：**傳送、排隊、引導或中斷訊息，並回覆核准、問題與計畫。
-- **恢復工作：**遇到用量限制時暫停佇列、暫時性錯誤時重試，並保存對話。
+- **恢復工作：**遇到用量限制時暫停佇列或換到另一個帳號、暫時性錯誤時重試，並保存對話。
 - **檢查紀錄：**重新開啟工作階段，從 agent 紀錄估算任務與工作階段花費。
 
 共用操作之後會分別說明各 agent 的差異；模型供應商另有[專屬指南](providers.zh-TW.md)。
@@ -85,7 +85,7 @@ SIGKILL。
 ## 缺少登入時先暫停工作，登入後再啟動 agent
 
 Tendyard 使用 agent CLI 儲存的登入資訊。請以執行 Tendyard 的同一個作業系統帳號登入，
-可以使用聊天介面的[共用 shell 處理登入與 agent 以外的指令](#終端機)或同一台主機上的其他終端機。
+可以使用聊天介面的[終端機](#終端機)或同一台主機上的其他終端機。
 登入卡片的 **Run in terminal** 按鈕與 `/login` 指令，都會在聊天介面的終端機執行登入指令。
 
 ![登入卡片：要執行的指令、在哪裡執行、Run in terminal 和 Check again](screenshots/login-card.png)
@@ -232,7 +232,7 @@ Tendyard 重新啟動後也會還原設定。agent 自行變更的設定，例�
 
 `GET /status` 會回報 `capabilities`：`steer`、`interrupt`、`resume`（Tendyard 再次啟動時
 可以接續工作階段，見[狀態資料庫讓對話在重新啟動後保留](#持久保存的工作階段)）、`settings`（見
-[在工作階段內調整權限、模型與推理強度](#工作階段設定)）、`compact`（見[在聊天介面用斜線指令調整設定與壓縮 context](#斜線指令與壓縮)）和
+[設定](#工作階段設定)）、`compact`（見[斜線指令](#斜線指令與壓縮)）和
 `images`。支援 `images` 時，附加的圖片（指向 10 MB 以內 PNG、JPEG、GIF 或 WebP 檔案的
 `@"<路徑>"`）除了路徑之外也會以圖片送給 agent；不支援時只會送出路徑。沒有 agent 在執行時
 （重新啟動、等待登入），會回報上一個 agent 支援的能力。
@@ -253,12 +253,12 @@ Tendyard 重新啟動後也會還原設定。agent 自行變更的設定，例�
 Claude Code 在每個回合之後回報 context，並在啟動時與每個回合之後，以不呼叫模型的
 `get_usage` 請求回報訂閱的限制（5 小時、每週，以及個別模型的每週限制，例如 Fable）。
 Codex 回報 context 和用量週期，Pi 回報 context；Antigravity CLI 回報 context，並在啟動時與
-每個回合之後，從 `agy -p /quota` 回報各模型群組（Gemini；Claude 與 GPT）的 5 小時與每週限制，
+每個回合之後，從 `agy -p /quota` 回報各模型群組（Gemini；Claude 與 GPT）的 5 小時與每週限制。
 使用 `GEMINI_API_KEY` 時 agy 沒有這些限制。新工作階段的 context 會歸零；帳號的用量限制則維持原狀。
 在聊天介面中，輸入框工具列上的圓環顯示 context 用了多少，它的選單則列出各項限制和重置倒數。
 
 Claude Code 也會回報 `prompt_cache`：`ttl_seconds` 是模型供應商在最後一次使用後保留對話
-快取的時間（訂閱帳號為一小時，使用 API key、Bedrock 或 Vertex 時為五分鐘），`expires_at` 是快取
+快取的時間（訂閱帳號為一小時，使用 API 金鑰、Bedrock 或 Vertex 時為五分鐘），`expires_at` 是快取
 過期的時間。過期之後，下一則訊息會讓模型重新讀取整個 context，以全額計價，也會算進
 用量限制。agent 閒置、快取已過期且 context 至少有 50k token 時，聊天介面會在輸入框上方提醒，
 並提供先壓縮的按鈕；關掉提醒後，要等之後某個回合的快取也過期，才會再出現。
@@ -276,8 +276,8 @@ agent 不會執行自己的互動式終端機介面，因此下列斜線指令�
 - `/model [模型]`、`/effort [強度]`（`/think`）和 `/mode [模式]`（`/permissions`）依 id 或
   名稱切換設定，不帶參數則開啟對應的選單；`/plan` 切換到 plan 模式；
 - `/compact` 壓縮 context；
-- `/clear`（`/new`）開始新的對話；
-- `/terminal` 開啟終端機，`/login` 在終端機裡執行 agent 的登入指令；
+- `/clear`（`/new`、`/reset`）開始新的對話；
+- `/terminal`（`/shell`）開啟終端機，`/login` 在終端機裡執行 agent 的登入指令；
 - `/help` 列出這些指令。
 
 輸入指令名稱時，輸入框會提示可用的指令，按 Tab 會補完第一個。其他內容會原樣送給 agent，所以
@@ -303,7 +303,8 @@ Tendyard 在 agent 的工作目錄中提供 shell，可用來登入、執行 git
 
 按鍵列提供方向鍵、Enter、Esc、Tab、Shift+Tab、Ctrl+C、Ctrl+R、Ctrl+A、Ctrl+E、Ctrl+U、
 Ctrl+W、Home、End、Page up、Page down、/ - | ~、Alt+↑ 和 Ctrl+L。Ctrl+D 與 Ctrl+Z 需要再按一次。
-Ctrl 和 Alt 按鈕會按住修飾鍵，套用到下一個輸入的按鍵。
+Ctrl 和 Alt 按鈕會按住修飾鍵，套用到下一個輸入的按鍵。**Paste** 會貼上剪貼簿的內容，見
+[聊天介面指南](chat-ui.zh-TW.md#shell-終端機)。
 
 - `GET /terminal` 以 server-sent events 串流輸出（`output` 事件帶 base64 資料，第一個
   事件是最近的輸出，供重播；shell 結束時送出 `exit`），shell 沒有在執行時會啟動它。
@@ -362,8 +363,8 @@ CLAUDE_CONFIG_DIR=~/.agentapi/accounts/claude/work claude auth login
 agentapi account list
 ```
 
-`agentapi account add` 會建立目錄，並印出讓這個帳號登入的指令。請自己執行它：Tendyard 從不
-執行登入。帳號保有自己的憑證（`.credentials.json`、Codex 的 `auth.json`），其餘透過連結與
+`agentapi account add` 會建立目錄，並印出讓這個帳號登入的指令。請自己在任何終端機或聊天介面的
+終端機執行；Tendyard 不會自行執行。帳號保有自己的憑證（`.credentials.json`、Codex 的 `auth.json`），其餘透過連結與
 `default` 共用：工作階段紀錄和歷史（Claude Code 的 `projects`、`todos`、`file-history`、
 `plans`；Codex 的 `sessions` 和 `history.jsonl`，以及透過 `CODEX_SQLITE_HOME` 共用的資料庫），
 還有你的設定、指示、skills 和指令（`settings.json`、`CLAUDE.md`、`config.toml`、`AGENTS.md`、
@@ -374,15 +375,19 @@ agentapi account list
 
 `GET /settings` 會列出帳號（`options.accounts`：名稱、是否已登入，以及它的用量限制何時重置），
 並回報 agent 目前使用的帳號（`settings.account`）。`PUT /settings` 帶 `{"account": "work"}`
-會在那個帳號、同一個工作階段上重新啟動 agent，和重新啟動一樣，對話會保留。回合進行中不能切換。
-帳號和其他設定一起保存，所以 Tendyard 重新啟動後會用它啟動；你移除的帳號會改用 `default`，並
+會在那個帳號、同一個工作階段上重新啟動 agent，和重新啟動一樣，對話會保留。回合或壓縮進行中時回傳
+409；同一個請求不能同時切換帳號和供應商（400）。帳號和其他設定一起保存，所以使用 `--state-db` 時，Tendyard 重新啟動後
+會用它啟動；你移除的帳號會改用 `default`，並
 顯示警告。沒有憑證的帳號會讓 agent 等待[登入](#登入)，並附上讓那個帳號登入的指令。切換後，
 context 彈出視窗中的用量限制會在 agent 回報後顯示新帳號的。
 
+在聊天介面中，有一個以上的帳號時，模型選單會多出 Account 區塊，標示尚未登入或受限制的帳號，
+以及限制結束的時間；不是 `default` 時，選單按鈕也會顯示帳號名稱。
+
 使用 `--account-auto-switch`（或設定檔中的 `account-auto-switch: true`）時，一個帳號的
-[用量限制](#達到用量限制時)不會讓工作停下：Tendyard 會記住這個帳號在重置前受到限制，在同一個
-工作階段上，以順序中下一個已登入且未受限制的帳號（先 `default`，其餘依名稱）啟動 agent，並在
-那裡繼續回合。對話中的警告會說明哪個帳號達到限制、由哪個帳號接手。沒有可用的帳號時，停止狀態
+[用量限制](#達到用量限制時)不會讓工作停下。Tendyard 會記住這個帳號在重置前受到限制（agent 沒說
+何時重置時為一小時；使用 `--state-db` 時會保存），再依 `default`、其餘依名稱的順序，從它之後找
+下一個已登入且未受限制的帳號，在同一個工作階段上啟動 agent，並在那裡繼續回合。對話中的警告會說明哪個帳號達到限制、由哪個帳號接手。沒有可用的帳號時，停止狀態
 維持原樣，`--auto-continue` 照常適用。
 
 <a id="暫時性的-api-錯誤"></a>
@@ -479,9 +484,9 @@ state-db: ~/.agentapi/state/{port}.db
 - 寫入會每 200 毫秒批次處理一次，所以串流不必等待磁碟。當機後最後一批寫入可能遺失，對話因此會
   換成新的 epoch，用戶端會重新載入完整的對話。
 - 寫入失敗時，變更會保留下來，連同之後的變更一起重試，每次等得更久，最多 30 秒。試了幾次仍然失敗，
-  聊天室會顯示警告，恢復寫入時再顯示一則；在那之前，最新的變更不會在重新啟動後保留。Tendyard 在寫入
+  聊天介面會顯示警告，恢復寫入時再顯示一則；在那之前，最新的變更不會在重新啟動後保留。Tendyard 在寫入
   失敗期間停止時，會記錄錯誤，並讓檔案維持未正常關閉的標示，下次啟動時對話會換成新的 epoch。等待寫入的
-  變更超過 64 MiB 時，這些變更會被丟棄，聊天室會顯示錯誤。
+  變更超過 64 MiB 時，這些變更會被丟棄，聊天介面會顯示錯誤。
 - 還原的對話不會再收到 `--initial-prompt`。
 - 用 `PUT /webhook` 或 Explorer 修改的 webhook 設定在重新啟動後仍然有效，除非 Tendyard 以不同的
   webhook 參數啟動。
@@ -635,11 +640,11 @@ Claude Code 支援 `steer`（steer 的訊息會在 Claude 的下一步加入正�
 - 除非你另有指定，否則會加上 `--permission-mode bypassPermissions`，工具直接執行、不詢問。
   提問（AskUserQuestion）和計畫（ExitPlanMode）仍會以請求出現，核准計畫時也可以選擇略過權限。
   想以其他模式啟動，請加上 `--permission-mode default`（或 `acceptEdits`、`plan` 等），也可以
-  在 Claude Code 執行中切換（見[在工作階段內調整權限、模型與推理強度](#工作階段設定)）。Tendyard 也會加上
+  在 Claude Code 執行中切換（見[設定](#工作階段設定)）。Tendyard 也會加上
   `--allow-dangerously-skip-permissions`，讓工作階段之後可以切換到 bypass。
 - Claude Code 不允許在沙箱外以 root 使用 `bypassPermissions`，所以 Tendyard 以 root 執行時會
   改加 `--permission-mode default`、不加 `--allow-dangerously-skip-permissions`，並記錄一則
-  警告。在沙箱中請設定 `IS_SANDBOX=1`，或自己指定模式（單獨使用
+  警告。在沙箱中請設定 `IS_SANDBOX=1`（或 Claude Code 的 `CLAUDE_CODE_BUBBLEWRAP=1`），或自己指定模式（單獨使用
   `--allow-dangerously-skip-permissions` 仍會讓 Claude Code 以 root 執行時直接結束）。
 - 另外也會加上 `--thinking adaptive --thinking-display summarized`（少了它思考內容會是空的）。
   你自己的 `--permission-mode`、`--dangerously-skip-permissions`、`--thinking`、
@@ -679,7 +684,7 @@ Tendyard 會啟動 `codex app-server`，並開始或恢復一個 thread。訊息
   等同 `-a never -s danger-full-access`。沒有指定這些（或 `-c approval_policy=...`、
   `sandbox_mode`、`approvals_reviewer`）時，thread 會不經核准、不用沙箱執行，也就是
   native transport 的 bypass 模式；可以在聊天介面或用 `PUT /settings` 切換（見
-  [在工作階段內調整權限、模型與推理強度](#工作階段設定)）。Codex 0.160 不接受設定檔裡的
+  [設定](#工作階段設定)）。Codex 0.160 不接受設定檔裡的
   `approval_policy = "untrusted"`，要用這個政策請改用 `-a untrusted`。
 - `--no-alt-screen`、`--no-daemon` 和 `--stdio` 會忽略。
 - 短旗標可以像 Codex 一樣直接接上值（`-mo3`、`-m=o3`）；開關旗標帶值
@@ -687,7 +692,7 @@ Tendyard 會啟動 `codex app-server`，並開始或恢復一個 thread。訊息
 - 提示文字、子指令（`app-server` 以外）、`-p`/`--profile`、`-i`/`--image`、`--oss`、
   `--local-provider`、`--search`、`--add-dir`、`--approve-for-me`、
   `--dangerously-bypass-hook-trust`、`--remote`、`--remote-auth-token-env`、`--worktree`、
-  `--listen`、`--help`、`--version` 和未知的旗標，啟動時會拒絕並說明原因。第一則訊息
+  `--listen`、`-h`/`--help`、`-V`/`--version` 和未知的旗標，啟動時會拒絕並說明原因。第一則訊息
   請用 `--initial-prompt`，圖片請附加在訊息上。
 
 Codex 支援 `steer`、`interrupt`、`resume` 和 `images`。指令、檔案編輯和 MCP 工具的核准、
@@ -715,8 +720,7 @@ thread，並顯示警告。未命名的 thread 收到文字訊息時，Tendyard 
 最多 60 個字元，並存回 Codex。明確轉換主題或提出主題不同的獨立任務時，可能更新同一個 thread
 的名稱。聊天介面、Hub 和工作階段歷史都會顯示存下來的名稱。
 
-Codex 自己的斜線指令是 TUI 功能；`/model`、`/compact` 以及[在聊天介面用斜線指令調整設定與壓縮 context](#斜線指令與壓縮)
-中的其他指令由聊天介面自己處理，`/review` 則無法使用。指令輸出串流時只是預覽，Codex 可能
+Codex 自己的斜線指令是 TUI 功能；`/model`、`/compact` 以及[斜線指令](#斜線指令與壓縮)中的其他指令由聊天介面自己處理，`/review` 則無法使用。指令輸出串流時只是預覽，Codex 可能
 漏掉部分內容，指令結束後會換成完整輸出。
 
 ## Pi
@@ -757,7 +761,7 @@ Tendyard 會以 RPC 模式執行 Pi（`pi --mode rpc`，經由 stdin 與 stdout 
 - **設定。** Pi 沒有權限模式。模型（`set_model`，可選有供應商的模型）和思考等級
   （`set_thinking_level`，各模型支援的等級）可以切換；換模型時 Pi 會自己調整等級。
 - **命令。** 無法使用 Pi 的 TUI 命令（`/settings`、`/login` 等）；`/model`、`/compact` 以及
-  [在聊天介面用斜線指令調整設定與壓縮 context](#斜線指令與壓縮)中的其他指令由聊天介面處理，擴充功能的斜線命令可以使用。
+  [斜線指令](#斜線指令與壓縮)中的其他指令由聊天介面處理，擴充功能的斜線命令可以使用。
   可以在聊天介面的終端機裡登入（執行 `pi`，再輸入 `/login`）。
 
 ## Antigravity CLI
@@ -805,10 +809,10 @@ Tendyard 透過 Agent Client Protocol 執行 Antigravity CLI（`agy acp`，經�
 ## Native transport 只支援各 adapter 已實作的操作
 
 - agent 沒有自己的終端機。需要 agent 互動式介面的斜線指令無法運作，聊天介面自己處理的指令
-  除外。[共用 shell 處理登入與 agent 以外的指令](#終端機)是另一個獨立的 shell。
+  除外。[終端機](#終端機)是另一個獨立的 shell。
 - 重新啟動（Explorer → Restart 或 `DELETE /messages`）會換成新的 agent 並開始新的工作階段，
   同時清除對話和佇列；尚未回覆的請求會變成 `not_resumable`。`--initial-prompt` 會再送給新的
-  工作階段，Claude Code、Codex 和 Pi 也會先[更新](#更新-agent-cli)。
+  工作階段，agent CLI 也會先[更新](#更新-agent-cli)。
 - 關閉[狀態資料庫](#持久保存的工作階段)時，Tendyard 下次啟動就是新的工作階段，不會接續 agent 先前的工作階段。
   [原地重新啟動](cli.zh-TW.md#agentapi-restart)是例外：它會接續工作階段。
 - 圖片只能當成訊息附件（`@"<路徑>"`）交給 agent，不能用命令列旗標（`codex -i` 和 Pi
