@@ -100,7 +100,7 @@ func TestPruneUploads(t *testing.T) {
 		require.NoError(t, os.Chtimes(p, old, old))
 	}
 
-	srv.pruneUploads(time.Now())
+	srv.pruner.prune(time.Now())
 
 	for _, kept := range []string{inMessage, inQueue, inToolInput, young, again, filepath.Join(other, "x"), outsideFile} {
 		assert.FileExists(t, kept)
@@ -119,7 +119,7 @@ func TestResetPrunesUploads(t *testing.T) {
 	srv, _ := newQuietNativeServer(t, nil)
 	file := saveOld(t, srv.uploads, "notes.txt", "old notes")
 	sendUserMessage(t, srv, `@"`+file+`"`)
-	srv.pruneUploads(time.Now())
+	srv.pruner.prune(time.Now())
 	require.FileExists(t, file)
 
 	_, err := srv.deleteMessages(t.Context(), nil)
@@ -182,6 +182,6 @@ func TestPruneUploadsKeepsThoseOfEarlierTasks(t *testing.T) {
 		require.NotEqual(t, "a1", msg.MessageID, "the server let go of it")
 	}
 
-	srv.pruneUploads(time.Now())
+	srv.pruner.prune(time.Now())
 	assert.FileExists(t, file)
 }

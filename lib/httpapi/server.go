@@ -82,24 +82,23 @@ type Server struct {
 	providers *modelProviders // the model providers; its parts are nil without them
 	stateDB   *statedb.DB     // nil unless the conversation is kept
 	// queueStore keeps the queue in stateDB.
-	queueStore      queueStore
-	agentType       instanceapi.AgentType
-	emitter         *convstate.EventEmitter
-	uploads         *uploadStore
-	uploadPruneNow  chan struct{} // nil until startUploadPruning
-	uploadPruneDone chan struct{} // closed once pruning stopped; nil until it starts
-	clock           quartz.Clock
-	shutdownCtx     context.Context
-	shutdown        context.CancelFunc
-	queue           messageQueue  // guarded by mu
-	queueLoop       quartz.Waiter // the queue's loop, nil until it starts
-	webhook         *webhook.Dispatcher
-	registry        *instanceRegistry // nil without a registry directory
-	updater         *updater
-	agentCLI        *agentCLI
-	handoff         handoffState
-	updateAgent     func(context.Context)
-	terminal        *shellterm.Terminal // nil without a terminal
+	queueStore  queueStore
+	agentType   instanceapi.AgentType
+	emitter     *convstate.EventEmitter
+	uploads     *uploadStore
+	pruner      *uploadPruner // removes the uploads the conversation no longer refers to
+	clock       quartz.Clock
+	shutdownCtx context.Context
+	shutdown    context.CancelFunc
+	queue       messageQueue  // guarded by mu
+	queueLoop   quartz.Waiter // the queue's loop, nil until it starts
+	webhook     *webhook.Dispatcher
+	registry    *instanceRegistry // nil without a registry directory
+	updater     *updater
+	agentCLI    *agentCLI
+	handoff     handoffState
+	updateAgent func(context.Context)
+	terminal    *shellterm.Terminal // nil without a terminal
 }
 
 type ServerConfig struct {
@@ -329,6 +328,7 @@ func NewServer(ctx context.Context, config ServerConfig) (*Server, error) {
 			emitter: emitter, logger: logger,
 		},
 	}
+	s.pruner = &uploadPruner{uploads: uploads, logger: logger, refs: s.scanUploadRefs}
 	// Clients follow the queue through queue_update events, and the state
 	// database has every change: a message that went out isn't sent again
 	// after a crash.
@@ -380,7 +380,7 @@ func NewServer(ctx context.Context, config ServerConfig) (*Server, error) {
 		s.native.Start(ctx)
 		go s.agentCLI.readVersion(s.shutdownCtx)
 		s.startMessageQueue()
-		s.startUploadPruning()
+		s.pruner.start(s.shutdownCtx)
 	}
 	return s, nil
 }
@@ -587,9 +587,7 @@ func (s *Server) Stop(ctx context.Context) error {
 		// The agent stopped: nothing calls a provider.
 		s.providers.stop()
 		s.persistQueue()
-		if s.uploadPruneDone != nil {
-			<-s.uploadPruneDone
-		}
+		s.pruner.wait()
 		s.cleanupUploadDir()
 	})
 	return err

@@ -64,7 +64,7 @@ func (s *Server) deleteMessages(_ context.Context, _ *struct{}) (*DeleteMessages
 func (s *Server) forgetConversationLocked() {
 	s.emitter.Reset()
 	s.queue.Clear()
-	s.requestUploadPrune()
+	s.pruner.request()
 }
 
 // restartRefusedLocked returns why the agent can't be replaced now, or
