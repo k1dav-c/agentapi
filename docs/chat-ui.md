@@ -305,13 +305,22 @@ provider's name after the model. A provider that lists no models isn't in the me
 whose calls fail now (the agent's latest call to it failed, or half of the last hour's did) has an
 amber warning beside its name; hover for how many calls failed and the last error, with when.
 
-![Claude Code's model menu ending with its Account section: default chosen, personal not signed in, and work limited until its usage limit resets](screenshots/account-menu.png)
+![Claude Code's model menu ending with its Account section: default chosen, personal not signed in, work limited until its usage limit resets, and Add account…](screenshots/account-menu.png)
 
-With more than one [account](agents.md#accounts) (`agentapi account add`), the menu ends with an
-**Account** section: each account by name, with **Not signed in** under one without credentials and
-**Limited until** and the time under one a usage limit holds. Picking one starts the agent again on
-that account and the same session; the button then shows the account after the model, unless it is
-`default`.
+For Claude Code and Codex, the menu ends with an **Account** section. With more than one
+[account](agents.md#accounts), it lists each by name, with **Not signed in** under one without
+credentials and **Limited until** and the time under one a usage limit holds. Picking one starts the
+agent again on that account and the same session; the button then shows the account after the model,
+unless it is `default`.
+
+**Add account…**, there even while `default` is the only account, creates one without a shell. The
+dialog asks for a name (letters, digits, `.`, `_` and `-`; it says at once why a name can't be one)
+and says what an account is: its own login, with the session logs, history and settings shared.
+Once the account is created, it shows the command that signs it in, and **Switch and sign in**
+starts the agent again on the new account, where it waits for the login: the login card's **Run in
+terminal** types the account's login command, with its `CLAUDE_CONFIG_DIR` or `CODEX_HOME`, into the
+chat's terminal. During a turn the dialog only creates the account; switch to it from the Account
+section once the turn ends.
 
 <a id="context-and-usage-limits"></a>
 

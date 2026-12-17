@@ -202,11 +202,11 @@ use the development server for that (`bun run dev`, which sends no policy).
 - Read the conversations, subagent steps and costs of the agent's earlier
   sessions in its working directory from the agent's own logs (`~/.claude`,
   `~/.codex`, `~/.pi`), and open any of those sessions.
-- Switch the agent between the [accounts](agents.md#accounts) set up on the machine. A client
-  can't add, sign in or remove an account, nor read its credentials through the API: each account
-  keeps them in its own directory, where Tendyard only checks that they are there (the terminal can
-  read any file your user can). The accounts share the session logs and
-  settings, so whoever can read one account's sessions can read all of them.
+- Switch the agent between the [accounts](agents.md#accounts) set up on the machine, and add one
+  (`POST /accounts`; see below). A client can't sign in or remove an account, nor read its
+  credentials through the API: each account keeps them in its own directory, where Tendyard only
+  checks that they are there (the terminal can read any file your user can). The accounts share the
+  session logs and settings, so whoever can read one account's sessions can read all of them.
 - Upload files of up to 100 MB; only images are served back.
 - Change the webhook and restart the agent. The webhook can send the
   conversation (`message.created`, `tool.completed`) to any URL; `GET /webhook` never returns its
@@ -221,6 +221,17 @@ use the development server for that (`bun run dev`, which sends no policy).
 
 Use `--api-token` together with `--bind` or a reverse proxy whenever someone else can reach the
 server.
+
+### Adding an account creates one directory
+
+`POST /accounts` takes a name and nothing else. The name must be letters, digits, `.`, `_` and
+`-`, start with a letter or digit, and be at most 64 characters, so it is always one directory
+under `~/.agentapi/accounts/<agent>/` (`..`, `/` and a leading `.` are refused with 400). The
+directory is created only if nothing is there yet, a link included (409 otherwise), with mode 0700;
+it gets links to the agent's own directory and, for Claude Code, a copy of the MCP servers and
+project trust of its `.claude.json`, never credentials. Tendyard never runs a login: the user runs
+the command it returns, in the chat's terminal or elsewhere. The endpoint needs the API token like
+every other one, and the hub's proxy passes it on as it does the rest of the instance's API.
 
 ### Drafts run the agent's CLI
 

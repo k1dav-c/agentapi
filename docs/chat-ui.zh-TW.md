@@ -273,12 +273,19 @@ agent 切換時會怎麼做。選供應商的模型，agent 就換到那個供�
 目前呼叫失敗的供應商（agent 最近一次呼叫它失敗，或過去一小時有一半失敗），名稱旁會有琥珀色的警告；
 游標移上去可以看到失敗的次數和最後一次錯誤，以及發生時間。
 
-![Claude Code 的模型選單最後是 Account 區塊：目前用 default，personal 尚未登入，work 受用量上限限制到重置時間](screenshots/account-menu.png)
+![Claude Code 的模型選單最後是 Account 區塊：目前用 default，personal 尚未登入，work 受用量上限限制到重置時間，以及 Add account…](screenshots/account-menu.png)
 
-有一個以上的[帳號](agents.zh-TW.md#帳號)（`agentapi account add`）時，選單最後會有
-**Account** 區段：依名稱列出每個帳號，沒有憑證的帳號下方標示 **Not signed in**，受用量限制的
-帳號下方標示 **Limited until** 和時間。選擇一個帳號會在那個帳號、同一個工作階段上重新啟動
-agent；之後按鈕會在模型後面顯示帳號，`default` 除外。
+Claude Code 和 Codex 的選單最後會有 **Account** 區段。有一個以上的[帳號](agents.zh-TW.md#帳號)
+時，依名稱列出每個帳號，沒有憑證的帳號下方標示 **Not signed in**，受用量限制的帳號下方標示
+**Limited until** 和時間。選擇一個帳號會在那個帳號、同一個工作階段上重新啟動 agent；之後按鈕會
+在模型後面顯示帳號，`default` 除外。
+
+**Add account…** 在只有 `default` 時也會出現，不用開 shell 就能建立帳號。對話框會要求輸入名稱
+（英文字母、數字、`.`、`_` 和 `-`；不能用的名稱會立刻說明原因），並說明帳號是什麼：有自己的登入，
+工作階段紀錄、歷史和設定則共用。建立後會顯示讓它登入的指令，**Switch and sign in** 會在新帳號上
+重新啟動 agent，等待登入：登入卡片的 **Run in terminal** 會把這個帳號的登入指令（帶著它的
+`CLAUDE_CONFIG_DIR` 或 `CODEX_HOME`）輸入到聊天介面的終端機。回合進行中時，對話框只建立帳號；
+等回合結束後再從 Account 區段切換過去。
 
 <a id="context-與用量限制"></a>
 

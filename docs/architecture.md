@@ -89,7 +89,7 @@ emitter. Handlers call the conversation and read state from the emitter.
 | `lib/native/claude`, `codex`, `pi`, `agy` | One adapter per agent protocol |
 | `lib/provider/` | The [model providers](#model-providers) an agent can run on instead of its own: `Provider` and its checks, its models' prices (`prices.go`: `ModelPrice`, `PriceTable`, `Source.Prices`), `Source` (the config file's `providers` section, read again when it changes, then the hub's; the models a provider lists, kept 10 minutes) and `HubSync`, which gets the hub's every minute, sealed with the hub's secret (`Seal`, `Open`) |
 | `lib/providerproxy/` | The [provider proxy](#model-providers) the agents call the model providers through, so they never get a key: on `127.0.0.1` from the first `Endpoint`, a token per process, `/<id>/anthropic/…` and `/<id>/openai/…` sent on to the provider with its key, and each provider's health over the last hour |
-| `lib/accounts/` | The [accounts](#accounts) Claude Code and Codex can run on: one directory each under `~/.agentapi/accounts/<agent>/`, the agent's own directory being `default`; creating one with links to what the accounts share (`Store.Add`, `Link`), listing them with whether each is signed in, removing one, the variables that start the agent on one (`Env`) and the next account after a usage limit (`Next`) |
+| `lib/accounts/` | The [accounts](#accounts) Claude Code and Codex can run on: one directory each under `~/.agentapi/accounts/<agent>/`, the agent's own directory being `default`; creating one with links to what the accounts share (`Store.Add`, `Link`; `Store.Create`, only a new one, for `POST /accounts`), listing them with whether each is signed in, removing one, the variables that start the agent on one (`Env`) and the next account after a usage limit (`Next`) |
 | `lib/providerlog/` | The provider ledger, `provider-ledger.jsonl` beside the config file: which [model provider](#model-providers) each Claude Code or Codex session ran on, from when, which attributes Claude Code's calls to their provider |
 | `lib/native/agentio` | What those adapters share to run their agent: the process and its loop (`Host`), writing to its stdin, matching its responses to the requests waiting for them, where the answer to one of its requests stands (`Answer`), lenient decoding with drift warnings, the snapshot throttle, `TurnGate`, the turn bookkeeping (whether a turn runs, its number, whether it was interrupted), and `Session`, the skeleton the `pi` and `agy` adapters run on: the process and its loop, whether the agent started and exited, the turn, the end of its output, the close that interrupts a running turn first, the snapshot and interrupt wake; each adapter plugs in its protocol with `SessionHooks` |
 | `lib/native/jsonrpc` | The JSON-RPC 2.0 the `codex` and `agy` adapters speak: its messages, and a `Client` that sends requests, notifications and responses and matches the responses to the requests waiting for them |
@@ -732,6 +732,12 @@ starting the agent with another value.
   (`ReasonAccount`) starts one on the same session (`restartResumeLocked`), drops the hold of a
   limit stop and forgets the old account's rate limits. A change of account and provider at once is
   refused.
+- **Adding one.** `POST /accounts` (`lib/httpapi/accounts_api.go`, through `httpapi.Accounts`, the
+  conversation's `native.Accounts` with `Create`) makes an account with `Store.Create`: the name
+  checked by `CheckName`, the directory made with `Mkdir` so an existing one (or a link in its place)
+  is refused, then linked as `Add` does. It doesn't touch the conversation; the next
+  `SettingOptions` lists it. A switch to an account that isn't signed in leaves the agent waiting for
+  its login, without the options the agent knows, so `PUT /settings` answers with the accounts only.
 - **Usage limits.** A limit stop records the account it happened on until the limit resets
   (`StoredState.AccountLimits`; an hour when the agent didn't say). With `Policy.AccountAutoSwitch`
   (`--account-auto-switch`), `autoSwitchAccount` lists the accounts without the conversation's

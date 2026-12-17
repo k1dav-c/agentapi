@@ -186,8 +186,8 @@ accepts settings. Tendyard reapplies your choices after an agent restart or a ne
 makes itself, such as switching modes after plan approval.
 
 In the chat, the composer's toolbar has a menu for the mode and one for the model and effort (on a
-phone in a row of their own above the buttons). With more than one [account](#accounts), the model
-menu also picks the account.
+phone in a row of their own above the buttons). For Claude Code and Codex, the model menu also
+picks the [account](#accounts) and adds one.
 
 ![The permission mode menu: Bypass, Auto, Ask and Plan](screenshots/permission-mode.png)
 
@@ -432,7 +432,8 @@ agentapi account list
 ```
 
 `agentapi account add` creates the directory and prints the command that signs the account in. Run
-it yourself, in any terminal or the chat's; Tendyard doesn't run it on its own. The account keeps its own credentials
+it yourself, in any terminal or the chat's; Tendyard doesn't run it on its own. The chat's
+**Add account…** creates one too, and its login card runs that command in the chat's terminal. The account keeps its own credentials
 (`.credentials.json`, Codex's `auth.json`) and shares the rest with `default` through links: the
 session logs and history (Claude Code's `projects`, `todos`, `file-history`, `plans`; Codex's
 `sessions` and `history.jsonl`, and its databases through `CODEX_SQLITE_HOME`), and your settings,
@@ -444,17 +445,23 @@ and so isn't shared. See [`agentapi account`](cli.md#agentapi-account) for the d
 
 `GET /settings` lists the accounts (`options.accounts`: the name, whether it is signed in, and when
 a usage limit on it resets) and reports the one the agent runs on (`settings.account`).
+`POST /accounts` with `{"name": "work"}` creates an account for the server's agent as
+`agentapi account add` does, and returns it with what it shares and the command that signs it in.
+It doesn't switch to it. It returns 400 for a name an account can't have or an agent without
+accounts, and 409 for an account that exists, `default` included.
 `PUT /settings` with `{"account": "work"}` starts the agent again on that account and the same
 session, as a restart does: the conversation stays. During a turn or a compaction it returns 409, and
 one request can't change both the account and the provider (400). The account is kept with the other settings, so with
 `--state-db` a restart of Tendyard starts on it; one you removed falls back to `default` with a
 warning. An account without credentials makes the agent wait for its
-[login](#logging-in), with the command that signs that account in. After a switch, the usage limits in
+[login](#logging-in), with the command that signs that account in; `PUT /settings` then answers with
+only the accounts in `options`. After a switch, the usage limits in
 the context popover are the new account's, once the agent reports them.
 
-In the chat, the model menu has an Account section once there is more than one account. It marks an
-account that isn't signed in or is limited, with the time the limit ends, and the menu's button
-names the account unless it is `default`.
+In the chat, the model menu has an Account section for Claude Code and Codex. With more than one
+account it lists them, and marks one that isn't signed in or is limited, with the time the limit
+ends; the menu's button names the account unless it is `default`. **Add account…** creates another
+(see [the model menu](chat-ui.md#the-model-menu-selects-the-model-effort-and-provider)).
 
 With `--account-auto-switch` (or `account-auto-switch: true` in the config file), a
 [usage limit](#usage-limits) on one account doesn't stop the work. Tendyard remembers the account as

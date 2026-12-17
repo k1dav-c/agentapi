@@ -171,8 +171,8 @@ AGENTAPI_ALLOWED_ORIGINS='https://example.com http://localhost:3000' agentapi se
   不能執行的沙箱裡；聊天介面用 pdf.js 繪製。`GET /files/find` 會列出工作目錄底下路徑結尾相符的檔案路徑。
 - 從 agent 自己的紀錄（`~/.claude`、`~/.codex`、`~/.pi`）讀取它在工作目錄中先前工作階段的對話、
   sub agent 的步驟和花費，並開啟其中任何一個工作階段。
-- 在這台主機上設定好的[帳號](agents.zh-TW.md#帳號)之間切換 agent。用戶端不能新增、登入或移除
-  帳號，也無法透過 API 讀到它的憑證：每個帳號把憑證放在自己的目錄中，Tendyard 只檢查憑證在不在
+- 在這台主機上設定好的[帳號](agents.zh-TW.md#帳號)之間切換 agent，以及新增帳號（`POST /accounts`；
+  見下文）。用戶端不能讓帳號登入或移除帳號，也無法透過 API 讀到它的憑證：每個帳號把憑證放在自己的目錄中，Tendyard 只檢查憑證在不在
   （終端機則讀得到你的使用者能讀的任何檔案）。帳號之間
   共用工作階段紀錄和設定，所以能讀取一個帳號工作階段的人，也能讀取所有帳號的。
 - 上傳最大 100 MB 的檔案；只有圖片會回傳。
@@ -185,6 +185,15 @@ AGENTAPI_ALLOWED_ORIGINS='https://example.com http://localhost:3000' agentapi se
   pull request 說明（`GET /git/changes`、`POST /git/draft`；見下文）。
 
 只要有其他人連得到伺服器，就請使用 `--api-token`，並搭配 `--bind` 或反向代理。
+
+### 新增帳號只會建立一個目錄
+
+`POST /accounts` 只接受一個名稱。名稱只能用英文字母、數字、`.`、`_` 和 `-`，開頭必須是字母或數字，
+最長 64 個字元，所以一定是 `~/.agentapi/accounts/<agent>/` 底下的一個目錄（`..`、`/` 和開頭的 `.`
+都會回傳 400）。只有那個位置什麼都沒有時才會建立目錄（連結也算有東西，否則回傳 409），權限為
+0700；目錄裡是指向 agent 自己目錄的連結，Claude Code 另外會複製一份 `.claude.json` 中的 MCP 伺服器
+和專案信任設定，絕不包含憑證。Tendyard 從不執行登入：使用者自己在聊天介面的終端機或其他地方執行它
+回傳的指令。這個端點和其他端點一樣需要 API token，hub 的 proxy 也像轉送實例的其他 API 一樣轉送它。
 
 ### 擬稿會執行 agent 的 CLI
 
