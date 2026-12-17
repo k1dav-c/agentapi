@@ -27,7 +27,7 @@ export const binary = path.resolve(process.env.AGENTAPI_BINARY || path.join(repo
 export const olderBinary = process.env.AGENTAPI_OLDER_BINARY ? path.resolve(process.env.AGENTAPI_OLDER_BINARY) : binary;
 
 // The sample project the agent "works on": a static page with a stylesheet, a script, release
-// notes with an image, two commits and uncommitted changes for the Diff tab.
+// notes with an image and as a PDF, two commits and uncommitted changes for the Diff tab.
 export const projectFiles = {
   'README.md': `# my-app
 
@@ -103,6 +103,12 @@ button.addEventListener('click', () => {
   test -- no --> fix[Fix and push again]
   build --> deploy[Copy to the static host]
 `,
+  'docs/README.md': `# Docs
+
+- \`notes.md\`: the release notes
+- \`flow.mmd\`: how a push reaches the static host
+- \`logo.svg\`: the logo
+`,
   'docs/logo.svg': `<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 40 40"><rect width="40" height="40" rx="9" fill="#2563eb"/><path d="M11 27V13l9 9 9-9v14" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
 `,
 };
@@ -126,6 +132,78 @@ localStorage.setItem('theme', 'dark');
 
 See the [README](../README.md) to run the site.
 `;
+// releasePDF writes a small PDF, the release notes as a handout, for the file viewer's PDF preview:
+// two A4 pages of text, rules and a table in the standard Helvetica fonts, written by hand so no
+// tool is needed.
+export const releasePDF = () => {
+  const escape = text => text.replace(/[\\()]/g, ch => `\\${ch}`);
+  const text = (x, y, size, line, bold = false) => `BT /${bold ? 'F2' : 'F1'} ${size} Tf ${x} ${y} Td (${escape(line)}) Tj ET`;
+  const header = page => [
+    '0.145 0.388 0.922 rg 0 806 595 36 re f',
+    `1 1 1 rg ${text(56, 819, 12, 'my-app', true)}`,
+    text(page === 1 ? 470 : 466, 819, 10, page === 1 ? 'Release notes' : 'Measurements'),
+    '0.059 0.09 0.165 rg',
+  ];
+  const page1 = [
+    ...header(1),
+    text(56, 740, 28, 'Release 1.1.0', true),
+    `0.4 0.45 0.55 rg ${text(56, 714, 13, 'January 6, 2026 - a one-page site with a light and a dark theme')} 0.059 0.09 0.165 rg`,
+    '0.886 0.91 0.941 RG 1 w 56 696 m 539 696 l S',
+    text(56, 664, 16, 'What is new', true),
+    ...[
+      '-  A dark theme, switched from the header and remembered per visitor.',
+      '-  The cards stack on narrow screens, below 640 pixels.',
+      '-  The release notes start with the logo.',
+    ].map((line, i) => text(64, 638 - i * 22, 12, line)),
+    text(56, 548, 16, 'Upgrading', true),
+    ...[
+      'Nothing to build: copy the folder to the static host again.',
+      'A visitor who picked the dark theme keeps it; everyone else starts light.',
+    ].map((line, i) => text(56, 522 - i * 20, 12, line)),
+    '0.937 0.965 1 rg 56 396 483 72 re f 0.145 0.388 0.922 rg 56 396 4 72 re f 0.059 0.09 0.165 rg',
+    text(74, 446, 12, 'Tip', true),
+    text(74, 426, 12, 'Open index.html in a browser to try both themes before you deploy.'),
+    text(74, 408, 12, 'The switch is the button at the top right.'),
+  ];
+  const rows = [['Page', 'Size', 'Load time'], ['index.html', '1.2 kB', '40 ms'], ['styles.css', '0.9 kB', '12 ms'], ['app.js', '0.4 kB', '6 ms']];
+  const page2 = [
+    ...header(2),
+    text(56, 740, 20, 'Sizes and load times', true),
+    `0.4 0.45 0.55 rg ${text(56, 716, 12, 'Measured on a phone over 4G, cache empty.')} 0.059 0.09 0.165 rg`,
+    '0.886 0.91 0.941 rg 56 668 483 28 re f 0.059 0.09 0.165 rg',
+    ...rows.flatMap((row, r) => row.map((cell, c) => text(68 + c * 160, 677 - r * 28, 12, cell, r === 0))),
+    '0.886 0.91 0.941 RG 1 w',
+    ...[0, 1, 2, 3, 4].map(r => `56 ${696 - r * 28} m 539 ${696 - r * 28} l S`),
+    text(56, 540, 16, 'Next', true),
+    ...[
+      '-  A print stylesheet for the release notes.',
+      '-  Smaller logo: an SVG of under 500 bytes.',
+    ].map((line, i) => text(64, 514 - i * 22, 12, line)),
+  ];
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [5 0 R 7 0 R] /Count 2 >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>',
+  ];
+  for (const content of [page1, page2]) {
+    const n = objects.length + 1;
+    objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${n + 1} 0 R >>`);
+    const stream = content.join('\n');
+    objects.push(`<< /Length ${Buffer.byteLength(stream)} >>\nstream\n${stream}\nendstream`);
+  }
+  let pdf = '%PDF-1.4\n';
+  const offsets = objects.map((object, i) => {
+    const at = Buffer.byteLength(pdf);
+    pdf += `${i + 1} 0 obj\n${object}\nendobj\n`;
+    return at;
+  });
+  const xref = Buffer.byteLength(pdf);
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${offsets.map(at => `${String(at).padStart(10, '0')} 00000 n \n`).join('')}`;
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return pdf;
+};
+
 export const createProject = async (dir, home) => {
   const write = async (file, text) => {
     await mkdir(path.dirname(path.join(dir, file)), {recursive: true});
@@ -141,6 +219,7 @@ export const createProject = async (dir, home) => {
   git(['add', '-A']);
   git(['commit', '-q', '-m', 'Add the page, its styles and the theme switch'], '2026-01-05T10:00:00Z');
   await write('docs/notes.md', notes);
+  await write('docs/release-1.1.0.pdf', releasePDF());
   git(['add', '-A']);
   git(['commit', '-q', '-m', 'Write the release notes for 1.1.0'], '2026-01-06T09:30:00Z');
   await write('README.md', projectFiles['README.md']
