@@ -651,6 +651,8 @@ default.
 | `GET /files/image` | An image file in the agent's working directory (raster images judged by content, and SVG) |
 | `GET /files/pdf` | A PDF file in the agent's working directory, up to 50 MiB, for the file viewer's preview (ranges answered) |
 | `GET /files/find` | The files below the working directory whose path ends with the one given, ignoring case |
+| `GET /git/changes` | The working directory's git repository: branch, upstream, likely base branch, and the uncommitted changes (staged, unstaged, untracked, conflicted), at most 1,000; `can_draft` says whether `POST /git/draft` works |
+| `POST /git/draft` | `{"kind": "commit"}` (`"staged_only": true` for the staged changes) or `{"kind": "pr"}`: the agent's CLI, run once headless, drafts a commit message (`text`) or a pull request's `title` and `body` from the changes. Claude Code and Codex only (501 otherwise); 409 while another draft runs, 502 when the CLI fails, 504 after 90 seconds. See [Security](security.md#drafts-run-the-agents-cli) |
 
 ### Uploads
 

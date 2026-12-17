@@ -122,6 +122,11 @@ const API_CALLS = [
   "findFile",
   "fileImageURL",
   "getFilePDF",
+  // The uncommitted changes and the drafts of a commit message or pull
+  // request description (GET /git/changes, POST /git/draft; the
+  // Explorer's Changes tab).
+  "getGitChanges",
+  "draftGit",
   "uploadFiles",
 ] as const;
 

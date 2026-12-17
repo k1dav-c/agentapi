@@ -75,6 +75,7 @@ func (s *Server) registerRoutes() {
 	s.registerSubagentRoutes()
 	s.registerFileRoutes()
 	s.registerFilePreviewRoutes()
+	s.registerGitRoutes()
 	s.registerTerminalRoutes()
 	s.registerHandoffRoutes()
 	s.registerConversationRoutes()

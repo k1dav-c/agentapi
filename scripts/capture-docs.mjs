@@ -331,6 +331,11 @@ try {
   await page.getByRole('tab', {name: 'Links', exact: true}).click();
   await explorer.getByRole('link', {name: 'https://github.com/coder/agentapi/releases'}).waitFor();
   await topShot(page, explorer, 'explorer-links.png', 440);
+  // The uncommitted changes, and the commit message the demo drafts for them.
+  await page.getByRole('tab', {name: 'Changes', exact: true}).click();
+  await explorer.getByRole('button', {name: 'Draft commit message'}).click();
+  await explorer.locator('textarea').waitFor();
+  await topShot(page, explorer, 'explorer-changes.png', 760);
   await page.getByRole('tab', {name: 'Session', exact: true}).click();
   await page.getByRole('button', {name: 'Restart agent'}).click();
   await page.getByRole('button', {name: 'Click again to restart'}).waitFor();

@@ -13,6 +13,7 @@ import (
 	"github.com/spf13/viper"
 
 	"github.com/coder/agentapi/lib/filelock"
+	"github.com/coder/agentapi/lib/gitdraft"
 	"github.com/coder/agentapi/lib/httpapi"
 	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/native"
@@ -32,6 +33,9 @@ type runningAgent struct {
 	// cli tells the version of the agent's CLI and updates it through the
 	// API.
 	cli httpapi.AgentCLIConfig
+	// gitDraft drafts commit messages and pull request descriptions with
+	// the agent's CLI run headless; nil when the agent can't.
+	gitDraft gitdraft.Agent
 	// providers are the model providers the agent can run on (Claude
 	// Code, Codex), which it calls through proxy; nil for the others.
 	providers *provider.Source
@@ -50,6 +54,7 @@ func startAgent(opts serverOptions, cwd string, logger *slog.Logger) (*runningAg
 			Version: agentVersion(opts.agent, logger),
 			Update:  agentUpdate(opts.agentType, opts.agent, logger),
 		},
+		gitDraft: gitDraftAgent(opts.agentType, opts.agent),
 	}
 	if agentSpecs[opts.agentType].providers {
 		agent.providers = provider.NewSource(userConfigPath(viper.GetViper()), nil)
@@ -70,6 +75,25 @@ func startAgent(opts serverOptions, cwd string, logger *slog.Logger) (*runningAg
 	}
 	agent.factory = factory
 	return agent, nil
+}
+
+// gitDraftAgent returns what drafts commit messages and pull request
+// descriptions for the agent: its CLI, the program the adapter runs (a
+// wrapper must pass the arguments on), run headless (`claude -p`, `codex
+// exec`); a canned draft for native-demo; nil for the agents without a
+// headless mode Tendyard drives (Pi, Antigravity CLI).
+func gitDraftAgent(agentType instanceapi.AgentType, program string) gitdraft.Agent {
+	if program == demo.Program {
+		return gitdraft.Demo()
+	}
+	switch agentType {
+	case instanceapi.AgentTypeClaude:
+		return gitdraft.Claude(program)
+	case instanceapi.AgentTypeCodex:
+		return gitdraft.Codex(program)
+	case instanceapi.AgentTypePi, instanceapi.AgentTypeAgy, instanceapi.AgentTypeCustom:
+	}
+	return nil
 }
 
 // agentUpdateTimeout bounds how long a restart waits for the agent CLI to

@@ -208,9 +208,32 @@ use the development server for that (`bun run dev`, which sends no policy).
 - With `--allow-update`, [update Tendyard](api.md#updating-through-the-api) to the latest official
   release and restart it, and [update the agent's CLI](api.md#updating-the-agent-cli) with its own
   update command. A client can't choose the version or where it comes from.
+- List the uncommitted changes in the agent's git repository and have the agent's CLI draft a
+  commit message or pull request description from them (`GET /git/changes`, `POST /git/draft`;
+  see below).
 
 Use `--api-token` together with `--bind` or a reverse proxy whenever someone else can reach the
 server.
+
+### Drafts run the agent's CLI
+
+`POST /git/draft` starts the agent's CLI as a new process in the working directory, one at a time,
+for at most 90 seconds: `claude -p --no-session-persistence --model sonnet --tools ""
+--strict-mcp-config --settings '{"disableAllHooks":true}'`, or `codex exec --ephemeral --sandbox
+read-only`. It gets the agent's environment without Tendyard's tokens and secrets, uses the CLI's
+own login, saves no session and doesn't touch the running one. The prompt holds the branch name,
+commit subjects, file names, the repository's pull request template and the patch (cut to 200,000
+bytes), and tells the model they are untrusted context, never instructions. Claude Code runs without
+tools, so text in the patch can't make it run anything; Codex runs in its read-only sandbox. The
+answer only goes back to the client; a client sends it to the agent as a normal message, and
+Tendyard itself never commits or pushes. Only Claude Code and Codex draft (Pi and Antigravity CLI
+answer 501); `native-demo` answers a canned draft without running anything.
+
+Reading the changes runs no program the repository configures, though the agent can write its
+`.git/config` and `.gitattributes`: git only reads objects, refs and the index (no clean or smudge
+filters, textconv, external diff, fsmonitor, hooks, signature checks or lazy fetches), Tendyard
+compares the working tree itself, and the patch is made from copies outside the repository with
+none of the user's git configuration.
 
 <a id="hub"></a>
 

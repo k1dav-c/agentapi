@@ -168,6 +168,18 @@ func TestOutput(t *testing.T) {
 	})
 }
 
+func TestOutputStderr(t *testing.T) {
+	t.Parallel()
+	out, stderr, err := OutputStderr(context.Background(), Command{
+		Program: "sh",
+		Args:    []string{"-c", "cat; echo oops >&2; exit 3"},
+		Stdin:   strings.NewReader("from stdin\n"),
+	}, 100)
+	assert.Error(t, err)
+	assert.Equal(t, "from stdin\n", string(out))
+	assert.Equal(t, "oops\n", string(stderr))
+}
+
 func TestCombinedOutput(t *testing.T) {
 	t.Parallel()
 	out, err := CombinedOutput(context.Background(), Command{Program: "sh", Args: []string{"-c", "echo 12345; echo 6789 >&2; exit 2"}}, 7)

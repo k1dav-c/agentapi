@@ -89,7 +89,8 @@ has the complete commit history.
 
 - Read each [task](docs/chat-ui.md#tasks-and-the-transcript) as a transcript of tool calls, thinking
   and replies, with its cost and Markdown export. The [Session Explorer](docs/chat-ui.md#session-explorer)
-  brings together links, files, the task index, earlier sessions, Restart and webhook settings.
+  brings together links, files, the task index, the uncommitted changes with a commit message or pull
+  request description the agent's CLI drafts, earlier sessions, Restart and webhook settings.
 - Answer approvals, questions and plans with [decision cards](docs/chat-ui.md#requests-and-decision-cards).
   Change [permissions, model and effort](docs/agents.md#settings-permission-mode-model-and-effort)
   during the session: bypass is the default, with auto, ask and plan also available.

@@ -10,6 +10,7 @@ import type {components, paths} from "./api-schema";
 import {ApiError, jsonInit, refusal} from "./http";
 import type {StatusChangeEvent} from "./events";
 import {parseAgentCLI, type AgentCLI, type AgentUpdateWhen} from "./agent-cli";
+import type {GitChanges, GitDraft, GitDraftKind} from "./git-changes";
 
 export interface UploadOptions {
   signal?: AbortSignal;
@@ -451,6 +452,36 @@ export function createChatAPI(baseURL: string) {
         truncated: data.truncated === true,
         binary: data.binary === true,
       };
+    },
+
+    // The uncommitted changes in the agent's working directory's
+    // repository (the Explorer's Changes tab).
+    async getGitChanges(): Promise<GitChanges> {
+      const data = await jsonRequest<Partial<GitChanges>>(route("GET", "/git/changes"), {fallback: "Failed to read the changes"});
+      return {
+        repo: data.repo === true,
+        root: data.root,
+        branch: data.branch,
+        head: data.head,
+        upstream: data.upstream,
+        base: data.base,
+        ahead: data.ahead ?? 0,
+        files: data.files ?? [],
+        truncated: data.truncated === true,
+        can_draft: data.can_draft === true,
+        drafting: data.drafting === true,
+      };
+    },
+
+    // A commit message or pull request description the agent's CLI drafts
+    // from those changes. ApiError 409: another draft runs; 501: the agent
+    // can't; 502: its CLI failed.
+    async draftGit(kind: GitDraftKind, stagedOnly = false): Promise<GitDraft> {
+      const data = await jsonRequest<Partial<GitDraft>>(route("POST", "/git/draft"), {
+        body: stagedOnly ? {kind, staged_only: true} : {kind},
+        fallback: "Failed to draft",
+      });
+      return {...data, kind: data.kind ?? kind, files: data.files ?? 0, truncated: data.truncated === true};
     },
 
     // The uncommitted changes of a file in the agent's working directory.

@@ -574,6 +574,8 @@ hub，或 `agentapi hub join` 寫入的 hub。
 | `GET /files/image` | agent 工作目錄中的圖片檔（點陣圖依內容判斷，以及 SVG） |
 | `GET /files/pdf` | agent 工作目錄中的 PDF 檔，最多 50 MiB，供檔案檢視器預覽（支援 Range 請求） |
 | `GET /files/find` | 工作目錄底下路徑結尾相符的檔案（不分大小寫） |
+| `GET /git/changes` | 工作目錄所在的 git 儲存庫：分支、upstream、推測的基準分支，以及尚未 commit 的變更（staged、unstaged、untracked、conflicted），最多 1,000 筆；`can_draft` 表示 `POST /git/draft` 能不能用 |
+| `POST /git/draft` | `{"kind": "commit"}`（`"staged_only": true` 只看已暫存的變更）或 `{"kind": "pr"}`：以 headless 方式執行一次 agent 的 CLI，從變更擬出 commit 訊息（`text`）或 pull request 的 `title` 和 `body`。只支援 Claude Code 和 Codex（其他回應 501）；另一份草稿進行中時回應 409，CLI 失敗時 502，超過 90 秒 504。見[安全性](security.zh-TW.md#擬稿會執行-agent-的-cli) |
 
 ### 上傳
 

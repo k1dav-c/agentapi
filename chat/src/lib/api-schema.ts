@@ -200,6 +200,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/git/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the uncommitted changes
+         * @description Returns the git repository the agent's working directory is in, its branch, upstream and likely base branch, and the files with uncommitted changes (staged, unstaged, untracked, conflicted). Git only reads the repository's objects, refs and index: Tendyard compares the working tree itself, so no program the repository configures runs (filters, textconv, external diff, fsmonitor, hooks). A file a filter changes (Git LFS, line endings) can show as modified. Outside a repository `repo` is false.
+         */
+        get: operations["get-git-changes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/git/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Draft a commit message or pull request description
+         * @description Runs the agent's CLI once, headless, in the working directory with the changes as its prompt, and returns its draft: `kind` commit gives `text`, a commit message for every uncommitted change (or the staged ones, `staged_only`); `kind` pr gives `title` and `body` for the changes since HEAD left the base branch, including those not committed yet, following the repository's pull request template if it has one. Claude Code runs as `claude -p --no-session-persistence --model sonnet` without tools, MCP servers or hooks; Codex as `codex exec --ephemeral --sandbox read-only`; both with the agent's environment, without Tendyard's secrets, on the CLI's own login. Neither touches the agent's session, and Tendyard never commits or pushes. The patch is cut to 200,000 bytes shared across the files. 400 outside a repository, without changes, or for a pull request without a base branch; 409 while another draft is written; 501 when the agent can't draft (Pi, Antigravity CLI); 502 when the CLI fails (its output says why, e.g. it isn't logged in); 504 after 90 seconds.
+         */
+        post: operations["post-git-draft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/handoff": {
         parameters: {
             query?: never;
@@ -1291,6 +1331,102 @@ export interface components {
             path: string;
             /** @description The path relative to the agent's working directory; absolute for a file in the temporary directory. */
             relative: string;
+        };
+        /**
+         * GitChangeArea
+         * @example staged
+         * @enum {string}
+         */
+        GitChangeArea: "conflicted" | "staged" | "unstaged" | "untracked";
+        /**
+         * GitChangeKind
+         * @example modified
+         * @enum {string}
+         */
+        GitChangeKind: "added" | "conflicted" | "deleted" | "modified" | "type_changed" | "untracked";
+        GitChangedFile: {
+            /** @description staged (in the index), unstaged (only in the working tree), untracked (git doesn't track it and it isn't ignored) or conflicted (an unresolved merge). A file with staged and unstaged changes is listed twice. */
+            area: components["schemas"]["GitChangeArea"];
+            /** @description modified, added, deleted, type_changed (a file became a symlink or the other way round), untracked or conflicted. */
+            change: components["schemas"]["GitChangeKind"];
+            /** @description The file's path relative to the repository's top directory (root), with slashes. */
+            path: string;
+        };
+        GitChangesResponseBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/GitChangesResponseBody.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: int64
+             * @description The commits on HEAD since it left base.
+             */
+            ahead: number;
+            /** @description The branch a pull request would likely go to: the remote's default branch (origin/HEAD), else the first of origin/main, origin/master, main and master that exists and isn't the branch checked out. Empty when none is found. */
+            base?: string;
+            /** @description The branch checked out; empty when HEAD is detached. */
+            branch?: string;
+            /** @description Whether POST /git/draft can draft here: the agent is Claude Code or Codex (or native-demo, which answers a canned draft). */
+            can_draft: boolean;
+            /** @description A draft is being written now. */
+            drafting: boolean;
+            /** @description The changed files: conflicted, staged, unstaged, then untracked; at most 1,000. */
+            files: components["schemas"]["GitChangedFile"][] | null;
+            /** @description HEAD's commit; empty before the first commit. */
+            head?: string;
+            /** @description Whether the agent's working directory is in a git repository; the other fields are empty when it isn't. */
+            repo: boolean;
+            /** @description The repository's top directory, an absolute path. */
+            root?: string;
+            /** @description There are more than 1,000 changed files. */
+            truncated: boolean;
+            /** @description The branch's upstream (origin/main), if it has one. */
+            upstream?: string;
+        };
+        /**
+         * GitDraftKind
+         * @example commit
+         * @enum {string}
+         */
+        GitDraftKind: "commit" | "pr";
+        GitDraftRequestBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/GitDraftRequestBody.json
+             */
+            readonly $schema?: string;
+            /** @description commit: a commit message; pr: a pull request's title and description. */
+            kind: components["schemas"]["GitDraftKind"];
+            /** @description For a commit message: only the staged changes. By default every uncommitted change counts (staged, unstaged and untracked). */
+            staged_only?: boolean;
+        };
+        GitDraftResponseBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/GitDraftResponseBody.json
+             */
+            readonly $schema?: string;
+            /** @description The branch the pull request goes to. */
+            base?: string;
+            /** @description The pull request's description, Markdown. */
+            body?: string;
+            /**
+             * Format: int64
+             * @description How many changed files the draft was made from.
+             */
+            files: number;
+            /** @description What was drafted. */
+            kind: components["schemas"]["GitDraftKind"];
+            /** @description The commit message: a subject line, then an optional body after a blank line. */
+            text?: string;
+            /** @description The pull request's title. */
+            title?: string;
+            /** @description The agent saw only part of the changes: the patch was cut to its budget (200,000 bytes shared across the files) or files were left out. */
+            truncated: boolean;
         };
         HeartbeatBody: {
             /**
@@ -3708,6 +3844,122 @@ export interface operations {
             };
             /** @description Internal Server Error */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-git-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitChangesResponseBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "post-git-draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GitDraftRequestBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitDraftResponseBody"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Implemented */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Gateway Timeout */
+            504: {
                 headers: {
                     [name: string]: unknown;
                 };

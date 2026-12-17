@@ -23,6 +23,7 @@ import (
 
 	"github.com/coder/agentapi/internal/version"
 	"github.com/coder/agentapi/lib/convstate"
+	"github.com/coder/agentapi/lib/gitdraft"
 	"github.com/coder/agentapi/lib/httpmw"
 	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/logctx"
@@ -100,18 +101,21 @@ type Server struct {
 	uploadPruneNow  chan struct{} // nil until startUploadPruning
 	uploadPruneDone chan struct{} // closed once pruning stopped; nil until it starts
 	cwd             string
-	clock           quartz.Clock
-	shutdownCtx     context.Context
-	shutdown        context.CancelFunc
-	queue           messageQueue  // guarded by mu
-	queueLoop       quartz.Waiter // the queue's loop, nil until it starts
-	webhook         *webhook.Dispatcher
-	registry        *instanceRegistry // nil without a registry directory
-	updater         *updater
-	agentCLI        *agentCLI
-	handoff         handoffState
-	updateAgent     func(context.Context)
-	terminal        *shellterm.Terminal // nil without a terminal
+	// gitDraftAgent drafts commit messages and pull request descriptions
+	// (POST /git/draft); nil when the agent can't.
+	gitDraftAgent gitdraft.Agent
+	clock         quartz.Clock
+	shutdownCtx   context.Context
+	shutdown      context.CancelFunc
+	queue         messageQueue  // guarded by mu
+	queueLoop     quartz.Waiter // the queue's loop, nil until it starts
+	webhook       *webhook.Dispatcher
+	registry      *instanceRegistry // nil without a registry directory
+	updater       *updater
+	agentCLI      *agentCLI
+	handoff       handoffState
+	updateAgent   func(context.Context)
+	terminal      *shellterm.Terminal // nil without a terminal
 }
 
 type ServerConfig struct {
@@ -187,6 +191,10 @@ type NativeConfig struct {
 	// the API (agent_cli, POST /agent/update); the zero value does
 	// neither.
 	AgentCLI AgentCLIConfig
+	// GitDraft runs the agent's CLI headless to draft a commit message or
+	// a pull request description (POST /git/draft); nil when the agent
+	// can't (Pi, Antigravity CLI).
+	GitDraft gitdraft.Agent
 	// Prices price the model calls of the agent's sessions; nil is the
 	// built-in prices.
 	Prices *pricing.Table
@@ -327,6 +335,7 @@ func NewServer(ctx context.Context, config ServerConfig) (*Server, error) {
 		allowedOrigins: allowedOrigins,
 		uploads:        uploads,
 		cwd:            config.CWD,
+		gitDraftAgent:  config.Native.GitDraft,
 		clock:          config.Clock,
 		shutdownCtx:    shutdownCtx,
 		shutdown:       shutdownCancel,
