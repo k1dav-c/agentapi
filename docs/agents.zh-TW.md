@@ -383,7 +383,9 @@ agentapi account list
 409；同一個請求不能同時切換帳號和供應商（400）。帳號和其他設定一起保存，所以使用 `--state-db` 時，Tendyard 重新啟動後
 會用它啟動；你移除的帳號會改用 `default`，並
 顯示警告。沒有憑證的帳號會讓 agent 等待[登入](#登入)，並附上讓那個帳號登入的指令；這時
-`PUT /settings` 回應的 `options` 只有帳號。切換後，
+`PUT /settings` 回應的 `options` 只有帳號。agent 等待登入時，`GET /settings` 只列出帳號，也只能
+改帳號：換成另一個帳號（包括 `default`）會不必登入就在那個帳號上啟動 agent，改其他設定則回傳 409。
+切換一被接受，狀態就會回報要切換過去的帳號。切換後，
 context 彈出視窗中的用量限制會在 agent 回報後顯示新帳號的。
 
 在聊天介面中，Claude Code 和 Codex 的模型選單有 Account 區塊。有一個以上的帳號時會列出它們，

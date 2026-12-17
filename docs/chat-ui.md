@@ -320,7 +320,9 @@ Once the account is created, it shows the command that signs it in, and **Switch
 starts the agent again on the new account, where it waits for the login: the login card's **Run in
 terminal** types the account's login command, with its `CLAUDE_CONFIG_DIR` or `CODEX_HOME`, into the
 chat's terminal. During a turn the dialog only creates the account; switch to it from the Account
-section once the turn ends.
+section once the turn ends. While the agent waits for a login, the menu keeps its Account section:
+pick another account, `default` included, to go on without signing in; the login card goes away
+once the agent runs there.
 
 <a id="context-and-usage-limits"></a>
 

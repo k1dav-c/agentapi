@@ -583,6 +583,11 @@ Claude Code 和 Codex 把登入和狀態放在一個目錄中，可以用變數�
   `ApplySettingsAndRelaunch` 就像重新啟動供應商一樣替換 agent：`beginAccountSwitch`
   （`ReasonAccount`）在同一個工作階段上啟動（`restartResumeLocked`），放下用量限制停止的暫停
   狀態，並忘掉舊帳號的用量限制。不接受同時改變帳號和供應商。
+- **登入等待中切換。** 切換被接受後，狀態就會回報新帳號（`onAccountLocked`，啟動時也會呼叫，所以
+  agent 等待登入的帳號就是設定值）。agent 等待登入時沒有 agent 能接受設定，因此 `applySettings` 只放行
+  帳號變更（`accountChangeAwaitingLogin`），`SettingOptions` 只列出帳號；接著 `beginAccountSwitch`
+  會像替換執行中的 agent 一樣替換它：退役會結束等待和它的重試計時器（世代往前推，已在進行的那次啟動
+  會被丟棄），並清除舊帳號的登入要求。登入若先完成，就會留下一個執行中的 agent，切換照常替換它。
 - **新增。** `POST /accounts`（`lib/httpapi/accounts_api.go`，透過 `httpapi.Accounts`：對話的
   `native.Accounts` 加上 `Create`）以 `Store.Create` 建立帳號：名稱由 `CheckName` 檢查，目錄用
   `Mkdir` 建立，所以已存在的目錄（或放在那個位置的連結）會被拒絕，接著像 `Add` 一樣建立連結。它不碰

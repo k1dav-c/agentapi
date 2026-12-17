@@ -285,7 +285,8 @@ Claude Code 和 Codex 的選單最後會有 **Account** 區段。有一個以上
 工作階段紀錄、歷史和設定則共用。建立後會顯示讓它登入的指令，**Switch and sign in** 會在新帳號上
 重新啟動 agent，等待登入：登入卡片的 **Run in terminal** 會把這個帳號的登入指令（帶著它的
 `CLAUDE_CONFIG_DIR` 或 `CODEX_HOME`）輸入到聊天介面的終端機。回合進行中時，對話框只建立帳號；
-等回合結束後再從 Account 區段切換過去。
+等回合結束後再從 Account 區段切換過去。agent 等待登入時，選單仍保有 Account 區段：選擇另一個帳號
+（包括 `default`）就能不登入繼續；agent 在那個帳號上執行後，登入卡片就會消失。
 
 <a id="context-與用量限制"></a>
 

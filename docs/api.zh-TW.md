@@ -549,7 +549,7 @@ hub，或 `agentapi hub join` 寫入的 hub。
 | `POST /interrupt` | 停止執行中的回合 |
 | `GET /requests`、`GET /requests/{id}` | agent 正在等待的請求（核准、提問、計畫），以及最近關閉的請求 |
 | `POST /requests/{id}/respond` | 回覆請求：`option_id`，或以問題為鍵的 `answers`，可另附 `text` |
-| `GET /settings`、`PUT /settings` | 權限模式、模型、推理強度、[模型供應商](providers.zh-TW.md)和[帳號](agents.zh-TW.md#帳號)，以及可選的值（每個供應商過去一小時的狀況；每個帳號是否登入、用量限制何時重置）；PUT 會修改請求內容中列出的欄位。換帳號會在同一個工作階段上重新啟動 agent（回合進行中回傳 409） |
+| `GET /settings`、`PUT /settings` | 權限模式、模型、推理強度、[模型供應商](providers.zh-TW.md)和[帳號](agents.zh-TW.md#帳號)，以及可選的值（每個供應商過去一小時的狀況；每個帳號是否登入、用量限制何時重置）；PUT 會修改請求內容中列出的欄位。換帳號會在同一個工作階段上重新啟動 agent（回合進行中回傳 409）；agent 等待登入時只能改帳號，GET 也只列出帳號 |
 | `POST /accounts` | 為 agent（Claude Code、Codex）建立[帳號](agents.zh-TW.md#帳號)，和 `agentapi account add` 一樣，但不會讓它登入或切換過去：回傳帳號、它共用了什麼，以及讓它登入的指令（名稱不合規則或 agent 沒有帳號功能時回傳 400，已存在時回傳 409） |
 | `POST /compact` | 壓縮 agent 的 context（Codex、Pi） |
 | `POST /login/retry` | 回報 `login_required` 期間，立刻再檢查一次 agent 的登入（不需要登入時回傳 409） |

@@ -732,6 +732,15 @@ starting the agent with another value.
   (`ReasonAccount`) starts one on the same session (`restartResumeLocked`), drops the hold of a
   limit stop and forgets the old account's rate limits. A change of account and provider at once is
   refused.
+- **During a login wait.** The status reports the new account once a switch is accepted
+  (`onAccountLocked`, which a launch calls too, so the account an agent waits for the login of is
+  the setting). While the agent waits for a login, no agent takes settings, so `applySettings` lets
+  only an account change through (`accountChangeAwaitingLogin`) and `SettingOptions` lists the
+  accounts only;
+  `beginAccountSwitch` then replaces the waiting conversation like a running one: retiring ends the
+  wait and its retry timer (the generation moves on, so a start of it already under way is
+  dropped), and the old account's login is cleared. A login that completes first leaves a running
+  agent, which the switch replaces as usual.
 - **Adding one.** `POST /accounts` (`lib/httpapi/accounts_api.go`, through `httpapi.Accounts`, the
   conversation's `native.Accounts` with `Create`) makes an account with `Store.Create`: the name
   checked by `CheckName`, the directory made with `Mkdir` so an existing one (or a link in its place)

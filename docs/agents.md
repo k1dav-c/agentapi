@@ -455,7 +455,10 @@ one request can't change both the account and the provider (400). The account is
 `--state-db` a restart of Tendyard starts on it; one you removed falls back to `default` with a
 warning. An account without credentials makes the agent wait for its
 [login](#logging-in), with the command that signs that account in; `PUT /settings` then answers with
-only the accounts in `options`. After a switch, the usage limits in
+only the accounts in `options`. While the agent waits for a login, `GET /settings` lists only the
+accounts and only the account can change: another account, `default` included, starts the agent on
+it without the login, and any other setting returns 409. The status reports the account a switch
+goes to as soon as the switch is accepted. After a switch, the usage limits in
 the context popover are the new account's, once the agent reports them.
 
 In the chat, the model menu has an Account section for Claude Code and Codex. With more than one
