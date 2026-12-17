@@ -345,7 +345,7 @@ func NewServer(ctx context.Context, config ServerConfig) (*Server, error) {
 
 	s.startWebhook(config)
 	s.registry = newInstanceRegistry(config.RegistryDir, bind, config.RestartsInPlace, auth != nil, dispatcher, config.Clock, logger)
-	s.startSpend()
+	(&spendReporter{store: history, emitter: emitter, logger: logger}).start(s.shutdownCtx)
 	s.providers.startHealth(s.shutdownCtx)
 	// Without a state database, a restart in place carries the agent's
 	// session, which the next run resumes if it can read its log.

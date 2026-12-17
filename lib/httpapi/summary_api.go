@@ -5,6 +5,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/coder/agentapi/lib/convstate"
 	"github.com/coder/agentapi/lib/instanceapi"
 )
 
@@ -13,25 +14,34 @@ type SummaryResponse struct {
 	Body instanceapi.SummaryBody
 }
 
-func (s *Server) getSummary(_ context.Context, _ *struct{}) (*SummaryResponse, error) {
-	s.providers.refreshHealth()
-	return &SummaryResponse{Body: s.emitter.Summary()}, nil
+// summaryAPI serves the summary a client that watches many AgentAPIs
+// shows of this one; refresh brings what isn't kept up to date by events
+// (the providers' health) up to date first.
+type summaryAPI struct {
+	emitter *convstate.EventEmitter
+	refresh func()
 }
 
-func (s *Server) markSeen(_ context.Context, _ *struct{}) (*SummaryResponse, error) {
-	s.providers.refreshHealth()
-	return &SummaryResponse{Body: s.emitter.MarkSeen()}, nil
+func (a *summaryAPI) getSummary(_ context.Context, _ *struct{}) (*SummaryResponse, error) {
+	a.refresh()
+	return &SummaryResponse{Body: a.emitter.Summary()}, nil
+}
+
+func (a *summaryAPI) markSeen(_ context.Context, _ *struct{}) (*SummaryResponse, error) {
+	a.refresh()
+	return &SummaryResponse{Body: a.emitter.MarkSeen()}, nil
 }
 
 func (s *Server) registerSummaryRoutes() {
-	huma.Post(s.api, "/tasks/seen", s.markSeen, func(o *huma.Operation) {
+	a := &summaryAPI{emitter: s.emitter, refresh: s.providers.refreshHealth}
+	huma.Post(s.api, "/tasks/seen", a.markSeen, func(o *huma.Operation) {
 		o.Summary = "Mark the tasks seen"
 		o.Description = "Records that a client showed the conversation to the user now, so the tasks that ended " +
 			"until now are read: the summary's unread is false until a task ends again. Every client of this " +
 			"AgentAPI shares it: the chat calls it while it shows the conversation, and summary clients get " +
 			"summary_update. Returns the summary."
 	})
-	huma.Get(s.api, "/summary", s.getSummary, func(o *huma.Operation) {
+	huma.Get(s.api, "/summary", a.getSummary, func(o *huma.Operation) {
 		o.Summary = "Get a summary of the agent"
 		o.Description = "Returns what a client that watches many AgentAPIs shows of one in a single response: " +
 			"who it is (instance), whether the agent works or waits, why it waits for the user (attention), " +
