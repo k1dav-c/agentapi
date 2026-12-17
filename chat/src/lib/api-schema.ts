@@ -4,6 +4,26 @@
  */
 
 export interface paths {
+    "/accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create an account
+         * @description Creates a subscription account for the agent (Claude Code, Codex), as `agentapi account add <agent> <name>` does: the directory ~/.agentapi/accounts/<agent>/<name> with links to what the accounts share with the agent's own directory (the session logs, history, settings and skills; a new Claude Code account also gets the MCP servers and project trust of its .claude.json). It doesn't sign the account in or switch the agent to it: it returns the command that signs it in, which the user runs, and `PUT /settings {"account"}` switches to it, after which the agent waits for its login. GET /settings lists it from then on. 400 for a name an account can't have or an agent without accounts (Pi, agy); 409 for an account that exists, default included.
+         */
+        post: operations["post-accounts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/agent/update": {
         parameters: {
             query?: never;
@@ -620,12 +640,12 @@ export interface paths {
         };
         /**
          * Get the agent's settings
-         * @description Returns the agent's permission mode, model and reasoning effort, and the values they can take. The current settings are also part of GET /status and `status_change` events. For agents with the settings capability; returns 409 while the agent restarts or waits for a login.
+         * @description Returns the agent's permission mode, model and reasoning effort, and the values they can take. The current settings are also part of GET /status and `status_change` events. For agents with the settings capability; returns 409 while the agent restarts, and while it waits for a login, except for an agent with accounts, whose options are then the accounts only (`models` and `permission_modes` empty).
          */
         get: operations["get-settings"];
         /**
          * Change the agent's settings
-         * @description Changes the settings that are set in the body and leaves the others: `permission_mode` (bypass, auto, ask or plan, as the agent offers), `model` (one of the model ids GET /settings lists) and `effort` (one of the model's efforts), `provider` (default or one of the providers GET /settings lists) and `account` (default or one of the accounts GET /settings lists). A provider or account change starts the agent again on the same session; change them one at a time (400 otherwise), and not during a turn (409). A change made during a turn may apply from the next one (Codex). The agent that replaces this one after a restart, a new login or an AgentAPI restart (with --state-db) gets the chosen settings too. Returns 400 for a value a setting can't take and 409 while the agent restarts or waits for a login.
+         * @description Changes the settings that are set in the body and leaves the others: `permission_mode` (bypass, auto, ask or plan, as the agent offers), `model` (one of the model ids GET /settings lists) and `effort` (one of the model's efforts), `provider` (default or one of the providers GET /settings lists) and `account` (default or one of the accounts GET /settings lists). A provider or account change starts the agent again on the same session; change them one at a time (400 otherwise), and not during a turn (409). A change made during a turn may apply from the next one (Codex). A switch to an account that isn't signed in answers once the agent waits for its login (`login_required` in GET /status), with only the accounts in `options`. While the agent waits for a login, only `account` can change: another account starts the agent on it, and any other setting returns 409. The agent that replaces this one after a restart, a new login or an AgentAPI restart (with --state-db) gets the chosen settings too. Returns 400 for a value a setting can't take and 409 while the agent restarts.
          */
         put: operations["put-settings"];
         post?: never;
@@ -1007,6 +1027,12 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AccountLinkFailure: {
+            /** @description Why it couldn't be linked. */
+            error: string;
+            /** @description The entry of the agent's own directory, e.g. settings.json. */
+            name: string;
+        };
         AccountOption: {
             /**
              * Format: date-time
@@ -1176,6 +1202,36 @@ export interface components {
              * @description How many model calls the session made.
              */
             total_calls: number;
+        };
+        CreateAccountRequestBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/CreateAccountRequestBody.json
+             */
+            readonly $schema?: string;
+            /** @description The account's name, its directory under ~/.agentapi/accounts/<agent>/: letters, digits, '.', '_' and '-', starting with a letter or digit, at most 64 characters. Not default, the agent's own directory. */
+            name: string;
+        };
+        CreateAccountResponseBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/CreateAccountResponseBody.json
+             */
+            readonly $schema?: string;
+            /** @description The new account, as GET /settings lists it: not signed in. */
+            account: components["schemas"]["AccountOption"];
+            /** @description The account's directory, its CLAUDE_CONFIG_DIR or CODEX_HOME. */
+            dir: string;
+            /** @description Shared entries that couldn't be linked; missing when all were. */
+            failed?: components["schemas"]["AccountLinkFailure"][];
+            /** @description What the account has of its own in place of a shared entry; empty for a new account. */
+            kept: string[];
+            /** @description The command that signs the account in, with its CLAUDE_CONFIG_DIR or CODEX_HOME, to run in a terminal on this machine. AgentAPI never runs it. */
+            login_command: string;
+            /** @description What the account shares with the agent's own directory (links to it): the session logs and history, and the settings, instructions, skills and commands the agent's own directory has. */
+            shared: string[];
         };
         DeleteMessagesResponseBody: {
             /**
@@ -3149,6 +3205,66 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    "post-accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateAccountRequestBody"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateAccountResponseBody"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "post-agent-update": {
         parameters: {
             query?: never;

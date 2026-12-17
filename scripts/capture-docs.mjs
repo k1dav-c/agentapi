@@ -794,7 +794,7 @@ try {
   await claude.keyboard.press('Escape');
   await claude.context().close();
   // The model menu's accounts: work hits its usage limit, and the agent goes back to the default
-  // account, so the menu shows one account limited and one not signed in.
+  // account, so the menu shows one account limited and one not signed in, then Add account….
   await posing.request('/settings', 'PUT', {account: 'work'});
   await posing.idle();
   await posing.send('Summarize the release notes; stop at the usage limit.');
@@ -804,6 +804,7 @@ try {
   const accountPage = await openPage(browser, posing.base);
   await accountPage.locator('button[title="Model and reasoning effort"]').click();
   await accountPage.getByRole('menuitemradio', {name: /personal/}).waitFor();
+  await accountPage.getByRole('menuitem', {name: 'Add account…'}).waitFor();
   await regionShot(accountPage, 'account-menu.png', [accountPage.getByRole('menu'), accountPage.locator('form:has(textarea[aria-label="Task message"])')]);
   await accountPage.context().close();
 

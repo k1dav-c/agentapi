@@ -111,6 +111,28 @@ export function accountChoices(options: SettingOptions | null): AccountOption[] 
   return accounts.length > 1 ? accounts : [];
 }
 
+// Whether the agent runs on accounts (Claude Code, Codex): then the model
+// menu has the Account section, with Add account… even while default is
+// the only one.
+export function hasAccounts(options: SettingOptions | null): boolean {
+  return (options?.accounts?.length ?? 0) > 0;
+}
+
+// The longest name an account can have: it names a directory.
+const ACCOUNT_NAME_MAX = 64;
+
+// Why name can't be a new account's, as the server checks it
+// (lib/accounts.CheckName); empty when it can, or while nothing is typed.
+// existing are the accounts there are, default among them.
+export function accountNameError(name: string, existing: readonly string[]): string {
+  if (name === "") return "";
+  if (name === DEFAULT_ACCOUNT || existing.includes(name)) return `There is an account named ${name} already.`;
+  if (name.length > ACCOUNT_NAME_MAX) return `At most ${ACCOUNT_NAME_MAX} characters.`;
+  if (!/^[A-Za-z0-9]/.test(name)) return "Start with a letter or a digit.";
+  if (!/^[A-Za-z0-9._-]+$/.test(name)) return "Use letters, digits, '.', '_' and '-' only.";
+  return "";
+}
+
 // What an account's menu item says under its name: that it isn't signed
 // in, or until when a usage limit holds; empty otherwise.
 export function accountNote(account: AccountOption, now: number, locale?: string): string {

@@ -160,7 +160,7 @@ Tendyard 會在 agent 重新啟動或重新登入後，再次套用你選擇的�
 Tendyard 重新啟動後也會還原設定。agent 自行變更的設定，例如核准計畫後切換的模式，也會反映在介面上。
 
 在聊天介面中，輸入框的工具列有一個模式選單，以及一個模型與推理強度的選單（手機上會放在按鈕
-上方的獨立一列）。有一個以上的[帳號](#帳號)時，模型選單也可以選帳號。
+上方的獨立一列）。Claude Code 和 Codex 的模型選單也可以選[帳號](#帳號)、新增帳號。
 
 ![權限模式選單：Bypass、Auto、Ask 和 Plan](screenshots/permission-mode.png)
 
@@ -364,7 +364,8 @@ agentapi account list
 ```
 
 `agentapi account add` 會建立目錄，並印出讓這個帳號登入的指令。請自己在任何終端機或聊天介面的
-終端機執行；Tendyard 不會自行執行。帳號保有自己的憑證（`.credentials.json`、Codex 的 `auth.json`），其餘透過連結與
+終端機執行；Tendyard 不會自行執行。聊天介面的 **Add account…** 也能建立帳號，登入卡片會把那道指令
+輸入到聊天介面的終端機。帳號保有自己的憑證（`.credentials.json`、Codex 的 `auth.json`），其餘透過連結與
 `default` 共用：工作階段紀錄和歷史（Claude Code 的 `projects`、`todos`、`file-history`、
 `plans`；Codex 的 `sessions` 和 `history.jsonl`，以及透過 `CODEX_SQLITE_HOME` 共用的資料庫），
 還有你的設定、指示、skills 和指令（`settings.json`、`CLAUDE.md`、`config.toml`、`AGENTS.md`、
@@ -374,15 +375,22 @@ agentapi account list
 [`agentapi account`](cli.zh-TW.md#agentapi-account)。
 
 `GET /settings` 會列出帳號（`options.accounts`：名稱、是否已登入，以及它的用量限制何時重置），
-並回報 agent 目前使用的帳號（`settings.account`）。`PUT /settings` 帶 `{"account": "work"}`
+並回報 agent 目前使用的帳號（`settings.account`）。`POST /accounts` 帶 `{"name": "work"}` 會像
+`agentapi account add` 一樣為伺服器的 agent 建立帳號，並回傳這個帳號、它共用了什麼，以及讓它登入的
+指令，但不會切換過去。名稱不合規則或 agent 沒有帳號功能時回傳 400，帳號已存在（包括 `default`）時
+回傳 409。`PUT /settings` 帶 `{"account": "work"}`
 會在那個帳號、同一個工作階段上重新啟動 agent，和重新啟動一樣，對話會保留。回合或壓縮進行中時回傳
 409；同一個請求不能同時切換帳號和供應商（400）。帳號和其他設定一起保存，所以使用 `--state-db` 時，Tendyard 重新啟動後
 會用它啟動；你移除的帳號會改用 `default`，並
-顯示警告。沒有憑證的帳號會讓 agent 等待[登入](#登入)，並附上讓那個帳號登入的指令。切換後，
+顯示警告。沒有憑證的帳號會讓 agent 等待[登入](#登入)，並附上讓那個帳號登入的指令；這時
+`PUT /settings` 回應的 `options` 只有帳號。agent 等待登入時，`GET /settings` 只列出帳號，也只能
+改帳號：換成另一個帳號（包括 `default`）會不必登入就在那個帳號上啟動 agent，改其他設定則回傳 409。
+切換一被接受，狀態就會回報要切換過去的帳號。切換後，
 context 彈出視窗中的用量限制會在 agent 回報後顯示新帳號的。
 
-在聊天介面中，有一個以上的帳號時，模型選單會多出 Account 區塊，標示尚未登入或受限制的帳號，
-以及限制結束的時間；不是 `default` 時，選單按鈕也會顯示帳號名稱。
+在聊天介面中，Claude Code 和 Codex 的模型選單有 Account 區塊。有一個以上的帳號時會列出它們，
+標示尚未登入或受限制的帳號，以及限制結束的時間；不是 `default` 時，選單按鈕也會顯示帳號名稱。
+**Add account…** 可以再建立一個（見[模型選單](chat-ui.zh-TW.md#模型選單可選擇模型推理強度與供應商)）。
 
 使用 `--account-auto-switch`（或設定檔中的 `account-auto-switch: true`）時，一個帳號的
 [用量限制](#達到用量限制時)不會讓工作停下。Tendyard 會記住這個帳號在重置前受到限制（agent 沒說

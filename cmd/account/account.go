@@ -84,17 +84,9 @@ func addCmd(root func() (string, error)) *cobra.Command {
 func writeAdded(out io.Writer, s accounts.Store, name, dir string, links []accounts.Link) {
 	home, _ := s.DefaultDir()
 	_, _ = fmt.Fprintf(out, "The %s account %s is %s.\n", s.Agent, name, dir)
-	var linked, kept []string
-	for _, l := range links {
-		switch {
-		case l.Err != nil:
-			_, _ = fmt.Fprintf(out, "Couldn't share %s: %v\n", l.Name, l.Err)
-		case l.Outcome == accounts.Linked || l.Outcome == accounts.Unchanged:
-			linked = append(linked, l.Name)
-		case l.Outcome == accounts.Kept:
-			kept = append(kept, l.Name)
-		case l.Outcome == accounts.Absent:
-		}
+	linked, kept, failed := accounts.Shared(links)
+	for _, l := range failed {
+		_, _ = fmt.Fprintf(out, "Couldn't share %s: %v\n", l.Name, l.Err)
 	}
 	if len(linked) > 0 {
 		_, _ = fmt.Fprintf(out, "Shared with %s: %s.\n", home, strings.Join(linked, ", "))

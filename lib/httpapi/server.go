@@ -85,6 +85,7 @@ type Server struct {
 	providers *provider.Source     // the model providers, which name the costs'; nil for none
 	ledger    *ledgerWriter        // appends to the provider ledger
 	proxy     *providerproxy.Proxy // where the agent calls the model providers; nil without them
+	accounts  Accounts             // the agent's accounts (POST /accounts); nil without them
 	stateDB   *statedb.DB          // nil unless the conversation is kept
 	// queueStoreMu guards what storeQueue last stored in stateDB: the
 	// queue, its last ID and the version of the queue they are.
@@ -214,8 +215,9 @@ type NativeConfig struct {
 	// Claude Code call is the agent's own.
 	ProviderLedger *providerlog.Ledger
 	// Accounts are the subscription accounts the agent can switch
-	// between (Claude Code, Codex: lib/accounts); nil offers none.
-	Accounts native.Accounts
+	// between and the user can add to (Claude Code, Codex: lib/accounts);
+	// nil offers none.
+	Accounts Accounts
 	// Policy is the conversation's: whether it continues a turn a usage
 	// limit stopped, and how long it waits before it tries a failed turn
 	// again or starts an agent that exited again.
@@ -348,6 +350,7 @@ func NewServer(ctx context.Context, config ServerConfig) (*Server, error) {
 		stateDB:        stateDB,
 		sessions:       history,
 		providers:      config.Native.Providers,
+		accounts:       config.Native.Accounts,
 	}
 	// Clients follow the queue through queue_update events, and the state
 	// database has every change: a message that went out isn't sent again

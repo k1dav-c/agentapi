@@ -89,7 +89,7 @@ flowchart TB
 | `lib/native/claude`、`codex`、`pi`、`agy` | 每種 agent 協定各一個 adapter |
 | `lib/provider/` | agent 可以用來取代自己供應商的[模型供應商](#模型供應商)：`Provider` 和它的檢查、模型價格（`prices.go`：`ModelPrice`、`PriceTable`、`Source.Prices`）、`Source`（設定檔的 `providers` 區段，有變動就重新讀取，接著是 hub 的；供應商列出的模型保留 10 分鐘），以及 `HubSync`：每分鐘向 hub 取得供應商，以 hub 的 secret 加密（`Seal`、`Open`） |
 | `lib/providerproxy/` | agent 呼叫模型供應商時經過的[供應商代理](#模型供應商)，讓 agent 永遠拿不到金鑰：從第一次 `Endpoint` 起在 `127.0.0.1` 上監聽，每個行程一個 token，把 `/<id>/anthropic/…` 和 `/<id>/openai/…` 帶上金鑰轉送給供應商，並記錄每個供應商過去一小時的狀況 |
-| `lib/accounts/` | Claude Code 和 Codex 可以使用的[帳號](#帳號)：每個帳號是 `~/.agentapi/accounts/<agent>/` 下的一個目錄，agent 自己的目錄是 `default`；建立帳號並連結共用的部分（`Store.Add`、`Link`）、列出帳號與是否已登入、移除帳號、以某個帳號啟動 agent 的變數（`Env`），以及用量限制後的下一個帳號（`Next`） |
+| `lib/accounts/` | Claude Code 和 Codex 可以使用的[帳號](#帳號)：每個帳號是 `~/.agentapi/accounts/<agent>/` 下的一個目錄，agent 自己的目錄是 `default`；建立帳號並連結共用的部分（`Store.Add`、`Link`；`POST /accounts` 用的 `Store.Create` 只建立新帳號）、列出帳號與是否已登入、移除帳號、以某個帳號啟動 agent 的變數（`Env`），以及用量限制後的下一個帳號（`Next`） |
 | `lib/providerlog/` | 供應商帳本，設定檔旁的 `provider-ledger.jsonl`：記錄每個 Claude Code 或 Codex 工作階段從什麼時候起用哪個[模型供應商](#模型供應商)，Claude Code 的呼叫靠它歸到供應商 |
 | `lib/native/agentio` | 這些 adapter 執行 agent 時共用的部分：行程與它的迴圈（`Host`）、寫入 stdin、把回應對應到等待中的請求、agent 請求的回答進度（`Answer`）、寬鬆解碼與協定變動警告、快照節流、記錄回合的 `TurnGate`（是否有回合在跑、回合編號、是否被中斷），以及 `pi` 和 `agy` adapter 共用的骨架 `Session`：行程與它的迴圈、agent 是否已啟動或已結束、回合、輸出結束時的處理、先中斷進行中回合再關閉，以及快照與中斷逾時的喚醒；各 adapter 用 `SessionHooks` 接上自己的協定 |
 | `lib/native/jsonrpc` | `codex` 和 `agy` adapter 使用的 JSON-RPC 2.0：訊息格式，以及送出請求、通知與回應，並把回應對應到等待中請求的 `Client` |
@@ -583,6 +583,16 @@ Claude Code 和 Codex 把登入和狀態放在一個目錄中，可以用變數�
   `ApplySettingsAndRelaunch` 就像重新啟動供應商一樣替換 agent：`beginAccountSwitch`
   （`ReasonAccount`）在同一個工作階段上啟動（`restartResumeLocked`），放下用量限制停止的暫停
   狀態，並忘掉舊帳號的用量限制。不接受同時改變帳號和供應商。
+- **登入等待中切換。** 切換被接受後，狀態就會回報新帳號（`onAccountLocked`，啟動時也會呼叫，所以
+  agent 等待登入的帳號就是設定值）。agent 等待登入時沒有 agent 能接受設定，因此 `applySettings` 只放行
+  帳號變更（`accountChangeAwaitingLogin`），`SettingOptions` 只列出帳號；接著 `beginAccountSwitch`
+  會像替換執行中的 agent 一樣替換它：退役會結束等待和它的重試計時器（世代往前推，已在進行的那次啟動
+  會被丟棄），並清除舊帳號的登入要求。登入若先完成，就會留下一個執行中的 agent，切換照常替換它。
+- **新增。** `POST /accounts`（`lib/httpapi/accounts_api.go`，透過 `httpapi.Accounts`：對話的
+  `native.Accounts` 加上 `Create`）以 `Store.Create` 建立帳號：名稱由 `CheckName` 檢查，目錄用
+  `Mkdir` 建立，所以已存在的目錄（或放在那個位置的連結）會被拒絕，接著像 `Add` 一樣建立連結。它不碰
+  對話；下一次 `SettingOptions` 就會列出它。切換到尚未登入的帳號後，agent 會等待登入，沒有 agent
+  才知道的選項，所以 `PUT /settings` 回應的選項只有帳號。
 - **用量限制。** 用量限制停止會記錄發生的帳號，直到限制重置（`StoredState.AccountLimits`；agent
   沒說時為一小時）。使用 `Policy.AccountAutoSwitch`（`--account-auto-switch`）時，
   `autoSwitchAccount` 在不持有對話鎖的情況下列出帳號，接著若停止仍是當初那一次、也沒有回合開始，

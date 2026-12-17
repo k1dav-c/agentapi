@@ -214,6 +214,7 @@ codex   work     yes        /home/me/.agentapi/accounts/codex/work
   agent that saves a shared file anew (Claude Code may rewrite `settings.json`) replaces the link with
   the account's own copy, which `add` names. Remove it and run `add` again to share the default's.
   The server also links what is missing before it starts the agent on an account.
+  The chat's **Add account…** (`POST /accounts`) creates a new account the same way.
 - `list [claude|codex]` shows each account and whether its credentials are there: the credentials
   file (`.credentials.json`, `auth.json`), or for Claude Code on macOS, whose credentials are in the
   keychain, the account named in `.claude.json`. It doesn't read or check them. `--json` prints the

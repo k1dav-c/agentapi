@@ -79,6 +79,8 @@ export type {QueuedMessage} from "@/lib/queue";
 const API_CALLS = [
   // GET /settings: the settings and the values they can take.
   "getSettings",
+  // POST /accounts: a new account for the agent (Claude Code, Codex).
+  "createAccount",
   // POST /compact (agents with the compact capability).
   "compact",
   // Continuing the turn a usage limit stopped, now or once the limit

@@ -69,6 +69,7 @@ func guard[I, O any](check func() error, handler func(context.Context, *I) (*O, 
 func (s *Server) registerRoutes() {
 	s.registerAuthRoutes()
 	s.registerNativeRoutes()
+	s.registerAccountRoutes()
 	s.registerLimitRoutes()
 	s.registerRetryRoutes()
 	s.registerSessionRoutes()

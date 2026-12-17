@@ -191,7 +191,7 @@ codex   work     yes        /home/me/.agentapi/accounts/codex/work
   一次 `add` 會連結預設目錄之後新增的部分，並保留帳號自己的檔案：agent 重新儲存共用檔案時
   （Claude Code 可能改寫 `settings.json`），會以帳號自己的副本取代連結，`add` 會列出這些檔案。
   刪掉它再執行 `add`，就會改回共用預設目錄的檔案。伺服器在以某個帳號啟動 agent 前，也會補上缺少
-  的連結。
+  的連結。聊天介面的 **Add account…**（`POST /accounts`）也用同樣的方式建立新帳號。
 - `list [claude|codex]` 顯示每個帳號，以及它的憑證是否存在：憑證檔（`.credentials.json`、
   `auth.json`），或 macOS 上憑證存在鑰匙圈中的 Claude Code，則看 `.claude.json` 記錄的帳號。
   它不會讀取或檢查憑證。`--json` 以 JSON 依 agent 輸出帳號。

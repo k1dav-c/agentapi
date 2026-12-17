@@ -380,9 +380,21 @@ func (c *Conversation) configurable() (Configurable, int, error) {
 	return configurable, c.generation, nil
 }
 
-// SettingOptions reports the values the settings can take.
+// SettingOptions reports the values the settings can take. While the
+// agent waits for a login, they are the accounts only (an agent with
+// accounts); otherwise it returns ErrNotStarted then.
 func (c *Conversation) SettingOptions(ctx context.Context) (SettingOptions, error) {
 	configurable, gen, err := c.configurable()
+	if errors.Is(err, ErrNotStarted) {
+		c.mu.Lock()
+		awaiting := c.cfg.Accounts != nil && c.awaitingLoginLocked()
+		c.mu.Unlock()
+		if awaiting {
+			// Only the account can change while the agent waits for a
+			// login, to one that may need none.
+			return SettingOptions{PermissionModes: []agentstate.PermissionMode{}, Models: []ModelOption{}, Accounts: c.accountOptions()}, nil
+		}
+	}
 	if err != nil {
 		return SettingOptions{}, err
 	}
@@ -432,6 +444,11 @@ func (c *Conversation) unlockSettings() { <-c.settingsLock }
 
 // applySettings is ApplySettings with the settings lock held.
 func (c *Conversation) applySettings(ctx context.Context, s agentstate.Settings) error {
+	if s.Account != "" {
+		if handled, err := c.accountChangeAwaitingLogin(s); handled {
+			return err
+		}
+	}
 	configurable, gen, err := c.configurable()
 	if err != nil {
 		return err

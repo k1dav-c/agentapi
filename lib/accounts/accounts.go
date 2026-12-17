@@ -51,8 +51,15 @@ func ParseAgent(name string) (Agent, error) {
 	return "", fmt.Errorf("%q has no accounts: accounts are for claude and codex", name)
 }
 
-// ErrNotFound is returned for an account that has no directory.
-var ErrNotFound = errors.New("no such account")
+var (
+	// ErrNotFound is returned for an account that has no directory.
+	ErrNotFound = errors.New("no such account")
+	// ErrExists is returned by Create for an account that is there
+	// already: default, or one with a directory.
+	ErrExists = errors.New("the account exists")
+	// ErrInvalidName is returned for a name no added account can have.
+	ErrInvalidName = errors.New("invalid account name")
+)
 
 // namePattern is what an account's name may be: it names a directory.
 var namePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
@@ -61,9 +68,9 @@ var namePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
 func CheckName(name string) error {
 	switch {
 	case name == Default:
-		return fmt.Errorf("%q is the agent's own directory, which is always an account", Default)
+		return fmt.Errorf("%w: %q is the agent's own directory, which is always an account", ErrInvalidName, Default)
 	case !namePattern.MatchString(name):
-		return fmt.Errorf("invalid account name %q: use letters, digits, '.', '_' and '-', starting with a letter or digit, at most 64", name)
+		return fmt.Errorf("%w %q: use letters, digits, '.', '_' and '-', starting with a letter or digit, at most 64", ErrInvalidName, name)
 	}
 	return nil
 }
@@ -281,16 +288,91 @@ func (s Store) Add(name string) (string, []Link, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", nil, err
 	}
-	links, err := s.Link(name)
+	links, err := s.complete(name, dir)
 	if err != nil {
 		return "", nil, err
+	}
+	return dir, links, nil
+}
+
+// Created is an account Create made.
+type Created struct {
+	// Account is not signed in: its credentials are its own.
+	Account Account
+	// Links are what Link did with each shared entry.
+	Links []Link
+	// LoginCommand signs it in (LoginCommand), which the user runs.
+	LoginCommand string
+}
+
+// Create creates the account name as Add does, but only a new one: it
+// returns ErrExists for default or an account with a directory, and
+// ErrInvalidName for a name an account can't have. The name is the
+// directory's last element and nothing else (CheckName), so the account
+// is always in the agent's directory under Root. It never signs the
+// account in.
+func (s Store) Create(name string) (Created, error) {
+	if name == Default {
+		return Created{}, fmt.Errorf("%w: %q is the agent's own directory", ErrExists, Default)
+	}
+	if err := CheckName(name); err != nil {
+		return Created{}, err
+	}
+	dir := s.Dir(name)
+	if err := os.MkdirAll(filepath.Dir(dir), 0o700); err != nil {
+		return Created{}, err
+	}
+	// Mkdir, not MkdirAll: it fails for anything already there, a link
+	// included, so two creates of one name can't both succeed.
+	if err := os.Mkdir(dir, 0o700); errors.Is(err, fs.ErrExist) {
+		return Created{}, fmt.Errorf("%w: %s %s", ErrExists, s.Agent, name)
+	} else if err != nil {
+		return Created{}, err
+	}
+	links, err := s.complete(name, dir)
+	if err != nil {
+		// Only what this call made: links and the seeded .claude.json.
+		_ = os.RemoveAll(dir)
+		return Created{}, err
+	}
+	return Created{
+		Account:      Account{Name: name, Dir: dir, SignedIn: s.signedIn(dir, false)},
+		Links:        links,
+		LoginCommand: s.LoginCommand(name),
+	}, nil
+}
+
+// complete links what the accounts share into the account name's
+// directory dir (Link) and gives a Claude Code account its .claude.json.
+func (s Store) complete(name, dir string) ([]Link, error) {
+	links, err := s.Link(name)
+	if err != nil {
+		return nil, err
 	}
 	if s.Agent == Claude {
 		if err := s.seedClaudeJSON(dir); err != nil {
 			links = append(links, Link{Name: ".claude.json", Err: err})
 		}
 	}
-	return dir, links, nil
+	return links, nil
+}
+
+// Shared sorts what Link did: the entries the account shares with the
+// default directory, those it keeps of its own, and those that failed.
+// Those the default directory doesn't have are in none.
+func Shared(links []Link) (shared, kept []string, failed []Link) {
+	for _, l := range links {
+		switch {
+		case l.Err != nil:
+			failed = append(failed, l)
+		case l.Outcome == Linked || l.Outcome == Unchanged:
+			shared = append(shared, l.Name)
+		case l.Outcome == Kept:
+			kept = append(kept, l.Name)
+		case l.Outcome == Absent:
+		}
+	}
+	return shared, kept, failed
 }
 
 // Link links what the accounts share into the account name's directory,
