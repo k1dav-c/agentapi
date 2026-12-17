@@ -1,5 +1,52 @@
 # Changelog
 
+## Unreleased
+
+### Upgrading
+
+- Tendyard no longer keeps compatibility with versions before 5.20.0. The hub marks an instance older
+  than 5.20.0 **unsupported**; update it. `agentapi hub join`/`leave` pass `{ip}` to every running
+  instance as is, so instances of 2.1.2 or older must be updated first.
+- A hub directory that still holds the JSON files of a hub before 5.17 (`instances.json`,
+  `push.json`, `providers.json`, `dispatch.json`, `github-app.json` and others, not their
+  `.pre-sqlite` copies), or a 5.17 `hub.db` beside a `--state` of another name, makes the hub refuse
+  to start. Start it once with Tendyard 5.24 to import them, or move them away to start empty.
+  `--github-app-file` is deprecated and only names such a file.
+- Web Push: a device from a 5.8 hub (without `token_id`) is dropped; turn push on again on that page.
+  `PUT /api/push/subscription` no longer takes `finished`; use `PATCH /api/push/devices/{id}`.
+- Dispatch: a machine from a hub before 5.0, without a pinned launcher token, is refused until it
+  joins again.
+
+### Features
+
+- The hub marks instances older than the minimum supported version (5.20.0) unsupported, in red,
+  beside the existing "older" mark.
+
+### Bug fixes
+
+- A replacement of the native agent that failed before its new agent started left the old agent
+  running; it is closed now.
+- Codex: a config warning that app-server 0.177 sends twice shows once, and its new
+  `skills/changed` and `thread/readState/changed` notifications no longer log protocol drift.
+
+### Internal
+
+- The native agent's lifecycle is a state machine with one transition function
+  (`lib/native/machine.go`, spec in `docs/specs/native-lifecycle.md`); an attempt ID replaces the
+  generation, and a launch that was overtaken is dropped before an adapter exists.
+  `TestLifecycleModel` drives the conversation with seeded random events and checks the invariants
+  after every step.
+- Recorded protocol tests for the native adapters: `make record-fixtures` records each adapter
+  against the real, signed-in CLI (turn, approval, interrupt, model change, resume), scrubs secrets,
+  personal data and the CLI's environment, and the replays run in `go test ./...` without the CLIs.
+- `lib/httpapi`: `Server` keeps the conversation core (43 fields down to 27) and `Server.mu` guards
+  only the conversation; side features are modules with their own fields and locks. The lock order
+  is down to five steps.
+- `lib/jsonstate` is gone: the hub keeps everything in its database, and the launcher writes
+  `jobs.json` with `atomicfile`. About 1,900 lines of compatibility code and tests are removed.
+- Package detail moved from `CLAUDE.md`, `AGENTS.md` and `docs/architecture.md` into each package's
+  `doc.go`.
+
 ## v5.24.0
 
 ### Features
