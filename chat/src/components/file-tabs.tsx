@@ -26,11 +26,15 @@ export function tabShortcut(event: {altKey: boolean; shiftKey: boolean; ctrlKey:
 const LONG_PRESS_MS = 500;
 
 // Where the tab menu opens: at the pointer (a right-click), or under the
-// tab or the ⋯ button, in the strip's coordinates.
+// tab or the ⋯ button, in the strip's coordinates. Each open is a new
+// menu (key), whose anchor is placed there before the menu measures it:
+// the menu doesn't follow an anchor that moves without changing size.
 interface MenuAt {
+  key: number;
   id: string;
   x: number;
   y: number;
+  open: boolean;
 }
 
 // The file viewer's tabs, as VS Code's editor tabs: a tab per file, the
@@ -43,7 +47,6 @@ export function FileTabStrip({tabs, actions, panelID}: {tabs: FileTabs; actions:
   const labels = tabLabels(tabs.tabs.map((tab) => tab.relative ?? tab.path));
   const stripRef = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState<MenuAt | null>(null);
-  const [menuOpen, setMenuOpen] = useState(false);
   // Set by the keyboard: the tab shown next takes the focus.
   const focusNext = useRef(false);
   const press = useRef<{timer: number; x: number; y: number; fired: boolean} | null>(null);
@@ -68,8 +71,7 @@ export function FileTabStrip({tabs, actions, panelID}: {tabs: FileTabs; actions:
     const tab = document.getElementById(fileTabID(id))?.getBoundingClientRect();
     if (!strip) return;
     const point = at ?? (tab ? {x: tab.left, y: tab.bottom} : {x: strip.right, y: strip.bottom});
-    setMenu({id, x: point.x - strip.left, y: point.y - strip.top});
-    setMenuOpen(true);
+    setMenu((current) => ({key: (current?.key ?? 0) + 1, id, x: point.x - strip.left, y: point.y - strip.top, open: true}));
   };
 
   const move = (from: number, to: number) => {
@@ -233,45 +235,49 @@ export function FileTabStrip({tabs, actions, panelID}: {tabs: FileTabs; actions:
           <Ellipsis className="size-4" />
         </button>
       )}
-      <DropdownMenu open={menuOpen && Boolean(menuTab)} onOpenChange={setMenuOpen} modal={false}>
-        <DropdownMenuTrigger asChild>
-          <span aria-hidden="true" tabIndex={-1} className="pointer-events-none absolute size-0" style={{left: menu?.x ?? 0, top: menu?.y ?? 0}} />
-        </DropdownMenuTrigger>
-        {menuTab && (
-          <DropdownMenuContent
-            align="start"
-            className="min-w-52"
-            onCloseAutoFocus={(event) => {
-              event.preventDefault();
-              document.getElementById(fileTabID(tabs.active ?? menuTab.id))?.focus();
-            }}
-          >
-            <DropdownMenuItem onSelect={() => actions.togglePin(menuTab.id)}>
-              {menuTab.pinned ? <PinOff /> : <Pin />}
-              {menuTab.pinned ? "Unpin" : "Pin"}
-              <DropdownMenuShortcut className="[@media(hover:none)]:hidden">Alt+Shift+P</DropdownMenuShortcut>
-            </DropdownMenuItem>
-            {menuTab.preview && <DropdownMenuItem onSelect={() => actions.keep(menuTab.id)}>Keep open</DropdownMenuItem>}
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={() => actions.close(menuTab.id)}>
-              Close
-              <DropdownMenuShortcut className="[@media(hover:none)]:hidden">Alt+Shift+W</DropdownMenuShortcut>
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => actions.closeOthers(menuTab.id)} disabled={tabs.tabs.every((tab) => tab === menuTab || tab.pinned)}>
-              Close others
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              onSelect={() => actions.closeToTheRight(menuTab.id)}
-              disabled={tabs.tabs.slice(menuIndex + 1).every((tab) => tab.pinned)}
+      {menu && (
+        <DropdownMenu key={menu.key} open={menu.open && Boolean(menuTab)} onOpenChange={(open) => setMenu((current) => current && {...current, open})} modal={false}>
+          <DropdownMenuTrigger asChild>
+            <span aria-hidden="true" tabIndex={-1} className="pointer-events-none absolute size-0" style={{left: menu.x, top: menu.y}} />
+          </DropdownMenuTrigger>
+          {menuTab && (
+            <DropdownMenuContent
+              align="start"
+              className="min-w-52"
+              onCloseAutoFocus={(event) => {
+                event.preventDefault();
+                // Back to the tab the menu was for, or the one shown if
+                // it closed.
+                (document.getElementById(fileTabID(menuTab.id)) ?? document.getElementById(fileTabID(tabs.active ?? "")))?.focus();
+              }}
             >
-              Close to the right
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => actions.closeAll()} disabled={tabs.tabs.every((tab) => tab.pinned)}>
-              Close all
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        )}
-      </DropdownMenu>
+              <DropdownMenuItem onSelect={() => actions.togglePin(menuTab.id)}>
+                {menuTab.pinned ? <PinOff /> : <Pin />}
+                {menuTab.pinned ? "Unpin" : "Pin"}
+                <DropdownMenuShortcut className="[@media(hover:none)]:hidden">Alt+Shift+P</DropdownMenuShortcut>
+              </DropdownMenuItem>
+              {menuTab.preview && <DropdownMenuItem onSelect={() => actions.keep(menuTab.id)}>Keep open</DropdownMenuItem>}
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onSelect={() => actions.close(menuTab.id)}>
+                Close
+                <DropdownMenuShortcut className="[@media(hover:none)]:hidden">Alt+Shift+W</DropdownMenuShortcut>
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => actions.closeOthers(menuTab.id)} disabled={tabs.tabs.every((tab) => tab === menuTab || tab.pinned)}>
+                Close others
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onSelect={() => actions.closeToTheRight(menuTab.id)}
+                disabled={tabs.tabs.slice(menuIndex + 1).every((tab) => tab.pinned)}
+              >
+                Close to the right
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => actions.closeAll()} disabled={tabs.tabs.every((tab) => tab.pinned)}>
+                Close all
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          )}
+        </DropdownMenu>
+      )}
     </div>
   );
 }
