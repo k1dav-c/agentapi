@@ -36,10 +36,10 @@ const (
 // turnGateLocked says why a turn from source may not start now, or nil
 // when it may: AgentAPI stops, then what the agent's supervisor says
 // (native.Supervisor.Gate), which sees every replacement of the agent,
-// whoever made it, and the server's holds (registerHolds): an update that
-// restarts AgentAPI (errUpdateRestarts) holds every turn, one that waits
-// for the agent to be idle (errUpdateWaits) the turns AgentAPI starts by
-// itself. Whatever starts a turn or replaces the agent asks it first.
+// whoever made it, and the holds the update modules registered
+// (updater.registerHolds, agentCLI.registerHolds): an update that restarts
+// AgentAPI (errUpdateRestarts) holds every turn, one that waits for the
+// agent to be idle (errUpdateWaits) the turns AgentAPI starts by itself. Whatever starts a turn or replaces the agent asks it first.
 //
 // Caller holds s.mu, except for turnUser, which needs no lock of the
 // server's.
@@ -50,21 +50,20 @@ func (s *Server) turnGateLocked(source turnSource, now time.Time) error {
 	return s.sup.Gate(source, now)
 }
 
-// registerHolds registers the server's holds on turns with the agent's
-// supervisor: they read only atomic values.
-func (s *Server) registerHolds() {
-	s.sup.AddHold(native.HoldTurns, func() error {
-		if s.updating.Load() {
-			return errUpdateRestarts
-		}
-		return nil
-	})
-	s.sup.AddHold(native.HoldQueue, func() error {
-		if s.updater.holdsQueue() || s.agentCLI.holdsQueue() {
-			return errUpdateWaits
-		}
-		return nil
-	})
+// beginUpdateRestart calls begin under s.mu once the agent is idle, or at
+// once when now reports true (updateHost). Idle is the agent's own view,
+// not the emitter's: an agent that exited in the middle of a turn has no
+// work left, though its last status said it worked.
+func (s *Server) beginUpdateRestart(now func() bool, begin func() bool) (began, current bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !now() && (s.turnGateLocked(turnUser, s.clock.Now()) != nil || s.native.Busy()) {
+		return false, true
+	}
+	if !begin() {
+		return false, false
+	}
+	return true, true
 }
 
 // agentGateLocked says why the conversation keeps the head of the queue

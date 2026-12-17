@@ -22,7 +22,7 @@ func TestAwaitIdle(t *testing.T) {
 	var ready, waited atomic.Bool
 	done := make(chan error, 1)
 	go func() {
-		done <- srv.awaitIdle(run, func() bool { waited.Store(true); return true }, func() (bool, error) { return ready.Load(), nil })
+		done <- srv.updater.idle.await(run, func() bool { waited.Store(true); return true }, func() (bool, error) { return ready.Load(), nil })
 	}()
 	trap.MustWait(t.Context()).Release()
 	require.Eventually(t, waited.Load, 5*time.Second, time.Millisecond)
@@ -43,7 +43,7 @@ func TestAwaitIdle(t *testing.T) {
 
 	run = newIdleRun(srv.shutdownCtx, false)
 	go func() {
-		done <- srv.awaitIdle(run, func() bool { return true }, func() (bool, error) { return false, nil })
+		done <- srv.updater.idle.await(run, func() bool { return true }, func() (bool, error) { return false, nil })
 	}()
 	trap.MustWait(t.Context()).Release()
 	run.cancel()

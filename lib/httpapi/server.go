@@ -12,7 +12,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/coder/quartz"
@@ -72,7 +71,6 @@ type Server struct {
 	// dispatcher's, the state DB's and the emitter's.
 	mu       sync.Mutex
 	stopOnce sync.Once
-	updating atomic.Bool // set under mu once an update restarts AgentAPI: no turn starts, and no agent restart begins (registerHolds)
 	logger   *slog.Logger
 	native   *native.Conversation
 	// sup is the native conversation's supervisor: the one owner of the
@@ -97,7 +95,6 @@ type Server struct {
 	updater     *updater
 	agentCLI    *agentCLI
 	handoff     handoffState
-	updateAgent func(context.Context)
 	terminal    *shellterm.Terminal // nil without a terminal
 }
 
@@ -318,7 +315,6 @@ func NewServer(ctx context.Context, config ServerConfig) (*Server, error) {
 		shutdownCtx: shutdownCtx,
 		shutdown:    shutdownCancel,
 		webhook:     dispatcher,
-		updateAgent: config.Native.UpdateAgent,
 		terminal:    terminal,
 		stateDB:     stateDB,
 		queueStore:  queueStore{db: stateDB},
@@ -347,13 +343,16 @@ func NewServer(ctx context.Context, config ServerConfig) (*Server, error) {
 	s.registry = newInstanceRegistry(config.RegistryDir, bind, config.RestartsInPlace, auth != nil, dispatcher, config.Clock, logger)
 	(&spendReporter{store: history, emitter: emitter, logger: logger}).start(s.shutdownCtx)
 	s.providers.startHealth(s.shutdownCtx)
+	s.sup = s.native.Supervisor()
+	// The updates wait for the agent the same way, and hold its turns.
+	idle := &idleWaiter{emitter: emitter, changes: s.sup.Changes, clock: config.Clock, stopping: shutdownCtx}
 	// Without a state database, a restart in place carries the agent's
 	// session, which the next run resumes if it can read its log.
-	s.updater = newUpdater(config.Update, logger, emitter, stateDB != nil, stateDB != nil || s.sessions != nil)
-	s.updater.watchBlocked(s)
-	s.agentCLI = newAgentCLI(config.Native.AgentCLI, logger, emitter)
-	s.sup = s.native.Supervisor()
-	s.registerHolds()
+	s.updater = newUpdater(config.Update, s, idle, logger, stateDB != nil, stateDB != nil || s.sessions != nil)
+	s.updater.watchBlocked()
+	s.updater.registerHolds(s.sup.AddHold)
+	s.agentCLI = newAgentCLI(config.Native.AgentCLI, config.Update.Allowed, config.Native.UpdateAgent, s, idle, logger)
+	s.agentCLI.registerHolds(s.sup.AddHold)
 
 	s.registerRoutes(routeOptions{
 		cwd:            config.CWD,
