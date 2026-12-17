@@ -43,6 +43,9 @@ type loopState struct {
 	// spawns holds the spawn_agent tool calls of the subagents still
 	// running, by their thread, to end once they are done.
 	spawns map[string]*itemState
+	// warned are the warnings warnOnce reported: app-server 0.177 sends a
+	// config warning both as configWarning and as the thread's warning.
+	warned map[string]bool
 }
 
 func (s *loopState) now() time.Time { return s.a.cfg.Clock.Now() }
@@ -50,6 +53,19 @@ func (s *loopState) now() time.Time { return s.a.cfg.Clock.Now() }
 func (s *loopState) sink() native.Sink { return s.a.sink }
 
 func (s *loopState) warn(message string) { s.sink().Error(message, conv.ErrorLevelWarning) }
+
+// warnOnce reports a warning of app-server's, unless it reported the same
+// one before.
+func (s *loopState) warnOnce(message string) {
+	if s.warned[message] {
+		return
+	}
+	if s.warned == nil {
+		s.warned = map[string]bool{}
+	}
+	s.warned[message] = true
+	s.warn(message)
+}
 
 // threadOpened returns the handler of a thread/start, thread/resume or
 // thread/fork result.
@@ -275,6 +291,10 @@ var ignoredNotifications = map[string]bool{
 	"windows/worldWritableWarning":              true,
 	"hook/started":                              true,
 	"hook/completed":                            true,
+	// The skills and the read state of a thread, for app-server's own
+	// clients (app-server 0.177).
+	"skills/changed":           true,
+	"thread/readState/changed": true,
 }
 
 // ignoredNotification reports whether the adapter knows to ignore a
@@ -465,7 +485,7 @@ func (s *loopState) threadStatusChanged(n threadStatusChangedNotification) {
 
 func (s *loopState) warningReported(n warningNotification) {
 	if s.ours(n.ThreadID) && n.Message != "" {
-		s.warn(n.Message)
+		s.warnOnce(n.Message)
 	}
 }
 
@@ -477,7 +497,7 @@ func (s *loopState) configWarningReported(n configWarningNotification) {
 	if n.Details != "" {
 		text += "\n" + n.Details
 	}
-	s.warn(text)
+	s.warnOnce(text)
 }
 
 func (s *loopState) mcpServerStatusUpdated(n mcpServerStatusUpdatedNotification) {

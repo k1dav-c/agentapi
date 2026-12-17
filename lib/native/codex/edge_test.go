@@ -1093,3 +1093,21 @@ func TestUnconfirmedAnswerIsNotSentTwice(t *testing.T) {
 	h.completeTurn("turn-1", "completed", "")
 	h.expectNothingSent()
 }
+
+// app-server 0.177 sends a config warning as configWarning and again as
+// the thread's warning; it is shown once. Its skills/changed and
+// thread/readState/changed are ignored without a drift warning.
+func TestRepeatedWarningAndNewNotifications(t *testing.T) {
+	t.Parallel()
+	logger, log := nativetest.NewLog()
+	h := newHarness(t, "", nil, func(c *Config) { c.Logger = logger })
+	h.boot()
+	h.feedJSON(`{"method":"configWarning","params":{"summary":"Codex is ignoring 1 setting.","details":null}}`)
+	h.feedJSON(`{"method":"skills/changed","params":{}}`)
+	h.feedJSON(`{"method":"warning","params":{"threadId":"` + testThread + `","message":"Codex is ignoring 1 setting."}}`)
+	h.feedJSON(`{"method":"thread/readState/changed","params":{"threadId":"` + testThread + `","readState":{}}}`)
+	h.feedJSON(`{"method":"warning","params":{"threadId":"` + testThread + `","message":"Another warning."}}`)
+	h.sync()
+	assert.Equal(t, []string{"warning: Codex is ignoring 1 setting.", "warning: Another warning."}, snapshot(h.rec).errors)
+	assert.Empty(t, log.Warnings())
+}

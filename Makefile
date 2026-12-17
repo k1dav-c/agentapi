@@ -41,6 +41,15 @@ fmt/go:
 gen:
 	go generate ./...
 
+# Records the native adapters' protocol fixtures again with the real CLIs,
+# which must be installed and signed in (internal/protorecord/record):
+# make record-fixtures AGENTS=claude,codex SCENARIOS=plain,resume
+AGENTS ?= claude,codex,pi,agy
+SCENARIOS ?= plain,approval,interrupt,settings,resume
+.PHONY: record-fixtures
+record-fixtures:
+	go run ./internal/protorecord/record -agents $(AGENTS) -scenarios $(SCENARIOS)
+
 lint: lint/shellcheck lint/go lint/ts lint/actions/actionlint
 .PHONY: lint
 
