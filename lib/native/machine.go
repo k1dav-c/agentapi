@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync/atomic"
 	"time"
 
 	"github.com/coder/agentapi/lib/accounts"
@@ -95,7 +96,13 @@ type lifecycle struct {
 	// restarts counts the starts after exits since an agent last ran
 	// restartReset.
 	restarts int
+	// effects counts the launches and account lookups that run.
+	effects int
 }
+
+// stepHook, if set (by tests), sees every transition: the event, and the
+// phase before and after.
+var stepHook atomic.Pointer[func(c *Conversation, ev lifeEvent, from, to phase)]
 
 // running reports whether an agent accepts turns.
 func (c *Conversation) runningLocked() bool { return c.life.phase == phaseRunning }
@@ -238,7 +245,11 @@ type stepOut struct {
 // stepLocked takes ev, changes the lifecycle and starts the effects of the
 // change, each in a goroutine of its own. c.mu is held.
 func (c *Conversation) stepLocked(ev lifeEvent) stepOut {
+	from := c.life.phase
 	out := c.transitionLocked(ev)
+	if hook := stepHook.Load(); hook != nil {
+		(*hook)(c, ev, from, c.life.phase)
+	}
 	for _, fx := range out.fx {
 		c.spawnLocked(fx)
 	}
@@ -293,12 +304,27 @@ func (c *Conversation) spawnLocked(fx effect) {
 	ctx := c.ctx
 	switch fx := fx.(type) {
 	case fxLaunch:
-		go c.runLaunch(ctx, fx)
+		c.life.effects++
+		go func() {
+			defer c.effectDone()
+			c.runLaunch(ctx, fx)
+		}()
 	case fxTimer:
 		go c.runTimer(ctx, fx)
 	case fxAccounts:
-		go c.runAccounts(fx)
+		c.life.effects++
+		go func() {
+			defer c.effectDone()
+			c.runAccounts(fx)
+		}()
 	}
+}
+
+// effectDone records that a launch or an account lookup ended.
+func (c *Conversation) effectDone() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.life.effects--
 }
 
 // current reports whether attempt is the one the conversation is on.
