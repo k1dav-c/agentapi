@@ -184,3 +184,36 @@ export function classifyDiffLines(diff: string): DiffLine[] {
   return result;
 }
 
+
+const HUNK_START = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/;
+
+// The line numbers of a classified diff's lines: an added or unchanged
+// line's on the new side (the file as it is now), a removed or unchanged
+// line's on the old. Lines outside a hunk, and those of a hunk whose
+// header gives no numbers (a diff built from a tool call), have none.
+export function diffLineNumbers(lines: readonly DiffLine[]): {old?: number; new?: number}[] {
+  let oldLine: number | null = null;
+  let newLine: number | null = null;
+  return lines.map((line) => {
+    switch (line.kind) {
+      case "hunk": {
+        const start = HUNK_START.exec(line.text);
+        oldLine = start ? Number(start[1]) : null;
+        newLine = start ? Number(start[2]) : null;
+        return {};
+      }
+      case "context":
+        if (oldLine === null || newLine === null) return {};
+        return {old: oldLine++, new: newLine++};
+      case "add":
+        return newLine === null ? {} : {new: newLine++};
+      case "del":
+        return oldLine === null ? {} : {old: oldLine++};
+      case "header":
+        oldLine = newLine = null;
+        return {};
+      case "meta":
+        return {};
+    }
+  });
+}

@@ -19,6 +19,12 @@ type Policy struct {
 	// stopped for when the limit resets, if the agent says when
 	// (--auto-continue).
 	AutoContinue bool
+	// AccountAutoSwitch: when a usage limit stops a turn, the
+	// conversation starts the agent on the next account that is signed in
+	// and not limited, on the same session, and continues the turn there
+	// (--account-auto-switch). Without one, it does what AutoContinue
+	// says. It needs Config.Accounts.
+	AccountAutoSwitch bool
 	// RetryDelays are the waits before a turn that failed on a transient
 	// upstream error (StopReasonTransient) is tried again: one per retry in
 	// a row, after which the failure is an error (--retry-delays). Nil

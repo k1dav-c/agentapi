@@ -110,6 +110,10 @@ type Config struct {
 	// It is called with the conversation's lock held, and must not block
 	// or call back into the conversation.
 	ProviderUsed func(ProviderUse)
+	// Accounts are the subscription accounts the agent can run on (Claude
+	// Code, Codex); nil offers none, and the agent runs with its own
+	// environment.
+	Accounts Accounts
 }
 
 // ProviderUse says that from At on, the agent's session Session runs on
@@ -202,6 +206,8 @@ type Conversation struct {
 	settings agentstate.Settings
 	// prov is the model provider the agent runs on (provider.go).
 	prov providerState
+	// acct is the account the agent runs on (account.go).
+	acct accountState
 	// chosen are the settings chosen through ApplySettings (or restored
 	// with Config.Settings), which every agent that starts gets; a setting
 	// the agent changes by itself is changed here too.
@@ -259,6 +265,7 @@ func NewConversation(cfg Config) *Conversation {
 		promptSent:   len(cfg.InitialMessages) > 0,
 		chosen:       cfg.State.Settings,
 		hold:         restoredHold(cfg.State.LimitStop, cfg.State.RetryWait),
+		acct:         accountState{limited: cfg.State.AccountLimits},
 	}
 	c.sup = newSupervisor(c)
 	return c
@@ -333,7 +340,7 @@ func (c *Conversation) stateLocked() agentstate.ConversationState {
 	state := agentstate.ConversationState{
 		LoginRequired: c.login,
 		Settings:      c.settings,
-		Stored:        agentstate.StoredState{Settings: c.chosen, LimitStop: c.hold.limit, RetryWait: c.hold.retry},
+		Stored:        agentstate.StoredState{Settings: c.chosen, LimitStop: c.hold.limit, RetryWait: c.hold.retry, AccountLimits: c.acct.limited},
 	}
 	if c.ran {
 		state.Capabilities = &c.caps
@@ -373,9 +380,21 @@ func (c *Conversation) configurable() (Configurable, int, error) {
 	return configurable, c.generation, nil
 }
 
-// SettingOptions reports the values the settings can take.
+// SettingOptions reports the values the settings can take. While the
+// agent waits for a login, they are the accounts only (an agent with
+// accounts); otherwise it returns ErrNotStarted then.
 func (c *Conversation) SettingOptions(ctx context.Context) (SettingOptions, error) {
 	configurable, gen, err := c.configurable()
+	if errors.Is(err, ErrNotStarted) {
+		c.mu.Lock()
+		awaiting := c.cfg.Accounts != nil && c.awaitingLoginLocked()
+		c.mu.Unlock()
+		if awaiting {
+			// Only the account can change while the agent waits for a
+			// login, to one that may need none.
+			return SettingOptions{PermissionModes: []agentstate.PermissionMode{}, Models: []ModelOption{}, Accounts: c.accountOptions()}, nil
+		}
+	}
 	if err != nil {
 		return SettingOptions{}, err
 	}
@@ -386,6 +405,7 @@ func (c *Conversation) SettingOptions(ctx context.Context) (SettingOptions, erro
 	if _, ok := configurable.(ProviderRunner); ok {
 		options.Providers = c.providerOptions(ctx)
 	}
+	options.Accounts = c.accountOptions()
 	// What the agent learned with them can complete its settings, e.g. the
 	// effort a model uses by default.
 	settings := configurable.Settings()
@@ -424,6 +444,11 @@ func (c *Conversation) unlockSettings() { <-c.settingsLock }
 
 // applySettings is ApplySettings with the settings lock held.
 func (c *Conversation) applySettings(ctx context.Context, s agentstate.Settings) error {
+	if s.Account != "" {
+		if handled, err := c.accountChangeAwaitingLogin(s); handled {
+			return err
+		}
+	}
 	configurable, gen, err := c.configurable()
 	if err != nil {
 		return err
@@ -431,6 +456,13 @@ func (c *Conversation) applySettings(ctx context.Context, s agentstate.Settings)
 	c.mu.Lock()
 	running := c.prov.id
 	c.mu.Unlock()
+	if s.Account != "" {
+		relaunch, err := c.checkAccountChange(s, running)
+		if err != nil || relaunch {
+			return err
+		}
+		s.Account = ""
+	}
 	runner, canSwitch := configurable.(ProviderRunner)
 	switch {
 	case s.Provider != "" && !canSwitch:

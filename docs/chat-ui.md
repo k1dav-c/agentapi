@@ -11,7 +11,7 @@ desktop or phone, through the same [HTTP API](api.md#http-api-reference) other c
 - **Inspect the workspace:** open files, diffs, earlier sessions and the shared shell terminal.
 - **Stay connected:** use alerts, cached transcripts and the hub to follow agents across machines.
 
-Screenshots and animations show Tendyard v5.11.2 running `native-demo` on a sample site. The demo's
+Screenshots and animations show Tendyard v5.24.0 running `native-demo` on a sample site. The demo's
 replies, tool results, models and usage are simulated. In the animations, a blue dot marks the pointer and clicks. To
 reproduce the captures, use [scripts/capture-docs.mjs](../scripts/capture-docs.mjs) as described in the
 [screenshot guide](screenshots/README.md).
@@ -41,7 +41,7 @@ reproduce the captures, use [scripts/capture-docs.mjs](../scripts/capture-docs.m
 - **Header.** The agent's mark (the logo of Claude, of OpenAI for Codex, of Pi, or Gemini's sparkle for Antigravity CLI; a square for other agents) and type, the session name and the Tendyard version. On the right:
   the status (Ready, Working with a timer, or Needs you; click it for the
   [session details](#session-details-and-alerts)), the tokens used so far, and buttons for
-  [search](#search), the [shell terminal](#shell-terminal), the [Explorer brings session history, files and integrations together](#session-explorer)
+  [search](#search), the [shell terminal](#shell-terminal), the [Explorer](#session-explorer)
   and the light or dark theme.
 - **Transcript.** One block per task, oldest first. The left column shows when each task started
   and how long it took.
@@ -305,6 +305,25 @@ provider's name after the model. A provider that lists no models isn't in the me
 whose calls fail now (the agent's latest call to it failed, or half of the last hour's did) has an
 amber warning beside its name; hover for how many calls failed and the last error, with when.
 
+![Claude Code's model menu ending with its Account section: default chosen, personal not signed in, work limited until its usage limit resets, and Add account…](screenshots/account-menu.png)
+
+For Claude Code and Codex, the menu ends with an **Account** section. With more than one
+[account](agents.md#accounts), it lists each by name, with **Not signed in** under one without
+credentials and **Limited until** and the time under one a usage limit holds. Picking one starts the
+agent again on that account and the same session; the button then shows the account after the model,
+unless it is `default`.
+
+**Add account…**, there even while `default` is the only account, creates one without a shell. The
+dialog asks for a name (letters, digits, `.`, `_` and `-`; it says at once why a name can't be one)
+and says what an account is: its own login, with the session logs, history and settings shared.
+Once the account is created, it shows the command that signs it in, and **Switch and sign in**
+starts the agent again on the new account, where it waits for the login: the login card's **Run in
+terminal** types the account's login command, with its `CLAUDE_CONFIG_DIR` or `CODEX_HOME`, into the
+chat's terminal. During a turn the dialog only creates the account; switch to it from the Account
+section once the turn ends. While the agent waits for a login, the menu keeps its Account section:
+pick another account, `default` included, to go on without signing in; the login card goes away
+once the agent runs there.
+
 <a id="context-and-usage-limits"></a>
 
 ### Usage indicators show context and account capacity
@@ -312,8 +331,8 @@ amber warning beside its name; hover for how many calls failed and the last erro
 ![The context popover: the tokens in the context window, and the 5-hour and weekly usage limits](screenshots/context-usage.png)
 
 The ring shows context-window usage. Open it to see the token count after the last turn and the
-account's limits, usage and reset times: Claude Code's 5-hour and weekly limits, or Codex's usage
-windows. The agent compacts a full context automatically; use `/compact` to request it now.
+account's limits, usage and reset times: Claude Code's 5-hour and weekly limits, Codex's usage
+windows, or Antigravity CLI's 5-hour and weekly limits for each model group. The agent compacts a full context automatically; use `/compact` to request it now.
 
 ![A note above the composer: the prompt cache expired and the next message reads 120k tokens again, with Compact](screenshots/cold-cache.png)
 
@@ -337,6 +356,10 @@ agent go on with the task a minute after the reset, **Continue now** sends it no
 tasks** lets the queue go at once. A task you send yourself goes out right away. Until the reset
 the agent needs you, as with a request: the header, the tab title and its icon say so, and a background
 tab with notifications on shows a notification.
+
+With `--account-auto-switch` and another [account](agents.md#accounts) signed in and free, Tendyard
+moves the agent to that account instead and continues the turn there; a warning says which account
+took over.
 
 <a id="a-failed-api-request"></a>
 
@@ -405,7 +428,7 @@ ask mode.
 ![A login card: the command to run, the host and user to run it as, Run in terminal and Check again](screenshots/login-card.png)
 
 When the agent isn't logged in, or loses its login during a session, a login card names the command
-to run (`claude auth login`, `codex login --device-auth`, or Pi's `/login`) and the host and user to
+to run (`claude auth login`, `codex login --device-auth`, Pi's `/login` or `agy acp --login`) and the host and user to
 run it as. Codex signs in with a device code: open the link it prints, on any device, and enter its
 one-time code, so no browser has to run where Tendyard runs. **Run in terminal** runs it in the
 [shell terminal](#shell-terminal); **Check again** checks right away. Tendyard also tries again
@@ -419,7 +442,7 @@ every 5 seconds, and messages wait in the queue meanwhile, marked *held until th
 File names in the chat open a viewer on the file the agent works on: a file name on a tool call's
 row, a path in inline code in the agent's reply (`lib/foo.go:12` opens at line 12), a Markdown link
 to a path (`[table](/home/me/notes.csv)`, also with `#L12`) or a `file://` URL, as Antigravity CLI
-writes them (`[login.png](file:///home/me/app/login.png)`), and the Explorer's Files tab. Only files inside the agent's working directory
+writes them (`[login.png](file:///home/me/app/login.png)`), and the Explorer's Files and Changes tabs. Only files inside the agent's working directory
 open, and files in the machine's temporary directory (`/tmp`, `$TMPDIR`) by their absolute path,
 where agents write scratch files such as a pull request's body. The viewer's header
 reloads the file; on a phone the viewer takes the whole screen.
@@ -434,6 +457,35 @@ for you to choose from.
 
 ![Opening index.html and its preview, then the diff of README.md](screenshots/demo-files.gif)
 
+<a id="file-tabs"></a>
+
+### Tabs keep the files you opened
+
+Each file opened gets a tab at the top of the viewer, as in VS Code. A tab shows the file's name,
+with as much of its directory as tells two tabs of the same name apart; its tooltip has the path.
+A tab keeps its view (File, Preview or Diff), its line and the tool call's change while you look at
+another, and switching back doesn't read the file again. Opening a file that has a tab shows that
+tab and reads the file again, at the new line if the link has one.
+
+![The file viewer's tabs: styles.css pinned, README.md kept, docs/README.md in the preview tab in italics, the two READMEs told apart by their directories, and the preview tab's menu](screenshots/file-tabs.png)
+
+A file opens in the preview tab, whose name is in italics: the next file opened takes its place.
+Double-click the tab, pin it, choose **Keep open** in its menu or write a note on the file to keep
+it. A pinned tab moves to the left and shows a pin in place of its ×; click the pin to unpin it.
+
+Pin a tab with its pin button (on the tab shown, and on another when the pointer is over it),
+Alt+Shift+P, or its menu: right-click the tab, long-press it on a touch screen, press Shift+F10, or
+use the **⋯** button at the end of the tabs, which acts on the tab shown. The menu also closes the
+tab, the others, those to its right, or all of them; the last three leave pinned tabs open. A tab
+also closes with its ×, a middle-click, Delete or Alt+Shift+W. The arrow keys, Home and End move
+between the tabs. Closing the last tab closes the viewer.
+
+Closing the viewer keeps the tabs: the next file you open shows them again. They are kept in the
+browser for each server, so a reload keeps them too, without the tool calls' changes. A tab whose
+file is gone shows that the file wasn't found. Up to 12 tabs that aren't pinned stay open; past
+that, the one shown longest ago closes. On a phone the tabs scroll sideways, and the tab shown
+scrolls into view.
+
 <a id="the-file"></a>
 
 ### Source view shows file contents with line numbers
@@ -441,13 +493,14 @@ for you to choose from.
 ![The file viewer on index.html, with line numbers and syntax highlighting](screenshots/file-viewer.png)
 
 **File** shows the file with line numbers and syntax highlighting, up to 1 MiB (`GET /files/content`).
+A line number starts a [note](#notes-on-the-changes) on that line.
 
 <a id="the-preview"></a>
 
 ### Preview renders supported documents and images
 
-HTML, Markdown, Mermaid (`.mmd`, `.mermaid`) and SVG files have a **Preview** tab, and an image file
-shows as the image.
+HTML, Markdown, Mermaid (`.mmd`, `.mermaid`), SVG and PDF files have a **Preview** tab, and an
+image file shows as the image.
 
 ![The preview of index.html: the page with its stylesheet and logo](screenshots/file-preview.png)
 
@@ -470,6 +523,13 @@ files show as images (`GET /files/image`).
 A Mermaid file opens on its preview too, which draws the diagram fitted to the viewer; inline code
 that names one (`flow.mmd`) opens it.
 
+![The preview of docs/release-1.1.0.pdf: its first page drawn at 120%, with the page count and the zoom buttons](screenshots/file-pdf.png)
+
+A PDF opens on its preview, which draws its pages with pdf.js as wide as the viewer (`GET
+/files/pdf`, up to 50 MiB). The toolbar shows the page in view and the page count, and zooms in, out
+and back to the width. Pages are drawn as they scroll into view, and their text can be selected and
+copied. pdf.js loads only when the first PDF opens. A password-protected PDF isn't shown.
+
 <a id="the-diff"></a>
 
 ### Diff view shows edits in their file context
@@ -480,11 +540,48 @@ that names one (`flow.mmd`) opens it.
 against `HEAD` (**Uncommitted changes**), up to 1 MiB (`GET /files/diff`). The diff reads only the git repository: no diff driver,
 textconv or fsmonitor of the repository or the user runs.
 
+In the uncommitted changes, the lines of the file as it is now (added and unchanged) have their line
+number, which starts a [note](#notes-on-the-changes) on that line.
+
+<a id="notes-on-the-changes"></a>
+
+### Notes on the changes go to the agent in one message
+
+Click a line number in the Diff or File tab to write a note on that line. Shift-click another number,
+or drag over the numbers, for several lines; on a touch screen, tap the last line's number while the
+note is empty. With the keyboard, Tab reaches the numbers, the arrow keys move between them, Enter
+starts a note and Shift+Enter extends it. ⌘/Ctrl+Enter saves a note and Escape cancels it.
+
+![Notes on the changes to README.md: one saved on line 3, one being written on lines 20-22, and the notes panel](screenshots/file-notes.png)
+
+The notes button in the viewer's header counts the notes and opens the notes panel, which lists
+them, the file shown first. There you add a note on the whole file, edit or delete a note, and send
+this file's notes or all of them. While notes wait, a card above the composer counts them, with
+**Review** and **Send notes**.
+
+![The card above the composer: 2 notes on the changes, not sent yet, with Review and Send notes](screenshots/notes-dock.png)
+
+Sending makes one message, which queues like any message while the agent works; the notes sent are
+removed. Each note names its file, its lines (or `Scope: whole file`) and the first line's text, so
+the agent finds it after the lines moved:
+
+```text
+Notes on the changes:
+
+File: lib/foo.go
+Lines: 12-18
+Excerpt: func parse(input string) (Config, error) {
+Note: rename this and add a test
+```
+
+Notes are kept in the browser for each server, so a reload keeps them, until they are sent or the
+conversation is cleared (its epoch changes).
+
 <a id="session-explorer"></a>
 
 ## Explorer brings session history, files and integrations together
 
-The Explorer (⌘K / Ctrl+K, or the folder button) has five tabs. The Index, Files and Links lists
+The Explorer (⌘K / Ctrl+K, or the folder button) has six tabs. The Index, Files and Links lists
 have a filter box.
 
 ### Index
@@ -500,6 +597,29 @@ The tasks of the session, newest first, each with its state; click one to jump t
 **Files** lists the absolute file paths the session mentions, to open in the file viewer. **Links**
 lists the web links, each with the task it came from, including links a terminal wrapped onto the
 next line.
+
+### Changes
+
+![The Explorer's Changes tab: two unstaged files, and a drafted commit message with Copy and Ask the agent to commit with it](screenshots/explorer-changes.png)
+
+The uncommitted changes in the agent's git repository, grouped as conflicted, staged, unstaged and
+untracked, with the branch and how many commits it is ahead of its base branch (`origin/HEAD`, else
+`origin/main`, `origin/master`, `main` or `master`). Click a file to open its diff in the file
+viewer. **Refresh** reads the changes again.
+
+With Claude Code or Codex, **Draft commit message** and **Draft PR description** run the agent's CLI
+once, headless, on the changes (`claude -p` on Sonnet, or `codex exec`), outside the conversation:
+the session doesn't see it and nothing is saved to it. A draft takes a few seconds to a minute. The
+commit message covers every uncommitted change, or only the staged ones while **Commit message for
+the staged changes only** is checked (the default when something is staged). The pull request
+description covers the changes since the branch left its base, including those not committed yet,
+and keeps the headings of the repository's pull request template if it has one. Edit the draft,
+then **Copy** it, or **Ask the agent to commit with it** (or **to open the PR with it**), which sends
+the agent a normal message with the text. Tendyard itself never commits or pushes.
+
+The draft uses the CLI's own login, not a model provider the conversation switched to; when the CLI
+isn't logged in, the tab shows its error. Pi and Antigravity CLI have no draft buttons. See
+[Security](security.md#drafts-run-the-agents-cli) for what the headless run can do.
 
 ### Session
 
@@ -522,10 +642,11 @@ and queue, and require a second click.
 
 ![The Explorer's Session tab asking for a second click to restart the agent](screenshots/explorer-session.png)
 
-The tab names the agent with the version of its CLI (`Claude Code 2.1.302`). When Tendyard can
-update that CLI (Claude Code, Codex and Pi, when Tendyard starts their CLI directly), **Update
-<agent>** installs its latest release and restarts the agent into it on the same session, once the
-agent is idle: its task finished and nothing waits for an answer. **Update now** doesn't wait: it
+The tab names the agent with the version of its CLI (`Claude Code 2.1.302`). Tendyard can update
+the CLI of Claude Code, Codex, Pi and Antigravity CLI when it starts the CLI directly. Then
+**Update** and the agent's name (**Update Claude Code**) installs the latest release and restarts the
+agent into it on the same session, once the agent is idle: its task finished and nothing waits for
+an answer. **Update now** doesn't wait: it
 interrupts the task. The tab shows how far it got (updating, waiting for the task, restarting,
 updated or already the latest), **Cancel the update** while it waits (the installed release stays,
 and the agent runs it from its next start), and a failure with the installer's error. The server
@@ -534,11 +655,11 @@ Tendyard); otherwise the tab says so.
 
 **Restart agent** stops the agent, clears the conversation and starts it again in a new session; it
 asks for a second click. When Tendyard has given up on an agent that kept exiting, this starts it
-again. Claude Code, Codex and Pi, when Tendyard starts their CLI directly, update to their latest
-release first.
-**Download conversation JSONL** saves every message, tool call and result of the session, one event per line, followed by those of the subagents the agent ran; the session
-details menu has it too. The server streams it, including earlier tasks the chat may not have
-loaded.
+again. An agent whose CLI Tendyard can update is updated to its latest release first.
+
+**Download conversation JSONL** saves every message, tool call and result of the session, one event
+per line, followed by those of the subagents the agent ran; the session details menu has it too.
+The server streams it, including earlier tasks the chat may not have loaded.
 
 ### Webhook
 
@@ -622,8 +743,7 @@ the agent's session ID (its first characters, with a copy button), Tendyard vers
 the agent is doing, the queue and the tokens in and out. Its menu downloads the conversation as
 JSONL (as the Explorer's Session tab does), turns on browser notifications and a sound, shows the keyboard
 shortcuts, and shows how to add this instance to a [hub](hub.md). (How full the context is and
-the usage limits are in the composer's toolbar; see
-[Usage indicators show context and account capacity](#context-and-usage-limits).)
+the usage limits are in the composer's toolbar; see [Usage indicators](#context-and-usage-limits).)
 
 While the tab is in the background, its icon shows an amber dot when the agent needs you, a blue dot
 while it works and a green dot when a task finishes. With notifications on, the browser also shows
@@ -685,9 +805,9 @@ beside the list (or instead of it on a phone, with a back button), under one bar
 the chat's own buttons in it, and a button for each other agent of its machine, which opens it in
 place. It opens through the hub, which sends the instance's token.
 
-The gear opens the hub's settings, where you keep favorite prompts that ☆ in this chat's composer
-inserts ([The composer combines prompts, attachments and send controls](#the-composer)), and the model providers the model menu offers
-([The model menu selects the model, effort and provider](#model-and-reasoning-effort)).
+The gear opens the hub's settings, where you keep the favorite prompts that ☆ in the
+[composer](#the-composer) inserts and the model providers the [model menu](#model-and-reasoning-effort)
+offers.
 `+` adds an instance by its URL and token. Each row's `⋯` menu pins the instance to the top, puts it in a group of your own (the list
 then shows a folding header per group), mutes what it waits for until that changes, or forgets a
 stopped or unreachable one. Rows and group headers show what the agents spent in the last 24 hours

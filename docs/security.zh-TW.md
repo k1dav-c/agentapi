@@ -131,13 +131,11 @@ AGENTAPI_ALLOWED_ORIGINS='https://example.com http://localhost:3000' agentapi se
 ```
 
 除非來源列在清單上，伺服器會拒絕其他來源的網頁送出改動狀態的請求，也就是 GET、HEAD、OPTIONS
-以外的方法，以及終端機這類 WebSocket 升級請求。單靠 CORS 只能擋住網頁讀取回應；瀏覽器送出表單或 `no-cors` 模式的 `fetch` 時，
-不需要先做 preflight。因此伺服器還會檢查 `Sec-Fetch-Site` 和 `Origin` 標頭。
+以外的方法，以及終端機這類 WebSocket 升級請求。單靠 CORS 只能擋住網頁讀取回應；瀏覽器送出表單
+或 `no-cors` 模式的 `fetch` 時，不需要先做 preflight。因此伺服器還會檢查 `Sec-Fetch-Site` 和 `Origin` 標頭。
 若沒有這項檢查，也沒有 `--api-token`，你開過的網站就可能替 agent 送任務，或在終端機裡打字。
 `*` 讓每個網頁都能讀取回應，但不允許這類改動；需要改動的來源要明確列出。
 瀏覽器以外的用戶端（curl、SDK、hub）不受這項來源檢查影響。
-
-<a id="api-用戶端能做什麼"></a>
 
 ## 內容安全政策限制聊天介面和 hub 頁面能執行的內容
 
@@ -155,6 +153,8 @@ AGENTAPI_ALLOWED_ORIGINS='https://example.com http://localhost:3000' agentapi se
 某個 Tendyard 提供的聊天介面無法連到其他來源的 API（`?url=` 指向其他來源）；需要時請用開發伺服器
 （`bun run dev`，它不送出政策）。
 
+<a id="api-用戶端能做什麼"></a>
+
 ## 通過驗證的用戶端可以使用 agent 的操作能力
 
 - 讓 agent 執行它能執行的任何事。除非命令列指定了其他模式，或 Claude Code 或 Antigravity CLI
@@ -164,19 +164,55 @@ AGENTAPI_ALLOWED_ORIGINS='https://example.com http://localhost:3000' agentapi se
   所以用戶端可以把任何工作階段切換到 bypass。除非命令列指定了政策，Codex 的預設值會覆蓋
   `~/.codex/config.toml` 裡的政策。
 - 在[終端機](agents.zh-TW.md#終端機)裡執行指令（預設開啟；`--terminal=false` 可以關閉）。
-- 透過檔案檢視器的端點讀取 agent 工作目錄中的檔案，以及主機暫存目錄（`/tmp`、`$TMPDIR`）裡
-  以絕對路徑指定的檔案；其他路徑（包括透過 symlink）一律拒絕，diff 也只會讀取 git 儲存庫。HTML 預覽的腳本在沙箱中執行，無法存取聊天介面或
-  API。`GET /files/find` 會列出工作目錄底下路徑結尾相符的檔案路徑。
+- 透過檔案檢視器的端點讀取 agent 工作目錄中的檔案，也能以絕對路徑讀取主機暫存目錄（`/tmp`、
+  `$TMPDIR`）裡 Tendyard 的使用者讀得到的任何檔案，其他程式的檔案也包括在內；其他路徑（包括透過
+  symlink）一律拒絕，diff 也只會讀取 git 儲存庫。HTML 預覽的腳本在沙箱中執行，無法存取聊天介面或
+  API。`GET /files/pdf` 只送出開頭是 PDF 格式、最大 50 MiB 的檔案，以 `application/pdf` 放在什麼都
+  不能執行的沙箱裡；聊天介面用 pdf.js 繪製。`GET /files/find` 會列出工作目錄底下路徑結尾相符的檔案路徑。
 - 從 agent 自己的紀錄（`~/.claude`、`~/.codex`、`~/.pi`）讀取它在工作目錄中先前工作階段的對話、
   sub agent 的步驟和花費，並開啟其中任何一個工作階段。
+- 在這台主機上設定好的[帳號](agents.zh-TW.md#帳號)之間切換 agent，以及新增帳號（`POST /accounts`；
+  見下文）。用戶端不能讓帳號登入或移除帳號，也無法透過 API 讀到它的憑證：每個帳號把憑證放在自己的目錄中，Tendyard 只檢查憑證在不在
+  （終端機則讀得到你的使用者能讀的任何檔案）。帳號之間
+  共用工作階段紀錄和設定，所以能讀取一個帳號工作階段的人，也能讀取所有帳號的。
 - 上傳最大 100 MB 的檔案；只有圖片會回傳。
 - 修改 webhook，以及重新啟動 agent。webhook 可以把對話（`message.created`、
   `tool.completed`）送到任何網址；`GET /webhook` 不會回傳它的 secret。它不會改變
   [模型供應商](providers.zh-TW.md)從哪裡來：那是實例啟動時的 hub，或 `agentapi hub join` 寫進設定檔的 hub。
 - 開啟 `--allow-update` 時，把 Tendyard [更新](api.zh-TW.md#透過-api-更新)到最新正式發行版並重新啟動，
   也能以 agent CLI 自己的更新指令[更新 agent 的 CLI](api.zh-TW.md#更新-agent-cli)。用戶端無法指定版本或來源。
+- 列出 agent 所在 git 儲存庫中尚未 commit 的變更，並讓 agent 的 CLI 據此擬 commit 訊息或
+  pull request 說明（`GET /git/changes`、`POST /git/draft`；見下文）。
 
 只要有其他人連得到伺服器，就請使用 `--api-token`，並搭配 `--bind` 或反向代理。
+
+### 新增帳號只會建立一個目錄
+
+`POST /accounts` 只接受一個名稱。名稱只能用英文字母、數字、`.`、`_` 和 `-`，開頭必須是字母或數字，
+最長 64 個字元，所以一定是 `~/.agentapi/accounts/<agent>/` 底下的一個目錄（`..`、`/` 和開頭的 `.`
+都會回傳 400）。只有那個位置什麼都沒有時才會建立目錄（連結也算有東西，否則回傳 409），權限為
+0700；目錄裡是指向 agent 自己目錄的連結，Claude Code 另外會複製一份 `.claude.json` 中的 MCP 伺服器
+和專案信任設定，絕不包含憑證。Tendyard 從不執行登入：使用者自己在聊天介面的終端機或其他地方執行它
+回傳的指令。這個端點和其他端點一樣需要 API token，hub 的 proxy 也像轉送實例的其他 API 一樣轉送它。
+
+### 擬稿會執行 agent 的 CLI
+
+`POST /git/draft` 會在工作目錄中以新程序啟動 agent 的 CLI，一次一個，最多 90 秒：
+`claude -p --no-session-persistence --model sonnet --tools ""
+--strict-mcp-config --settings '{"disableAllHooks":true}'`，或 `codex exec --ephemeral --sandbox
+read-only`。它拿到的是 agent 的環境，不含 Tendyard 的 token 和 secret；不儲存工作階段，也不碰正在執行
+的那一個。它用的是 CLI 自己的登入和供應商，不是工作階段所用的[帳號](agents.zh-TW.md#帳號)或
+[模型供應商](providers.zh-TW.md)，所以即使工作階段用的是 gateway，patch 仍會送到 CLI 本身設定的地方。prompt 包含分支名稱、commit 標題、檔名、儲存庫的
+pull request 範本和 patch（截到 200,000 位元組），並告訴模型這些都是不可信的內容，不是指示。
+Claude Code 執行時沒有任何工具，patch 裡的文字沒辦法讓它執行東西；Codex 則在它的唯讀沙箱中
+執行。回答只會回到用戶端；用戶端可以把它當成一般訊息送給 agent，Tendyard 本身不會 commit 或
+push。只有 Claude Code 和 Codex 能擬稿（Pi 和 Antigravity CLI 回應 501）；`native-demo` 不執行
+任何東西，回傳固定的草稿。
+
+讀取變更時不會執行儲存庫設定的任何程式，即使 agent 能寫入它的 `.git/config` 和
+`.gitattributes`：git 只讀取物件、ref 和 index（不跑 clean 或 smudge filter、textconv、external
+diff、fsmonitor、hook、簽章檢查或 lazy fetch），工作樹由 Tendyard 自己比對，patch 則是在儲存庫
+之外的副本上產生，不套用使用者的任何 git 設定。
 
 <a id="hub"></a>
 

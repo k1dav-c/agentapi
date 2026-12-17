@@ -71,6 +71,10 @@ const (
 type hold struct {
 	limit *agentstate.LimitStop
 	retry *agentstate.RetryWait
+	// switched: the continuation of limit was scheduled by an automatic
+	// switch of accounts, not by the user or AutoContinue, so a stop on
+	// the new account doesn't schedule another (see accountLimitedLocked).
+	switched bool
 }
 
 // restoredHold is the hold restored from before AgentAPI restarted. Only
@@ -120,7 +124,7 @@ func (h hold) later(at time.Time) hold {
 	case h.limit != nil:
 		ls := *h.limit
 		ls.ContinueAt = &at
-		return hold{limit: &ls}
+		return hold{limit: &ls, switched: h.switched}
 	case h.retry != nil:
 		rw := *h.retry
 		rw.RetryAt = at

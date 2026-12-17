@@ -1,6 +1,10 @@
 package agentstate
 
-import "slices"
+import (
+	"maps"
+	"slices"
+	"time"
+)
 
 // ConversationState is the state of a native conversation beyond its
 // messages and requests: what the agent supports, waits on and reports.
@@ -35,6 +39,10 @@ type StoredState struct {
 	// RetryWait is set while a failed turn waits to be tried again, which
 	// holds the queue.
 	RetryWait *RetryWait `json:"retry_wait,omitempty"`
+	// AccountLimits are the accounts a usage limit stopped, by name, with
+	// when the limit resets: an automatic switch of accounts skips them
+	// until then.
+	AccountLimits map[string]time.Time `json:"account_limits,omitempty"`
 }
 
 // Clone returns a copy of s that shares nothing that can be changed.
@@ -61,6 +69,7 @@ func (s StoredState) Clone() StoredState {
 		s.LimitStop = &ls
 	}
 	s.RetryWait = clonePtr(s.RetryWait)
+	s.AccountLimits = maps.Clone(s.AccountLimits)
 	return s
 }
 

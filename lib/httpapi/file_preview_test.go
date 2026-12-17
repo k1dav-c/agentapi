@@ -106,3 +106,68 @@ func TestFileImage(t *testing.T) {
 	// An image in the temporary directory, by its absolute path.
 	assert.Equal(t, http.StatusOK, get(outside).Code)
 }
+
+func TestFilePDF(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	pdf := "%PDF-1.7\n" + strings.Repeat("x", 100) + "\n%%EOF\n"
+	writeFile(t, filepath.Join(dir, "docs", "spec.pdf"), pdf)
+	// Readers allow bytes before the header.
+	writeFile(t, filepath.Join(dir, "docs", "late.pdf"), "\xef\xbb\xbf"+pdf)
+	writeFile(t, filepath.Join(dir, "docs", "fake.pdf"), "<script>alert(1)</script>")
+	writeFile(t, filepath.Join(dir, "docs", "empty.pdf"), "")
+	writeFile(t, filepath.Join(dir, "docs", "far.pdf"), strings.Repeat(" ", 2048)+pdf)
+	big, err := os.Create(filepath.Join(dir, "big.pdf"))
+	require.NoError(t, err)
+	_, err = big.WriteString(pdf)
+	require.NoError(t, err)
+	require.NoError(t, big.Truncate(maxPDFBytes+1))
+	require.NoError(t, big.Close())
+	outside := filepath.Join(t.TempDir(), "secret.pdf")
+	writeFile(t, outside, pdf)
+	require.NoError(t, os.Symlink(outside, filepath.Join(dir, "link.pdf")))
+	s := &fileAPI{cwd: dir}
+	get := func(path string, header ...string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodGet, "/files/pdf?path="+url.QueryEscape(path), nil)
+		for i := 0; i+1 < len(header); i += 2 {
+			req.Header.Set(header[i], header[i+1])
+		}
+		s.serveFilePDF(rec, req)
+		return rec
+	}
+
+	rec := get("docs/spec.pdf")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Equal(t, pdf, rec.Body.String())
+	assert.Equal(t, "application/pdf", rec.Header().Get("Content-Type"))
+	assert.Equal(t, "nosniff", rec.Header().Get("X-Content-Type-Options"))
+	assert.Contains(t, rec.Header().Get("Content-Security-Policy"), "sandbox")
+	assert.Contains(t, rec.Header().Get("Content-Security-Policy"), "default-src 'none'")
+	assert.NotEmpty(t, rec.Header().Get("Last-Modified"))
+	assert.Equal(t, "bytes", rec.Header().Get("Accept-Ranges"))
+
+	// A range, as pdf.js may ask.
+	rec = get("docs/spec.pdf", "Range", "bytes=0-7")
+	require.Equal(t, http.StatusPartialContent, rec.Code)
+	assert.Equal(t, "%PDF-1.7", rec.Body.String())
+
+	assert.Equal(t, http.StatusOK, get("docs/late.pdf").Code)
+	// A PDF in the temporary directory, by its absolute path.
+	assert.Equal(t, http.StatusOK, get(outside).Code)
+
+	for path, status := range map[string]int{
+		"docs/fake.pdf":  http.StatusUnsupportedMediaType,
+		"docs/empty.pdf": http.StatusUnsupportedMediaType,
+		"docs/far.pdf":   http.StatusUnsupportedMediaType,
+		"big.pdf":        http.StatusRequestEntityTooLarge,
+		"docs":           http.StatusBadRequest,
+		"":               http.StatusBadRequest,
+		"missing.pdf":    http.StatusNotFound,
+		"../x.pdf":       http.StatusForbidden,
+		"/etc/x.pdf":     http.StatusForbidden,
+		"link.pdf":       http.StatusForbidden,
+	} {
+		assert.Equal(t, status, get(path).Code, path)
+	}
+}

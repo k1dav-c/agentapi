@@ -2,7 +2,7 @@
 
 import {useEffect, useMemo, useState} from "react";
 import {discoverFiles, discoverLinks} from "@/lib/explorer-index";
-import {Download, ExternalLink, FileText, FolderSearch, Link as LinkIcon, ListTree, LoaderCircle, RotateCw, Webhook as WebhookIcon} from "lucide-react";
+import {Download, ExternalLink, FileText, FolderSearch, GitCompare, Link as LinkIcon, ListTree, LoaderCircle, RotateCw, Webhook as WebhookIcon} from "lucide-react";
 import {toast} from "sonner";
 import {agentDisplayName, updatesOnRestart} from "@/lib/agents";
 import {useChatActions, useChatSelector} from "./chat-provider";
@@ -26,6 +26,7 @@ import {WebhookSettings} from "./webhook-settings";
 import {SessionHistory} from "./session-history";
 import {AgentUpdate} from "./agent-update";
 import {Empty} from "./explorer-empty";
+import {GitChangesTab} from "./git-changes";
 
 interface ExplorerProps {
   onNavigateTask: (number: number) => void;
@@ -128,7 +129,8 @@ export function Explorer({onNavigateTask}: ExplorerProps) {
         <DialogHeader className="border-b px-5 py-4 pr-12">
           <DialogTitle>Explorer</DialogTitle>
           <DialogDescription>
-            Jump to a task or link, or open a file. Agent settings are under Session and Webhook.
+            Jump to a task or link, open a file, or draft a commit from the changes. Agent settings are under
+            Session and Webhook.
           </DialogDescription>
         </DialogHeader>
         <Tabs
@@ -137,10 +139,11 @@ export function Explorer({onNavigateTask}: ExplorerProps) {
           className="min-h-0 flex-1 gap-0"
         >
           <div className="border-b px-3 py-2">
-            <TabsList className="grid w-full grid-cols-5">
+            <TabsList className="grid w-full grid-cols-6">
               <TabsTrigger value="index"><ListTree /><span className="max-sm:sr-only">Index</span></TabsTrigger>
               <TabsTrigger value="files"><FileText /><span className="max-sm:sr-only">Files</span></TabsTrigger>
               <TabsTrigger value="links"><LinkIcon /><span className="max-sm:sr-only">Links</span></TabsTrigger>
+              <TabsTrigger value="changes"><GitCompare /><span className="max-sm:sr-only">Changes</span></TabsTrigger>
               <TabsTrigger value="session"><RotateCw /><span className="max-sm:sr-only">Session</span></TabsTrigger>
               <TabsTrigger value="webhook"><WebhookIcon /><span className="max-sm:sr-only">Webhook</span></TabsTrigger>
             </TabsList>
@@ -213,6 +216,9 @@ export function Explorer({onNavigateTask}: ExplorerProps) {
               ))}
               {files.length === 0 && <Empty text="No file paths found in this session." />}
             </div>
+          </TabsContent>
+          <TabsContent value="changes" className="min-h-0 overflow-y-auto overscroll-contain p-4">
+            <GitChangesTab active={shown === "changes"} onSent={() => setOpen(false)} />
           </TabsContent>
           <TabsContent value="index" className="min-h-0 overflow-y-auto overscroll-contain p-4">
             <div className="divide-y">

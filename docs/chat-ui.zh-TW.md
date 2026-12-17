@@ -11,7 +11,7 @@
 - **檢查工作區：**開啟檔案、差異、先前工作階段與共用 shell 終端機。
 - **保持連線：**透過提醒、對話快取與 hub 跨主機追蹤 agent。
 
-截圖和動畫是 Tendyard v5.11.2 搭配內建 `native-demo` agent 處理一個小型範例網站的畫面；
+截圖和動畫是 Tendyard v5.24.0 搭配內建 `native-demo` agent 處理一個小型範例網站的畫面；
 demo 的回覆、工具結果、模型和用量都是模擬的。動畫會
 在滑鼠指標所在及點擊的位置畫上藍點。[scripts/capture-docs.mjs](../scripts/capture-docs.mjs)
 可以重新擷取所有截圖和動畫（見[截圖說明](screenshots/README.md)）。
@@ -40,7 +40,7 @@ demo 的回覆、工具結果、模型和用量都是模擬的。動畫會
 
 - **標頭。** agent 的標誌（Claude、OpenAI（Codex）、Pi 的 logo，Antigravity CLI 則是 Gemini 的星芒，其他 agent 是色塊）和類型、工作階段名稱和 Tendyard 版本。右側是狀態（Ready、附計時器的
   Working 或 Needs you；點一下會開啟[工作階段詳細資訊](#工作階段詳細資訊與提醒)）、到目前為止
-  用掉的 token 數，以及[搜尋會尋找已載入任務中的文字](#搜尋)、[shell 終端機](#shell-終端機)、[Explorer 集中提供工作階段紀錄、檔案與整合設定](#工作階段瀏覽器)和淺色或深色主題的按鈕。
+  用掉的 token 數，以及[搜尋](#搜尋)、[shell 終端機](#shell-終端機)、[Explorer](#工作階段瀏覽器)和淺色或深色主題的按鈕。
 - **對話紀錄。** 每個任務一個區塊，由舊到新排列。左欄顯示每個任務的開始時間和花了多久。
 - **輸入框。** 訊息欄和工具列：權限模式、模型與推理強度，以及 context 用了多少；
   接著是附件按鈕、更多輸入選項和送出按鈕。上方的狀態列顯示 agent 正在做什麼，下方那一行列出可用的按鍵。
@@ -66,7 +66,7 @@ steer 進執行中任務的訊息會留在那個任務裡：依送出的時間�
 webhook 及 hub 的計數相同。
 
 寬螢幕上，開始時間與耗時顯示在左側空白處；窄螢幕上則接在標頭的任務編號後。
-Claude Code、Codex 和 Pi 另會顯示任務執行期間的模型呼叫花費，含 sub agent，
+Claude Code、Codex 和 Pi 另會顯示任務執行期間的模型呼叫花費，含 subagent，
 依供應商牌價計算。任務之間的呼叫，例如壓縮，不算入任何任務。
 
 這是 API 等價金額，訂閱方案不按此收費。滑鼠移上去可看呼叫次數與 token。花費會在回合結束時，
@@ -150,8 +150,7 @@ Fit 和 100% 之間切換。聊天介面第一次開啟圖表時才載入 Mermai
 搜尋按鈕（⌘F / Ctrl+F）會在對話紀錄上方開啟搜尋列。搜尋列會計算符合的任務數和符合處數並
 醒目標示，可用箭頭逐一切換。旁邊的選單可以只列出執行中、排隊中、失敗、因用量限制停止、
 已完成，或有工具錯誤的任務。搜尋期間，符合的訊息會以純文字顯示，較長任務的每個步驟都會
-顯示出來，含有符合內容的工具呼叫也會展開。搜尋只涵蓋聊天介面已載入的任務：在[往回捲動時才載入較早任務](#長對話)
-中，搜尋列的 **+*n* earlier** 會載入較早的任務，一起納入搜尋。
+顯示出來，含有符合內容的工具呼叫也會展開。搜尋只涵蓋聊天介面已載入的任務：在[長對話](#長對話)中，搜尋列的 **+*n* earlier** 會載入較早的任務，一起納入搜尋。
 
 <a id="送出任務"></a>
 
@@ -248,8 +247,8 @@ Tendyard 都會再把它們套用到 agent。
 
 - **Bypass**（預設）：工具直接執行，不會詢問。
 - **Auto**：由 agent 自己的審查決定什麼可以執行。
-- **Ask**：需要核准的工具呼叫會先以[核准卡片可允許或拒絕工具請求](#核准)的形式送到聊天介面。
-- **Plan**：agent 會先提出[計畫卡片可核准計畫或附上意見退回](#計畫)，然後才修改任何東西。
+- **Ask**：需要核准的工具呼叫會先送到聊天介面，等你[核准](#核准)。
+- **Plan**：agent 會先提出[計畫](#計畫)，然後才修改任何東西。
 
 Pi 沒有權限模式，所以它的工具列沒有模式選單。
 
@@ -274,6 +273,21 @@ agent 切換時會怎麼做。選供應商的模型，agent 就換到那個供�
 目前呼叫失敗的供應商（agent 最近一次呼叫它失敗，或過去一小時有一半失敗），名稱旁會有琥珀色的警告；
 游標移上去可以看到失敗的次數和最後一次錯誤，以及發生時間。
 
+![Claude Code 的模型選單最後是 Account 區塊：目前用 default，personal 尚未登入，work 受用量上限限制到重置時間，以及 Add account…](screenshots/account-menu.png)
+
+Claude Code 和 Codex 的選單最後會有 **Account** 區段。有一個以上的[帳號](agents.zh-TW.md#帳號)
+時，依名稱列出每個帳號，沒有憑證的帳號下方標示 **Not signed in**，受用量限制的帳號下方標示
+**Limited until** 和時間。選擇一個帳號會在那個帳號、同一個工作階段上重新啟動 agent；之後按鈕會
+在模型後面顯示帳號，`default` 除外。
+
+**Add account…** 在只有 `default` 時也會出現，不用開 shell 就能建立帳號。對話框會要求輸入名稱
+（英文字母、數字、`.`、`_` 和 `-`；不能用的名稱會立刻說明原因），並說明帳號是什麼：有自己的登入，
+工作階段紀錄、歷史和設定則共用。建立後會顯示讓它登入的指令，**Switch and sign in** 會在新帳號上
+重新啟動 agent，等待登入：登入卡片的 **Run in terminal** 會把這個帳號的登入指令（帶著它的
+`CLAUDE_CONFIG_DIR` 或 `CODEX_HOME`）輸入到聊天介面的終端機。回合進行中時，對話框只建立帳號；
+等回合結束後再從 Account 區段切換過去。agent 等待登入時，選單仍保有 Account 區段：選擇另一個帳號
+（包括 `default`）就能不登入繼續；agent 在那個帳號上執行後，登入卡片就會消失。
+
 <a id="context-與用量限制"></a>
 
 ### 用量指示顯示 context 與帳號可用容量
@@ -281,7 +295,8 @@ agent 切換時會怎麼做。選供應商的模型，agent 就換到那個供�
 ![context 彈出視窗：context window 中的 token 數，以及 5 小時與每週的用量限制](screenshots/context-usage.png)
 
 圓環顯示 context window 用了多少。點開後會列出上一個回合後 context 中的 token 數，以及
-帳號的用量限制、各用了多少和何時重置：Claude Code 的 5 小時與每週限制、Codex 的用量週期。
+帳號的用量限制、各用了多少和何時重置：Claude Code 的 5 小時與每週限制、Codex 的用量週期，或
+Antigravity CLI 各模型群組的 5 小時與每週限制。
 context 滿了時，agent 會自動壓縮；`/compact` 則會立刻壓縮。
 
 ![輸入框上方的提醒：prompt cache 已過期，下一則訊息會重新讀取 120k token，旁邊是 Compact](screenshots/cold-cache.png)
@@ -302,6 +317,9 @@ context 滿了時，agent 會自動壓縮；`/compact` 則會立刻壓縮。
 **Continue at reset** 會在重置一分鐘後送出一則請 agent 繼續任務的訊息，**Continue now** 則
 立刻送出，**Send queued tasks** 會讓佇列馬上放行。你自己送的任務會直接送出。重置之前，agent
 和有請求時一樣需要你：標頭、分頁標題和分頁圖示都會顯示，開啟通知的背景分頁也會跳出通知。
+
+使用 `--account-auto-switch`，且有另一個已登入、未受限的[帳號](agents.zh-TW.md#帳號)時，Tendyard
+會改把 agent 換到那個帳號，在那裡繼續這個回合；一則警告會說明由哪個帳號接手。
 
 <a id="api-請求失敗"></a>
 
@@ -365,7 +383,7 @@ agent 的提問一次一個步驟：單選、複選或自由輸入文字。**Nex
 ![登入卡片：要執行的指令、執行它的主機與使用者、Run in terminal 和 Check again](screenshots/login-card.png)
 
 agent 尚未登入，或在工作階段中登入失效時，登入卡片會列出要執行的指令（`claude auth login`、
-`codex login --device-auth` 或 Pi 的 `/login`），以及要在哪台主機上、以哪個使用者執行。
+`codex login --device-auth`、Pi 的 `/login` 或 `agy acp --login`），以及要在哪台主機上、以哪個使用者執行。
 Codex 以裝置代碼登入：在任何裝置上開啟 Codex 印出的連結，再輸入一次性代碼，所以執行 Tendyard
 的地方不需要瀏覽器。
 **Run in terminal** 會在 [shell 終端機](#shell-終端機)中執行它；**Check again** 會立刻檢查。
@@ -379,7 +397,7 @@ Tendyard 也會每 5 秒重試一次，期間的訊息會在佇列中等待，�
 聊天裡的檔名會開啟檢視器，顯示 agent 正在處理的檔案：工具呼叫列上的檔名、agent 回覆中
 inline code 裡的路徑（`lib/foo.go:12` 會開在第 12 行）、指向路徑的 Markdown 連結（`[表格](/home/me/notes.csv)`，
 也可以加 `#L12`）或 Antigravity CLI 慣用的 `file://` 網址（`[login.png](file:///home/me/app/login.png)`），
-以及 Explorer 的 Files 分頁。只能
+以及 Explorer 的 Files 和 Changes 分頁。只能
 開啟 agent 工作目錄裡的檔案，以及主機暫存目錄（`/tmp`、`$TMPDIR`）裡以絕對路徑指定的檔案；agent
 常把 PR 說明這類暫存檔寫在那裡。檢視器的標頭可以重新載入檔案；在手機上，檢視器會占滿整個螢幕。
 
@@ -392,6 +410,31 @@ module cache（除非路徑本身就在裡面），走過 50,000 筆或滿 2 秒
 
 ![開啟 index.html 和它的預覽，接著查看 README.md 的 diff](screenshots/demo-files.gif)
 
+<a id="檔案分頁"></a>
+
+### 分頁保留開過的檔案
+
+每個開啟的檔案都會在檢視器上方有一個分頁，和 VS Code 一樣。分頁顯示檔名；兩個分頁檔名相同時，
+會加上足以分辨的目錄。滑鼠移上去可看完整路徑。切到別的分頁時，原分頁會記住它的檢視（File、
+Preview 或 Diff）、行號和工具呼叫的變更，切回來也不會重新讀取檔案。開啟已有分頁的檔案時，會切到
+那個分頁並重新讀取檔案；連結帶行號時會跳到該行。
+
+![檔案檢視器的分頁：styles.css 已釘選、README.md 已保留、docs/README.md 在預覽分頁以斜體顯示，兩個 README 以所在目錄區分，並開著預覽分頁的選單](screenshots/file-tabs.png)
+
+檔案會開在預覽分頁，檔名以斜體顯示，下一個開啟的檔案會取代它。雙擊分頁、釘選、在選單選
+**Keep open**，或在檔案上寫筆記，都會把它留下來。釘選的分頁移到左邊，原本的 × 改成圖釘；點圖釘
+取消釘選。
+
+釘選分頁的方式有：分頁上的圖釘按鈕（目前的分頁一直顯示，其他分頁在滑鼠移上去時顯示）、
+Alt+Shift+P，或分頁選單。在分頁上按右鍵、在觸控螢幕上長按、按 Shift+F10，或按分頁列最後的
+**⋯**（作用在目前的分頁），都能開啟選單。選單也能關閉這個分頁、其他分頁、右邊的分頁或全部分頁；
+後三項不會關掉釘選的分頁。分頁也能用 ×、滑鼠中鍵、Delete 或 Alt+Shift+W 關閉。方向鍵、Home 和
+End 在分頁間移動。關掉最後一個分頁時，檢視器也會關閉。
+
+關閉檢視器不會關掉分頁，下次開啟檔案時會再出現。分頁依伺服器保存在瀏覽器中，重新載入也會保留，
+但不含工具呼叫的變更。檔案已經不在時，分頁會顯示找不到檔案。未釘選的分頁最多保留 12 個，超過時
+關掉最久沒看的那個。在手機上，分頁列可以左右捲動，目前的分頁會捲到看得見的位置。
+
 <a id="檔案內容"></a>
 
 ### 原始內容檢視會顯示檔案與行號
@@ -399,13 +442,14 @@ module cache（除非路徑本身就在裡面），走過 50,000 筆或滿 2 秒
 ![檔案檢視器開啟 index.html，顯示行號與語法高亮](screenshots/file-viewer.png)
 
 **File** 以行號和語法高亮顯示檔案，最多 1 MiB（`GET /files/content`）。
+點行號可以在那一行寫[筆記](#變更筆記)。
 
 <a id="預覽"></a>
 
 ### 預覽會呈現支援的文件與圖片
 
-HTML、Markdown、Mermaid（`.mmd`、`.mermaid`）和 SVG 檔案有 **Preview** 分頁，圖片檔則直接
-顯示圖片。
+HTML、Markdown、Mermaid（`.mmd`、`.mermaid`）、SVG 和 PDF 檔案有 **Preview** 分頁，圖片檔
+則直接顯示圖片。
 
 ![index.html 的預覽：套用樣式表並顯示 logo 的頁面](screenshots/file-preview.png)
 
@@ -426,6 +470,12 @@ Markdown 檔案會直接開在預覽。相對路徑的圖片會從工作目錄�
 Mermaid 檔案也會先開在預覽，畫出符合檢視器大小的圖表；行內程式碼寫出這類檔名（`flow.mmd`）時
 也能點開。
 
+![docs/release-1.1.0.pdf 的預覽：以 120% 畫出第一頁，並顯示頁數和縮放按鈕](screenshots/file-pdf.png)
+
+PDF 會開在預覽，以 pdf.js 依檢視器寬度畫出各頁（`GET /files/pdf`，最多 50 MiB）。工具列顯示目前
+看到的頁碼與總頁數，可以放大、縮小或回到符合寬度。頁面捲到附近才會繪製，文字可以選取與複製。
+pdf.js 只在第一次開啟 PDF 時載入。有密碼保護的 PDF 不會顯示。
+
 <a id="差異"></a>
 
 ### 差異檢視會顯示修改及前後內容
@@ -436,11 +486,44 @@ Mermaid 檔案也會先開在預覽，畫出符合檢視器大小的圖表；行
 變更（**Uncommitted changes**），最多 1 MiB（`GET /files/diff`）。diff 只讀取 git 儲存庫：不會執行儲存庫或使用者設定的
 diff driver、textconv 或 fsmonitor。
 
+在尚未 commit 的變更中，檔案目前內容的行（新增與未變更的行）會顯示行號，點一下就能在那一行寫
+[筆記](#變更筆記)。
+
+<a id="變更筆記"></a>
+
+### 變更筆記會合成一則訊息傳給 agent
+
+在 Diff 或 File 分頁點行號，就能在那一行寫筆記。按住 Shift 再點另一個行號，或在行號上拖曳，可以
+涵蓋多行；在觸控螢幕上，筆記還沒寫字時點最後一行的行號即可。用鍵盤時，Tab 會移到行號，方向鍵在
+行號間移動，Enter 開始寫筆記，Shift+Enter 延伸範圍。⌘/Ctrl+Enter 儲存筆記，Escape 取消。
+
+![README.md 變更上的筆記：第 3 行已存一則，第 20-22 行正在寫一則，旁邊是筆記面板](screenshots/file-notes.png)
+
+檢視器標頭的筆記按鈕會顯示筆記數量，並開啟筆記面板；面板列出所有筆記，目前檔案的排在前面。
+可以在面板中為整個檔案寫筆記、編輯或刪除筆記，並傳送這個檔案的筆記或全部筆記。有筆記等著傳送時，
+輸入框上方會有一張卡片顯示數量，附 **Review** 和 **Send notes**。
+
+![輸入框上方的卡片：2 則變更筆記尚未送出，附 Review 與 Send notes](screenshots/notes-dock.png)
+
+傳送時會合成一則訊息，agent 忙碌時會像一般訊息一樣排入佇列；傳出的筆記隨即刪除。每則筆記都寫出
+檔案、行號（或 `Scope: whole file`）和第一行的內容，行號移動後 agent 仍找得到位置：
+
+```text
+Notes on the changes:
+
+File: lib/foo.go
+Lines: 12-18
+Excerpt: func parse(input string) (Config, error) {
+Note: rename this and add a test
+```
+
+筆記依伺服器保存在瀏覽器中，重新載入也會保留，直到傳送出去或對話清除（epoch 改變）為止。
+
 <a id="工作階段瀏覽器"></a>
 
 ## Explorer 集中提供工作階段紀錄、檔案與整合設定
 
-Explorer（⌘K / Ctrl+K，或資料夾按鈕）有五個分頁。Index、Files 和 Links 清單有篩選框。
+Explorer（⌘K / Ctrl+K，或資料夾按鈕）有六個分頁。Index、Files 和 Links 清單有篩選框。
 
 ### Index 分頁
 
@@ -455,12 +538,34 @@ Explorer（⌘K / Ctrl+K，或資料夾按鈕）有五個分頁。Index、Files 
 **Files** 列出工作階段中提到的絕對檔案路徑，可以在檔案檢視器中開啟。
 **Links** 列出網頁連結，每個都附上它出自的任務，終端機折到下一行的連結也包括在內。
 
+### Changes 分頁
+
+![Explorer 的 Changes 分頁：兩個未暫存的檔案，以及擬好的 commit 訊息，附 Copy 和 Ask the agent to commit with it](screenshots/explorer-changes.png)
+
+agent 所在 git 儲存庫中尚未 commit 的變更，分成 conflicted、staged、unstaged 和 untracked
+四組，並顯示目前分支，以及它比基準分支多幾個 commit（`origin/HEAD`，沒有的話依序找
+`origin/main`、`origin/master`、`main`、`master`）。點檔案會在檔案檢視器開啟它的 diff。
+**Refresh** 重新讀取變更。
+
+agent 是 Claude Code 或 Codex 時，**Draft commit message** 和 **Draft PR description** 會在對話之外，
+以 headless 方式對這些變更執行一次 agent 的 CLI（Sonnet 上的 `claude -p`，或 `codex exec`）：
+工作階段看不到這次執行，也不會存進去。擬稿要幾秒到一分鐘。commit 訊息涵蓋所有尚未 commit 的
+變更；勾選 **Commit message for the staged changes only** 時只涵蓋已暫存的變更（有暫存內容時
+預設勾選）。PR 說明涵蓋分支離開基準分支以來的變更，包括還沒 commit 的部分；儲存庫有 pull request
+範本時，會保留範本的標題。修改草稿後，可以 **Copy**，或按 **Ask the agent to commit with it**
+（PR 是 **Ask the agent to open the PR with it**），把內容當成一般訊息送給 agent。Tendyard 本身
+不會 commit 或 push。
+
+擬稿用的是 CLI 自己的登入，不是對話切換過去的模型供應商；CLI 沒登入時，分頁會顯示它的錯誤。
+Pi 和 Antigravity CLI 沒有擬稿按鈕。headless 執行能做什麼，見
+[安全性](security.zh-TW.md#擬稿會執行-agent-的-cli)。
+
 ### Session 分頁
 
 ![Explorer 的 Session 分頁：今天、7 天、30 天和全部的花費，以及這個目錄中 Claude Code 的工作階段，各有 Open 和 Start a copy，其中一個要求再點一次](screenshots/explorer-sessions.png)
 
 此分頁從 Claude Code、Codex 和 Pi 的紀錄列出工作目錄中的工作階段，包含名稱、第一則
-訊息、訊息數、最後變動時間和花費。上方卡片加總工作階段及 sub agent 今天、最近 7 天和 30 天
+訊息、訊息數、最後變動時間和花費。上方卡片加總工作階段及 subagent 今天、最近 7 天和 30 天
 （含今天，依你的時區），以及全部期間的花費。金額以牌價計算，為 API 等價金額；滑鼠移上去可看 token。
 agent 用過自己以外的[模型供應商](providers.zh-TW.md)之後，卡片會以 **By provider** 列出
 這些工作階段在每個供應商花了多少：agent 自己的寫成 **Own provider**，其他的以名稱表示（沒有名稱、
@@ -473,19 +578,20 @@ agent 用過自己以外的[模型供應商](providers.zh-TW.md)之後，卡片�
 
 ![Explorer 的 Session 分頁要求再點一次才會重新啟動 agent](screenshots/explorer-session.png)
 
-這個分頁會寫出 agent 和它 CLI 的版本（`Claude Code 2.1.302`）。Tendyard 能更新這個 CLI 時
-（Tendyard 直接啟動的 Claude Code、Codex 和 Pi），**Update <agent>** 會安裝最新的發行版，等 agent
-閒置（手上的任務做完，也沒有東西在等回覆）後，在同一個工作階段重新啟動到新版。**Update now** 不等，
+這個分頁會寫出 agent 和它 CLI 的版本（`Claude Code 2.1.302`）。Tendyard 直接啟動 Claude Code、
+Codex、Pi 和 Antigravity CLI 的 CLI 時，可以更新它們。這時 **Update** 加上 agent 名稱的按鈕
+（**Update Claude Code**）會安裝最新的發行版，等 agent 閒置（手上的任務做完，也沒有東西在等回覆）後，在同一個工作階段重新啟動到新版。**Update now** 不等，
 會直接中斷任務。分頁會顯示進度（更新中、等任務結束、重新啟動中、已更新或已是最新版），等待期間
 可以按 **Cancel the update** 取消（已安裝的新版會留著，agent 下次啟動時就會用它），失敗時會附上
 安裝程式的錯誤。伺服器必須允許用戶端更新（`--allow-update`，也就是讓 hub 更新 Tendyard 的同一個
 設定），否則分頁會說明。
 
 **Restart agent** 會停止 agent、清除對話，並在新的工作階段中重新啟動；需要再點一次。
-agent 一再結束、Tendyard 已放棄重新啟動時，也用這個按鈕重新啟動。
-Tendyard 直接啟動 Claude Code、Codex 和 Pi 的 CLI 時，它們會先更新到最新的發行版。
+agent 一再結束、Tendyard 已放棄重新啟動時，也用這個按鈕重新啟動。Tendyard 能更新 CLI 的 agent
+會先更新到最新的發行版。
+
 **Download conversation JSONL** 會儲存這個工作階段的每則訊息、工具呼叫和結果，每行一個事件，
-後面接著 agent 執行過的 sub agent 事件；工作階段詳細資訊的選單裡也有。檔案由伺服器串流回傳，
+後面接著 agent 執行過的 subagent 事件；工作階段詳細資訊的選單裡也有。檔案由伺服器串流回傳，
 也包含聊天介面可能還沒載入的較早任務。
 
 ### Webhook 分頁
@@ -506,18 +612,18 @@ Tendyard 直接啟動 Claude Code、Codex 和 Pi 的 CLI 時，它們會先更�
 
 ## Lineage 顯示各 subagent 做了什麼
 
-![Lineage 面板顯示一個 sub agent：Claude Code 交給它的任務、它讀的檔案、跑的指令和它的回答](screenshots/lineage.png)
+![Lineage 面板顯示一個 subagent：Claude Code 交給它的任務、它讀的檔案、跑的指令和它的回答](screenshots/lineage.png)
 
-Claude Code 或 Codex 把工作交給 sub agent 時，標頭上會出現一個按鈕，顯示 sub agent
-的數量和還在執行的數量。點下去會打開 Lineage 面板，列出每個 sub agent 的任務、類型、狀態和
+Claude Code 或 Codex 把工作交給 subagent 時，標頭上會出現一個按鈕，顯示 subagent
+的數量和還在執行的數量。點下去會打開 Lineage 面板，列出每個 subagent 的任務、類型、狀態和
 執行時間。選一個就能看到它做了什麼，呈現方式和對話紀錄裡的任務一樣：思考內容、工具呼叫和
-回答，執行中會持續更新。啟動 sub agent 的 Agent（或 spawn_agent）工具呼叫上的 **Steps**
-按鈕可以直接打開它。這些步驟來自 sub agent 自己的紀錄（Claude Code 的放在工作階段的紀錄旁），所以從 Session 分頁
-開啟的工作階段也能看到它的 sub agent；工作階段副本則不帶原本的 sub agent。`GET /subagents`
-列出 sub agent，`GET /subagents/{id}` 回傳單一 sub agent 的任務和訊息。
+回答，執行中會持續更新。啟動 subagent 的 Agent（或 spawn_agent）工具呼叫上的 **Steps**
+按鈕可以直接打開它。這些步驟來自 subagent 自己的紀錄（Claude Code 的放在工作階段的紀錄旁），所以從 Session 分頁
+開啟的工作階段也能看到它的 subagent；工作階段副本則不帶原本的 subagent。`GET /subagents`
+列出 subagent，`GET /subagents/{id}` 回傳單一 subagent 的任務和訊息。
 
-Claude Code sub agent 的狀態取自 Agent 工具呼叫。Codex 的 spawn 呼叫會在 sub agent 完成前
-回傳，所以 Tendyard 改從 sub agent 的紀錄讀取狀態。Codex 會加密交給 sub agent 的任務，面板因此
+Claude Code subagent 的狀態取自 Agent 工具呼叫。Codex 的 spawn 呼叫會在 subagent 完成前
+回傳，所以 Tendyard 改從 subagent 的紀錄讀取狀態。Codex 會加密交給 subagent 的任務，面板因此
 以任務名稱和暱稱標示。
 
 <a id="shell-終端機"></a>
@@ -540,7 +646,7 @@ bracketed paste 的程式會把文字當成一次貼上，所以要等你按 Ent
 hub 開啟的聊天裡還需要 iframe 的權限，hub 會給。瀏覽器讀不到剪貼簿時（例如在區域網路用一般 http
 開啟 hub 或聊天），或拒絕讀取時，Paste 會開啟一個欄位，讓你用系統本身的「貼上」貼進去，並顯示
 行數和字元數。**Send** 把文字貼進終端機，**Send and press Enter** 貼上後也會執行；有好幾行時，
-每一行都可能被當成指令執行。
+每一行都可能當成指令執行。
 
 終端機裡的網頁連結點一下就會開啟，折成多行的連結也一樣；指令最後印出的連結（例如登入連結）會
 縮短後顯示在終端機上方，點一下就能開啟或複製。以 `--terminal=false` 啟動 Tendyard 可以關閉
@@ -560,9 +666,9 @@ hub 開啟的聊天裡還需要 iframe 的權限，hub 會給。瀏覽器讀不�
 
 點選標頭中的狀態會開啟工作階段詳細資訊：狀態、agent、工作階段名稱、agent 的工作階段
 ID（前幾個字元，附複製按鈕）、Tendyard 版本、agent 正在做什麼、佇列，以及輸入和輸出的 token
-數。選單可以把對話下載成 JSONL（和 Explorer 的 Session 分頁一樣）、開啟瀏覽器通知和提示音、顯示鍵盤快捷鍵，以及說明如何把這個實例加入
-[hub](hub.zh-TW.md)。（context 用了多少和用量限制在輸入框
-的工具列上，見 [用量指示顯示 context 與帳號可用容量](#context-與用量限制)。）
+數。選單可以把對話下載成 JSONL（和 Explorer 的 Session 分頁一樣）、開啟瀏覽器通知和提示音、
+顯示鍵盤快捷鍵，以及說明如何把這個實例加入 [hub](hub.zh-TW.md)。（context 用了多少和用量限制
+在輸入框的工具列上，見[用量指示](#context-與用量限制)。）
 
 分頁在背景時，圖示會以圓點顯示狀態：琥珀色表示 agent 需要你回應，藍色表示工作中，綠色表示
 任務完成。開啟通知時，瀏覽器也會顯示「*agent 名稱* needs you」或「*agent 名稱* finished」（只限 https
@@ -616,7 +722,8 @@ agent 的警告和錯誤（失敗的回合、它忽略的設定）會以角落�
 按鈕，點了就在原處開啟。
 透過 hub 開啟時，hub 會替你送出實例的 token。
 
-齒輪按鈕會開啟 hub 的設定。在那裡保存的常用提示可以用輸入框的 ☆ 插入（見[輸入框整合提示、附件與傳送控制](#輸入框)）；模型選單提供的模型供應商也在那裡設定（見[模型選單可選擇模型、推理強度與供應商](#模型與推理強度)）。
+齒輪按鈕會開啟 hub 的設定，在那裡管理常用提示（用[輸入框](#輸入框)的 ☆ 插入）和[模型選單](#模型與推理強度)
+提供的模型供應商。
 `+` 可以用網址和 token 加入實例。每一列的 `⋯` 選單可以把實例釘選在最上方、放進自己建立的群組（清單
 會為每個群組加上可收合的標題）、把它正在等的事靜音到改變為止，或移除已停止、連不到的實例。各列和
 群組標題會顯示 agent 最近 24 小時的花費（滑鼠移上去可看 7 天），各列也顯示 agent 工作了多久。

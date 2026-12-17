@@ -51,7 +51,8 @@ func (c *Conversation) turnCompletedLocked(result TurnResult) {
 	switch {
 	case result.StopReason == StopReasonLimited:
 		// The limit stop shows what the agent said.
-		c.limitStoppedLocked(result, continued.kind() == HoldLimit)
+		c.limitStoppedLocked(result, continued.kind() == HoldLimit && !continued.switched)
+		c.accountLimitedLocked()
 	case result.StopReason == StopReasonTransient && c.retryLocked(result, continued.retried()+1):
 		// The retry wait warns of the failure.
 	case result.StopReason == StopReasonTransient:

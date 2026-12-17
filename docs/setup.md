@@ -1,6 +1,6 @@
 # Setting up Tendyard
 
-[English](setup.md) | [繁體中文](setup.zh-TW.md)
+English | [繁體中文](setup.zh-TW.md)
 
 This guide takes you from empty machines to a GitHub issue that an agent turns into a pull
 request. Do the steps in order: each one needs the ones before it, and each ends with a check.
@@ -64,7 +64,7 @@ address. A URL behind a sign-in page, such as a Coder workspace's port URL, does
 
 **On each worker,** as the user that runs the agents:
 
-- The agent CLIs you want (`claude`, `codex`, `pi`) are installed and logged in. Run each one once in
+- The agent CLIs you want (`claude`, `codex`, `pi`, `agy`) are installed and logged in. Run each one once in
   a terminal to check. A missing login shows in the chat as a login card, and a dispatched job waits
   on it.
 - `git` and `gh` are installed. The agent reads the issue with `gh issue view` and opens the pull
@@ -163,9 +163,9 @@ Without lingering (see [Check these before you start](#before-you-start)), use a
 instead: the same file in `/etc/systemd/system/` with `User=<you>`, the `EnvironmentFile` as an
 absolute path, and `WantedBy=multi-user.target`, managed with `sudo systemctl`.
 
-Add `--bind <address>` to listen on one interface only, such as the VPN's. The hub keeps its files in
-`~/.agentapi/hub/`: the instances, the dispatch's machines and jobs, the GitHub App and the model
-providers.
+Add `--bind <address>` to listen on one interface only, such as the VPN's. The hub keeps the
+instances, the dispatch's machines and jobs, the GitHub App and the model providers in one database,
+`~/.agentapi/hub/hub.db`.
 
 **Check:**
 
@@ -297,7 +297,7 @@ repositories alone.
 3. Create the labels the workflow reacts to:
 
    ```bash
-   for label in agent agent:claude agent:codex agent:pi; do
+   for label in agent agent:claude agent:codex agent:pi agent:agy; do
      gh label create "$label" --repo <owner>/<repo> --color 5319e7 \
        --description 'Hand this issue to an agent' --force
    done

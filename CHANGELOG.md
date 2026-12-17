@@ -1,5 +1,67 @@
 # Changelog
 
+## Unreleased
+
+### Features
+
+- The file viewer previews PDF files: a Preview tab draws the pages with pdf.js, loaded only when a
+  PDF opens, as wide as the viewer, with zoom, a page counter and selectable text. `GET /files/pdf`
+  serves the bytes (PDF files only, up to 50 MiB, with range requests).
+- Notes on the changes: click a line number in the file viewer's Diff or File tab (shift-click or
+  drag for a range, or a note on the whole file) to write a note. Notes collect across files,
+  survive a reload, and go to the agent as one message from the viewer or the card above the
+  composer.
+- The chat's Explorer has a Changes tab that lists the working directory's uncommitted changes
+  (staged, unstaged, untracked, conflicted). Click a file to open its diff.
+- With Claude Code or Codex, the Changes tab drafts a commit message or a pull request
+  description. The agent's CLI runs once, headless, outside the conversation. You can edit, copy,
+  or send the draft to the agent as a message. Tendyard never commits or pushes. New
+  `GET /git/changes` and `POST /git/draft` endpoints; git only reads objects, refs and the index,
+  so nothing the repository configures runs (filters, textconv, external diff, fsmonitor).
+- The file viewer has tabs like VS Code's editor tabs: each file opened gets one, and two tabs with
+  the same file name show their directory. A file opens in the preview tab (name in italics), which
+  the next file replaces until you double-click it, pin it, keep it from its menu or write a note on
+  it.
+- Pin a tab from its pin button, Alt+Shift+P or its menu (right-click, long press, Shift+F10 or ⋯).
+  Pinned tabs move to the left and stay open through Close others, Close to the right and Close
+  all. Tabs also close with ×, a middle-click, Delete or Alt+Shift+W.
+- Each tab keeps its view, line and tool-call change, and switching back doesn't read the file
+  again. The tabs are kept per server in the browser, so closing the viewer or reloading keeps them.
+- `agentapi account add|list|remove` sets up more subscription accounts for Claude Code and Codex.
+  Each is a directory under `~/.agentapi/accounts/<agent>/`. It shares the session logs, history,
+  settings and skills with the agent's own directory but keeps its own credentials. Tendyard never
+  runs a login; `add` prints the command to run yourself.
+- The chat's model menu and `PUT /settings {"account"}` switch Claude Code or Codex to another
+  account on the same session. `GET /settings` lists the accounts, whether each is signed in, and
+  when a usage limit on one resets. The choice survives a restart.
+- **Add account…** in the model menu creates a Claude Code or Codex account from the chat
+  (`POST /accounts`, as `agentapi account add` does), then offers Switch and sign in, which leads to
+  the login card. While the agent waits for an account's login, the menu can still switch to
+  another account, `default` included, without signing in.
+- `--account-auto-switch` (`AGENTAPI_ACCOUNT_AUTO_SWITCH`): when a usage limit stops the agent,
+  Tendyard remembers that account as limited until its reset, starts the agent on the next
+  signed-in account that isn't limited, and continues the turn there, with a warning in the
+  conversation.
+
+### Bug fixes
+
+- With the transcript at its end, a task sent from elsewhere (the API, another tab, the hub) no
+  longer leaves the page above it with "N new updates". The task that had been the latest folded to
+  its prompt for a frame when a newer one came, which moved the view up; it now stays drawn.
+- Codex's errors for a flag Tendyard can't pass on no longer name `--transport native`, a flag
+  that was removed.
+
+### Internal
+
+- The documentation screenshots and GIFs are captured again from 5.24.0, with new views of the PDF
+  preview, the file viewer's tabs, notes on the changes and the model menu's accounts. Every guide
+  was checked against the code and proofread again.
+- `procutil.Command` takes `Stdin`, and `OutputStderr` returns stdout and the end of stderr
+  separately.
+- New packages `lib/gitdraft` and `lib/accounts` (`Store.Create`, `Shared`). `native.Config.Accounts`, `Resume.Account`,
+  `StoredState.AccountLimits` and `Policy.AccountAutoSwitch` are added, with the replacement
+  reasons `account` and `account_limit`.
+
 ## v5.23.0
 
 ### Features

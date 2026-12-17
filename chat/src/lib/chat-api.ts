@@ -10,6 +10,7 @@ import type {components, paths} from "./api-schema";
 import {ApiError, jsonInit, refusal} from "./http";
 import type {StatusChangeEvent} from "./events";
 import {parseAgentCLI, type AgentCLI, type AgentUpdateWhen} from "./agent-cli";
+import type {GitChanges, GitDraft, GitDraftKind} from "./git-changes";
 
 export interface UploadOptions {
   signal?: AbortSignal;
@@ -51,6 +52,11 @@ export type AgentSettings = Body<Schemas["Settings"]>;
 export type ModelOption = Schemas["ModelOption"];
 export type SettingOptions = Schemas["SettingOptions"];
 export type ProviderOption = Schemas["ProviderOption"];
+// A subscription account the agent can switch to (agentapi account add).
+export type AccountOption = Schemas["AccountOption"];
+// POST /accounts: the account made, what it shares, and the command that
+// signs it in.
+export type CreatedAccount = Body<Schemas["CreateAccountResponseBody"]>;
 // How a provider answered the agent's calls over the last hour, through
 // AgentAPI's provider proxy (GET /settings, the summary's provider_health).
 export type ProviderHealth = Schemas["ProviderHealth"];
@@ -179,6 +185,12 @@ export function createChatAPI(baseURL: string) {
     // Changes the settings set in change and leaves the others.
     updateSettings(change: AgentSettings): Promise<SettingsResponse> {
       return jsonRequest(route("PUT", "/settings"), {body: change, fallback: "Failed to change the agent's settings"});
+    },
+
+    // Creates the account name for the agent (Claude Code, Codex), not
+    // signed in; the agent stays on its account.
+    createAccount(name: string): Promise<CreatedAccount> {
+      return jsonRequest(route("POST", "/accounts"), {body: {name}, fallback: "Failed to create the account"});
     },
 
     async compact(): Promise<void> {
@@ -453,6 +465,36 @@ export function createChatAPI(baseURL: string) {
       };
     },
 
+    // The uncommitted changes in the agent's working directory's
+    // repository (the Explorer's Changes tab).
+    async getGitChanges(): Promise<GitChanges> {
+      const data = await jsonRequest<Partial<GitChanges>>(route("GET", "/git/changes"), {fallback: "Failed to read the changes"});
+      return {
+        repo: data.repo === true,
+        root: data.root,
+        branch: data.branch,
+        head: data.head,
+        upstream: data.upstream,
+        base: data.base,
+        ahead: data.ahead ?? 0,
+        files: data.files ?? [],
+        truncated: data.truncated === true,
+        can_draft: data.can_draft === true,
+        drafting: data.drafting === true,
+      };
+    },
+
+    // A commit message or pull request description the agent's CLI drafts
+    // from those changes. ApiError 409: another draft runs; 501: the agent
+    // can't; 502: its CLI failed.
+    async draftGit(kind: GitDraftKind, stagedOnly = false): Promise<GitDraft> {
+      const data = await jsonRequest<Partial<GitDraft>>(route("POST", "/git/draft"), {
+        body: stagedOnly ? {kind, staged_only: true} : {kind},
+        fallback: "Failed to draft",
+      });
+      return {...data, kind: data.kind ?? kind, files: data.files ?? 0, truncated: data.truncated === true};
+    },
+
     // The uncommitted changes of a file in the agent's working directory.
     // ApiError 403: outside that directory.
     async getFileDiff(path: string): Promise<FileDiff> {
@@ -494,6 +536,25 @@ export function createChatAPI(baseURL: string) {
     // The route is the router's, not in openapi.json.
     fileImageURL(path: string, version = 0): string {
       return `${baseURL}/files/image?path=${encodeURIComponent(path)}${version ? `&v=${version}` : ""}`;
+    },
+
+    // A PDF file in the agent's working directory (GET /files/pdf), for the
+    // file viewer's preview. ApiError 415: not a PDF, 413: larger than the
+    // server serves (50 MiB). The route is the router's, not in
+    // openapi.json; it answers a refusal in plain text.
+    async getFilePDF(path: string): Promise<Uint8Array> {
+      const url = `${baseURL}/files/pdf?path=${encodeURIComponent(path)}`;
+      let response: Response;
+      try {
+        response = await authFetch(baseURL, url);
+      } catch {
+        throw new ApiError("Couldn't reach the server for the PDF", 0);
+      }
+      if (!response.ok) {
+        const text = (await response.text().catch(() => "")).trim();
+        throw new ApiError(text || `Failed to read the PDF (${response.status})`, response.status);
+      }
+      return new Uint8Array(await response.arrayBuffer());
     },
 
     // The whole timeline as JSON Lines, the subagents' events after the

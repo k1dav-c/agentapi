@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/coder/agentapi/lib/accounts"
 	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/native"
 	"github.com/coder/agentapi/lib/native/agy"
@@ -28,6 +29,9 @@ type agentSpec struct {
 	// adapter is a native.ProviderRunner), which it calls through the
 	// provider proxy.
 	providers bool
+	// accounts is the agent's name in lib/accounts if it runs on the
+	// accounts of agentapi account; empty for one without.
+	accounts accounts.Agent
 	// update is the command that updates the agent's CLI, run with
 	// updateEnv before a restart when the program is the CLI itself (its
 	// file name is one of cli) rather than a wrapper; nil when the agent
@@ -49,6 +53,7 @@ var agentSpecs = map[instanceapi.AgentType]agentSpec{
 			})
 		},
 		providers: true,
+		accounts:  accounts.Claude,
 		// Claude Code updates itself in the background, but only while it
 		// runs long enough; `claude update` checks and installs at once.
 		cli:    []string{"claude", "claude.exe"},
@@ -65,6 +70,7 @@ var agentSpecs = map[instanceapi.AgentType]agentSpec{
 			})
 		},
 		providers: true,
+		accounts:  accounts.Codex,
 		// Codex only updates when asked; it just announces a new version
 		// at startup.
 		cli:       []string{"codex", "codex.exe"},

@@ -45,8 +45,8 @@ using the built-in chat.
   started working), the conversation's `epoch`, the session name, the
   Tendyard version, `agent_session_id` (the agent's own session, which
   [`GET /sessions`](agents.md#earlier-sessions) lists), `capabilities`,
-  `pending_requests`, `settings`, `usage`, `terminal`, `login_required` and `agent_cli` (the
-  agent CLI's version and [its update](#updating-the-agent-cli)).
+  `pending_requests`, `settings`, `usage`, `limit_stop`, `retry_wait`, `terminal`, `login_required`
+  and `agent_cli` (the agent CLI's version and [its update](#updating-the-agent-cli)).
   The lifecycle is `starting`, `ready`, `running`, `restarting`, `exited` or
   `failed`. An agent that exits is `restarting` while Tendyard starts
   it again, until the new agent accepts turns, and `failed` once it gives
@@ -110,7 +110,7 @@ chat and the [webhook](#webhooks)'s `task.*` events use the same tasks.
 
 ### The queue holds messages until the agent can take them
 
-Messages submitted while an agent is busy are placed in a FIFO queue instead of being rejected.
+Messages sent while the agent is busy wait in a FIFO queue; none is rejected.
 The API and the chat UI can show, edit or delete a queued message before it goes out.
 
 - `GET /queue` lists the queued messages.
@@ -349,8 +349,8 @@ each of its addresses when it starts, without the secret. An agent can do it for
 A client that watches many Tendyard instances, such as the hub, can update one to the latest release. Only
 machines that opt in allow it: start Tendyard with `--allow-update` (or set
 `AGENTAPI_ALLOW_UPDATE=true`), or add `allow-update: true` to `~/.agentapi/config.yaml` for every
-Tendyard of the user, which `agentapi hub join --allow-update` does. Tendyard instances that run take the
-setting up when they restart (`agentapi restart --all`).
+Tendyard of the user, which `agentapi hub join --allow-update` does. Running Tendyard instances take the
+setting when they restart (`agentapi restart --all`).
 
 ```bash
 curl -X POST localhost:3284/update -H 'Content-Type: application/json' -d '{"when": "idle"}'
@@ -374,7 +374,7 @@ curl -X POST localhost:3284/update -H 'Content-Type: application/json' -d '{"whe
 - It answers 200 with `"up_to_date": true` when Tendyard runs the latest release already, else 202
   with the `state` and the `target` version. While an update is under way it answers its state,
   and `"now"` hurries it. `DELETE /update` cancels it until it restarts; what it installed stays.
-  403 means updates are off, 409 that instance can't replace its program (see below) or stops, and
+  403 means updates are off, 409 that the instance can't replace its program (see below) or stops, and
   502 that GitHub didn't answer.
 - The [summary](#watching-many-instances)'s `update` follows it: `allowed`, `blocked`, the `state`
   (`idle`, `checking`, `downloading`, `waiting`, `restarting`, or `failed` with an `error`), the
@@ -401,8 +401,8 @@ Tendyard instances notice the move within a minute, without a restart, and `agen
 
 #### Opted-in instances update their agent CLI through the API
 
-The same opt-in (`--allow-update`) lets a client update the agent's CLI, Claude Code, Codex or Pi,
-and restart the agent on its session into the new version. Tendyard runs the CLI's own update
+The same opt-in (`--allow-update`) lets a client update the agent's CLI (Claude Code, Codex, Pi or
+Antigravity CLI) and restart the agent on its session into the new version. Tendyard runs the CLI's own update
 command; it never chooses a version.
 
 ```bash
@@ -448,7 +448,7 @@ It sends only `run.status_changed` by default. Select events with `--webhook-eve
 | `task.completed`, `task.failed` | The [task](#tasks) ends: `completed`, or `failed` and `limited` (`task.failed`) | The task with `status`, `ended_at`, `duration_seconds`, the agent's last message (`reply`, `reply_id`), `steered`, `errors`, `limit`, `session_name`, and for Claude Code, Codex and Pi its API-equivalent `cost` (see [Session costs](agents.md#session-costs)) |
 | `request.opened`, `request.closed` | An approval, question or plan (the request as `GET /requests` has it) opens or closes | The request |
 | `login.required`, `login.completed` | The agent needs a login, or no longer does | `agent`, `message`, `command` to run |
-| `limit.stopped`, `limit.cleared` | A usage limit stopped a turn, or the stop is over | `message`, `stopped_at`, `resets_at` |
+| `limit.stopped`, `limit.cleared` | A usage limit stopped a turn, or the stop is over | `message`, `stopped_at`, `resets_at`, and `continue_at` when a continuation is scheduled |
 | `agent.error` | The agent reported an error or a warning | `message`, `level`, `time` |
 | `message.created` | A message of yours or a final message of the agent's | `id`, `role`, `content` (cut at 64 KiB, with `truncated`), `time` |
 | `tool.completed` | A tool call returned | `tool_use_id`, `name`, `input`, `result` and `is_error`, each cut at 4 KiB |
@@ -626,7 +626,8 @@ default.
 | `POST /interrupt` | Stop the running turn |
 | `GET /requests`, `GET /requests/{id}` | The requests the agent waits on (approvals, questions, plans) and the recently closed ones |
 | `POST /requests/{id}/respond` | Answer a request: `option_id`, or `answers` keyed by question, with optional `text` |
-| `GET /settings`, `PUT /settings` | The permission mode, model and reasoning effort, with the values they can take (and each model provider's health of the last hour); PUT changes the ones in its body |
+| `GET /settings`, `PUT /settings` | The permission mode, model, reasoning effort, [model provider](providers.md) and [account](agents.md#accounts), with the values they can take (each provider's health of the last hour; whether each account is signed in, and when its usage limit resets); PUT changes the ones in its body. An account change starts the agent again on the same session (409 during a turn); while the agent waits for a login, only the account can change, and GET lists only the accounts |
+| `POST /accounts` | Create an [account](agents.md#accounts) for the agent (Claude Code, Codex), as `agentapi account add` does, without signing it in or switching to it: the account, what it shares and the command that signs it in (400 for an invalid name or an agent without accounts, 409 when it exists) |
 | `POST /compact` | Compact the agent's context (Codex, Pi) |
 | `POST /login/retry` | Check the agent's login again now, while `login_required` is reported (409 when no login is needed) |
 | `POST /limit/continue`, `DELETE /limit/continue` | Continue a turn stopped by a usage limit, now or at the reset; cancel a scheduled continuation |
@@ -645,11 +646,14 @@ default.
 | `GET /terminal` | The shell's output as server-sent events (unless `--terminal=false`) |
 | `POST /terminal/input`, `POST /terminal/resize` | Type into the shell; set its size |
 | `GET /terminal/ws` | The shell over a WebSocket: its output, keys and size, as JSON messages (the chat's terminal; see [Terminal](agents.md#terminal)) |
-| `GET /files/content` | A file in the agent's working directory, cut at 1 MiB |
-| `GET /files/diff` | The file's uncommitted changes against HEAD |
+| `GET /files/content` | A file in the agent's working directory or the temporary directory, cut at 1 MiB |
+| `GET /files/diff` | The file's uncommitted changes against HEAD; an untracked file shows as added |
 | `GET /files/preview` | An HTML file with the files it refers to inlined, for a sandboxed iframe |
-| `GET /files/image` | An image file in the agent's working directory (raster images judged by content, and SVG) |
+| `GET /files/image` | An image file in the agent's working directory or the temporary directory (raster images judged by content, and SVG) |
+| `GET /files/pdf` | A PDF file in the agent's working directory or the temporary directory, up to 50 MiB (413 above), for the file viewer's preview; ranges are answered |
 | `GET /files/find` | The files below the working directory whose path ends with the one given, ignoring case |
+| `GET /git/changes` | The working directory's git repository: branch, upstream, likely base branch, and the uncommitted changes (staged, unstaged, untracked, conflicted), at most 1,000; `can_draft` says whether `POST /git/draft` works |
+| `POST /git/draft` | `{"kind": "commit"}` (`"staged_only": true` for the staged changes) or `{"kind": "pr"}`: the agent's CLI, run once headless, drafts a commit message (`text`) or a pull request's `title` and `body` from the changes. Claude Code and Codex only (501 otherwise); 400 outside a repository, without changes, or for a pull request without a base branch; 409 while another draft runs, 502 when the CLI fails, 504 after 90 seconds. See [Security](security.md#drafts-run-the-agents-cli) |
 
 ### Uploads
 

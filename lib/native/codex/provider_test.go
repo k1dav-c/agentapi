@@ -82,3 +82,18 @@ func TestCarryItems(t *testing.T) {
 	assert.Len(t, items, 3)
 	assert.Equal(t, "new", items[2].(map[string]any)["content"].([]any)[0].(map[string]any)["text"])
 }
+
+func TestAccountEnvAndLogin(t *testing.T) {
+	t.Parallel()
+	factory, err := NewFactory(Config{Env: []string{"PATH=/bin", "CODEX_HOME=/home/u/.codex"}})
+	require.NoError(t, err)
+	adapter, err := factory(native.Resume{Account: &native.AccountRun{Name: "b", Env: []string{
+		"CODEX_HOME=/home/u/.agentapi/accounts/codex/b", "CODEX_SQLITE_HOME=/home/u/.codex",
+	}}})
+	require.NoError(t, err)
+	a := adapter.(*Adapter)
+	env := a.env(nil)
+	assert.Equal(t, "/home/u/.agentapi/accounts/codex/b", native.EnvValue(env, "CODEX_HOME"), "the account's, after the user's")
+	assert.Equal(t, "/home/u/.codex", native.EnvValue(env, "CODEX_SQLITE_HOME"))
+	assert.Equal(t, "CODEX_HOME=/home/u/.agentapi/accounts/codex/b codex login --device-auth", a.loginHint().Command)
+}

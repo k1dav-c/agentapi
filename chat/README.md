@@ -1,13 +1,8 @@
 # Tendyard chat interface
 
-Develop the Tendyard chat by running its UI server against a separate agent or hub backend.
-The chat groups work by task and exposes tool activity, attachments and a terminal through the
+Develop the Tendyard chat by running its development server against a Tendyard server. The chat
+groups work by task and shows tool activity, attachments and a terminal through the
 [HTTP API](../docs/api.md).
-
-- **Run the UI:** start the backend, install dependencies, then start the development server.
-- **Choose the backend:** connect a real agent, a hub or `native-demo` for simulated work.
-- **Find the code:** rendering, conversation state and generated API types live in separate modules.
-- **Verify presentation:** inspect browser caching and reproduce the documentation screenshots.
 
 <a id="development-setup"></a>
 
@@ -35,7 +30,7 @@ The chat groups work by task and exposes tool activity, attachments and a termin
 
 <a id="developing-the-hubs-page"></a>
 
-### Point the development UI at a running hub
+### Develop the hub's page against a running hub
 
 The hub's page (`src/app/hub/`, `src/components/hub-view.tsx`) talks to `agentapi hub serve` on the
 same origin, so build the chat into the binary (`make embed` from the repository root), run a hub
@@ -117,8 +112,8 @@ the hub above.
 - `src/components/chat-provider.tsx`: the chat's state and actions, read with `useChatSelector`
   and `useChatActions`. The conversation is one reducer, `lib/conversation-state.ts`; the hooks
   beside the provider (`use-event-stream.ts`, `use-drafts.ts`, `use-queue.ts`,
-  `use-session-cache.ts`, `use-earlier-tasks.ts`, `use-session-reset.ts`, `use-agent-answers.ts`)
-  feed it. A chat nobody sees suspends (`lib/chat-activity.ts`, read with `use-chat-activity.ts`):
+  `use-session-cache.ts`, `use-transcript.ts`, `use-session-cost.ts`, `use-earlier-tasks.ts`,
+  `use-session-reset.ts`, `use-agent-answers.ts`) feed it. A chat nobody sees suspends (`lib/chat-activity.ts`, read with `use-chat-activity.ts`):
   3 s after the hub hides its frame, 30 s after its tab goes to the background. Anything that holds
   a connection or reads on a timer takes `suspended` and stops until the chat shows again: the
   event stream resumes from its watermark, the terminal reconnects, and the polls read once more.
@@ -127,6 +122,13 @@ the hub above.
 - `src/components/message-input.tsx` with `message-input/` (the buttons in
   `composer-actions.tsx`, attachments, slash command suggestions, favorites) is the composer;
   `message-list/` the transcript; `hub-view.tsx` with `hub/` the hub's page.
+- `session-settings.tsx` is the composer's permission mode, model and effort menus; the model menu
+  lists the agent's accounts when it has more than one (`lib/session-settings.ts`).
+- `file-viewer.tsx` holds the file viewer's state and opens `file-viewer-dialog.tsx`: its tabs
+  (`file-tabs.tsx`, `lib/file-tabs.ts`), the PDF preview (`pdf-preview.tsx`, `lib/pdf.ts`) and
+  notes on a file's lines (`line-notes.tsx`, `review-notes.tsx`, `lib/review-notes.ts`), which go
+  to the agent as one message. `explorer.tsx` is the Explorer; its Changes tab is
+  `git-changes.tsx` with `lib/git-changes.ts`.
 - `src/lib/`: the logic as plain modules with bun tests beside them, and the API client
   (`chat-api.ts`, its types and routes from the generated `api-schema.ts`), with what it shares
   with the hub's clients in `http.ts` (`ApiError`, `refusal`, `jsonInit`). `lib/` never imports
@@ -144,7 +146,7 @@ the hub above.
   the table in [the architecture guide](../docs/architecture.md#frame-protocol) (and its zh-TW twin).
 - First load: a large library the first paint doesn't need loads when it is first needed, with
   `next/dynamic` or `import()`: the Explorer, the file viewer, Issues, the hub's settings, Mermaid,
-  xterm, html-to-image, and highlight.js (`lib/markdown/lazy-highlight.ts`: code blocks show plain
+  xterm, html-to-image, pdf.js (`lib/pdf.ts`), and highlight.js (`lib/markdown/lazy-highlight.ts`: code blocks show plain
   until it loads). Check a new dependency's place in the build's chunks before it goes in.
 
 Run `bun run typecheck`, `bun lint` and `bun test` before a change goes in.
@@ -159,7 +161,8 @@ immediately, then fetches changes; saves write only changed messages. Caches exp
 without use or past 10,000 records, and beyond 100 servers or 50,000 records in all, the least
 recently used go; a hub opens each instance as a server of its own.
 
-Drafts, failed messages and dismissed notices stay in localStorage. If the chat crashes, the error
+Drafts, failed messages, dismissed notices, the file viewer's tabs and notes on the changes stay
+in localStorage. If the chat crashes, the error
 screen shows the error and offers to clear that server's cached conversation and reload.
 
 <a id="interface-screenshots"></a>
@@ -182,8 +185,8 @@ does not run the displayed command.
 
 ![Explorer Index tab with task navigation and settings tabs](../docs/screenshots/explorer-index.png)
 
-Open Explorer with ⌘K / Ctrl+K to jump to a task, open a discovered file, or reach the Session and
-Webhook tabs.
+Open Explorer with ⌘K / Ctrl+K to jump to a task, open a discovered file, or reach the Changes,
+Session and Webhook tabs.
 
 ![Mobile native chat with the prompt, tool output and reply](../docs/screenshots/chat-mobile.png)
 

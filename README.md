@@ -29,7 +29,7 @@ say AgentAPI.
 
 The [overview video](docs/videos/tendyard-overview.mp4) (1 min 33 s, also with
 [Traditional Chinese captions](docs/videos/tendyard-overview.zh-TW.mp4)) shows Tendyard v5.7.0 and
-the screenshots v5.11.2, both running the built-in `native-demo` agent. Its replies, tool results, models and usage
+the screenshots v5.24.0, both running the built-in `native-demo` agent. Its replies, tool results, models and usage
 are simulated. See the [chat UI guide](docs/chat-ui.md) for features and
 animations, or the [screenshot guide](docs/screenshots/README.md) to reproduce the captures.
 
@@ -83,20 +83,26 @@ has the complete commit history.
   the agent pushes a branch and opens a PR, reviews return to it, and the hub tracks each job's runs.
 - Maintain instances with checksum-verified [updates](docs/cli.md#agentapi-update) and
   [restarts in place](docs/cli.md#agentapi-restart). Opted-in machines also accept
-  [updates through the API](docs/api.md#updating-through-the-api), including from the hub.
+  [updates through the API](docs/api.md#updating-through-the-api), including from the hub, and
+  [update the agent's CLI](docs/agents.md#updating-the-agent-cli) without losing the conversation.
 
 **The chat keeps agent interaction in one place**
 
 - Read each [task](docs/chat-ui.md#tasks-and-the-transcript) as a transcript of tool calls, thinking
   and replies, with its cost and Markdown export. The [Session Explorer](docs/chat-ui.md#session-explorer)
-  brings together links, files, the task index, earlier sessions, Restart and webhook settings.
+  brings together links, files, the task index, the uncommitted changes, earlier sessions, Restart
+  and webhook settings. For the changes, Claude Code or Codex drafts a commit message or pull request
+  description.
 - Answer approvals, questions and plans with [decision cards](docs/chat-ui.md#requests-and-decision-cards).
   Change [permissions, model and effort](docs/agents.md#settings-permission-mode-model-and-effort)
   during the session: bypass is the default, with auto, ask and plan also available.
 - Open a `mermaid` code block in a message as a [diagram](docs/chat-ui.md#messages-and-long-tasks), fitted to the window and zoomable.
-- Inspect source, git diffs and HTML, Markdown, Mermaid or image previews in the [file viewer](docs/chat-ui.md#files).
-  It resolves paths inside repositories below the working directory; the shared
-  [terminal](docs/agents.md#terminal) handles logins and commands, on phones too.
+- Inspect source, git diffs and HTML, Markdown, Mermaid, SVG, PDF or image previews in the
+  [file viewer](docs/chat-ui.md#files). It opens files in the working directory and `/tmp`, and
+  finds a path named relative to a repository below the working directory. Write
+  [notes on the changes](docs/chat-ui.md#notes-on-the-changes) on a file's lines and send them to
+  the agent in one message. The shared [terminal](docs/agents.md#terminal) handles logins and
+  commands, on phones too.
 - Follow each subagent's steps in [Lineage](docs/chat-ui.md#lineage), including while it works.
 - Use [background alerts](docs/chat-ui.md#session-details-and-alerts), browser notifications and
   cached transcripts to follow work through tab changes and dropped connections; the hub
@@ -112,7 +118,9 @@ has the complete commit history.
 - A missing or expired [login](docs/agents.md#logging-in) pauses work and shows the command to run;
   Tendyard starts the agent once it is logged in.
 - A [usage limit](docs/agents.md#usage-limits) holds the queue until the reset, with an option to
-  continue the stopped turn automatically.
+  continue the stopped turn automatically. Claude Code and Codex can run on
+  [several accounts](docs/agents.md#accounts), and `--account-auto-switch` continues the turn on
+  the next one.
 - A [temporary API failure](docs/agents.md#transient-api-errors) retries after 30 seconds, 1 and 2
   minutes, then every 5 minutes, for 15 attempts before the queue moves on.
 - [Conversations survive restarts](docs/agents.md#persistent-sessions) in a state database kept by
@@ -257,17 +265,18 @@ terminal programs aren't supported.
 
 - [Setting up Tendyard](docs/setup.md): from empty machines to a dispatched issue: the hub, the
   workers and their launchers, the GitHub App, the runner and the workflow, with a check per step.
-- [Chat UI](docs/chat-ui.md): the chat at `/chat`, on a desktop and a phone.
+- [Chat UI](docs/chat-ui.md): the chat at `/chat`, on a desktop and a phone: tasks, the composer,
+  decision cards, the file viewer and its notes, the Explorer and the terminal.
 - [Agents and the native transport](docs/agents.md): logging in, requests, steering and the queue,
-  settings, limits, the terminal, sessions and their costs, and what Claude Code, Codex, Pi and
-  Antigravity CLI each do.
+  settings, limits and accounts, the terminal, sessions and their costs, updating the agent's CLI,
+  and what Claude Code, Codex, Pi and Antigravity CLI each do.
 - [Model providers](docs/providers.md): Claude Code and Codex on another endpoint, such as a
   LiteLLM gateway, and each provider's usage.
 - [HTTP API](docs/api.md): the conversation API, watching many instances, webhooks, the human-reply
   API and the endpoint reference.
 - [Security](docs/security.md): the API token, the bind address, allowed hosts and origins, and what
   an API client can do.
-- [CLI reference](docs/cli.md): `agentapi server`, `update`, `restart`, `list`, `hub` and `host`,
+- [CLI reference](docs/cli.md): `agentapi server`, `update`, `restart`, `list`, `account`, `hub` and `host`,
   and resource usage.
 - [The hub](docs/hub.md): many Tendyard instances on one page, and GitHub issues handed to agents.
 - [Architecture](docs/architecture.md): packages, the data flow, persistence and the security

@@ -1,8 +1,10 @@
 package httpapi
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"path"
@@ -185,8 +187,9 @@ func (s *Server) registerFilePreviewRoutes() {
 		o.Description = "Returns an HTML file in the agent's working directory as a page that shows by itself, for the chat's preview: the stylesheets, scripts, images, fonts and media it refers to by relative path are inlined. Show it in an iframe sandboxed without allow-same-origin, so its scripts get no access to the chat or the API."
 		o.Errors = []int{400, 403, 404}
 	})
-	// The image itself, so not part of the OpenAPI schema.
+	// The image and the PDF themselves, so not part of the OpenAPI schema.
 	s.router.Get("/files/image", f.serveFileImage)
+	s.router.Get("/files/pdf", f.serveFilePDF)
 }
 
 func (f *fileAPI) getFilePreview(ctx context.Context, input *FilePathQuery) (*FilePreviewResponse, error) {
@@ -251,6 +254,57 @@ func (f *fileAPI) serveFileImage(w http.ResponseWriter, r *http.Request) {
 	// (Last-Modified), and keeps an image that didn't change.
 	header.Set("Cache-Control", "private, no-cache")
 	http.ServeContent(w, r, "", info.ModTime(), file)
+}
+
+// maxPDFBytes is how large a PDF GET /files/pdf serves.
+const maxPDFBytes = 50 << 20
+
+// pdfMagic starts every PDF file, within its first pdfMagicWithin bytes
+// (readers allow some bytes before it, as pdf.js does).
+const (
+	pdfMagic       = "%PDF-"
+	pdfMagicWithin = 1024
+)
+
+// serveFilePDF handles GET /files/pdf?path=: a PDF file in the agent's
+// working directory (or the temporary directory), for the file viewer's
+// preview, which renders it with pdf.js. It serves only files that start
+// as a PDF does, up to maxPDFBytes, which the browser is told not to sniff
+// and, opened by itself, to show in a sandbox where nothing runs.
+func (f *fileAPI) serveFilePDF(w http.ResponseWriter, r *http.Request) {
+	given := r.URL.Query().Get("path")
+	file, info, err := f.dir().Open(given)
+	if err != nil {
+		writeStatusError(w, fileError(err))
+		return
+	}
+	defer func() { _ = file.Close() }()
+
+	if info.Size() > maxPDFBytes {
+		http.Error(w, fmt.Sprintf("%s is larger than %d MiB, too large to preview", given, maxPDFBytes>>20), http.StatusRequestEntityTooLarge)
+		return
+	}
+	head := make([]byte, pdfMagicWithin)
+	n, err := io.ReadFull(file, head)
+	if err != nil && n == 0 && !errors.Is(err, io.EOF) {
+		http.Error(w, "failed to read the file", http.StatusInternalServerError)
+		return
+	}
+	if !bytes.Contains(head[:n], []byte(pdfMagic)) {
+		http.Error(w, given+" isn't a PDF file", http.StatusUnsupportedMediaType)
+		return
+	}
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
+		http.Error(w, "failed to read the file", http.StatusInternalServerError)
+		return
+	}
+	header := w.Header()
+	header.Set("Content-Type", "application/pdf")
+	header.Set("X-Content-Type-Options", "nosniff")
+	header.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
+	header.Set("Cache-Control", "private, no-cache")
+	// The size checked above, whatever the file grew to since.
+	http.ServeContent(w, r, "", info.ModTime(), io.NewSectionReader(file, 0, info.Size()))
 }
 
 // writeStatusError writes err as plain text with the status a huma error

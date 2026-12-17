@@ -8,7 +8,7 @@
 # HUB_DISPATCH_TOKEN (the hub's --dispatch-token), in the runner's .env file.
 #
 # Events:
-#   issues labeled agent or agent:<claude|codex|pi>  → start
+#   issues labeled agent or agent:<claude|codex|pi|agy>  → start
 #   a comment "/agent …" on the issue or its pull request → send
 #   a review (not an approval) of an agent/issue-<n> pull request → send
 #   an agent/issue-<n> pull request opened → link_pr, closed → stop

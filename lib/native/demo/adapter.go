@@ -1,7 +1,7 @@
 // Package demo is a native.Adapter that simulates an agent without running
 // one, for developing and testing clients such as the chat UI. Run it with
 //
-//	agentapi server --transport native --type custom -- native-demo
+//	agentapi server --type native-demo -- native-demo
 //
 // Every turn streams a thinking block, runs a tool and streams a reply.
 // Words in the message open requests the way a real agent would:

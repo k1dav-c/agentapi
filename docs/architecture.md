@@ -72,22 +72,24 @@ emitter. Handlers call the conversation and read state from the emitter.
 
 | Path | What it holds |
 | --- | --- |
-| `main.go`, `cmd/` | The Cobra CLI: `server` (flags, agent type, starting the agent, signals, restarting in place), `list` (the registered Tendyard instances and their summaries), `hub` (`serve`: the hub; `join`, `leave` and `status`: a hub's webhook in the config file and in the running Tendyard instances), `restart` (has registered Tendyard instances restart in place), `update` (self-update with checksum verification) and `host` (`cmd/host`: the issue dispatch's launcher, `serve`, `status`, `install` and `uninstall` of its systemd user service, and the hidden `git-credential` and `gh-token` its jobs run) |
+| `main.go`, `cmd/` | The Cobra CLI: `server` (flags, agent type, starting the agent, signals, restarting in place), `list` (the registered Tendyard instances and their summaries), `hub` (`serve`: the hub; `join`, `leave` and `status`: a hub's webhook in the config file and in the running Tendyard instances), `restart` (has registered Tendyard instances restart in place), `update` (self-update with checksum verification), `account` (`add`, `list` and `remove` of the [accounts](#accounts)) and `host` (`cmd/host`: the issue dispatch's launcher, `serve`, `status`, `install` and `uninstall` of its systemd user service, and the hidden `git-credential` and `gh-token` its jobs run) |
 | `lib/httpapi/` | The HTTP server: routes and handlers, the queue, token auth, CORS, the event streams, the files, terminal and webhook endpoints; it wires the three packages below |
 | `lib/httpmw/` | What the server and the hub share of HTTP: the `Host` check and the parsing of `--allowed-hosts`, `--allowed-origins` and `--bind`, cross-origin protection, compression, and the embedded chat UI's file server (`lib/httpmw/chat/`) |
 | `lib/convstate/` | The conversation state clients read, without HTTP: the `EventEmitter` (its changes numbered by epoch and seq, subscriptions and replay), the tasks and the summary it derives, the queue as the server reported it, and the `Persister` it hands every change to |
 | `lib/webhook/` | Webhook delivery (`Dispatcher`: queue, retries, signatures, heartbeats, `{ip}` in the public URL) and the observer that turns the emitter's events into webhook events (`Observe`, through `Source`) |
-| `lib/workspacefs/` | What the file viewer reads of the working directory (`Dir`): a file's text, its diff through git, an HTML preview, a file to serve, the search for a path; a refusal is an `Error` whose kind `lib/httpapi` turns into a status |
+| `lib/workspacefs/` | What the file viewer reads of the working directory (`Dir`), and by absolute path of the temporary directory (`TempDirs`): a file's text, its diff through git, an HTML preview, a file to serve (an image, a PDF), the search for a path; a refusal is an `Error` whose kind `lib/httpapi` turns into a status |
+| `lib/gitdraft/` | The Explorer's Changes tab: the uncommitted changes of the working directory's repository, read without running anything the repository configures, and the commit message or pull request description the agent's CLI drafts from them, run headless (`Drafter`, `Agent`: `Claude`, `Codex`, `Demo`) |
 | `lib/conversation/` | Shared types (imported as `conv`): messages, roles, status and error levels, and the `Emitter` the agent's conversation (`lib/native`) reports changes to |
 | `lib/transcript/` | The structured transcript's types: rich messages with their content blocks, and timeline events |
 | `lib/agentlog/` | The agents' session-log formats, one package each (`claudelog`, `codexlog`, `pilog`): their records, the parsers into rich messages and timeline events (the adapters use them too), prompts and injected context, model calls and file layout; plus `MessageEvents` (the timeline events of rich messages, which the `pi` and `agy` adapters use), line reading, the incremental file index and format-drift warnings |
 | `lib/sessions/` | A server-held `Store` reads earlier sessions and their conversations (`history.go`), subagents (`subagents.go`) and costs (`cost.go`; the sums in `cost_sum.go`, the prices of the calls in `cost_price.go`) for a directory |
 | `lib/pricing/` | Model prices per million tokens (built-in `prices.json` and a `--prices` file), and per-call cost calculation |
-| `lib/native/` | The native transport: `Conversation`, the `Adapter` and `Sink` contracts, requests, settings, usage, logins, the queue's hold (`hold.go`: a usage limit stop or a failed turn that waits to be tried again), its `Policy` (`policy.go`: continue, retry and restart delays), `ClassifyFailure` (a failed turn's stop reason) and the switch of model providers (`provider.go`) |
+| `lib/native/` | The native transport: `Conversation`, the `Adapter` and `Sink` contracts, requests, settings, usage, logins, the queue's hold (`hold.go`: a usage limit stop or a failed turn that waits to be tried again), its `Policy` (`policy.go`: continue, retry and restart delays), `ClassifyFailure` (a failed turn's stop reason), the switch of model providers (`provider.go`) and of accounts (`account.go`) |
 | `lib/agentstate/` | The values a native agent reports and the API serves: capabilities, login, settings, usage, requests, the limit stop and the retry wait, and `ConversationState`, the conversation's state the observer gets whole, with the `StoredState` that survives a restart. A leaf package (huma and `lib/util` only), so the packages that serve them don't depend on `lib/native` |
 | `lib/native/claude`, `codex`, `pi`, `agy` | One adapter per agent protocol |
 | `lib/provider/` | The [model providers](#model-providers) an agent can run on instead of its own: `Provider` and its checks, its models' prices (`prices.go`: `ModelPrice`, `PriceTable`, `Source.Prices`), `Source` (the config file's `providers` section, read again when it changes, then the hub's; the models a provider lists, kept 10 minutes) and `HubSync`, which gets the hub's every minute, sealed with the hub's secret (`Seal`, `Open`) |
 | `lib/providerproxy/` | The [provider proxy](#model-providers) the agents call the model providers through, so they never get a key: on `127.0.0.1` from the first `Endpoint`, a token per process, `/<id>/anthropic/…` and `/<id>/openai/…` sent on to the provider with its key, and each provider's health over the last hour |
+| `lib/accounts/` | The [accounts](#accounts) Claude Code and Codex can run on: one directory each under `~/.agentapi/accounts/<agent>/`, the agent's own directory being `default`; creating one with links to what the accounts share (`Store.Add`, `Link`; `Store.Create`, only a new one, for `POST /accounts`), listing them with whether each is signed in, removing one, the variables that start the agent on one (`Env`) and the next account after a usage limit (`Next`) |
 | `lib/providerlog/` | The provider ledger, `provider-ledger.jsonl` beside the config file: which [model provider](#model-providers) each Claude Code or Codex session ran on, from when, which attributes Claude Code's calls to their provider |
 | `lib/native/agentio` | What those adapters share to run their agent: the process and its loop (`Host`), writing to its stdin, matching its responses to the requests waiting for them, where the answer to one of its requests stands (`Answer`), lenient decoding with drift warnings, the snapshot throttle, `TurnGate`, the turn bookkeeping (whether a turn runs, its number, whether it was interrupted), and `Session`, the skeleton the `pi` and `agy` adapters run on: the process and its loop, whether the agent started and exited, the turn, the end of its output, the close that interrupts a running turn first, the snapshot and interrupt wake; each adapter plugs in its protocol with `SessionHooks` |
 | `lib/native/jsonrpc` | The JSON-RPC 2.0 the `codex` and `agy` adapters speak: its messages, and a `Client` that sends requests, notifications and responses and matches the responses to the requests waiting for them |
@@ -130,17 +132,19 @@ emitter. Handlers call the conversation and read state from the emitter.
 The internal imports point one way, from the commands to the leaves:
 
 - `cmd/server` → `lib/httpapi` → `lib/convstate`, `lib/webhook`, `lib/native`, `lib/statedb`,
-  `lib/httpmw`
+  `lib/httpmw`, `lib/workspacefs`, `lib/gitdraft`
 - `lib/convstate`, `lib/webhook` → `lib/instanceapi` → `lib/agentstate` → `lib/util`
 - `lib/native` and its adapters, `lib/statedb` → `lib/agentstate`: only the server reaches
   `lib/native`
-- `lib/hub` and its subpackages, `lib/statedb` → `lib/hubdb` → `lib/jsonstate`: the documents' and
-  rows' helpers
+- `lib/hub` and its subpackages, `lib/statedb` → `lib/hubdb` → `lib/jsonstate` → `lib/atomicfile`:
+  the documents' and rows' helpers; `lib/statedb`, `lib/hubdb`, `lib/jsonstate` and `lib/webhook` →
+  `lib/writeretry`, which imports no package of the repository
 - `lib/native`, `lib/hub` → `lib/provider` → `lib/userconfig`, `lib/instanceapi`,
   `lib/agentstate`, `lib/pricing`, `lib/atomicfile`
 - `lib/native` → `lib/providerproxy` → `lib/provider`, `lib/agentstate`
-- `cmd/hub`, `lib/hub` → `lib/instanceapi`, `lib/httpmw`, which imports no package of the
-  repository: the hub doesn't build the server
+- `cmd/account`, `cmd/server`, `lib/native` → `lib/accounts` → `lib/agenthome`, `lib/atomicfile`
+- `cmd/hub`, `lib/hub` → `lib/instanceapi`, `lib/httpmw`, which imports only `internal/version`:
+  the hub doesn't build the server
 - `lib/hub` → `lib/dispatch` → `lib/hostapi`, `lib/github`, `lib/jsonapi`: the dispatch uses the
   launcher's types from `lib/hostapi`, so the hub doesn't build the launcher; `lib/github` and
   `lib/jsonapi` import no package of the repository
@@ -291,6 +295,7 @@ The handlers are grouped by file:
 | `native.go` | Delivering a message, requests, settings, interrupt, compaction, login retry; the observer (`nativeObserver`) |
 | `limit.go`, `retry.go`, `sessions.go`, `subagents.go` | A turn a usage limit stopped (`/limit`); a failed turn that waits to be tried again (`/retry`); the agent's earlier sessions and what they cost (`/sessions`, `/cost`); its subagents (`/subagents`) |
 | `terminal.go`, `terminal_ws.go`, `files_api.go` | The shell terminal (`terminalAPI`), also over a WebSocket; the file viewer and the search for a file the agent named relative to a repository (`fileAPI`, over `lib/workspacefs`) |
+| `git_api.go` | The uncommitted changes and the drafts (`GET /git/changes`, `POST /git/draft`; `gitAPI`, over `lib/gitdraft`) |
 | `webhook_api.go`, `handoff.go` | The webhook's configuration (`GET`/`PUT /webhook`, `POST /webhook/test`), the instance it describes and its start (`lib/webhook` delivers); the human-reply API |
 | `auth.go` | Token auth and the chat's sign-in (`authAPI`) |
 | `restart.go`, `statedb.go` | Restarts (`beginRestart`); restoring and persisting the state |
@@ -301,13 +306,13 @@ The handlers are grouped by file:
 | `uploads.go` | Uploaded files (`uploadAPI`: `POST /upload`, and the images `GET /uploads` serves) |
 
 Chi routes outside huma serve the chat (`/chat/*`, with `/` redirecting there), uploaded images
-(`/uploads/{checksum}/{name}`) and workspace images (`/files/image`).
+(`/uploads/{checksum}/{name}`) and workspace images and PDFs (`/files/image`, `/files/pdf`).
 
 `Server` holds the conversation and its supervisor, emitter, queue and its lock (`s.mu`), webhook
 dispatcher, shell terminal and state DB. The lock order is written down once, on `Server.mu`: the
 conversation's settings lock, `s.mu`, the conversation's lock (which guards the supervisor's
-state), the updates' locks, the emitter's, then the dispatcher's and the state DB's. Features outside conversation changes use modules created during route
-registration: `fileAPI` holds the working directory, `terminalAPI` the shell, `uploadAPI` the upload
+state), the updates' locks and the queue's stored copy (`queueStoreMu`), the emitter's, then the dispatcher's and the state DB's. Features outside conversation changes use modules created during route
+registration: `fileAPI` holds the working directory, `gitAPI` the working directory and the drafter, `terminalAPI` the shell, `uploadAPI` the upload
 store, `authAPI` the token check, and `webhookAPI` the dispatcher and state DB.
 
 `lib/httpapi` wires three packages that don't know HTTP:
@@ -690,6 +695,67 @@ flowchart LR
   picks for it (`openrouter`: an ID, or `none`), else the one whose normalized name (lowercase,
   without the vendor prefix and a precision suffix such as `-nvfp4`) is the model's, among those
   without `:` or a leading `~`, and only if one is.
+
+<a id="accounts"></a>
+
+### Accounts are directories the agent is pointed at
+
+Claude Code and Codex keep their login and state in one directory, which a variable moves
+(`CLAUDE_CONFIG_DIR`, `CODEX_HOME`). An account ([Accounts](agents.md#accounts)) is such a
+directory, `~/.agentapi/accounts/<agent>/<name>` (`lib/accounts`), and switching accounts is
+starting the agent with another value.
+
+- **Sharing.** `Store.Link` makes each shared entry of the account a symlink to the default
+  directory's: the history (Claude Code's `projects`, `todos`, `file-history`, `plans` and others;
+  Codex's `sessions`, `archived_sessions`, `history.jsonl`, `session_index.jsonl`), created in the
+  default directory when it isn't there yet so the link has a target, and what the user set up
+  (`settings.json`, `CLAUDE.md`, `config.toml`, `AGENTS.md`, `skills`, …) when the default has it.
+  An entry the account has of its own is kept: a non-empty directory, a file, or a link elsewhere.
+  An agent that saves a shared file with a rename (Claude Code's settings, Codex's config) replaces
+  the link in the account with a file of its own, which diverges from then on but never writes
+  through to the default's. Codex's thread databases are shared by `CODEX_SQLITE_HOME`, set to the
+  default directory unless the server has one of its own. Credentials stay in the account. Claude Code's `.claude.json`, which names the
+  signed-in account, can't be shared; `Add` gives a new account the MCP servers, a few choices and
+  each project's trust and allowed tools from the default's, once. Because the session logs are in
+  the default directory, `lib/sessions` and `lib/agentlog` read them there, with the server's own
+  environment, whichever account wrote them.
+- **The setting.** `agentstate.Settings.Account` is the account the agent runs on, set for a
+  conversation with accounts (`native.Config.Accounts`, `cmd/server`'s `accountSource` for Claude
+  Code and Codex); `SettingOptions.Accounts` lists them with whether each is signed in and until
+  when a usage limit holds it. The chosen account is part of the chosen settings in the stored
+  state. Before each launch the conversation resolves it (`launchAccount`, without its lock, since
+  `Env` links the directory first) and passes it as `Resume.Account`, whose `Env` the Claude Code
+  and Codex adapters add to the process's environment; their login hint then puts the variable in
+  front of the command. An account that can't be used any more falls back to `default`.
+- **A switch.** `ApplySettings` with another account returns `ErrProviderRelaunch`, and
+  `ApplySettingsAndRelaunch` replaces the agent as for a provider relaunch: `beginAccountSwitch`
+  (`ReasonAccount`) starts one on the same session (`restartResumeLocked`), drops the hold of a
+  limit stop and forgets the old account's rate limits. A change of account and provider at once is
+  refused.
+- **During a login wait.** The status reports the new account once a switch is accepted
+  (`onAccountLocked`, which a launch calls too, so the account an agent waits for the login of is
+  the setting). While the agent waits for a login, no agent takes settings, so `applySettings` lets
+  only an account change through (`accountChangeAwaitingLogin`) and `SettingOptions` lists the
+  accounts only;
+  `beginAccountSwitch` then replaces the waiting conversation like a running one: retiring ends the
+  wait and its retry timer (the generation moves on, so a start of it already under way is
+  dropped), and the old account's login is cleared. A login that completes first leaves a running
+  agent, which the switch replaces as usual.
+- **Adding one.** `POST /accounts` (`lib/httpapi/accounts_api.go`, through `httpapi.Accounts`, the
+  conversation's `native.Accounts` with `Create`) makes an account with `Store.Create`: the name
+  checked by `CheckName`, the directory made with `Mkdir` so an existing one (or a link in its place)
+  is refused, then linked as `Add` does. It doesn't touch the conversation; the next
+  `SettingOptions` lists it. A switch to an account that isn't signed in leaves the agent waiting for
+  its login, without the options the agent knows, so `PUT /settings` answers with the accounts only.
+- **Usage limits.** A limit stop records the account it happened on until the limit resets
+  (`StoredState.AccountLimits`; an hour when the agent didn't say). With `Policy.AccountAutoSwitch`
+  (`--account-auto-switch`), `autoSwitchAccount` lists the accounts without the conversation's
+  lock, then, if the stop is still the one it was called for and no turn started, picks the next
+  account (`accounts.Next`: in order after the current one, signed in, not limited), replaces the
+  agent by itself (`ReasonAccountLimit`, an automatic replacement the server's take the place of)
+  and turns the stop's continuation due now. The queue's tick sends it once the new agent is ready
+  (`ContinueIfDue`). That continuation is marked (`hold.switched`), so a stop of it is scheduled
+  again only with `--auto-continue`.
 
 <a id="events-and-the-conversation-state"></a>
 
@@ -1208,16 +1274,34 @@ process group after 2 seconds.
 the viewer asks `GET /files/find` for the files below the working directory whose path ends with it,
 ignoring case. The search walks breadth-first, leaves out hidden directories, dependencies and Go's
 module cache unless the path goes into them, and stops after 50,000 entries or 2 seconds. Paths
-resolve inside the agent's working directory, with symlinks followed and checked; only regular files
-are read, up to 1 MiB. The diff runs git read-only in the repository (`rev-parse`, `ls-files`,
+resolve inside the agent's working directory, with symlinks followed and checked, or by absolute path
+inside the machine's temporary directory (`TempDirs`: `os.TempDir` and, on Unix, `/tmp`), where
+agents write scratch files; a file there is opened inside that directory (`os.Root`), so a symlink
+can't lead out. Only regular files are read, up to 1 MiB. The diff runs git read-only in the repository (`rev-parse`, `ls-files`,
 `cat-file`, with fsmonitor off) and compares copies of the committed and current file with
 `git diff --no-index` in a temporary directory, without the user's or the system's git
 configuration, so repository-configured programs are not executed.
 
-Previews use the same working-directory root. `GET /files/preview` (`lib/htmlpreview`) returns an
+`GET /git/changes` and `POST /git/draft` (`lib/gitdraft`) follow the same rule for the whole
+repository. Git only lists trees and the index (`ls-tree`, `ls-files --stage --debug`,
+`ls-files --others`), prints objects (`cat-file --batch`, no filters) and reads refs and commits
+(`rev-parse`, `symbolic-ref`, `merge-base`, `log` without signatures), with fsmonitor off, lazy
+fetches and every transport refused (`GIT_NO_LAZY_FETCH`, `GIT_ALLOW_PROTOCOL`). Tendyard compares
+the index with the working tree itself: the index's stat data (size and mtime, unless the file
+changed when the index was written, "racily clean"), else a hash of the file's bytes as git hashes a
+blob. A file a filter changes (Git LFS, line endings) therefore shows as modified once its stat data
+changed. A draft's patch is made from copies of both sides in a temporary directory, as the file
+viewer's diff is: at most 300 files, 1 MiB per side and 32 MiB in all, then cut to 200,000 bytes
+shared fairly across the files on line boundaries (`TruncateDiff`), so one large generated file
+can't crowd out the rest. `Drafter` runs one draft at a time, for at most 90 seconds, with the
+agent's CLI as `cmd/server` names it (`gitDraftAgent`: the program the adapter runs), the prompt on
+stdin and `procenv.ForAgent`'s environment; see
+[Security](security.md#drafts-run-the-agents-cli).
+
+Previews use the same roots. `GET /files/preview` (`lib/htmlpreview`) returns an
 HTML file with the stylesheets, scripts, images, fonts and media it references by relative path
 embedded as data URLs: only files whose extension matches their resource type (a stylesheet must be
-`.css`, a script `.js`), none in a hidden directory or above the working directory, up to 4 MiB
+`.css`, a script `.js`), none in a hidden directory or outside the file's root, up to 4 MiB
 each and 16 MiB in all. Each file is read once, however often stylesheets import it; once the
 16 MiB are spent nothing more is read, and a request that ends stops the work. The chat shows the
 page in an iframe sandboxed with `allow-scripts` but without `allow-same-origin`, which loads
@@ -1229,7 +1313,11 @@ origin, so its scripts can't read the chat, send its
 session cookie or call the API with it, and nothing it refers to is loaded from Tendyard (which a
 proxy's cookie wouldn't reach either). `GET /files/image` serves raster images judged by content, as
 `GET /uploads` does, and SVG judged by extension, which `GET /uploads` never serves; both send
-`nosniff` and a sandboxing Content-Security-Policy.
+`nosniff` and a sandboxing Content-Security-Policy. `GET /files/pdf` serves only a regular file with
+`%PDF-` in its first KiB, up to 50 MiB (else 413), as `application/pdf` with the same headers;
+`http.ServeContent` answers ranges. The chat draws it with pdf.js, whose worker the bundler emits as
+a chunk of the chat, so the chat's policy (`worker-src 'self'`) needs nothing more; pdf.js runs
+without WebAssembly, so the policy has no `'wasm-unsafe-eval'`.
 
 Uploads are stored as `<checksum>/<name>` (`upload_store.go`), the checksum being the first 8 bytes
 of the content's SHA-256, so a path never changes; unused ones are removed after 7 days
@@ -1369,7 +1457,8 @@ of the content's SHA-256, so a path never changes; unused ones are removed after
 
 When Tendyard starts inside another agent session, it removes inherited session
 markers and secrets before launching the agent, and before the
-CLI's update (`claude update`, `codex update`, `pi update --self`, `agy update`) and its `--version`, so a
+CLI's update (`claude update`, `codex update`, `pi update --self`, `agy update`), its `--version` and the
+headless commit and pull request drafts (`claude -p`, `codex exec`), so a
 child agent doesn't inherit the parent session's identity or sandbox markers.
 The filter is in [lib/procenv/procenv.go](../lib/procenv/procenv.go).
 
@@ -1573,10 +1662,16 @@ each event of `/api/events`.
   thinking), the dock above the composer (the status strip, the login card, request cards, the usage limit card,
   the retry card, the cold prompt cache note), the composer (`message-input.tsx`, with slash
   commands, the session settings and the usage meter; the model menu groups the agent's own
-  models and each provider's, `lib/session-settings.ts`), the Explorer (with the
-  earlier sessions and what they cost, `session-history.tsx`, and the webhook,
-  `webhook-settings.tsx`), the Lineage panel of the
-  subagents (`lineage.tsx`), the file viewer and the shell terminal
+  models and each provider's, and the accounts when there is more than one,
+  `lib/session-settings.ts`), the Explorer (`explorer.tsx`: the uncommitted changes with the commit
+  and pull request drafts, `git-changes.tsx` and `lib/git-changes.ts`; the earlier sessions and
+  what they cost, `session-history.tsx`; the webhook, `webhook-settings.tsx`), the Lineage panel of the
+  subagents (`lineage.tsx`), the file viewer (with the PDF preview, `pdf-preview.tsx`,
+  which imports pdf.js only when a PDF opens, `lib/pdf.ts`; and the notes on the changes,
+  `review-notes.tsx` and `line-notes.tsx`, kept per server in localStorage until sent or the
+  conversation's epoch changes, `lib/review-notes.ts`; its tabs, `file-tabs.tsx`, whose list
+  `lib/file-tabs.ts` keeps per server in localStorage, and what each tab read, kept in memory while
+  it is open) and the shell terminal
   (`shell-view.tsx`, from `/terminal/ws`, else `/terminal`, `lib/terminal-connection.ts`). Mermaid code blocks and `.mmd` files draw their
   diagram in `mermaid-preview.tsx`, which imports Mermaid only when a diagram opens. A code block
   that names its language renders plain, and `lib/markdown/lazy-highlight.ts` loads highlight.js
@@ -1653,8 +1748,8 @@ stream said; until then it works on, as tolerant parsing lets it.
 - `e2e/` runs the server binary against `e2e/fakeclaude`, a scripted
   Claude Code, through a restart in place.
 - `golangci-lint` (including the exhaustive check over enums),
-  `paralleltestctx` and `make gen` (the OpenAPI schema and the chat's types
-  generated from it must match the code) run in CI; the chat has eslint,
+  `paralleltestctx` and `make gen` (the OpenAPI schema, the hub's schema and
+  the chat's types generated from them must match the code) run in CI; the chat has eslint,
   `bun test` and `tsc`. CI also runs the tests of `lib/` and `cmd/` with the
   race detector, on the repository's self-hosted Linux runner for tests;
   nothing tests macOS or Windows. The Release workflow first asks

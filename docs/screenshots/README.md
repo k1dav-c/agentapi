@@ -7,7 +7,7 @@ views show real work on github.com. They support the [chat UI guide](../chat-ui.
 - **Issue dispatch and settings:** `capture-dispatch.mjs` combines real pages with fixed test data.
 - **GitHub results:** the public demo repository supplies the issue, review and merged-PR views.
 
-Chromium captured the views from Tendyard 5.11.2, built from source with `make build VERSION=5.11.2`
+Chromium captured the views from Tendyard 5.24.0, built from source with `make build VERSION=5.24.0`
 and serving the production chat UI and API. `capture-docs.mjs` captures the chat and the hub's list and overview.
 `capture-dispatch.mjs` captures Issues, an issue's chat, GitHub App setup, Activity, GitHub and
 Providers settings, and the model menu with the hub's providers.
@@ -16,8 +16,8 @@ The `github-*.png` images show the public demo repository on github.com; their
 capture setup is described below.
 
 [scripts/capture-docs.mjs](../../scripts/capture-docs.mjs) starts its own servers on a small sample
-project, `my-app` (a page with a stylesheet, a script and release notes, two commits and
-uncommitted changes):
+project, `my-app` (a page with a stylesheet, a script, release notes in Markdown and as a two-page
+PDF the script writes, two commits and uncommitted changes):
 
 - the built-in `native-demo` agent, for the chat. The server is real: it streams the events, keeps
   the queue, opens and answers the requests, applies the settings, serves the files and diffs, and
@@ -26,14 +26,18 @@ uncommitted changes):
 - the same demo posing as Claude Code (`--type claude -- native-demo`), one directory above
   `my-app`, for the earlier sessions, a subagent and a file found below the working directory.
   Tendyard reads Claude Code's logs for it, which the script writes into a temporary home
-  directory: three earlier sessions, and the log of the subagent the demo's Agent tool call starts;
+  directory: three earlier sessions, and the log of the subagent the demo's Agent tool call starts.
+  It has three accounts that `agentapi account add` made in that home directory: `default` and
+  `work` with an empty credentials file standing in for a login, which is all Tendyard looks for,
+  and `personal` without one. A turn on `work` stops on the demo's usage limit, so the model menu
+  shows `work` limited until the limit resets;
 - `agentapi hub serve` with nine `native-demo` instances that join it with `agentapi hub join`,
   posing as Claude Code, Codex, Pi and Antigravity CLI, for the hub: one asks for an approval, one asks questions,
   one needs a login, one hit its usage limit, one works, one finished a task, one is idle, one
   stopped and one was killed, so the hub can't reach it. Six are in two groups, and two of those
   are pinned to the top. The one that asks questions can run a binary stamped with an older
-  version (`AGENTAPI_OLDER_BINARY`), so that it shows as older than the hub: 5.10.1 beside the
-  hub's 5.11.2 in the screenshots. The hub starts on a file that says how long each instance
+  version (`AGENTAPI_OLDER_BINARY`), so that it shows as older than the hub: 5.23.0 beside the
+  hub's 5.24.0 in the screenshots. The hub starts on a file that says how long each instance
   worked over the last week, as a hub that watched them would keep it, since a demo doesn't run
   for hours. A second, empty hub shows the guide for the first agents. The instances all run on
   one machine, so the hub's page gets them as if they ran on three, named `dev-1` to `dev-3`: the
@@ -98,6 +102,7 @@ device scale factor of 1.
 | [attachments.png](attachments.png) | An image attached in the composer |
 | [explorer-index.png](explorer-index.png) | The Explorer's Index tab, each task with its state |
 | [explorer-links.png](explorer-links.png) | The Explorer's Links tab |
+| [explorer-changes.png](explorer-changes.png) | The Explorer's Changes tab: the uncommitted changes and a commit message `native-demo` drafted |
 | [explorer-session.png](explorer-session.png) | The Explorer's Session tab asking for a second click to restart |
 | [file-viewer.png](file-viewer.png) | The file viewer's File tab on `index.html` |
 | [file-preview.png](file-preview.png) | The preview of `index.html` |
@@ -105,6 +110,11 @@ device scale factor of 1.
 | [file-mermaid.png](file-mermaid.png) | The preview of a Mermaid file, `docs/flow.mmd` |
 | [mermaid-preview.png](mermaid-preview.png) | A message's mermaid block opened in its preview, fitted to the window |
 | [file-diff.png](file-diff.png) | The uncommitted changes to `README.md` |
+| [file-pdf.png](file-pdf.png) | The preview of a PDF, `docs/release-1.1.0.pdf`, zoomed out to show its first page |
+| [file-tabs.png](file-tabs.png) | The file viewer's tabs: `styles.css` pinned, `README.md` kept, `docs/README.md` in the preview tab in italics, the two READMEs told apart by their directories, and the preview tab's menu |
+| [file-notes.png](file-notes.png) | Notes on the changes to `README.md`: one saved on line 3, one being written on lines 20-22, and the notes panel |
+| [notes-dock.png](notes-dock.png) | The card above the composer while two notes wait, with Review and Send notes |
+| [account-menu.png](account-menu.png) | Claude Code's model menu with its Account section: `default` chosen, `personal` not signed in and `work` limited until its usage limit resets |
 | [terminal.png](terminal.png) | The shell terminal and its key bar |
 | [chat-mobile.png](chat-mobile.png) | The chat on a phone |
 | [native-approval.png](native-approval.png) | An approval card |
@@ -242,13 +252,13 @@ scenes.
    ```bash
    export AGENTAPI_PLAYWRIGHT_MODULE=/tmp/agentapi-docs-browser/node_modules/playwright-core/index.mjs
    export AGENTAPI_BINARY=out/agentapi        # the default; or a downloaded release binary
-   export AGENTAPI_OLDER_BINARY=/tmp/agentapi-5.10.1  # optional: one hub instance runs it
+   export AGENTAPI_OLDER_BINARY=/tmp/agentapi-5.23.0  # optional: one hub instance runs it
    export CHROMIUM_PATH=/absolute/path/to/chromium   # optional: Playwright's own Chromium otherwise
    node scripts/capture-docs.mjs
    ```
 
    For the older binary, build the same source stamped with an earlier version:
-   `go build -ldflags "-X github.com/coder/agentapi/internal/version.Version=5.6.1" -o /tmp/agentapi-5.6.1 main.go`.
+   `go build -ldflags "-X github.com/coder/agentapi/internal/version.Version=5.23.0" -o /tmp/agentapi-5.23.0 main.go`.
 
 4. Run the second script for the Issues page and its chat, `/github/connect`, the Activity card,
    the GitHub and Providers settings and the model menu. It needs four free ports (3400 to 3403
@@ -275,7 +285,7 @@ version, browser, capture time, viewports and images. It stops the servers and r
 files even if a step fails. The run takes about 25 minutes; a chat error fails it.
 
 The binary's version shows in the chat's header. To show the version a merge will release, build
-with it: `make build VERSION=5.11.2`.
+with it: `make build VERSION=5.24.0`.
 
 Review the new images before updating the [chat UI guide](../chat-ui.md), its
 [Traditional Chinese translation](../chat-ui.zh-TW.md) and the READMEs.

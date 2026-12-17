@@ -74,6 +74,7 @@ func NewFactory(cfg Config) (native.Factory, error) {
 		a.fork = resume.Fork && resume.Ref != ""
 		a.launch = resume.Provider
 		a.carry = resume.Carry
+		a.account = resume.Account
 		return a, nil
 	}, nil
 }
@@ -101,6 +102,8 @@ type Adapter struct {
 	// launch is the provider app-server runs on, nil for Codex's own. See
 	// provider.go.
 	launch *native.ProviderRun
+	// account is the account app-server runs on, nil without accounts.
+	account *native.AccountRun
 	// carry is the conversation a new thread gets, of a switch of
 	// providers.
 	carry []conv.Message
@@ -222,10 +225,14 @@ func (a *Adapter) command(endpoint *providerproxy.Endpoint) []string {
 
 // env is app-server's environment: on a provider, with the proxy's token.
 func (a *Adapter) env(endpoint *providerproxy.Endpoint) []string {
-	if endpoint == nil {
-		return procenv.ForAgent(a.cfg.Env)
+	var set []string
+	if a.account != nil {
+		set = append(set, a.account.Env...)
 	}
-	return procenv.ForAgent(a.cfg.Env, providerKeyEnv+"="+endpoint.Token)
+	if endpoint != nil {
+		set = append(set, providerKeyEnv+"="+endpoint.Token)
+	}
+	return procenv.ForAgent(a.cfg.Env, set...)
 }
 
 // Start implements native.Adapter: it starts app-server, initializes the

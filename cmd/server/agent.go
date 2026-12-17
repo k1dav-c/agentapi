@@ -12,7 +12,9 @@ import (
 
 	"github.com/spf13/viper"
 
+	"github.com/coder/agentapi/lib/accounts"
 	"github.com/coder/agentapi/lib/filelock"
+	"github.com/coder/agentapi/lib/gitdraft"
 	"github.com/coder/agentapi/lib/httpapi"
 	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/native"
@@ -32,10 +34,16 @@ type runningAgent struct {
 	// cli tells the version of the agent's CLI and updates it through the
 	// API.
 	cli httpapi.AgentCLIConfig
+	// gitDraft drafts commit messages and pull request descriptions with
+	// the agent's CLI run headless; nil when the agent can't.
+	gitDraft gitdraft.Agent
 	// providers are the model providers the agent can run on (Claude
 	// Code, Codex), which it calls through proxy; nil for the others.
 	providers *provider.Source
 	proxy     *providerproxy.Proxy
+	// accounts are the accounts the agent can switch between (Claude
+	// Code, Codex); nil for the others.
+	accounts httpapi.Accounts
 }
 
 // startAgent prepares the agent's adapter factory for cwd. Nothing is
@@ -50,10 +58,15 @@ func startAgent(opts serverOptions, cwd string, logger *slog.Logger) (*runningAg
 			Version: agentVersion(opts.agent, logger),
 			Update:  agentUpdate(opts.agentType, opts.agent, logger),
 		},
+		gitDraft: gitDraftAgent(opts.agentType, opts.agent),
 	}
 	if agentSpecs[opts.agentType].providers {
 		agent.providers = provider.NewSource(userConfigPath(viper.GetViper()), nil)
 		agent.proxy = providerproxy.New(agent.providers, providerproxy.Options{Logger: logger})
+	}
+	if a := agentSpecs[opts.agentType].accounts; a != "" {
+		store := accounts.Store{Root: accounts.Root(userConfigPath(viper.GetViper())), Agent: a}
+		agent.accounts = accountSource{store: store, logger: logger}
 	}
 	config := nativeAdapterConfig{
 		Program: opts.agent,
@@ -70,6 +83,25 @@ func startAgent(opts serverOptions, cwd string, logger *slog.Logger) (*runningAg
 	}
 	agent.factory = factory
 	return agent, nil
+}
+
+// gitDraftAgent returns what drafts commit messages and pull request
+// descriptions for the agent: its CLI, the program the adapter runs (a
+// wrapper must pass the arguments on), run headless (`claude -p`, `codex
+// exec`); a canned draft for native-demo; nil for the agents without a
+// headless mode Tendyard drives (Pi, Antigravity CLI).
+func gitDraftAgent(agentType instanceapi.AgentType, program string) gitdraft.Agent {
+	if program == demo.Program {
+		return gitdraft.Demo()
+	}
+	switch agentType {
+	case instanceapi.AgentTypeClaude:
+		return gitdraft.Claude(program)
+	case instanceapi.AgentTypeCodex:
+		return gitdraft.Codex(program)
+	case instanceapi.AgentTypePi, instanceapi.AgentTypeAgy, instanceapi.AgentTypeCustom:
+	}
+	return nil
 }
 
 // agentUpdateTimeout bounds how long a restart waits for the agent CLI to
@@ -205,4 +237,39 @@ func tailLines(s string, n int) string {
 		lines = lines[len(lines)-n:]
 	}
 	return strings.Join(lines, "\n")
+}
+
+// accountSource gives the server the agent's accounts (httpapi.Accounts):
+// the conversation's, and the one POST /accounts creates, logging what
+// couldn't be linked into an account's directory.
+type accountSource struct {
+	store  accounts.Store
+	logger *slog.Logger
+}
+
+func (s accountSource) List() ([]accounts.Account, error) { return s.store.List() }
+
+func (s accountSource) Create(name string) (accounts.Created, error) {
+	created, err := s.store.Create(name)
+	_, _, failed := accounts.Shared(created.Links)
+	s.logFailed(name, failed)
+	if err == nil {
+		s.logger.Info("Created an account", "account", name, "dir", created.Account.Dir)
+	}
+	return created, err
+}
+
+// logFailed logs the entries that couldn't be linked into the account
+// name's directory.
+func (s accountSource) logFailed(name string, failed []accounts.Link) {
+	for _, l := range failed {
+		s.logger.Warn("Failed to share an entry with the account", "account", name, "entry", l.Name, "error", l.Err)
+	}
+}
+
+func (s accountSource) Env(name string) ([]string, error) {
+	env, links, err := s.store.Env(name)
+	_, _, failed := accounts.Shared(links)
+	s.logFailed(name, failed)
+	return env, err
 }

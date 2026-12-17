@@ -112,7 +112,7 @@ runner 只需要 `bash`、`curl`、`jq`，不需要 git、gh 或任何 agent 的
 
 | 在 GitHub 上 | 結果 |
 |---|---|
-| issue 加上 `agent` 或 `agent:claude`、`agent:codex`、`agent:pi` label | 開始開發；換另一個 `agent:*` label 會換 agent，在同一個分支接手 |
+| issue 加上 `agent` 或 `agent:claude`、`agent:codex`、`agent:pi`、`agent:agy` label | 開始開發；換另一個 `agent:*` label 會換 agent，在同一個分支接手 |
 | PR review（不是 approve） | 轉給同一個 agent 修改 |
 | 在 issue 或 PR 留言 `/agent <內容>` | 轉給同一個 agent |
 | PR 關閉或 merge | 停止，刪除分支，留言花費彙總 |

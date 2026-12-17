@@ -237,9 +237,9 @@ func (s *Server) updateSettings(ctx context.Context, input *UpdateSettingsReques
 	return s.settingsResponse(ctx)
 }
 
-// prepareProviderRelaunch begins a switch of providers with a new agent,
-// which continues the session, or with carry starts a new one with the
-// conversation's text, the conversation staying as it is: under s.mu, as
+// prepareProviderRelaunch begins a switch of providers or accounts with a
+// new agent, which continues the session, or with carry starts a new one
+// with the conversation's text, the conversation staying as it is: under s.mu, as
 // any replacement begins, in the conversation's settings lock (see
 // native.RelaunchPrepare). It returns what starts the new agent, which
 // runs without either lock; meanwhile the supervisor says the agent
@@ -253,7 +253,7 @@ func (s *Server) prepareProviderRelaunch(begin native.ProviderRelaunch) (func() 
 	replacement, err := begin()
 	switch {
 	case errors.Is(err, native.ErrTurnActive):
-		return nil, huma.Error409Conflict("the agent is working on a turn or compacting its context; switch providers once it is done")
+		return nil, huma.Error409Conflict("the agent is working on a turn or compacting its context; switch providers or accounts once it is done")
 	case errors.Is(refusal(err), errStopping), errors.Is(err, errRestarting):
 		return nil, huma.Error409Conflict(refusal(err).Error())
 	case err != nil:
@@ -264,7 +264,7 @@ func (s *Server) prepareProviderRelaunch(begin native.ProviderRelaunch) (func() 
 		case errors.Is(err, errStopping), errors.Is(err, native.ErrSuperseded):
 			return huma.Error409Conflict(err.Error())
 		case err != nil:
-			return huma.Error500InternalServerError(fmt.Sprintf("the agent failed to start on the provider: %v", err))
+			return huma.Error500InternalServerError(fmt.Sprintf("the agent failed to start on the provider or account: %v", err))
 		}
 		return nil
 	}, nil
@@ -446,12 +446,12 @@ func (s *Server) registerNativeRoutes() {
 	})
 	huma.Get(s.api, "/settings", s.getSettings, func(o *huma.Operation) {
 		o.Summary = "Get the agent's settings"
-		o.Description = "Returns the agent's permission mode, model and reasoning effort, and the values they can take. The current settings are also part of GET /status and `status_change` events. For agents with the settings capability; returns 409 while the agent restarts or waits for a login."
+		o.Description = "Returns the agent's permission mode, model and reasoning effort, and the values they can take. The current settings are also part of GET /status and `status_change` events. For agents with the settings capability; returns 409 while the agent restarts, and while it waits for a login, except for an agent with accounts, whose options are then the accounts only (`models` and `permission_modes` empty)."
 		o.Errors = []int{400, 409}
 	})
 	huma.Put(s.api, "/settings", s.updateSettings, func(o *huma.Operation) {
 		o.Summary = "Change the agent's settings"
-		o.Description = "Changes the settings that are set in the body and leaves the others: `permission_mode` (bypass, auto, ask or plan, as the agent offers), `model` (one of the model ids GET /settings lists) and `effort` (one of the model's efforts). A change made during a turn may apply from the next one (Codex). The agent that replaces this one after a restart, a new login or an AgentAPI restart (with --state-db) gets the chosen settings too. Returns 400 for a value a setting can't take and 409 while the agent restarts or waits for a login."
+		o.Description = "Changes the settings that are set in the body and leaves the others: `permission_mode` (bypass, auto, ask or plan, as the agent offers), `model` (one of the model ids GET /settings lists) and `effort` (one of the model's efforts), `provider` (default or one of the providers GET /settings lists) and `account` (default or one of the accounts GET /settings lists). A provider or account change starts the agent again on the same session; change them one at a time (400 otherwise), and not during a turn (409). A change made during a turn may apply from the next one (Codex). A switch to an account that isn't signed in answers once the agent waits for its login (`login_required` in GET /status), with only the accounts in `options`. While the agent waits for a login, only `account` can change: another account starts the agent on it, and any other setting returns 409. The agent that replaces this one after a restart, a new login or an AgentAPI restart (with --state-db) gets the chosen settings too. Returns 400 for a value a setting can't take and 409 while the agent restarts."
 		o.Errors = []int{400, 409}
 	})
 	huma.Post(s.api, "/compact", s.compact, func(o *huma.Operation) {

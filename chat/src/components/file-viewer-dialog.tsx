@@ -1,7 +1,7 @@
 "use client";
 
 import {Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type SyntheticEvent} from "react";
-import {Eye, FileDiff, FileQuestion, FileText, GitCompare, ImageOff, RefreshCw, X} from "lucide-react";
+import {Eye, FileDiff, FileQuestion, FileText, GitCompare, ImageOff, MessageSquareText, RefreshCw, X} from "lucide-react";
 import {Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle} from "./ui/dialog";
 import {Tabs, TabsContent, TabsList, TabsTrigger} from "./ui/tabs";
 import {Button} from "./ui/button";
@@ -11,32 +11,47 @@ import {DiffView} from "./diff-view";
 import {PathLabel} from "./file-path";
 import {MarkdownDocument} from "./processed-message";
 import {MermaidDiagram} from "./mermaid-preview";
+import {PDFPreview} from "./pdf-preview";
+import {lineNotesContainer, lineNumberClass, useLineNotes} from "./line-notes";
+import {ReviewNotesPanel, countNotes, useReviewNotes} from "./review-notes";
 import {useFileViewer, type FileViewerRequest, type FileViewerTab} from "./file-viewer-context";
+import {FileTabStrip, fileTabID, tabShortcut} from "./file-tabs";
+import type {FileTabActions} from "./file-viewer";
 import {FileLoadError, LoadError, Loading, Notice} from "./file-viewer-status";
 import type {FileContent, FileDiff as FileChanges, FileDiffStatus, FilePreview} from "@/lib/chat-api";
 import {isRelativeRef, previewFrameURL, previewKind, previewMessage, resolveRelativeRef, type PreviewKind} from "@/lib/file-preview";
 import {highlightCode, languageForPath, type CodeToken} from "@/lib/code-highlight";
 import {cn} from "@/lib/utils";
 import {useLoaded, type Loaded} from "@/lib/use-loaded";
+import {activeTab, type FileTab, type FileTabs} from "@/lib/file-tabs";
 import {formatBytes} from "@/lib/format-size";
 
-// The file viewer: a file the agent works on, with its contents (File), a
-// preview of an HTML, Markdown or SVG file (Preview), and its changes
-// (Diff): the change of the tool call it was opened from, and the
-// uncommitted changes git sees. Wide on desktops, full screen on phones.
+// The file viewer: the files the agent works on, a tab each (FileTabStrip),
+// and for the one shown its contents (File), a preview of an HTML,
+// Markdown, Mermaid, SVG or PDF file (Preview), and its changes (Diff):
+// the change of the tool call it was opened from, and the uncommitted
+// changes git sees. Wide on desktops, full screen on phones.
 export function FileViewerDialog({
-  request,
+  tabs,
+  actions,
   open,
   onOpenChange,
+  notesOpen,
+  onNotesOpenChange,
 }: {
-  request: FileViewerRequest & {id: number};
+  tabs: FileTabs;
+  actions: FileTabActions;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  notesOpen: boolean;
+  onNotesOpenChange: (open: boolean) => void;
 }) {
+  const active = activeTab(tabs);
+  const cache = useTabCache(tabs);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        // The header has its own close button.
+        // The tab strip has its own close button.
         className="flex h-dvh max-h-dvh w-full max-w-none flex-col gap-0 overflow-hidden rounded-none border-0 p-0 outline-none sm:h-[min(88dvh,64rem)] sm:w-[min(72rem,calc(100vw-3rem))] sm:max-w-none sm:rounded-lg sm:border [&>[data-slot=dialog-close]]:hidden"
         onOpenAutoFocus={(event) => {
           // Focus the dialog rather than its first button, whose tooltip
@@ -48,12 +63,68 @@ export function FileViewerDialog({
           // ⌘F / Ctrl+F finds text in the file with the browser's search,
           // not in the tasks behind the dialog.
           if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "f") event.stopPropagation();
+          const command = tabShortcut(event);
+          if (command && active) {
+            event.preventDefault();
+            if (command === "pin") actions.togglePin(active.id);
+            else actions.close(active.id);
+          }
         }}
       >
-        <FileViewerBody key={request.id} request={request} />
+        <div className="flex shrink-0 items-stretch border-b bg-muted/40 pt-[env(safe-area-inset-top)]">
+          <FileTabStrip tabs={tabs} actions={actions} panelID={PANEL_ID} />
+          <DialogClose asChild>
+            <Button
+              type="button"
+              size="icon"
+              variant="ghost"
+              className="h-10 w-10 shrink-0 rounded-none border-l text-muted-foreground sm:h-9 sm:w-9"
+              aria-label="Close"
+              title="Close (Esc)"
+            >
+              <X className="size-4" />
+            </Button>
+          </DialogClose>
+        </div>
+        {active && (
+          <div id={PANEL_ID} role="tabpanel" aria-labelledby={fileTabID(active.id)} className="flex min-h-0 flex-1 flex-col">
+            <FileViewerBody
+              key={bodyKey(active)}
+              tab={active}
+              cache={cache.get(bodyKey(active))}
+              actions={actions}
+              notesOpen={notesOpen}
+              onNotesOpenChange={onNotesOpenChange}
+            />
+          </div>
+        )}
       </DialogContent>
     </Dialog>
   );
+}
+
+const PANEL_ID = "file-viewer-panel";
+
+// A tab's body mounts again when it is opened again (each open reads the
+// file again) or takes another file.
+const bodyKey = (tab: FileTab) => `${tab.id}:${tab.path}:${tab.revision}`;
+
+// What a tab read, kept while its tabs are open so switching back to it
+// doesn't read it again.
+interface TabCache {
+  file?: Loaded<FileContent>;
+  changes?: Loaded<FileChanges>;
+  page?: Loaded<FilePreview>;
+}
+
+// useTabCache keeps a TabCache for each tab's body, dropping those of tabs
+// closed or opened again.
+function useTabCache(tabs: FileTabs): Map<string, TabCache> {
+  const [cache] = useState(() => new Map<string, TabCache>());
+  const keys = new Set(tabs.tabs.map(bodyKey));
+  for (const key of cache.keys()) if (!keys.has(key)) cache.delete(key);
+  for (const key of keys) if (!cache.has(key)) cache.set(key, {});
+  return cache;
 }
 
 // A tab's panel scrolls by itself; it takes the focus for keyboard
@@ -61,27 +132,58 @@ export function FileViewerDialog({
 const panelClass =
   "min-h-0 overflow-auto overscroll-contain pb-[env(safe-area-inset-bottom)] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
 
-// The dialog's content for one request. A new request remounts it, so every
-// open reads the file again.
-function FileViewerBody({request}: {request: FileViewerRequest}) {
+const ready = <T,>(loaded: Loaded<T> | null): Loaded<T> | undefined => (loaded?.state === "ready" ? loaded : undefined);
+
+// The panel of the tab shown. It starts from what the tab read before
+// (cache) and reads only what it lacks; opening the file again remounts
+// it, so that reads the file again.
+function FileViewerBody({
+  tab: fileTab,
+  cache = {},
+  actions,
+  notesOpen,
+  onNotesOpenChange: setNotesOpen,
+}: {
+  tab: FileTab;
+  cache?: TabCache;
+  actions: FileTabActions;
+  notesOpen: boolean;
+  onNotesOpenChange: (open: boolean) => void;
+}) {
   const {getFileContent, getFileDiff, getFilePreview} = useChatActions();
-  const {path, line, change} = request;
+  const {id, path, line, change} = fileTab;
+  // What the panes and their errors name: the file as the tab opened it.
+  const request = useMemo<FileViewerRequest>(
+    () => ({path, line, change, requestedPath: fileTab.requestedPath}),
+    [path, line, change, fileTab.requestedPath],
+  );
   const kind = previewKind(path);
   // A raster image shows on the File tab; SVG is text, so its image is the
   // preview.
   // A Markdown or Mermaid preview renders the file's text.
   const textPreview = kind === "markdown" || kind === "mermaid";
-  const hasPreview = kind === "html" || textPreview || (kind === "image" && /\.svg$/i.test(path));
-  const [tab, setTab] = useState<FileViewerTab>(() => {
-    if (request.tab && (request.tab !== "preview" || hasPreview)) return request.tab;
+  const hasPreview = kind === "html" || kind === "pdf" || textPreview || (kind === "image" && /\.svg$/i.test(path));
+  const [tab, showTab] = useState<FileViewerTab>(() => {
+    if (fileTab.view && (fileTab.view !== "preview" || hasPreview)) return fileTab.view;
     if (change) return "diff";
-    return textPreview ? "preview" : "file";
+    return textPreview || kind === "pdf" ? "preview" : "file";
   });
-  const [file, loadFile] = useLoaded(useCallback(() => getFileContent(path), [getFileContent, path]));
-  const [changes, loadChanges] = useLoaded(useCallback(() => getFileDiff(path), [getFileDiff, path]));
-  const [page, loadPage] = useLoaded(useCallback(() => getFilePreview(path), [getFilePreview, path]));
+  const setTab = (next: FileViewerTab) => {
+    showTab(next);
+    actions.setView(id, next);
+  };
+  const [file, loadFile] = useLoaded(useCallback(() => getFileContent(path), [getFileContent, path]), cache.file ?? null);
+  const [changes, loadChanges] = useLoaded(useCallback(() => getFileDiff(path), [getFileDiff, path]), cache.changes ?? null);
+  const [page, loadPage] = useLoaded(useCallback(() => getFilePreview(path), [getFilePreview, path]), cache.page ?? null);
+  useEffect(() => {
+    cache.file = ready(file) ?? cache.file;
+    cache.changes = ready(changes) ?? cache.changes;
+    cache.page = ready(page) ?? cache.page;
+  }, [cache, file, changes, page]);
   // Bumped to show an image again (Reload): its URL changes.
   const [imageVersion, setImageVersion] = useState(0);
+  const reviewNotes = useReviewNotes();
+  const noteCount = reviewNotes?.notes.length ?? 0;
 
   // Each tab reads its part when it is first shown.
   const needsFile = tab === "file" || (tab === "preview" && textPreview);
@@ -102,8 +204,21 @@ function FileViewerBody({request}: {request: FileViewerRequest}) {
     (page?.state === "ready" && page.data.relative) ||
     (changes?.state === "ready" && changes.data.relative) ||
     path;
-  // What the shown tab loads: an SVG preview is an <img>, which loads by
-  // itself.
+  // The tab learns the path the server names its file by: another tab may
+  // have the file already.
+  const relative = shownPath === path ? undefined : shownPath;
+  useEffect(() => {
+    if (relative) actions.resolve(id, relative);
+  }, [actions, id, relative]);
+  // A note written on the file keeps its preview tab.
+  const fileNotes = reviewNotes?.notes.filter((note) => note.path === shownPath).length ?? 0;
+  const notesBefore = useRef(fileNotes);
+  useEffect(() => {
+    if (fileNotes > notesBefore.current && fileTab.preview) actions.keep(id);
+    notesBefore.current = fileNotes;
+  }, [actions, fileNotes, fileTab.preview, id]);
+  // What the shown tab loads: an SVG preview is an <img> and a PDF's
+  // preview reads its file, each by itself.
   const current = tab === "diff" ? changes : tab !== "preview" || textPreview ? file : kind === "html" ? page : null;
   const loading = current?.state === "loading";
   const reload = () => {
@@ -116,7 +231,7 @@ function FileViewerBody({request}: {request: FileViewerRequest}) {
 
   return (
     <>
-      <header className="flex shrink-0 items-center gap-1 border-b pb-1.5 pl-4 pr-2 pt-[calc(env(safe-area-inset-top)+0.375rem)] sm:pt-1.5">
+      <header className="flex shrink-0 items-center gap-1 border-b py-1.5 pl-4 pr-2">
         <FileText aria-hidden="true" className="mr-1 size-4 shrink-0 text-muted-foreground" />
         <DialogTitle className="min-w-0 flex-1 text-[13px] font-medium leading-5 tracking-normal" title={shownPath}>
           <PathLabel path={shownPath} />
@@ -125,6 +240,21 @@ function FileViewerBody({request}: {request: FileViewerRequest}) {
           The file&apos;s contents and changes in the agent&apos;s working directory.
         </DialogDescription>
         <CopyButton content={shownPath} label="path" />
+        {reviewNotes && (
+          <Button
+            type="button"
+            size="sm"
+            variant={notesOpen ? "secondary" : "ghost"}
+            className="h-9 gap-1 px-2 text-muted-foreground sm:h-8"
+            onClick={() => setNotesOpen(!notesOpen)}
+            aria-pressed={notesOpen}
+            aria-label={noteCount > 0 ? `Notes on the changes: ${countNotes(noteCount)}` : "Notes on the changes"}
+            title="Notes on the changes, sent to the agent together"
+          >
+            <MessageSquareText className="size-4" />
+            {noteCount > 0 && <span className="tabular-nums text-xs font-medium text-foreground">{noteCount}</span>}
+          </Button>
+        )}
         <Button
           type="button"
           size="icon"
@@ -137,11 +267,6 @@ function FileViewerBody({request}: {request: FileViewerRequest}) {
         >
           <RefreshCw className={cn("size-4", loading && "motion-safe:animate-spin")} />
         </Button>
-        <DialogClose asChild>
-          <Button type="button" size="icon" variant="ghost" className="size-9 text-muted-foreground sm:size-8" aria-label="Close" title="Close (Esc)">
-            <X className="size-4" />
-          </Button>
-        </DialogClose>
       </header>
       {request.requestedPath && (
         <p className="shrink-0 border-b bg-muted/40 px-4 py-1.5 text-xs text-muted-foreground" role="note">
@@ -149,37 +274,49 @@ function FileViewerBody({request}: {request: FileViewerRequest}) {
           found for it.
         </p>
       )}
-      <Tabs value={tab} onValueChange={(value) => setTab(value as FileViewerTab)} className="min-h-0 flex-1 gap-0">
-        <div className="shrink-0 border-b px-3 py-2 sm:px-4">
-          <TabsList className={cn("grid w-full sm:inline-flex sm:w-auto", hasPreview ? "grid-cols-3" : "grid-cols-2")}>
-            <TabsTrigger value="file" className="sm:px-4">
-              <FileText />
-              File
-            </TabsTrigger>
-            {hasPreview && (
-              <TabsTrigger value="preview" className="sm:px-4">
-                <Eye />
-                Preview
+      <div className="flex min-h-0 flex-1">
+        <Tabs value={tab} onValueChange={(value) => setTab(value as FileViewerTab)} className={cn("min-h-0 min-w-0 flex-1 gap-0", notesOpen && "max-sm:hidden")}>
+          <div className="shrink-0 border-b px-3 py-2 sm:px-4">
+            <TabsList className={cn("grid w-full sm:inline-flex sm:w-auto", hasPreview ? "grid-cols-3" : "grid-cols-2")}>
+              <TabsTrigger value="file" className="sm:px-4">
+                <FileText />
+                File
               </TabsTrigger>
-            )}
-            <TabsTrigger value="diff" className="sm:px-4">
-              <FileDiff />
-              Diff
-            </TabsTrigger>
-          </TabsList>
-        </div>
-        <TabsContent value="file" className={panelClass}>
-          <FilePane loaded={file} path={path} line={line} kind={kind} imageVersion={imageVersion} onRetry={loadFile} request={request} />
-        </TabsContent>
-        {hasPreview && kind && (
-          <TabsContent value="preview" className={cn(panelClass, kind === "html" && "flex flex-col overflow-hidden pb-0")}>
-            <PreviewPane kind={kind} path={path} file={file} page={page} imageVersion={imageVersion} onRetry={kind === "html" ? loadPage : loadFile} request={request} />
+              {hasPreview && (
+                <TabsTrigger value="preview" className="sm:px-4">
+                  <Eye />
+                  Preview
+                </TabsTrigger>
+              )}
+              <TabsTrigger value="diff" className="sm:px-4">
+                <FileDiff />
+                Diff
+              </TabsTrigger>
+            </TabsList>
+          </div>
+          <TabsContent value="file" className={panelClass}>
+            <FilePane
+              loaded={file}
+              path={path}
+              line={line}
+              kind={kind}
+              imageVersion={imageVersion}
+              onRetry={loadFile}
+              request={request}
+              onShowPreview={hasPreview ? () => setTab("preview") : undefined}
+            />
           </TabsContent>
-        )}
-        <TabsContent value="diff" className={panelClass}>
-          <DiffPane loaded={changes} change={change} onRetry={loadChanges} />
-        </TabsContent>
-      </Tabs>
+          {hasPreview && kind && (
+            <TabsContent value="preview" className={cn(panelClass, (kind === "html" || kind === "pdf") && "flex flex-col overflow-hidden pb-0")}>
+              <PreviewPane kind={kind} path={path} file={file} page={page} imageVersion={imageVersion} onRetry={kind === "html" ? loadPage : loadFile} request={request} />
+            </TabsContent>
+          )}
+          <TabsContent value="diff" className={panelClass}>
+            <DiffPane loaded={changes} change={change} onRetry={loadChanges} />
+          </TabsContent>
+        </Tabs>
+        {notesOpen && reviewNotes && <ReviewNotesPanel path={shownPath} onClose={() => setNotesOpen(false)} className="w-full sm:w-80 sm:shrink-0 sm:border-l" />}
+      </div>
     </>
   );
 }
@@ -192,6 +329,7 @@ function FilePane({
   imageVersion,
   onRetry,
   request,
+  onShowPreview,
 }: {
   loaded: Loaded<FileContent> | null;
   path: string;
@@ -200,11 +338,26 @@ function FilePane({
   imageVersion: number;
   onRetry: () => void;
   request: FileViewerRequest;
+  onShowPreview?: () => void;
 }) {
   if (!loaded || loaded.state === "loading") return <Loading>Loading the file…</Loading>;
   if (loaded.state === "error") return <FileLoadError error={loaded.error} subject="file" request={request} onRetry={onRetry} />;
   const file = loaded.data;
   if (file.binary && kind === "image") return <ImageView path={file.relative} size={file.size} version={imageVersion} />;
+  if (file.binary && kind === "pdf" && onShowPreview) {
+    return (
+      <div className="flex flex-col items-center gap-3 px-6 py-16 text-center" role="status">
+        <p className="flex items-center gap-2 text-sm font-medium">
+          <FileText className="size-4 shrink-0 text-muted-foreground" />
+          PDF file, {formatBytes(file.size)}
+        </p>
+        <Button type="button" size="sm" variant="outline" onClick={onShowPreview}>
+          <Eye />
+          Show its pages
+        </Button>
+      </div>
+    );
+  }
   if (file.binary) return <Notice icon={FileQuestion} title={`Binary file, ${formatBytes(file.size)}`} text="It isn't text, so it can't be shown here." />;
   if (!file.content) return <Notice icon={FileText} title={file.size === 0 ? "Empty file" : "No text to show"} />;
   return (
@@ -220,10 +373,12 @@ function FilePane({
 }
 
 // A file with line numbers, highlighted for its type; line is scrolled to
-// and marked. The numbers stay in view while long lines scroll sideways.
+// and marked. The numbers stay in view while long lines scroll sideways;
+// each starts a note on its line (useLineNotes).
 // Memoized: the chat re-renders the dialog while the agent streams.
 const CodeView = memo(function CodeView({code, path, line}: {code: string; path: string; line?: number}) {
   const lines = useMemo(() => highlightCode(code, languageForPath(path)), [code, path]);
+  const notes = useLineNotes(path, (n) => lines[n - 1]?.map((token) => token.text).join(""));
   const target = line !== undefined && line >= 1 && line <= lines.length ? line : undefined;
   const targetRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -231,25 +386,30 @@ const CodeView = memo(function CodeView({code, path, line}: {code: string; path:
   }, [target, lines]);
   const gutterWidth = `calc(${String(lines.length).length}ch + 1.5rem)`;
   return (
-    <div className="min-h-full min-w-max bg-term py-2 font-mono text-[12.5px] leading-5 text-term-foreground [tab-size:4]">
+    <div className="min-h-full min-w-max bg-term py-2 font-mono text-[12.5px] leading-5 text-term-foreground [tab-size:4]" {...lineNotesContainer}>
       {lines.map((tokens, index) => {
         const number = index + 1;
         const isTarget = number === target;
+        const gutterClass = cn(
+          "sticky left-0 shrink-0 select-none bg-term px-3 text-right tabular-nums text-term-dim",
+          isTarget && "bg-[color-mix(in_oklab,var(--state-working)_20%,var(--term))] text-term-foreground shadow-[inset_3px_0_0_var(--state-working)]",
+        );
         return (
-          <div key={number} ref={isTarget ? targetRef : undefined} className={cn("flex", isTarget && "bg-state-working/20")}>
-            <span
-              aria-hidden="true"
-              style={{width: gutterWidth}}
-              className={cn(
-                "sticky left-0 shrink-0 select-none bg-term px-3 text-right tabular-nums text-term-dim",
-                isTarget &&
-                  "bg-[color-mix(in_oklab,var(--state-working)_20%,var(--term))] text-term-foreground shadow-[inset_3px_0_0_var(--state-working)]",
+          <Fragment key={number}>
+            <div ref={isTarget ? targetRef : undefined} className={cn("flex", isTarget && "bg-state-working/20", notes?.picked(number) && "bg-state-working/15")}>
+              {notes ? (
+                <button {...notes.numberProps(number)} style={{width: gutterWidth}} className={cn(gutterClass, lineNumberClass(notes, number))}>
+                  {number}
+                </button>
+              ) : (
+                <span aria-hidden="true" style={{width: gutterWidth}} className={gutterClass}>
+                  {number}
+                </span>
               )}
-            >
-              {number}
-            </span>
-            <span className="whitespace-pre pl-1 pr-6">{tokens.length > 0 ? tokens.map(renderToken) : " "}</span>
-          </div>
+              <span className="whitespace-pre pl-1 pr-6">{tokens.length > 0 ? tokens.map(renderToken) : " "}</span>
+            </div>
+            {notes?.after(number)}
+          </Fragment>
         );
       })}
     </div>
@@ -265,7 +425,7 @@ function renderToken(token: CodeToken, index: number): ReactNode {
 }
 
 // The Preview tab: an HTML page in a sandboxed iframe, a Markdown document,
-// or an SVG image.
+// a Mermaid diagram, an SVG image or a PDF's pages.
 function PreviewPane({
   kind,
   path,
@@ -284,6 +444,7 @@ function PreviewPane({
   request: FileViewerRequest;
 }) {
   if (kind === "image") return <ImageView path={path} version={imageVersion} />;
+  if (kind === "pdf") return <PDFPreview path={path} version={imageVersion} />;
   if (kind === "html") {
     if (!page || page.state === "loading") return <Loading>Loading the preview…</Loading>;
     if (page.state === "error") return <FileLoadError error={page.error} subject="preview" request={request} onRetry={onRetry} />;
@@ -436,7 +597,7 @@ function DiffPane({loaded, change, onRetry}: {loaded: Loaded<FileChanges> | null
   } else {
     uncommitted = (
       <>
-        <DiffView diff={loaded.data.diff} label="Uncommitted changes" />
+        <DiffView diff={loaded.data.diff} label="Uncommitted changes" notesPath={loaded.data.relative} />
         {loaded.data.truncated && <p className="text-xs text-status-warning">The diff is cut at 1 MiB.</p>}
       </>
     );

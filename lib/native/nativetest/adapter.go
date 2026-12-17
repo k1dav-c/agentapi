@@ -33,8 +33,10 @@ type Adapter struct {
 	// Fork is set for an adapter that forks ResumeRef's session.
 	Fork bool
 	// Launch and Carry are the factory's Resume.Provider and Resume.Carry.
-	Launch   *native.ProviderRun
-	Carry    []conv.Message
+	Launch *native.ProviderRun
+	Carry  []conv.Message
+	// Account is the factory's Resume.Account.
+	Account  *native.AccountRun
 	StartErr error
 	// StartWarnings are reported with Sink.Error at the start, before
 	// StartErr is returned.
@@ -345,6 +347,7 @@ func (f *Factory) New(resume native.Resume) (native.Adapter, error) {
 	a.Fork = resume.Fork
 	a.Launch = resume.Provider
 	a.Carry = resume.Carry
+	a.Account = resume.Account
 	if f.Configure != nil {
 		f.Configure(a)
 	}

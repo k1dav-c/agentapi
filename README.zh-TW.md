@@ -23,7 +23,7 @@ Tendyard 是產品名稱，目前以 `agentapi` 執行檔提供：`agentapi serv
 [![Tendyard 90 秒功能導覽：hub、Issues、聊天介面、手機、佇列與 API](docs/videos/tendyard-overview.zh-TW.png)](docs/videos/tendyard-overview.zh-TW.mp4)
 
 [功能導覽影片](docs/videos/tendyard-overview.zh-TW.mp4)（1 分 33 秒，另有[英文字幕版](docs/videos/tendyard-overview.mp4)）
-使用 Tendyard v5.7.0，截圖使用 v5.11.2，兩者都搭配內建的 `native-demo` agent；回覆、工具結果、模型和用量都是模擬的。
+使用 Tendyard v5.7.0，截圖使用 v5.24.0，兩者都搭配內建的 `native-demo` agent；回覆、工具結果、模型和用量都是模擬的。
 功能與動畫見[聊天介面導覽](docs/chat-ui.zh-TW.md)，重新擷取的方法見[截圖說明](docs/screenshots/README.md)。
 
 請部署在你信任的環境中：存取權限以 token 管理，沒有個別使用者或角色。
@@ -40,7 +40,7 @@ Tendyard 在 [`k1dav-c/agentapi`](https://github.com/k1dav-c/agentapi) 開發；
 整合上游變更前，應先驗證 native transports、聊天介面與 hub；上游與此 fork 的版本號分開管理。
 
 此 fork 以上游 v0.12.2 為基礎，透過 Claude Code、Codex、Pi 和 Antigravity CLI 自己的協定
-（[native transport](docs/agents.zh-TW.md)）驅動這三個 agent（見
+（[native transport](docs/agents.zh-TW.md)）驅動這四個 agent（見
 [目前版本透過原生協定執行 Claude Code、Codex、Pi 與 Antigravity CLI](#agent)）。工作階段管理與聊天功能可用來處理長時間執行的任務；
 [webhook](docs/api.zh-TW.md#webhook) 會把任務狀態回報給中控平台。[CHANGELOG.md](CHANGELOG.md) 列出變更，
 [docs/architecture.zh-TW.md](docs/architecture.zh-TW.md) 說明架構，
@@ -72,18 +72,22 @@ Tendyard 在 [`k1dav-c/agentapi`](https://github.com/k1dav-c/agentapi) 開發；
   Codex、Pi 或 Antigravity CLI。[Launcher](docs/cli.zh-TW.md#agentapi-host) 建立 worktree 並啟動 agent；agent 推送分支與
   開 PR，review 回到同一個 agent，hub 追蹤各 job 的 run。
 - 透過比對 checksum 的[更新](docs/cli.zh-TW.md#agentapi-update)與[原地重新啟動](docs/cli.zh-TW.md#agentapi-restart)
-  維護實例。允許更新的主機也能[透過 API 更新](docs/api.zh-TW.md#透過-api-更新)，包括由 hub 發起。
+  維護實例。允許更新的主機也能[透過 API 更新](docs/api.zh-TW.md#透過-api-更新)，包括由 hub 發起，
+  也能[更新 agent 的 CLI](docs/agents.zh-TW.md#更新-agent-cli)，對話不會中斷。
 
 **聊天介面集中處理與 agent 的互動**
 
 - 每項[任務](docs/chat-ui.zh-TW.md#任務與對話紀錄)把工具呼叫、思考與回覆整理成對話紀錄，附上花費並可
   匯出 Markdown。[Session Explorer](docs/chat-ui.zh-TW.md#工作階段瀏覽器) 集中提供連結、檔案、任務索引、
-  先前工作階段、Restart 與 webhook 設定。
+  尚未 commit 的變更、先前工作階段、Restart 與 webhook 設定。Claude Code 或 Codex 可依這些變更擬
+  commit 訊息或 PR 說明。
 - 用[決策卡片](docs/chat-ui.zh-TW.md#請求與決策卡片)回覆核准、問題與計畫。在工作階段內調整
   [權限、模型與推理強度](docs/agents.zh-TW.md#工作階段設定)：bypass 為預設，另有 auto、ask 與 plan。
 - 把訊息中的 `mermaid` 程式區塊開成[圖表](docs/chat-ui.zh-TW.md#訊息與較長的任務)，自動符合視窗並可縮放。
-- 在[檔案檢視器](docs/chat-ui.zh-TW.md#檔案)查看原始內容、git 差異，以及 HTML、Markdown、Mermaid 與圖片預覽。
-  它能尋找工作目錄下其他 repo 中的路徑；共用[終端機](docs/agents.zh-TW.md#終端機)處理登入與指令，手機也能用。
+- 在[檔案檢視器](docs/chat-ui.zh-TW.md#檔案)查看原始內容、git 差異，以及 HTML、Markdown、Mermaid、SVG、PDF
+  與圖片預覽。它能開啟工作目錄與 `/tmp` 裡的檔案，也能找出以工作目錄下某個 repo 為基準的路徑。
+  在檔案的行上寫[變更筆記](docs/chat-ui.zh-TW.md#變更筆記)，合成一則訊息傳給 agent。
+  共用[終端機](docs/agents.zh-TW.md#終端機)處理登入與指令，手機也能用。
 - 用 [Lineage](docs/chat-ui.zh-TW.md#lineage) 追蹤各 subagent 的步驟，執行中也能查看。
 - 用[背景提醒](docs/chat-ui.zh-TW.md#工作階段詳細資訊與提醒)、瀏覽器通知與對話快取，在切換分頁或連線中斷後繼續追蹤工作；頁面關著時，hub 也會把需要你處理的事[推播](docs/hub.zh-TW.md#推播)到手機。
 
@@ -94,7 +98,9 @@ Tendyard 在 [`k1dav-c/agentapi`](https://github.com/k1dav-c/agentapi) 開發；
   [壓縮功能](docs/agents.zh-TW.md#斜線指令與壓縮)可協助安排下一輪；Claude Code 的 prompt cache
   過期後，聊天介面會建議壓縮。
 - [登入](docs/agents.zh-TW.md#登入)缺少或過期時，系統暫停工作並顯示登入指令，登入後再啟動 agent。
-- [用量限制](docs/agents.zh-TW.md#達到用量限制時)會暫停佇列直到重設，也可選擇自動繼續被停止的那一輪。
+- [用量限制](docs/agents.zh-TW.md#達到用量限制時)會暫停佇列直到重設，也可選擇自動繼續停下的那一輪。
+  Claude Code 與 Codex 可以使用[多個帳號](docs/agents.zh-TW.md#帳號)，`--account-auto-switch`
+  會換到下一個帳號繼續這一輪。
 - [暫時性 API 錯誤](docs/agents.zh-TW.md#暫時性的-api-錯誤)會在 30 秒、1 分鐘、2 分鐘後重試，之後每 5 分鐘一次，
   共 15 次，再處理下一則訊息。
 - 預設保存的狀態資料庫讓[對話能在重新啟動後保留](docs/agents.zh-TW.md#持久保存的工作階段)，agent 接回原工作階段；
@@ -232,14 +238,15 @@ agentapi server -- agy --sandbox
 
 - [架設 Tendyard](docs/setup.zh-TW.md)：從空白主機到派出 issue：hub、工作主機與 launcher、GitHub App、
   runner 與 workflow，每一步都附上檢查方式。
-- [聊天介面](docs/chat-ui.zh-TW.md)：`/chat` 的聊天介面，桌面與手機都適用。
-- [Agent 與 native transport](docs/agents.zh-TW.md)：登入、請求、steer 與佇列、設定、用量限制、終端機、
-  工作階段與花費，以及 Claude Code、Codex、Pi 和 Antigravity CLI 各自的行為。
+- [聊天介面](docs/chat-ui.zh-TW.md)：`/chat` 的聊天介面，桌面與手機都適用：任務、輸入框、決策卡片、
+  檔案檢視器與筆記、Explorer 和終端機。
+- [Agent 與 native transport](docs/agents.zh-TW.md)：登入、請求、steer 與佇列、設定、用量限制與帳號、終端機、
+  工作階段與花費、更新 agent 的 CLI，以及 Claude Code、Codex、Pi 和 Antigravity CLI 各自的行為。
 - [模型供應商](docs/providers.zh-TW.md)：讓 Claude Code 和 Codex 改用其他端點（例如 LiteLLM gateway），
   以及各供應商的用量。
 - [HTTP API](docs/api.zh-TW.md)：對話 API、監看多個實例、webhook、人工回覆 API 與端點參考。
 - [安全性](docs/security.zh-TW.md)：API token、監聽位址、允許的主機與來源，以及 API 用戶端能做什麼。
-- [CLI 參考](docs/cli.zh-TW.md)：`agentapi server`、`update`、`restart`、`list`、`hub`、`host`，
+- [CLI 參考](docs/cli.zh-TW.md)：`agentapi server`、`update`、`restart`、`list`、`account`、`hub`、`host`，
   以及資源用量。
 - [Hub](docs/hub.zh-TW.md)：在一個頁面監看多個實例，並把 GitHub issue 交給 agent。
 - [架構](docs/architecture.zh-TW.md)：套件、資料流、持久保存與安全模型。

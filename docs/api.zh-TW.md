@@ -35,7 +35,7 @@ HTTP API 讓用戶端直接交辦工作、追蹤 agent 狀態與回答請求，�
   Tendyard 執行的隨機識別碼，每次啟動都會不同）、`turn`（agent 開始工作的次數）、對話的
   `epoch`、工作階段名稱、Tendyard 版本、`agent_session_id`（agent 自己的
   工作階段，即 [`GET /sessions`](agents.zh-TW.md#先前的工作階段) 列出的那些）、`capabilities`、
-  `pending_requests`、`settings`、`usage`、`terminal`、`login_required` 和 `agent_cli`（agent CLI 的版本與
+  `pending_requests`、`settings`、`usage`、`limit_stop`、`retry_wait`、`terminal`、`login_required` 和 `agent_cli`（agent CLI 的版本與
   [它的更新](#更新-agent-cli)）。生命週期為 `starting`、
   `ready`、`running`、`restarting`、`exited` 或 `failed`。agent 結束後，Tendyard 重新啟動
   期間為 `restarting`（直到新的 agent 可以接受回合），放棄後為 `failed`。`restarting`、`exited` 和
@@ -90,7 +90,7 @@ Tendyard 把對話分成一個個任務：一個任務是你的一則訊息，�
 
 ### 佇列保存訊息，等待 agent 可以處理
 
-agent 忙碌時收到的訊息不會被拒絕，而是依先進先出（FIFO）的順序排入佇列。訊息送出前，
+agent 忙碌時收到的訊息會依先進先出（FIFO）的順序排入佇列，不會拒收。訊息送出前，
 可以透過 API 或聊天介面查看、編輯或刪除。
 
 - `GET /queue` 列出排隊中的訊息。
@@ -195,16 +195,16 @@ Tendyard，用[Handoff 把待處理請求交給其他用戶端回覆](#人工回
 `url`（`--public-url`，沒有的話是監聽位址）、PID、目錄、agent、`auth_required`（不含 token）和
 `restarts_in_place`（收到 SIGUSR2 會原地重新啟動，見 [`agentapi restart`](cli.zh-TW.md#agentapi-restart)），
 在 Linux 和 macOS 上還有 `process_start`（系統記錄的行程啟動時間）。停止時會刪除登記檔；行程已經
-不在（當掉）的登記檔，會在列出登記目錄時刪除，PID 後來被別的行程拿到（啟動時間不同）時也一樣。使用前請先確認
-`GET /summary` 回傳的 `server_id` 與登記檔相同：該 port 可能已被另一個實例使用。
+不在（當掉）的登記檔，會在列出登記目錄時刪除，PID 後來給別的行程用了（啟動時間不同）也一樣。使用前請先確認
+`GET /summary` 回傳的 `server_id` 與登記檔相同：那個 port 可能已經換成另一個實例。
 [`agentapi list`](cli.zh-TW.md#agentapi-list) 會列出已登記的實例和它們的摘要。
 
 用 `--instance-id` 指定實例識別碼（預設 `<hostname>:<port>`），`--name` 指定顯示名稱
 （預設為工作目錄名稱），`--public-url` 指定連線網址。執行中可透過 `PUT /webhook` 修改 ID 與網址。
 
-瀏覽器用戶端若來自其他來源，需將該來源加入 [`--allowed-origins`](security.zh-TW.md#允許的來源)。
+瀏覽器用戶端若來自其他來源，要把那個來源加入 [`--allowed-origins`](security.zh-TW.md#允許的來源)。
 使用 [API token](security.zh-TW.md#api-token-驗證) 時，以 `fetch` 加上 `Authorization` 標頭讀取串流；
-`EventSource` 無法設定該標頭。
+`EventSource` 無法設定這個標頭。
 
 <a id="執行-hub"></a>
 
@@ -337,7 +337,7 @@ mkdir -p ~/.local/bin && cp /usr/local/bin/agentapi ~/.local/bin/agentapi && sud
 
 #### 允許更新的實例可透過 API 更新 agent CLI
 
-同樣的開放設定（`--allow-update`）也讓用戶端可以更新 agent 的 CLI（Claude Code、Codex 或 Pi），
+同樣的開放設定（`--allow-update`）也讓用戶端可以更新 agent 的 CLI（Claude Code、Codex、Pi 或 Antigravity CLI），
 並在 agent 原本的工作階段上把它重新啟動成新版本。Tendyard 執行的是 CLI 自己的更新指令，
 從不指定版本。
 
@@ -379,7 +379,7 @@ Tendyard 會把 JSON 事件 POST 到 `--webhook-url`，例如同時監看多個 
 | `task.completed`、`task.failed` | [任務把每個提示與它啟動的工作放在一起](#任務)結束：`completed`，或 `failed` 與 `limited`（`task.failed`） | 任務加上 `status`、`ended_at`、`duration_seconds`、agent 最後一則訊息（`reply`、`reply_id`）、`steered`、`errors`、`limit`、`session_name`，以及 Claude Code、Codex 和 Pi 的 API 等價花費 `cost`（見[工作階段花費](agents.zh-TW.md#工作階段花費)） |
 | `request.opened`、`request.closed` | 核准、提問或計畫（請求內容同 `GET /requests`）開啟或關閉 | 請求 |
 | `login.required`、`login.completed` | agent 需要登入，或不再需要 | `agent`、`message`、要執行的 `command` |
-| `limit.stopped`、`limit.cleared` | 用量限制讓回合停下，或停止狀態結束 | `message`、`stopped_at`、`resets_at` |
+| `limit.stopped`、`limit.cleared` | 用量限制讓回合停下，或停止狀態結束 | `message`、`stopped_at`、`resets_at`，排定繼續時另有 `continue_at` |
 | `agent.error` | agent 回報錯誤或警告 | `message`、`level`、`time` |
 | `message.created` | 你的訊息，或 agent 的最終訊息 | `id`、`role`、`content`（超過 64 KiB 會截斷並標示 `truncated`）、`time` |
 | `tool.completed` | 工具呼叫回傳結果 | `tool_use_id`、`name`、`input`、`result` 和 `is_error`，各截斷至 4 KiB |
@@ -549,7 +549,8 @@ hub，或 `agentapi hub join` 寫入的 hub。
 | `POST /interrupt` | 停止執行中的回合 |
 | `GET /requests`、`GET /requests/{id}` | agent 正在等待的請求（核准、提問、計畫），以及最近關閉的請求 |
 | `POST /requests/{id}/respond` | 回覆請求：`option_id`，或以問題為鍵的 `answers`，可另附 `text` |
-| `GET /settings`、`PUT /settings` | 權限模式、模型和推理強度，以及可選的值（和每個模型供應商過去一小時的狀況）；PUT 會修改請求內容中列出的欄位 |
+| `GET /settings`、`PUT /settings` | 權限模式、模型、推理強度、[模型供應商](providers.zh-TW.md)和[帳號](agents.zh-TW.md#帳號)，以及可選的值（每個供應商過去一小時的狀況；每個帳號是否登入、用量限制何時重置）；PUT 會修改請求內容中列出的欄位。換帳號會在同一個工作階段上重新啟動 agent（回合進行中回傳 409）；agent 等待登入時只能改帳號，GET 也只列出帳號 |
+| `POST /accounts` | 為 agent（Claude Code、Codex）建立[帳號](agents.zh-TW.md#帳號)，和 `agentapi account add` 一樣，但不會讓它登入或切換過去：回傳帳號、它共用了什麼，以及讓它登入的指令（名稱不合規則或 agent 沒有帳號功能時回傳 400，已存在時回傳 409） |
 | `POST /compact` | 壓縮 agent 的 context（Codex、Pi） |
 | `POST /login/retry` | 回報 `login_required` 期間，立刻再檢查一次 agent 的登入（不需要登入時回傳 409） |
 | `POST /limit/continue`、`DELETE /limit/continue` | 現在或在重置時繼續因用量限制停下的回合；取消排定的繼續 |
@@ -568,11 +569,14 @@ hub，或 `agentapi hub join` 寫入的 hub。
 | `GET /terminal` | 以 server-sent events 送出 shell 的輸出（除非 `--terminal=false`） |
 | `POST /terminal/input`、`POST /terminal/resize` | 在 shell 中輸入按鍵；設定它的大小 |
 | `GET /terminal/ws` | 透過 WebSocket 使用 shell：輸出、按鍵和大小都以 JSON 訊息傳送（聊天介面的終端機；見[終端機](agents.zh-TW.md#終端機)） |
-| `GET /files/content` | agent 工作目錄中的檔案，超過 1 MiB 會截斷 |
-| `GET /files/diff` | 檔案相對於 HEAD 尚未 commit 的變更 |
+| `GET /files/content` | agent 工作目錄或暫存目錄中的檔案，超過 1 MiB 會截斷 |
+| `GET /files/diff` | 檔案相對於 HEAD 尚未 commit 的變更；未追蹤的檔案顯示為新增 |
 | `GET /files/preview` | 內嵌了引用檔案的 HTML 檔，供有 sandbox 的 iframe 顯示 |
-| `GET /files/image` | agent 工作目錄中的圖片檔（點陣圖依內容判斷，以及 SVG） |
+| `GET /files/image` | agent 工作目錄或暫存目錄中的圖片檔（點陣圖依內容判斷，以及 SVG） |
+| `GET /files/pdf` | agent 工作目錄或暫存目錄中的 PDF 檔，最多 50 MiB（超過時回傳 413），供檔案檢視器預覽；支援 Range 請求 |
 | `GET /files/find` | 工作目錄底下路徑結尾相符的檔案（不分大小寫） |
+| `GET /git/changes` | 工作目錄所在的 git 儲存庫：分支、upstream、推測的基準分支，以及尚未 commit 的變更（staged、unstaged、untracked、conflicted），最多 1,000 筆；`can_draft` 表示 `POST /git/draft` 能不能用 |
+| `POST /git/draft` | `{"kind": "commit"}`（`"staged_only": true` 只看已暫存的變更）或 `{"kind": "pr"}`：以 headless 方式執行一次 agent 的 CLI，從變更擬出 commit 訊息（`text`）或 pull request 的 `title` 和 `body`。只支援 Claude Code 和 Codex（其他回應 501）；不在儲存庫中、沒有變更，或 pull request 沒有基準分支時回應 400；另一份草稿進行中時 409，CLI 失敗時 502，超過 90 秒 504。見[安全性](security.zh-TW.md#擬稿會執行-agent-的-cli) |
 
 ### 上傳
 

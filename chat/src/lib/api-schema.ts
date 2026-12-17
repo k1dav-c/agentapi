@@ -4,6 +4,26 @@
  */
 
 export interface paths {
+    "/accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create an account
+         * @description Creates a subscription account for the agent (Claude Code, Codex), as `agentapi account add <agent> <name>` does: the directory ~/.agentapi/accounts/<agent>/<name> with links to what the accounts share with the agent's own directory (the session logs, history, settings and skills; a new Claude Code account also gets the MCP servers and project trust of its .claude.json). It doesn't sign the account in or switch the agent to it: it returns the command that signs it in, which the user runs, and `PUT /settings {"account"}` switches to it, after which the agent waits for its login. GET /settings lists it from then on. 400 for a name an account can't have or an agent without accounts (Pi, agy); 409 for an account that exists, default included.
+         */
+        post: operations["post-accounts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/agent/update": {
         parameters: {
             query?: never;
@@ -194,6 +214,46 @@ export interface paths {
         get: operations["get-files-preview"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/git/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the uncommitted changes
+         * @description Returns the git repository the agent's working directory is in, its branch, upstream and likely base branch, and the files with uncommitted changes (staged, unstaged, untracked, conflicted). Git only reads the repository's objects, refs and index: Tendyard compares the working tree itself, so no program the repository configures runs (filters, textconv, external diff, fsmonitor, hooks). A file a filter changes (Git LFS, line endings) can show as modified. Outside a repository `repo` is false.
+         */
+        get: operations["get-git-changes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/git/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Draft a commit message or pull request description
+         * @description Runs the agent's CLI once, headless, in the working directory with the changes as its prompt, and returns its draft: `kind` commit gives `text`, a commit message for every uncommitted change (or the staged ones, `staged_only`); `kind` pr gives `title` and `body` for the changes since HEAD left the base branch, including those not committed yet, following the repository's pull request template if it has one. Claude Code runs as `claude -p --no-session-persistence --model sonnet` without tools, MCP servers or hooks; Codex as `codex exec --ephemeral --sandbox read-only`; both with the agent's environment, without Tendyard's secrets, on the CLI's own login. Neither touches the agent's session, and Tendyard never commits or pushes. The patch is cut to 200,000 bytes shared across the files. 400 outside a repository, without changes, or for a pull request without a base branch; 409 while another draft is written; 501 when the agent can't draft (Pi, Antigravity CLI); 502 when the CLI fails (its output says why, e.g. it isn't logged in); 504 after 90 seconds.
+         */
+        post: operations["post-git-draft"];
         delete?: never;
         options?: never;
         head?: never;
@@ -580,12 +640,12 @@ export interface paths {
         };
         /**
          * Get the agent's settings
-         * @description Returns the agent's permission mode, model and reasoning effort, and the values they can take. The current settings are also part of GET /status and `status_change` events. For agents with the settings capability; returns 409 while the agent restarts or waits for a login.
+         * @description Returns the agent's permission mode, model and reasoning effort, and the values they can take. The current settings are also part of GET /status and `status_change` events. For agents with the settings capability; returns 409 while the agent restarts, and while it waits for a login, except for an agent with accounts, whose options are then the accounts only (`models` and `permission_modes` empty).
          */
         get: operations["get-settings"];
         /**
          * Change the agent's settings
-         * @description Changes the settings that are set in the body and leaves the others: `permission_mode` (bypass, auto, ask or plan, as the agent offers), `model` (one of the model ids GET /settings lists) and `effort` (one of the model's efforts). A change made during a turn may apply from the next one (Codex). The agent that replaces this one after a restart, a new login or an AgentAPI restart (with --state-db) gets the chosen settings too. Returns 400 for a value a setting can't take and 409 while the agent restarts or waits for a login.
+         * @description Changes the settings that are set in the body and leaves the others: `permission_mode` (bypass, auto, ask or plan, as the agent offers), `model` (one of the model ids GET /settings lists) and `effort` (one of the model's efforts), `provider` (default or one of the providers GET /settings lists) and `account` (default or one of the accounts GET /settings lists). A provider or account change starts the agent again on the same session; change them one at a time (400 otherwise), and not during a turn (409). A change made during a turn may apply from the next one (Codex). A switch to an account that isn't signed in answers once the agent waits for its login (`login_required` in GET /status), with only the accounts in `options`. While the agent waits for a login, only `account` can change: another account starts the agent on it, and any other setting returns 409. The agent that replaces this one after a restart, a new login or an AgentAPI restart (with --state-db) gets the chosen settings too. Returns 400 for a value a setting can't take and 409 while the agent restarts.
          */
         put: operations["put-settings"];
         post?: never;
@@ -967,6 +1027,23 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AccountLinkFailure: {
+            /** @description Why it couldn't be linked. */
+            error: string;
+            /** @description The entry of the agent's own directory, e.g. settings.json. */
+            name: string;
+        };
+        AccountOption: {
+            /**
+             * Format: date-time
+             * @description When the usage limit that stopped a turn on this account resets, as the agent said; missing when no limit is known to hold. An automatic switch skips the account until then.
+             */
+            limited_until?: string;
+            /** @description Value of the account setting that picks the account: default for the agent's own directory, else the account's name. */
+            name: string;
+            /** @description Whether the account's credentials are there. One without them makes the agent wait for its login, with the command that signs it in. */
+            signed_in: boolean;
+        };
         AgentCLI: {
             /**
              * Format: uri
@@ -1125,6 +1202,36 @@ export interface components {
              * @description How many model calls the session made.
              */
             total_calls: number;
+        };
+        CreateAccountRequestBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/CreateAccountRequestBody.json
+             */
+            readonly $schema?: string;
+            /** @description The account's name, its directory under ~/.agentapi/accounts/<agent>/: letters, digits, '.', '_' and '-', starting with a letter or digit, at most 64 characters. Not default, the agent's own directory. */
+            name: string;
+        };
+        CreateAccountResponseBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/CreateAccountResponseBody.json
+             */
+            readonly $schema?: string;
+            /** @description The new account, as GET /settings lists it: not signed in. */
+            account: components["schemas"]["AccountOption"];
+            /** @description The account's directory, its CLAUDE_CONFIG_DIR or CODEX_HOME. */
+            dir: string;
+            /** @description Shared entries that couldn't be linked; missing when all were. */
+            failed?: components["schemas"]["AccountLinkFailure"][];
+            /** @description What the account has of its own in place of a shared entry; empty for a new account. */
+            kept: string[];
+            /** @description The command that signs the account in, with its CLAUDE_CONFIG_DIR or CODEX_HOME, to run in a terminal on this machine. AgentAPI never runs it. */
+            login_command: string;
+            /** @description What the account shares with the agent's own directory (links to it): the session logs and history, and the settings, instructions, skills and commands the agent's own directory has. */
+            shared: string[];
         };
         DeleteMessagesResponseBody: {
             /**
@@ -1291,6 +1398,102 @@ export interface components {
             path: string;
             /** @description The path relative to the agent's working directory; absolute for a file in the temporary directory. */
             relative: string;
+        };
+        /**
+         * GitChangeArea
+         * @example staged
+         * @enum {string}
+         */
+        GitChangeArea: "conflicted" | "staged" | "unstaged" | "untracked";
+        /**
+         * GitChangeKind
+         * @example modified
+         * @enum {string}
+         */
+        GitChangeKind: "added" | "conflicted" | "deleted" | "modified" | "type_changed" | "untracked";
+        GitChangedFile: {
+            /** @description staged (in the index), unstaged (only in the working tree), untracked (git doesn't track it and it isn't ignored) or conflicted (an unresolved merge). A file with staged and unstaged changes is listed twice. */
+            area: components["schemas"]["GitChangeArea"];
+            /** @description modified, added, deleted, type_changed (a file became a symlink or the other way round), untracked or conflicted. */
+            change: components["schemas"]["GitChangeKind"];
+            /** @description The file's path relative to the repository's top directory (root), with slashes. */
+            path: string;
+        };
+        GitChangesResponseBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/GitChangesResponseBody.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: int64
+             * @description The commits on HEAD since it left base.
+             */
+            ahead: number;
+            /** @description The branch a pull request would likely go to: the remote's default branch (origin/HEAD), else the first of origin/main, origin/master, main and master that exists and isn't the branch checked out. Empty when none is found. */
+            base?: string;
+            /** @description The branch checked out; empty when HEAD is detached. */
+            branch?: string;
+            /** @description Whether POST /git/draft can draft here: the agent is Claude Code or Codex (or native-demo, which answers a canned draft). */
+            can_draft: boolean;
+            /** @description A draft is being written now. */
+            drafting: boolean;
+            /** @description The changed files: conflicted, staged, unstaged, then untracked; at most 1,000. */
+            files: components["schemas"]["GitChangedFile"][] | null;
+            /** @description HEAD's commit; empty before the first commit. */
+            head?: string;
+            /** @description Whether the agent's working directory is in a git repository; the other fields are empty when it isn't. */
+            repo: boolean;
+            /** @description The repository's top directory, an absolute path. */
+            root?: string;
+            /** @description There are more than 1,000 changed files. */
+            truncated: boolean;
+            /** @description The branch's upstream (origin/main), if it has one. */
+            upstream?: string;
+        };
+        /**
+         * GitDraftKind
+         * @example commit
+         * @enum {string}
+         */
+        GitDraftKind: "commit" | "pr";
+        GitDraftRequestBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/GitDraftRequestBody.json
+             */
+            readonly $schema?: string;
+            /** @description commit: a commit message; pr: a pull request's title and description. */
+            kind: components["schemas"]["GitDraftKind"];
+            /** @description For a commit message: only the staged changes. By default every uncommitted change counts (staged, unstaged and untracked). */
+            staged_only?: boolean;
+        };
+        GitDraftResponseBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/GitDraftResponseBody.json
+             */
+            readonly $schema?: string;
+            /** @description The branch the pull request goes to. */
+            base?: string;
+            /** @description The pull request's description, Markdown. */
+            body?: string;
+            /**
+             * Format: int64
+             * @description How many changed files the draft was made from.
+             */
+            files: number;
+            /** @description What was drafted. */
+            kind: components["schemas"]["GitDraftKind"];
+            /** @description The commit message: a subject line, then an optional body after a blank line. */
+            text?: string;
+            /** @description The pull request's title. */
+            title?: string;
+            /** @description The agent saw only part of the changes: the patch was cut to its budget (200,000 bytes shared across the files) or files were left out. */
+            truncated: boolean;
         };
         HeartbeatBody: {
             /**
@@ -2142,6 +2345,8 @@ export interface components {
             total_cost: components["schemas"]["SessionCost"];
         };
         SettingOptions: {
+            /** @description Subscription accounts the agent can run on, default first, then by name (agentapi account add); missing for an agent without accounts (Pi, agy). */
+            accounts?: components["schemas"]["AccountOption"][];
             /** @description Models the agent can switch to on its own provider. */
             models: components["schemas"]["ModelOption"][];
             /** @description Permission modes the agent can switch to; empty when it has none (Pi). */
@@ -2156,6 +2361,8 @@ export interface components {
              * @example https://example.com/schemas/Settings.json
              */
             readonly $schema?: string;
+            /** @description Subscription account the agent runs on: default for the agent's own directory (~/.claude, ~/.codex), else the name of one of the accounts GET /settings lists (agentapi account add). A change starts the agent again on the same session. Missing for an agent without accounts (Pi, agy). */
+            account?: string;
             /** @description Reasoning effort: one of the efforts GET /settings lists for the model, e.g. low, medium or high. */
             effort?: string;
             /** @description Model: the id of one of the models GET /settings lists. */
@@ -2998,6 +3205,66 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    "post-accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateAccountRequestBody"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateAccountResponseBody"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "post-agent-update": {
         parameters: {
             query?: never;
@@ -3708,6 +3975,122 @@ export interface operations {
             };
             /** @description Internal Server Error */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-git-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitChangesResponseBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "post-git-draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GitDraftRequestBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitDraftResponseBody"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Implemented */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Gateway Timeout */
+            504: {
                 headers: {
                     [name: string]: unknown;
                 };

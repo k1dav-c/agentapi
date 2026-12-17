@@ -28,7 +28,7 @@ Codex 呼叫 `<base_url>/responses`。Claude Code 呼叫同一個網址去掉 `/
 加上 `/v1`。檔案有變動時，Tendyard 會重新讀取。檔案裡有金鑰，請設成只有你能讀（`chmod 600`），
 其他人讀得到時 Tendyard 會發出警告。
 
-hub 可以替每台向它回報的主機保存供應商（見[執行 hub](api.zh-TW.md#執行-hub)）。在主機上，設定檔和 hub 有
+hub 會把它的供應商設定共用給每台向它回報的主機（見[執行 hub](api.zh-TW.md#執行-hub)）。在主機上，設定檔和 hub 有
 相同 `id` 的供應商時，以設定檔的為準。
 
 供應商來自 Tendyard 實例啟動時的 hub（`--webhook-url` 和 `--webhook-secret`、對應的 `AGENTAPI_*`
@@ -42,8 +42,8 @@ webhook 只會改變事件送往哪裡，不會改變供應商從哪裡來：API
 ## 透過設定切換供應商，並遵守各 agent 的工作階段限制
 
 `GET /settings` 在 `options.providers` 列出供應商和各自的模型，設定 `provider` 則表示 agent 目前
-用哪一個：`default` 是 agent 自己的（Claude Code 的 Anthropic 登入或金鑰，Codex 的 OpenAI 登入或
-它設定檔裡的 `model_provider`）。用 `PUT /settings` 切換：
+用哪一個：`default` 是 agent 自己的（它所用[帳號](agents.zh-TW.md#帳號)的 Claude Code Anthropic 登入或
+金鑰，Codex 的 OpenAI 登入或它設定檔裡的 `model_provider`）。用 `PUT /settings` 切換：
 
 ```bash
 curl -X PUT localhost:3284/settings -d '{"provider": "kimi", "model": "Kimi-K3-NVFP4"}'
@@ -52,7 +52,7 @@ curl -X PUT localhost:3284/settings -d '{"provider": "default"}'
 
 沒有指定 `model` 時，agent 會用供應商的第一個模型；換回自己的供應商時，則用換過去之前的模型。
 在供應商上，`{"model": ...}` 只能從該供應商的模型中挑選。在聊天介面中，模型選單先列出 agent 自己的
-模型，再列出每個供應商的模型。
+模型，再列出每個供應商的模型。同時要換供應商和[帳號](agents.zh-TW.md#帳號)的請求會被拒絕（400），請一次換一個。
 
 ![Claude Code 的模型選單：先是它自己的模型，接著是來自 hub 的兩個供應商，各自標出名稱和主機](screenshots/model-providers.png)
 
@@ -60,8 +60,8 @@ curl -X PUT localhost:3284/settings -d '{"provider": "default"}'
 
 - **Claude Code** 在執行中切換，從下一次 API 呼叫起生效，回合進行中也可以。換回自己的供應商時，
   會以同一個工作階段重新啟動，需要幾秒鐘；回合進行中會回 409。切換失敗時，Tendyard 會恢復原先的環境與模型。
-  如果 Claude Code 沒有確認切換或恢復失敗，則會用先前已知的供應商啟動替代 adapter，不讓下一個回合在設定可能與介面不一致的
-  狀態下繼續。
+  如果 Claude Code 沒有確認切換，或恢復失敗，Tendyard 會在先前已知的供應商上重新啟動 agent，
+  不讓下一個回合在聊天介面可能沒顯示的設定上執行。
 - **Codex** 的 thread 綁定建立時的供應商，而 OpenAI 的 thread 裡有其他供應商不接受的項目（OpenAI
   的工具定義、加密的推理內容）。切換時會在另一個供應商上重新啟動 app-server，開一個新的 thread，
   把對話的訊息以文字帶過去，不含工具呼叫。回合進行中切換會回 409。
@@ -84,8 +84,7 @@ agent 用供應商時，代理開始在隨機的連接埠上監聽，直到 Tend
 而不是金鑰（`ANTHROPIC_AUTH_TOKEN`、Codex 的 `AGENTAPI_PROVIDER_API_KEY`）。沒帶這個 token 的呼叫，
 代理回 401；其他的呼叫則照 agent 原本的方式，以 bearer token 帶上供應商的金鑰轉送過去，回應一邊收到
 一邊傳回。代理每次呼叫都重新查詢供應商：在設定檔或 hub 上改了金鑰或網址會立即生效，已移除的供應商
-回 404。代理不跟隨重新導向：agent 會收到 502，
-裡面寫著供應商導向哪裡，供應商狀況也記一次失敗。供應商的模型清單仍由 Tendyard 自己帶著金鑰
+回 404。代理不跟隨重新導向：agent 會收到 502，裡面寫著供應商導向哪裡，健康度也記一次失敗。供應商的模型清單仍由 Tendyard 自己帶著金鑰
 查詢。代理無法啟動時，agent 就無法使用供應商，而不會改拿金鑰。agent 的環境設有 proxy 時（`HTTP_PROXY`、
 `HTTPS_PROXY`，或部分 agent 工具會讀的 `ALL_PROXY`，大小寫皆可），Tendyard 會把 `127.0.0.1`、`localhost` 和 `::1` 加進 agent 的
 `NO_PROXY` 和 `no_proxy`，讓 agent 直接連到代理。你的使用者底下的其他行程，在 Tendyard 執行期間
@@ -143,5 +142,5 @@ OpenRouter 模型同名時，兩個都不對應。在供應商設定裡，可以
 金鑰列出模型。
 
 這些是 OpenRouter 的牌價，也就是 OpenRouter 對該模型的收費：對自己提供模型的 gateway（例如自架的
-vLLM）來說，這只是估計這些呼叫在別處要花多少，不是你實際的成本。設定檔和 hub 有同 ID 的供應商時，以設定檔為準，價格也一樣。
-設定檔沒有提供價格時，不會改用 hub 的價格。
+vLLM）來說，這只是估計這些呼叫在別處要花多少，不是你實際的成本。設定檔和 hub 有同 ID 的供應商時，
+以設定檔為準，價格也一樣：設定檔沒寫價格時，不會改用 hub 的價格。

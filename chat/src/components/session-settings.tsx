@@ -1,9 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { Brain, ChevronDown, ClipboardList, Cloud, Hand, Info, LoaderCircle, Shield, ShieldCheck, TriangleAlert, Zap } from "lucide-react";
+import { Brain, ChevronDown, ClipboardList, Cloud, Hand, Info, LoaderCircle, Shield, ShieldCheck, TriangleAlert, UserRound, UserRoundPlus, Zap } from "lucide-react";
 import { toast } from "sonner";
 import {useChatActions, useChatSelector} from "./chat-provider";
+import { AddAccountDialog } from "./add-account-dialog";
 import { Button } from "./ui/button";
 import {
   DropdownMenu,
@@ -17,12 +18,13 @@ import {
 } from "./ui/dropdown-menu";
 import type { AgentSettings, PermissionMode, ProviderHealth } from "@/lib/chat-api";
 import { getErrorMessage } from "@/lib/error-utils";
-import { modeMeta, modelChange, modelGroups, modelLabel, modelValue, effortsOf, providerLabel, providerSwitchHint } from "@/lib/session-settings";
+import { accountChoices, accountNote, DEFAULT_ACCOUNT, hasAccounts, modeMeta, modelChange, modelGroups, modelLabel, modelValue, effortsOf, providerLabel, providerSwitchHint } from "@/lib/session-settings";
 import { providerHue, providerMonogram } from "@/lib/hub-providers";
 import { providerFailing, providerHealthTitle } from "@/lib/provider-health";
 import { OPEN_SETTINGS_EVENT, type SettingsMenu } from "@/lib/slash-commands";
 import { cn } from "@/lib/utils";
 import {useLoaded} from "@/lib/use-loaded";
+import {agentDisplayName} from "@/lib/agents";
 
 const MODE_ICONS: Record<PermissionMode, ReactNode> = {
   bypass: <Zap />,
@@ -35,12 +37,20 @@ const MODE_ICONS: Record<PermissionMode, ReactNode> = {
 // toolbar (native agents with the settings capability). Each opens a menu
 // that switches it; the values come from GET /settings when it opens. The
 // model menu has the agent's own models, then those of the model providers
-// it can switch to (Claude Code, Codex).
+// it can switch to (Claude Code, Codex), and the accounts it can run on
+// when there is more than one (agentapi account add), with Add account…,
+// which creates another (AddAccountDialog).
 export function SessionSettings({ className }: { className?: string }) {
   const features = useChatSelector((chat) => chat.features);
   const agentSettings = useChatSelector((chat) => chat.agentSettings);
   const agentType = useChatSelector((chat) => chat.agentType);
-  const {getSettings, updateSettings} = useChatActions();
+  // The agent works on a turn, which an account switch waits for; while it
+  // waits for a login the status says running too, but no turn runs.
+  const busy = useChatSelector((chat) => chat.serverStatus === "running" && chat.loginRequired === null);
+  const awaitingLogin = useChatSelector((chat) => chat.loginRequired !== null);
+  const {getSettings, updateSettings, createAccount} = useChatActions();
+  // The Add account dialog is open.
+  const [adding, setAdding] = useState(false);
   // The menu that is open, also when a slash command opened it.
   const [openMenu, setOpenMenu] = useState<SettingsMenu | null>(null);
   // The choices (GET /settings), and what changing a setting returned; the
@@ -84,14 +94,33 @@ export function SessionSettings({ className }: { className?: string }) {
 
   const apply = async (change: AgentSettings) => {
     setSaving(true);
-    const to = change.provider ? providerLabel(options, change.provider) || "the agent's own provider" : null;
+    const to = change.account
+      ? `the ${change.account} account`
+      : change.provider
+        ? providerLabel(options, change.provider) || "the agent's own provider"
+        : null;
     setSwitching(to);
     try {
       const answer = await updateSettings(change);
       setChoices(answer.options);
-      if (to) toast.success(`Now on ${modelLabel(answer.options, answer.settings.model ?? "", answer.settings.provider)}`, { description: `via ${to}` });
+      if (change.account) toast.success(`Now on the ${answer.settings.account ?? change.account} account`, { description: "Same conversation, same session." });
+      else if (to) toast.success(`Now on ${modelLabel(answer.options, answer.settings.model ?? "", answer.settings.provider)}`, { description: `via ${to}` });
     } catch (error) {
       toast.error(to ? `Couldn't switch to ${to}` : "Couldn't change the setting", { description: getErrorMessage(error) });
+    } finally {
+      setSaving(false);
+      setSwitching(null);
+    }
+  };
+
+  // Switches to an account the dialog created: the agent starts again on
+  // it and waits for its login. A refusal goes back to the dialog.
+  const switchToNew = async (name: string) => {
+    setSaving(true);
+    setSwitching(`the ${name} account`);
+    try {
+      const answer = await updateSettings({ account: name });
+      setChoices(answer.options);
     } finally {
       setSaving(false);
       setSwitching(null);
@@ -107,6 +136,10 @@ export function SessionSettings({ className }: { className?: string }) {
   // The name of the provider the agent runs on, empty on its own.
   const onProvider = providerLabel(options, provider);
   const groups = modelGroups(options);
+  const accounts = accountChoices(options);
+  const account = agentSettings.account;
+  // The account the agent runs on, shown unless it is the default one.
+  const onAccount = account && account !== DEFAULT_ACCOUNT ? account : "";
   const status = (
     <>
       {loading && !options && <DropdownMenuItem disabled><LoaderCircle className="animate-spin" />Loading…</DropdownMenuItem>}
@@ -182,6 +215,7 @@ export function SessionSettings({ className }: { className?: string }) {
                   <>
                     {modelLabel(options, agentSettings.model, provider)}
                     {onProvider && <span className="opacity-70 max-sm:hidden"> · {onProvider}</span>}
+                    {onAccount && <span className="opacity-70 max-sm:hidden"> · {onAccount}</span>}
                     {agentSettings.effort && <span className="opacity-70"> · {agentSettings.effort}</span>}
                   </>
                 )}
@@ -192,6 +226,12 @@ export function SessionSettings({ className }: { className?: string }) {
           <DropdownMenuContent align="start" side="top" collisionPadding={8} className="max-h-[70dvh] w-72 overflow-y-auto">
             <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">Model</DropdownMenuLabel>
             {status}
+            {awaitingLogin && hasAccounts(options) && options?.models.length === 0 && (
+              <p className="mx-1 mb-0.5 flex items-start gap-1.5 rounded-md bg-muted/60 px-2 py-1.5 text-[11px] leading-4 text-muted-foreground" data-login-wait-hint>
+                <Info className="mt-px size-3 shrink-0" aria-hidden="true" />
+                The agent waits for a login: sign in to change the model, or switch the account.
+              </p>
+            )}
             {options && (
               <DropdownMenuRadioGroup
                 value={modelValue(provider, agentSettings.model)}
@@ -258,9 +298,54 @@ export function SessionSettings({ className }: { className?: string }) {
                 </DropdownMenuRadioGroup>
               </>
             )}
+            {hasAccounts(options) && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">Account</DropdownMenuLabel>
+                {accounts.length > 0 && (
+                  <DropdownMenuRadioGroup value={account ?? DEFAULT_ACCOUNT} onValueChange={(value) => void apply({ account: value })}>
+                    {accounts.map((option) => {
+                      const note = accountNote(option, Date.now());
+                      return (
+                        <DropdownMenuRadioItem key={option.name} value={option.name} className="min-h-10 items-start" data-account={option.name}>
+                          <span className="grid min-w-0">
+                            <span className="flex items-center gap-1.5 truncate"><UserRound className="size-3.5" />{option.name}</span>
+                            {note && <span className={cn("text-[11px] text-muted-foreground", !option.signed_in && "text-amber-700 dark:text-amber-400")}>{note}</span>}
+                          </span>
+                        </DropdownMenuRadioItem>
+                      );
+                    })}
+                  </DropdownMenuRadioGroup>
+                )}
+                <DropdownMenuItem onSelect={() => setAdding(true)} className="min-h-10" data-add-account-item>
+                  <UserRoundPlus className="size-3.5" />
+                  Add account…
+                </DropdownMenuItem>
+                {accounts.length > 0 && (
+                  <p className="mx-1 mt-1 mb-0.5 flex items-start gap-1.5 rounded-md bg-muted/60 px-2 py-1.5 text-[11px] leading-4 text-muted-foreground">
+                    <Info className="mt-px size-3 shrink-0" aria-hidden="true" />
+                    Switching account restarts the agent on this session.
+                  </p>
+                )}
+              </>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
       )}
+      <AddAccountDialog
+        open={adding}
+        onOpenChange={setAdding}
+        agentName={agentDisplayName(agentType, "the agent")}
+        existing={(options?.accounts ?? []).map((a) => a.name)}
+        busy={busy}
+        onCreate={async (name) => {
+          const created = await createAccount(name);
+          // The menu lists it from now on.
+          load();
+          return created;
+        }}
+        onSwitch={switchToNew}
+      />
     </div>
   );
 }

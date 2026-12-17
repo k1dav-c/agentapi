@@ -235,6 +235,17 @@ type Resume struct {
 	// session on the new one (RelaunchError.Carry). The adapter gives the
 	// agent its text.
 	Carry []conv.Message
+	// Account, for a conversation with accounts (Config.Accounts), is
+	// the account the agent runs on; the conversation sets it. The
+	// adapter starts the agent with its Env.
+	Account *AccountRun
+}
+
+// AccountRun is the account an agent runs on: its name, and the
+// variables that point the agent at its directory (none for default).
+type AccountRun struct {
+	Name string
+	Env  []string
 }
 
 // ProviderRun is a provider an agent runs on, and the model it starts on.

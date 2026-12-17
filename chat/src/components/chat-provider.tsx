@@ -79,6 +79,8 @@ export type {QueuedMessage} from "@/lib/queue";
 const API_CALLS = [
   // GET /settings: the settings and the values they can take.
   "getSettings",
+  // POST /accounts: a new account for the agent (Claude Code, Codex).
+  "createAccount",
   // POST /compact (agents with the compact capability).
   "compact",
   // Continuing the turn a usage limit stopped, now or once the limit
@@ -114,12 +116,19 @@ const API_CALLS = [
   // A file in the agent's working directory and its uncommitted changes,
   // for the file viewer (GET /files/content, GET /files/diff); the files
   // whose path ends with one the agent named that isn't there (GET
-  // /files/find).
+  // /files/find); an image's URL and a PDF's bytes (GET /files/image,
+  // /files/pdf).
   "getFileContent",
   "getFileDiff",
   "getFilePreview",
   "findFile",
   "fileImageURL",
+  "getFilePDF",
+  // The uncommitted changes and the drafts of a commit message or pull
+  // request description (GET /git/changes, POST /git/draft; the
+  // Explorer's Changes tab).
+  "getGitChanges",
+  "draftGit",
   "uploadFiles",
 ] as const;
 
@@ -239,6 +248,9 @@ export interface ChatState {
   reconnectAttempt: number;
   nextReconnectAt: number | null;
   storageScope: string;
+  // The conversation's epoch the chat holds (session_sync), which changes
+  // when the conversation is cleared or rewritten; "" until it is known.
+  epoch: string;
   agentType: AgentType;
   // AgentAPI server version (e.g. "0.14.0"); empty until the first status
   // event or when talking to a server that predates version reporting.
@@ -486,6 +498,7 @@ function ChatSession({ agentAPIUrl, children }: PropsWithChildren<{agentAPIUrl: 
     reconnectAttempt,
     nextReconnectAt,
     storageScope: agentAPIUrl,
+    epoch: synced.epoch,
     agentType,
     agentapiVersion,
     sessionName,
