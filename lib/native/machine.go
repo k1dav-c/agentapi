@@ -144,6 +144,16 @@ type (
 	}
 	// evTimer: the timer of a wait fired.
 	evTimer struct{ attempt int }
+	// evReplace: the server begins a replacement (Begin*); the agent is
+	// retired, and Replacement.Start launches the next.
+	evReplace struct {
+		reason ReplaceReason
+		resume Resume
+	}
+	// evAbandon: whatever was to start r's agent failed first.
+	evAbandon struct{ r *Replacement }
+	// evClose: Conversation.Close.
+	evClose struct{}
 	// evRetryLogin: RetryLogin, the user says they logged in.
 	evRetryLogin struct{}
 	// evRecover: a turn or compaction ended, or a relaunch was refused,
@@ -166,6 +176,9 @@ func (evStartFailed) lifeEvent() {}
 func (evStarted) lifeEvent()     {}
 func (evExited) lifeEvent()      {}
 func (evTimer) lifeEvent()       {}
+func (evReplace) lifeEvent()     {}
+func (evAbandon) lifeEvent()     {}
+func (evClose) lifeEvent()       {}
 func (evRetryLogin) lifeEvent()  {}
 func (evRecover) lifeEvent()     {}
 func (evAccounts) lifeEvent()    {}
@@ -207,8 +220,11 @@ func (fxAccounts) effect() {}
 // stepOut is what a transition returns to the one that posted its event.
 type stepOut struct {
 	fx []effect
-	// adapter: evCreate created it.
+	// adapter: evCreate created it; evClose retired it, for the caller
+	// to close.
 	adapter Adapter
+	// replacement: evReplace began it.
+	replacement *Replacement
 	// run: the provider evCreate's adapter runs on.
 	run *ProviderRun
 	// err: why the event failed (a failed start's error).
@@ -256,6 +272,12 @@ func (c *Conversation) transitionLocked(ev lifeEvent) stepOut {
 		c.onExitedLocked(ev, &out)
 	case evTimer:
 		c.onTimerLocked(ev, &out)
+	case evReplace:
+		c.onReplaceLocked(ev, &out)
+	case evAbandon:
+		c.onAbandonLocked(ev)
+	case evClose:
+		c.onCloseLocked(&out)
 	case evRetryLogin:
 		c.onRetryLoginLocked(&out)
 	case evRecover:
@@ -563,6 +585,38 @@ func (c *Conversation) launch(ctx context.Context, fx fxLaunch) error {
 	return nil
 }
 
+func (c *Conversation) onReplaceLocked(ev evReplace, out *stepOut) {
+	rec, err := c.sup.beginLocked(ev.reason)
+	if err != nil {
+		out.err = err
+		return
+	}
+	old := c.retireLocked()
+	c.life.restarts = 0
+	c.life.phase = phaseReplacing
+	c.life.resume = ev.resume
+	out.replacement = &Replacement{c: c, rec: rec, attempt: c.life.attempt, resume: ev.resume, old: old}
+}
+
+// onAbandonLocked ends ev.r as failed if it is still under way and the
+// start of its agent never began.
+func (c *Conversation) onAbandonLocked(ev evAbandon) {
+	r := ev.r
+	if c.sup.active != r.rec || r.rec.launched {
+		return
+	}
+	if c.life.phase == phaseReplacing && c.currentLocked(r.attempt) {
+		c.life.phase = phaseFailed
+	}
+	c.sup.endLocked(ReplacementFailed)
+}
+
+func (c *Conversation) onCloseLocked(out *stepOut) {
+	c.sup.stopLocked()
+	out.adapter = c.retireLocked()
+	c.life.phase = phaseClosed
+}
+
 func (c *Conversation) onRetryLoginLocked(out *stepOut) {
 	switch {
 	case c.login == nil:
@@ -636,7 +690,7 @@ func (c *Conversation) autoReplaceLocked(reason ReplaceReason, resume Resume, pr
 	if err != nil {
 		return err
 	}
-	old := c.retireAdapterLocked()
+	old := c.retireLocked()
 	c.life.restarts = 0
 	if prepare != nil {
 		prepare()
@@ -645,4 +699,33 @@ func (c *Conversation) autoReplaceLocked(reason ReplaceReason, resume Resume, pr
 	c.cfg.Emitter.EmitStatus(conv.StatusInitializing)
 	c.startingLocked(resume, true, old, nil, out)
 	return nil
+}
+
+// retireLocked stops using the current adapter and returns it for the
+// caller to close once it unlocked. The adapter's events are ignored from
+// now on, its requests can't be answered any more, and a wait to start the
+// agent again (for a login, after an exit) ends. The caller sets the phase.
+func (c *Conversation) retireLocked() Adapter {
+	old := c.adapter
+	c.life.loginCheck = false
+	c.startErrors = nil
+	c.endWaitLocked()
+	c.downLocked()
+	return old
+}
+
+// downLocked records that the agent is gone, as it exited, failed to start
+// or was retired: no turn runs, and its requests expire. The next agent is
+// an attempt of its own, so the old one's events are ignored. The caller
+// sets the phase.
+func (c *Conversation) downLocked() {
+	c.life.attempt++
+	c.adapter = nil
+	c.turnActive = false
+	c.unconfirmedTurn = false
+	// The turn that ran, a continuation or not, is gone with its agent.
+	c.continues = hold{}
+	c.compacting = false
+	c.expireRequestsLocked(true)
+	c.messages.forgetRich()
 }

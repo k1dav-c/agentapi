@@ -255,3 +255,34 @@ func TestMachineAccountsOfAStaleLimitStopChangeNothing(t *testing.T) {
 	assert.Equal(t, "work", l.account, "the launch starts on the next account")
 	assert.Equal(t, ReasonAccountLimit, m.sup.active.reason)
 }
+
+func TestMachineServerReplacement(t *testing.T) {
+	m := newMachine(t, Policy{})
+	m.on(evStart{ctx: context.Background()})
+	old := m.running(t)
+	out := m.on(evReplace{reason: ReasonRestart})
+	require.NoError(t, out.err)
+	r := out.replacement
+	assert.Same(t, old, r.old, "the caller closes the retired agent")
+	assert.Equal(t, phaseReplacing, m.phase())
+	assert.Empty(t, out.fx, "nothing starts before Replacement.Start")
+	assert.ErrorIs(t, m.on(evReplace{reason: ReasonSwitch}).err, ErrReplacing, "the server's refuse each other")
+
+	// Whatever was to start it failed first.
+	m.on(evAbandon{r: r})
+	assert.Equal(t, phaseFailed, m.phase())
+	assert.Nil(t, m.sup.active)
+
+	// The next one launches once started.
+	r = m.on(evReplace{reason: ReasonRestart}).replacement
+	done := make(chan error, 1)
+	l := launchOf(t, m.on(evLaunch{r: r, done: done}).fx)
+	assert.Equal(t, r.attempt, l.attempt)
+	assert.False(t, m.life.retry, "the caller gets a failed start")
+	m.on(evAbandon{r: r})
+	assert.Equal(t, phaseStarting, m.phase(), "a launched replacement ends with its start")
+
+	out = m.on(evClose{})
+	assert.Equal(t, phaseClosed, m.phase())
+	assert.ErrorIs(t, m.on(evReplace{reason: ReasonRestart}).err, ErrStopping)
+}

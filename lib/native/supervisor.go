@@ -397,15 +397,7 @@ func (s *Supervisor) stopLocked() {
 // agent never began: whatever was to start it (a CLI update, Start) failed
 // or panicked first.
 func (r *Replacement) abandon() {
-	c := r.c
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.sup.active == r.rec && !r.rec.launched {
-		if c.life.phase == phaseReplacing && c.currentLocked(r.attempt) {
-			c.life.phase = phaseFailed
-		}
-		c.sup.endLocked(ReplacementFailed)
-	}
+	r.c.step(evAbandon{r: r})
 }
 
 // Run does the slow part of r, which the caller begun: run (Start when

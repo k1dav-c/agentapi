@@ -145,21 +145,6 @@ func sentence(s string) string {
 	return s + "."
 }
 
-// downLocked records that the agent is gone, as it exited or failed to
-// start: no turn runs, and its requests expire. The next agent gets a
-// generation of its own, so the old one's events are ignored.
-func (c *Conversation) downLocked() {
-	c.life.attempt++
-	c.adapter = nil
-	c.turnActive = false
-	c.unconfirmedTurn = false
-	// The turn that ran, a continuation or not, is gone with its agent.
-	c.continues = hold{}
-	c.compacting = false
-	c.expireRequestsLocked(true)
-	c.messages.forgetRich()
-}
-
 // gaveUpText says that AgentAPI stopped starting the agent after attempts.
 func gaveUpText(attempts int) string {
 	if attempts == 0 {
@@ -194,19 +179,12 @@ type Replacement struct {
 	once    sync.Once
 }
 
-// replaceLocked begins a replacement for reason with the supervisor, which
-// may refuse it (Supervisor.Refused), and retires the agent for one that
-// opens the session resume says. The new agent's exits count from the
-// first restart delay.
+// replaceLocked begins the server's replacement for reason (evReplace),
+// which the supervisor may refuse (Supervisor.Refused): it retires the
+// agent for one that opens the session resume says, which Start launches.
 func (c *Conversation) replaceLocked(resume Resume, reason ReplaceReason) (*Replacement, error) {
-	rec, err := c.sup.beginLocked(reason)
-	if err != nil {
-		return nil, err
-	}
-	old := c.retireAdapterLocked()
-	c.life.restarts = 0
-	c.life.phase = phaseReplacing
-	return &Replacement{c: c, rec: rec, attempt: c.life.attempt, resume: resume, old: old}, nil
+	out := c.stepLocked(evReplace{reason: reason, resume: resume})
+	return out.replacement, out.err
 }
 
 // CloseOld closes the agent that was retired, once. Start closes it too;
@@ -360,26 +338,9 @@ func (c *Conversation) clearSessionUsageLocked() {
 // Close stops the agent. Its exit isn't reported to the Observer, and no
 // replacement begins any more.
 func (c *Conversation) Close() error {
-	c.mu.Lock()
-	c.sup.stopLocked()
-	old := c.retireAdapterLocked()
-	c.life.phase = phaseClosed
-	c.mu.Unlock()
+	old := c.step(evClose{}).adapter
 	if old == nil {
 		return nil
 	}
 	return old.Close()
-}
-
-// retireAdapterLocked stops using the current adapter and returns it for the
-// caller to close once it unlocked. The adapter's events are ignored from now
-// on, its requests can't be answered any more, and a wait to start the agent
-// again (for a login, after an exit) ends.
-func (c *Conversation) retireAdapterLocked() Adapter {
-	old := c.adapter
-	c.life.loginCheck = false
-	c.startErrors = nil
-	c.endWaitLocked()
-	c.downLocked()
-	return old
 }
