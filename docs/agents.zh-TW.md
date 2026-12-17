@@ -160,7 +160,7 @@ Tendyard 會在 agent 重新啟動或重新登入後，再次套用你選擇的�
 Tendyard 重新啟動後也會還原設定。agent 自行變更的設定，例如核准計畫後切換的模式，也會反映在介面上。
 
 在聊天介面中，輸入框的工具列有一個模式選單，以及一個模型與推理強度的選單（手機上會放在按鈕
-上方的獨立一列）。
+上方的獨立一列）。有一個以上的[帳號](#帳號)時，模型選單也可以選帳號。
 
 ![權限模式選單：Bypass、Auto、Ask 和 Plan](screenshots/permission-mode.png)
 
@@ -339,12 +339,51 @@ Ctrl 和 Alt 按鈕會按住修飾鍵，套用到下一個輸入的按鍵。
 - `DELETE /limit` 忽略這次停止，讓排隊中的訊息在 agent 能接收時就送出。
 - `--auto-continue` 會為每次有重置時間的停止排定繼續。繼續的回合又因用量限制停下時，會再排定
   一次。
+- `--account-auto-switch` 則會把 Claude Code 或 Codex 換到你的下一個[帳號](#帳號)，並在那裡
+  繼續這個回合。
 
 使用 `--state-db` 時停止狀態會保留，所以 Tendyard 重新啟動後，排定的繼續仍會送出。在聊天介面中，
 停止狀態是輸入框上方的一張卡片，顯示重置時間，以及 **Continue at reset**、**Continue now** 和
 **Send queued tasks**，佇列也會標示它在等用量限制，標頭和分頁標題則顯示「Needs you」。
 
 ![因 5 小時限制而停下、標示為 Limit reached 的任務：卡片顯示重置時間，佇列中有一個被暫停的任務](screenshots/limit-card.png)
+
+<a id="帳號"></a>
+
+## 多個帳號讓同一段對話撐過用量限制
+
+Claude Code 和 Codex 可以使用一個以上的訂閱帳號。每個帳號是一個目錄，
+`~/.agentapi/accounts/<agent>/<name>`，agent 以它作為 `CLAUDE_CONFIG_DIR` 或 `CODEX_HOME`
+執行。agent 自己的目錄（`~/.claude`、`~/.codex`，或你設定的變數）就是名為 `default` 的帳號。
+
+```bash
+agentapi account add claude work
+CLAUDE_CONFIG_DIR=~/.agentapi/accounts/claude/work claude auth login
+agentapi account list
+```
+
+`agentapi account add` 會建立目錄，並印出讓這個帳號登入的指令。請自己執行它：Tendyard 從不
+執行登入。帳號保有自己的憑證（`.credentials.json`、Codex 的 `auth.json`），其餘透過連結與
+`default` 共用：工作階段紀錄和歷史（Claude Code 的 `projects`、`todos`、`file-history`、
+`plans`；Codex 的 `sessions` 和 `history.jsonl`，以及透過 `CODEX_SQLITE_HOME` 共用的資料庫），
+還有你的設定、指示、skills 和指令（`settings.json`、`CLAUDE.md`、`config.toml`、`AGENTS.md`、
+`skills` 等）。因此在一個帳號開始的工作階段可以在另一個帳號接續，工作階段歷史和花費也涵蓋所有
+帳號。新的 Claude Code 帳號一開始也會有你的 MCP 伺服器和專案信任設定，從 `default` 的
+`.claude.json` 複製一次；這個檔案記錄登入的帳號，所以不共用。詳見
+[`agentapi account`](cli.zh-TW.md#agentapi-account)。
+
+`GET /settings` 會列出帳號（`options.accounts`：名稱、是否已登入，以及它的用量限制何時重置），
+並回報 agent 目前使用的帳號（`settings.account`）。`PUT /settings` 帶 `{"account": "work"}`
+會在那個帳號、同一個工作階段上重新啟動 agent，和重新啟動一樣，對話會保留。回合進行中不能切換。
+帳號和其他設定一起保存，所以 Tendyard 重新啟動後會用它啟動；你移除的帳號會改用 `default`，並
+顯示警告。沒有憑證的帳號會讓 agent 等待[登入](#登入)，並附上讓那個帳號登入的指令。切換後，
+context 彈出視窗中的用量限制會在 agent 回報後顯示新帳號的。
+
+使用 `--account-auto-switch`（或設定檔中的 `account-auto-switch: true`）時，一個帳號的
+[用量限制](#達到用量限制時)不會讓工作停下：Tendyard 會記住這個帳號在重置前受到限制，在同一個
+工作階段上，以順序中下一個已登入且未受限制的帳號（先 `default`，其餘依名稱）啟動 agent，並在
+那裡繼續回合。對話中的警告會說明哪個帳號達到限制、由哪個帳號接手。沒有可用的帳號時，停止狀態
+維持原樣，`--auto-continue` 照常適用。
 
 <a id="暫時性的-api-錯誤"></a>
 

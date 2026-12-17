@@ -83,11 +83,12 @@ emitter. Handlers call the conversation and read state from the emitter.
 | `lib/agentlog/` | The agents' session-log formats, one package each (`claudelog`, `codexlog`, `pilog`): their records, the parsers into rich messages and timeline events (the adapters use them too), prompts and injected context, model calls and file layout; plus `MessageEvents` (the timeline events of rich messages, which the `pi` and `agy` adapters use), line reading, the incremental file index and format-drift warnings |
 | `lib/sessions/` | A server-held `Store` reads earlier sessions and their conversations (`history.go`), subagents (`subagents.go`) and costs (`cost.go`; the sums in `cost_sum.go`, the prices of the calls in `cost_price.go`) for a directory |
 | `lib/pricing/` | Model prices per million tokens (built-in `prices.json` and a `--prices` file), and per-call cost calculation |
-| `lib/native/` | The native transport: `Conversation`, the `Adapter` and `Sink` contracts, requests, settings, usage, logins, the queue's hold (`hold.go`: a usage limit stop or a failed turn that waits to be tried again), its `Policy` (`policy.go`: continue, retry and restart delays), `ClassifyFailure` (a failed turn's stop reason) and the switch of model providers (`provider.go`) |
+| `lib/native/` | The native transport: `Conversation`, the `Adapter` and `Sink` contracts, requests, settings, usage, logins, the queue's hold (`hold.go`: a usage limit stop or a failed turn that waits to be tried again), its `Policy` (`policy.go`: continue, retry and restart delays), `ClassifyFailure` (a failed turn's stop reason), the switch of model providers (`provider.go`) and of accounts (`account.go`) |
 | `lib/agentstate/` | The values a native agent reports and the API serves: capabilities, login, settings, usage, requests, the limit stop and the retry wait, and `ConversationState`, the conversation's state the observer gets whole, with the `StoredState` that survives a restart. A leaf package (huma and `lib/util` only), so the packages that serve them don't depend on `lib/native` |
 | `lib/native/claude`, `codex`, `pi`, `agy` | One adapter per agent protocol |
 | `lib/provider/` | The [model providers](#model-providers) an agent can run on instead of its own: `Provider` and its checks, its models' prices (`prices.go`: `ModelPrice`, `PriceTable`, `Source.Prices`), `Source` (the config file's `providers` section, read again when it changes, then the hub's; the models a provider lists, kept 10 minutes) and `HubSync`, which gets the hub's every minute, sealed with the hub's secret (`Seal`, `Open`) |
 | `lib/providerproxy/` | The [provider proxy](#model-providers) the agents call the model providers through, so they never get a key: on `127.0.0.1` from the first `Endpoint`, a token per process, `/<id>/anthropic/…` and `/<id>/openai/…` sent on to the provider with its key, and each provider's health over the last hour |
+| `lib/accounts/` | The [accounts](#accounts) Claude Code and Codex can run on: one directory each under `~/.agentapi/accounts/<agent>/`, the agent's own directory being `default`; creating one with links to what the accounts share (`Store.Add`, `Link`), listing them with whether each is signed in, removing one, the variables that start the agent on one (`Env`) and the next account after a usage limit (`Next`) |
 | `lib/providerlog/` | The provider ledger, `provider-ledger.jsonl` beside the config file: which [model provider](#model-providers) each Claude Code or Codex session ran on, from when, which attributes Claude Code's calls to their provider |
 | `lib/native/agentio` | What those adapters share to run their agent: the process and its loop (`Host`), writing to its stdin, matching its responses to the requests waiting for them, where the answer to one of its requests stands (`Answer`), lenient decoding with drift warnings, the snapshot throttle, `TurnGate`, the turn bookkeeping (whether a turn runs, its number, whether it was interrupted), and `Session`, the skeleton the `pi` and `agy` adapters run on: the process and its loop, whether the agent started and exited, the turn, the end of its output, the close that interrupts a running turn first, the snapshot and interrupt wake; each adapter plugs in its protocol with `SessionHooks` |
 | `lib/native/jsonrpc` | The JSON-RPC 2.0 the `codex` and `agy` adapters speak: its messages, and a `Client` that sends requests, notifications and responses and matches the responses to the requests waiting for them |
@@ -139,6 +140,7 @@ The internal imports point one way, from the commands to the leaves:
 - `lib/native`, `lib/hub` → `lib/provider` → `lib/userconfig`, `lib/instanceapi`,
   `lib/agentstate`, `lib/pricing`, `lib/atomicfile`
 - `lib/native` → `lib/providerproxy` → `lib/provider`, `lib/agentstate`
+- `cmd/account`, `cmd/server`, `lib/native` → `lib/accounts` → `lib/agenthome`, `lib/atomicfile`
 - `cmd/hub`, `lib/hub` → `lib/instanceapi`, `lib/httpmw`, which imports no package of the
   repository: the hub doesn't build the server
 - `lib/hub` → `lib/dispatch` → `lib/hostapi`, `lib/github`, `lib/jsonapi`: the dispatch uses the
@@ -690,6 +692,52 @@ flowchart LR
   picks for it (`openrouter`: an ID, or `none`), else the one whose normalized name (lowercase,
   without the vendor prefix and a precision suffix such as `-nvfp4`) is the model's, among those
   without `:` or a leading `~`, and only if one is.
+
+<a id="accounts"></a>
+
+### Accounts are directories the agent is pointed at
+
+Claude Code and Codex keep their login and state in one directory, which a variable moves
+(`CLAUDE_CONFIG_DIR`, `CODEX_HOME`). An account ([Accounts](agents.md#accounts)) is such a
+directory, `~/.agentapi/accounts/<agent>/<name>` (`lib/accounts`), and switching accounts is
+starting the agent with another value.
+
+- **Sharing.** `Store.Link` makes each shared entry of the account a symlink to the default
+  directory's: the history (Claude Code's `projects`, `todos`, `file-history`, `plans` and others;
+  Codex's `sessions`, `archived_sessions`, `history.jsonl`, `session_index.jsonl`), created in the
+  default directory when it isn't there yet so the link has a target, and what the user set up
+  (`settings.json`, `CLAUDE.md`, `config.toml`, `AGENTS.md`, `skills`, …) when the default has it.
+  An entry the account has of its own is kept: a non-empty directory, a file, or a link elsewhere.
+  An agent that saves a shared file with a rename (Claude Code's settings, Codex's config) replaces
+  the link in the account with a file of its own, which diverges from then on but never writes
+  through to the default's. Codex's thread databases are shared by `CODEX_SQLITE_HOME`, set to the
+  default directory. Credentials stay in the account. Claude Code's `.claude.json`, which names the
+  signed-in account, can't be shared; `Add` gives a new account the MCP servers, a few choices and
+  each project's trust and allowed tools from the default's, once. Because the session logs are in
+  the default directory, `lib/sessions` and `lib/agentlog` read them there, with the server's own
+  environment, whichever account wrote them.
+- **The setting.** `agentstate.Settings.Account` is the account the agent runs on, set for a
+  conversation with accounts (`native.Config.Accounts`, `cmd/server`'s `accountSource` for Claude
+  Code and Codex); `SettingOptions.Accounts` lists them with whether each is signed in and until
+  when a usage limit holds it. The chosen account is part of the chosen settings in the stored
+  state. Before each launch the conversation resolves it (`launchAccount`, without its lock, since
+  `Env` links the directory first) and passes it as `Resume.Account`, whose `Env` the Claude Code
+  and Codex adapters add to the process's environment; their login hint then puts the variable in
+  front of the command. An account that can't be used any more falls back to `default`.
+- **A switch.** `ApplySettings` with another account returns `ErrProviderRelaunch`, and
+  `ApplySettingsAndRelaunch` replaces the agent as for a provider relaunch: `beginAccountSwitch`
+  (`ReasonAccount`) starts one on the same session (`restartResumeLocked`), drops the hold of a
+  limit stop and forgets the old account's rate limits. A change of account and provider at once is
+  refused.
+- **Usage limits.** A limit stop records the account it happened on until the limit resets
+  (`StoredState.AccountLimits`; an hour when the agent didn't say). With `Policy.AccountAutoSwitch`
+  (`--account-auto-switch`), `autoSwitchAccount` lists the accounts without the conversation's
+  lock, then, if the stop is still the one it was called for and no turn started, picks the next
+  account (`accounts.Next`: in order after the current one, signed in, not limited), replaces the
+  agent by itself (`ReasonAccountLimit`, an automatic replacement the server's take the place of)
+  and turns the stop's continuation due now. The queue's tick sends it once the new agent is ready
+  (`ContinueIfDue`). That continuation is marked (`hold.switched`), so a stop of it is scheduled
+  again only with `--auto-continue`.
 
 <a id="events-and-the-conversation-state"></a>
 

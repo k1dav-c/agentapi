@@ -186,7 +186,8 @@ accepts settings. Tendyard reapplies your choices after an agent restart or a ne
 makes itself, such as switching modes after plan approval.
 
 In the chat, the composer's toolbar has a menu for the mode and one for the model and effort (on a
-phone in a row of their own above the buttons).
+phone in a row of their own above the buttons). With more than one [account](#accounts), the model
+menu also picks the account.
 
 ![The permission mode menu: Bypass, Auto, Ask and Plan](screenshots/permission-mode.png)
 
@@ -404,6 +405,8 @@ yourself goes out at once, ahead of them, and ends the stop.
   the agent can take them.
 - `--auto-continue` schedules the continuation for every stop with a reset
   time. A continuation the limit stops again is scheduled again.
+- `--account-auto-switch` moves Claude Code or Codex to your next
+  [account](#accounts) instead, and continues the turn there.
 
 The stop is kept with `--state-db`, so a scheduled continuation still goes out after Tendyard
 restarts. In the chat, the stop is a card above the composer with the reset time, **Continue at
@@ -411,6 +414,48 @@ reset**, **Continue now**, and **Send queued tasks**, the queue says it waits fo
 header and tab title say "Needs you".
 
 ![A task stopped on the 5-hour limit, marked Limit reached: the card with the reset time, and a task held in the queue](screenshots/limit-card.png)
+
+<a id="accounts"></a>
+
+## Several accounts let one conversation outlast a usage limit
+
+Claude Code and Codex can run on more than one subscription account. Each account is a directory,
+`~/.agentapi/accounts/<agent>/<name>`, that the agent runs with as its `CLAUDE_CONFIG_DIR` or
+`CODEX_HOME`. The agent's own directory (`~/.claude`, `~/.codex`, or the variable you set) is the
+account named `default`.
+
+```bash
+agentapi account add claude work
+CLAUDE_CONFIG_DIR=~/.agentapi/accounts/claude/work claude auth login
+agentapi account list
+```
+
+`agentapi account add` creates the directory and prints the command that signs the account in. Run
+it yourself: Tendyard never runs a login. The account keeps its own credentials
+(`.credentials.json`, Codex's `auth.json`) and shares the rest with `default` through links: the
+session logs and history (Claude Code's `projects`, `todos`, `file-history`, `plans`; Codex's
+`sessions` and `history.jsonl`, and its databases through `CODEX_SQLITE_HOME`), and your settings,
+instructions, skills and commands (`settings.json`, `CLAUDE.md`, `config.toml`, `AGENTS.md`,
+`skills`, and so on). So a session started on one account resumes on another, and the session
+history and costs cover every account. A new Claude Code account also starts with your MCP servers
+and project trust, copied once from `default`'s `.claude.json`, which holds the signed-in account
+and so isn't shared. See [`agentapi account`](cli.md#agentapi-account) for the details.
+
+`GET /settings` lists the accounts (`options.accounts`: the name, whether it is signed in, and when
+a usage limit on it resets) and reports the one the agent runs on (`settings.account`).
+`PUT /settings` with `{"account": "work"}` starts the agent again on that account and the same
+session, as a restart does: the conversation stays. It can't be made during a turn. The account is
+kept with the other settings, so a restart of Tendyard starts on it; one you removed falls back to
+`default` with a warning. An account without credentials makes the agent wait for its
+[login](#logging-in), with the command that signs that account in. After a switch, the usage limits in
+the context popover are the new account's, once the agent reports them.
+
+With `--account-auto-switch` (or `account-auto-switch: true` in the config file), a
+[usage limit](#usage-limits) on one account doesn't stop the work: Tendyard remembers the account as
+limited until its reset, starts the agent on the next account in order (`default`, then the others
+by name) that is signed in and not limited, on the same session, and continues the turn there. A
+warning in the conversation says which account reached its limit and which one took over. When no
+account is free, the stop stays as it is, and `--auto-continue` applies.
 
 <a id="transient-api-errors"></a>
 
