@@ -304,7 +304,7 @@ func (c *Conversation) Compact(ctx context.Context) error {
 	if gen == c.life.attempt {
 		c.compacting = false
 		c.cfg.Emitter.EmitStatus(c.statusLocked())
-		c.recoverProviderLocked()
+		c.stepLocked(evRecover{})
 	}
 	c.mu.Unlock()
 	return err
@@ -687,7 +687,7 @@ func (c *Conversation) deliverTurn(ctx context.Context, turn pendingTurn) error 
 		c.messages.remove(turn.msg)
 		c.cfg.Emitter.EmitMessages(c.messages.snapshot())
 		c.cfg.Emitter.EmitStatus(c.statusLocked())
-		c.recoverProviderLocked()
+		c.stepLocked(evRecover{})
 	}
 	c.mu.Unlock()
 	if errors.Is(err, ErrTurnActive) {

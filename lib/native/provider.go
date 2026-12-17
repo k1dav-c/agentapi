@@ -115,7 +115,7 @@ func (c *Conversation) ApplySettingsAndRelaunch(ctx context.Context, change agen
 		// recovers by itself, at once or when the turn ends.
 		c.mu.Lock()
 		deferred := c.prov.unsafe && c.runningLocked() && c.adapter != nil
-		c.recoverProviderLocked()
+		c.stepLocked(evRecover{})
 		c.mu.Unlock()
 		if deferred {
 			return err
@@ -148,21 +148,6 @@ func (c *Conversation) runsOn(id string) error {
 		return nil
 	}
 	return fmt.Errorf("%w: provider %q is no longer defined; the agent started on its own provider", ErrInvalidSetting, id)
-}
-
-// recoverProviderLocked replaces an agent whose provider/model a failed
-// switch left unknown with one on c.chosen, the last known configuration,
-// in the same session, once no turn runs or compaction is under way. It is
-// what recovers when the server can't relaunch the agent itself. c.mu is
-// held.
-func (c *Conversation) recoverProviderLocked() {
-	if !c.prov.unsafe || !c.runningLocked() || c.adapter == nil || c.turnActive || c.compacting {
-		return
-	}
-	c.cfg.Logger.Warn("Starting the agent again on its previous provider after a failed switch", "provider", c.chosen.Provider)
-	c.cfg.Emitter.EmitError("The provider switch failed; AgentAPI starts the agent again on its previous provider and model.", conv.ErrorLevelWarning)
-	// AgentAPI may stop: then nothing starts.
-	_ = c.autoReplaceLocked(ReasonRecovery, c.resumeLocked(), nil)
 }
 
 // launchProviderLocked is the provider the next agent starts on: the one

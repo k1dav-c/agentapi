@@ -65,7 +65,7 @@ func (c *Conversation) turnCompletedLocked(result TurnResult) {
 	}
 	c.cfg.Emitter.EmitStatus(c.statusLocked())
 	// A switch that failed during the turn recovers now.
-	c.recoverProviderLocked()
+	c.stepLocked(evRecover{})
 }
 
 // provesLogin reports whether a turn that ended with result shows that the

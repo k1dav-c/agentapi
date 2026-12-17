@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/coder/agentapi/lib/accounts"
 	"github.com/coder/agentapi/lib/agentstate"
 	conv "github.com/coder/agentapi/lib/conversation"
 )
@@ -143,6 +144,19 @@ type (
 	}
 	// evTimer: the timer of a wait fired.
 	evTimer struct{ attempt int }
+	// evRetryLogin: RetryLogin, the user says they logged in.
+	evRetryLogin struct{}
+	// evRecover: a turn or compaction ended, or a relaunch was refused,
+	// with the provider a failed switch left unknown.
+	evRecover struct{}
+	// evAccounts: the accounts, listed after the limit stop stop ended a
+	// turn of attempt on the account from.
+	evAccounts struct {
+		attempt int
+		stop    *agentstate.LimitStop
+		from    string
+		list    []accounts.Account
+	}
 )
 
 func (evStart) lifeEvent()       {}
@@ -152,6 +166,9 @@ func (evStartFailed) lifeEvent() {}
 func (evStarted) lifeEvent()     {}
 func (evExited) lifeEvent()      {}
 func (evTimer) lifeEvent()       {}
+func (evRetryLogin) lifeEvent()  {}
+func (evRecover) lifeEvent()     {}
+func (evAccounts) lifeEvent()    {}
 
 // effect is what a transition has done without the lock (see stepLocked).
 type effect interface{ effect() }
@@ -175,10 +192,17 @@ type (
 		tag     string
 		wake    <-chan struct{}
 	}
+	// fxAccounts lists the accounts (it reads files) and posts evAccounts.
+	fxAccounts struct {
+		attempt int
+		stop    *agentstate.LimitStop
+		from    string
+	}
 )
 
-func (fxLaunch) effect() {}
-func (fxTimer) effect()  {}
+func (fxLaunch) effect()   {}
+func (fxTimer) effect()    {}
+func (fxAccounts) effect() {}
 
 // stepOut is what a transition returns to the one that posted its event.
 type stepOut struct {
@@ -232,6 +256,12 @@ func (c *Conversation) transitionLocked(ev lifeEvent) stepOut {
 		c.onExitedLocked(ev, &out)
 	case evTimer:
 		c.onTimerLocked(ev, &out)
+	case evRetryLogin:
+		c.onRetryLoginLocked(&out)
+	case evRecover:
+		c.onRecoverLocked(&out)
+	case evAccounts:
+		c.onAccountsLocked(ev, &out)
 	}
 	return out
 }
@@ -244,6 +274,8 @@ func (c *Conversation) spawnLocked(fx effect) {
 		go c.runLaunch(ctx, fx)
 	case fxTimer:
 		go c.runTimer(ctx, fx)
+	case fxAccounts:
+		go c.runAccounts(fx)
 	}
 }
 
@@ -531,12 +563,75 @@ func (c *Conversation) launch(ctx context.Context, fx fxLaunch) error {
 	return nil
 }
 
+func (c *Conversation) onRetryLoginLocked(out *stepOut) {
+	switch {
+	case c.login == nil:
+		out.err = ErrNoLoginRequired
+	case c.life.phase.waiting():
+		// The wait ends now: its timer's event is dropped.
+		c.endWaitLocked()
+		c.onTimerLocked(evTimer{attempt: c.life.attempt}, out)
+	case c.runningLocked():
+		// The agent lost its login while it ran: a new one resumes the
+		// session.
+		out.err = c.autoReplaceLocked(ReasonLogin, c.resumeLocked(), nil, out)
+	}
+	// Otherwise a start is under way, which is the check, or no agent
+	// runs until a replacement.
+}
+
+// onRecoverLocked replaces an agent whose provider/model a failed switch
+// left unknown with one on c.chosen, the last known configuration, in the
+// same session, once no turn runs or compaction is under way. It is what
+// recovers when the server can't relaunch the agent itself.
+func (c *Conversation) onRecoverLocked(out *stepOut) {
+	if !c.prov.unsafe || !c.runningLocked() || c.adapter == nil || c.turnActive || c.compacting {
+		return
+	}
+	c.cfg.Logger.Warn("Starting the agent again on its previous provider after a failed switch", "provider", c.chosen.Provider)
+	c.cfg.Emitter.EmitError("The provider switch failed; AgentAPI starts the agent again on its previous provider and model.", conv.ErrorLevelWarning)
+	// AgentAPI may stop: then nothing starts.
+	_ = c.autoReplaceLocked(ReasonRecovery, c.resumeLocked(), nil, out)
+}
+
+// onAccountsLocked switches the agent, whose turn the limit stop ev.stop
+// ended on the account ev.from, to the next account that is signed in and
+// not limited, on the same session, and schedules the continuation of the
+// turn for now. Without such an account, or once anything changed
+// meanwhile (a turn started, the stop was dismissed, the agent was
+// replaced), it does nothing: the limit stop stays as it is.
+func (c *Conversation) onAccountsLocked(ev evAccounts, out *stepOut) {
+	if !c.currentLocked(ev.attempt) || !c.runningLocked() || c.hold.limit != ev.stop || c.turnActive {
+		return
+	}
+	next, ok := c.nextAccountLocked(ev.list, ev.from)
+	if !ok {
+		c.cfg.Logger.Info("A usage limit stopped the turn; no other account is signed in and free", "account", ev.from)
+		return
+	}
+	resume := c.restartResumeLocked()
+	// AgentAPI may stop: then nothing starts.
+	_ = c.autoReplaceLocked(ReasonAccountLimit, resume, func() {
+		c.switchedForLimitLocked(ev.stop, ev.from, next, resume)
+	}, out)
+}
+
+// runAccounts is the effect fxAccounts.
+func (c *Conversation) runAccounts(fx fxAccounts) {
+	list, err := c.cfg.Accounts.List()
+	if err != nil {
+		c.cfg.Logger.Warn("Failed to list the accounts to switch to", "error", err)
+		return
+	}
+	c.step(evAccounts{attempt: fx.attempt, stop: fx.stop, from: fx.from, list: list})
+}
+
 // autoReplaceLocked replaces the running agent by itself, for reason (one
 // of the automatic ones), with one that opens the session resume says: the
 // launch closes the old agent first. prepare, if set, runs once the agent
 // is retired, before the launch reads what it starts on. It returns the
 // supervisor's refusal (AgentAPI stops).
-func (c *Conversation) autoReplaceLocked(reason ReplaceReason, resume Resume, prepare func()) error {
+func (c *Conversation) autoReplaceLocked(reason ReplaceReason, resume Resume, prepare func(), out *stepOut) error {
 	rec, err := c.sup.beginLocked(reason)
 	if err != nil {
 		return err
@@ -548,10 +643,6 @@ func (c *Conversation) autoReplaceLocked(reason ReplaceReason, resume Resume, pr
 	}
 	rec.launched = true
 	c.cfg.Emitter.EmitStatus(conv.StatusInitializing)
-	var out stepOut
-	c.startingLocked(resume, true, old, nil, &out)
-	for _, fx := range out.fx {
-		c.spawnLocked(fx)
-	}
+	c.startingLocked(resume, true, old, nil, out)
 	return nil
 }

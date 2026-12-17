@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/coder/agentapi/lib/accounts"
 	"github.com/coder/agentapi/lib/agentstate"
 )
 
@@ -196,4 +197,61 @@ func TestMachineLaunchOfASupersededReplacementStartsNothing(t *testing.T) {
 	assert.Empty(t, m.on(evLaunch{r: first, done: done}).fx)
 	assert.NoError(t, <-done)
 	assert.Equal(t, phaseClosed, m.phase())
+}
+
+func TestMachineRetryLogin(t *testing.T) {
+	m := newMachine(t, Policy{})
+	assert.ErrorIs(t, m.on(evRetryLogin{}).err, ErrNoLoginRequired)
+	m.on(evStart{ctx: context.Background()})
+	m.on(evCreate{attempt: 0})
+	out := m.on(evStartFailed{attempt: 0, err: &LoginRequiredError{}})
+	wake := timerOf(t, out.fx).wake
+
+	// While it waits: the attempt starts now, and the timer's wait ends.
+	l := launchOf(t, m.on(evRetryLogin{}).fx)
+	assert.Equal(t, 1, l.attempt)
+	assert.Equal(t, phaseStarting, m.phase())
+	select {
+	case <-wake:
+	default:
+		t.Fatal("the timer still waits")
+	}
+	// While it starts: that start is the check.
+	assert.Empty(t, m.on(evRetryLogin{}).fx)
+
+	// The agent lost its login while it ran: a new one replaces it.
+	old := m.running(t)
+	m.login = &agentstate.LoginRequired{Agent: "Codex"}
+	l = launchOf(t, m.on(evRetryLogin{}).fx)
+	assert.Equal(t, 2, l.attempt)
+	assert.Same(t, old, l.old, "the launch closes the old agent first")
+	assert.Equal(t, ReasonLogin, m.sup.active.reason)
+}
+
+func TestMachineRecoverOnlyWhenIdle(t *testing.T) {
+	m := newMachine(t, Policy{})
+	m.on(evStart{ctx: context.Background()})
+	m.running(t)
+	assert.Empty(t, m.on(evRecover{}).fx, "the provider is known")
+	m.prov.unsafe = true
+	m.turnActive = true
+	assert.Empty(t, m.on(evRecover{}).fx, "a turn runs")
+	m.turnActive = false
+	l := launchOf(t, m.on(evRecover{}).fx)
+	assert.Equal(t, 1, l.attempt)
+	assert.Equal(t, ReasonRecovery, m.sup.active.reason)
+}
+
+func TestMachineAccountsOfAStaleLimitStopChangeNothing(t *testing.T) {
+	m := newMachine(t, Policy{})
+	m.on(evStart{ctx: context.Background()})
+	m.running(t)
+	stop := &agentstate.LimitStop{}
+	m.hold = hold{limit: stop}
+	list := []accounts.Account{{Name: "default", SignedIn: true}, {Name: "work", SignedIn: true}}
+	assert.Empty(t, m.on(evAccounts{attempt: 0, stop: &agentstate.LimitStop{}, from: "default", list: list}).fx, "another stop")
+	assert.Empty(t, m.on(evAccounts{attempt: 5, stop: stop, from: "default", list: list}).fx, "another attempt")
+	l := launchOf(t, m.on(evAccounts{attempt: 0, stop: stop, from: "default", list: list}).fx)
+	assert.Equal(t, "work", l.account, "the launch starts on the next account")
+	assert.Equal(t, ReasonAccountLimit, m.sup.active.reason)
 }

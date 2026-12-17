@@ -76,17 +76,5 @@ func (c *Conversation) LoginRequired() *agentstate.LoginRequired {
 // that check. If the agent lost its login while running, it is replaced by
 // a new process that resumes the session.
 func (c *Conversation) RetryLogin(context.Context) error {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.login == nil {
-		return ErrNoLoginRequired
-	}
-	if !c.runningLocked() {
-		if c.life.phase.waiting() {
-			c.endWaitLocked()
-			c.stepLocked(evTimer{attempt: c.life.attempt})
-		}
-		return nil
-	}
-	return c.autoReplaceLocked(ReasonLogin, c.resumeLocked(), nil)
+	return c.step(evRetryLogin{}).err
 }
