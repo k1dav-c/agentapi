@@ -82,7 +82,7 @@ function FindFile({request, error, onRetry}: {request: FileViewerRequest; error:
       (result) => {
         if (!active) return;
         if (result.matches.length === 1 && viewer) {
-          viewer.open({...request, path: result.matches[0].relative, requestedPath: request.path, change: undefined});
+          viewer.open({...request, path: result.matches[0].relative, requestedPath: request.path, change: undefined, replaces: request.path});
           return;
         }
         setFound(result);
@@ -127,7 +127,7 @@ function FindFile({request, error, onRetry}: {request: FileViewerRequest; error:
           <li key={match.relative}>
             <button
               type="button"
-              onClick={() => viewer?.open({...request, path: match.relative, requestedPath: request.path, change: undefined})}
+              onClick={() => viewer?.open({...request, path: match.relative, requestedPath: request.path, change: undefined, replaces: request.path})}
               className="w-full rounded-md border px-3 py-2 text-left font-mono text-xs outline-none transition hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring [overflow-wrap:anywhere]"
             >
               {match.relative}

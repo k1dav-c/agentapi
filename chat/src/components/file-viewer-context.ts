@@ -1,10 +1,11 @@
 "use client";
 
 import {createContext, useContext} from "react";
+import type {FileView} from "@/lib/file-tabs";
 
-// The file viewer's tabs. Preview is there for HTML, Markdown, Mermaid,
-// SVG and PDF files.
-export type FileViewerTab = "file" | "preview" | "diff";
+// A file's views in the viewer, the tabs under its name. Preview is there
+// for HTML, Markdown, Mermaid, SVG and PDF files.
+export type FileViewerTab = FileView;
 
 // What to show in the file viewer.
 export interface FileViewerRequest {
@@ -24,6 +25,12 @@ export interface FileViewerRequest {
   requestedPath?: string;
   // Open with the notes on the changes shown beside the file.
   notes?: boolean;
+  // false opens the file in a tab that stays; by default it takes the
+  // preview tab, which the next file opened replaces.
+  preview?: boolean;
+  // The path of the tab this file takes the place of: the file found for
+  // a path that wasn't there.
+  replaces?: string;
 }
 
 export interface FileViewer {
