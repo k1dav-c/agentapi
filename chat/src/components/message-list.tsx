@@ -96,7 +96,11 @@ export default function MessageList({
       ? filteredTasks.length - VISIBLE_TASKS_DEFAULT
       : 0;
   const visibleTasks = hiddenTaskCount > 0 ? filteredTasks.slice(hiddenTaskCount) : filteredTasks;
-  const renderedTaskKeys = useProgressiveTasks(visibleTasks.slice(0, -1).map(({task}) => task.key), filtersActive);
+  const renderedTaskKeys = useProgressiveTasks(
+    visibleTasks.slice(0, -1).map(({task}) => task.key),
+    visibleTasks.at(-1)?.task.key,
+    filtersActive,
+  );
   const isEmpty = timeline.tasks.length === 0;
   const layout = `${isEmpty}:${searchOpen}:${filtersActive}`;
   const firstShown = visibleTasks[0]?.task.key ?? "";
