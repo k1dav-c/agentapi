@@ -6,6 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/coder/agentapi/lib/gitdraft"
 	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/native"
 	"github.com/coder/agentapi/lib/native/demo"
@@ -82,4 +83,15 @@ func TestIsCLI(t *testing.T) {
 	assert.True(t, agyCLI.isCLI("agy"))
 	assert.True(t, agyCLI.isCLI("/home/me/.local/bin/agy"))
 	assert.False(t, agyCLI.isCLI("agy-wrapper"))
+}
+
+// Claude Code and Codex draft commit messages through their CLI;
+// native-demo with a canned draft; the others can't.
+func TestGitDraftAgent(t *testing.T) {
+	t.Parallel()
+	assert.Equal(t, gitdraft.Claude("/bin/claude"), gitDraftAgent(instanceapi.AgentTypeClaude, "/bin/claude"))
+	assert.Equal(t, gitdraft.Codex("codex"), gitDraftAgent(instanceapi.AgentTypeCodex, "codex"))
+	assert.Equal(t, gitdraft.Demo(), gitDraftAgent(instanceapi.AgentTypeClaude, demo.Program))
+	assert.Nil(t, gitDraftAgent(instanceapi.AgentTypePi, "pi"))
+	assert.Nil(t, gitDraftAgent(instanceapi.AgentTypeAgy, "agy"))
 }
