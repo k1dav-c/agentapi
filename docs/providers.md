@@ -47,7 +47,8 @@ goes back to the agent's own provider, even if the new hub has a provider with t
 
 `GET /settings` lists the providers under `options.providers`, with their models, and the setting
 `provider` says which one the agent runs on: `default` for its own (Claude Code's Anthropic login or
-key, Codex's OpenAI login or its config's `model_provider`). Switch with `PUT /settings`:
+key, Codex's OpenAI login or its config's `model_provider`, on the [account](agents.md#accounts) it
+runs on). Switch with `PUT /settings`:
 
 ```bash
 curl -X PUT localhost:3284/settings -d '{"provider": "kimi", "model": "Kimi-K3-NVFP4"}'
@@ -56,7 +57,8 @@ curl -X PUT localhost:3284/settings -d '{"provider": "default"}'
 
 Without `model`, the agent takes the provider's first model; back on its own provider, the model
 it had before. On a provider, `{"model": ...}` picks among that provider's models. In the chat, the
-model menu lists the agent's own models, then each provider's.
+model menu lists the agent's own models, then each provider's. A request that changes both the
+provider and the [account](agents.md#accounts) is refused (400): switch them one at a time.
 
 ![The model menu of Claude Code: its own models, then those of two providers from the hub, each under its name and host](screenshots/model-providers.png)
 
@@ -65,8 +67,8 @@ The two agents switch differently:
 - **Claude Code** switches while it runs, from its next API call, also during a turn. Going back to
   its own provider starts it again on the same session, which takes a few seconds; during a turn it
   is refused (409). If a switch fails, Tendyard restores the previous environment and model. If Claude
-  Code doesn't confirm the switch or restoration fails, it starts a replacement on the previous known provider
-  instead of allowing another turn with settings that might not match the UI.
+  Code doesn't confirm the switch, or the restore fails, Tendyard starts the agent again on the
+  previous known provider rather than let another turn run on settings the chat may not show.
 - **Codex** binds a thread to its provider, and an OpenAI thread holds items another provider
   refuses (OpenAI's tool definitions, encrypted reasoning). A switch starts app-server again on the
   other provider, in a new thread that gets the conversation's messages as text, without the tool
@@ -95,8 +97,8 @@ Tendyard makes up for the process instead of the key (`ANTHROPIC_AUTH_TOKEN`, Co
 others on to the provider with its key as a bearer token, the way the agents send one, and streams
 the answer back as it comes. It looks the provider up on each call: a key or URL changed in the
 config file or on the hub applies at once, and a removed provider answers 404. It follows no
-redirect: the agent gets a 502 that names where the provider pointed, and health counts a failure. Tendyard still lists a provider's models itself,
-with the key. If the proxy can't start, the agent can't run on a provider rather than get the key.
+redirect: the agent gets a 502 that names where the provider pointed, and health counts a failure.
+Tendyard still lists a provider's models itself, with the key. If the proxy can't start, the agent can't run on a provider rather than get the key.
 With a proxy set in the agent's environment (`HTTP_PROXY`, `HTTPS_PROXY`, or `ALL_PROXY`, which some
 of the agents' tools read, in either case), Tendyard adds `127.0.0.1`,
 `localhost` and `::1` to the agent's `NO_PROXY` and `no_proxy`, so it reaches the proxy directly. A
@@ -127,8 +129,9 @@ each session ran on, and from when.
 A gateway's models, such as `Kimi-K3-NVFP4`, aren't in Tendyard's price table, so without a price
 their calls add tokens but no cost (**no price** in the chat). A provider can carry a price for each
 of its models, in USD per million tokens, and a call that went to the provider is priced at it
-before the table (the built-in prices and `--prices`, which still price the other calls). Providers defined on the hub get prices from OpenRouter. In the config file, set them under
-`prices`, by model ID:
+before the table (the built-in prices and `--prices`, which still price the other calls). Providers
+defined on the hub get prices from OpenRouter. In the config file, set them under `prices`, by model
+ID:
 
 ```yaml
 providers:
@@ -161,5 +164,5 @@ refreshes the prices.
 
 These are OpenRouter's list prices, what OpenRouter charges for the model: for a gateway that
 serves the model itself, such as a self-hosted vLLM, they are an estimate of what the calls would
-cost elsewhere, not what they cost you. A provider defined in the config file takes precedence over a hub provider with the same ID,
-including its prices. If it has no prices, the hub's prices aren't used.
+cost elsewhere, not what they cost you. A provider in the config file wins over a hub provider with
+the same ID, prices included: if it has no prices, the hub's aren't used.

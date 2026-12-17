@@ -1,6 +1,6 @@
 # 架設 Tendyard
 
-[English](setup.md) | [繁體中文](setup.zh-TW.md)
+[English](setup.md) | 繁體中文
 
 這份指南從空白的主機開始，一路做到 agent 把 GitHub issue 變成 pull request。請依序進行：每一步都需要
 前面的步驟，結尾也都附上檢查方式。
@@ -59,7 +59,7 @@ hub 不需要對外的網址：GitHub 從不呼叫它，GitHub App 的設定流�
 
 **每台工作主機上，**以執行 agent 的使用者確認：
 
-- 要用的 agent CLI（`claude`、`codex`、`pi`）已安裝並登入。在終端機各執行一次確認。沒登入時，聊天
+- 要用的 agent CLI（`claude`、`codex`、`pi`、`agy`）已安裝並登入。在終端機各執行一次確認。沒登入時，聊天
   介面會出現登入卡片，派來的 job 也會停在那裡等。
 - 已安裝 `git` 與 `gh`。agent 用 `gh issue view` 讀 issue，用 `gh pr create` 開 pull request。有
   GitHub App 時，launcher 會給兩者一組只限該 repo 的 token；沒有時則使用這台主機自己的憑證
@@ -155,8 +155,8 @@ systemctl --user enable --now agentapi-hub
 `/etc/systemd/system/`，加上 `User=<你>`，`EnvironmentFile` 改成絕對路徑，`WantedBy=multi-user.target`，
 並以 `sudo systemctl` 管理。
 
-加上 `--bind <位址>` 可以只聽某個介面，例如 VPN 的位址。hub 的檔案都在 `~/.agentapi/hub/`：實例、派工
-的主機與 job、GitHub App，以及模型 provider。
+加上 `--bind <位址>` 可以只監聽某個介面，例如 VPN 的位址。hub 把實例、派工的主機與 job、GitHub App
+和模型供應商都存在同一個資料庫 `~/.agentapi/hub/hub.db`。
 
 **檢查：**
 
@@ -195,7 +195,7 @@ agentapi host install --now   # systemd user service；容器的做法見 agenta
 agentapi host status
 ```
 
-launcher 聽 3291 port，hub 從 `http://{ip}:3291` 連它。設定檔的 `host` 區段可以設定 clone repo 的位置、
+launcher 監聽 3291 port，hub 從 `http://{ip}:3291` 連它。設定檔的 `host` 區段可以設定 clone repo 的位置、
 提供哪些 agent，以及同時執行幾個 job（[`agentapi host`](cli.zh-TW.md#agentapi-host)）。
 
 **檢查：**
@@ -278,7 +278,7 @@ GitHub 的 Settings → Actions → Runners 會顯示這台 runner 為 Idle。�
 3. 建立 workflow 會回應的 label：
 
    ```bash
-   for label in agent agent:claude agent:codex agent:pi; do
+   for label in agent agent:claude agent:codex agent:pi agent:agy; do
      gh label create "$label" --repo <owner>/<repo> --color 5319e7 \
        --description 'Hand this issue to an agent' --force
    done
@@ -311,7 +311,7 @@ GitHub 的 Settings → Actions → Runners 會顯示這台 runner 為 Idle。�
 ## 保持最新版本
 
 - **hub：**在 hub 主機執行 `agentapi update`，再重啟服務（`systemctl --user restart agentapi-hub`）。
-  先更新 hub 再更新工作主機：較新的實例可能需要較新的 hub，例如模型 provider。
+  先更新 hub 再更新工作主機：較新的實例可能需要較新的 hub，例如模型供應商。
 - **實例：**總覽的 Versions 卡片可以更新以 `--allow-update` 加入的主機，各自等 agent 空閒時進行
   （[從 hub 更新](hub.zh-TW.md#從-hub-更新)）。其他主機在本機執行 `agentapi update --restart`。
 - **launcher：**`agentapi update` 之後執行 `systemctl --user restart agentapi-host`。它的 job 會繼續執行，

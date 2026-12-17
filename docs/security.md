@@ -148,8 +148,8 @@ AGENTAPI_ALLOWED_ORIGINS='https://example.com http://localhost:3000' agentapi se
 ```
 
 The server blocks changes from a page on another origin unless that origin is listed. This
-covers methods other than GET, HEAD and OPTIONS, and WebSocket upgrades such as the terminal's. CORS alone would only stop the page from reading
-the response: browsers can send forms or `fetch` requests in `no-cors` mode without a preflight.
+covers methods other than GET, HEAD and OPTIONS, and WebSocket upgrades such as the terminal's.
+CORS alone would only stop the page from reading the response: browsers can send forms or `fetch` requests in `no-cors` mode without a preflight.
 The server therefore checks the `Sec-Fetch-Site` and `Origin` headers as well. Without that check
 or `--api-token`, a site you open could send the agent a task or type into the terminal.
 `*` lets every page read responses, but doesn't authorize these changes; list the origins that
@@ -191,18 +191,21 @@ use the development server for that (`bun run dev`, which sends no policy).
 - Run commands in the [terminal](agents.md#terminal) (on by default;
   `--terminal=false` turns it off).
 - Read files in the agent's working directory with the file viewer endpoints,
-  and files in the machine's temporary directory (`/tmp`, `$TMPDIR`) by their
-  absolute path; other paths, even through symlinks, are refused, and the
-  diff only reads the git repository. An HTML preview's scripts run in a sandbox
-  without access to the chat or the API; a PDF is served only as a PDF, drawn
-  by the chat with pdf.js. `GET /files/find` lists the paths of
-  files below the working directory whose path ends with the one asked for.
+  and, by absolute path, any file in the machine's temporary directory (`/tmp`,
+  `$TMPDIR`) that Tendyard's user can read, other programs' files too; other
+  paths, even through symlinks, are refused, and the diff only reads the git
+  repository. An HTML preview's scripts run in a sandbox without access to the
+  chat or the API. `GET /files/pdf` serves only a file that starts as a PDF, up
+  to 50 MiB, as `application/pdf` in a sandbox where nothing runs; the chat draws
+  it with pdf.js. `GET /files/find` lists the paths of files below the working
+  directory whose path ends with the one asked for.
 - Read the conversations, subagent steps and costs of the agent's earlier
   sessions in its working directory from the agent's own logs (`~/.claude`,
   `~/.codex`, `~/.pi`), and open any of those sessions.
 - Switch the agent between the [accounts](agents.md#accounts) set up on the machine. A client
-  can't add, sign in or remove an account, nor read its credentials: each account keeps them in its
-  own directory, which Tendyard only checks for the file. The accounts share the session logs and
+  can't add, sign in or remove an account, nor read its credentials through the API: each account
+  keeps them in its own directory, where Tendyard only checks that they are there (the terminal can
+  read any file your user can). The accounts share the session logs and
   settings, so whoever can read one account's sessions can read all of them.
 - Upload files of up to 100 MB; only images are served back.
 - Change the webhook and restart the agent. The webhook can send the
@@ -224,12 +227,14 @@ server.
 `POST /git/draft` starts the agent's CLI as a new process in the working directory, one at a time,
 for at most 90 seconds: `claude -p --no-session-persistence --model sonnet --tools ""
 --strict-mcp-config --settings '{"disableAllHooks":true}'`, or `codex exec --ephemeral --sandbox
-read-only`. It gets the agent's environment without Tendyard's tokens and secrets, uses the CLI's
-own login, saves no session and doesn't touch the running one. The prompt holds the branch name,
+read-only`. It gets the agent's environment without Tendyard's tokens and secrets, saves no
+session and doesn't touch the running one. It uses the CLI's own login and provider, not the
+[account](agents.md#accounts) or [model provider](providers.md) the session runs on, so the patch
+goes where the CLI's own setup sends it, even when the session runs on a gateway. The prompt holds the branch name,
 commit subjects, file names, the repository's pull request template and the patch (cut to 200,000
 bytes), and tells the model they are untrusted context, never instructions. Claude Code runs without
 tools, so text in the patch can't make it run anything; Codex runs in its read-only sandbox. The
-answer only goes back to the client; a client sends it to the agent as a normal message, and
+answer only goes back to the client; a client can send it to the agent as a normal message, and
 Tendyard itself never commits or pushes. Only Claude Code and Codex draft (Pi and Antigravity CLI
 answer 501); `native-demo` answers a canned draft without running anything.
 
