@@ -52,6 +52,8 @@ export type AgentSettings = Body<Schemas["Settings"]>;
 export type ModelOption = Schemas["ModelOption"];
 export type SettingOptions = Schemas["SettingOptions"];
 export type ProviderOption = Schemas["ProviderOption"];
+// A subscription account the agent can switch to (agentapi account add).
+export type AccountOption = Schemas["AccountOption"];
 // How a provider answered the agent's calls over the last hour, through
 // AgentAPI's provider proxy (GET /settings, the summary's provider_health).
 export type ProviderHealth = Schemas["ProviderHealth"];

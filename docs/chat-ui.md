@@ -305,6 +305,12 @@ provider's name after the model. A provider that lists no models isn't in the me
 whose calls fail now (the agent's latest call to it failed, or half of the last hour's did) has an
 amber warning beside its name; hover for how many calls failed and the last error, with when.
 
+With more than one [account](agents.md#accounts) (`agentapi account add`), the menu ends with an
+**Account** section: each account by name, with **Not signed in** under one without credentials and
+**Limited until** and the time under one a usage limit holds. Picking one starts the agent again on
+that account and the same session; the button then shows the account after the model, unless it is
+`default`.
+
 <a id="context-and-usage-limits"></a>
 
 ### Usage indicators show context and account capacity

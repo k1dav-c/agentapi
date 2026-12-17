@@ -84,7 +84,8 @@ flowchart TB
 | `lib/agentlog/` | 各 agent 工作階段紀錄的格式，一種 agent 一個套件（`claudelog`、`codexlog`、`pilog`）：紀錄型別、解析成結構化訊息與時間軸事件的 parser（adapter 也使用）、prompt 與注入內容的辨識、模型呼叫與檔案配置；另有 `MessageEvents`（由結構化訊息產生時間軸事件，`pi` 和 `agy` adapter 使用）、逐行讀取、增量檔案索引和格式變動警告 |
 | `lib/sessions/` | 伺服器持有的 `Store` 讀取目錄中先前的工作階段與對話（`history.go`）、sub agent（`subagents.go`）及花費（`cost.go`；加總在 `cost_sum.go`，呼叫的計價在 `cost_price.go`） |
 | `lib/pricing/` | 每百萬 tokens 的模型價格（內建 `prices.json` 與 `--prices` 檔案），以及單次呼叫的花費計算 |
-| `lib/native/` | Native transport：`Conversation`、`Adapter` 與 `Sink` 的約定、請求、設定、用量、登入、暫停佇列的狀態（`hold.go`：用量限制停下的回合或等待重試的失敗回合）、它的 `Policy`（`policy.go`：繼續、重試與重新啟動的間隔）、`ClassifyFailure`（失敗回合的停止原因），以及切換模型供應商（`provider.go`） |
+| `lib/native/` | Native transport：`Conversation`、`Adapter` 與 `Sink` 的約定、請求、設定、用量、登入、暫停佇列的狀態（`hold.go`：用量限制停下的回合或等待重試的失敗回合）、它的 `Policy`（`policy.go`：繼續、重試與重新啟動的間隔）、`ClassifyFailure`（失敗回合的停止原因），以及切換模型供應商（`provider.go`）和帳號（`account.go`） |
+| `lib/accounts/` | Claude Code 和 Codex 可以使用的[帳號](#帳號)：每個帳號是 `~/.agentapi/accounts/<agent>/` 下的一個目錄，agent 自己的目錄是 `default`；建立帳號並連結共用的部分（`Store.Add`、`Link`）、列出帳號與是否已登入、移除帳號、以某個帳號啟動 agent 的變數（`Env`），以及用量限制後的下一個帳號（`Next`） |
 | `lib/agentstate/` | Native agent 回報、API 提供的值：功能、登入、設定、用量、請求、用量限制停止與重試等待，以及 `ConversationState`（observer 整份收到的對話狀態），連同重新啟動後保留的 `StoredState`。它是末端套件（只用 huma 和 `lib/util`），提供這些值的套件因此不必依賴 `lib/native` |
 | `lib/native/claude`、`codex`、`pi`、`agy` | 每種 agent 協定各一個 adapter |
 | `lib/provider/` | agent 可以用來取代自己供應商的[本機代理讓供應商金鑰不必進入 agent 環境](#模型供應商)：`Provider` 和它的檢查、模型價格（`prices.go`：`ModelPrice`、`PriceTable`、`Source.Prices`）、`Source`（設定檔的 `providers` 區段，有變動就重新讀取，接著是 hub 的；供應商列出的模型保留 10 分鐘），以及 `HubSync`：每分鐘向 hub 取得供應商，以 hub 的 secret 加密（`Seal`、`Open`） |
@@ -138,6 +139,7 @@ flowchart TB
 - `lib/native`、`lib/hub` → `lib/provider` → `lib/userconfig`、`lib/instanceapi`、`lib/agentstate`、
   `lib/pricing`、`lib/atomicfile`
 - `lib/native` → `lib/providerproxy` → `lib/provider`、`lib/agentstate`
+- `cmd/account`、`cmd/server`、`lib/native` → `lib/accounts` → `lib/agenthome`、`lib/atomicfile`
 - `cmd/hub`、`lib/hub` → `lib/instanceapi`、`lib/httpmw`（它不匯入本儲存庫的任何套件）：hub
   不會連同伺服器一起編譯
 - `lib/hub` → `lib/dispatch` → `lib/hostapi`、`lib/github`、`lib/jsonapi`：派工使用 `lib/hostapi` 裡
@@ -550,6 +552,43 @@ flowchart LR
   （`provider.ListModels`）。每個模型的價格是供應商的 document 替它選的 OpenRouter 模型（`openrouter`：
   ID 或 `none`），否則是正規化名稱（小寫，去掉廠商前綴和 `-nvfp4` 這類精度後綴）與該模型相同的那個，只在
   不含 `:`、不以 `~` 開頭的模型裡找，而且只有一個相同時才算。
+
+<a id="帳號"></a>
+
+### 帳號是 agent 指向的目錄
+
+Claude Code 和 Codex 把登入和狀態放在一個目錄中，可以用變數移到別處（`CLAUDE_CONFIG_DIR`、
+`CODEX_HOME`）。帳號（[帳號](agents.zh-TW.md#帳號)）就是這樣一個目錄，
+`~/.agentapi/accounts/<agent>/<name>`（`lib/accounts`），切換帳號就是用另一個值啟動 agent。
+
+- **共用。** `Store.Link` 把帳號中每個共用項目做成指向預設目錄對應項目的 symlink：歷史（Claude
+  Code 的 `projects`、`todos`、`file-history`、`plans` 等；Codex 的 `sessions`、
+  `archived_sessions`、`history.jsonl`、`session_index.jsonl`），預設目錄還沒有時會先建立，讓
+  連結有目標；以及使用者自己的設定（`settings.json`、`CLAUDE.md`、`config.toml`、`AGENTS.md`、
+  `skills` 等），預設目錄有時才連結。帳號自己已有的項目會保留：非空目錄、檔案，或指向別處的連結。
+  以 rename 儲存共用檔案的 agent（Claude Code 的設定、Codex 的 config）會把帳號中的連結換成
+  帳號自己的檔案，之後兩者各自變化，但絕不會寫穿到預設目錄。Codex 的 thread 資料庫透過設為預設
+  目錄的 `CODEX_SQLITE_HOME` 共用。憑證留在帳號中。Claude Code 的 `.claude.json` 記錄登入的
+  帳號，不能共用；`Add` 會從預設目錄的檔案複製 MCP 伺服器、幾項選擇，以及每個專案的信任設定和
+  允許的工具給新帳號，只複製一次。工作階段紀錄放在預設目錄中，所以不論由哪個帳號寫入，
+  `lib/sessions` 和 `lib/agentlog` 都用伺服器自己的環境在那裡讀取。
+- **設定。** `agentstate.Settings.Account` 是 agent 使用的帳號，在有帳號的對話中設定
+  （`native.Config.Accounts`，Claude Code 和 Codex 由 `cmd/server` 的 `accountSource` 提供）；
+  `SettingOptions.Accounts` 列出帳號、是否已登入，以及用量限制到何時為止。選擇的帳號是保存狀態中
+  所選設定的一部分。每次啟動前，對話會解析它（`launchAccount`，不持有鎖，因為 `Env` 會先連結
+  目錄），並以 `Resume.Account` 傳入；Claude Code 和 Codex 的 adapter 把它的 `Env` 加進行程的
+  環境，登入提示也會在指令前加上這個變數。無法再使用的帳號會改用 `default`。
+- **切換。** 換成另一個帳號時，`ApplySettings` 回傳 `ErrProviderRelaunch`，
+  `ApplySettingsAndRelaunch` 就像重新啟動供應商一樣替換 agent：`beginAccountSwitch`
+  （`ReasonAccount`）在同一個工作階段上啟動（`restartResumeLocked`），放下用量限制停止的暫停
+  狀態，並忘掉舊帳號的用量限制。同時改變帳號和供應商會被拒絕。
+- **用量限制。** 用量限制停止會記錄發生的帳號，直到限制重置（`StoredState.AccountLimits`；agent
+  沒說時為一小時）。使用 `Policy.AccountAutoSwitch`（`--account-auto-switch`）時，
+  `autoSwitchAccount` 在不持有對話鎖的情況下列出帳號，接著若停止仍是當初那一次、也沒有回合開始，
+  就選出下一個帳號（`accounts.Next`：在目前帳號之後依序、已登入、未受限制），自行替換 agent
+  （`ReasonAccountLimit`，伺服器的替換可以取代的自動替換），並讓停止的繼續立刻到期。新的 agent
+  就緒後，佇列的 tick 會送出它（`ContinueIfDue`）。這次繼續會被標記（`hold.switched`），所以它
+  再停下時，只有 `--auto-continue` 才會再排定。
 
 <a id="事件與對話狀態"></a>
 

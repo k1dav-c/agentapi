@@ -1007,6 +1007,17 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AccountOption: {
+            /**
+             * Format: date-time
+             * @description When the usage limit that stopped a turn on this account resets, as the agent said; missing when no limit is known to hold. An automatic switch skips the account until then.
+             */
+            limited_until?: string;
+            /** @description Value of the account setting that picks the account: default for the agent's own directory, else the account's name. */
+            name: string;
+            /** @description Whether the account's credentials are there. One without them makes the agent wait for its login, with the command that signs it in. */
+            signed_in: boolean;
+        };
         AgentCLI: {
             /**
              * Format: uri
@@ -2278,6 +2289,8 @@ export interface components {
             total_cost: components["schemas"]["SessionCost"];
         };
         SettingOptions: {
+            /** @description Subscription accounts the agent can run on, default first, then by name (agentapi account add); missing for an agent without accounts (Pi, agy). */
+            accounts?: components["schemas"]["AccountOption"][];
             /** @description Models the agent can switch to on its own provider. */
             models: components["schemas"]["ModelOption"][];
             /** @description Permission modes the agent can switch to; empty when it has none (Pi). */
@@ -2292,6 +2305,8 @@ export interface components {
              * @example https://example.com/schemas/Settings.json
              */
             readonly $schema?: string;
+            /** @description Subscription account the agent runs on: default for the agent's own directory (~/.claude, ~/.codex), else the name of one of the accounts GET /settings lists (agentapi account add). A change starts the agent again on the same session. Missing for an agent without accounts (Pi, agy). */
+            account?: string;
             /** @description Reasoning effort: one of the efforts GET /settings lists for the model, e.g. low, medium or high. */
             effort?: string;
             /** @description Model: the id of one of the models GET /settings lists. */

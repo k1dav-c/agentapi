@@ -12,6 +12,7 @@ import (
 
 	"github.com/spf13/viper"
 
+	"github.com/coder/agentapi/lib/accounts"
 	"github.com/coder/agentapi/lib/filelock"
 	"github.com/coder/agentapi/lib/gitdraft"
 	"github.com/coder/agentapi/lib/httpapi"
@@ -40,6 +41,9 @@ type runningAgent struct {
 	// Code, Codex), which it calls through proxy; nil for the others.
 	providers *provider.Source
 	proxy     *providerproxy.Proxy
+	// accounts are the accounts the agent can switch between (Claude
+	// Code, Codex); nil for the others.
+	accounts native.Accounts
 }
 
 // startAgent prepares the agent's adapter factory for cwd. Nothing is
@@ -59,6 +63,10 @@ func startAgent(opts serverOptions, cwd string, logger *slog.Logger) (*runningAg
 	if agentSpecs[opts.agentType].providers {
 		agent.providers = provider.NewSource(userConfigPath(viper.GetViper()), nil)
 		agent.proxy = providerproxy.New(agent.providers, providerproxy.Options{Logger: logger})
+	}
+	if a := agentSpecs[opts.agentType].accounts; a != "" {
+		store := accounts.Store{Root: accounts.Root(userConfigPath(viper.GetViper())), Agent: a}
+		agent.accounts = accountSource{store: store, logger: logger}
 	}
 	config := nativeAdapterConfig{
 		Program: opts.agent,
@@ -229,4 +237,24 @@ func tailLines(s string, n int) string {
 		lines = lines[len(lines)-n:]
 	}
 	return strings.Join(lines, "\n")
+}
+
+// accountSource gives the conversation the agent's accounts
+// (native.Accounts), logging what couldn't be linked into an account's
+// directory before the agent starts on it.
+type accountSource struct {
+	store  accounts.Store
+	logger *slog.Logger
+}
+
+func (s accountSource) List() ([]accounts.Account, error) { return s.store.List() }
+
+func (s accountSource) Env(name string) ([]string, error) {
+	env, links, err := s.store.Env(name)
+	for _, l := range links {
+		if l.Err != nil {
+			s.logger.Warn("Failed to share an entry with the account", "account", name, "entry", l.Name, "error", l.Err)
+		}
+	}
+	return env, err
 }

@@ -250,3 +250,33 @@ func TestLoginLostMidSession(t *testing.T) {
 		assert.Len(t, sink.State().Results, 2)
 	})
 }
+
+func TestAccountEnvAndLogin(t *testing.T) {
+	t.Parallel()
+	var checks, spawned []procutil.Command
+	factory, err := newFactory(Config{
+		Env: []string{"PATH=/bin", "CLAUDE_CONFIG_DIR=/home/u/.claude"},
+		AuthStatus: func(_ context.Context, c procutil.Command) ([]byte, error) {
+			checks = append(checks, c)
+			return []byte(`{"loggedIn":false}`), errExit1
+		},
+		StartProcess: func(c procutil.Command) (procutil.Process, error) {
+			spawned = append(spawned, c)
+			return newFakeProcess(""), nil
+		},
+		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+	}, 1000)
+	require.NoError(t, err)
+	adapter, err := factory(native.Resume{Account: &native.AccountRun{Name: "work", Env: []string{"CLAUDE_CONFIG_DIR=/home/u/.agentapi/accounts/claude/work"}}})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = adapter.Close() })
+	err = adapter.Start(context.Background(), nativetest.NewSink(t))
+	var login *native.LoginRequiredError
+	require.ErrorAs(t, err, &login)
+	// The account's login, checked and signed in with its directory.
+	assert.Equal(t, "CLAUDE_CONFIG_DIR=/home/u/.agentapi/accounts/claude/work claude auth login", login.Login.Command)
+	assert.Contains(t, login.Login.Message, "(account work)")
+	require.Len(t, checks, 1)
+	assert.Equal(t, "/home/u/.agentapi/accounts/claude/work", native.EnvValue(checks[0].Env, "CLAUDE_CONFIG_DIR"))
+	assert.Empty(t, spawned)
+}

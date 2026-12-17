@@ -149,6 +149,7 @@ func serverConfig(opts serverOptions, agent *runningAgent, stateDB *statedb.DB, 
 			Terminal:    opts.terminal,
 			Policy:      opts.policy,
 			Prices:      prices,
+			Accounts:    agent.accounts,
 		}
 		if agent.providers != nil {
 			config.Native.Providers = agent.providers

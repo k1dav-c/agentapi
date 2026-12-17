@@ -88,6 +88,7 @@ func newFactory(cfg Config, uid int) (native.Factory, error) {
 			a = newAdapter(cfg, args, resume.Ref)
 		}
 		a.launchProvider(resume.Provider)
+		a.account = resume.Account
 		return a, nil
 	}, nil
 }
@@ -167,6 +168,8 @@ type Adapter struct {
 	fork bool
 	// sessionID is the id passed with --session-id for a new session.
 	sessionID string
+	// account is the account Claude Code runs on, nil without accounts.
+	account *native.AccountRun
 
 	// host runs the CLI and the read loop.
 	host   *agentio.Host
@@ -263,6 +266,14 @@ func newUUID() string {
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
 }
 
+// accountEnv is the environment that starts Claude Code on its account.
+func (a *Adapter) accountEnv() []string {
+	if a.account == nil {
+		return nil
+	}
+	return a.account.Env
+}
+
 // Capabilities implements native.Adapter.
 func (a *Adapter) Capabilities() agentstate.Capabilities {
 	return agentstate.Capabilities{Steer: true, Interrupt: true, Resume: !a.args.noPersistence, Images: true, Settings: true}
@@ -279,7 +290,7 @@ func (a *Adapter) Start(ctx context.Context, sink native.Sink) error {
 	cmd := procutil.Command{
 		Program: a.cfg.Program,
 		Args:    buildArgs(a.args, a.sessionID, a.resumeRef, a.fork),
-		Env:     buildEnv(a.cfg.Env, providerEnv...),
+		Env:     buildEnv(a.cfg.Env, append(a.accountEnv(), providerEnv...)...),
 		Dir:     a.cfg.CWD,
 		Logger:  a.log,
 	}

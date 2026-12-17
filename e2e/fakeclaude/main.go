@@ -1,5 +1,6 @@
 // Command fakeclaude plays Claude Code for the native transport's end-to-end
-// tests: `auth status --json` reports a login, and the stream-json mode
+// tests: `auth status --json` reports a login (with $CLAUDE_CONFIG_DIR set,
+// only if .credentials.json is in it), and the stream-json mode
 // (-p --input-format stream-json) answers the control requests AgentAPI
 // sends and each user message with one turn, "Echo: <message>", in the
 // frames a real CLI writes (see lib/native/claude/testdata). Each turn goes
@@ -10,7 +11,8 @@
 // set_model picks; on a provider each turn calls it, POST <base
 // URL>/v1/messages with the token, and its reply says which and what the
 // provider answered, "Echo: <message> [via <base URL> on <model>: <status>
-// <body>]".
+// <body>]". Run with $CLAUDE_CONFIG_DIR set (an account of agentapi
+// account), its reply ends with " [account <the directory's name>]".
 package main
 
 import (
@@ -37,6 +39,12 @@ func main() {
 	args := os.Args[1:]
 	switch {
 	case len(args) >= 2 && args[0] == "auth" && args[1] == "status":
+		if dir := os.Getenv("CLAUDE_CONFIG_DIR"); dir != "" {
+			if _, err := os.Stat(filepath.Join(dir, ".credentials.json")); err != nil {
+				fmt.Println(`{"loggedIn":false,"authMethod":"none"}`)
+				os.Exit(1)
+			}
+		}
 		fmt.Println(`{"loggedIn":true,"authMethod":"claude.ai"}`)
 		return
 	case len(args) == 1 && (args[0] == "--version" || args[0] == "-v"):
@@ -156,6 +164,9 @@ func turn(session, cwd, text string, a agent) []map[string]any {
 	reply := "Echo: " + text
 	if a.base != "" {
 		reply += fmt.Sprintf(" [via %s on %s: %s]", a.base, a.model, a.call())
+	}
+	if dir := os.Getenv("CLAUDE_CONFIG_DIR"); dir != "" {
+		reply += fmt.Sprintf(" [account %s]", filepath.Base(dir))
 	}
 	messageID := "msg_" + strings.ReplaceAll(newID(), "-", "")
 	usage := map[string]any{"input_tokens": 2, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0, "output_tokens": 5}

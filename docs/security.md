@@ -200,6 +200,10 @@ use the development server for that (`bun run dev`, which sends no policy).
 - Read the conversations, subagent steps and costs of the agent's earlier
   sessions in its working directory from the agent's own logs (`~/.claude`,
   `~/.codex`, `~/.pi`), and open any of those sessions.
+- Switch the agent between the [accounts](agents.md#accounts) set up on the machine. A client
+  can't add, sign in or remove an account, nor read its credentials: each account keeps them in its
+  own directory, which Tendyard only checks for the file. The accounts share the session logs and
+  settings, so whoever can read one account's sessions can read all of them.
 - Upload files of up to 100 MB; only images are served back.
 - Change the webhook and restart the agent. The webhook can send the
   conversation (`message.created`, `tool.completed`) to any URL; `GET /webhook` never returns its

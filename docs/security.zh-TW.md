@@ -169,6 +169,9 @@ AGENTAPI_ALLOWED_ORIGINS='https://example.com http://localhost:3000' agentapi se
   API；PDF 只會以 PDF 送出，由聊天介面用 pdf.js 繪製。`GET /files/find` 會列出工作目錄底下路徑結尾相符的檔案路徑。
 - 從 agent 自己的紀錄（`~/.claude`、`~/.codex`、`~/.pi`）讀取它在工作目錄中先前工作階段的對話、
   sub agent 的步驟和花費，並開啟其中任何一個工作階段。
+- 在這台主機上設定好的[帳號](agents.zh-TW.md#帳號)之間切換 agent。用戶端不能新增、登入或移除
+  帳號，也讀不到它的憑證：每個帳號把憑證放在自己的目錄中，Tendyard 只檢查檔案是否存在。帳號之間
+  共用工作階段紀錄和設定，所以能讀取一個帳號工作階段的人，也能讀取所有帳號的。
 - 上傳最大 100 MB 的檔案；只有圖片會回傳。
 - 修改 webhook，以及重新啟動 agent。webhook 可以把對話（`message.created`、
   `tool.completed`）送到任何網址；`GET /webhook` 不會回傳它的 secret。它不會改變

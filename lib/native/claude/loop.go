@@ -256,7 +256,7 @@ func (a *Adapter) handleResult(f *frame) {
 	if result.Error != "" && (authFailed || authFailure(f)) {
 		// Reported before the turn ends, so the failed turn doesn't look
 		// like the end of the problem.
-		a.sink.LoginRequired(loginHint)
+		a.sink.LoginRequired(a.loginHint())
 	}
 	switch {
 	case !inTurn:

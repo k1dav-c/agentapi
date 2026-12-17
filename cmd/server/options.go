@@ -50,7 +50,8 @@ type serverOptions struct {
 	// stateDB keeps the conversation in SQLite (--state-db).
 	stateDB  string
 	terminal bool
-	// policy is the conversation's: --auto-continue and --retry-delays.
+	// policy is the conversation's: --auto-continue,
+	// --account-auto-switch and --retry-delays.
 	policy native.Policy
 	// prices is a JSON file of model prices that adds to the built-in ones.
 	prices  string
@@ -99,7 +100,7 @@ func loadServerOptions(flags flagSource, args []string) (serverOptions, error) {
 		// defaultStateDB, once the agent type is known.
 		stateDB:     stateDBSetting(flags, port),
 		terminal:    flags.GetBool(FlagTerminal),
-		policy:      native.Policy{AutoContinue: flags.GetBool(FlagAutoContinue)},
+		policy:      native.Policy{AutoContinue: flags.GetBool(FlagAutoContinue), AccountAutoSwitch: flags.GetBool(FlagAccountAutoSwitch)},
 		prices:      expandHome(flags.GetString(FlagPrices)),
 		name:        flags.GetString(FlagName),
 		registryDir: expandHome(flags.GetString(FlagRegistryDir)),

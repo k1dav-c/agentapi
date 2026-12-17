@@ -61,6 +61,7 @@ public-url: http://dev-1.vpn:{port}
 | `--state-db` | `~/.agentapi/state/<port>-<agent>-<directory>.db` | SQLite file that keeps the conversation and resumes the agent's session; `{port}` and `{hostname}` are filled in; `off` turns it off; none by default on `--port 0`; see [Persistent sessions](agents.md#persistent-sessions) |
 | `--terminal` | `true` | Shell in the agent's working directory for the chat; see [Terminal](agents.md#terminal) |
 | `--auto-continue` | `false` | Continue a turn stopped by a usage limit once the limit resets; see [Usage limits](agents.md#usage-limits) |
+| `--account-auto-switch` | `false` | When a usage limit stops Claude Code or Codex, continue the turn on the next signed-in [account](#agentapi-account) that isn't limited; see [Accounts](agents.md#accounts) |
 | `--retry-delays` | `30s,1m,2m,5m*12` | Waits before a turn that failed on a transient API error is tried again, one per retry (`5m*12`: twelve times); `off` turns retries off; see [Transient API errors](agents.md#transient-api-errors) |
 | `--prices` | | JSON file of model prices per million tokens, which add to or replace the built-in ones; see [Session costs](agents.md#session-costs) |
 | `-I`, `--initial-prompt` | | First message for the agent; read from stdin when piped |
@@ -178,6 +179,43 @@ frontend  codex   working                http://localhost:3285  Add the settings
 
 `--json` prints the entries and summaries as JSON, `--registry-dir` reads another directory, and
 `--api-token` (or `AGENTAPI_API_TOKEN`) is sent to the instances that need a token.
+
+## `agentapi account`
+
+Manage the subscription accounts Claude Code and Codex can run on; see
+[Accounts](agents.md#accounts). Each account is a directory in `accounts/` beside the config file
+(`~/.agentapi/accounts/<agent>/<name>`); `--config` selects another config file, and so another
+directory. `default` is the agent's own directory and is always there.
+
+```bash
+agentapi account add codex work
+The codex account work is /home/me/.agentapi/accounts/codex/work.
+Shared with /home/me/.codex: sessions, archived_sessions, history.jsonl, session_index.jsonl, config.toml, AGENTS.md, skills.
+
+Sign it in yourself:
+
+  CODEX_HOME=/home/me/.agentapi/accounts/codex/work codex login --device-auth
+
+agentapi account list
+AGENT   ACCOUNT  SIGNED IN  DIRECTORY
+claude  default  yes        /home/me/.claude
+codex   default  yes        /home/me/.codex
+codex   work     yes        /home/me/.agentapi/accounts/codex/work
+```
+
+- `add <claude|codex> <name>` creates the account's directory with links to what the accounts share,
+  and prints the command that signs it in. Names use letters, digits, `.`, `_` and `-`. The history
+  the links point to is created in the default directory if it isn't there yet. Running `add` again
+  links what the default directory has gained since and keeps what the account has of its own: an
+  agent that saves a shared file anew (Claude Code may rewrite `settings.json`) replaces the link with
+  the account's own copy, which `add` names. Remove it and run `add` again to share the default's.
+  The server also links what is missing before it starts the agent on an account.
+- `list [claude|codex]` shows each account and whether its credentials are there: the credentials
+  file (`.credentials.json`, `auth.json`), or for Claude Code on macOS, whose credentials are in the
+  keychain, the account named in `.claude.json`. It doesn't read or check them. `--json` prints JSON.
+- `remove <claude|codex> <name>` removes the account's directory, its credentials included. The
+  links in it go, not the shared logs and settings they point to. A server whose agent runs on the
+  account starts it on `default` next time.
 
 ## `agentapi hub`
 

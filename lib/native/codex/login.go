@@ -19,6 +19,12 @@ var loginHint = agentstate.LoginRequired{
 	Detail:  "Signs in with your ChatGPT plan: open the link it shows, on any device, and enter its one-time code. `codex login` signs in with a browser on this machine instead, and `printenv OPENAI_API_KEY | codex login --with-api-key` uses an API key.",
 }
 
+// loginHint is loginHint for the account the adapter starts the agent
+// on.
+func (a *Adapter) loginHint() agentstate.LoginRequired {
+	return a.account.Login(loginHint, "CODEX_HOME")
+}
+
 // checkLogin asks app-server for its account. No account where the model
 // provider needs an OpenAI login means Codex is not logged in; app-server
 // doesn't read OPENAI_API_KEY, so a key in the environment changes
@@ -41,7 +47,7 @@ func (a *Adapter) checkLogin(ctx context.Context) error {
 	loggedIn := len(resp.Account) > 0 && string(resp.Account) != "null"
 	a.log.Debug("Codex account", "logged_in", loggedIn, "requires_openai_auth", resp.RequiresOpenaiAuth)
 	if !loggedIn && resp.RequiresOpenaiAuth {
-		return &native.LoginRequiredError{Login: loginHint}
+		return &native.LoginRequiredError{Login: a.loginHint()}
 	}
 	return nil
 }
@@ -142,5 +148,5 @@ func (s *loopState) reportLogin(t *turnState) {
 		}
 		t.loginReported = true
 	}
-	s.sink().LoginRequired(loginHint)
+	s.sink().LoginRequired(s.a.loginHint())
 }

@@ -52,6 +52,12 @@ const (
 	// ReasonProvider: a new agent on another model provider
 	// (BeginProviderSwitch).
 	ReasonProvider ReplaceReason = "provider"
+	// ReasonAccount: a new agent on another account, on the same session
+	// (BeginProviderSwitch with an account).
+	ReasonAccount ReplaceReason = "account"
+	// ReasonAccountLimit: the conversation starts a new agent on the next
+	// account after a usage limit stopped a turn (AccountAutoSwitch).
+	ReasonAccountLimit ReplaceReason = "account_limit"
 	// ReasonRecovery: the conversation starts a new agent on the last
 	// known provider after a failed switch (recoverProviderLocked).
 	ReasonRecovery ReplaceReason = "recovery"
@@ -69,9 +75,9 @@ const (
 // the server's own refuse each other.
 func (r ReplaceReason) automatic() bool {
 	switch r {
-	case ReasonExit, ReasonRecovery, ReasonLogin:
+	case ReasonExit, ReasonRecovery, ReasonLogin, ReasonAccountLimit:
 		return true
-	case ReasonRestart, ReasonSwitch, ReasonRelaunch, ReasonProvider:
+	case ReasonRestart, ReasonSwitch, ReasonRelaunch, ReasonProvider, ReasonAccount:
 	}
 	return false
 }
