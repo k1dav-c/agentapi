@@ -344,14 +344,14 @@ func (s hubSettings) equal(other hubSettings) bool {
 	return slices.Equal(s.Favorites, other.Favorites)
 }
 
-// storedInstance is an instance in the database (its record) and in instances.json of a hub before it.
+// storedInstance is an instance in the database: its record, and the columns beside it.
 type storedInstance struct {
 	Record
 	Stopped bool `json:"stopped,omitempty"`
 	// Activity is its activity key (trackActivity): after a restart, a summary that says
 	// what the last one did isn't a change.
 	Activity string `json:"activity,omitempty"`
-	// ConfirmedURL is its confirmedURL. A hub before 3.0.1 ignores it.
+	// ConfirmedURL is its confirmedURL.
 	ConfirmedURL string `json:"confirmed_url,omitempty"`
 	// Work is when the hub saw it working; the store tells a change of it
 	// apart (workLog.track), so kept leaves it out.

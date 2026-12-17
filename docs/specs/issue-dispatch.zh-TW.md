@@ -485,7 +485,7 @@ job 已結束（`done`）時：視為新的一輪開發。遠端與本機分支�
 
 ### 6.4 手動設定（備援）
 
-`agentapi hub serve --github-app-file <path>` 讀入相同格式的 JSON，給無法用瀏覽器完成 manifest flow 的情況（例如 GitHub 帳號設定不允許）。
+（已移除）原本的 `agentapi hub serve --github-app-file <path>` 讀入相同格式的 JSON。5.17 起 hub 把 GitHub App 存在資料庫，這個旗標只在第一次啟動時匯入；它現在已棄用，GitHub App 只能經由 manifest flow 連接。
 
 ### 6.5 之後的調整：Hub settings 的 GitHub 分頁
 

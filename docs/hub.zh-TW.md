@@ -1036,7 +1036,7 @@ secret 預設遮住，按 **Show the secret** 才會顯示；複製按鈕複製�
   不能修改：webhook 決定 hub 把 token 送到哪裡。
 - 以網址加入不會搬動 hub 已有的實例；要先把它移除。
 - `~/.agentapi/hub/hub.db` 保存手動加入的實例的 token、launcher 的 token、供應商的金鑰和 GitHub App
-  的私鑰；它和所在的目錄建立時都只有擁有者能讀取，資料庫之前的 hub 留下的 `*.pre-sqlite` 檔案也是。`~/.agentapi/config.yaml` 保存 hub secret，`agentapi hub join` 也以同樣的權限寫入。
+  的私鑰；它和所在的目錄建立時都只有擁有者能讀取。`~/.agentapi/config.yaml` 保存 hub secret，`agentapi hub join` 也以同樣的權限寫入。
 - 登入時會送出 hub token。hub 請只開在 VPN 上，或放在 HTTPS 後面。
 - 登入 hub 的人能做的事，等同各實例允許的事：送任務、回覆核准、使用終端機，以及更新主機允許
   更新的 Tendyard。hub token 只給你也願意給實例 token 的人。
@@ -1090,10 +1090,9 @@ secret 預設遮住，按 **Show the secret** 才會顯示；複製按鈕複製�
 | **Update Tendyard…** 說更新已關閉 | 這台主機不接受 hub 的更新 | 在那台主機的 `~/.agentapi/config.yaml` 加上 `allow-update: true`，再執行 `agentapi restart --all` |
 | **Update Tendyard…** 要求一次性設定 | Tendyard 無法寫入 binary 所在的目錄，例如 root 擁有的 `/usr/local/bin` | 在那台主機上執行一次畫面上的指令 |
 | 那一列顯示 **Update failed** | 檢查或下載新版時出錯，或新版無法以這個實例的設定啟動 | 滑鼠移上去，或開啟 **Update Tendyard…** 查看錯誤，再試一次。實例會保留原本的程式（見[從 hub 更新](#從-hub-更新)） |
-| 升級後第一次啟動，log 有「The hub's file of instances doesn't parse」 | 匯入的 `instances.json` 損壞，例如手動改壞了 | hub 已把它改名放到一旁（`instances.json.corrupt-<時間>`），從空的清單開始。用 webhook 加入的實例會在下一次 heartbeat 回來。其餘的要找回來，先停掉 hub，把 `hub.db*` 移到一旁，把 `instances.json.bak`（hub 當時看到的檔案）複製成 `instances.json`，再啟動 hub：它會重新匯入這些檔案 |
-| hub 無法啟動：`instances.json is of a newer hub` 或 `hub.db … of a newer hub` | 檔案或資料庫是較新的 hub 寫的 | 改用較新的 hub（見[儲存、備份與降版](#儲存備份與降版)） |
+| hub 無法啟動：`instances.json was written by Tendyard 5.16 or older`（或它的其他檔案，或 `hub.db … written by Tendyard 5.17`） | 目錄裡有資料庫之前的 hub 的檔案，這個 hub 不匯入它們 | 先用 Tendyard 5.24 在那裡啟動一次讓它匯入，再換成這個 hub（見[儲存、備份與降版](#儲存備份與降版)）；或把檔案移到一旁，從空的狀態開始 |
+| hub 無法啟動：`hub.db … of a newer hub` | 資料庫是較新的 hub 寫的 | 改用較新的 hub（見[儲存、備份與降版](#儲存備份與降版)） |
 | hub 無法啟動：`hub.db is in use by another hub`（或 `<name>.db`） | 另一個 hub 正在用同一個 `--state` | 停掉另一個 hub，或給這個 hub 自己的 `--state`，例如 `--state ~/.agentapi/hub/test.json` |
-| hub 的 log 有「The hub keeps its state in its database and doesn't read this file」 | `hub.db` 旁又出現資料庫之前的 hub 的 JSON 檔案，例如手動放回去的 | 不用處理：狀態在資料庫裡。若要改成重新匯入這些檔案，先停掉 hub，再把 `hub.db*` 移到一旁 |
 | Issues 裡某台主機一直離線，hub 的 log 有 "Refused a host event with another launcher's token than the machine's" | hub 會把主機名稱綁定到它第一次帶來的 launcher token。launcher 換了 token（刪掉了 `~/.agentapi/host.token`，或主機重新安裝），或是另一台持有 hub secret 的機器冒用這個名稱 | 是你自己的主機時：先停掉它的 job，等它顯示離線後在 [Issues](#issues) 按它的 **×** 移除，下一次 heartbeat 就會重新加入。不是你的主機時，更換 hub 的 `--secret`，再讓你的主機重新 join |
 | 主機沒出現在 Issues，或一直離線；hub 的 log 有 "Refused a host event with a URL the hub doesn't call" | launcher 回報的網址是 hub 不會呼叫的：loopback（在 hub 這台主機上以 `localhost` 加入）、link-local，或含有帳號密碼（見 [`agentapi host`](#agentapi-host)） | 用 hub 的內網位址讓主機加入（`agentapi hub join http://<hub 的內網位址>:3290/hooks …`）再重新啟動 launcher，或設定 `host` 區段的 `public-url`；hub 這台主機上的 launcher，也可以改用 `--allow-loopback-launchers` 啟動 hub |
 | issue 停在 **Starting** 好幾分鐘 | 主機正在 clone 或 fetch 大的 repo（最多 10 分鐘），之後再等 agent 最多 1 分鐘 | 稍候；主機上的 `~/.agentapi/jobs/<owner>~<repo>~<issue>/agentapi.log` 有 agent 這端的紀錄。hub 沒收到回應的啟動，會在主機下一次 heartbeat 時改為工作中或失敗 |
@@ -1112,13 +1111,13 @@ Tendyard 的 log 會記下傳送失敗的 webhook。
 | `--no-token` | `false` | 不需登入：連得到 hub 的人都能進入（只用在另一層登入後面） |
 | `--secret` | `AGENTAPI_HUB_SECRET` | Tendyard 為事件簽章用的 secret；必填 |
 | `--instance-token` | `AGENTAPI_HUB_INSTANCE_TOKEN`，否則 `AGENTAPI_API_TOKEN` | 送給 Tendyard 的 API token |
-| `--state` | `~/.agentapi/hub/instances.json` | hub 的狀態：資料庫在它旁邊、以它命名（`instances.json` 是 `hub.db`，`<name>.json` 是 `<name>.db`），第一次啟動時匯入這個檔案（以及資料庫之前的 hub 的其他檔案）（見[儲存、備份與降版](#儲存備份與降版)） |
+| `--state` | `~/.agentapi/hub/instances.json` | hub 的狀態：資料庫在它旁邊、以它命名（`instances.json` 是 `hub.db`，`<name>.json` 是 `<name>.db`）（見[儲存、備份與降版](#儲存備份與降版)） |
 | `--port` | `3290` | 監聽的 port |
 | `--bind` | 所有介面 | 監聽的位址，例如 VPN 位址 |
 | `--allowed-hosts` | 任何名稱 | 瀏覽器開啟 hub 用的名稱，IP 位址和 `localhost` 以外（以逗號分隔，`*` 表示任何名稱）；實例的事件不受限制 |
 | `--log-level` | `AGENTAPI_HUB_LOG_LEVEL`，否則 `info` | 記錄的最低層級：`debug`、`info`、`warn` 或 `error` |
 | `--dispatch-token` | `AGENTAPI_HUB_DISPATCH_TOKEN` | 用戶端（GitHub workflow 的 runner）呼叫 `POST /api/dispatch` 用的 token，不能做別的事（見 [Issues](#issues)） |
-| `--github-app-file` | `--state` 旁的 `github-app.json` | 資料庫之前的 hub 的 GitHub App 檔案，只匯入一次；`/github/connect` 註冊的 app 存在資料庫裡 |
+| `--github-app-file` | `--state` 旁的 `github-app.json` | 已棄用：5.17 之前的 hub 的 GitHub App 檔案，還沒有資料庫的 hub 看到它就不啟動；`/github/connect` 註冊的 app 存在資料庫裡 |
 | `--push-service-hosts` | 瀏覽器的推播服務 | 除了 Google、Apple、Mozilla 和 Microsoft 的推播服務，hub 還會送[推播](#推播)到的主機：主機名稱，或以 `.domain` 表示它的子網域（以逗號分隔） |
 | `--allow-loopback-launchers` | `false` | 允許呼叫 loopback 位址上的 launcher，例如在 hub 這台主機上、以 `localhost` 加入的 launcher（[`agentapi host`](#agentapi-host)） |
 | `--allow-loopback-instances` | `AGENTAPI_HUB_ALLOW_LOOPBACK_INSTANCES`，否則 `false` | 允許連到 loopback 位址上的 Tendyard 實例，例如在 hub 這台主機上、以 `localhost` 加入、位於 `http://127.0.0.1:3284` 的實例；沒設時這種實例會顯示無法連線（見[實例位址](#instance-addresses)） |
@@ -1273,7 +1272,6 @@ case 的 HTTP 狀態（例如 `not_found`）；`error` 和 `message` 相同。
 | `~/.agentapi/config.yaml` | `agentapi hub join` | hub 的 webhook 和 `allow-update`，每個 `agentapi server` 都會讀取 |
 | `~/.agentapi/instances/` | `agentapi server` | 這台主機上執行中的實例，供 `join` 和 `agentapi list` 使用 |
 | `~/.agentapi/hub/hub.db` | `agentapi hub serve` | hub 的 SQLite 資料庫（0600，hub 執行時旁邊會有 `hub.db-wal`；`--state <name>.json` 則是 `<name>.db`）：hub 記得的實例、它們的群組和釘選、各自最近一次變動的時間、最近 7 天各自工作的區段、hub 最後一次讀到各自摘要的網址，以及手動加入的實例的 token；[我的最愛](#我的最愛)；最近 366 天逐小時（UTC）的[活動](#活動)，含依 UTC 日期的細目和派工的數字；簽章仍有效的事件的 delivery ID；[issue 派工](#issues)的主機（含 launcher 的 token）和 job；GitHub App 與它的私鑰；[模型供應商](#模型供應商)和它們的金鑰；[推播](#推播)金鑰（VAPID）和裝置；以及 OpenRouter 價格的副本 |
-| `~/.agentapi/hub/*.json.pre-sqlite` | `agentapi hub serve` | 資料庫之前的 hub 的 JSON 檔案（`instances.json`、`activity.json`、`instances.deliveries.json`、`dispatch.json`、`github-app.json`、`providers.json`、`push.json`、`openrouter.json`），保留第一次啟動匯入時的樣子，供降版使用 |
 | `~/.agentapi/hub-providers.json` | `agentapi server` | 每台主機上、設定檔旁邊：hub 上次回應的供應商，以 hub 的 secret 加密；下次啟動時在 hub 回應前先拿來用 |
 
 ### 儲存、備份與降版
@@ -1285,33 +1283,17 @@ hub 把它知道的一切保存在 `--state` 旁的一個資料庫，以 `--stat
 `--state` 相同的第二個 hub 無法啟動。`--state` 不同的 hub 可以放在同一個目錄，各用各的資料庫
 （`--state hub.json` 會和預設的 hub 共用 `hub.db`，所以別在它旁邊用這個名稱）。較新的 hub 的資料庫會讓較舊的 hub 停下，以免不認得那些資料表的 hub 寫入它。
 
-**5.17 的 hub** 不論 `--state` 是什麼，資料庫都叫 `hub.db`。預設 `--state` 的 hub 會繼續使用它。
-`--state` 是其他名稱的 hub，第一次啟動時若那個 `hub.db` 是它自己的，就把它改名為 `<name>.db`，只做一次：
-所謂自己的，是 5.17 匯入時把它的 `--state` 檔案改名成了 `<name>.json.pre-sqlite`，而且還沒有較新的 hub
-認領它（資料庫會記下它屬於哪個 `--state` 檔案）。否則 hub 會建立自己的資料庫，並在 log 記下「a hub.db
-of 5.17 in its directory names no --state file」和 `mv` 指令；若那個 `hub.db` 確實是它的，請先停下 hub 再執行。
-
-**升級後第一次啟動**時，hub 會在一個 transaction 裡匯入資料庫之前的 hub 在那個目錄留下的 JSON 檔案，
-再把每個檔案改名為 `<name>.json.pre-sqlite`。它自己的 `--state` 檔案和 `<name>.deliveries.json` 進它自己的
-資料庫；目錄裡所有 hub 共用的檔案（`activity.json`、`dispatch.json`、`github-app.json`、`providers.json`、
-`push.json`、`openrouter.json`）由第一個匯入的 hub 拿走，下一個 hub 會看到它們已經改名。無法解析的檔案照舊處理：`instances.json` 和
-`activity.json` 會移到一旁（`.corrupt-<時間>`），hub 不帶它們啟動；delivery ID 和 OpenRouter 的清單
-直接捨棄；損壞或較新的 `dispatch.json`、`github-app.json`、`providers.json` 或 `push.json` 會讓 hub
-停下，什麼都不匯入、也不改名。匯入後就不會再讀這些檔案：若有檔案又出現在資料庫旁，hub 會記下警告。
+**5.16 以前的 hub** 用的是 JSON 檔案（`instances.json`、`activity.json`、`instances.deliveries.json`、
+`dispatch.json`、`github-app.json`、`providers.json`、`push.json`、`openrouter.json`）。這個 hub 不讀它們：
+還沒有資料庫的 hub 若在 `--state` 旁看到其中任何一個，就不啟動，並指出是哪個檔案。先用 Tendyard 5.24
+在那個目錄啟動一次，讓它把檔案匯入資料庫，再換成這個 hub。`--state` 是其他名稱的 5.17 hub 在
+`<name>.json.pre-sqlite` 旁留下的 `hub.db` 也一樣：5.18 到 5.24 會把它改名為 `<name>.db`，只做一次。
 
 **備份**：停掉 hub 後複製 `hub.db`；停止的 hub 不會留下 `hub.db-wal`。hub 執行中時，改用
 `sqlite3 ~/.agentapi/hub/hub.db ".backup /path/to/hub-backup.db"` 取得一致的副本。還原時先停掉 hub，
 用副本取代 `hub.db`，並刪掉 `hub.db-wal` 和 `hub.db-shm`（若有）。
 
-**降版**到資料庫之前的 hub：
-
-1. 停掉 hub。
-2. 把 `hub.db`、`hub.db-wal` 和 `hub.db-shm` 移到一旁。
-3. 把每個 `<name>.json.pre-sqlite` 改回 `<name>.json`。
-4. 啟動舊版的 hub。
-
-舊版 hub 拿到的是升級當時的狀態：之後的變動（新的實例、我的最愛、活動、job、升級後才連接的 GitHub App）
-只在移到一旁的資料庫裡。把資料庫放回去再升級，會沿用它原本的內容；沒放回去的話，hub 會重新匯入 JSON 檔案。
+**降版**：停掉 hub，再用舊版的程式在同一個資料庫上啟動：5.17 起的每個 hub 都讀得懂它，而較新的 hub 的資料庫會讓較舊的 hub 停下。
 
 <a id="限制"></a>
 

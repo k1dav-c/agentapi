@@ -265,6 +265,29 @@ export const startProcess = (name, cwd, env, args, program = binary) => {
   servers.push({name, child, exited, log: () => log});
 };
 
+// seedHubDatabase gives the hub's database next to state what a demo can't run long enough to have:
+// a first start of the hub (with args) makes it, and seed writes its rows through node:sqlite once
+// that hub stopped.
+export const seedHubDatabase = async (cwd, env, state, args, seed) => {
+  const child = spawn(binary, ['hub', 'serve', '--bind', '127.0.0.1', '--port', '0', '--state', state, ...args],
+    {cwd, env, stdio: ['ignore', 'pipe', 'pipe']});
+  let out = '';
+  child.stdout.on('data', chunk => { out += chunk; });
+  const exited = new Promise(resolve => child.once('exit', resolve));
+  await poll(async () => out.includes('Hub listening'), 'the hub to make its database');
+  child.kill('SIGTERM');
+  await exited;
+  const {DatabaseSync} = await import('node:sqlite');
+  const db = new DatabaseSync(path.join(path.dirname(state), 'hub.db'));
+  try {
+    db.exec('BEGIN');
+    seed(db);
+    db.exec('COMMIT');
+  } finally {
+    db.close();
+  }
+};
+
 export const poll = async (check, label, ms = 40_000) => {
   const deadline = Date.now() + ms;
   do {
@@ -356,7 +379,7 @@ export async function startDemoHub({root, env, hubPort, instancePort}) {
   const hubHome = path.join(root, 'hub-home');
   await mkdir(hubHome, {recursive: true});
   const hubEnv = {...env, HOME: hubHome};
-  // The hub's file as a hub that has watched them for a week keeps it: how long each one worked
+  // The hub's database as a hub that has watched them for a week keeps it: how long each one worked
   // (hours in the last 24 hours, and in the 6 days before), which a demo can't run that long. The
   // hub knows each instance by its ID, <hostname>:<port>, and takes it over when it joins.
   const hubWork = {
@@ -365,16 +388,21 @@ export async function startDemoHub({root, env, hubPort, instancePort}) {
   };
   const seededAt = Math.floor(Date.now() / 1000);
   const ago = hours => seededAt - Math.round(hours * 3600);
-  await writeFile(path.join(hubHome, 'instances.json'), JSON.stringify({version: 1, instances: hubSetup.map((instance, i) => {
-    const [day, before] = hubWork[instance.name];
-    const spans = [];
-    if (before > 0) spans.push([ago(72 + before), ago(72)]);
-    if (day > 0) spans.push([ago(3 + day), ago(3)]);
-    return {id: `${os.hostname()}:${instancePort + i}`, url: `http://127.0.0.1:${instancePort + i}`, source: 'webhook',
-      last_seen: new Date(seededAt * 1000).toISOString(), changed_at: new Date(seededAt * 1000).toISOString(), work: {spans}};
-  })}), {mode: 0o600});
+  const state = path.join(hubHome, 'instances.json');
+  await seedHubDatabase(root, hubEnv, state, ['--token', hubToken, '--secret', hubSecret], db => {
+    const instance = db.prepare('INSERT INTO instances (id, record) VALUES (?, ?)');
+    const span = db.prepare('INSERT INTO work_spans (instance_id, start, end) VALUES (?, ?, ?)');
+    for (const [i, {name}] of hubSetup.entries()) {
+      const id = `${os.hostname()}:${instancePort + i}`;
+      const at = new Date(seededAt * 1000).toISOString();
+      instance.run(id, JSON.stringify({id, url: `http://127.0.0.1:${instancePort + i}`, source: 'webhook', last_seen: at, changed_at: at}));
+      const [day, before] = hubWork[name];
+      if (before > 0) span.run(id, ago(72 + before), ago(72));
+      if (day > 0) span.run(id, ago(3 + day), ago(3));
+    }
+  });
   startProcess('hub', root, hubEnv, ['hub', 'serve', '--bind', '127.0.0.1', '--port', String(hubPort),
-    '--token', hubToken, '--secret', hubSecret, '--state', path.join(hubHome, 'instances.json'),
+    '--token', hubToken, '--secret', hubSecret, '--state', state,
     // The push settings' shots subscribe a stand-in browser at push.invalid, which takes nothing.
     '--push-service-hosts', 'push.invalid',
     // The demo instances listen on this machine's loopback.

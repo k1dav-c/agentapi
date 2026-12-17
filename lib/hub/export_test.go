@@ -52,7 +52,7 @@ func newTrackedStore(path string, logger *slog.Logger, clock quartz.Clock) (*tra
 	)
 	if path != "" {
 		var err error
-		if storage, err = OpenStorage(path, StorageOptions{Logger: logger, Now: func() time.Time { return clock.Now() }}); err != nil {
+		if storage, err = OpenStorage(path, StorageOptions{Logger: logger}); err != nil {
 			return nil, err
 		}
 		db = storage.db
