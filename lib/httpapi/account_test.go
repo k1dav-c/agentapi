@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/coder/agentapi/lib/accounts"
+	"github.com/coder/agentapi/lib/agentstate"
 	"github.com/coder/agentapi/lib/convstate"
 	"github.com/coder/agentapi/lib/httpapi"
 	"github.com/coder/agentapi/lib/native"
@@ -224,4 +225,26 @@ func TestAccounts_CreateNeedsTheToken(t *testing.T) {
 	_ = resp.Body.Close()
 	assert.Equal(t, http.StatusUnauthorized, resp.StatusCode)
 	assert.NoDirExists(t, acc.Dir("other"))
+}
+
+func TestAccounts_SwitchToANewAccountWaitsForItsLogin(t *testing.T) {
+	acc := scratchAccounts(t)
+	n := newNativeServerConfig(t, func(a *nativetest.Adapter) {
+		configurableAdapter(a)
+		// An agent on an account without credentials finds no login.
+		if a.Account != nil && a.Account.Name == "new" {
+			a.StartErr = &native.LoginRequiredError{Login: agentstate.LoginRequired{Agent: "Claude Code", Message: "Claude Code is not logged in.", Command: "claude auth login"}}
+		}
+	}, func(config *httpapi.ServerConfig) { config.Native.Accounts = acc })
+	require.Equal(t, http.StatusCreated, n.do(http.MethodPost, "/accounts", map[string]any{"name": "new"}, nil))
+
+	var got httpapi.SettingsResponse
+	require.Equal(t, http.StatusOK, n.do(http.MethodPut, "/settings", map[string]any{"account": "new"}, &got.Body))
+	assert.Equal(t, "new", got.Body.Settings.Account)
+	assert.Empty(t, got.Body.Options.Models, "the agent that knows them waits")
+	assert.Equal(t, []native.AccountOption{{Name: "default", SignedIn: true}, {Name: "new"}, {Name: "work", SignedIn: true}}, got.Body.Options.Accounts)
+
+	var status convstate.StatusChangeBody
+	n.do(http.MethodGet, "/status", nil, &status)
+	assert.NotNil(t, status.LoginRequired)
 }

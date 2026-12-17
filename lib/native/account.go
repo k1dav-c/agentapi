@@ -89,9 +89,9 @@ func (c *Conversation) withAccountLocked(settings agentstate.Settings) agentstat
 	return settings
 }
 
-// accountOptions are the accounts the agent can switch to, nil without
-// accounts.
-func (c *Conversation) accountOptions() []AccountOption {
+// AccountOptions are the accounts the agent can switch to, nil without
+// accounts. Unlike SettingOptions, it needs no running agent.
+func (c *Conversation) AccountOptions() []AccountOption {
 	if c.cfg.Accounts == nil {
 		return nil
 	}

@@ -393,7 +393,7 @@ func (c *Conversation) SettingOptions(ctx context.Context) (SettingOptions, erro
 	if _, ok := configurable.(ProviderRunner); ok {
 		options.Providers = c.providerOptions(ctx)
 	}
-	options.Accounts = c.accountOptions()
+	options.Accounts = c.AccountOptions()
 	// What the agent learned with them can complete its settings, e.g. the
 	// effort a model uses by default.
 	settings := configurable.Settings()

@@ -234,7 +234,32 @@ func (s *Server) updateSettings(ctx context.Context, input *UpdateSettingsReques
 	if err := settingsError(err); err != nil {
 		return nil, err
 	}
+	if input.Body.Account != "" {
+		if resp, ok := s.awaitingAccountLogin(input.Body.Account); ok {
+			return resp, nil
+		}
+	}
 	return s.settingsResponse(ctx)
+}
+
+// awaitingAccountLogin is the answer to a switch to the account name that
+// isn't signed in: the agent started on it waits for its login, so only
+// the accounts are known of the options. ok is false while the agent runs.
+func (s *Server) awaitingAccountLogin(name string) (*SettingsResponse, bool) {
+	if s.native.LoginRequired() == nil {
+		return nil, false
+	}
+	resp := &SettingsResponse{}
+	resp.Body.Settings = s.native.Settings()
+	// The agent waiting for the login runs on it; the settings say so
+	// once it started.
+	resp.Body.Settings.Account = name
+	resp.Body.Options = native.SettingOptions{
+		PermissionModes: []agentstate.PermissionMode{},
+		Models:          []native.ModelOption{},
+		Accounts:        s.native.AccountOptions(),
+	}
+	return resp, true
 }
 
 // prepareProviderRelaunch begins a switch of providers or accounts with a
@@ -451,7 +476,7 @@ func (s *Server) registerNativeRoutes() {
 	})
 	huma.Put(s.api, "/settings", s.updateSettings, func(o *huma.Operation) {
 		o.Summary = "Change the agent's settings"
-		o.Description = "Changes the settings that are set in the body and leaves the others: `permission_mode` (bypass, auto, ask or plan, as the agent offers), `model` (one of the model ids GET /settings lists) and `effort` (one of the model's efforts), `provider` (default or one of the providers GET /settings lists) and `account` (default or one of the accounts GET /settings lists). A provider or account change starts the agent again on the same session; change them one at a time (400 otherwise), and not during a turn (409). A change made during a turn may apply from the next one (Codex). The agent that replaces this one after a restart, a new login or an AgentAPI restart (with --state-db) gets the chosen settings too. Returns 400 for a value a setting can't take and 409 while the agent restarts or waits for a login."
+		o.Description = "Changes the settings that are set in the body and leaves the others: `permission_mode` (bypass, auto, ask or plan, as the agent offers), `model` (one of the model ids GET /settings lists) and `effort` (one of the model's efforts), `provider` (default or one of the providers GET /settings lists) and `account` (default or one of the accounts GET /settings lists). A provider or account change starts the agent again on the same session; change them one at a time (400 otherwise), and not during a turn (409). A change made during a turn may apply from the next one (Codex). A switch to an account that isn't signed in answers once the agent waits for its login (`login_required` in GET /status), with only the accounts in `options`. The agent that replaces this one after a restart, a new login or an AgentAPI restart (with --state-db) gets the chosen settings too. Returns 400 for a value a setting can't take and 409 while the agent restarts or waits for a login."
 		o.Errors = []int{400, 409}
 	})
 	huma.Post(s.api, "/compact", s.compact, func(o *huma.Operation) {
