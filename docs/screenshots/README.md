@@ -98,6 +98,7 @@ device scale factor of 1.
 | [attachments.png](attachments.png) | An image attached in the composer |
 | [explorer-index.png](explorer-index.png) | The Explorer's Index tab, each task with its state |
 | [explorer-links.png](explorer-links.png) | The Explorer's Links tab |
+| [explorer-changes.png](explorer-changes.png) | The Explorer's Changes tab: the uncommitted changes and a commit message `native-demo` drafted |
 | [explorer-session.png](explorer-session.png) | The Explorer's Session tab asking for a second click to restart |
 | [file-viewer.png](file-viewer.png) | The file viewer's File tab on `index.html` |
 | [file-preview.png](file-preview.png) | The preview of `index.html` |
