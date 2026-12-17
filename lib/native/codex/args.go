@@ -183,11 +183,11 @@ func parseArgs(args []string, cwd string) (launchOptions, error) {
 		}
 		switch {
 		case rejectedFlags[name] != "":
-			return opts, fmt.Errorf("codex flag %s is not supported with --transport native: %s", name, rejectedFlags[name])
+			return opts, fmt.Errorf("codex flag %s is not supported: Tendyard runs codex app-server: %s", name, rejectedFlags[name])
 		case strings.HasPrefix(arg, "-"):
-			return opts, fmt.Errorf("codex flag %s is not supported with --transport native", name)
+			return opts, fmt.Errorf("codex flag %s is not supported: Tendyard runs codex app-server", name)
 		default:
-			return opts, fmt.Errorf("codex argument %q is not supported with --transport native: "+
+			return opts, fmt.Errorf("codex argument %q is not supported: Tendyard runs codex app-server: "+
 				"subcommands and prompts can't be combined with app-server (use --initial-prompt for a first message)", arg)
 		}
 	}
