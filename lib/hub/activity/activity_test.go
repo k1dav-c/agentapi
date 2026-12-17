@@ -1,8 +1,6 @@
 package activity
 
 import (
-	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -64,8 +62,7 @@ func TestActivityPrune(t *testing.T) {
 }
 
 // The activity in the database: read back the same; an hour that became
-// final while the hub didn't run adds up when it starts again; an
-// activity.json that doesn't parse is moved aside and not imported.
+// final while the hub didn't run adds up when it starts again.
 func TestActivityFile(t *testing.T) {
 	dir := t.TempDir()
 	now := time.Date(2026, 11, 3, 9, 30, 0, 0, time.UTC)
@@ -91,14 +88,4 @@ func TestActivityFile(t *testing.T) {
 	assert.InDelta(t, 2.0, later.hours[now.Add(-47*time.Hour).Truncate(time.Hour).Unix()].usd, 1e-9)
 	require.NoError(t, closeLater())
 
-	damaged := t.TempDir()
-	path := filepath.Join(damaged, "activity.json")
-	require.NoError(t, os.WriteFile(path, []byte("{nope"), 0o600))
-	fresh, closeFresh, err := openActivity(damaged, now)
-	require.NoError(t, err)
-	assert.Empty(t, fresh.hours)
-	matches, err := filepath.Glob(path + ".corrupt-*")
-	require.NoError(t, err)
-	assert.Len(t, matches, 1)
-	require.NoError(t, closeFresh())
 }

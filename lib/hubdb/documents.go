@@ -2,13 +2,11 @@ package hubdb
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
-	"log/slog"
-	"os"
+	"fmt"
 	"sync"
 	"time"
-
-	"github.com/coder/agentapi/lib/jsonstate"
 )
 
 // Querier is what reads: the database, or a transaction.
@@ -42,23 +40,31 @@ func PutDocument(tx Execer, name string, version int, data []byte) error {
 	return err
 }
 
-// LoadDocument reads the document name into v under policy (its version
-// and what a damaged one does, as its file had) and reports whether there
-// was one; nil db keeps none.
-func LoadDocument(db *DB, name string, v any, policy jsonstate.Options) (bool, error) {
+// LoadDocument reads the document name, of version, into v and reports
+// whether there was one; nil db keeps none. One that doesn't parse, or is
+// of another version, is an error, or with drop left out (false): a cache
+// the hub fills again.
+func LoadDocument(db *DB, name string, version int, v any, drop bool) (bool, error) {
 	if db == nil {
 		return false, nil
 	}
-	data, _, err := GetDocument(db.SQL(), name)
+	data, kept, err := GetDocument(db.SQL(), name)
 	if err != nil || data == nil {
 		return false, err
 	}
-	if err := jsonstate.Decode(name+" in "+db.Path(), data, v, policy); err != nil {
-		var version *jsonstate.VersionError
-		if policy.OnDamaged == jsonstate.Fail || (errors.As(err, &version) && version.Newer() && policy.NewerFails) {
-			return false, err
+	switch {
+	case kept != version:
+		err = fmt.Errorf("read %s in %s: version %d, this hub reads %d", name, db.Path(), kept, version)
+	default:
+		if err = json.Unmarshal(data, v); err != nil {
+			err = fmt.Errorf("read %s in %s: %w", name, db.Path(), err)
 		}
-		return false, nil
+	}
+	if err != nil {
+		if drop {
+			return false, nil
+		}
+		return false, err
 	}
 	return true, nil
 }
@@ -70,30 +76,6 @@ func SaveDocument(db *DB, name string, version int, data []byte) error {
 		return nil
 	}
 	return db.Update(func(tx *sql.Tx) error { return PutDocument(tx, name, version, data) })
-}
-
-// ImportDocument imports a file the database keeps whole, as the document
-// name of version, under its policy, read into a new value of its type
-// (newValue) as the hub reads it: one that fails stops the hub; one
-// dropped or moved aside is left out.
-func ImportDocument(name string, version int, policy jsonstate.Options, newValue func() any, logger *slog.Logger) func(*sql.Tx, string) (bool, error) {
-	return func(tx *sql.Tx, path string) (bool, error) {
-		res, err := jsonstate.Load(path, newValue(), policy)
-		if err != nil {
-			return false, err
-		}
-		if !res.Loaded {
-			if res.Damaged != nil {
-				logger.Warn("A file of the hub doesn't parse; not imported", "file", path, "moved_to", res.MovedTo, "error", res.Damaged)
-			}
-			return false, nil
-		}
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return false, err
-		}
-		return true, PutDocument(tx, name, version, data)
-	}
 }
 
 // GetMeta returns the meta value key, "" when there is none.
@@ -113,7 +95,7 @@ func PutMeta(tx Execer, key, value string) error {
 }
 
 // DocumentWriter writes a document from its snapshot in the background, as
-// a Part: Mark, Flush and Close, the interface of jsonstate.Writer.
+// a Part: Mark, Flush and Close.
 type DocumentWriter struct {
 	marker   *Marker
 	name     string

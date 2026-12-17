@@ -111,15 +111,8 @@ answers 401.
    the command as `join` printed it, and ask the user before you run it. If they agree but `sudo`
    asks for a password you can't give, have them run it.
 
-   An update restarts the instance. Since 5.19 each instance keeps a state DB by default, which
-   keeps its whole conversation, queued messages included, across the restart. If
-   `agentapi --version` is below 5.19 and `~/.agentapi/config.yaml` has no `state-db`, suggest
-   this line, which gives each Tendyard a file of its own, and ask before you add it; it applies
-   when they next start:
-
-   ```yaml
-   state-db: ~/.agentapi/state/{port}.db
-   ```
+   An update restarts the instance. Each instance keeps a state DB by default, which keeps its
+   whole conversation, queued messages included, across the restart.
 
 4. **Check it.**
 

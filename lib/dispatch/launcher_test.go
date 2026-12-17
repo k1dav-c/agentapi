@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
-	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -76,7 +75,7 @@ func TestLauncherAddressRefused(t *testing.T) {
 	now := time.Date(2026, 11, 8, 10, 0, 0, 0, time.UTC)
 	newHub := func(allowLoopback bool) *Service {
 		s, err := New(Config{
-			StatePath: filepath.Join(t.TempDir(), "dispatch.json"), Secret: "hub-secret",
+			Store: &memStore{}, Secret: "hub-secret",
 			Now: func() time.Time { return now }, Location: time.UTC, AllowLoopback: allowLoopback,
 		})
 		require.NoError(t, err)

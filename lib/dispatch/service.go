@@ -2,27 +2,20 @@ package dispatch
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 	"net/http"
-	"os"
 	"sync"
 	"time"
 
 	"github.com/coder/agentapi/lib/github"
 	"github.com/coder/agentapi/lib/hostapi"
-	"github.com/coder/agentapi/lib/jsonstate"
 )
 
 // Config is how the dispatch runs.
 type Config struct {
 	// Store keeps the machines and jobs and the GitHub App: the hub's
-	// database. Without it, StatePath keeps the machines and jobs
-	// (dispatch.json; empty keeps none) and AppPath the GitHub App
-	// (github-app.json).
-	Store     Store
-	StatePath string
-	AppPath   string
+	// database. Without it, they are kept in memory only.
+	Store Store
 	// Secret is the hub's: the launchers sign their events and token
 	// requests with it.
 	Secret string
@@ -91,12 +84,10 @@ type Service struct {
 	// it goes on: the package's tests' seam for what happens meanwhile.
 	reserved func()
 
-	// persist writes the state file in the background (saveLocked marks
-	// it); nil keeps none. writeState is the package's disk seam;
-	// production uses jsonstate.WriteFile.
-	persist    StateWriter
-	writeState func(string, []byte) error
-	closeOnce  sync.Once
+	// persist writes the state in the background (saveLocked marks it);
+	// nil keeps none.
+	persist   StateWriter
+	closeOnce sync.Once
 }
 
 // Timings.
@@ -105,7 +96,7 @@ const (
 	deliveryTTL = 24 * time.Hour
 	// keepJobs is how long an ended or failed job stays, for its spend.
 	keepJobs = 30 * 24 * time.Hour
-	// writeDelay gathers the changes of the state file into one write.
+	// writeDelay gathers the changes of the state into one write.
 	writeDelay = 200 * time.Millisecond
 	// missedHeartbeats a machine may miss before it counts as offline.
 	missedHeartbeats = 3
@@ -142,30 +133,10 @@ func New(config Config) (*Service, error) {
 		hosts: map[string]*Host{}, jobs: map[string]*Job{}, deliveries: map[string]time.Time{},
 		states: map[string]time.Time{}, tokenRequests: map[string]time.Time{},
 		subs: map[chan struct{}]struct{}{}, onlineSeen: map[string]bool{},
-		writeState: jsonstate.WriteFile,
-		machines:   newMachines(config.Now),
+		machines: newMachines(config.Now),
 	}
 	if config.Store != nil {
 		return s, s.openStore(config.Store)
-	}
-	if config.StatePath != "" {
-		data, err := os.ReadFile(config.StatePath)
-		if err != nil && !errors.Is(err, os.ErrNotExist) {
-			return nil, err
-		}
-		if err := s.loadState(config.StatePath, data); err != nil {
-			return nil, err
-		}
-	}
-	if config.AppPath != "" {
-		app, err := LoadApp(config.AppPath)
-		if err != nil {
-			return nil, err
-		}
-		s.app = app
-	}
-	if config.StatePath != "" {
-		s.persist = s.newWriter(writeDelay)
 	}
 	return s, nil
 }

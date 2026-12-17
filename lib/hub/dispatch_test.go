@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -40,10 +39,8 @@ func TestHubDispatch(t *testing.T) {
 	}))
 	defer launcher.Close()
 
-	dir := t.TempDir()
-	d, err := dispatch.New(dispatch.Config{StatePath: filepath.Join(dir, "dispatch.json"), AppPath: filepath.Join(dir, "github-app.json"), Secret: hubSecret, DispatchToken: "dispatch-token", AllowLoopback: true})
+	d, err := dispatch.New(dispatch.Config{Secret: hubSecret, DispatchToken: "dispatch-token", AllowLoopback: true})
 	require.NoError(t, err)
-	// Stops its writes before the directory is removed.
 	t.Cleanup(d.Close)
 	config := following("")
 	config.Dispatch = d
@@ -157,10 +154,8 @@ func TestHubSendsAJobItsLaunchersToken(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(hostapi.StartResponse{Job: hostapi.JobInfo{Key: "acme/widget#3", Agent: "claude", InstanceID: "pve~acme~widget~3", ServerID: summary.Instance.ServerID, State: hostapi.JobRunning}, Created: true})
 	}))
 	defer launcher.Close()
-	dir := t.TempDir()
-	d, err := dispatch.New(dispatch.Config{StatePath: filepath.Join(dir, "dispatch.json"), Secret: hubSecret, DispatchToken: "dispatch-token", AllowLoopback: true})
+	d, err := dispatch.New(dispatch.Config{Secret: hubSecret, DispatchToken: "dispatch-token", AllowLoopback: true})
 	require.NoError(t, err)
-	// Stops its writes before the directory is removed.
 	t.Cleanup(d.Close)
 	config := following("")
 	config.InstanceToken = "not-the-launchers"

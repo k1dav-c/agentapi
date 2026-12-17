@@ -349,6 +349,11 @@ export interface components {
              * @constant
              */
             max_providers: 50;
+            /**
+             * @description The oldest Tendyard release the hub supports on an instance; the page marks an older one unsupported.
+             * @constant
+             */
+            min_instance_version: "5.20.0";
         };
         Instance: {
             agent_type: string;
@@ -650,8 +655,6 @@ export interface components {
             enable?: boolean;
             /** @description The push service's URL for this browser (https). */
             endpoint: string;
-            /** @description For a new device: push the finished tasks too. Its settings are changed with PATCH /api/push/devices/{id}. */
-            finished?: boolean;
             keys: components["schemas"]["WebPushKeys"];
             /** @description What the device is, as the page names it (such as iPhone · Home Screen); at most 60 characters. */
             label?: string;
@@ -943,4 +946,5 @@ export const hubLimits = {
   max_favorites: 100,
   max_group_name: 40,
   max_providers: 50,
+  min_instance_version: "5.20.0",
 } as const satisfies components["schemas"]["HubLimits"];

@@ -25,7 +25,7 @@ import {
 } from "@/lib/hub-spend";
 import {providerAmount, providerUsageLabel} from "@/lib/provider-usage";
 import {DEFAULT_PROVIDER} from "@/lib/session-settings";
-import {parseVersion, versionTotals, type VersionRelation} from "@/lib/hub-version";
+import {parseVersion, unsupportedVersion, versionTotals, type VersionRelation} from "@/lib/hub-version";
 import {formatWork, workSeconds, workTitle, workTotals} from "@/lib/hub-work";
 import {olderUpdates} from "@/lib/hub-update";
 import {cn} from "@/lib/utils";
@@ -513,10 +513,6 @@ export function WorkCard({instances, onOpen, fold}: {instances: HubInstance[]; o
 // Versions card.
 const relationNote: Partial<Record<VersionRelation, string>> = {same: "the hub's", newer: "newer than the hub"};
 
-// The first release whose AgentAPIs restart in place, which
-// agentapi update --restart needs.
-const RESTARTS_IN_PLACE = "v2.1.0";
-
 // VersionsCard is the AgentAPI versions of the agents the hub follows: how
 // many run each, on which machines, and how many run an older one than the
 // hub, with a button that updates those it can and how to update the
@@ -557,7 +553,7 @@ export function VersionsCard({root, instances, hubVersion}: {root: string; insta
               <tr key={count.version} className="border-t">
                 <td className="py-2 pr-4 whitespace-nowrap">
                   <span className="font-medium tabular-nums">{count.version ? `v${count.version}` : "Not reported"}</span>
-                  {count.relation === "older" && <OlderMark className="ml-2 text-xs" />}
+                  {count.relation === "older" && <OlderMark unsupported={unsupportedVersion(count.version)} className="ml-2 text-xs" />}
                   {relationNote[count.relation] && <span className="ml-2 text-xs text-muted-foreground">{relationNote[count.relation]}</span>}
                 </td>
                 <td className="max-w-0 py-2 pr-4 text-xs text-muted-foreground">
@@ -580,8 +576,8 @@ export function VersionsCard({root, instances, hubVersion}: {root: string; insta
             <UpdateOlder root={root} older={older} />
             {byHand > 0 && (
               <p>
-                To update: <code className="font-mono text-[12px] text-foreground">sudo agentapi update --restart</code> on machines with {RESTARTS_IN_PLACE} or later (no{" "}
-                <code className="font-mono text-[12px] text-foreground">sudo</code> if the binary is yours); before {RESTARTS_IN_PLACE}, update, then restart each instance once.
+                To update: <code className="font-mono text-[12px] text-foreground">sudo agentapi update --restart</code> on each machine (no{" "}
+                <code className="font-mono text-[12px] text-foreground">sudo</code> if the binary is yours).
               </p>
             )}
           </div>

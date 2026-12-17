@@ -6,7 +6,6 @@ package hub
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -19,10 +18,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Masterminds/semver/v3"
 	"github.com/spf13/cobra"
 
-	"github.com/coder/agentapi/internal/version"
 	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/netaddr"
 	"github.com/coder/agentapi/lib/registry"
@@ -146,7 +143,7 @@ func joinCmd() *cobra.Command {
 			if allowUpdate {
 				reportUpdates(out)
 			}
-			return applyToRunning(cmd.Context(), out, opts, webhookChange{URL: hubURL, Events: &events, Secret: &secret, PublicURL: publicURL, ExpandedURL: expandedURL})
+			return applyToRunning(cmd.Context(), out, opts, webhookChange{URL: hubURL, Events: &events, Secret: &secret, PublicURL: publicURL})
 		},
 	}
 	opts.addFlags(cmd)
@@ -159,8 +156,7 @@ func joinCmd() *cobra.Command {
 }
 
 // expandIP is publicURL with {ip} filled in as the AgentAPIs fill it in
-// now, for the checks and for those too old to fill it in; it says what
-// {ip} is.
+// now, for the checks; it says what {ip} is.
 func expandIP(out io.Writer, hubURL, publicURL string) (string, error) {
 	if !instanceapi.HasIP(publicURL) {
 		return publicURL, nil
@@ -314,47 +310,14 @@ type webhookChange struct {
 	URL    string
 	Events *[]string
 	Secret *string
-	// PublicURL, if set, may hold {port}, {hostname} and {ip}.
+	// PublicURL, if set, may hold {port}, {hostname} and {ip}, which the
+	// AgentAPIs fill in again whenever the machine's address changes.
 	PublicURL string
-	// ExpandedURL is PublicURL with {ip} filled in, for the AgentAPIs that
-	// can't fill it in themselves (supportsIP).
-	ExpandedURL string
 }
 
 // resolveIP is the address {ip} stands for on the route to the hub.
 var resolveIP = func(hubURL string) (string, error) {
 	return (&netaddr.Resolver{}).Resolve(netaddr.Target(hubURL))
-}
-
-// ipSince is the last release whose AgentAPIs can't fill in {ip}
-// themselves.
-var ipSince = semver.MustParse("2.1.2")
-
-// supportsIP reports whether an AgentAPI of version fills in {ip} in its
-// public URL itself: one of a release after 2.1.2, a development build,
-// or one at least as new as this agentapi.
-func supportsIP(agentapiVersion, own string) bool {
-	if agentapiVersion == "" {
-		return false
-	}
-	if agentapiVersion == own {
-		return true
-	}
-	v, err := semver.NewVersion(agentapiVersion)
-	if err != nil {
-		return false
-	}
-	if unreleased(v) || v.GreaterThan(ipSince) {
-		return true
-	}
-	ownVersion, err := semver.NewVersion(own)
-	return err == nil && !unreleased(ownVersion) && !v.LessThan(ownVersion)
-}
-
-// unreleased reports whether v is of a build without a release version
-// (0.0.0-dev).
-func unreleased(v *semver.Version) bool {
-	return v.Major() == 0 && v.Minor() == 0 && v.Patch() == 0
 }
 
 // applyToRunning changes the webhook of the AgentAPIs running on this
@@ -365,18 +328,18 @@ func applyToRunning(ctx context.Context, out io.Writer, opts options, change web
 		return err
 	}
 	if len(entries) == 0 {
-		_, _ = fmt.Fprintln(out, "No running AgentAPI is registered here. Ones that started before AgentAPI 1.2 aren't: restart them to apply.")
+		_, _ = fmt.Fprintln(out, "No running AgentAPI is registered here.")
 		return nil
 	}
 	var failed []string
 	for _, entry := range entries {
-		note, err := applyTo(ctx, entry, opts.apiToken, change)
+		err := applyTo(ctx, entry, opts.apiToken, change)
 		if err != nil {
 			failed = append(failed, displayName(entry))
 			_, _ = fmt.Fprintf(out, "  %s (%s): %v\n", displayName(entry), entry.URL, err)
 			continue
 		}
-		_, _ = fmt.Fprintf(out, "  %s (%s): applied%s\n", displayName(entry), entry.URL, note)
+		_, _ = fmt.Fprintf(out, "  %s (%s): applied\n", displayName(entry), entry.URL)
 	}
 	if len(failed) > 0 {
 		return fmt.Errorf("couldn't change %s now; they apply the config file when they restart", strings.Join(failed, ", "))
@@ -384,11 +347,11 @@ func applyToRunning(ctx context.Context, out io.Writer, opts options, change web
 	return nil
 }
 
-// applyTo changes entry's webhook, and returns a note on how it applied.
-func applyTo(ctx context.Context, entry registry.Entry, token string, change webhookChange) (string, error) {
+// applyTo changes entry's webhook.
+func applyTo(ctx context.Context, entry registry.Entry, token string, change webhookChange) error {
 	var current webhookConfig
 	if err := call(ctx, entry, token, http.MethodGet, nil, &current); err != nil {
-		return "", err
+		return err
 	}
 	body := map[string]any{
 		"url":             change.URL,
@@ -401,18 +364,10 @@ func applyTo(ctx context.Context, entry registry.Entry, token string, change web
 	if change.Secret != nil {
 		body["secret"] = *change.Secret
 	}
-	note := ""
 	if change.PublicURL != "" {
-		// The template, for an AgentAPI that fills in {ip} again whenever
-		// the machine's address changes; for an older one, the address now.
-		publicURL := change.PublicURL
-		if instanceapi.HasIP(publicURL) && !supportsIP(entry.Version, version.Version) {
-			publicURL = cmp.Or(change.ExpandedURL, publicURL)
-			note = fmt.Sprintf("; too old for {ip}, it reports %s until it restarts", instanceapi.ExpandPublicURL(publicURL, entry.Port))
-		}
-		body["public_url"] = instanceapi.ExpandPublicURL(publicURL, entry.Port)
+		body["public_url"] = instanceapi.ExpandPublicURL(change.PublicURL, entry.Port)
 	}
-	return note, call(ctx, entry, token, http.MethodPut, body, nil)
+	return call(ctx, entry, token, http.MethodPut, body, nil)
 }
 
 // call sends a request to /webhook of the AgentAPI entry names: at its

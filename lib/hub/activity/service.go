@@ -12,14 +12,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
-
-	"github.com/coder/agentapi/lib/jsonstate"
 )
-
-// activityPolicy is activity.json's (jsonstate.Load), which the hub
-// imports once: statistics, not what the hub needs to run; moved aside,
-// of a newer hub too, and the hub starts a new one.
-var activityPolicy = jsonstate.Options{Version: activityVersion, OnDamaged: jsonstate.Aside, KeepBak: true}
 
 // WireTypes are the bodies of the activity's routes, for the hub's schema.
 var WireTypes = []reflect.Type{

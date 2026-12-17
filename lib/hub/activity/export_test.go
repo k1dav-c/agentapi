@@ -1,10 +1,8 @@
 package activity
 
 import (
-	"database/sql"
 	"errors"
 	"log/slog"
-	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -33,40 +31,15 @@ func (a *Activity) countJob(before, after jobRound, now time.Time) {
 	a.countJobLocked(before, after, now)
 }
 
-// openDB opens the hub's database in dir at now, importing activity.json
-// there the first time and renaming it, as the hub's storage does.
-func openDB(dir string, now time.Time) (*hubdb.DB, error) {
-	logger := slog.New(slog.DiscardHandler)
-	db, err := hubdb.Open(filepath.Join(dir, hubdb.FileName), logger)
-	if err != nil {
-		return nil, err
-	}
-	path := Path(filepath.Join(dir, "instances.json"))
-	if _, err := os.Stat(path); err != nil {
-		return db, nil
-	}
-	imported := false
-	if err := db.Update(func(tx *sql.Tx) error {
-		var err error
-		imported, err = Import(tx, path, logger, now)
-		return err
-	}); err != nil {
-		_ = db.Close()
-		return nil, err
-	}
-	if imported {
-		if err := os.Rename(path, path+".pre-sqlite"); err != nil {
-			_ = db.Close()
-			return nil, err
-		}
-	}
-	return db, nil
+// openDB opens the hub's database in dir.
+func openDB(dir string) (*hubdb.DB, error) {
+	return hubdb.Open(filepath.Join(dir, hubdb.FileName), slog.New(slog.DiscardHandler))
 }
 
-// openActivity opens the activity in the database in dir at now (which
-// imports activity.json there the first time); close closes both.
+// openActivity opens the activity in the database in dir at now; close
+// closes both.
 func openActivity(dir string, now time.Time) (a *Activity, close func() error, err error) {
-	db, err := openDB(dir, now)
+	db, err := openDB(dir)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -81,7 +54,7 @@ func openActivity(dir string, now time.Time) (a *Activity, close func() error, e
 // with the database, which the test closes or kills.
 func openActivityStorage(t *testing.T, dir string, now time.Time) (*Activity, *hubdb.DB) {
 	t.Helper()
-	db, err := openDB(dir, now)
+	db, err := openDB(dir)
 	require.NoError(t, err)
 	a, err := New(db, now)
 	require.NoError(t, err)

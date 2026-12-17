@@ -8,13 +8,10 @@ import (
 	"html/template"
 	"net/http"
 	"net/url"
-	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/coder/agentapi/lib/atomicfile"
 	"github.com/coder/agentapi/lib/github"
 	"github.com/coder/agentapi/lib/hostapi"
 	"github.com/coder/agentapi/lib/jsonapi"
@@ -199,17 +196,6 @@ func (s *Service) saveApp(app *github.App) error {
 			return err
 		}
 		if err := s.config.Store.SaveApp(data); err != nil {
-			return err
-		}
-	} else if s.config.AppPath != "" {
-		data, err := json.MarshalIndent(app, "", "  ")
-		if err != nil {
-			return err
-		}
-		if err := os.MkdirAll(filepath.Dir(s.config.AppPath), 0o700); err != nil {
-			return err
-		}
-		if err := atomicfile.Write(s.config.AppPath, ".github-app-*", data); err != nil {
 			return err
 		}
 	}

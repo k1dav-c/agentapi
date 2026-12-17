@@ -11,13 +11,13 @@ import {MachineCard} from "./machine-card";
 // One task so far, seen at 9:00.
 const summary = (overrides: Partial<Summary> = {}): Summary => baseSummary({tasks: 1, seen_at: "2026-11-01T09:00:00Z", ...overrides});
 
-// An agent on dev-1, in the directory home, running AgentAPI 3.1.0.
+// An agent on dev-1, in the directory home, running AgentAPI 8.1.0.
 const agent = (port: number, agentType: string, overrides: Partial<HubInstance> = {}): HubInstance =>
   hubInstance(`dev-1:${port}`, {
     name: "home",
     hostname: "dev-1",
     agent_type: agentType,
-    agentapi_version: "3.1.0",
+    agentapi_version: "8.1.0",
     last_seen: "2026-11-01T09:59:00Z",
     summary: summary({title: "Nothing to do"}),
     ...overrides,
@@ -41,7 +41,7 @@ const card = (instances: HubInstance[], selected?: string, hostname = "dev-1", o
   const section = order === "recent" ? " recent" : "Group";
   return renderToStaticMarkup(
     <FixedHubClock now={Date.parse("2026-11-01T10:00:00Z")}>
-      <HubListContext.Provider value={{hubVersion: "3.1.0", root: "", groups: [], prefix, jobs: new Map(), actions}}>
+      <HubListContext.Provider value={{hubVersion: "8.1.0", root: "", groups: [], prefix, jobs: new Map(), actions}}>
         <MachineCard card={`${section}\nhost ${hostname}`} machine={machine} order={order} selected={selected} />
       </HubListContext.Provider>
     </FixedHubClock>,
@@ -59,10 +59,10 @@ describe("MachineCard", () => {
     // The name alone on its line; the tabs (the picked one labelled, the
     // others their marks), then what the agents share; the directory's name,
     // which the machine's doesn't say, in the panel.
-    expect(shown).toContain(" dev-1 Claude Tendyard v3.1.0");
+    expect(shown).toContain(" dev-1 Claude Tendyard v8.1.0");
     expect(shown).toContain("Deploy the release home $4.20");
     // The version and the spend of the machine, once: $4.20 and $1.00 in the last 24 hours.
-    expect(html.match(/>v3\.1\.0</g)).toHaveLength(1);
+    expect(html.match(/>v8\.1\.0</g)).toHaveLength(1);
     expect(shown).toContain("$5.20 /24h");
     expect(html).toContain('role="tablist" aria-label="Agents on dev-1"');
     expect(tabs(html)).toEqual(["*dev-1:3284", "dev-1:3285"]);
@@ -113,10 +113,10 @@ describe("MachineCard", () => {
   });
 
   test("a name or version the agents don't share shows in the panel", () => {
-    const pi = agent(3286, "pi", {name: "site", agentapi_version: "3.0.0"});
+    const pi = agent(3286, "pi", {name: "site", agentapi_version: "8.0.0"});
     const shown = text(card([pi, claude]));
     expect(shown).not.toContain("dev-1 home");
-    expect(shown).toContain("site Tendyard v3.0.0, older than the hub (v3.1.0) v3.0.0 older");
+    expect(shown).toContain("site Tendyard v8.0.0, older than the hub (v8.1.0) v8.0.0 older");
   });
 
   test("a name the machine's name says already shows nowhere", () => {

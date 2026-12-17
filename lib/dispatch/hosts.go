@@ -195,9 +195,6 @@ func (s *Service) HostEvent(eventType string, data json.RawMessage) error {
 		s.logger.Info("A machine's launcher joined", "host", d.Hostname, "url", d.URL)
 		h = &Host{Token: d.Token}
 		s.hosts[d.Hostname] = h
-	case h.Token == "":
-		// Kept by a hub that didn't pin the token.
-		h.Token = d.Token
 	case !hmac.Equal([]byte(d.Token), []byte(h.Token)):
 		s.logger.Warn("Refused a host event with another launcher's token than the machine's", "host", d.Hostname, "url", d.URL, "event", eventType)
 		return fmt.Errorf("the machine %s has another launcher's token: forget the machine on the hub to admit this launcher", d.Hostname)

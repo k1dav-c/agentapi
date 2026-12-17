@@ -1147,6 +1147,11 @@
             "const": 50,
             "description": "The most model providers the hub keeps.",
             "type": "integer"
+          },
+          "min_instance_version": {
+            "const": "5.20.0",
+            "description": "The oldest Tendyard release the hub supports on an instance; the page marks an older one unsupported.",
+            "type": "string"
           }
         },
         "required": [
@@ -1155,7 +1160,8 @@
           "max_favorite_text",
           "max_favorite_id",
           "max_providers",
-          "max_group_name"
+          "max_group_name",
+          "min_instance_version"
         ],
         "type": "object"
       },
@@ -1957,10 +1963,6 @@
           "endpoint": {
             "description": "The push service's URL for this browser (https).",
             "type": "string"
-          },
-          "finished": {
-            "description": "For a new device: push the finished tasks too. Its settings are changed with PATCH /api/push/devices/{id}.",
-            "type": "boolean"
           },
           "keys": {
             "$ref": "#/components/schemas/WebPushKeys"

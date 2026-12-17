@@ -14,7 +14,7 @@ const chat = join(import.meta.dir, "..");
 export async function hubSchemaTS(): Promise<string> {
   const schema = JSON.parse(readFileSync(join(chat, "..", "lib", "hub", "hub-schema.json"), "utf8"));
   const types = astToString(await openapiTS(schema));
-  const limits = schema.components.schemas.HubLimits.properties as Record<string, {const: number}>;
+  const limits = schema.components.schemas.HubLimits.properties as Record<string, {const: number | string}>;
   const values = Object.entries(limits)
     .map(([name, limit]) => `  ${name}: ${JSON.stringify(limit.const)},`)
     .join("\n");

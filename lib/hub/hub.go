@@ -247,8 +247,8 @@ func (h *Hub) Run(ctx context.Context) {
 		}
 	}
 	if len(refused) > 0 {
-		// A hub before 5.18 reached them; this one doesn't without the
-		// flag, and says so once here and on each one's row.
+		// The hub doesn't reach them without the flag, and says so once
+		// here and on each one's row.
 		h.logger.Error("The hub doesn't reach instances on its own machine (loopback) without "+loopbackInstancesFlag+
 			" (AGENTAPI_HUB_ALLOW_LOOPBACK_INSTANCES=1); they show unreachable until it is set", "instances", strings.Join(refused, ", "))
 	}

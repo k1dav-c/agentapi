@@ -7,7 +7,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -306,34 +305,6 @@ func TestPushRefusesOtherEndpoints(t *testing.T) {
 
 func TestPushClientFollowsNoRedirect(t *testing.T) {
 	assert.ErrorIs(t, newPushClient().CheckRedirect(nil, nil), http.ErrUseLastResponse)
-}
-
-// A hub of 5.8 kept its devices without a token: the next one adopts them
-// with its token, and keeps their settings.
-func TestPushDevicesOf58Stay(t *testing.T) {
-	dir := t.TempDir()
-	state := filepath.Join(dir, "instances.json")
-	key, err := webpush.GenerateKey()
-	require.NoError(t, err)
-	encoded, err := webpush.EncodePrivateKey(key)
-	require.NoError(t, err)
-	sub := newBrowser(t).subscription("/old")
-	data, err := json.Marshal(map[string]any{"vapid_private_key": encoded, "subscriptions": []any{map[string]any{
-		"endpoint": sub.Endpoint, "keys": sub.Keys, "finished": true, "created_at": "2026-11-23T09:30:00Z",
-	}}})
-	require.NoError(t, err)
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "push.json"), data, 0o600))
-
-	h, err := New(Config{Token: "t", Secret: "s", StatePath: state})
-	require.NoError(t, err)
-	subs := listed(t, h)
-	require.Len(t, subs, 1)
-	assert.True(t, subs[0].Finished)
-	assert.Equal(t, pushTokenID("t"), subs[0].TokenID)
-	require.NoError(t, h.Close())
-	again, err := New(Config{Token: "t", Secret: "s", StatePath: state})
-	require.NoError(t, err)
-	assert.Len(t, listed(t, again), 1)
 }
 
 // A device removed from another device's settings stays removed: its page

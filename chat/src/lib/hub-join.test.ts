@@ -111,14 +111,14 @@ describe("joinPrompt", () => {
     );
   });
 
-  test("updates from the hub: --allow-update, the one-time setup and the state DB, each asked first", () => {
+  test("updates from the hub: --allow-update and the one-time setup, asked first", () => {
     const prompt = joinPrompt(options({allowUpdate: true}));
     expect(prompt).toContain("- Updates from the hub: yes, join with --allow-update");
     expect(prompt).not.toContain("run sudo agentapi update first");
     expect(prompt).toContain("--public-url 'http://{ip}:{port}' --allow-update\n");
     expect(prompt).toContain("explain the one-time setup it prints");
     expect(prompt).toContain("ask me before you run it");
-    expect(prompt).toContain("   state-db: ~/.agentapi/state/{port}.db");
+    expect(prompt).not.toContain("state-db");
     expect(prompt).toContain("whether the hub can update them");
 
     const without = joinPrompt(options());

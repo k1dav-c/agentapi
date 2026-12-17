@@ -1,8 +1,9 @@
 // The AgentAPI versions: the hub's own and each instance's, to tell the
 // instances that run an older release than the hub, whose machines need
-// an update.
+// an update, and those older than the oldest the hub supports.
 
 import type {HubInstance} from "./hub";
+import {hubLimits} from "./hub-schema";
 
 // parseVersion reads a release's version: major, minor and patch, with or
 // without a leading v. A development build (0.0.0-dev, or
@@ -49,6 +50,13 @@ export function versionRelation(version: string | undefined, hubVersion: string 
   return order === undefined ? "unknown" : order < 0 ? "older" : order > 0 ? "newer" : "same";
 }
 
+// unsupportedVersion reports whether a release is older than the oldest
+// the hub supports on an instance (hubLimits.min_instance_version): the
+// hub dropped what it needs, so it may not work with the hub.
+export function unsupportedVersion(version: string | undefined): boolean {
+  return (compareVersions(version, hubLimits.min_instance_version) ?? 0) < 0;
+}
+
 // olderThanHub reports whether an instance the hub follows runs an older
 // release than the hub. One it doesn't follow now (stopped, unreachable,
 // connecting) shows the version it ran last, which says nothing of the one
@@ -63,6 +71,7 @@ export function olderThanHub(instance: HubInstance, hubVersion: string | undefin
 export function versionTitle(version: string, hubVersion: string | undefined, lastKnown = false): string {
   const name = `Tendyard v${version}`;
   if (lastKnown) return `Last known: ${name}`;
+  if (unsupportedVersion(version)) return `${name}, older than v${hubLimits.min_instance_version}: the hub no longer supports it; update it`;
   switch (versionRelation(version, hubVersion)) {
     case "older":
       return `${name}, older than the hub (v${hubVersion})`;
