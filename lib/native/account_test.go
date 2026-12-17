@@ -342,17 +342,31 @@ func TestAccountSwitchRacesTheLoginWhileWaiting(t *testing.T) {
 			}()
 			wg.Wait()
 
-			// Whichever came first, the agent runs on work, which the
-			// status says, and every other agent was closed.
-			require.Eventually(t, func() bool { return c.Idle() && factory.Last().Account.Name == "work" }, 5*time.Second, time.Millisecond)
+			// Whichever came first, one agent is left open, on work, and
+			// the status says so. The retry RetryLogin woke may still make
+			// an adapter after the switch: it finds its generation gone and
+			// closes it unstarted, so the open one needn't be the last made.
+			var live *nativetest.Adapter
+			require.Eventually(t, func() bool {
+				live = nil
+				for _, a := range factory.Adapters() {
+					if a.Closed() {
+						continue
+					}
+					if live != nil {
+						return false
+					}
+					live = a
+				}
+				return c.Idle() && live != nil && live.Sink() != nil
+			}, 5*time.Second, time.Millisecond)
+			assert.Equal(t, "work", live.Account.Name)
 			assert.Nil(t, c.LoginRequired())
 			assert.Equal(t, "work", c.Settings().Account)
 			assert.Equal(t, "work", statusAccount(rec))
-			adapters := factory.Adapters()
-			for _, a := range adapters[:len(adapters)-1] {
-				assert.True(t, a.Closed(), "an agent on %s", a.Account.Name)
-			}
-			assert.False(t, factory.Last().Closed())
+			// It is the agent the conversation uses.
+			require.NoError(t, c.StartTurn(ctx, native.Input{Text: "hello"}))
+			assert.Equal(t, []native.Input{{Text: "hello"}}, live.Turns())
 		})
 	}
 }
