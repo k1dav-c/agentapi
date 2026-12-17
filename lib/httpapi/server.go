@@ -205,6 +205,9 @@ type NativeConfig struct {
 	// provider (sessions.Config.Providers); nil records none, and every
 	// Claude Code call is the agent's own.
 	ProviderLedger *providerlog.Ledger
+	// Accounts are the subscription accounts the agent can switch
+	// between (Claude Code, Codex: lib/accounts); nil offers none.
+	Accounts native.Accounts
 	// Policy is the conversation's: whether it continues a turn a usage
 	// limit stopped, and how long it waits before it tries a failed turn
 	// again or starts an agent that exited again.
@@ -508,6 +511,7 @@ func newNativeConversation(config ServerConfig, restored restoredState, emitter 
 		State:             restored.state,
 		Policy:            config.Native.Policy,
 		Providers:         config.Native.Providers,
+		Accounts:          config.Native.Accounts,
 		InitialMessages:   restored.messages,
 		InitialPrompt:     config.InitialPrompt,
 		InitialPromptSent: config.InitialPromptSent,

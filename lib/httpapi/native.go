@@ -237,9 +237,9 @@ func (s *Server) updateSettings(ctx context.Context, input *UpdateSettingsReques
 	return s.settingsResponse(ctx)
 }
 
-// prepareProviderRelaunch begins a switch of providers with a new agent,
-// which continues the session, or with carry starts a new one with the
-// conversation's text, the conversation staying as it is: under s.mu, as
+// prepareProviderRelaunch begins a switch of providers or accounts with a
+// new agent, which continues the session, or with carry starts a new one
+// with the conversation's text, the conversation staying as it is: under s.mu, as
 // any replacement begins, in the conversation's settings lock (see
 // native.RelaunchPrepare). It returns what starts the new agent, which
 // runs without either lock; meanwhile the supervisor says the agent
@@ -253,7 +253,7 @@ func (s *Server) prepareProviderRelaunch(begin native.ProviderRelaunch) (func() 
 	replacement, err := begin()
 	switch {
 	case errors.Is(err, native.ErrTurnActive):
-		return nil, huma.Error409Conflict("the agent is working on a turn or compacting its context; switch providers once it is done")
+		return nil, huma.Error409Conflict("the agent is working on a turn or compacting its context; switch providers or accounts once it is done")
 	case errors.Is(refusal(err), errStopping), errors.Is(err, errRestarting):
 		return nil, huma.Error409Conflict(refusal(err).Error())
 	case err != nil:
@@ -264,7 +264,7 @@ func (s *Server) prepareProviderRelaunch(begin native.ProviderRelaunch) (func() 
 		case errors.Is(err, errStopping), errors.Is(err, native.ErrSuperseded):
 			return huma.Error409Conflict(err.Error())
 		case err != nil:
-			return huma.Error500InternalServerError(fmt.Sprintf("the agent failed to start on the provider: %v", err))
+			return huma.Error500InternalServerError(fmt.Sprintf("the agent failed to start on the provider or account: %v", err))
 		}
 		return nil
 	}, nil

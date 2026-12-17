@@ -40,6 +40,8 @@ type Settings struct {
 	Effort         string         `json:"effort,omitempty" doc:"Reasoning effort: one of the efforts GET /settings lists for the model, e.g. low, medium or high."`
 	// Provider is empty for an agent that can't run on another provider.
 	Provider string `json:"provider,omitempty" doc:"Model provider the agent runs on: default for its own (Claude Code's Anthropic login or key, Codex's OpenAI login or config), else the id of one of the providers GET /settings lists. Missing for an agent that can't switch providers (Pi)."`
+	// Account is empty for an agent without accounts.
+	Account string `json:"account,omitempty" doc:"Subscription account the agent runs on: default for the agent's own directory (~/.claude, ~/.codex), else the name of one of the accounts GET /settings lists (agentapi account add). A change starts the agent again on the same session. Missing for an agent without accounts (Pi, agy)."`
 }
 
 // ProviderDefault is the Provider setting of an agent on its own provider.
@@ -61,6 +63,9 @@ func (s Settings) Merge(o Settings) Settings {
 	}
 	if o.Provider != "" {
 		s.Provider = o.Provider
+	}
+	if o.Account != "" {
+		s.Account = o.Account
 	}
 	return s
 }

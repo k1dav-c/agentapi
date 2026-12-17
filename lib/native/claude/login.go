@@ -21,6 +21,12 @@ var loginHint = agentstate.LoginRequired{
 	Detail:  "Uses your Claude subscription; add --console to bill an Anthropic Console account instead. On a machine without a browser, `claude setup-token` creates a token for CLAUDE_CODE_OAUTH_TOKEN.",
 }
 
+// loginHint is loginHint for the account the adapter starts the agent
+// on.
+func (a *Adapter) loginHint() agentstate.LoginRequired {
+	return a.account.Login(loginHint, "CLAUDE_CONFIG_DIR")
+}
+
 // authStatusTimeout bounds `claude auth status`.
 const authStatusTimeout = 10 * time.Second
 
@@ -83,7 +89,7 @@ func (a *Adapter) checkLogin(ctx context.Context, env []string) error {
 	if loggedIn {
 		return nil
 	}
-	return &native.LoginRequiredError{Login: loginHint}
+	return &native.LoginRequiredError{Login: a.loginHint()}
 }
 
 // authFailure reports whether a failed result is a login problem: an

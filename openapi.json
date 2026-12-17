@@ -1,6 +1,29 @@
 {
   "components": {
     "schemas": {
+      "AccountOption": {
+        "additionalProperties": false,
+        "properties": {
+          "limited_until": {
+            "description": "When the usage limit that stopped a turn on this account resets, as the agent said; missing when no limit is known to hold. An automatic switch skips the account until then.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "name": {
+            "description": "Value of the account setting that picks the account: default for the agent's own directory, else the account's name.",
+            "type": "string"
+          },
+          "signed_in": {
+            "description": "Whether the account's credentials are there. One without them makes the agent wait for its login, with the command that signs it in.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "signed_in"
+        ],
+        "type": "object"
+      },
       "AgentCLI": {
         "additionalProperties": false,
         "properties": {
@@ -2358,6 +2381,13 @@
       "SettingOptions": {
         "additionalProperties": false,
         "properties": {
+          "accounts": {
+            "description": "Subscription accounts the agent can run on, default first, then by name (agentapi account add); missing for an agent without accounts (Pi, agy).",
+            "items": {
+              "$ref": "#/components/schemas/AccountOption"
+            },
+            "type": "array"
+          },
           "models": {
             "description": "Models the agent can switch to on its own provider.",
             "items": {
@@ -2394,6 +2424,10 @@
             "example": "https://example.com/schemas/Settings.json",
             "format": "uri",
             "readOnly": true,
+            "type": "string"
+          },
+          "account": {
+            "description": "Subscription account the agent runs on: default for the agent's own directory (~/.claude, ~/.codex), else the name of one of the accounts GET /settings lists (agentapi account add). A change starts the agent again on the same session. Missing for an agent without accounts (Pi, agy).",
             "type": "string"
           },
           "effort": {

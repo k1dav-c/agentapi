@@ -45,10 +45,13 @@ func (c *Conversation) launchAsync(ctx context.Context, gen int, resume Resume, 
 func (c *Conversation) launch(ctx context.Context, gen int, resume Resume) error {
 	c.mu.Lock()
 	resume.Provider = c.launchProviderLocked()
+	account := c.chosen.Account
 	if gen == c.generation {
 		c.sup.launchingLocked()
 	}
 	c.mu.Unlock()
+	// Outside the lock: it links the account's directory.
+	resume.Account = c.launchAccount(account)
 	adapter, err := c.cfg.Factory(resume)
 	if err != nil {
 		return fmt.Errorf("create adapter: %w", err)
@@ -97,6 +100,7 @@ func (c *Conversation) launch(ctx context.Context, gen int, resume Resume) error
 		return nil
 	}
 	c.startedOnLocked(adapter, resume.Provider)
+	c.startedOnAccountLocked(resume.Account)
 	c.markStartedLocked(caps, settings)
 	// The prompt's turn begins before the lock is released, so no other
 	// message can start a turn first.

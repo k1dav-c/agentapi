@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/coder/agentapi/lib/agentstate"
 	"github.com/coder/agentapi/lib/provider"
@@ -20,6 +21,16 @@ type SettingOptions struct {
 	Models          []ModelOption               `json:"models" nullable:"false" doc:"Models the agent can switch to on its own provider."`
 	// Providers is empty for an agent that can't switch providers.
 	Providers []ProviderOption `json:"providers,omitempty" nullable:"false" doc:"Model providers the agent can switch to besides its own (default), from ~/.agentapi/config.yaml and the hub; missing for an agent that can't switch providers (Pi)."`
+	// Accounts is empty for an agent without accounts.
+	Accounts []AccountOption `json:"accounts,omitempty" nullable:"false" doc:"Subscription accounts the agent can run on, default first, then by name (agentapi account add); missing for an agent without accounts (Pi, agy)."`
+}
+
+// AccountOption is an account the agent can switch to.
+type AccountOption struct {
+	Name     string `json:"name" doc:"Value of the account setting that picks the account: default for the agent's own directory, else the account's name."`
+	SignedIn bool   `json:"signed_in" doc:"Whether the account's credentials are there. One without them makes the agent wait for its login, with the command that signs it in."`
+	// LimitedUntil is when the limit a turn on it reached resets.
+	LimitedUntil *time.Time `json:"limited_until,omitempty" doc:"When the usage limit that stopped a turn on this account resets, as the agent said; missing when no limit is known to hold. An automatic switch skips the account until then."`
 }
 
 // ProviderOption is a model provider the agent can switch to.

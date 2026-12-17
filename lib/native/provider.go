@@ -129,6 +129,9 @@ func (c *Conversation) ApplySettingsAndRelaunch(ctx context.Context, change agen
 	if checkErr := c.runsOn(target.Provider); checkErr != nil {
 		return checkErr
 	}
+	if checkErr := c.runsOnAccount(target.Account); checkErr != nil {
+		return checkErr
+	}
 	if switchErr.Recovery != nil {
 		return err
 	}
@@ -235,13 +238,14 @@ func (c *Conversation) reportProviderLocked() {
 }
 
 // withProviderLocked is settings with the provider the agent runs on, for
-// an agent that can switch providers.
+// an agent that can switch providers, and its account
+// (withAccountLocked).
 func (c *Conversation) withProviderLocked(settings agentstate.Settings) agentstate.Settings {
 	settings.Provider = ""
 	if c.prov.capable {
 		settings.Provider = c.prov.id
 	}
-	return settings
+	return c.withAccountLocked(settings)
 }
 
 // providerOptions are the providers an agent that can switch providers
@@ -380,7 +384,11 @@ func (c *Conversation) BeginProviderSwitch(ctx context.Context, change agentstat
 }
 
 // beginProviderSwitch is BeginProviderSwitch with the settings lock held.
+// A change of accounts is made as one (beginAccountSwitch).
 func (c *Conversation) beginProviderSwitch(ctx context.Context, change agentstate.Settings, carry bool) (*Replacement, error) {
+	if change.Account != "" {
+		return c.beginAccountSwitch(change)
+	}
 	_, model, err := c.providerTarget(ctx, change)
 	if err != nil {
 		return nil, err
