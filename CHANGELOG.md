@@ -18,6 +18,15 @@
   or send the draft to the agent as a message. Tendyard never commits or pushes. New
   `GET /git/changes` and `POST /git/draft` endpoints; git only reads objects, refs and the index,
   so nothing the repository configures runs (filters, textconv, external diff, fsmonitor).
+- The file viewer has tabs like VS Code's editor tabs: each file opened gets one, and two tabs with
+  the same file name show their directory. A file opens in the preview tab (name in italics), which
+  the next file replaces until you double-click it, pin it, keep it from its menu or write a note on
+  it.
+- Pin a tab from its pin button, Alt+Shift+P or its menu (right-click, long press, Shift+F10 or ⋯).
+  Pinned tabs move to the left and stay open through Close others, Close to the right and Close
+  all. Tabs also close with ×, a middle-click, Delete or Alt+Shift+W.
+- Each tab keeps its view, line and tool-call change, and switching back doesn't read the file
+  again. The tabs are kept per server in the browser, so closing the viewer or reloading keeps them.
 - `agentapi account add|list|remove` sets up more subscription accounts for Claude Code and Codex.
   Each is a directory under `~/.agentapi/accounts/<agent>/`. It shares the session logs, history,
   settings and skills with the agent's own directory but keeps its own credentials. Tendyard never
@@ -29,6 +38,11 @@
   Tendyard remembers that account as limited until its reset, starts the agent on the next
   signed-in account that isn't limited, and continues the turn there, with a warning in the
   conversation.
+
+### Bug fixes
+
+- Codex's errors for a flag Tendyard can't pass on no longer name `--transport native`, a flag
+  that was removed.
 
 ### Internal
 
