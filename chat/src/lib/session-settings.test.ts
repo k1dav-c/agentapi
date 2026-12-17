@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { effortsOf, modeMeta, modelChange, modelGroups, modelLabel, modelValue, providerLabel } from "./session-settings";
+import { accountChoices, accountNote, effortsOf, modeMeta, modelChange, modelGroups, modelLabel, modelValue, providerLabel } from "./session-settings";
 import type { SettingOptions } from "./chat-api";
 
 const options: SettingOptions = {
@@ -61,5 +61,21 @@ describe("session settings", () => {
     // Another provider's switches it too.
     expect(modelChange(modelValue("kimi", "Kimi-K3"), "default")).toEqual({ provider: "kimi", model: "Kimi-K3" });
     expect(modelChange(modelValue(undefined, "default"), "kimi")).toEqual({ provider: "default", model: "default" });
+  });
+
+  test("accounts", () => {
+    expect(accountChoices(options)).toEqual([]);
+    expect(accountChoices({ ...options, accounts: [{ name: "default", signed_in: true }] })).toEqual([]);
+    const accounts = [
+      { name: "default", signed_in: true },
+      { name: "work", signed_in: false },
+      { name: "spare", signed_in: true, limited_until: "2026-12-17T15:30:00Z" },
+    ];
+    expect(accountChoices({ ...options, accounts })).toEqual(accounts);
+    const now = Date.parse("2026-12-17T12:00:00Z");
+    expect(accountNote(accounts[0]!, now)).toBe("");
+    expect(accountNote(accounts[1]!, now)).toContain("Not signed in");
+    expect(accountNote(accounts[2]!, now)).toStartWith("Limited until ");
+    expect(accountNote(accounts[2]!, Date.parse("2026-12-17T16:00:00Z"))).toBe("");
   });
 });
