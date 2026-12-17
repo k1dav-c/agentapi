@@ -53,7 +53,7 @@ hub never has to be on the public internet.
    stream), and never one added by hand. One stopped by `instance.stopped` is tried at its old URL
    first. A Tendyard instance whose machine got another address (`{ip}` in its `--public-url`) moves with
    its first heartbeat after the old address became unreachable: within about two minutes (see
-   [Match the visible failure to its cause before changing setup](#troubleshooting)). The file keeps the URL where the hub last read each
+   [Troubleshooting](#troubleshooting)). The file keeps the URL where the hub last read each
    instance's summary, and a restarted hub follows it there first.
 2. The hub follows each instance's summary (`GET /events?only=summary`), the source of truth for
    what the instance does: its state, what it waits for, its title, latest task, queue and usage
@@ -169,7 +169,7 @@ for an agent on the machine: [The Add dialog prepares commands for joining a mac
   machine's IPv4 address on the route to the hub. Each Tendyard looks it up again while it runs (at
   most every 30 seconds), so when DHCP gives the machine another address, as after a Coder
   workspace restarts, its next heartbeat names the new one and the hub follows it
-  ([The hub discovers instances through events and reads their summaries](#how-it-works)). A name
+  ([How it works](#how-it-works)). A name
   that always resolves, such as `http://dev-1.vpn:{port}`, works too.
 - Each instance keeps its conversation when it restarts (an update, a reboot) without a setting:
   its state database is kept by default; see [Persistent sessions](agents.md#persistent-sessions).
@@ -279,8 +279,8 @@ the year's); the browser remembers which cards you folded.
 Once a minute, each instance works out from its agent's session logs what the agent's sessions in
 its working directory cost over the last 24 hours and the last 7 days, and puts it in its summary
 (`spend`). It is the API-equivalent cost: the tokens at the model providers' list prices, which a
-subscription doesn't charge. Claude Code, Codex and Pi have it; `native-demo` shows
-none.
+subscription doesn't charge. Claude Code, Codex and Pi have it; Antigravity CLI and `native-demo`
+show none.
 
 A row shows its agent's last 24 hours (`$110/24h`), a group header its group's, and the top of the
 list all of them; hover for the 7 days too. On a desktop the overview has a **Spend** card: the 24
@@ -379,7 +379,7 @@ scope counts once however many Tendyard instances report it, and an hour still u
 growing. An hour more than 48 hours old is final: no summary lists it any more, and the hub adds it into the day's totals.
 
 For the year in review (`GET /api/wrapped`), the hub also keeps a breakdown by UTC day, from the
-day it first ran a release with it (`by_since`): the work time and spend of each agent type
+day it first ran a release with the breakdown (`breakdown_since`): the work time and spend of each agent type
 (`claude`, `codex`, `pi`, `agy`, `custom`, or `other`) and of each project (the instances of one
 name; the ID of one without), and three counts of the [issue dispatch](#issues): the jobs that
 started, the pull requests they opened, and the jobs that ended done with a pull request. Each
@@ -411,7 +411,7 @@ that started later. A hub without work in the year says so instead of a card of 
 
 Each row shows the Tendyard version its instance runs next to its name (`v2.0.0`), and on a desktop
 so does the bar above an open agent. A version older than the hub's says **older**: the hub serves
-its own chat to every instance ([The hub depends on reachable instances and shared permissions](#limits)), so those are the ones to update. Hover for both
+its own chat to every instance ([Limits](#limits)), so those are the ones to update. Hover for both
 versions. A development build (`0.0.0-dev`, or what `make build` stamps after a release, such as
 `2.0.0-21-g61be34f`) compares with nothing: it gets no mark, and a hub that runs one marks none. An
 agent the hub doesn't follow right now (stopped, unreachable, connecting) shows the version it ran
@@ -485,7 +485,7 @@ On the machine:
 
 Each row, agent card and the bar above an open agent show the version of the agent's CLI next to
 the agent (`Claude Code 2.1.302`), as its Tendyard reports it. Tendyard updates the CLIs that have
-an update command (Claude Code, Codex and Pi, when it starts their CLI directly), on a machine that
+an update command (Claude Code, Codex, Pi and Antigravity CLI, when it starts their CLI directly), on a machine that
 allows updates (the same `allow-update: true` as above).
 
 **Update <agent>…** in the row's **⋯** menu asks first, as **Update Tendyard…** does. The Tendyard
@@ -705,6 +705,7 @@ agent. When the hub restarts on another release while the page is open, a note o
 page (**Reload**); until you do, each chat kept from before loads the new release the next time you
 open it, and the one you are looking at stays as it is, draft and all, until you switch away and
 back.
+
 **New tab** opens the chat on its own, and **×** goes back to the overview, past Issues too when you
 opened the agent from there; **Esc** steps back one level (from an agent opened from Issues, to
 Issues). The hub's mark at the top of the list also goes back to the overview from anywhere. Each
@@ -718,8 +719,8 @@ for the task ([Updating from the hub](#updating-from-the-hub)).
 ![Hub settings: the favorites, each with its buttons](screenshots/hub-settings-favorites.png)
 
 Favorites are prompts you send often, kept on the hub. The gear in the header opens **Hub
-settings** at its **Favorites** tab (the others are [Providers](#model-providers) and
-[GitHub](#github-settings)), which lists them, and adds, edits, deletes and moves them up and
+settings** at its **Favorites** tab (the others are [Providers](#model-providers),
+[GitHub](#github-settings) and [Push](#push)), which lists them, and adds, edits, deletes and moves them up and
 down. Each has a prompt of up to 20,000 characters and an optional title of up to 100; without a
 title, its first line names it. The hub keeps up to 100. A change is saved at once, and every page
 signed in to the hub shows it, so your phone and desktop have the same favorites. **Undo** brings
@@ -1006,8 +1007,9 @@ the default, its first row keeps the hub's mark and leaves out the name, so its 
 `/`, `i` and `Esc` work anywhere on the hub's page but in a field; `j`, `k`, the arrows and `p` work with the focus in
 the list or on nothing, so elsewhere the arrows scroll the overview as usual. In Issues, `j` and `k` move between the
 cards, `Enter` opens one, `a` assigns it, `c` opens its chat, `n` opens a new issue and `r` reads
-the issues again. Inside an open chat, keys go to the chat. The bell's menu turns on the alerts for an agent
-that starts needing you: **Notifications**, which the browser shows while the hub's tab is in the
+the issues again. Inside an open chat, keys go to the chat.
+
+The bell's menu turns on the alerts for an agent that starts needing you: **Notifications**, which the browser shows while the hub's tab is in the
 background (on an https page only), and **Sound**, a short chime while you look away from the
 page (its tab in the background, or another window in front), which works over plain http too. The
 browser keeps both choices. A screen reader hears the same as it happens. With the page closed,
@@ -1210,7 +1212,8 @@ right is forgotten, it closes.
   until it expires, [**Sign out everywhere…**](#sign-out-everywhere) ends every session (it moves
   on the sessions' epoch, which the cookie's signature covers and the hub's database keeps), or
   `--token` changes. Ten wrong tokens from one address in 10 minutes refuse it for the rest of
-  them, so the token can't be guessed at the network's speed; give it 32 random bytes all the same. The proxy drops the browser's cookies and its `Authorization`, `Origin`, `Referer` and
+  them, so the token can't be guessed at the network's speed; give it 32 random bytes all the same.
+  The proxy drops the browser's cookies and its `Authorization`, `Origin`, `Referer` and
   `Sec-Fetch-*` headers, and drops the instance's `Set-Cookie`, so neither side's credentials
   reach the other.
 - A page of another site can't make the hub change anything or send an instance a task, with or
@@ -1446,7 +1449,7 @@ running Tendyard instances, which then no longer follow their conversation for t
 | `GET /api/hosts` | The machines whose launchers report: their agents, repositories, jobs and room, and whether each is `online` |
 | `DELETE /api/hosts/{name}` | Forgets a machine and the launcher token the hub pinned its name to, so a launcher with a new token can join under the name. 409 while the machine is online (`host_online`) or has a job that works (`host_busy`): stop its jobs first; 404 for a machine the hub doesn't have |
 | `POST /api/jobs/clear` | Forgets the ended jobs of `{"keys": [...]}` (at most 1,000): done, or stopped and no longer on their machine; the others stay. Answers `{"cleared": [...]}`, the keys it forgot |
-| `GET /api/jobs` | The jobs, each an issue's work: its state, agent and machine, pull request, runs with their cost, and the last 50 messages its agents were sent (`messages`: `at`, `source` `hub`, `review` or `comment`, `author`, `agent`, `text`, up to 2,000 characters) |
+| `GET /api/jobs` | The jobs, each an issue's work: its state, agent and machine, pull request, runs with their cost, and the last 50 messages its agents were sent (`messages`: `at`, `source` `hub`, `review` or `comment`, `author`, `agent`, `text`, up to 2,000 characters, and for a review its `review_state` and how many of its `comments` are on lines) |
 | `GET /api/github` | The hub's GitHub App, if any (`slug`, `owner`, `owner_type` `User` or `Organization` when the hub knows it, `html_url`, `settings_url`, `install_url`), and where it is installed (`installations`: `account`, `account_type`, `repository_selection` `all` or `selected`, `avatar_url`, `settings_url`); `DELETE` forgets the app, which stays on GitHub |
 | `GET /api/github/repos` | The repositories the app can see, the latest pushed to or changed first (`pushed_at`, `updated_at`) |
 | `GET /api/github/issues?repo=` | A repository's open issues; `POST` opens one, and with `assign`, starts work on it |
@@ -1543,8 +1546,8 @@ again.
   or couldn't reach an agent. One hub doesn't know what another counted.
 - The [Activity](#activity) card starts on the day the hub first ran a release with it. An agent's spend in hours the hub didn't hear of
   (it was down, or couldn't reach the agent, for more than a day) is missing. The breakdown by
-  agent, project and dispatch starts later still, on the day the hub first ran a release with it,
-  and counts a pull request closed without merging as merged.
+  agent, project and dispatch starts later still, on the day the hub first ran a release with the
+  breakdown, and counts a pull request closed without merging as merged.
 - The instance list monitors manually started instances, opens their chat and updates them when
   their machine allows it; it cannot start or stop them. The Issues page starts and stops issue
   jobs through the machines' launchers.
