@@ -41,6 +41,9 @@ type Command struct {
 	Args    []string
 	Dir     string
 	Env     []string
+	// Stdin is what Output, CombinedOutput and OutputStderr's program
+	// reads; nil reads nothing. Start gives the caller a pipe instead.
+	Stdin io.Reader
 	// Logger receives stderr at debug level; nil discards it.
 	Logger *slog.Logger
 }
@@ -137,43 +140,90 @@ func CombinedOutput(ctx context.Context, c Command, max int) ([]byte, error) {
 	return out.Bytes(), err
 }
 
+// OutputStderr runs c as Output does and returns the first max bytes of
+// its stdout and the last StderrTailBytes of its stderr, which explains a
+// failure.
+func OutputStderr(ctx context.Context, c Command, max int) (stdout, stderr []byte, err error) {
+	var out bytes.Buffer
+	tail := &tailWriter{n: StderrTailBytes}
+	err = run(ctx, c, &limitedWriter{w: &out, n: max}, tail)
+	return out.Bytes(), tail.Bytes(), err
+}
+
+// run runs c with its stdout copied to stdout and its stderr to stderr:
+// discarded when nil, interleaved with stdout when the same writer.
 func run(ctx context.Context, c Command, stdout, stderr io.Writer) error {
 	cmd := exec.CommandContext(ctx, c.Program, c.Args...)
 	cmd.Dir = c.Dir
 	cmd.Env = c.Env
+	cmd.Stdin = c.Stdin
 	setProcessGroup(cmd)
 	cmd.Cancel = func() error { return signalGroup(cmd.Process, true) }
 	cmd.WaitDelay = time.Second
-	// The pipe is the caller's, not exec.Cmd's: Wait would wait for a
-	// process c started that holds it before the group is signaled.
-	r, w, err := os.Pipe()
+	// The pipes are the caller's, not exec.Cmd's: Wait would wait for a
+	// process c started that holds one before the group is signaled.
+	type output struct {
+		r, w *os.File
+		to   io.Writer
+	}
+	var outputs []output
+	pipe := func(to io.Writer) (*os.File, error) {
+		r, w, err := os.Pipe()
+		if err != nil {
+			return nil, err
+		}
+		outputs = append(outputs, output{r: r, w: w, to: to})
+		return w, nil
+	}
+	closePipes := func() {
+		for _, o := range outputs {
+			closeAll(o.r, o.w)
+		}
+	}
+	w, err := pipe(stdout)
 	if err != nil {
 		return err
 	}
 	cmd.Stdout = w
-	if stderr != nil {
+	switch {
+	case stderr == nil:
+	case stderr == stdout:
 		cmd.Stderr = w
+	default:
+		if cmd.Stderr, err = pipe(stderr); err != nil {
+			closePipes()
+			return err
+		}
 	}
 	if err := cmd.Start(); err != nil {
-		closeAll(r, w)
+		closePipes()
 		return err
 	}
-	_ = w.Close()
-	copied := make(chan struct{})
-	go func() {
-		defer close(copied)
-		_, _ = io.Copy(stdout, r)
-	}()
+	copied := make([]chan struct{}, len(outputs))
+	for i, o := range outputs {
+		_ = o.w.Close()
+		copied[i] = make(chan struct{})
+		go func() {
+			defer close(copied[i])
+			_, _ = io.Copy(o.to, o.r)
+		}()
+	}
 	err = cmd.Wait()
 	_ = signalExitedGroup(cmd.Process.Pid, false)
 	timer := time.NewTimer(cmd.WaitDelay)
 	defer timer.Stop()
-	select {
-	case <-copied:
-	case <-timer.C:
+	// Then each output for what is left of a second.
+	for i := 0; i < len(copied); i++ {
+		select {
+		case <-copied[i]:
+		case <-timer.C:
+			i = len(copied)
+		}
 	}
-	_ = r.Close()
-	<-copied
+	for i, o := range outputs {
+		_ = o.r.Close()
+		<-copied[i]
+	}
 	return err
 }
 
