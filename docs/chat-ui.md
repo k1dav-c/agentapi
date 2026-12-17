@@ -726,8 +726,8 @@ one tap. Start Tendyard with `--terminal=false` to turn the terminal off.
 
 The terminal talks to the server over one WebSocket, so a key costs a message each way rather than
 a request. Behind a proxy that checks every request, such as a Coder workspace app, that is what
-keeps typing quick. When the socket can't open (a server older than 5.13, or a proxy that doesn't
-pass WebSockets), the terminal falls back to an event stream and a request per key for the rest of
+keeps typing quick. When the socket can't open (a proxy that doesn't pass
+WebSockets), the terminal falls back to an event stream and a request per key for the rest of
 the page's life.
 
 ![The terminal: git status, a link that shows above the terminal, and a held Ctrl clearing the screen](screenshots/demo-terminal.gif)

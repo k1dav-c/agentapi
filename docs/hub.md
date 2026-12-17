@@ -1124,8 +1124,8 @@ status in its header ([Session details](chat-ui.md#session-details-and-alerts)).
 - **Prompt for an agent on that machine** has an agent there join it: the hub's URL and the others
   to try, the secret, `--public-url` with `{ip}` as it is, and the steps: a check that the hub
   answers, `join` and `agentapi hub status`. The agent restarts no Tendyard and never shows
-  the secret. With updates allowed, it explains the one-time setup `join` may print and, on a
-  Tendyard before 5.19, which keeps none by default, suggests a state DB, asking you before either. An agent with the
+  the secret. With updates allowed, it explains the one-time setup `join` may print, asking you
+  before it runs it. An agent with the
   [agentapi-hub-join skill](../skills/agentapi-hub-join/SKILL.md) follows the skill; one without
   follows the steps.
 
@@ -1275,7 +1275,7 @@ right is forgotten, it closes.
 | Opening an instance answers `the hub isn't connected to the instance yet` (503) | The hub hasn't read its summary at its URL since the hub started, the stream dropped, or the instance moved | Wait until its row shows it connected |
 | The hub logs "An instance added by hand keeps its URL" | It was added by one URL, and its webhook names another | Make `--public-url` the URL it was added by, or forget it and let its webhook add it |
 | The hub logs "Refused an instance event that names no server ID" | Something that isn't Tendyard sent it, signed with the hub's secret | Find which machine with the secret sends it |
-| Unreachable: `127.0.0.1 is the hub's own machine (loopback): start the hub with --allow-loopback-instances to reach it`; the hub logs "The hub doesn't reach instances on its own machine" at startup | The instance is on the hub's machine and joined it by `localhost`; hubs before 5.18 reached it without a flag ([Instance addresses](#instance-addresses)) | Start the hub with `--allow-loopback-instances` (or `AGENTAPI_HUB_ALLOW_LOOPBACK_INSTANCES=1`), or join the machine with the hub's LAN address |
+| Unreachable: `127.0.0.1 is the hub's own machine (loopback): start the hub with --allow-loopback-instances to reach it`; the hub logs "The hub doesn't reach instances on its own machine" at startup | The instance is on the hub's machine and joined it by `localhost` ([Instance addresses](#instance-addresses)) | Start the hub with `--allow-loopback-instances` (or `AGENTAPI_HUB_ALLOW_LOOPBACK_INSTANCES=1`), or join the machine with the hub's LAN address |
 | An instance never appears; the hub logs "Refused an instance event with a URL the hub doesn't reach" | Its `--public-url` is link-local, `0.0.0.0`, not http or https, or has a user and password, a query or a fragment | Fix `--public-url` and run `agentapi hub join` again |
 | Unreachable, and the hub's VPN client runs in userspace | The hub's connections don't go through the VPN | Set `HTTP_PROXY` (and `HTTPS_PROXY` for `https://` instances) to the VPN client's SOCKS5 proxy for the hub, such as `socks5://127.0.0.1:1055` |
 | "is it AgentAPI 1.1 or later?" when adding | The URL answers without a Tendyard summary | Check that the URL is the instance's |

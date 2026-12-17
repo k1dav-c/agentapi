@@ -952,7 +952,7 @@ agent 要重新啟動一次。Tendyard 自己的聊天介面也有針對它所�
 - **Prompt for an agent on that machine** 讓那台主機上的 agent 替你加入：hub 的網址和連不到時可以改試的
   其他網址、secret、`--public-url`（`{ip}` 原樣保留），以及各個步驟：確認 hub 有回應、`join`
   和 `agentapi hub status`。agent 不會重新啟動任何 Tendyard，也不會顯示 secret。勾選允許更新時，
-  它還會說明 `join` 可能印出的一次性設定；如果是 5.19 之前的 Tendyard（預設不保存狀態資料庫），也會建議設定狀態資料庫。兩件事都會先問過你。
+  它還會說明 `join` 可能印出的一次性設定，執行前會先問過你。
   裝了 [agentapi-hub-join skill](../skills/agentapi-hub-join/SKILL.md) 的 agent 照 skill 做，沒裝的
   照提示裡的步驟做。
 
@@ -1080,7 +1080,7 @@ secret 預設遮住，按 **Show the secret** 才會顯示；複製按鈕複製�
 | 開啟實例時回應 `the hub isn't connected to the instance yet`（503） | hub 啟動、串流斷線或實例搬走後，還沒在它的網址讀到摘要 | 等它那一列顯示已連上 |
 | hub 的 log 有「An instance added by hand keeps its URL」 | 它是用某個網址手動加入的，它的 webhook 卻寫了另一個網址 | 把 `--public-url` 改成加入時用的網址，或在 hub 移除它，讓它的 webhook 重新加入 |
 | hub 的 log 有「Refused an instance event that names no server ID」 | 送出事件的不是 Tendyard，卻有 hub 的 secret 簽章 | 找出是哪台有 secret 的主機送的 |
-| Unreachable：`127.0.0.1 is the hub's own machine (loopback): start the hub with --allow-loopback-instances to reach it`；hub 啟動時 log 有「The hub doesn't reach instances on its own machine」 | 實例在 hub 這台主機上，以 `localhost` 加入；5.18 之前的 hub 不需要旗標就會連（見[實例位址](#instance-addresses)） | 以 `--allow-loopback-instances`（或 `AGENTAPI_HUB_ALLOW_LOOPBACK_INSTANCES=1`）啟動 hub，或改用 hub 的內網位址讓這台主機加入 |
+| Unreachable：`127.0.0.1 is the hub's own machine (loopback): start the hub with --allow-loopback-instances to reach it`；hub 啟動時 log 有「The hub doesn't reach instances on its own machine」 | 實例在 hub 這台主機上，以 `localhost` 加入（見[實例位址](#instance-addresses)） | 以 `--allow-loopback-instances`（或 `AGENTAPI_HUB_ALLOW_LOOPBACK_INSTANCES=1`）啟動 hub，或改用 hub 的內網位址讓這台主機加入 |
 | 實例一直沒出現；hub 的 log 有「Refused an instance event with a URL the hub doesn't reach」 | 它的 `--public-url` 是 link-local、`0.0.0.0`、不是 http 或 https，或含有帳號密碼、查詢字串或片段 | 修正 `--public-url` 後重新執行 `agentapi hub join` |
 | Unreachable，而且 hub 的 VPN 用戶端以 userspace 模式執行 | hub 的連線沒有經過 VPN | 為 hub 設定 `HTTP_PROXY`（`https://` 的實例還要 `HTTPS_PROXY`），指向 VPN 用戶端的 SOCKS5 proxy，例如 `socks5://127.0.0.1:1055` |
 | 加入時出現「is it AgentAPI 1.1 or later?」 | 這個網址回應的不是 Tendyard 的摘要 | 確認網址是那個實例的 |

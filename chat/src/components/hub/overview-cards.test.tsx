@@ -32,7 +32,7 @@ describe("VersionsCard", () => {
     expect(shown).toContain("v7.1.0 the hub's dev-3 1 v7.0.0 older dev-3 1 v6.6.1 older dev-1, dev-2 2");
     expect(shown).not.toContain("v6.2.0");
     expect(shown).toContain("sudo agentapi update --restart");
-    expect(shown).toContain("before v2.1.0, update, then restart each instance once");
+    expect(shown).toContain("sudo agentapi update --restart on each machine");
   });
 
   test("with every agent on the hub's version, there is nothing to update", () => {
