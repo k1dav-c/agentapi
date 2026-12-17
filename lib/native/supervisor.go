@@ -395,9 +395,10 @@ func (s *Supervisor) stopLocked() {
 
 // abandon ends r as failed if it is still under way and the start of its
 // agent never began: whatever was to start it (a CLI update, Start) failed
-// or panicked first.
+// or panicked first. The retired agent is closed: nothing else would.
 func (r *Replacement) abandon() {
 	r.c.step(evAbandon{r: r})
+	r.CloseOld()
 }
 
 // Run does the slow part of r, which the caller begun: run (Start when
