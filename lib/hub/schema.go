@@ -101,10 +101,11 @@ func schemaNamer(t reflect.Type, hint string) string {
 }
 
 // hubLimits are the limits of what the hub takes, which the page shows
-// and checks before it sends.
+// and checks before it sends: numbers, and the oldest instance release it
+// supports.
 var hubLimits = []struct {
 	name  string
-	value int
+	value any
 	doc   string
 }{
 	{"max_favorites", maxFavorites, "The most favorites the hub keeps."},
@@ -113,6 +114,7 @@ var hubLimits = []struct {
 	{"max_favorite_id", maxFavoriteID, "The longest favorite ID."},
 	{"max_providers", providers.MaxProviders, "The most model providers the hub keeps."},
 	{"max_group_name", maxGroupName, "The longest group name, in characters."},
+	{"min_instance_version", instanceapi.MinSupportedVersion, "The oldest Tendyard release the hub supports on an instance; the page marks an older one unsupported."},
 }
 
 // limitsSchema is HubLimits: each limit a constant.
@@ -125,7 +127,11 @@ func limitsSchema() *huma.Schema {
 	}
 	for _, limit := range hubLimits {
 		schema.Required = append(schema.Required, limit.name)
-		schema.Properties[limit.name] = &huma.Schema{Type: huma.TypeInteger, Description: limit.doc, Extensions: map[string]any{"const": limit.value}}
+		kind := huma.TypeInteger
+		if _, ok := limit.value.(string); ok {
+			kind = huma.TypeString
+		}
+		schema.Properties[limit.name] = &huma.Schema{Type: kind, Description: limit.doc, Extensions: map[string]any{"const": limit.value}}
 	}
 	return schema
 }

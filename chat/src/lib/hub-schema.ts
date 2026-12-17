@@ -349,6 +349,11 @@ export interface components {
              * @constant
              */
             max_providers: 50;
+            /**
+             * @description The oldest Tendyard release the hub supports on an instance; the page marks an older one unsupported.
+             * @constant
+             */
+            min_instance_version: "5.20.0";
         };
         Instance: {
             agent_type: string;
@@ -941,4 +946,5 @@ export const hubLimits = {
   max_favorites: 100,
   max_group_name: 40,
   max_providers: 50,
+  min_instance_version: "5.20.0",
 } as const satisfies components["schemas"]["HubLimits"];

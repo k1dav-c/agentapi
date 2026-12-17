@@ -412,7 +412,9 @@ that started later. A hub without work in the year says so instead of a card of 
 Each row shows the Tendyard version its instance runs next to its name (`v2.0.0`), and on a desktop
 so does the bar above an open agent. A version older than the hub's says **older**: the hub serves
 its own chat to every instance ([Limits](#limits)), so those are the ones to update. Hover for both
-versions. A development build (`0.0.0-dev`, or what `make build` stamps after a release, such as
+versions. One older than 5.20.0, the oldest release the hub supports, says **unsupported** instead,
+whatever the hub runs: the hub, its launchers and `join` dropped what such an instance needs, so
+update it first. A development build (`0.0.0-dev`, or what `make build` stamps after a release, such as
 `2.0.0-21-g61be34f`) compares with nothing: it gets no mark, and a hub that runs one marks none. An
 agent the hub doesn't follow right now (stopped, unreachable, connecting) shows the version it ran
 last, dimmed and unmarked. After an update and a restart, the row shows the new version as soon as

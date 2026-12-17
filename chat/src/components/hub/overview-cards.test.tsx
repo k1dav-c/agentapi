@@ -17,26 +17,26 @@ const text = (html: string) =>
 
 describe("VersionsCard", () => {
   const instances = [
-    running("a", "1.6.1", "dev-2"),
-    running("b", "1.6.1", "dev-1"),
-    running("c", "2.1.0", "dev-3"),
-    running("d", "2.0.0", "dev-3"),
-    running("e", "1.2.0", "dev-4", {connection: "stopped", state: "stopped"}),
+    running("a", "6.6.1", "dev-2"),
+    running("b", "6.6.1", "dev-1"),
+    running("c", "7.1.0", "dev-3"),
+    running("d", "7.0.0", "dev-3"),
+    running("e", "6.2.0", "dev-4", {connection: "stopped", state: "stopped"}),
   ];
 
   test("counts each version and those older than the hub, and says how to update them", () => {
-    const html = renderToStaticMarkup(<VersionsCard root="" instances={instances} hubVersion="2.1.0" />);
+    const html = renderToStaticMarkup(<VersionsCard root="" instances={instances} hubVersion="7.1.0" />);
     const shown = text(html);
-    expect(shown).toContain("the hub runs v2.1.0");
+    expect(shown).toContain("the hub runs v7.1.0");
     expect(shown).toContain("Older than the hub 3 of 4 connected agents");
-    expect(shown).toContain("v2.1.0 the hub's dev-3 1 v2.0.0 older dev-3 1 v1.6.1 older dev-1, dev-2 2");
-    expect(shown).not.toContain("v1.2.0");
+    expect(shown).toContain("v7.1.0 the hub's dev-3 1 v7.0.0 older dev-3 1 v6.6.1 older dev-1, dev-2 2");
+    expect(shown).not.toContain("v6.2.0");
     expect(shown).toContain("sudo agentapi update --restart");
     expect(shown).toContain("before v2.1.0, update, then restart each instance once");
   });
 
   test("with every agent on the hub's version, there is nothing to update", () => {
-    const html = renderToStaticMarkup(<VersionsCard root="" instances={[running("c", "2.1.0", "dev-3")]} hubVersion="2.1.0" />);
+    const html = renderToStaticMarkup(<VersionsCard root="" instances={[running("c", "7.1.0", "dev-3")]} hubVersion="7.1.0" />);
     expect(text(html)).toContain("Older than the hub 0 of 1 connected agent");
     expect(html).not.toContain("sudo agentapi update");
   });
@@ -50,7 +50,7 @@ describe("VersionsCard", () => {
   });
 
   test("nothing to show without a connected agent", () => {
-    expect(renderToStaticMarkup(<VersionsCard root="" instances={[instances[4]]} hubVersion="2.1.0" />)).toBe("");
+    expect(renderToStaticMarkup(<VersionsCard root="" instances={[instances[4]]} hubVersion="7.1.0" />)).toBe("");
   });
 
   // An instance whose summary says how it updates through its API.
@@ -67,13 +67,13 @@ describe("VersionsCard", () => {
       <VersionsCard
         root=""
         instances={[
-          updating("a", "2.0.0", "dev-1", {}),
-          updating("b", "2.0.0", "dev-2", {blocked: "can't replace /usr/local/bin/agentapi"}),
-          updating("c", "2.0.0", "dev-3", {allowed: false}),
-          running("d", "1.6.1", "dev-4"),
-          updating("e", "2.1.0", "dev-5", {}),
+          updating("a", "7.0.0", "dev-1", {}),
+          updating("b", "7.0.0", "dev-2", {blocked: "can't replace /usr/local/bin/agentapi"}),
+          updating("c", "7.0.0", "dev-3", {allowed: false}),
+          running("d", "6.6.1", "dev-4"),
+          updating("e", "7.1.0", "dev-5", {}),
         ]}
-        hubVersion="2.1.0"
+        hubVersion="7.1.0"
       />,
     );
     const shown = text(html);
@@ -86,7 +86,7 @@ describe("VersionsCard", () => {
   });
 
   test("with every older agent updating from here, no hint", () => {
-    const html = renderToStaticMarkup(<VersionsCard root="" instances={[updating("a", "2.0.0", "dev-1", {}), updating("b", "1.6.1", "dev-1", {state: "failed"})]} hubVersion="2.1.0" />);
+    const html = renderToStaticMarkup(<VersionsCard root="" instances={[updating("a", "7.0.0", "dev-1", {}), updating("b", "6.6.1", "dev-1", {state: "failed"})]} hubVersion="7.1.0" />);
     expect(text(html)).toContain("2 of 2 can update from here");
     expect(html).not.toContain("Can't update from here");
     expect(html).not.toContain("sudo agentapi update");
@@ -94,7 +94,7 @@ describe("VersionsCard", () => {
 
   test("updates under way count, without a button once none is left to ask", () => {
     const html = renderToStaticMarkup(
-      <VersionsCard root="" instances={[updating("a", "2.0.0", "dev-1", {state: "waiting"}), updating("b", "2.0.0", "dev-1", {state: "downloading"})]} hubVersion="2.1.0" />,
+      <VersionsCard root="" instances={[updating("a", "7.0.0", "dev-1", {state: "waiting"}), updating("b", "7.0.0", "dev-1", {state: "downloading"})]} hubVersion="7.1.0" />,
     );
     expect(text(html)).toContain("2 updating now.");
     expect(html).not.toContain("Update the older ones");
@@ -113,10 +113,10 @@ describe("WorkCard", () => {
   test("totals, the agents that worked the most with their machines, each group and each machine, with the span going on", () => {
     const shown = text(
       card([
-        running("a", "2.5.0", "dev-1", {name: "checkout-api", group: "Client work", work: {last_24h_seconds: 1800, last_7d_seconds: 4 * 3600}}),
-        running("b", "2.5.0", "dev-2", {name: "billing", state: "working", work: {last_24h_seconds: 0, last_7d_seconds: 3600, working_since: "2026-11-03T11:00:00Z"}}),
-        running("c", "2.5.0", "dev-3", {name: "docs", connection: "stopped", state: "stopped", group: "Client work", work: {last_24h_seconds: 0, last_7d_seconds: 600}}),
-        running("d", "2.4.0", "dev-4", {name: "older hub"}),
+        running("a", "7.5.0", "dev-1", {name: "checkout-api", group: "Client work", work: {last_24h_seconds: 1800, last_7d_seconds: 4 * 3600}}),
+        running("b", "7.5.0", "dev-2", {name: "billing", state: "working", work: {last_24h_seconds: 0, last_7d_seconds: 3600, working_since: "2026-11-03T11:00:00Z"}}),
+        running("c", "7.5.0", "dev-3", {name: "docs", connection: "stopped", state: "stopped", group: "Client work", work: {last_24h_seconds: 0, last_7d_seconds: 600}}),
+        running("d", "7.4.0", "dev-4", {name: "older hub"}),
       ]),
     );
     expect(shown).toContain("Last 24 hours 1.5h Last 7 days 6.1h");
@@ -127,16 +127,16 @@ describe("WorkCard", () => {
   });
 
   test("nothing without work time, and no groups when none is named, no machines on one", () => {
-    expect(card([running("a", "2.4.0", "dev-1")])).toBe("");
+    expect(card([running("a", "7.4.0", "dev-1")])).toBe("");
     const shown = text(
-      card([running("a", "2.5.0", "dev-1", {work: {last_24h_seconds: 60, last_7d_seconds: 60}}), running("b", "2.5.0", "dev-1", {work: {last_24h_seconds: 60, last_7d_seconds: 60}})]),
+      card([running("a", "7.5.0", "dev-1", {work: {last_24h_seconds: 60, last_7d_seconds: 60}}), running("b", "7.5.0", "dev-1", {work: {last_24h_seconds: 60, last_7d_seconds: 60}})]),
     );
     expect(shown).not.toContain("By group");
     expect(shown).not.toContain("By machine");
   });
 
   test("the machines past the eighth add up in one", () => {
-    const machines = Array.from({length: 10}, (_, i) => running(`m${i}`, "2.5.0", `dev-${i}`, {work: {last_24h_seconds: 0, last_7d_seconds: (10 - i) * 3600}}));
+    const machines = Array.from({length: 10}, (_, i) => running(`m${i}`, "7.5.0", `dev-${i}`, {work: {last_24h_seconds: 0, last_7d_seconds: (10 - i) * 3600}}));
     const shown = text(card(machines));
     expect(shown).toContain("dev-6 0m 4h Other 3 machines 0m 6h");
     expect(shown).not.toContain("dev-7 ");
@@ -147,9 +147,9 @@ describe("TokensCard", () => {
   const tokens = (n: number) => ({input: n, output: 2 * n, cache_write: 3 * n, cache_read: 4 * n, total: 10 * n});
   // An instance whose spend says n tokens of each kind today, 10n this week.
   const using = (id: string, n: number, scope: string, overrides: Partial<HubInstance> = {}, updated_at = "2026-11-03T11:00:00Z"): HubInstance =>
-    running(id, "2.4.0", "dev-1", {
+    running(id, "7.4.0", "dev-1", {
       summary: summary({
-        instance: {id, server_id: "s", agent_type: "claude", transport: "native", agentapi_version: "2.4.0"},
+        instance: {id, server_id: "s", agent_type: "claude", transport: "native", agentapi_version: "7.4.0"},
         spend: {day_usd: n, week_usd: 10 * n, scope, updated_at, day_tokens: tokens(n), week_tokens: tokens(10 * n)},
       }),
       ...overrides,
@@ -163,7 +163,7 @@ describe("TokensCard", () => {
       using("b", 99_000, "s1", {name: "checkout-api again", group: "Client work"}, "2026-11-03T10:59:00Z"),
       using("c", 30_000, "s2", {name: "billing"}),
       using("d", 1_000_000, "s3", {name: "stopped", connection: "stopped", state: "stopped"}),
-      running("e", "2.3.0", "dev-2", {name: "older"}),
+      running("e", "7.3.0", "dev-2", {name: "older"}),
     ]);
     expect(shown).toContain("Last 24 hours 1.5M Last 7 days 15M");
     expect(shown).toContain("3 of 5 agents report it");
@@ -186,7 +186,7 @@ describe("TokensCard", () => {
   });
 
   test("nothing without tokens, and no groups when none is named", () => {
-    expect(card([running("e", "2.3.0", "dev-2")])).toBe("");
+    expect(card([running("e", "7.3.0", "dev-2")])).toBe("");
     expect(card([using("a", 0, "s1")])).toBe("");
     expect(card([using("a", 5, "s1")])).not.toContain("By group");
   });
@@ -194,10 +194,10 @@ describe("TokensCard", () => {
 
 describe("SpendCard", () => {
   const spending = (id: string, hostname: string, week: number, scope: string, overrides: Partial<HubInstance> = {}): HubInstance =>
-    running(id, "2.4.0", hostname, {
+    running(id, "7.4.0", hostname, {
       agent_type: "claude",
       summary: summary({
-        instance: {id, server_id: "s", agent_type: "claude", transport: "native", agentapi_version: "2.4.0"},
+        instance: {id, server_id: "s", agent_type: "claude", transport: "native", agentapi_version: "7.4.0"},
         spend: {day_usd: week / 10, week_usd: week, scope, updated_at: "2026-11-03T11:00:00Z"},
       }),
       ...overrides,
@@ -229,9 +229,9 @@ describe("ProvidersCard", () => {
     week_tokens: {input: 7 * n, output: 0, cache_write: 0, cache_read: 0, total: 7 * n},
   });
   const reporting = (id: string, scope: string, providers: ReturnType<typeof onProvider>[], updated_at = "2026-11-03T11:00:00Z"): HubInstance =>
-    running(id, "4.5.0", "dev-1", {
+    running(id, "9.5.0", "dev-1", {
       summary: summary({
-        instance: {id, server_id: "s", agent_type: "claude", transport: "native", agentapi_version: "4.5.0"},
+        instance: {id, server_id: "s", agent_type: "claude", transport: "native", agentapi_version: "9.5.0"},
         spend: {day_usd: 0, week_usd: 0, scope, updated_at, providers},
       }),
     });
@@ -245,7 +245,7 @@ describe("ProvidersCard", () => {
         // The same sessions as a, figured a minute earlier: not counted.
         reporting("b", "s1", [onProvider("default", 99, 9_000_000)], "2026-11-03T10:59:00Z"),
         reporting("c", "s2", [onProvider("vllm", 3, 1000), onProvider("gateway", 0, 10_000)]),
-        running("d", "4.4.0", "dev-2"),
+        running("d", "9.4.0", "dev-2"),
       ],
       new Map([["gateway", "Team gateway"]]),
     );
@@ -260,6 +260,6 @@ describe("ProvidersCard", () => {
 
   test("nothing while every call went to the agents' own provider", () => {
     expect(card([reporting("a", "s1", [onProvider("default", 2, 200_000)])])).toBe("");
-    expect(card([running("d", "4.4.0", "dev-2")])).toBe("");
+    expect(card([running("d", "9.4.0", "dev-2")])).toBe("");
   });
 });
