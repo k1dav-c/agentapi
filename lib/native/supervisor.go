@@ -6,20 +6,20 @@ import (
 	"time"
 )
 
-// The supervisor is the one owner of the agent's replacements: whoever
+// The supervisor keeps the records of the agent's replacements: whoever
 // replaces the agent (the server's restart, switch of sessions, switch of
 // providers, update of the agent's CLI; the conversation's own start of an
 // agent that exited, recovery after a failed switch of providers, check of
-// a login that starts a new agent) begins it through the supervisor, which
-// lets one run at a time, counts each once and reports it. It also says
-// whether a turn may start now (Gate), from the replacement under way, the
-// holds the server put on turns and the agent's own state, so that whatever
-// starts a turn or replaces the agent asks one place.
+// a login that starts a new agent) begins it through a transition of the
+// lifecycle (machine.go), which asks the supervisor: it lets one run at a
+// time, counts each once and reports it. It also says whether a turn may
+// start now (Gate), from the replacement under way, the holds the server
+// put on turns and the agent's own state, so that whatever starts a turn
+// or replaces the agent asks one place.
 //
-// It lives in lib/native, beside the Conversation, because the
-// conversation replaces its agent by itself under its own lock: its state
-// is guarded by Conversation.mu, so a replacement is begun, and a turn
-// gated, in the same step that retires the agent or reads it.
+// Its state is guarded by Conversation.mu, and only the lifecycle's
+// transitions change it, so a replacement is begun, and a turn gated, in
+// the same step that retires the agent or reads it.
 
 // Why no turn may start, or no replacement begin, now.
 var (
@@ -59,10 +59,10 @@ const (
 	// account after a usage limit stopped a turn (AccountAutoSwitch).
 	ReasonAccountLimit ReplaceReason = "account_limit"
 	// ReasonRecovery: the conversation starts a new agent on the last
-	// known provider after a failed switch (recoverProviderLocked).
+	// known provider after a failed switch (evRecover).
 	ReasonRecovery ReplaceReason = "recovery"
 	// ReasonExit: the conversation starts an agent that exited, or failed
-	// to start, again (startAgainLocked).
+	// to start, again (startAgainLocked, after evExited or evStartFailed).
 	ReasonExit ReplaceReason = "exit"
 	// ReasonLogin: a check of the login replaces an agent that lost it
 	// (RetryLogin).

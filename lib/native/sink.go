@@ -6,10 +6,10 @@ import (
 	"github.com/coder/agentapi/lib/transcript"
 )
 
-// sink is the Sink handed to the adapter of one generation.
+// sink is the Sink handed to the adapter of one attempt.
 type sink struct {
-	c   *Conversation
-	gen int
+	c       *Conversation
+	attempt int
 }
 
 var (
@@ -23,7 +23,7 @@ var (
 func (s *sink) update(f func(c *Conversation)) {
 	s.c.mu.Lock()
 	defer s.c.mu.Unlock()
-	if s.gen == s.c.life.attempt {
+	if s.attempt == s.c.life.attempt {
 		f(s.c)
 	}
 }

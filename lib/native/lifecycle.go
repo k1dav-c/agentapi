@@ -63,10 +63,10 @@ func (c *Conversation) sendInitialPrompt(ctx context.Context, turn pendingTurn) 
 	}
 }
 
-// applyChosen gives the new adapter of generation gen, started on run, the
+// applyChosen gives the new adapter of attempt, started on run, the
 // settings chosen for the session, and returns its settings. A setting it can't take is
 // reported and left to the agent.
-func (c *Conversation) applyChosen(ctx context.Context, gen int, adapter Adapter, caps agentstate.Capabilities, run *ProviderRun) agentstate.Settings {
+func (c *Conversation) applyChosen(ctx context.Context, attempt int, adapter Adapter, caps agentstate.Capabilities, run *ProviderRun) agentstate.Settings {
 	configurable, ok := adapter.(Configurable)
 	if !ok || !caps.Settings {
 		return agentstate.Settings{}
@@ -93,7 +93,7 @@ func (c *Conversation) applyChosen(ctx context.Context, gen int, adapter Adapter
 		applyCtx, cancel := context.WithTimeout(ctx, sendTimeout)
 		err := configurable.ApplySettings(applyCtx, change)
 		cancel()
-		if err != nil && !c.current(gen) {
+		if err != nil && !c.current(attempt) {
 			// Restart or Close stopped the adapter meanwhile.
 			break
 		}

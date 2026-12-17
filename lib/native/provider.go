@@ -279,7 +279,7 @@ func (c *Conversation) providerModel(ctx context.Context, p provider.Provider, m
 // switchProvider makes the provider change of ApplySettings on the agent
 // while it runs, then the rest of change. It returns ErrProviderRelaunch
 // when the agent can't.
-func (c *Conversation) switchProvider(ctx context.Context, gen int, runner ProviderRunner, configurable Configurable, change agentstate.Settings) error {
+func (c *Conversation) switchProvider(ctx context.Context, attempt int, runner ProviderRunner, configurable Configurable, change agentstate.Settings) error {
 	to, model, err := c.providerTarget(ctx, change)
 	if err != nil {
 		return err
@@ -288,7 +288,7 @@ func (c *Conversation) switchProvider(ctx context.Context, gen int, runner Provi
 	var relaunch *RelaunchError
 	if errors.As(err, &relaunch) {
 		c.mu.Lock()
-		if gen != c.life.attempt {
+		if attempt != c.life.attempt {
 			c.mu.Unlock()
 			return ErrNotStarted
 		}
@@ -311,7 +311,7 @@ func (c *Conversation) switchProvider(ctx context.Context, gen int, runner Provi
 	}
 	settings := configurable.Settings()
 	c.mu.Lock()
-	if gen != c.life.attempt {
+	if attempt != c.life.attempt {
 		c.mu.Unlock()
 		return ErrNotStarted
 	}

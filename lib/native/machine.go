@@ -557,7 +557,7 @@ func (c *Conversation) launch(ctx context.Context, fx fxLaunch) error {
 	}
 	startCtx, cancel := context.WithTimeout(ctx, c.cfg.StartTimeout)
 	defer cancel()
-	if err := adapter.Start(startCtx, &sink{c: c, gen: fx.attempt}); err != nil {
+	if err := adapter.Start(startCtx, &sink{c: c, attempt: fx.attempt}); err != nil {
 		_ = adapter.Close()
 		return c.step(evStartFailed{attempt: fx.attempt, err: err, stopping: ctx.Err() != nil}).err
 	}
