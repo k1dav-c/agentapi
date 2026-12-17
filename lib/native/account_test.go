@@ -343,9 +343,10 @@ func TestAccountSwitchRacesTheLoginWhileWaiting(t *testing.T) {
 			wg.Wait()
 
 			// Whichever came first, one agent is left open, on work, and
-			// the status says so. The retry RetryLogin woke may still make
-			// an adapter after the switch: it finds its generation gone and
-			// closes it unstarted, so the open one needn't be the last made.
+			// the status says so. The start RetryLogin began may have
+			// created its adapter before the switch retired it, so the open
+			// one needn't be the last made; a start the switch overtook
+			// creates none.
 			var live *nativetest.Adapter
 			require.Eventually(t, func() bool {
 				live = nil

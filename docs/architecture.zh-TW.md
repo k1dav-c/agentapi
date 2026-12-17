@@ -335,8 +335,13 @@ type Factory func(resume Resume) (Adapter, error)
   `SettingsSink` 回報 agent 自己變更的設定；`Compacter` 可以依要求壓縮 context；`UsageSink`
   接收 context 與用量限制的使用量。`Capabilities` 說明 agent 支援 steer、interrupt、resume、
   images、settings 和 compact 中的哪些。API 和聊天介面依這些能力決定可用操作，不以 agent 類型判斷。
-- **世代（generation）。** 每個 adapter 都屬於一個世代。重新啟動或替換 agent 會開始新的世代，
-  較舊 adapter 的事件一律忽略，所以被替換掉的 agent 無法再改變對話。
+- **嘗試（attempt）。** agent 的生命週期是只有一個負責者的狀態機（`lib/native/machine.go`；規格：
+  [native-lifecycle.md](specs/native-lifecycle.md)）。啟動、替換或失去 agent 的每個事件，都在對話的
+  鎖底下經過同一個轉移函式。它改變階段（`starting`、`running`、`waitingLogin`、`restartDelay`、
+  `replacing`、`failed`、`closed`），並回傳效果（啟動、計時器、查詢帳號）；效果在鎖外執行，再把結果
+  當成事件送回。每個 adapter 都屬於一次嘗試。重新啟動或替換 agent 會開始新的嘗試，較舊的 adapter、
+  計時器或啟動送來的事件一律忽略。factory 只在目前嘗試的轉移裡執行，所以被替換掉的 agent 無法再
+  改變對話，被取代的啟動也不會建立 adapter。
 - **生命週期。** 啟動 adapter 時會啟動行程和它的工作階段（新的，或依工作階段參照接續）。找不到
   有效登入資訊的 adapter 會回傳 `LoginRequiredError`：對話會回報 `login_required`，每 5 秒重新啟動它
   一次，或在 `POST /login/retry` 要求時立刻啟動。agent 執行之後，對話會套用為這個工作階段
@@ -347,7 +352,7 @@ type Factory func(resume Resume) (Adapter, error)
   `GET /subagents` 和聊天介面的 Lineage 面板；它們的狀態取自啟動它們的 Agent 工具呼叫。sub agent
   的時間軸事件和訊息（`GET /timeline?subagents`、`GET /subagents/{id}`）會保留到它的紀錄改變為止。
 - **結束。** agent 自行結束，或對話自己發起的啟動（第一次、結束後、等待登入後）失敗時，對話會在
-  下一個 `RestartDelays`（2、10、30 秒）後接續原工作階段重新啟動，並使用新的世代。observer 會
+  下一個 `RestartDelays`（2、10、30 秒）後接續原工作階段重新啟動，作為新的嘗試。observer 會
   得知每次嘗試（`AgentExited`；伺服器顯示生命週期 `restarting`），以及最後一次失敗後對話放棄
   （`failed`）；之後直到替換 agent 前都沒有 agent 在執行。agent 執行滿 5 分鐘後，嘗試次數會重新
   計算。結束前已回報登入失效的 agent 則改為等待登入。呼叫端等待的啟動
@@ -514,7 +519,7 @@ flowchart LR
   舊操作的 rollback 不會蓋掉較新回應。確定失敗時會恢復先前的環境與模型；未確認的回應或 rollback 失敗代表狀態未知，
   不能當成什麼都沒改：目前的 adapter 不能再開始回合，替代的 adapter 會用先前已知的供應商與模型啟動。
   伺服器當下無法重啟時（回合或壓縮進行中、正在重啟），對話會在回合結束後自行啟動替代的
-  adapter（`recoverProviderLocked`）。
+  adapter（`evRecover`）。
   一開始就用供應商啟動的 agent，啟動時就帶著這些變數（以及 `ANTHROPIC_MODEL`），並略過登入檢查。
 - **重新啟動。** adapter 無法在執行中完成切換時，回傳 `RelaunchError`：Claude Code 換回自己的供應商
   （只有新的行程才有原本的環境），以及 Codex 的每一次切換。這時 `ApplySettingsAndRelaunch` 讓伺服器
@@ -586,8 +591,8 @@ Claude Code 和 Codex 把登入和狀態放在一個目錄中，可以用變數�
 - **登入等待中切換。** 切換被接受後，狀態就會回報新帳號（`onAccountLocked`，啟動時也會呼叫，所以
   agent 等待登入的帳號就是設定值）。agent 等待登入時沒有 agent 能接受設定，因此 `applySettings` 只放行
   帳號變更（`accountChangeAwaitingLogin`），`SettingOptions` 只列出帳號；接著 `beginAccountSwitch`
-  會像替換執行中的 agent 一樣替換它：退役會結束等待和它的重試計時器（世代往前推，已在進行的那次啟動
-  會被丟棄），並清除舊帳號的登入要求。登入若先完成，就會留下一個執行中的 agent，切換照常替換它。
+  會像替換執行中的 agent 一樣替換它：退役會結束等待和它的重試計時器（嘗試往前推，已在進行的那次啟動
+  會在建立 adapter 前被丟棄），並清除舊帳號的登入要求。登入若先完成，就會留下一個執行中的 agent，切換照常替換它。
 - **新增。** `POST /accounts`（`lib/httpapi/accounts_api.go`，透過 `httpapi.Accounts`：對話的
   `native.Accounts` 加上 `Create`）以 `Store.Create` 建立帳號：名稱由 `CheckName` 檢查，目錄用
   `Mkdir` 建立，所以已存在的目錄（或放在那個位置的連結）會被拒絕，接著像 `Add` 一樣建立連結。它不碰
@@ -595,7 +600,8 @@ Claude Code 和 Codex 把登入和狀態放在一個目錄中，可以用變數�
   才知道的選項，所以 `PUT /settings` 回應的選項只有帳號。
 - **用量限制。** 用量限制停止會記錄發生的帳號，直到限制重置（`StoredState.AccountLimits`；agent
   沒說時為一小時）。使用 `Policy.AccountAutoSwitch`（`--account-auto-switch`）時，
-  `autoSwitchAccount` 在不持有對話鎖的情況下列出帳號，接著若停止仍是當初那一次、也沒有回合開始，
+  一個效果會在不持有對話鎖的情況下列出帳號（`fxAccounts`），接著 `evAccounts` 若嘗試和停止仍是當初
+  那一次、也沒有回合開始，
   就選出下一個帳號（`accounts.Next`：在目前帳號之後依序、已登入、未受限制），自行替換 agent
   （`ReasonAccountLimit`，伺服器的替換可以取代的自動替換），並讓停止的繼續立刻到期。新的 agent
   就緒後，佇列的 tick 會送出它（`ContinueIfDue`）。這次繼續帶有標記（`hold.switched`），所以它
@@ -860,8 +866,9 @@ SIGUSR1 會把排隊中的變更寫入狀態資料庫。
   只在直接執行 CLI、不是包裝程式時），最多 3 分鐘，在獨立的 process group 中執行，並持有使用者
   快取目錄裡的鎖（Linux 為 `~/.cache/agentapi/codex-update.lock`），所以執行同一個 CLI 的多個實例
   會輪流更新。agent 關閉後，由 `Restart` 開始新的工作階段，並重新讀取 CLI 的 `--version`。
-- 替換 agent 只有一個負責者：對話的 supervisor（`native.Supervisor`，`lib/native/supervisor.go`），
-  它的狀態由對話的鎖保護。每一次替換都經由它開始：伺服器發起的（重新啟動、開啟另一個工作階段、
+- 替換 agent 只有一個負責者：生命週期的轉移函式（`lib/native/machine.go`），由對話的 supervisor
+  （`native.Supervisor`，`lib/native/supervisor.go`）記錄每一次替換；兩者都由對話的鎖保護。每一次
+  替換都經由它們開始：伺服器發起的（重新啟動、開啟另一個工作階段、
   切換供應商、更新 agent 的 CLI），以及對話自己發起的（結束的 agent 再啟動、供應商切換失敗後的
   復原、檢查登入時啟動新的 agent）。伺服器發起的替換彼此以 409 拒絕，但可以取代對話自己發起的
   替換；每次替換只算一次，帶著只會遞增的世代編號，並以 `replacing`、接著 `done`（新的 agent 可以
@@ -870,7 +877,8 @@ SIGUSR1 會把排隊中的變更寫入狀態資料庫。
   `BeginProviderSwitch` 向 supervisor 開始替換，並在 `s.mu` 底下讓舊 agent 退役：之後忽略它的
   事件；有回合在執行或正在壓縮 context 時，`BeginSwitch` 會以 `ErrTurnActive` 拒絕，而且不改動
   任何東西。`Replacement.Run` 接著在不持有 `s.mu` 的情況下關閉舊 agent、更新 CLI 並啟動新的
-  agent（`runReplacementLocked`）；在新的 agent 開始啟動前就失敗或 panic 的替換算是 `failed`。
+  agent（`runReplacementLocked`）；在新的 agent 開始啟動前就失敗或 panic 的替換算是 `failed`，
+  它的舊 agent 會被關閉。
   這段期間 supervisor 會暫停佇列，其他替換和人工回覆協定會得到 409 或沒有內容，不需要 `s.mu`
   的請求（`/status`、`/handoff`、`/queue`）照常回應。Stop 會取消進行中的重新啟動。接續工作階段
   的歷史會在取得 `s.mu` 之前讀取。
@@ -1308,6 +1316,6 @@ hub 的頁面和每個框架裡的聊天介面以視窗訊息溝通（`lib/hub-f
 - Tendyard 透過 Claude Code、Codex、Pi 和 Antigravity CLI 的結構化協定驅動它們，而不是它們的終端機介面。
 - 用戶端依能力（capabilities）決定要提供什麼，從不依 agent 類型。
 - Adapter 回報完整的快照；由對話和 emitter 把它們轉成更新。
-- 世代和不重複的 ID 確保被替換掉的 agent 無法改變對話。
+- 嘗試編號和不重複的 ID 確保被替換掉的 agent 無法改變對話。
 - 送到瀏覽器的內容都可以重播：訊息、結構化訊息和請求的每次變更都有序號，其餘內容整份重播，
   落後的用戶端會重新載入狀態。

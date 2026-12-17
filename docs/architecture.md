@@ -396,9 +396,18 @@ type Factory func(resume Resume) (Adapter, error)
   `Capabilities` says which of steer, interrupt, resume, images, settings and
   compact the agent supports. The API and chat offer operations from these
   capabilities, not from the agent type.
-- **Generations.** Every adapter belongs to a generation. Restarting or
-  replacing the agent starts a new one, and events from an older adapter are
-  ignored, so an agent that was replaced can't change the conversation.
+- **Attempts.** The agent's lifecycle is a state machine with one owner
+  (`lib/native/machine.go`; spec: [native-lifecycle.md](specs/native-lifecycle.md)).
+  Every event that starts, replaces or loses the agent goes through one
+  transition function under the conversation's lock. It moves the phase
+  (`starting`, `running`, `waitingLogin`, `restartDelay`, `replacing`,
+  `failed`, `closed`) and returns the effects (a launch, a timer, a lookup of
+  the accounts), which run without the lock and post their results back as
+  events. Every adapter belongs to an attempt. Restarting or replacing the
+  agent starts a new one, and events from an older adapter, timer or launch
+  are ignored. The factory runs only inside the transition for the current
+  attempt, so an agent that was replaced can't change the conversation, and
+  a replaced launch creates no adapter.
 - **Lifecycle.** Launching an adapter starts the process and its session, new
   or resumed from the session reference. An adapter that finds no login
   returns `LoginRequiredError`: the conversation reports `login_required` and
@@ -416,7 +425,7 @@ type Factory func(resume Resume) (Adapter, error)
 - **Exits.** An agent that exits on its own, or fails a start the
   conversation made by itself (the first, after an exit or a wait for a
   login), is launched again on its session after the next of
-  `RestartDelays` (2, 10 and 30 seconds), in a new generation. The observer
+  `RestartDelays` (2, 10 and 30 seconds), as a new attempt. The observer
   hears of each attempt (`AgentExited`; the server shows the lifecycle
   `restarting`) and of the conversation giving up after the last (`failed`);
   no agent runs then until a replacement. Once an agent has run 5 minutes,
@@ -647,7 +656,7 @@ flowchart LR
   failed rollback is an unknown state, not proof that nothing changed: the current adapter can't take
   more turns, and a replacement starts on the previous known provider and model. When the server
   can't relaunch then (a turn or compaction runs, it restarts), the conversation starts that
-  replacement by itself once the turn ends (`recoverProviderLocked`). An agent that starts
+  replacement by itself once the turn ends (`evRecover`). An agent that starts
   on a provider gets these variables (and `ANTHROPIC_MODEL`) at launch, and skips the login check.
 - **A relaunch.** An adapter that can't make the switch while it runs returns a `RelaunchError`:
   Claude Code going back to its own provider, whose environment only a new process has, and
@@ -738,8 +747,8 @@ starting the agent with another value.
   only an account change through (`accountChangeAwaitingLogin`) and `SettingOptions` lists the
   accounts only;
   `beginAccountSwitch` then replaces the waiting conversation like a running one: retiring ends the
-  wait and its retry timer (the generation moves on, so a start of it already under way is
-  dropped), and the old account's login is cleared. A login that completes first leaves a running
+  wait and its retry timer (the attempt moves on, so a start of it already under way is
+  dropped before it creates an adapter), and the old account's login is cleared. A login that completes first leaves a running
   agent, which the switch replaces as usual.
 - **Adding one.** `POST /accounts` (`lib/httpapi/accounts_api.go`, through `httpapi.Accounts`, the
   conversation's `native.Accounts` with `Create`) makes an account with `Store.Create`: the name
@@ -749,8 +758,9 @@ starting the agent with another value.
   its login, without the options the agent knows, so `PUT /settings` answers with the accounts only.
 - **Usage limits.** A limit stop records the account it happened on until the limit resets
   (`StoredState.AccountLimits`; an hour when the agent didn't say). With `Policy.AccountAutoSwitch`
-  (`--account-auto-switch`), `autoSwitchAccount` lists the accounts without the conversation's
-  lock, then, if the stop is still the one it was called for and no turn started, picks the next
+  (`--account-auto-switch`), an effect lists the accounts without the conversation's lock
+  (`fxAccounts`), then `evAccounts`, if the attempt and the stop are still the ones it was listed
+  for and no turn started, picks the next
   account (`accounts.Next`: in order after the current one, signed in, not limited), replaces the
   agent by itself (`ReasonAccountLimit`, an automatic replacement the server's take the place of)
   and turns the stop's continuation due now. The queue's tick sends it once the new agent is ready
@@ -1132,9 +1142,11 @@ SIGUSR1 flushes the state database.
   directory (`~/.cache/agentapi/codex-update.lock` on Linux), so the Tendyard
   instances that run one CLI update it one at a time. The agent is closed and
   `Restart` starts a new session; the CLI's `--version` is read again.
-- One owner replaces the agent: the conversation's supervisor
-  (`native.Supervisor`, `lib/native/supervisor.go`), whose state the
-  conversation's lock guards. Every replacement begins through it: the
+- One owner replaces the agent: the lifecycle's transition function
+  (`lib/native/machine.go`), with the conversation's supervisor
+  (`native.Supervisor`, `lib/native/supervisor.go`) keeping the record of
+  each replacement; the conversation's lock guards both. Every replacement
+  begins through them: the
   server's (a restart, opening another session, a switch of providers, an
   update of the agent's CLI) and the conversation's own (an agent that
   exited started again, the recovery after a failed switch of providers, a
@@ -1151,7 +1163,7 @@ SIGUSR1 flushes the state database.
   refuses with `ErrTurnActive` and changes nothing. `Replacement.Run` then
   closes the old agent, updates the CLI and starts the new one without
   `s.mu` (`runReplacementLocked`); one that fails or panics before the new
-  agent's start began is `failed`. Meanwhile the supervisor holds the
+  agent's start began is `failed`, and its old agent is closed. Meanwhile the supervisor holds the
   queue, and other replacements and the human-reply protocol get 409 or
   nothing. Requests that don't take `s.mu` (`/status`, `/handoff`,
   `/queue`) answer. Stop cancels a restart under way. A resumed session's
@@ -1776,7 +1788,7 @@ stream said; until then it works on, as tolerant parsing lets it.
 - Clients decide what to offer from capabilities, never from the agent type.
 - Adapters report full snapshots; the conversation and the emitter turn them
   into updates.
-- Generations and unique IDs keep a replaced agent from changing the
+- Attempt IDs and unique IDs keep a replaced agent from changing the
   conversation.
 - What reaches the browser can be replayed: every change to a message, rich
   message or request has a sequence number, the rest is replayed whole, and a

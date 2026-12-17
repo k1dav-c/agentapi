@@ -114,8 +114,8 @@ func (c *Conversation) ApplySettingsAndRelaunch(ctx context.Context, change agen
 		// restarts, the previous provider is gone). The conversation
 		// recovers by itself, at once or when the turn ends.
 		c.mu.Lock()
-		deferred := c.prov.unsafe && c.started && c.adapter != nil
-		c.recoverProviderLocked()
+		deferred := c.prov.unsafe && c.runningLocked() && c.adapter != nil
+		c.stepLocked(evRecover{})
 		c.mu.Unlock()
 		if deferred {
 			return err
@@ -144,43 +144,10 @@ func (c *Conversation) ApplySettingsAndRelaunch(ctx context.Context, change agen
 func (c *Conversation) runsOn(id string) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if id == "" || !c.started || c.prov.id == id {
+	if id == "" || !c.runningLocked() || c.prov.id == id {
 		return nil
 	}
 	return fmt.Errorf("%w: provider %q is no longer defined; the agent started on its own provider", ErrInvalidSetting, id)
-}
-
-// recoverProviderLocked replaces an agent whose provider/model a failed
-// switch left unknown with one on c.chosen, the last known configuration,
-// in the same session, once no turn runs or compaction is under way. It is
-// what recovers when the server can't relaunch the agent itself. c.mu is
-// held.
-func (c *Conversation) recoverProviderLocked() {
-	if !c.prov.unsafe || !c.started || c.adapter == nil || c.turnActive || c.compacting {
-		return
-	}
-	c.cfg.Logger.Warn("Starting the agent again on its previous provider after a failed switch", "provider", c.chosen.Provider)
-	c.cfg.Emitter.EmitError("The provider switch failed; AgentAPI starts the agent again on its previous provider and model.", conv.ErrorLevelWarning)
-	ctx, resume := c.ctx, c.resumeLocked()
-	r, err := c.replaceLocked(resume, ReasonRecovery)
-	if err != nil {
-		// AgentAPI stops.
-		return
-	}
-	r.rec.launched = true
-	gen := r.gen
-	c.cfg.Emitter.EmitStatus(conv.StatusInitializing)
-	go func() {
-		// Closed first, as Replacement.Start does: the new agent opens the
-		// same session.
-		r.CloseOld()
-		if !c.current(gen) {
-			return
-		}
-		if err := c.launch(ctx, gen, resume); err != nil {
-			c.failStart(gen, err, true)
-		}
-	}()
 }
 
 // launchProviderLocked is the provider the next agent starts on: the one
@@ -226,7 +193,7 @@ func (c *Conversation) startedOnLocked(adapter Adapter, run *ProviderRun) {
 // session is known: not the session a fork copies, whose own the agent
 // reports later. The same report again is left out.
 func (c *Conversation) reportProviderLocked() {
-	if c.cfg.ProviderUsed == nil || !c.started || !c.prov.capable || c.sessionRef == "" || c.forking {
+	if c.cfg.ProviderUsed == nil || !c.runningLocked() || !c.prov.capable || c.sessionRef == "" || c.forking {
 		return
 	}
 	use := ProviderUse{At: c.prov.since, Session: c.sessionRef, Provider: c.prov.id}
@@ -312,7 +279,7 @@ func (c *Conversation) providerModel(ctx context.Context, p provider.Provider, m
 // switchProvider makes the provider change of ApplySettings on the agent
 // while it runs, then the rest of change. It returns ErrProviderRelaunch
 // when the agent can't.
-func (c *Conversation) switchProvider(ctx context.Context, gen int, runner ProviderRunner, configurable Configurable, change agentstate.Settings) error {
+func (c *Conversation) switchProvider(ctx context.Context, attempt int, runner ProviderRunner, configurable Configurable, change agentstate.Settings) error {
 	to, model, err := c.providerTarget(ctx, change)
 	if err != nil {
 		return err
@@ -321,7 +288,7 @@ func (c *Conversation) switchProvider(ctx context.Context, gen int, runner Provi
 	var relaunch *RelaunchError
 	if errors.As(err, &relaunch) {
 		c.mu.Lock()
-		if gen != c.generation {
+		if attempt != c.life.attempt {
 			c.mu.Unlock()
 			return ErrNotStarted
 		}
@@ -344,7 +311,7 @@ func (c *Conversation) switchProvider(ctx context.Context, gen int, runner Provi
 	}
 	settings := configurable.Settings()
 	c.mu.Lock()
-	if gen != c.generation {
+	if attempt != c.life.attempt {
 		c.mu.Unlock()
 		return ErrNotStarted
 	}
@@ -395,7 +362,7 @@ func (c *Conversation) beginProviderSwitch(ctx context.Context, change agentstat
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if !c.started || c.adapter == nil {
+	if !c.runningLocked() || c.adapter == nil {
 		return nil, ErrNotStarted
 	}
 	if c.turnActive || c.compacting {
@@ -453,7 +420,7 @@ func (c *Conversation) LeaveProviders(gone func(id string) bool) string {
 		c.chosen.Model = ""
 		c.stateChangedLocked()
 	}
-	if id := c.prov.id; c.started && id != "" && id != provider.Default && gone(id) {
+	if id := c.prov.id; c.runningLocked() && id != "" && id != provider.Default && gone(id) {
 		return id
 	}
 	return ""

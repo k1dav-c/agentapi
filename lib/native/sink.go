@@ -6,10 +6,10 @@ import (
 	"github.com/coder/agentapi/lib/transcript"
 )
 
-// sink is the Sink handed to the adapter of one generation.
+// sink is the Sink handed to the adapter of one attempt.
 type sink struct {
-	c   *Conversation
-	gen int
+	c       *Conversation
+	attempt int
 }
 
 var (
@@ -23,7 +23,7 @@ var (
 func (s *sink) update(f func(c *Conversation)) {
 	s.c.mu.Lock()
 	defer s.c.mu.Unlock()
-	if s.gen == s.c.generation {
+	if s.attempt == s.c.life.attempt {
 		f(s.c)
 	}
 }
@@ -65,7 +65,7 @@ func (c *Conversation) turnCompletedLocked(result TurnResult) {
 	}
 	c.cfg.Emitter.EmitStatus(c.statusLocked())
 	// A switch that failed during the turn recovers now.
-	c.recoverProviderLocked()
+	c.stepLocked(evRecover{})
 }
 
 // provesLogin reports whether a turn that ended with result shows that the
@@ -150,10 +150,10 @@ func (s *sink) SessionRef(ref string) {
 
 func (s *sink) Error(message string, level conv.ErrorLevel) {
 	s.update(func(c *Conversation) {
-		if !c.started {
+		if !c.runningLocked() {
 			// While the agent waits for a login it is started again every
 			// few seconds; what a start reports again was shown already.
-			if c.loginWaiting && c.startErrors[message] {
+			if c.life.loginCheck && c.startErrors[message] {
 				c.cfg.Logger.Debug("Agent message while it waits for a login", "message", message)
 				return
 			}

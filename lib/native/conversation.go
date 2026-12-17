@@ -158,11 +158,10 @@ type Conversation struct {
 	// caps is what the last agent that started supports. It is kept while
 	// no agent runs (a restart, a wait for a login).
 	caps agentstate.Capabilities
-	// generation increases whenever the adapter is replaced; a sink of an
-	// older generation is ignored, so a replaced adapter can't change the
-	// state.
-	generation int
-	started    bool
+	// life is the agent's lifecycle (machine.go): its phase, and the
+	// attempt a sink, a turn or a launch step must belong to, so a replaced
+	// adapter can't change the state.
+	life       lifecycle
 	turnActive bool
 	// unconfirmedTurn: the turn's message went out to the agent, which
 	// didn't confirm it (see deliverTurn). The agent's TurnStarted and
@@ -185,17 +184,6 @@ type Conversation struct {
 
 	// login is set while the agent waits for the user to log in.
 	login *agentstate.LoginRequired
-	// loginWaiting: a start found no login, so the agent is being started
-	// again until one works.
-	loginWaiting bool
-	// relaunchWake is closed to cut short the wait before the agent is
-	// started again, for a login or after an exit: by RetryLogin, to start
-	// it now, and when the agent is replaced or closed. It is nil while no
-	// wait runs.
-	relaunchWake chan struct{}
-	// restarts counts the starts the conversation made after exits since
-	// an agent last ran restartReset.
-	restarts int
 	// ran: an agent started once, so caps is what the agent supports.
 	ran bool
 	// startErrors holds what the agent reported while starting since it
@@ -295,7 +283,7 @@ func (c *Conversation) Compact(ctx context.Context) error {
 	c.mu.Lock()
 	compacter, ok := c.adapter.(Compacter)
 	switch {
-	case !c.started || c.adapter == nil:
+	case !c.runningLocked() || c.adapter == nil:
 		c.mu.Unlock()
 		return ErrNotStarted
 	case !ok || !c.caps.Compact:
@@ -307,16 +295,16 @@ func (c *Conversation) Compact(ctx context.Context) error {
 	}
 	// No turn starts meanwhile: it is held like one, without the lock.
 	c.compacting = true
-	gen := c.generation
+	attempt := c.life.attempt
 	c.cfg.Emitter.EmitStatus(c.statusLocked())
 	c.mu.Unlock()
 
 	err := compacter.Compact(ctx)
 	c.mu.Lock()
-	if gen == c.generation {
+	if attempt == c.life.attempt {
 		c.compacting = false
 		c.cfg.Emitter.EmitStatus(c.statusLocked())
-		c.recoverProviderLocked()
+		c.stepLocked(evRecover{})
 	}
 	c.mu.Unlock()
 	return err
@@ -370,21 +358,21 @@ func (c *Conversation) configurable() (Configurable, int, error) {
 	if c.sup.active != nil {
 		return nil, 0, ErrReplacing
 	}
-	if !c.started || c.adapter == nil || c.prov.unsafe {
+	if !c.runningLocked() || c.adapter == nil || c.prov.unsafe {
 		return nil, 0, ErrNotStarted
 	}
 	configurable, ok := c.adapter.(Configurable)
 	if !ok || !c.caps.Settings {
 		return nil, 0, ErrUnsupported
 	}
-	return configurable, c.generation, nil
+	return configurable, c.life.attempt, nil
 }
 
 // SettingOptions reports the values the settings can take. While the
 // agent waits for a login, they are the accounts only (an agent with
 // accounts); otherwise it returns ErrNotStarted then.
 func (c *Conversation) SettingOptions(ctx context.Context) (SettingOptions, error) {
-	configurable, gen, err := c.configurable()
+	configurable, attempt, err := c.configurable()
 	if errors.Is(err, ErrNotStarted) {
 		c.mu.Lock()
 		awaiting := c.cfg.Accounts != nil && c.awaitingLoginLocked()
@@ -411,7 +399,7 @@ func (c *Conversation) SettingOptions(ctx context.Context) (SettingOptions, erro
 	settings := configurable.Settings()
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if gen == c.generation {
+	if attempt == c.life.attempt {
 		c.setSettingsLocked(settings)
 	}
 	return options, nil
@@ -449,7 +437,7 @@ func (c *Conversation) applySettings(ctx context.Context, s agentstate.Settings)
 			return err
 		}
 	}
-	configurable, gen, err := c.configurable()
+	configurable, attempt, err := c.configurable()
 	if err != nil {
 		return err
 	}
@@ -468,7 +456,7 @@ func (c *Conversation) applySettings(ctx context.Context, s agentstate.Settings)
 	case s.Provider != "" && !canSwitch:
 		return fmt.Errorf("%w: the agent can't switch providers", ErrInvalidSetting)
 	case s.Provider != "" && s.Provider != running:
-		return c.switchProvider(ctx, gen, runner, configurable, s)
+		return c.switchProvider(ctx, attempt, runner, configurable, s)
 	}
 	s.Provider = ""
 	if s.Model != "" && running != "" && running != provider.Default {
@@ -493,7 +481,7 @@ func (c *Conversation) applySettings(ctx context.Context, s agentstate.Settings)
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if gen != c.generation {
+	if attempt != c.life.attempt {
 		if applyErr != nil {
 			return applyErr
 		}
@@ -531,7 +519,7 @@ func (c *Conversation) setSettingsLocked(settings agentstate.Settings) {
 // agentSettingsLocked records settings the agent changed by itself. A
 // chosen setting follows the agent, so the next agent isn't put back.
 func (c *Conversation) agentSettingsLocked(settings agentstate.Settings) {
-	if c.started {
+	if c.runningLocked() {
 		// An empty mode is one of the agent's own (Claude Code's
 		// acceptEdits): the next agent gets the mode chosen before rather
 		// than its default, which may let it do more. An empty model or
@@ -571,7 +559,7 @@ func (c *Conversation) Idle() bool {
 }
 
 func (c *Conversation) readyLocked() bool {
-	return c.started && c.adapter != nil && !c.turnActive && !c.compacting
+	return c.runningLocked() && c.adapter != nil && !c.turnActive && !c.compacting
 }
 
 // Busy reports whether the agent has work a restart would cut short: a
@@ -606,7 +594,7 @@ func (c *Conversation) Status() conv.Status {
 }
 
 func (c *Conversation) statusLocked() conv.Status {
-	if !c.started {
+	if !c.runningLocked() {
 		return conv.StatusInitializing
 	}
 	if c.compacting || c.prov.unsafe {
@@ -635,7 +623,7 @@ func (c *Conversation) StartTurn(ctx context.Context, input Input) error {
 // pendingTurn is a turn that began here and has yet to reach the adapter.
 type pendingTurn struct {
 	adapter Adapter
-	gen     int
+	attempt int
 	input   Input
 	// msg is the Id of the turn's user message.
 	msg int
@@ -652,7 +640,7 @@ func (c *Conversation) beginTurnLocked(input Input, continues hold) (pendingTurn
 	if text == "" {
 		return pendingTurn{}, conv.ErrMessageValidationEmpty
 	}
-	if !c.started || c.turnActive || c.compacting || c.prov.unsafe || c.adapter == nil {
+	if !c.runningLocked() || c.turnActive || c.compacting || c.prov.unsafe || c.adapter == nil {
 		return pendingTurn{}, conv.ErrMessageValidationChanging
 	}
 	c.turnActive = true
@@ -660,7 +648,7 @@ func (c *Conversation) beginTurnLocked(input Input, continues hold) (pendingTurn
 	c.continues = continues
 	turn := pendingTurn{
 		adapter: c.adapter,
-		gen:     c.generation,
+		attempt: c.life.attempt,
 		input:   c.inputForAgentLocked(input),
 		msg:     c.messages.appendUser(text),
 		restore: c.hold,
@@ -684,7 +672,7 @@ func (c *Conversation) deliverTurn(ctx context.Context, turn pendingTurn) error 
 	}
 	c.mu.Lock()
 	switch {
-	case turn.gen != c.generation:
+	case turn.attempt != c.life.attempt:
 	case errors.Is(err, ErrUnconfirmed):
 		// Unless the agent ended the turn meanwhile.
 		c.unconfirmedTurn = c.turnActive
@@ -699,7 +687,7 @@ func (c *Conversation) deliverTurn(ctx context.Context, turn pendingTurn) error 
 		c.messages.remove(turn.msg)
 		c.cfg.Emitter.EmitMessages(c.messages.snapshot())
 		c.cfg.Emitter.EmitStatus(c.statusLocked())
-		c.recoverProviderLocked()
+		c.stepLocked(evRecover{})
 	}
 	c.mu.Unlock()
 	if errors.Is(err, ErrTurnActive) {
@@ -724,10 +712,10 @@ func (c *Conversation) Steer(ctx context.Context, input Input) error {
 		return conv.ErrMessageValidationEmpty
 	}
 	c.mu.Lock()
-	adapter, gen := c.adapter, c.generation
+	adapter, attempt := c.adapter, c.life.attempt
 	var err error
 	switch {
-	case adapter == nil || !c.started:
+	case adapter == nil || !c.runningLocked():
 		err = ErrNotStarted
 	case !c.caps.Steer:
 		err = ErrUnsupported
@@ -748,7 +736,7 @@ func (c *Conversation) Steer(ctx context.Context, input Input) error {
 	// failed delivery leaves nothing to take back.
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if gen == c.generation {
+	if attempt == c.life.attempt {
 		c.messages.appendUser(text)
 		c.cfg.Emitter.EmitMessages(c.messages.snapshot())
 	}
@@ -758,7 +746,7 @@ func (c *Conversation) Steer(ctx context.Context, input Input) error {
 // Interrupt stops the running turn.
 func (c *Conversation) Interrupt(ctx context.Context) error {
 	c.mu.Lock()
-	adapter, caps, active, gen := c.adapter, c.caps, c.turnActive, c.generation
+	adapter, caps, active, attempt := c.adapter, c.caps, c.turnActive, c.life.attempt
 	c.mu.Unlock()
 	switch {
 	case adapter == nil:
@@ -769,19 +757,19 @@ func (c *Conversation) Interrupt(ctx context.Context) error {
 		return ErrNoActiveTurn
 	}
 	err := adapter.Interrupt(ctx)
-	if errors.Is(err, ErrNoActiveTurn) && c.endUnconfirmedTurn(gen) {
+	if errors.Is(err, ErrNoActiveTurn) && c.endUnconfirmedTurn(attempt) {
 		return nil
 	}
 	return err
 }
 
 // endUnconfirmedTurn ends the turn of a message the agent didn't confirm
-// (see deliverTurn), if the agent of generation gen has no turn: nothing
+// (see deliverTurn), if the agent of attempt has no turn: nothing
 // else would end it. It reports whether it did.
-func (c *Conversation) endUnconfirmedTurn(gen int) bool {
+func (c *Conversation) endUnconfirmedTurn(attempt int) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if gen != c.generation || !c.unconfirmedTurn {
+	if attempt != c.life.attempt || !c.unconfirmedTurn {
 		return false
 	}
 	c.cfg.Logger.Warn("The agent never started the turn of a message it didn't confirm; ending it here")
