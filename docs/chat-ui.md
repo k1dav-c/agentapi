@@ -440,6 +440,33 @@ for you to choose from.
 
 ![Opening index.html and its preview, then the diff of README.md](screenshots/demo-files.gif)
 
+<a id="file-tabs"></a>
+
+### Tabs keep the files you opened
+
+Each file opened gets a tab at the top of the viewer, as in VS Code. A tab shows the file's name,
+with as much of its directory as tells two tabs of the same name apart; its tooltip has the path.
+A tab keeps its view (File, Preview or Diff), its line and the tool call's change while you look at
+another, and switching back doesn't read the file again. Opening a file that has a tab shows that
+tab and reads the file again, at the new line if the link has one.
+
+A file opens in the preview tab, whose name is in italics: the next file opened takes its place.
+Double-click the tab, pin it, choose **Keep open** in its menu or write a note on the file to keep
+it. A pinned tab moves to the left and shows a pin in place of its ×; click the pin to unpin it.
+
+Pin a tab with its pin button (on the tab shown, and on another when the pointer is over it),
+Alt+Shift+P, or its menu: right-click the tab, long-press it on a touch screen, press Shift+F10, or
+use the **⋯** button at the end of the tabs, which acts on the tab shown. The menu also closes the
+tab, the others, those to its right, or all of them; the last three leave pinned tabs open. A tab
+also closes with its ×, a middle-click, Delete or Alt+Shift+W. The arrow keys, Home and End move
+between the tabs. Closing the last tab closes the viewer.
+
+Closing the viewer keeps the tabs: the next file you open shows them again. They are kept in the
+browser for each server, so a reload keeps them too, without the tool calls' changes. A tab whose
+file is gone shows that the file wasn't found. Up to 12 tabs that aren't pinned stay open; past
+that, the one shown longest ago closes. On a phone the tabs scroll sideways, and the tab shown
+scrolls into view.
+
 <a id="the-file"></a>
 
 ### Source view shows file contents with line numbers

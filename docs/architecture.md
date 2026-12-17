@@ -1650,7 +1650,9 @@ each event of `/api/events`.
   subagents (`lineage.tsx`), the file viewer (with the PDF preview, `pdf-preview.tsx`,
   which imports pdf.js only when a PDF opens, `lib/pdf.ts`; and the notes on the changes,
   `review-notes.tsx` and `line-notes.tsx`, kept per server in localStorage until sent or the
-  conversation's epoch changes, `lib/review-notes.ts`) and the shell terminal
+  conversation's epoch changes, `lib/review-notes.ts`; its tabs, `file-tabs.tsx`, whose list
+  `lib/file-tabs.ts` keeps per server in localStorage, and what each tab read, kept in memory while
+  it is open) and the shell terminal
   (`shell-view.tsx`, from `/terminal/ws`, else `/terminal`, `lib/terminal-connection.ts`). Mermaid code blocks and `.mmd` files draw their
   diagram in `mermaid-preview.tsx`, which imports Mermaid only when a diagram opens. A code block
   that names its language renders plain, and `lib/markdown/lazy-highlight.ts` loads highlight.js

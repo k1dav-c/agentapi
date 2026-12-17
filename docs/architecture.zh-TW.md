@@ -1212,7 +1212,9 @@ service worker、web app manifest 和圖示在 `public/hub/`，由 `scripts/hub-
   它們的花費，`session-history.tsx`，以及 webhook 設定，`webhook-settings.tsx`）、sub agent 的
   Lineage 面板（`lineage.tsx`）、檔案檢視器（含 PDF 預覽 `pdf-preview.tsx`，開啟 PDF 時才載入
   pdf.js，`lib/pdf.ts`；以及變更筆記 `review-notes.tsx`、`line-notes.tsx`，依伺服器存在
-  localStorage，直到送出或對話的 epoch 改變，`lib/review-notes.ts`）以及 shell
+  localStorage，直到送出或對話的 epoch 改變，`lib/review-notes.ts`；以及檔案分頁 `file-tabs.tsx`，
+  分頁清單由 `lib/file-tabs.ts` 依伺服器存在 localStorage，各分頁讀到的內容在分頁開著時留在
+  記憶體）以及 shell
   終端機（`shell-view.tsx`，來自 `/terminal/ws`，否則 `/terminal`，`lib/terminal-connection.ts`）。Mermaid 程式碼區塊和 `.mmd` 檔案由
   `mermaid-preview.tsx` 畫出圖表，開啟圖表時才載入 Mermaid。標明語言的程式碼區塊先以純文字
   顯示，等這類區塊接近畫面或瀏覽器閒置時，`lib/markdown/lazy-highlight.ts` 才載入 highlight.js

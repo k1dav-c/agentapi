@@ -38,6 +38,15 @@ const shortcuts: {
       { keys: ["Esc"], label: "Cancel edit" },
     ],
   },
+  {
+    section: "File Viewer",
+    items: [
+      { keys: ["←", "→"], label: "Move between the tabs" },
+      { keys: ["Alt", "Shift", "P"], label: "Pin or unpin the tab" },
+      { keys: ["Alt", "Shift", "W"], label: "Close the tab" },
+      { keys: ["Shift", "F10"], label: "Tab menu" },
+    ],
+  },
 ];
 
 // The chat owns the shortcuts dialog (it is on every page); others open it
