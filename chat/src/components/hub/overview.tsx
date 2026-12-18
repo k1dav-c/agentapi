@@ -18,6 +18,7 @@ import {ActivityCard} from "./activity-card";
 import {DriftCard} from "./drift-card";
 import {TrendsCard} from "./trends-card";
 import {LimitsCard} from "./limits-card";
+import {useMachineUsage} from "./use-machine-usage";
 import {useHubTime} from "./clock";
 import {Constellation} from "./brand";
 import {StatusGlyph} from "./status-glyph";
@@ -253,6 +254,7 @@ export function Overview({
         return next;
       }),
   });
+  const machineUsage = useMachineUsage(root);
   const providerNames = useProviderNames(root, instances.some((instance) => usesOtherProviders(currentSpend(instance)?.providers)));
   const by = (state: string) => instances.filter((instance) => instanceState(instance) === state);
   const needs = by("needs-you");
@@ -331,8 +333,8 @@ export function Overview({
         </div>
 
         <LimitsCard root={root} fold={fold("limits")} />
-        <SpendCard instances={instances} onOpen={onOpen} fold={fold("spend")} />
-        <TokensCard instances={instances} onOpen={onOpen} fold={fold("tokens")} />
+        <SpendCard instances={instances} onOpen={onOpen} fold={fold("spend")} machineUsage={machineUsage} />
+        <TokensCard instances={instances} onOpen={onOpen} fold={fold("tokens")} machineUsage={machineUsage} />
         <ProvidersCard instances={instances} names={providerNames} fold={fold("providers")} />
         <WorkCard instances={instances} onOpen={onOpen} fold={fold("work")} />
         <ActivityCard root={root} fold={fold("activity")} />

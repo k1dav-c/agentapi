@@ -136,6 +136,7 @@ function MachineRow({
     machine.issued_at && `issued ${dateTime(machine.issued_at)}`,
     machine.revoked_at && `revoked ${dateTime(machine.revoked_at)}`,
     machine.last_used && `last signed ${dateTime(machine.last_used)}`,
+    machine.usage_reported_at && `usage reported ${dateTime(machine.usage_reported_at)}`,
   ].filter(Boolean);
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
