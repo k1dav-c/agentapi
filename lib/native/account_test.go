@@ -304,7 +304,9 @@ func TestAccountSwitchShowsInTheStatusOnceAccepted(t *testing.T) {
 	var loggedIn atomic.Bool
 	c, factory, rec := loginAccounts(t, quartz.NewMock(t), &loggedIn, block)
 	done := make(chan error, 1)
-	go func() { done <- c.ApplySettingsAndRelaunch(ctx, agentstate.Settings{Account: "work"}, relaunchPrepare(ctx)) }()
+	go func() {
+		done <- c.ApplySettingsAndRelaunch(ctx, agentstate.Settings{Account: "work"}, relaunchPrepare(ctx))
+	}()
 	// While the agent on work starts, the status says work already.
 	require.Eventually(t, func() bool { return len(factory.Adapters()) == 2 && factory.Last().Sink() != nil }, 5*time.Second, time.Millisecond)
 	assert.Equal(t, "work", statusAccount(rec))

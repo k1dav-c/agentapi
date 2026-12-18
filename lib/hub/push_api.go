@@ -102,7 +102,7 @@ func (h *Hub) putPushSubscription(w http.ResponseWriter, r *http.Request) {
 	now := h.clock.Now()
 	sub := pushSubscription{
 		Subscription: body.Subscription,
-		Label: clip(strings.Join(strings.Fields(body.Label), " "), maxPushLabel), CreatedAt: now, RenewedAt: now,
+		Label:        clip(strings.Join(strings.Fields(body.Label), " "), maxPushLabel), CreatedAt: now, RenewedAt: now,
 		TokenID: pushTokenID(h.config.Token),
 	}
 	if issued, ok := h.sessionIssued(r); ok {
