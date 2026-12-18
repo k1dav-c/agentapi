@@ -1291,6 +1291,7 @@ right is forgotten, it closes.
 | The hub doesn't start: `instances.json was written by Tendyard 5.16 or older` (or another of its files, or `hub.db … written by Tendyard 5.17`) | The directory has a hub's files from before its database, which this hub doesn't import | Start Tendyard 5.24 on it once, which imports them, then this one ([Storage, backup and downgrade](#storage-backup-and-downgrade)); or move the file aside to start empty |
 | The hub doesn't start: `hub.db … of a newer hub` | A newer hub wrote the database | Run the newer hub ([Storage, backup and downgrade](#storage-backup-and-downgrade)) |
 | The overview says the hub's database isn't backed up | The snapshots fail: the error says why, such as a full disk or a `--backup-dir` the hub can't write | Free space or fix the directory; the hub tries again within the hour, and the line goes once a snapshot succeeds |
+| The hub doesn't start: `needs a migration from schema … its copy before it failed, so it isn't migrated` | A new version changes the schema, and the copy of the database before it couldn't be written to the backups' directory | Fix the directory (space, permissions, `--backup-dir`) and start again; `--backup-interval 0` migrates without a copy |
 | `agentapi hub restore` says the database `is in use by another hub: stop the hub first` | The hub runs | Stop it (`systemctl --user stop agentapi-hub`), restore, start it again |
 | The hub doesn't start: `hub.db is in use by another hub` (or `<name>.db`) | Another hub runs with the same `--state` | Stop the other hub, or give this one a `--state` of its own, such as `--state ~/.agentapi/hub/test.json` |
 | A machine stays offline in Issues; the hub logs "Refused a host event with another launcher's token than the machine's" | The hub pins a machine's name to the launcher token it first came with. The launcher has a new token (its `~/.agentapi/host.token` was deleted, or the machine was set up again), or another machine with the hub's secret uses the name | If it is your machine: stop its jobs, and once it shows offline, forget it with its **×** in Issues ([Issues](#issues)); it joins with its next heartbeat. If it isn't, change the hub's `--secret` and join your machines again |
@@ -1321,7 +1322,7 @@ failed.
 | `--github-app-file` | `github-app.json` next to `--state` | Deprecated: the GitHub App file of a hub before 5.17, which a hub without a database refuses to start next to; the database keeps the app `/github/connect` registers |
 | `--push-service-hosts` | the browsers' push services | Hosts the hub sends [push](#push) to besides Google's, Apple's, Mozilla's and Microsoft's push services: a name, or `.domain` for its subdomains (comma-separated) |
 | `--allow-loopback-launchers` | `false` | Calls a launcher at a loopback address, such as one on the hub's machine that joined it by `localhost` ([`agentapi host`](#agentapi-host)) |
-| `--backup-interval` | `24h` | How often the hub snapshots its database, besides when it starts; `0` takes no snapshots ([Storage, backup and downgrade](#storage-backup-and-downgrade)) |
+| `--backup-interval` | `24h` | How often the hub snapshots its database, besides when it starts and before a schema migration; `0` takes no snapshots ([Storage, backup and downgrade](#storage-backup-and-downgrade)) |
 | `--backup-dir` | `backups` next to the database | Where the snapshots go |
 | `--backup-keep-days` | `7` | Snapshots kept: the newest of each of this many days (UTC) |
 | `--backup-keep-weeks` | `4` | Snapshots kept besides: the newest of each of this many ISO weeks; `0` keeps none for the weeks |
@@ -1491,7 +1492,7 @@ A refused or failed request answers `{"code": …, "message": …, "error": …}
 | `~/.agentapi/config.yaml` | `agentapi hub join` | The hub's webhook and `allow-update`, read by every `agentapi server` |
 | `~/.agentapi/instances/` | `agentapi server` | The Tendyard instances running on this machine, for `join` and `agentapi list` |
 | `~/.agentapi/hub/hub.db` | `agentapi hub serve` | The hub's SQLite database (0600, with `hub.db-wal` beside it while the hub runs; `<name>.db` for `--state <name>.json`): the instances the hub knows, their groups and pins, when each last changed, the spans each worked in the last 7 days, the URL where the hub last read each one's summary, and tokens of the ones added by hand; the [favorites](#favorites); the [activity](#activity) of the last 366 days, hour by hour (UTC), with its breakdown by UTC day and the dispatch's counts; the delivery IDs of the events whose signature still holds; the [issue dispatch's](#issues) machines with their launchers' tokens and its jobs; the GitHub App and its private key; the [model providers](#model-providers) and their keys; the [push](#push) key (VAPID) and devices; and the copy of OpenRouter's prices |
-| `~/.agentapi/hub/backups/` | `agentapi hub serve` | Snapshots of the hub's database, `hub-<UTC time>.db` (0600, in a 0700 directory), with the same secrets ([Storage, backup and downgrade](#storage-backup-and-downgrade)) |
+| `~/.agentapi/hub/backups/` | `agentapi hub serve` | Snapshots of the hub's database, `hub-<UTC time>.db`, and the copies before a schema migration, `hub-<UTC time>-before-v<N>.db` (0600, in a 0700 directory), with the same secrets ([Storage, backup and downgrade](#storage-backup-and-downgrade)) |
 | `~/.agentapi/hub-providers.json` | `agentapi server` | On each machine, beside its config file: the providers the hub last answered, sealed with the hub's secret, which stand in at the next start until the hub answers |
 
 ### Storage, backup and downgrade
@@ -1521,7 +1522,10 @@ of each of the last 4 weeks, about a month in 9 to 11 files, and removes the old
 a restart replaces that day's earlier snapshot. The snapshots hold the database's secrets, so they
 are 0600 in a 0700 directory ([Security](security.md#the-hubs-database-and-its-backups-hold-secrets)).
 `--backup-interval`, `--backup-dir`, `--backup-keep-days` and `--backup-keep-weeks` change this, and
-`--backup-interval 0` turns it off ([Reference](#agentapi-hub-serve)). A snapshot that fails (a
+`--backup-interval 0` turns it off ([Reference](#agentapi-hub-serve)). Before a new version
+changes the database's schema, the hub also copies it as it was, `hub-<UTC time>-before-v<N>.db`
+(`N` the new schema), and doesn't start if that copy fails, unless backups are off. Rotation never
+removes these copies, one per upgrade that changes the schema; delete old ones by hand. A snapshot that fails (a
 full disk, a directory the hub can't write) is logged and tried again after a minute, doubling up to
 an hour; until one succeeds, the overview says the database isn't backed up, and why. Copy the
 `backups` directory off the machine to survive a lost disk.

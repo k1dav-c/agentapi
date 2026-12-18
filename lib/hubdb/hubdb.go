@@ -77,8 +77,25 @@ type Marker struct {
 
 // Open opens or creates the database at path, and its directory: both
 // accessible to their owner only, since the database keeps tokens and
-// keys. A database is open in one hub at a time.
+// keys. A database is open in one hub at a time. It takes no snapshot
+// before a migration; [OpenWith] does.
 func Open(path string, logger *slog.Logger) (*DB, error) {
+	return OpenWith(path, Options{Logger: logger})
+}
+
+// Options are how [OpenWith] opens the database.
+type Options struct {
+	Logger *slog.Logger
+	// BackupDir, when set, is where a snapshot of the database goes before
+	// a migration changes its schema: <name>-<UTC time>-before-v<N>.db, N
+	// the schema migrated to. A snapshot that fails stops the migration,
+	// and Open with it. Empty migrates without a copy (backups off).
+	BackupDir string
+}
+
+// OpenWith is [Open] with options.
+func OpenWith(path string, opts Options) (*DB, error) {
+	logger := opts.Logger
 	if logger == nil {
 		logger = slog.New(slog.DiscardHandler)
 	}
@@ -112,6 +129,10 @@ func Open(path string, logger *slog.Logger) (*DB, error) {
 			return nil, fmt.Errorf("the hub's database %s is %w", path, ErrInUse)
 		}
 		return nil, fmt.Errorf("open the hub's database: %w", err)
+	}
+	if err := snapshotBeforeMigration(db, path, opts.BackupDir, time.Now(), logger); err != nil {
+		_ = db.Close()
+		return nil, err
 	}
 	if err := migrate(db); err != nil {
 		_ = db.Close()

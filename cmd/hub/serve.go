@@ -215,7 +215,7 @@ type backupFlags struct {
 }
 
 func (b *backupFlags) addFlags(cmd *cobra.Command) {
-	cmd.Flags().DurationVar(&b.interval, "backup-interval", hubdb.DefaultBackupInterval, "How often the hub snapshots its database, besides when it starts; 0 takes no snapshots")
+	cmd.Flags().DurationVar(&b.interval, "backup-interval", hubdb.DefaultBackupInterval, "How often the hub snapshots its database, besides when it starts and before a schema migration; 0 takes no snapshots")
 	cmd.Flags().StringVar(&b.dir, "backup-dir", "", "Where the snapshots go (default backups next to the database, e.g. ~/.agentapi/hub/backups)")
 	cmd.Flags().IntVar(&b.days, "backup-keep-days", hubdb.DefaultBackupDays, "Snapshots kept: the newest of each of this many days")
 	cmd.Flags().IntVar(&b.weeks, "backup-keep-weeks", hubdb.DefaultBackupWeeks, "Snapshots kept besides: the newest of each of this many weeks (0 keeps none for the weeks)")

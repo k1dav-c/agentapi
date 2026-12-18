@@ -42,6 +42,13 @@
 // and taken again after a minute, doubling up to an hour; [Backups.Status]
 // and [Backups.Subscribe] tell the hub's page.
 //
+// [OpenWith] with [Options].BackupDir (lib/hub sets it unless backups are
+// off) copies a database of an older schema into that directory before
+// it migrates it: <name>-<UTC time>-before-v<N>.db, N the schema migrated
+// to, at the old schema. If the copy fails, the database isn't migrated
+// and OpenWith fails. The schedule never removes these copies (their names
+// aren't its snapshots'); there is one per upgrade that changes the schema.
+//
 // [Restore] puts a snapshot in place of a database no hub has open
 // ([ErrInUse] otherwise). It checks the snapshot first ([CheckSnapshot]:
 // it opens, passes quick_check, has the hub's tables and a schema no newer

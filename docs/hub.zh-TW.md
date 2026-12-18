@@ -1095,6 +1095,7 @@ secret 預設遮住，按 **Show the secret** 才會顯示；複製按鈕複製�
 | hub 無法啟動：`instances.json was written by Tendyard 5.16 or older`（或它的其他檔案，或 `hub.db … written by Tendyard 5.17`） | 目錄裡有資料庫之前的 hub 的檔案，這個 hub 不匯入它們 | 先用 Tendyard 5.24 在那裡啟動一次讓它匯入，再換成這個 hub（見[儲存、備份與降版](#儲存備份與降版)）；或把檔案移到一旁，從空的狀態開始 |
 | hub 無法啟動：`hub.db … of a newer hub` | 資料庫是較新的 hub 寫的 | 改用較新的 hub（見[儲存、備份與降版](#儲存備份與降版)） |
 | 總覽顯示 hub 的資料庫沒有備份 | 快照失敗：錯誤訊息會說明原因，例如磁碟滿了，或 hub 無法寫入 `--backup-dir` | 清出空間或修正目錄；hub 會在一小時內重試，快照成功後這行就會消失 |
+| hub 無法啟動：`needs a migration from schema … its copy before it failed, so it isn't migrated` | 新版本會變更 schema，但遷移前的資料庫副本無法寫入備份目錄 | 修正目錄（空間、權限、`--backup-dir`）後再啟動；`--backup-interval 0` 則不留副本直接遷移 |
 | `agentapi hub restore` 顯示資料庫 `is in use by another hub: stop the hub first` | hub 正在執行 | 停掉 hub（`systemctl --user stop agentapi-hub`），還原後再啟動 |
 | hub 無法啟動：`hub.db is in use by another hub`（或 `<name>.db`） | 另一個 hub 正在用同一個 `--state` | 停掉另一個 hub，或給這個 hub 自己的 `--state`，例如 `--state ~/.agentapi/hub/test.json` |
 | Issues 裡某台主機一直離線，hub 的 log 有 "Refused a host event with another launcher's token than the machine's" | hub 會把主機名稱綁定到它第一次帶來的 launcher token。launcher 換了 token（刪掉了 `~/.agentapi/host.token`，或主機重新安裝），或是另一台持有 hub secret 的機器冒用這個名稱 | 是你自己的主機時：先停掉它的 job，等它顯示離線後在 [Issues](#issues) 按它的 **×** 移除，下一次 heartbeat 就會重新加入。不是你的主機時，更換 hub 的 `--secret`，再讓你的主機重新 join |
@@ -1124,7 +1125,7 @@ Tendyard 的 log 會記下傳送失敗的 webhook。
 | `--github-app-file` | `--state` 旁的 `github-app.json` | 已棄用：5.17 之前的 hub 的 GitHub App 檔案，還沒有資料庫的 hub 看到它就不啟動；`/github/connect` 註冊的 app 存在資料庫裡 |
 | `--push-service-hosts` | 瀏覽器的推播服務 | 除了 Google、Apple、Mozilla 和 Microsoft 的推播服務，hub 還會送[推播](#推播)到的主機：主機名稱，或以 `.domain` 表示它的子網域（以逗號分隔） |
 | `--allow-loopback-launchers` | `false` | 允許呼叫 loopback 位址上的 launcher，例如在 hub 這台主機上、以 `localhost` 加入的 launcher（[`agentapi host`](#agentapi-host)） |
-| `--backup-interval` | `24h` | hub 除了啟動時之外，多久做一次資料庫快照；`0` 表示不做（見[儲存、備份與降版](#儲存備份與降版)） |
+| `--backup-interval` | `24h` | hub 除了啟動時和 schema 遷移前之外，多久做一次資料庫快照；`0` 表示不做（見[儲存、備份與降版](#儲存備份與降版)） |
 | `--backup-dir` | 資料庫旁的 `backups` | 快照存放的位置 |
 | `--backup-keep-days` | `7` | 保留的快照：最近這幾天（UTC）每天最新的一份 |
 | `--backup-keep-weeks` | `4` | 另外保留：最近這幾個 ISO 週每週最新的一份；`0` 表示不依週保留 |
@@ -1279,7 +1280,7 @@ case 的 HTTP 狀態（例如 `not_found`）；`error` 和 `message` 相同。
 | `~/.agentapi/config.yaml` | `agentapi hub join` | hub 的 webhook 和 `allow-update`，每個 `agentapi server` 都會讀取 |
 | `~/.agentapi/instances/` | `agentapi server` | 這台主機上執行中的實例，供 `join` 和 `agentapi list` 使用 |
 | `~/.agentapi/hub/hub.db` | `agentapi hub serve` | hub 的 SQLite 資料庫（0600，hub 執行時旁邊會有 `hub.db-wal`；`--state <name>.json` 則是 `<name>.db`）：hub 記得的實例、它們的群組和釘選、各自最近一次變動的時間、最近 7 天各自工作的區段、hub 最後一次讀到各自摘要的網址，以及手動加入的實例的 token；[我的最愛](#我的最愛)；最近 366 天逐小時（UTC）的[活動](#活動)，含依 UTC 日期的細目和派工的數字；簽章仍有效的事件的 delivery ID；[issue 派工](#issues)的主機（含 launcher 的 token）和 job；GitHub App 與它的私鑰；[模型供應商](#模型供應商)和它們的金鑰；[推播](#推播)金鑰（VAPID）和裝置；以及 OpenRouter 價格的副本 |
-| `~/.agentapi/hub/backups/` | `agentapi hub serve` | hub 資料庫的快照 `hub-<UTC 時間>.db`（0600，目錄 0700），含有相同的機密（見[儲存、備份與降版](#儲存備份與降版)） |
+| `~/.agentapi/hub/backups/` | `agentapi hub serve` | hub 資料庫的快照 `hub-<UTC 時間>.db`，以及 schema 遷移前的副本 `hub-<UTC 時間>-before-v<N>.db`（0600，目錄 0700），含有相同的機密（見[儲存、備份與降版](#儲存備份與降版)） |
 | `~/.agentapi/hub-providers.json` | `agentapi server` | 每台主機上、設定檔旁邊：hub 上次回應的供應商，以 hub 的 secret 加密；下次啟動時在 hub 回應前先拿來用 |
 
 ### 儲存、備份與降版
@@ -1303,7 +1304,9 @@ hub 寫入中取得的一致副本（SQLite 的 `VACUUM INTO`），要嘛完整�
 7 天每天最新的一份，以及最近 4 週每週最新的一份，大約一個月、9 到 11 個檔案，同名的較舊快照會刪掉；
 重新啟動會取代當天較早的那份。快照含有資料庫裡的機密，所以檔案是 0600、目錄是 0700
 （見[安全性](security.zh-TW.md#hub-的資料庫和它的備份含有機密)）。`--backup-interval`、`--backup-dir`、`--backup-keep-days` 和
-`--backup-keep-weeks` 可以調整，`--backup-interval 0` 則關閉備份（見[參考資料](#agentapi-hub-serve)）。
+`--backup-keep-weeks` 可以調整，`--backup-interval 0` 則關閉備份（見[參考資料](#agentapi-hub-serve)）。新版本要變更資料庫的 schema 之前，
+hub 也會先把原本的資料庫複製成 `hub-<UTC 時間>-before-v<N>.db`（`N` 是新的 schema），複製失敗就不啟動，
+除非備份已關閉。輪替永遠不會刪除這些副本，每次變更 schema 的升級留一份；舊的請手動刪除。
 快照失敗（磁碟滿了、hub 無法寫入目錄）時會記錄在 log，一分鐘後重試，間隔每次加倍、最長一小時；在成功之前，
 總覽會顯示資料庫沒有備份，以及原因。要撐過硬碟故障，請把 `backups` 目錄複製到別台機器。
 

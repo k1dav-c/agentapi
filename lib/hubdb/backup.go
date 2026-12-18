@@ -2,6 +2,7 @@ package hubdb
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -39,7 +40,14 @@ var backupRetry = writeretry.Backoff{Base: time.Minute, Max: time.Hour}
 // accessible to its owner only, as is its directory when Snapshot creates
 // it. The copy is written beside path and renamed into place, so path is
 // either a whole snapshot or missing.
-func (d *DB) Snapshot(path string) (err error) {
+func (d *DB) Snapshot(path string) error {
+	// The database's one connection: the snapshot waits for a write in
+	// progress and is one transaction's view of it.
+	return snapshotTo(d.sql, path)
+}
+
+// snapshotTo writes a copy of db to path, as Snapshot says.
+func snapshotTo(db *sql.DB, path string) (err error) {
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return fmt.Errorf("create the backups' directory: %w", err)
@@ -54,9 +62,7 @@ func (d *DB) Snapshot(path string) (err error) {
 			_ = os.Remove(tmp)
 		}
 	}()
-	// The database's one connection: the snapshot waits for a write in
-	// progress and is one transaction's view of it.
-	if _, err := d.sql.Exec("VACUUM INTO ?", tmp); err != nil {
+	if _, err := db.Exec("VACUUM INTO ?", tmp); err != nil {
 		return fmt.Errorf("snapshot the hub's database: %w", err)
 	}
 	if err := syncFile(tmp); err != nil {
@@ -66,6 +72,39 @@ func (d *DB) Snapshot(path string) (err error) {
 		return err
 	}
 	return syncDir(dir)
+}
+
+// snapshotBeforeMigration copies the database at path, open as db, into
+// dir before a migration changes its schema: when dir is set and the
+// database has a schema older than this hub's (zero is a new one, with
+// nothing to keep). The copy is named <name>-<UTC time>-before-v<N>.db, N
+// the schema it is migrated to, which the schedule's pruning never
+// removes. An error stops the migration: one without a copy is what this
+// guards against.
+func snapshotBeforeMigration(db *sql.DB, path, dir string, now time.Time, logger *slog.Logger) (err error) {
+	if dir == "" {
+		return nil
+	}
+	var schema int
+	if err := db.QueryRow("PRAGMA user_version").Scan(&schema); err != nil {
+		return fmt.Errorf("read the schema version: %w", err)
+	}
+	if schema == 0 || schema >= Schema() {
+		return nil
+	}
+	name := strings.TrimSuffix(filepath.Base(path), ".db")
+	file := filepath.Join(dir, fmt.Sprintf("%s-%s-before-v%d.db", name, now.UTC().Format(backupTimeFormat), Schema()))
+	defer func() {
+		if err != nil {
+			err = fmt.Errorf("the hub's database %s needs a migration from schema %d to %d, and its copy before it failed, so it isn't migrated: %w "+
+				"(fix the backups' directory, or start with --backup-interval 0 to migrate without a copy)", path, schema, Schema(), err)
+		}
+	}()
+	if err := snapshotTo(db, file); err != nil {
+		return err
+	}
+	logger.Info("Copied the hub's database before migrating it", "file", file, "from", schema, "to", Schema())
+	return nil
 }
 
 // createPrivate creates path empty, accessible to its owner only; one
