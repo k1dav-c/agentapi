@@ -414,6 +414,14 @@ func sign(body []byte, secret string, at time.Time) (string, string) {
 
 func postEvent(t *testing.T, hubURL string, event map[string]any, secret string, at time.Time) int {
 	t.Helper()
+	// As an instance of this machine sends it: the hub takes an event for
+	// an instance it knows only from that instance's machine.
+	if instance, ok := event["instance"].(map[string]any); ok {
+		if id, _ := instance["id"].(string); !strings.HasPrefix(id, instanceapi.HostInstancePrefix) && instance["hostname"] == nil {
+			hostname, _ := os.Hostname()
+			instance["hostname"] = hostname
+		}
+	}
 	body, err := json.Marshal(event)
 	require.NoError(t, err)
 	req, err := http.NewRequest(http.MethodPost, hubURL+"/hooks", bytes.NewReader(body))
@@ -985,7 +993,7 @@ func TestNewRefusesWithoutSecrets(t *testing.T) {
 	_, err := hub.New(hub.Config{Secret: "s"})
 	assert.ErrorContains(t, err, "--token")
 	_, err = hub.New(hub.Config{Token: "t"})
-	assert.ErrorContains(t, err, "--secret")
+	assert.NoError(t, err, "without --secret, machines join with their own keys")
 	_, err = hub.New(hub.Config{Token: "t", NoToken: true, Secret: "s"})
 	assert.ErrorContains(t, err, "not both")
 }

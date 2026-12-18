@@ -83,16 +83,17 @@ Make each value once and keep it in a password manager. Each one goes to a diffe
 
 ```bash
 openssl rand -hex 32   # HUB_TOKEN: you sign in to the hub's page with it
-openssl rand -hex 32   # HUB_SECRET: instances and launchers sign their events with it
 openssl rand -hex 32   # HUB_DISPATCH_TOKEN: the runner calls POST /api/dispatch with it
 ```
 
 | Value | Goes to | Can |
 | --- | --- | --- |
 | `HUB_TOKEN` | The hub (`AGENTAPI_HUB_TOKEN`), your browser | Everything the hub's page can do |
-| `HUB_SECRET` | The hub (`AGENTAPI_HUB_SECRET`), each worker's `agentapi hub join` | Report instances and machines to the hub |
 | `HUB_DISPATCH_TOKEN` | The hub (`AGENTAPI_HUB_DISPATCH_TOKEN`), the runner's `.env` | Call `POST /api/dispatch` only |
 | Instance API token (optional) | The hub (`AGENTAPI_HUB_INSTANCE_TOKEN`), instances you start by hand with `--api-token` | Use those instances' API |
+
+Workers need no shared value: each gets a key of its own when it joins, with a join code from the
+hub's page ([Join each worker machine](#join-each-worker-machine)).
 
 Jobs the launcher starts don't use the instance token: each launcher makes its own
 (`~/.agentapi/instance.token`) and hands it to the hub. [Tokens grant shared access across trusted
@@ -132,7 +133,6 @@ On the hub machine, put the values in a file only you can read:
 mkdir -p ~/.config
 cat > ~/.config/agentapi-hub.env <<'EOF'
 AGENTAPI_HUB_TOKEN=<HUB_TOKEN>
-AGENTAPI_HUB_SECRET=<HUB_SECRET>
 AGENTAPI_HUB_DISPATCH_TOKEN=<HUB_DISPATCH_TOKEN>
 EOF
 chmod 600 ~/.config/agentapi-hub.env
@@ -181,14 +181,17 @@ agents.
 
 ## Join each worker machine
 
-On each worker, once, with the secret in the environment rather than in your shell history:
+On each worker, once, with a join code in the environment rather than in your shell history. **+**
+on the hub's page makes one (its Add dialog), as does **New join code** in its settings' Machines
+tab; a code works once, within an hour:
 
 ```bash
-read -rs AGENTAPI_HUB_SECRET && export AGENTAPI_HUB_SECRET
+read -rs AGENTAPI_HUB_JOIN_CODE && export AGENTAPI_HUB_JOIN_CODE
 agentapi hub join http://<hub>:3290/hooks --public-url 'http://{ip}:{port}' --allow-update
 ```
 
-- `join` sends a signed test event first and stops if the hub doesn't take it.
+- `join` trades the code for this machine's own key, which its instances and launcher sign with,
+  then sends a signed test event and stops if the hub doesn't take it.
 - It writes the hub into `~/.agentapi/config.yaml`, which every `agentapi server` of this user reads
   at start. Instances that run now join at once.
 - `{ip}` becomes the machine's address on the route to the hub and follows it when it changes.
@@ -347,7 +350,7 @@ Issues ([Issues](hub.md#issues)). Reviews then don't come back to the agent by t
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
-| `hub join` says the hub didn't take the test event | Wrong secret, the hub isn't reachable, or a sign-in page answers instead | Check `HUB_SECRET`; from the worker, `curl -s -o /dev/null -w '%{http_code}' http://<hub>:3290/` should print a status at once; use a direct address |
+| `hub join` says the hub didn't take the test event | The join code was used or expired, the hub isn't reachable, or a sign-in page answers instead | Make a new join code; from the worker, `curl -s -o /dev/null -w '%{http_code}' http://<hub>:3290/` should print a status at once; use a direct address |
 | Services stop when you log out | No lingering for the user | `sudo loginctl enable-linger <user>`, or a system unit |
 | `agentapi host install` says `no systemd user instance` | A container without systemd | Start `agentapi host serve` from the workspace's start script ([`agentapi host`](cli.md#agentapi-host)) |
 | The hub's Versions card asks for a one-time setup | The binary is in a directory the user can't write | Move it to `~/.local/bin` ([Updating from the hub](hub.md#updating-from-the-hub)) |

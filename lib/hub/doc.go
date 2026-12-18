@@ -6,9 +6,10 @@
 // reaches the instance itself.
 //
 // The hub builds on lib/instanceapi and lib/httpmw, never on the server
-// (lib/httpapi, lib/native). The activity (lib/hub/activity) and the model
-// providers (lib/hub/providers) are subpackages that take the hub's
-// database, a clock and what they need of the store, not the [Hub]. The
+// (lib/httpapi, lib/native). The activity (lib/hub/activity), the model
+// providers (lib/hub/providers) and the machines' keys
+// (lib/hub/machinekeys) are subpackages that take the hub's database, a
+// clock and what they need of the store, not the [Hub]. The
 // issue dispatch (lib/dispatch) is mounted when [Config].Dispatch is set,
 // which agentapi hub serve always does. The page is
 // chat/src/components/hub-view.tsx, with its logic in chat/src/lib/hub*.ts.
@@ -57,11 +58,20 @@
 //
 // # Trust
 //
-// Requests signed with the hub's secret instead of a session (/hooks,
-// POST /api/providers/sync, a launcher's token request) are checked with
-// instanceapi.Verify. Each webhook delivery ID is taken once while its
-// signature holds, and the IDs survive a restart. These routes get 10
-// seconds to send their body (boundBodyRead).
+// Requests signed instead of sent with a session (/hooks, POST
+// /api/providers/sync, a launcher's token request, a key's rotation) are
+// checked with the key of the machine they claim (lib/hub/machinekeys,
+// [Config].Machines): an event's instance (instanceapi.ClaimedMachine),
+// the sync's machine, the token request's hostname. A machine without a
+// key of its own may sign with the shared secret ([Config].Secret) unless
+// [Config].RefuseSharedSecret. An event for an instance the hub knows on
+// another machine is refused (receiveWebhook), and so is a launcher's
+// event that describes another machine. The sync's answer is sealed with
+// the key that signed it. machines_api.go has the machines' routes:
+// enroll (a join code), rotate, and the signed-in list, join codes and
+// revoke. Each webhook delivery ID is taken once while its signature
+// holds, and the IDs survive a restart. These routes get 10 seconds to
+// send their body (boundBodyRead).
 //
 // The hub sends an instance's token only to a URL from a signed event or
 // one a signed-in user added (tokenFor: the instance's own token, its

@@ -82,7 +82,7 @@ func HubCmd() *cobra.Command {
 			"webhook into ~/.agentapi/config.yaml, which agentapi server reads when it starts, so the AgentAPIs this " +
 			"user starts, also after a restart, report to the hub; it also applies it to the ones running now.",
 	}
-	cmd.AddCommand(joinCmd(), leaveCmd(), statusCmd(), serveCmd(), restoreCmd())
+	cmd.AddCommand(joinCmd(), rotateCmd(), leaveCmd(), statusCmd(), serveCmd(), restoreCmd())
 	return cmd
 }
 
@@ -90,6 +90,7 @@ func joinCmd() *cobra.Command {
 	var (
 		opts        options
 		secret      string
+		code        string
 		events      []string
 		publicURL   string
 		noCheck     bool
@@ -107,12 +108,24 @@ func joinCmd() *cobra.Command {
 			if err := checkURL(hubURL); err != nil {
 				return err
 			}
-			if secret == "" {
+			if code == "" {
+				code = os.Getenv("AGENTAPI_HUB_JOIN_CODE")
+			}
+			if code != "" && secret != "" {
+				return errors.New("give a join code (--code) or the hub's shared secret (--secret), not both")
+			}
+			if secret == "" && code == "" {
 				secret = os.Getenv("AGENTAPI_HUB_SECRET")
 			}
 			out := cmd.OutOrStdout()
-			if secret == "" {
-				_, _ = fmt.Fprintln(out, "Warning: without --secret the hub can't tell the events are this machine's.")
+			switch {
+			case code != "" && noCheck:
+				return errors.New("a join code is traded with the hub for this machine's key, so it needs the hub: leave out --no-check")
+			case code == "" && secret == "":
+				_, _ = fmt.Fprintln(out, "Warning: without a join code (--code) the hub can't tell the events are this machine's.")
+			case code == "":
+				_, _ = fmt.Fprintln(out, "Warning: joining with the hub's shared secret, which every machine that joined this way shares; "+
+					"join with a join code (--code, from the hub's page) to give this machine a key of its own.")
 			}
 			expandedURL, err := expandIP(out, hubURL, publicURL)
 			if err != nil {
@@ -123,16 +136,26 @@ func joinCmd() *cobra.Command {
 					return fmt.Errorf("--public-url: %w", err)
 				}
 			}
+			machine := ""
 			if !noCheck {
 				if err := checkReach(out, hubURL, expandedURL); err != nil {
 					return err
+				}
+				if code != "" {
+					if machine, err = machineName(); err != nil {
+						return err
+					}
+					if secret, err = enroll(cmd.Context(), hubURL, code, machine); err != nil {
+						return err
+					}
+					_, _ = fmt.Fprintf(out, "The hub gave %s a key of its own (fingerprint %s).\n", machine, instanceapi.Fingerprint(secret))
 				}
 				if err := checkHub(cmd.Context(), hubURL, secret); err != nil {
 					return fmt.Errorf("%w\n(--no-check joins without checking, for a hub that doesn't run yet)", err)
 				}
 				_, _ = fmt.Fprintf(out, "The hub at %s took a signed test event.\n", hubURL)
 			}
-			if err := saveJoin(opts.configPath, hubURL, secret, events, publicURL, allowUpdate); err != nil {
+			if err := saveJoin(opts.configPath, hubURL, secret, machine, events, publicURL, allowUpdate); err != nil {
 				return err
 			}
 			_, _ = fmt.Fprintf(out, "Wrote the hub to %s: AgentAPIs that start from now on report to %s.\n", opts.configPath, hubURL)
@@ -143,7 +166,8 @@ func joinCmd() *cobra.Command {
 		},
 	}
 	opts.addFlags(cmd)
-	cmd.Flags().StringVar(&secret, "secret", "", "Secret that signs the events, which the hub checks (default $AGENTAPI_HUB_SECRET)")
+	cmd.Flags().StringVar(&code, "code", "", "Join code from the hub's page (Add, or Hub settings → Machines), which the hub trades for this machine's own key (default $AGENTAPI_HUB_JOIN_CODE)")
+	cmd.Flags().StringVar(&secret, "secret", "", "The hub's shared secret, which signs the events instead of a key of this machine's (default $AGENTAPI_HUB_SECRET); deprecated: use --code")
 	cmd.Flags().StringSliceVar(&events, "events", defaultEvents, "Events to send to the hub; it needs only instance.*, and follows the rest from each AgentAPI's summary")
 	cmd.Flags().BoolVar(&noCheck, "no-check", false, "Join without checking that the hub takes this machine's events (for a hub that doesn't run yet)")
 	cmd.Flags().StringVar(&publicURL, "public-url", "", "Where the hub reaches this machine's AgentAPIs, such as http://{ip}:{port} or http://dev-1.vpn:{port}: {port} and {hostname} are filled in for each, and {ip} with this machine's IPv4 address on the route to the hub, which follows it when DHCP gives the machine another")
@@ -166,9 +190,9 @@ func expandIP(out io.Writer, hubURL, publicURL string) (string, error) {
 }
 
 // saveJoin writes the hub into the config file at path: its URL, events
-// and secret (none removes it), and the public URL and allow-update when
-// set.
-func saveJoin(path, hubURL, secret string, events []string, publicURL string, allowUpdate bool) error {
+// and secret or machine key (none removes it) with the machine it is for,
+// and the public URL and allow-update when set.
+func saveJoin(path, hubURL, secret, machine string, events []string, publicURL string, allowUpdate bool) error {
 	config, err := userconfig.Load(path)
 	if err != nil {
 		return err
@@ -182,6 +206,11 @@ func saveJoin(path, hubURL, secret string, events []string, publicURL string, al
 		config[keySecret] = secret
 	} else {
 		delete(config, keySecret)
+	}
+	if machine != "" {
+		config[keyMachine] = machine
+	} else {
+		delete(config, keyMachine)
 	}
 	if allowUpdate {
 		config[keyAllowUpdate] = true
@@ -226,6 +255,7 @@ func leaveCmd() *cobra.Command {
 			} else {
 				delete(config, keyURL)
 				delete(config, keySecret)
+				delete(config, keyMachine)
 				delete(config, keyEvents)
 				delete(config, keyPublic)
 				if err := userconfig.Save(opts.configPath, config); err != nil {
@@ -257,7 +287,7 @@ func statusCmd() *cobra.Command {
 			}
 			out := cmd.OutOrStdout()
 			if hubURL, ok := config[keyURL].(string); ok && hubURL != "" {
-				_, _ = fmt.Fprintf(out, "Hub: %s (%s; signed: %v)\n", hubURL, opts.configPath, config[keySecret] != nil)
+				_, _ = fmt.Fprintf(out, "Hub: %s (%s; %s)\n", hubURL, opts.configPath, signedWith(config))
 			} else {
 				_, _ = fmt.Fprintf(out, "Hub: none in %s\n", opts.configPath)
 			}
@@ -282,6 +312,20 @@ func statusCmd() *cobra.Command {
 	}
 	opts.addFlags(cmd)
 	return cmd
+}
+
+// signedWith says what the config file signs the events with.
+func signedWith(config userconfig.Config) string {
+	key, _ := config[keySecret].(string)
+	switch {
+	case key == "":
+		return "unsigned"
+	case instanceapi.IsMachineKey(key):
+		machine, _ := config[keyMachine].(string)
+		return fmt.Sprintf("signed with the key of %s, fingerprint %s", machine, instanceapi.Fingerprint(key))
+	default:
+		return "signed with the hub's shared secret: join again with a join code for a key of this machine's own"
+	}
 }
 
 // checkURL refuses what isn't an http or https URL.

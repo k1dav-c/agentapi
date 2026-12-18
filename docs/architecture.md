@@ -87,7 +87,7 @@ database is native → observer → emitter → `Persister`.
 | Persistence | [`lib/statedb`](../lib/statedb/) (conversations), [`lib/hubdb`](../lib/hubdb/) (the hub), [`lib/writeretry`](../lib/writeretry/), [`lib/atomicfile`](../lib/atomicfile/), [`lib/filelock`](../lib/filelock/) |
 | Workspace | [`lib/workspacefs`](../lib/workspacefs/), [`lib/gitdraft`](../lib/gitdraft/), [`lib/htmlpreview`](../lib/htmlpreview/), [`lib/shellterm`](../lib/shellterm/) |
 | Webhooks and contracts | [`lib/webhook`](../lib/webhook/), [`lib/instanceapi`](../lib/instanceapi/) (instance ↔ hub), [`lib/hostapi`](../lib/hostapi/) (launcher ↔ hub), [`lib/handoff`](../lib/handoff/) |
-| Hub | [`lib/hub`](../lib/hub/) with [`activity`](../lib/hub/activity/) and [`providers`](../lib/hub/providers/), [`lib/dispatch`](../lib/dispatch/), [`lib/github`](../lib/github/), [`lib/webpush`](../lib/webpush/), [`lib/jsonapi`](../lib/jsonapi/), [`lib/sse`](../lib/sse/), [`lib/netguard`](../lib/netguard/), [`lib/netaddr`](../lib/netaddr/) |
+| Hub | [`lib/hub`](../lib/hub/) with [`activity`](../lib/hub/activity/), [`providers`](../lib/hub/providers/) and [`machinekeys`](../lib/hub/machinekeys/), [`lib/dispatch`](../lib/dispatch/), [`lib/github`](../lib/github/), [`lib/webpush`](../lib/webpush/), [`lib/jsonapi`](../lib/jsonapi/), [`lib/sse`](../lib/sse/), [`lib/netguard`](../lib/netguard/), [`lib/netaddr`](../lib/netaddr/) |
 | Launcher | [`lib/host`](../lib/host/) |
 | Machine | [`lib/userconfig`](../lib/userconfig/), [`lib/registry`](../lib/registry/), [`lib/selfupdate`](../lib/selfupdate/), [`lib/logctx`](../lib/logctx/), [`lib/util`](../lib/util/) |
 | Internal | [`internal/version`](../internal/version/), [`internal/protorecord`](../internal/protorecord/) (recorded protocol fixtures), [`internal/docscheck`](../internal/docscheck/), [`internal/changelog`](../internal/changelog/) |
@@ -324,10 +324,12 @@ flowchart LR
 - **Sources.** [`lib/provider`](../lib/provider/)'s `Source` lists the config file's providers,
   then the hub's whose ID the file doesn't have. The server syncs the hub's once before the agent
   starts, then every minute, from the hub it joined (the webhook it started with, or the one
-  `agentapi hub join` wrote since; never one `PUT /webhook` set). The request is signed with the
-  hub's secret; the answer is sealed with a key derived from it and bound to the request's nonce,
-  so it can't be replayed. When the joined hub changes, its providers are dropped and an agent on
-  one of them goes back to its own.
+  `agentapi hub join` wrote since; never one `PUT /webhook` set). The request names the machine and
+  is signed with the machine's own key (or the hub's shared secret, for a machine that hasn't moved
+  to a key); the answer is sealed with a key derived from it and bound to the request's nonce, so it
+  can't be replayed or opened with another machine's key. When the joined hub's URL changes, its
+  providers are dropped and an agent on one of them goes back to its own; a new key at the same
+  URL keeps them.
 - **The proxy.** The agent calls a provider through [`lib/providerproxy`](../lib/providerproxy/),
   never with its key. It listens on `127.0.0.1` with a random token per process; a call without
   the token gets 401 and reaches no provider. It forwards `/<id>/anthropic/…` and `/<id>/openai/…`
@@ -619,7 +621,7 @@ The user guide is [security.md](security.md).
   refused unless that origin is listed; a WebSocket upgrade is checked the same way, on the server
   and on the hub. The checks are in [`lib/httpmw`](../lib/httpmw/).
 - The server, the hub and the launcher give a client 10 seconds to send a request's headers and
-  close a keep-alive connection after 2 idle minutes. The hub's routes signed with its secret
+  close a keep-alive connection after 2 idle minutes. The hub's routes signed with a machine's key
   instead of a session also get 10 seconds for the body.
 - Uploads go to a private directory, and only images are served back. Files outside the working
   directory and the temporary directory can't be opened.
@@ -628,13 +630,19 @@ The user guide is [security.md](security.md).
 - Updates through the API are off unless `--allow-update` turns them on. They install only the
   latest official release for the platform, checked against the release's `checksums.txt`, and a
   request can't name a version or a URL. Tendyard never runs `sudo`.
+- Each machine signs with its own key ([`lib/hub/machinekeys`](../lib/hub/machinekeys/),
+  [the spec](specs/machine-credentials.md)), which `agentapi hub join --code` gets for a join code
+  and `rotate` replaces; the hub checks an event, a provider sync and a token request with the key
+  of the machine it claims only, refuses a revoked machine, and takes the shared `--secret` from a
+  machine without a key until `--refuse-shared-secret`. The hub keeps the keys (HMAC needs them)
+  in its database, and join codes hashed.
 - The hub holds the instances' API tokens and sends them only to instance
-  URLs from events signed with its secret (HMAC of the timestamp and body, at most 10 minutes old,
-  each delivery once) or added by someone signed in. Its proxy forwards only to an instance it is
-  connected to. An event moves only an instance whose URL is dead to the hub. Every joined machine
-  has the same secret, so any of them can still point a new instance ID at an address of its own and
-  get `--instance-token`; a key per machine would close that. A job's Tendyard gets its launcher's
-  token instead, sent only to an instance at the address of that job's machine.
+  URLs from signed events (HMAC of the timestamp and body, at most 10 minutes old, each delivery
+  once) or added by someone signed in. Its proxy forwards only to an instance it is connected to.
+  An event moves only an instance whose URL is dead to the hub, and only one of the machine that
+  signed it. A machine's key can still point a new instance ID of that machine at an address of its
+  own and get `--instance-token`. A job's Tendyard gets its launcher's token instead, sent only to
+  an instance at the address of that job's machine.
 - The dispatch counts a job's `task.*` events only from its current
   run, read by the hub at an address of the run's machine. The hub calls instances, launchers and
   push services only at http or https URLs without credentials, never at link-local or unspecified
@@ -648,11 +656,12 @@ The user guide is [security.md](security.md).
   Ten wrong tokens in 10 minutes from one address get 429. The proxy drops the browser's cookies and
   `Authorization`, `Origin`, `Referer` and `Sec-Fetch-*` headers and the instances' `Set-Cookie`,
   marks every answer `Content-Security-Policy: sandbox`, and refuses changes to an instance's
-  webhook. A signed-in browser gets the hub's secret (`GET /api/join`) only from a hub with a token.
+  webhook. A signed-in browser makes join codes, and gets the hub's shared secret
+  (`GET /api/join`) only from a hub with a token that still accepts it.
 - Model providers' keys are in the config file, which Tendyard warns about when others can read
   it, and in the hub's database (0600). The hub's API never answers a key; the sync answers them
-  only to a request signed with the hub's secret, sealed with AES-256-GCM under a key derived from
-  it. Every machine with the secret gets every key. An agent never gets one: it calls the providers
+  only to a request signed with a machine's key (or the shared secret), sealed with AES-256-GCM
+  under a key derived from it. Every joined machine gets every key. An agent never gets one: it calls the providers
   through the provider proxy with a token of the process. A process of the same user can read that
   token and use the proxy while Tendyard runs, but not see a key.
 - Agents don't inherit the variables (one of them a secret) that a parent agent session sets for
@@ -707,7 +716,7 @@ The filter is in [lib/procenv/procenv.go](../lib/procenv/procenv.go).
 | --- |
 | `PI_CODING_AGENT` |
 | `AI_AGENT` |
-| Tendyard's secrets: `AGENTAPI_*_TOKEN` and `AGENTAPI_*_SECRET` (`AGENTAPI_API_TOKEN`, `AGENTAPI_WEBHOOK_SECRET`, `AGENTAPI_HUB_SECRET`, `AGENTAPI_HUB_TOKEN`, `AGENTAPI_HUB_INSTANCE_TOKEN`, `AGENTAPI_GENERATED_API_TOKEN`) |
+| Tendyard's secrets: `AGENTAPI_*_TOKEN` and `AGENTAPI_*_SECRET` (`AGENTAPI_API_TOKEN`, `AGENTAPI_WEBHOOK_SECRET`, `AGENTAPI_HUB_SECRET`, `AGENTAPI_HUB_TOKEN`, `AGENTAPI_HUB_INSTANCE_TOKEN`, `AGENTAPI_GENERATED_API_TOKEN`), and `AGENTAPI_HUB_JOIN_CODE` |
 
 Configuration such as `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `PI_CODING_AGENT_DIR`,
 and `ANTHROPIC_*` is preserved. After filtering, the Claude Code adapter

@@ -219,7 +219,7 @@ workspace），並透過私有網路（例如你自己的 VPN）連到它和各�
 狀態、各個 token、疑難排解和 hub 的 API，見 [hub 指南](hub.zh-TW.md)。
 
 ```bash
-agentapi hub serve --token "$HUB_TOKEN" --secret "$HUB_SECRET" --instance-token "$AGENTAPI_TOKEN"
+agentapi hub serve --token "$HUB_TOKEN" --instance-token "$AGENTAPI_TOKEN"
 ```
 
 ![hub：左側是所有 agent，右側是需要你處理的總覽，每個請求一張卡片](screenshots/hub-desktop.png)
@@ -233,7 +233,7 @@ agentapi hub serve --token "$HUB_TOKEN" --secret "$HUB_SECRET" --instance-token 
 
 - Tendyard 用 [`agentapi hub join`](#加入-hub) 加入：hub 收到它們有簽章的 `instance.*` 事件就會新增實例，
   hub 再以一條連線追蹤每個實例的[摘要串流](#監看多個實例)。`+` 備有讓主機加入的指令，已填好 hub 的位址
-  和 secret，另附給那台主機上 agent 的提示；也可以在那裡輸入網址（和 token）手動加入。每一列的 `⋯`
+  和加入碼，另附給那台主機上 agent 的提示；也可以在那裡輸入網址（和 token）手動加入。每一列的 `⋯`
   選單可以把實例釘選在最上方、放進自己建立的群組、把它正在等的事
   靜音到改變為止（例如不打算處理的登入），或移除已停止、連不到的實例。Offline 狀態格和篩選可以一次
   移除所有已停止的實例。
@@ -246,7 +246,8 @@ agentapi hub serve --token "$HUB_TOKEN" --secret "$HUB_SECRET" --instance-token 
   [`agentapi host`](cli.zh-TW.md#agentapi-host) 才能接 issue。
 - hub 透過自己開啟實例（`/i/<id>/...`），以實例的 API token（`--instance-token`，或加入時給的）
   取代你的憑證。瀏覽器不會拿到實例的 token，也不會直接連到實例，所以實例不必為它設定 CORS。
-- 只接受以 `--secret` 簽章、不超過 10 分鐘而且帶有 delivery ID 的事件，已處理過的傳送一律忽略：
+- 只接受以事件所寫主機的金鑰簽章（每台主機加入時取得自己的金鑰；6.1 之前架設的 hub 在
+  `--refuse-shared-secret` 之前也接受共用的 `--secret`）、不超過 10 分鐘而且帶有 delivery ID 的事件，已處理過的傳送一律忽略：
   事件裡的網址就是 hub 送出實例 token 的地方。hub 正在追蹤的實例和手動加入的實例，事件都改不了
   它們的網址；事件能做什麼，見 [hub 指南](hub.zh-TW.md#token-與安全性)。
 - hub 連不到、又錯過三次 heartbeat（預設 3 分鐘）的實例，例如 workspace 被強制關掉的，視為已停止；
@@ -272,10 +273,12 @@ agentapi hub serve --token "$HUB_TOKEN" --secret "$HUB_SECRET" --instance-token 
 
 ```bash
 sudo agentapi update   # 最新版才會讀設定檔
-agentapi hub join http://hub.vpn:3290/hooks --secret "$HUB_SECRET" --public-url 'http://{ip}:{port}'
+read -rs AGENTAPI_HUB_JOIN_CODE && export AGENTAPI_HUB_JOIN_CODE   # hub 頁面上的加入碼
+agentapi hub join http://hub.vpn:3290/hooks --public-url 'http://{ip}:{port}'
 ```
 
-`join` 會把 hub 的 webhook（`webhook-url`、`webhook-secret`、`webhook-events`、`public-url`）寫進
+`join` 用加入碼換取這台主機自己的金鑰（兩端各自推導，不在網路上傳送），再把 hub 的 webhook
+（`webhook-url`、存放這把金鑰的 `webhook-secret`、`webhook-events`、`public-url`）寫進
 `~/.agentapi/config.yaml`，這個使用者的每個 `agentapi server` 啟動時都會讀取；同時套用到正在執行、
 已登記的 Tendyard：它們會立刻送 `instance.heartbeat` 給 hub。重新啟動（例如 workspace 重開）後，
 Tendyard 會依設定檔送出 `instance.started`。`--public-url` 是 hub 連回它們的網址，`{port}` 和
@@ -283,10 +286,11 @@ Tendyard 會依設定檔送出 `instance.started`。`--public-url` 是 hub 連�
 執行期間會重新查詢：DHCP 給了主機新位址時，下一次 heartbeat 就會帶著它，hub 也會跟著改用。
 `agentapi hub status` 顯示 hub 以及每個執行中的實例回報到哪裡；`agentapi hub leave` 會移除 hub。
 加上 `--allow-update` 時，hub 也能[更新它們](#透過-api-更新)。
-`join` 會先送給 hub 一個有簽章的測試事件，hub 沒收下就停止（連不到、被登入頁擋住，或 secret 不同）；
+`join` 會先送給 hub 一個有簽章的測試事件，hub 沒收下就停止（連不到、被登入頁擋住，或加入碼被拒絕）；
 hub 還沒啟動時，可以用 `--no-check` 略過。
-hub 的頁面已經備好這行指令：`+` 會填好 hub 的位址，設了 token 的 hub 也會填好 secret，旁邊還有一段
-提示，讓那台主機上的 agent 替你加入。hub 啟動時也會在 log 裡為它的每個位址寫下這行指令，但不含 secret。
+hub 的頁面已經備好這行指令：`+` 會填好 hub 的位址和新的加入碼，旁邊還有一段
+提示，讓那台主機上的 agent 替你加入。hub 啟動時也會在 log 裡為它的每個位址寫下這行指令，但不含加入碼。
+`agentapi hub rotate` 會替主機換一把新金鑰。
 也可以用 [agentapi-hub-join skill](../skills/agentapi-hub-join/SKILL.md) 交給 agent 處理，安裝方式見
 [hub 指南](hub.zh-TW.md#3-讓每台主機的-agentapi-加入)。
 

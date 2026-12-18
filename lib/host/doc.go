@@ -34,7 +34,11 @@
 // GitHub token (credentials.go): the hub's, through [HubCredentials]
 // (hub.go), or one token from github-token-file ([FileCredentials]); each
 // job keeps which it started with. hub.go also sends the hub the signed
-// host.* events, with a heartbeat each minute (reportLoop). The jobs'
+// host.* events, with a heartbeat each minute (reportLoop). It signs them,
+// and the token requests, with the config file's webhook-secret: the
+// machine's own key since agentapi hub join --code, read again whenever
+// the file changes (hubSecret), as join and rotate replace it while the
+// launcher runs. The jobs'
 // instances read the launcher's config file and send task.* events
 // themselves. The launcher reads the host section of
 // ~/.agentapi/config.yaml ([LoadConfig]), which agentapi server skips.

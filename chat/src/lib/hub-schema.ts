@@ -407,6 +407,15 @@ export interface components {
             hub_version: string;
             instances: components["schemas"]["Instance"][];
         };
+        JoinCodeBody: {
+            code: string;
+            /** Format: date-time */
+            expires_at: string;
+            machine?: string;
+        };
+        JoinCodeRequest: {
+            machine?: string;
+        };
         JoinInfo: {
             secret?: string;
             secret_shown: boolean;
@@ -442,6 +451,23 @@ export interface components {
          * @enum {string}
          */
         LauncherJobState: "starting" | "running" | "restarting" | "failed" | "stopping";
+        MachineStatus: {
+            fingerprint?: string;
+            /** Format: date-time */
+            issued_at?: string;
+            /** Format: date-time */
+            last_used?: string;
+            name: string;
+            /** Format: date-time */
+            revoked_at?: string;
+            /** @enum {string} */
+            state: "own_key" | "shared_secret" | "revoked";
+        };
+        MachinesBody: {
+            machines: components["schemas"]["MachineStatus"][];
+            /** @enum {string} */
+            shared_secret: "accepted" | "refused" | "none";
+        };
         Model: {
             /** @description Model ID the provider's API takes. */
             id: string;

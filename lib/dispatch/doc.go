@@ -29,7 +29,7 @@
 //     /api/jobs, POST /api/jobs/clear ([Service.ClearJobs]), /api/github*
 //     and the App's manifest flow under /github/ (githubapp.go).
 //   - [Service.MountLauncher] adds /api/github/token, where a launcher's
-//     request signed with the hub's secret gets a token for one job's
+//     request signed with its machine's key gets a token for one job's
 //     repository.
 //
 // [Service.Subscribe] and [Service.Board] hand the hub's browser stream the
@@ -38,9 +38,14 @@
 //
 // # Trust
 //
-// Every joined machine has the hub's secret, so the secret alone names no
-// machine. A machine's name is pinned to the launcher token it first came
-// with, and an event with another token is refused; [Service.ForgetHost]
+// A launcher signs with its machine's key ([Config].Machines,
+// lib/hub/machinekeys), which names the machine; one still on the hub's
+// shared secret names none, as every machine that joined with it has it.
+// A token request is checked with the key of the machine it names (the
+// hub checks the host.* events the same way), and needs that machine's
+// launcher token and a job working on it. A machine's name is pinned to
+// the launcher token it first came with, and an event with another token
+// is refused; [Service.ForgetHost]
 // (DELETE /api/hosts/{name}) frees the name. A task.* event and a sighting
 // count only for the current run's process (server_id), read by the hub at
 // an address of the run's machine's launcher URL (sameMachine, machines.go,

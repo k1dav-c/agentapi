@@ -161,8 +161,7 @@ func TestHubSyncResponseOldClientCompatibility(t *testing.T) {
 	assert.Equal(t, providers, opened)
 }
 
-// A hub with another URL or secret than the one the providers came from
-// drops them, in the Source and the cache, and calls OnChange: while the
+// A hub with another URL than the one the providers came from drops them, in the Source and the cache, and calls OnChange: while the
 // server runs, and when it starts with a cache of another hub.
 func TestHubSyncChange(t *testing.T) {
 	serve := func(secret string, providers []provider.Provider) string {
@@ -205,36 +204,45 @@ func TestHubSyncChange(t *testing.T) {
 	assert.True(t, ok)
 	assert.Zero(t, changes)
 
-	// The same URL with another secret, while it runs.
+	// The same URL with another key (the machine's own, or a rotated
+	// one), while it runs: the same hub, so the providers stay.
 	secret = "other"
-	var gone bool
-	sync.OnChange = func() {
-		changes++
-		_, found := source.Lookup("only-a")
-		gone = !found
-	}
 	_ = sync.Sync(context.Background())
-	assert.Equal(t, 1, changes)
-	assert.True(t, gone, "the providers are gone when OnChange runs")
+	assert.Zero(t, changes, "a new key isn't another hub")
+	_, ok = source.Lookup("only-a")
+	assert.True(t, ok)
+
+	// And restarted with it: the cache, sealed with the old key, goes
+	// quietly.
+	quiet := provider.NewSource("", nil)
+	newSync(quiet).Restore()
+	assert.Zero(t, changes)
 	_, err := os.Stat(cachePath)
 	assert.ErrorIs(t, err, os.ErrNotExist)
 
 	// Back to A, then a restart with B: the cache of A is dropped.
 	secret = "a"
-	_ = sync.Sync(context.Background())
-	assert.Equal(t, 2, changes)
+	require.NoError(t, sync.Sync(context.Background()))
+	assert.Zero(t, changes)
+	var gone bool
 	url, secret = urlB, "b"
 	restarted := provider.NewSource("", nil)
 	sync = newSync(restarted)
+	sync.OnChange = func() {
+		changes++
+		_, found := restarted.Lookup("only-a")
+		gone = !found
+	}
 	sync.Restore()
-	assert.Equal(t, 3, changes)
+	assert.Equal(t, 1, changes)
+	assert.True(t, gone, "the providers are gone when OnChange runs")
 	_, ok = restarted.Lookup("only-a")
 	assert.False(t, ok)
 	require.NoError(t, sync.Sync(context.Background()))
-	assert.Equal(t, 3, changes, "B is the hub now")
+	assert.Equal(t, 1, changes, "B is the hub now")
 
 	// agentapi hub leave.
 	url, secret = "", ""
 	require.NoError(t, sync.Sync(context.Background()))
-	assert.Equal(t, 4, changes)
+	assert.Equal(t, 2, changes)
 }

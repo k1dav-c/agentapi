@@ -49,10 +49,11 @@ var parentSessionEnv = map[string]bool{
 // them print: AGENTAPI_API_TOKEN, AGENTAPI_WEBHOOK_SECRET, the hub's
 // AGENTAPI_HUB_SECRET, AGENTAPI_HUB_TOKEN and AGENTAPI_HUB_INSTANCE_TOKEN,
 // the generated token a restart in place keeps; any AGENTAPI_*_TOKEN or
-// AGENTAPI_*_SECRET.
+// AGENTAPI_*_SECRET; and AGENTAPI_HUB_JOIN_CODE, which joins a machine to
+// the hub once.
 func agentAPISecret(name string) bool {
 	return strings.HasPrefix(name, "AGENTAPI_") &&
-		(strings.HasSuffix(name, "_TOKEN") || strings.HasSuffix(name, "_SECRET"))
+		(strings.HasSuffix(name, "_TOKEN") || strings.HasSuffix(name, "_SECRET") || name == "AGENTAPI_HUB_JOIN_CODE")
 }
 
 // ForAgent returns env (the process environment if nil) without the

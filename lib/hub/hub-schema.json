@@ -1316,6 +1316,35 @@
         ],
         "type": "object"
       },
+      "JoinCodeBody": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "machine": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "expires_at"
+        ],
+        "type": "object"
+      },
+      "JoinCodeRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "machine": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "JoinInfo": {
         "additionalProperties": false,
         "properties": {
@@ -1430,6 +1459,66 @@
         ],
         "title": "LauncherJobState",
         "type": "string"
+      },
+      "MachineStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "fingerprint": {
+            "type": "string"
+          },
+          "issued_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "last_used": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "revoked_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "own_key",
+              "shared_secret",
+              "revoked"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "state"
+        ],
+        "type": "object"
+      },
+      "MachinesBody": {
+        "additionalProperties": false,
+        "properties": {
+          "machines": {
+            "items": {
+              "$ref": "#/components/schemas/MachineStatus"
+            },
+            "type": "array"
+          },
+          "shared_secret": {
+            "enum": [
+              "accepted",
+              "refused",
+              "none"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "machines",
+          "shared_secret"
+        ],
+        "type": "object"
       },
       "Model": {
         "additionalProperties": false,

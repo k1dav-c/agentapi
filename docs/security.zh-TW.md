@@ -223,7 +223,14 @@ diff、fsmonitor、hook、簽章檢查或 lazy fetch），工作樹由 Tendyard 
 每次請求前和每次連線都檢查位址：絕不連到雲端 metadata `169.254.169.254` 這類 link-local 位址、
 `0.0.0.0`，也不連自己這台主機的 loopback，除非以 `--allow-loopback-instances` 執行（見
 [實例位址](hub.zh-TW.md#instance-addresses)）。內網和 VPN 位址仍然允許，所以 hub 和它網路上的主機
-之間，界線依然是 hub 的 secret（見[Token 讓受信任主機共用存取權](hub.zh-TW.md#token-讓受信任主機共用存取權)）。
+之間，界線依然是各主機的金鑰（見[Token 讓受信任主機共用存取權](hub.zh-TW.md#token-讓受信任主機共用存取權)）。
+
+每台主機用自己的金鑰為它的事件、供應商同步和 launcher 的 token 請求簽章，金鑰由 `agentapi hub join`
+以 hub 頁面上的加入碼取得，不會在網路上傳送。hub 只接受以請求所聲稱主機的金鑰簽章的請求，所以一台主機
+不能新增、搬動或停止別台的實例，不能替別台的 job 拿 token，也打不開替別台加密的供應商。金鑰仍然是那台
+主機上任何 agent 都讀得到的檔案：可能外洩時，到 hub 設定的[主機](hub.zh-TW.md#主機)撤銷它；讓 agent
+以獨立的使用者或在沙箱裡執行，就拿不到它。6.1 之前架設的 hub 也會接受沒有金鑰的主機用共用的
+`--secret`，直到以 `--refuse-shared-secret` 執行（見[讓主機改用自己的金鑰](hub.zh-TW.md#讓主機改用自己的金鑰)）。
 
 hub 的登入也有自己的限制。同一個位址 10 分鐘內送錯 10 次 token（登入、bearer token，或在
 `POST /api/dispatch` 送的 dispatch token 都算），hub 就會拒絕那個位址（429），連正確的 token 也一樣，直到

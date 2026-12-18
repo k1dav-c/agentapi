@@ -87,6 +87,19 @@ func (l *logLimiter) allow(now time.Time, every time.Duration) (bool, int) {
 type webhookEvent struct {
 	instanceapi.WebhookEvent
 	Data json.RawMessage `json:"data"`
+	// machine is the machine whose key (or the shared secret) signed it.
+	machine string
+}
+
+// refusedSignature logs a request refused for its signature, at most once
+// a minute.
+func (h *Hub) refusedSignature(r *http.Request, reason error) {
+	if ok, suppressed := h.badSignatures.allow(h.clock.Now(), badSignatureLogEvery); ok {
+		h.logger.Warn("Refused a request with an invalid or missing signature, one more than 10 minutes off, or not of the machine it names",
+			"reason", reason, "from", r.RemoteAddr, "path", r.URL.Path,
+			"instance", r.Header.Get(instanceapi.HeaderInstance), "event", r.Header.Get(instanceapi.HeaderEvent),
+			"refused_since_last_logged", suppressed)
+	}
 }
 
 // deliveries remembers the IDs of the events the hub took, each until its
@@ -206,6 +219,13 @@ func (h *Hub) receiveWebhook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	instance := *event.Instance
+	if known, ok := h.store.get(instance.ID); ok && known.Hostname != "" && known.Hostname != event.machine {
+		// An instance stays on its machine: another machine's key, or one
+		// that names no machine, doesn't move or stop it.
+		h.refusedSignature(r, fmt.Errorf("an event for the instance %s of the machine %s came from the machine %q", instance.ID, known.Hostname, event.machine))
+		http.Error(w, fmt.Sprintf("the instance %s is on the machine %s", instance.ID, known.Hostname), http.StatusForbidden)
+		return
+	}
 	// Verify read the timestamp; a copy is refused for as long as it
 	// would pass.
 	signedAt, _ := strconv.ParseInt(r.Header.Get(instanceapi.HeaderTimestamp), 10, 64)
@@ -215,6 +235,14 @@ func (h *Hub) receiveWebhook(w http.ResponseWriter, r *http.Request) {
 	}
 	if strings.HasPrefix(event.Type, "host.") {
 		// A launcher's (agentapi host): the machine, for the dispatch.
+		// The machine it describes must be the one that signed it.
+		var data struct {
+			Hostname string `json:"hostname"`
+		}
+		if json.Unmarshal(event.Data, &data) == nil && data.Hostname != event.machine {
+			http.Error(w, fmt.Sprintf("the launcher's event describes the machine %s, not %s it came from", data.Hostname, event.machine), http.StatusBadRequest)
+			return
+		}
 		if h.config.Dispatch != nil {
 			if err := h.config.Dispatch.HostEvent(event.Type, event.Data); err != nil {
 				http.Error(w, err.Error(), http.StatusBadRequest)
@@ -262,9 +290,10 @@ func (h *Hub) receiveWebhook(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// readEvent reads the body of a webhook delivery: whole, signed with the
-// hub's secret, an AgentAPI event with an instance and a delivery ID, and
-// for an instance.* event the run it is of. Otherwise it answers why not,
+// readEvent reads the body of a webhook delivery: whole, an AgentAPI
+// event with an instance, signed with the key of the machine its instance
+// claims (or the shared secret), with a delivery ID, and for an instance.*
+// event the run it is of. Otherwise it answers why not,
 // and reports false.
 func (h *Hub) readEvent(w http.ResponseWriter, r *http.Request) (webhookEvent, bool) {
 	// Within bodyReadTimeout (boundBodyRead).
@@ -273,22 +302,33 @@ func (h *Hub) readEvent(w http.ResponseWriter, r *http.Request) (webhookEvent, b
 		http.Error(w, "unreadable event", http.StatusBadRequest)
 		return webhookEvent{}, false
 	}
-	if err := instanceapi.Verify(h.config.Secret, r.Header, body, h.clock.Now()); err != nil {
-		// A wrong --secret on the instance's side shows here.
-		if ok, suppressed := h.badSignatures.allow(h.clock.Now(), badSignatureLogEvery); ok {
-			h.logger.Warn("Refused an event with an invalid or missing signature, or more than 10 minutes off",
-				"reason", err, "from", r.RemoteAddr,
-				"instance", r.Header.Get(instanceapi.HeaderInstance), "event", r.Header.Get(instanceapi.HeaderEvent),
-				"refused_since_last_logged", suppressed)
-		}
-		http.Error(w, "invalid or missing signature", http.StatusUnauthorized)
-		return webhookEvent{}, false
-	}
 	var event webhookEvent
 	if err := json.Unmarshal(body, &event); err != nil || event.Instance == nil || event.Instance.ID == "" {
+		// Signed, it is something else; else the signature is what's
+		// wrong.
+		if _, err := h.machines.VerifyAny(r.Header, body); err != nil {
+			h.refusedSignature(r, err)
+			http.Error(w, "invalid or missing signature", http.StatusUnauthorized)
+			return webhookEvent{}, false
+		}
 		http.Error(w, "not an AgentAPI event", http.StatusBadRequest)
 		return webhookEvent{}, false
 	}
+	// The machine the event says it is from, whose key alone may sign it.
+	machine, err := instanceapi.ClaimedMachine(*event.Instance)
+	if err != nil {
+		h.refusedSignature(r, err)
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return webhookEvent{}, false
+	}
+	signer, err := h.machines.Verify(machine, r.Header, body)
+	if err != nil {
+		// A wrong --secret or key on the instance's side shows here.
+		h.refusedSignature(r, err)
+		http.Error(w, "invalid or missing signature: "+err.Error(), http.StatusUnauthorized)
+		return webhookEvent{}, false
+	}
+	event.machine = signer.Machine
 	if event.ID == "" {
 		// Every AgentAPI delivery has one. Without it the hub couldn't tell
 		// the event from a copy of it, which would work again for as long

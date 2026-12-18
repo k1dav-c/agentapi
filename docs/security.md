@@ -265,8 +265,18 @@ credentials, a query or a fragment, never follows an instance's redirect, and ch
 before every request and at every connection: never a link-local address such as a cloud's metadata
 at `169.254.169.254`, `0.0.0.0`, or its own machine's loopback unless it runs with
 `--allow-loopback-instances` ([Instance addresses](hub.md#instance-addresses)). Private LAN and VPN
-addresses stay allowed, so the hub secret is still the boundary between the hub and the machines
-on its network ([Tokens grant shared access across trusted machines](hub.md#tokens-and-security)).
+addresses stay allowed, so the machines' keys are still the boundary between the hub and the
+machines on its network ([Tokens grant shared access across trusted machines](hub.md#tokens-and-security)).
+
+Each machine signs its events, its provider sync and its launcher's token requests with a key of
+its own, which `agentapi hub join` gets for a join code from the hub's page; the key never crosses
+the network. The hub takes a request only with the key of the machine it claims, so one machine
+can't add, move or stop another's instances, take a token for another's job, or open the providers
+sealed for another. A key is still a file any agent on its machine can read: revoke it in the hub's
+[Machines](hub.md#machines) settings when it may have leaked, and run agents as a user of their own
+or in a sandbox to keep it from them. A hub set up before 6.1 also accepts its shared `--secret`
+from machines without a key until it runs with `--refuse-shared-secret`
+([Moving machines to their own keys](hub.md#moving-machines-to-their-own-keys)).
 
 The hub's sign-in has limits of its own. After 10 wrong tokens from one address in 10 minutes, at
 sign-in, as a bearer token or as the dispatch token on `POST /api/dispatch`, the hub refuses that

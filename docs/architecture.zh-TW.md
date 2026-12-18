@@ -85,7 +85,7 @@ flowchart TB
 | 持久保存 | [`lib/statedb`](../lib/statedb/)（對話）、[`lib/hubdb`](../lib/hubdb/)（hub）、[`lib/writeretry`](../lib/writeretry/)、[`lib/atomicfile`](../lib/atomicfile/)、[`lib/filelock`](../lib/filelock/) |
 | 工作目錄 | [`lib/workspacefs`](../lib/workspacefs/)、[`lib/gitdraft`](../lib/gitdraft/)、[`lib/htmlpreview`](../lib/htmlpreview/)、[`lib/shellterm`](../lib/shellterm/) |
 | Webhook 與介面約定 | [`lib/webhook`](../lib/webhook/)、[`lib/instanceapi`](../lib/instanceapi/)（實例 ↔ hub）、[`lib/hostapi`](../lib/hostapi/)（launcher ↔ hub）、[`lib/handoff`](../lib/handoff/) |
-| Hub | [`lib/hub`](../lib/hub/) 與 [`activity`](../lib/hub/activity/)、[`providers`](../lib/hub/providers/)，[`lib/dispatch`](../lib/dispatch/)、[`lib/github`](../lib/github/)、[`lib/webpush`](../lib/webpush/)、[`lib/jsonapi`](../lib/jsonapi/)、[`lib/sse`](../lib/sse/)、[`lib/netguard`](../lib/netguard/)、[`lib/netaddr`](../lib/netaddr/) |
+| Hub | [`lib/hub`](../lib/hub/) 與 [`activity`](../lib/hub/activity/)、[`providers`](../lib/hub/providers/)、[`machinekeys`](../lib/hub/machinekeys/)，[`lib/dispatch`](../lib/dispatch/)、[`lib/github`](../lib/github/)、[`lib/webpush`](../lib/webpush/)、[`lib/jsonapi`](../lib/jsonapi/)、[`lib/sse`](../lib/sse/)、[`lib/netguard`](../lib/netguard/)、[`lib/netaddr`](../lib/netaddr/) |
 | Launcher | [`lib/host`](../lib/host/) |
 | 主機 | [`lib/userconfig`](../lib/userconfig/)、[`lib/registry`](../lib/registry/)、[`lib/selfupdate`](../lib/selfupdate/)、[`lib/logctx`](../lib/logctx/)、[`lib/util`](../lib/util/) |
 | 內部 | [`internal/version`](../internal/version/)、[`internal/protorecord`](../internal/protorecord/)（錄製的協定 fixture）、[`internal/docscheck`](../internal/docscheck/)、[`internal/changelog`](../internal/changelog/) |
@@ -291,9 +291,10 @@ flowchart LR
 
 - **來源。**[`lib/provider`](../lib/provider/) 的 `Source` 先列出設定檔的供應商，再列出 hub 上 ID 不在
   設定檔裡的供應商。伺服器在 agent 啟動前先同步一次 hub 的供應商，之後每分鐘一次，對象是它加入的 hub
-  （啟動時的 webhook，或之後 `agentapi hub join` 寫入的；絕不是 `PUT /webhook` 設定的）。請求以 hub 的
-  secret 簽章；回應用從 secret 衍生的金鑰加密，並綁定請求的 nonce，無法重播。加入的 hub 改變時，它的
-  供應商會被移除，用著其中之一的 agent 會換回自己的供應商。
+  （啟動時的 webhook，或之後 `agentapi hub join` 寫入的；絕不是 `PUT /webhook` 設定的）。請求寫明主機，
+  以主機自己的金鑰簽章（還沒改用金鑰的主機用 hub 的共用 secret）；回應用從它衍生的金鑰加密，並綁定請求的
+  nonce，無法重播，別台主機的金鑰也打不開。加入的 hub 網址改變時，它的供應商會被移除，用著其中之一的 agent
+  會換回自己的供應商；同一個網址換了新金鑰則保留。
 - **代理。**agent 透過 [`lib/providerproxy`](../lib/providerproxy/) 呼叫供應商，永遠拿不到金鑰。代理在
   `127.0.0.1` 上監聽，每個行程有一個隨機 token；沒帶 token 的呼叫得到 401，不會送到任何供應商。它把
   `/<id>/anthropic/…` 和 `/<id>/openai/…` 轉送到供應商的 base URL 並加上金鑰，雙向串流，不跟隨重新導向。
@@ -523,16 +524,21 @@ diff 和「變更」分頁（[`lib/gitdraft`](../lib/gitdraft/)）從不執行 r
   送出會造成改動的請求時，除非那個來源列在清單上，否則一律拒絕；server 和 hub 都以同樣方式檢查 WebSocket
   升級請求。這些檢查在 [`lib/httpmw`](../lib/httpmw/)。
 - server、hub 和 launcher 給用戶端 10 秒送完請求標頭，閒置 2 分鐘的 keep-alive 連線會關閉。hub 以
-  secret 簽章、不需要 session 的路由也只給 10 秒送完 body。
+  主機金鑰簽章、不需要 session 的路由也只給 10 秒送完 body。
 - 上傳的檔案存放在私有目錄，只回傳圖片。工作目錄和暫存目錄以外的檔案無法開啟。
 - webhook 會把設定要送的事件（包括對話）送到它的網址，而 `PUT /webhook` 可以修改網址；它的 HMAC
   secret 只能寫入、無法讀回。
 - 透過 API 更新預設關閉，要用 `--allow-update` 開啟。它只安裝這個平台最新的正式發行版，並以發行版的
   `checksums.txt` 檢查，請求無法指定版本或網址。Tendyard 從不執行 `sudo`。
-- hub 持有實例的 API token，只會送到以它的 secret 簽章的事件（timestamp 和 body 的 HMAC，不超過 10 分鐘，
+- 每台主機用自己的金鑰簽章（[`lib/hub/machinekeys`](../lib/hub/machinekeys/)，
+  [規格](specs/machine-credentials.md)），金鑰由 `agentapi hub join --code` 以加入碼取得，`rotate` 更換；
+  hub 只用請求所聲稱主機的金鑰檢查事件、供應商同步和 token 請求，拒絕已撤銷的主機，並在
+  `--refuse-shared-secret` 之前接受沒有金鑰的主機用共用的 `--secret`。hub 把金鑰（HMAC 需要原值）存在
+  資料庫，加入碼則只存雜湊。
+- hub 持有實例的 API token，只會送到有簽章的事件（timestamp 和 body 的 HMAC，不超過 10 分鐘，
   每次傳送只處理一次）或已登入者加入的實例網址。代理只轉送到已連上的實例。事件只能搬動 hub 確定網址已
-  失效的實例。每台加入的主機都有同一個 secret，所以任何一台仍然可以把新的實例 ID 指向自己的位址，拿到
-  `--instance-token`；每台主機各用一把金鑰才能根除。job 的 Tendyard 改用它的 launcher 的 token，只會送給
+  失效、而且屬於簽章主機的實例。一台主機的金鑰仍然可以把這台主機的新實例 ID 指向自己的位址，拿到
+  `--instance-token`。job 的 Tendyard 改用它的 launcher 的 token，只會送給
   位在那個 job 所在主機位址上的實例。
 - 派工只採計 job 目前這次執行送來的 `task.*` 事件，而且 hub 要在那次執行所在主機的位址上讀到它。hub 只
   呼叫 http 或 https、不含帳密的實例、launcher 和推播服務網址，絕不連 link-local 或未指定位址，loopback
@@ -543,11 +549,11 @@ diff 和「變更」分頁（[`lib/gitdraft`](../lib/gitdraft/)）從不執行 r
   30 天有效。`POST /api/session/revoke-all` 把 epoch 往前推，不必換 token 就結束所有 session。同一個位址
   10 分鐘內送錯 10 次 token 會得到 429。代理會移除瀏覽器的 cookie 以及 `Authorization`、`Origin`、
   `Referer`、`Sec-Fetch-*` 標頭，也會移除實例的 `Set-Cookie`，在每個回應加上
-  `Content-Security-Policy: sandbox`，並拒絕修改實例的 webhook。已登入的瀏覽器只能從設了 token 的 hub
-  取得 hub 的 secret（`GET /api/join`）。
+  `Content-Security-Policy: sandbox`，並拒絕修改實例的 webhook。已登入的瀏覽器可以產生加入碼，只能從設了
+  token、而且仍接受共用 secret 的 hub 取得它（`GET /api/join`）。
 - 模型供應商的金鑰放在設定檔（其他人讀得到時 Tendyard 會警告）和 hub 的資料庫（0600）。hub 的 API 從不
-  回傳金鑰；同步只回應以 hub secret 簽章的請求，並以從 secret 衍生的金鑰用 AES-256-GCM 加密。持有 secret
-  的每台主機都拿得到每一把金鑰。agent 永遠拿不到金鑰：它帶著這個行程的 token，透過供應商代理呼叫供應商。
+  回傳金鑰；同步只回應以主機金鑰（或共用 secret）簽章的請求，並以從它衍生的金鑰用 AES-256-GCM 加密。
+  每台加入的主機都拿得到每一把金鑰。agent 永遠拿不到金鑰：它帶著這個行程的 token，透過供應商代理呼叫供應商。
   同一個使用者底下的行程可以讀到這個 token，在 Tendyard 執行期間使用代理，但看不到金鑰。
 - 上層 agent 工作階段會為它執行的指令設定環境變數（包含機密資訊）；agent 不會繼承這些變數，也不會拿到
   Tendyard 的機密：API token、webhook 與 hub 的 secret 和 token（[`lib/procenv`](../lib/procenv/)）。
@@ -598,7 +604,7 @@ Tendyard 從另一個 agent 工作階段中啟動時，會先清除繼承的工�
 | --- |
 | `PI_CODING_AGENT` |
 | `AI_AGENT` |
-| Tendyard 的機密：`AGENTAPI_*_TOKEN` 與 `AGENTAPI_*_SECRET`（`AGENTAPI_API_TOKEN`、`AGENTAPI_WEBHOOK_SECRET`、`AGENTAPI_HUB_SECRET`、`AGENTAPI_HUB_TOKEN`、`AGENTAPI_HUB_INSTANCE_TOKEN`、`AGENTAPI_GENERATED_API_TOKEN`） |
+| Tendyard 的機密：`AGENTAPI_*_TOKEN` 與 `AGENTAPI_*_SECRET`（`AGENTAPI_API_TOKEN`、`AGENTAPI_WEBHOOK_SECRET`、`AGENTAPI_HUB_SECRET`、`AGENTAPI_HUB_TOKEN`、`AGENTAPI_HUB_INSTANCE_TOKEN`、`AGENTAPI_GENERATED_API_TOKEN`），以及 `AGENTAPI_HUB_JOIN_CODE` |
 
 `CLAUDE_CONFIG_DIR`、`CODEX_HOME`、`PI_CODING_AGENT_DIR` 與 `ANTHROPIC_*` 等設定會保留。
 清除之後，Claude Code adapter 會再設定它的協定需要的 `CLAUDE_CODE_ENTRYPOINT=sdk-cli`

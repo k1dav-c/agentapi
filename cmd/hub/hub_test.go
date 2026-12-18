@@ -106,7 +106,7 @@ func TestJoinStatusLeave(t *testing.T) {
 	out, err = run(t, append([]string{"status"}, flags...)...)
 	require.NoError(t, err)
 	assert.Contains(t, out, "Hub: http://hub.tailnet:8080/hooks")
-	assert.Contains(t, out, "signed: true")
+	assert.Contains(t, out, "signed with the hub's shared secret")
 	assert.Contains(t, out, "reports to http://hub.tailnet:8080/hooks")
 
 	out, err = run(t, append([]string{"leave"}, flags...)...)
@@ -341,7 +341,7 @@ func TestServeLogsHowToJoin(t *testing.T) {
 
 	logged := out.String()
 	assert.Regexp(t, `command="agentapi hub join http://127\.0\.0\.1:[1-9][0-9]*/hooks --public-url 'http://\{ip\}:\{port\}'"`, logged)
-	assert.Contains(t, logged, "AGENTAPI_HUB_SECRET")
+	assert.Contains(t, logged, "AGENTAPI_HUB_JOIN_CODE")
 	assert.NotContains(t, logged, "join-secret")
 }
 

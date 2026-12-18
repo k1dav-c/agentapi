@@ -38,12 +38,12 @@ export function JoinHubDialog({open, onOpenChange}: {open: boolean; onOpenChange
   const steps = [
     {
       title: "Run a hub",
-      body: "Once, on a machine that stays on and that your other machines reach. It prints the secret for step 2 and the token you sign in with.",
+      body: "Once, on a machine that stays on and that your other machines reach. It prints the token you sign in with.",
       command: commands.serve,
     },
     {
       title: "Join this machine",
-      body: "On this machine. Its Tendyard instances, this one included, join now and on every start. If the hub can't resolve this machine's name, put its address in place of {hostname}.",
+      body: "On this machine, with a join code from the hub's page (Hub settings → Machines), which gives this machine a key of its own. Its Tendyard instances, this one included, join now and on every start. If the hub can't resolve this machine's name, put its address in place of {hostname}.",
       command: commands.join,
     },
   ];

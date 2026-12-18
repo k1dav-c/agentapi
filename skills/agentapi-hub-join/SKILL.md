@@ -10,9 +10,10 @@ Join this machine once to connect this user's Tendyard instances to the hub (`ag
 the change to
 instances already running.
 
-1. **Check:** use the supplied addresses and secret and verify that the hub answers.
+1. **Check:** use the supplied addresses and join code and verify that the hub answers.
 2. **Join:** apply the webhook settings, with optional updates only when the user authorizes them.
-3. **Verify:** check where the instances report, without restarting them or printing the secret.
+3. **Verify:** check where the instances report, without restarting them or printing the code or
+   the key.
 
 The full guide is [docs/hub.md](https://github.com/k1dav-c/agentapi/blob/main/docs/hub.md).
 
@@ -27,7 +28,7 @@ ask the user for them; never guess or make them up:
 | What | Example | Notes |
 | --- | --- | --- |
 | The hub's webhook URL | `http://192.168.1.20:3290/hooks` | The hub's address on the network this machine shares with it, plus `/hooks`. The Add dialog lists the hub's addresses, and the hub logs them when it starts |
-| The hub secret | (a hex string) | `AGENTAPI_HUB_SECRET` on the hub's machine; it signs this machine's events. The Add dialog shows it only on a hub with a token |
+| A join code | `ajc1_…` | Made on the hub's page (the Add dialog, or Hub settings → Machines → **New join code**). It works once, within an hour: `join` trades it for this machine's own key, which signs its events. A used or expired one needs a new one from the user |
 | Where the hub reaches this machine | `http://{ip}:{port}` | Use it as written: each instance fills in `{ip}` with this machine's address on the route to the hub and `{port}` with its port, and follows the address when DHCP changes it. Take another address or name only if the user gives one |
 | Updates from the hub | yes or no | Whether the hub may update this machine's Tendyard instances to the latest release (`--allow-update`). Ask; the default is no |
 
@@ -61,28 +62,32 @@ answers 401.
    other URLs, if the user gave any. `302`, `303` or an HTML page: a sign-in page is in the way.
    Stop and tell the user; joining won't work.
 
-2. **Join.** Give the secret through the environment, so it doesn't show in the command line or
+2. **Join.** Give the join code through the environment, so it doesn't show in the command line or
    the shell history, and never print it:
 
    ```bash
-   read -rsp 'Hub secret: ' AGENTAPI_HUB_SECRET && export AGENTAPI_HUB_SECRET && echo
+   read -rsp 'Join code: ' AGENTAPI_HUB_JOIN_CODE && export AGENTAPI_HUB_JOIN_CODE && echo
    agentapi hub join http://192.168.1.20:3290/hooks --public-url 'http://{ip}:{port}'
    ```
 
-   If you can't type into a prompt, have the user export `AGENTAPI_HUB_SECRET` in their own shell,
-   or pass the value they give you as `AGENTAPI_HUB_SECRET=… agentapi hub join …` without echoing
-   it. If this machine's Tendyard instances need an API token (`--api-token`), add `--api-token` (or set
+   If you can't type into a prompt, have the user export `AGENTAPI_HUB_JOIN_CODE` in their own
+   shell, or pass the value they give you as `AGENTAPI_HUB_JOIN_CODE=… agentapi hub join …` without
+   echoing it. A machine that joined with the hub's shared secret moves to its own key the same way.
+   If this machine's Tendyard instances need an API token (`--api-token`), add `--api-token` (or set
    `AGENTAPI_API_TOKEN`); the hub then needs the same token as its `--instance-token`. Add
    `--allow-update` only if the user said yes to updates from the hub (step 3).
 
-   `join` prints the address `{ip}` stands for now (`{ip} is 192.168.1.31 now`), then sends the hub
-   a signed test event. `The hub at … took a signed test event` means the
+   `join` prints the address `{ip}` stands for now (`{ip} is 192.168.1.31 now`), trades the code for
+   this machine's key (`The hub gave <machine> a key of its own`), then sends the hub a signed test
+   event. `The hub at … took a signed test event` means the
    hub gets this machine's events. Otherwise it stops without writing anything, and says why:
    - `can't reach the hub` or `didn't answer`: wrong address, or no route to the hub.
    - `a sign-in page is in front of it`: the URL is behind a login, such as a Coder port URL. Ask for
      the hub's address on the network or VPN instead.
-   - `refused the signature`: the secret differs from the hub's, or the clocks are more than 10
-     minutes apart.
+   - `the join code is unknown, used or expired`: ask the user for a new one.
+   - `has a key on the hub already, or was revoked`: the machine joined before. Ask the user for a
+     join code made for this machine (Hub settings → Machines → **Join code** on its row).
+   - `refused the signature`: the clocks are more than 10 minutes apart.
    - `is on another machine, so it can't reach this one at localhost`: give the address the hub
      reaches this machine at as `--public-url`.
    - `no address of this machine for {ip}`: this machine has no IPv4 route to the hub, nor an
@@ -153,8 +158,9 @@ once the old address stops answering, within about two minutes.
 
 - Don't restart or stop a Tendyard instance to make it join: the one running this session is likely one
   of them. Tell the user which ones need a restart and let them choose when.
-- Don't print, log or commit the secret, and don't write it anywhere but through `agentapi hub
-  join` (which keeps `~/.agentapi/config.yaml` readable by its owner only).
+- Don't print, log or commit the join code or the key `join` writes, and don't write them anywhere
+  but through `agentapi hub join` (which keeps `~/.agentapi/config.yaml` readable by its owner
+  only).
 - Don't run anything with `sudo` (`agentapi update`, the one-time setup) unless the user asked
   for it or agreed.
 - Add `--allow-update` and `state-db` only when the user said yes.
@@ -169,7 +175,7 @@ once the old address stops answering, within about two minutes.
 
 | What the user sees | Why | What to do |
 | --- | --- | --- |
-| The instance never appears; the hub logs "Refused an event" | The secret differs from the hub's, or the clocks are more than 10 minutes apart | Join again with the hub's secret; check `date` on both machines |
+| The instance never appears; the hub logs "Refused a request" | The instance started with another key or secret than the machine's (it needs a restart), the machine was revoked, or the clocks are more than 10 minutes apart | Have the user restart that instance, or join again with a join code made for this machine; check `date` on both machines |
 | The instance never appears; `agentapi hub status` shows no hub | `join` ran as another user, or with another `--config`, than the instance | Run `join` as the user the instance runs as |
 | Unreachable (`no route to host`, or timed out) after the machine got a new IP address | It joined with a fixed IP, which DHCP changed | Join again with `--public-url 'http://{ip}:{port}'` ([Rejoin with the IP placeholder to follow address changes](#a-machine-joined-with-a-fixed-ip)) |
 | Unreachable: connection refused or timed out | The hub can't reach the `--public-url` | Have the user run `curl <public-url>/summary` on the hub's machine; join again with an address that answers |

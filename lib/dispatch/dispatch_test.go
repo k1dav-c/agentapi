@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"crypto"
+	"crypto/ecdh"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha256"
@@ -31,6 +32,7 @@ import (
 
 	"github.com/coder/agentapi/lib/github"
 	"github.com/coder/agentapi/lib/hostapi"
+	"github.com/coder/agentapi/lib/hub/machinekeys"
 	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/jsonapi"
 )
@@ -254,6 +256,23 @@ func (g *fakeGitHub) called(call string) bool {
 		}
 	}
 	return false
+}
+
+// machineKey gives name a key of its own in keys, as agentapi hub join
+// --code does.
+func machineKey(t *testing.T, keys *machinekeys.Keys, name string) string {
+	t.Helper()
+	code, _, err := keys.NewCode(name)
+	require.NoError(t, err)
+	own, err := ecdh.X25519().GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	resp, err := keys.Enroll(instanceapi.EnrollRequest{Code: code, Machine: name, PublicKey: instanceapi.EncodePublicKey(own.PublicKey())})
+	require.NoError(t, err)
+	hubPub, err := instanceapi.DecodePublicKey(resp.PublicKey)
+	require.NoError(t, err)
+	key, err := instanceapi.DeriveMachineKey(own, hubPub, name, own.PublicKey(), hubPub)
+	require.NoError(t, err)
+	return key
 }
 
 func newService(t *testing.T, g *fakeGitHub) (*Service, *time.Time) {
@@ -491,6 +510,24 @@ func TestDispatchWithGitHubApp(t *testing.T) {
 		assert.Contains(t, []int{http.StatusUnauthorized, http.StatusForbidden}, status, name)
 	}
 	assert.Equal(t, 1, g.tokens, "the token is kept, not asked again")
+
+	// Once the machines have keys of their own, only pve-1's key asks for
+	// pve-1's jobs: not the shared secret, not another machine's key, and
+	// nothing once pve-1 is revoked.
+	keyOne, keyTwo := machineKey(t, s.config.Machines, "pve-1"), machineKey(t, s.config.Machines, "pve-2")
+	for name, bad := range map[string]ask{
+		"the shared secret":     {hostname: "pve-1", job: "acme~widget~12", secret: "hub-secret", bearer: l.token, ago: 6},
+		"another machine's key": {hostname: "pve-1", job: "acme~widget~12", secret: keyTwo, bearer: l.token, ago: 7},
+		"as the other machine":  {hostname: "pve-2", job: "acme~widget~12", secret: keyTwo, bearer: l.token, ago: 8},
+	} {
+		status, _ := send(bad)
+		assert.Contains(t, []int{http.StatusUnauthorized, http.StatusForbidden}, status, name)
+	}
+	status, body = send(ask{hostname: "pve-1", job: "acme~widget~12", secret: keyOne, bearer: l.token, ago: 9})
+	assert.Equal(t, http.StatusOK, status, body)
+	require.NoError(t, s.config.Machines.Revoke("pve-1"))
+	status, _ = send(ask{hostname: "pve-1", job: "acme~widget~12", secret: keyOne, bearer: l.token, ago: 10})
+	assert.Equal(t, http.StatusUnauthorized, status, "revoked")
 
 	// Another agent takes over on the same machine and worktree.
 	_, err = s.Dispatch(ctx, Request{Action: ActionLinkPR, Repo: "acme/widget", Issue: 12, PRURL: "https://github.example/acme/widget/pull/34"})

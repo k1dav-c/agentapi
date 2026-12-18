@@ -60,19 +60,22 @@ func (h *Hub) JoinURLs() []JoinURL {
 	return joinURLs(h.config.Bind, h.config.Port, interfaces)
 }
 
-// joinInfo is GET /api/join: the URLs machines join the hub by, and the
-// secret they sign their events with, which only a hub with a token
-// shows: one without would show it to everyone who reaches its page.
+// joinInfo is GET /api/join: the URLs machines join the hub by, and,
+// while the hub accepts it, the shared secret, which only a hub with a
+// token shows: one without would show it to everyone who reaches its page.
+// Machines join with a join code instead (POST /api/machines/join-codes).
 type joinInfo struct {
-	URLs        []JoinURL `json:"urls" nullable:"false"`
-	Secret      string    `json:"secret,omitempty"`
-	SecretShown bool      `json:"secret_shown"`
+	URLs []JoinURL `json:"urls" nullable:"false"`
+	// Secret is the shared secret: deprecated, for agentapi hub join
+	// --secret.
+	Secret      string `json:"secret,omitempty"`
+	SecretShown bool   `json:"secret_shown"`
 }
 
 func (h *Hub) getJoin(w http.ResponseWriter, _ *http.Request) {
 	info := joinInfo{URLs: h.JoinURLs()}
 	if !h.config.NoToken {
-		info.Secret, info.SecretShown = h.config.Secret, true
+		info.Secret, info.SecretShown = h.machines.Shared(), true
 	}
 	// It may hold the secret: no cache keeps it.
 	w.Header().Set("Cache-Control", "no-store")

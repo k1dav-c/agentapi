@@ -22,7 +22,7 @@ GitHub ──(runner 主動拉 job)──► 內網 runner ──POST /api/dispa
 在 hub 啟動參數加上 dispatch token（只能呼叫 `/api/dispatch`，給 runner 用）：
 
 ```bash
-agentapi hub serve --token "$HUB_TOKEN" --secret "$HUB_SECRET" --instance-token "$INSTANCE_TOKEN" \
+agentapi hub serve --token "$HUB_TOKEN" --instance-token "$INSTANCE_TOKEN" \
   --dispatch-token "$HUB_DISPATCH_TOKEN"
 ```
 
@@ -34,10 +34,10 @@ hub 把機器、job 和 GitHub App 存在它的資料庫 `~/.agentapi/hub/hub.db
 
 ## 2. 每台主機加入 hub 後，以 launcher 啟動 issue job
 
-主機先加入 hub（`agentapi hub join`），再把 launcher 裝成 systemd user service：
+主機先用 hub 頁面上的加入碼加入 hub（`agentapi hub join --code`），再把 launcher 裝成 systemd user service：
 
 ```bash
-agentapi hub join http://<hub>:3290/hooks --secret "$HUB_SECRET" --public-url 'http://{ip}:{port}'
+agentapi hub join http://<hub>:3290/hooks --code "$JOIN_CODE" --public-url 'http://{ip}:{port}'
 agentapi host install --now
 agentapi host status
 ```
