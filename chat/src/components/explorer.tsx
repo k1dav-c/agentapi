@@ -25,6 +25,7 @@ import {Tabs, TabsContent, TabsList, TabsTrigger} from "./ui/tabs";
 import {WebhookSettings} from "./webhook-settings";
 import {SessionHistory} from "./session-history";
 import {AgentUpdate} from "./agent-update";
+import {DriftNotice} from "./drift-notice";
 import {Empty} from "./explorer-empty";
 import {GitChangesTab} from "./git-changes";
 
@@ -248,6 +249,7 @@ export function Explorer({onNavigateTask}: ExplorerProps) {
               </div>
             )}
             <AgentUpdate active={shown === "session"} />
+            <DriftNotice active={shown === "session"} />
             <div className="space-y-3">
               <h3 className="text-sm font-semibold">Restart the agent</h3>
               <p className="text-sm text-muted-foreground">

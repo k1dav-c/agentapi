@@ -108,6 +108,17 @@ describe("readStatus", () => {
   });
 });
 
+describe("the protocol drift", () => {
+  test("reads GET /drift", async () => {
+    const entry = {kind: "unknown", agent: "claude", version: "2.1.346", key: "rate_limit_event_v2", count: 2, first_seen: "t0", last_seen: "t1"};
+    const calls = mockFetch(json({drift: [entry]}), json({}));
+    const api = createChatAPI(BASE);
+    expect(await api.getDrift()).toEqual([entry]);
+    expect(calls[0].url).toBe(`${BASE}/drift`);
+    expect(await api.getDrift()).toEqual([]);
+  });
+});
+
 describe("the agent's CLI", () => {
   test("reads agent_cli from the status, none from an older server", async () => {
     mockFetch(json({status: "stable", agent_cli: {version: "2.1.302", updatable: true}}), json({status: "stable"}));
