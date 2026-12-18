@@ -15,6 +15,7 @@ import (
 
 	"github.com/coder/agentapi/lib/agentstate"
 	conv "github.com/coder/agentapi/lib/conversation"
+	"github.com/coder/agentapi/lib/drift"
 	"github.com/coder/agentapi/lib/native"
 	"github.com/coder/agentapi/lib/native/demo"
 	"github.com/coder/agentapi/lib/transcript"
@@ -107,9 +108,15 @@ func (o *observer) toolResults() []transcript.RichContentBlock {
 // one) and waits until it accepts turns.
 func start(t *testing.T, clock quartz.Clock) (*native.Conversation, *observer) {
 	t.Helper()
+	return startWith(t, clock, demo.Options{Step: time.Millisecond})
+}
+
+// startWith is start with the demo's options.
+func startWith(t *testing.T, clock quartz.Clock, opts demo.Options) (*native.Conversation, *observer) {
+	t.Helper()
 	obs := &observer{rich: map[string]transcript.RichMessage{}, requests: map[string]agentstate.RequestState{}}
 	c := native.NewConversation(native.Config{
-		Factory:  demo.Factory(demo.Options{Step: time.Millisecond}),
+		Factory:  demo.Factory(opts),
 		Observer: obs,
 		Clock:    clock,
 	})
@@ -379,6 +386,23 @@ func TestColdCache(t *testing.T) {
 	usage := c.Usage()
 	assert.True(t, usage.PromptCache.ExpiresAt.Before(time.Now()))
 	assert.GreaterOrEqual(t, usage.Context.Used, 120000)
+}
+
+// "drift" simulates a changed protocol: its sightings reach the collector
+// as the agent the demo runs as.
+func TestDrift(t *testing.T) {
+	collector := drift.New(nil)
+	c, _ := startWith(t, nil, demo.Options{Step: time.Millisecond, Drift: collector, Agent: "claude"})
+	require.NoError(t, c.StartTurn(context.Background(), native.Input{Text: "drift"}))
+	require.Eventually(t, c.Idle, 5*time.Second, time.Millisecond)
+	entries := collector.Entries()
+	require.Len(t, entries, 2)
+	for _, e := range entries {
+		assert.Equal(t, "claude", e.Agent)
+		assert.Equal(t, demo.DriftVersion, e.Version)
+	}
+	assert.Equal(t, "demo/result.usage.tokens", entries[0].Key)
+	assert.Equal(t, "demo/unknown_notification", entries[1].Key)
 }
 
 func TestDelegate(t *testing.T) {

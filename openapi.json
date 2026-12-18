@@ -463,6 +463,88 @@
         "title": "DispatchMode",
         "type": "string"
       },
+      "DriftBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "example": "https://example.com/schemas/DriftBody.json",
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "drift": {
+            "description": "What the agent's CLI sent, or its session logs held, that AgentAPI doesn't understand since it started, by agent, CLI version, kind and key; empty without any. It keeps the 64 keys seen last.",
+            "items": {
+              "$ref": "#/components/schemas/DriftEntry"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "drift"
+        ],
+        "type": "object"
+      },
+      "DriftEntry": {
+        "additionalProperties": false,
+        "properties": {
+          "agent": {
+            "description": "The agent type whose CLI sent it or wrote the log: claude, codex, pi or agy.",
+            "type": "string"
+          },
+          "count": {
+            "description": "How often it was seen since AgentAPI started. Session logs count each time AgentAPI reads them anew.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "first_seen": {
+            "description": "When it was first seen since AgentAPI started.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "key": {
+            "description": "What wasn't understood, short: the record type or method (unknown, undecodable, log_unknown), the record type and field (changed: \"assistant message.usage\"), what happened (unexpected, log_call).",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/DriftKind",
+            "description": "unknown (a record, notification or update of a type the adapter doesn't know), changed (a field of another type than it expects, left out), undecodable (a record it can't decode), unexpected (behavior it works around), log_unknown (a session log record of a type its parser doesn't know), log_undecodable (a session log line that isn't JSON) or log_call (a session log's model call without a model or usage, which costs nothing)."
+          },
+          "last_seen": {
+            "description": "When it was last seen.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "description": "The agent CLI's version, as its handshake or the log says; missing before the handshake told it.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "agent",
+          "count",
+          "first_seen",
+          "key",
+          "kind",
+          "last_seen"
+        ],
+        "type": "object"
+      },
+      "DriftKind": {
+        "enum": [
+          "changed",
+          "log_call",
+          "log_undecodable",
+          "log_unknown",
+          "undecodable",
+          "unexpected",
+          "unknown"
+        ],
+        "example": "unknown",
+        "title": "DriftKind",
+        "type": "string"
+      },
       "ErrorBody": {
         "additionalProperties": false,
         "properties": {
@@ -3085,6 +3167,14 @@
             "$ref": "#/components/schemas/Attention",
             "description": "Why the agent waits for the user: login, request (an approval, question or plan), limit (a usage limit stopped its turn), exited, or none."
           },
+          "drift": {
+            "description": "What the agent's CLI sent, or its session logs held, that AgentAPI doesn't understand since it started (protocol drift), as in GET /drift: a sign the CLI changed its protocol. Updated at most every 30 seconds. Missing without any, and from earlier releases.",
+            "items": {
+              "$ref": "#/components/schemas/DriftEntry"
+            },
+            "nullable": true,
+            "type": "array"
+          },
           "instance": {
             "$ref": "#/components/schemas/WebhookInstance",
             "description": "Who this AgentAPI is: its ID (--instance-id), name (--name), server ID, host, port, directory, agent and URL, as in webhook events."
@@ -3432,6 +3522,14 @@
           "attention": {
             "$ref": "#/components/schemas/Attention",
             "description": "Why the agent waits for the user: login, request (an approval, question or plan), limit (a usage limit stopped its turn), exited, or none."
+          },
+          "drift": {
+            "description": "What the agent's CLI sent, or its session logs held, that AgentAPI doesn't understand since it started (protocol drift), as in GET /drift: a sign the CLI changed its protocol. Updated at most every 30 seconds. Missing without any, and from earlier releases.",
+            "items": {
+              "$ref": "#/components/schemas/DriftEntry"
+            },
+            "nullable": true,
+            "type": "array"
           },
           "instance": {
             "$ref": "#/components/schemas/WebhookInstance",
@@ -4758,6 +4856,35 @@
         "tags": [
           "Sessions"
         ]
+      }
+    },
+    "/drift": {
+      "get": {
+        "description": "Returns what the agent's CLI sent, or its session logs held, that AgentAPI doesn't understand since it started: record types, notifications and methods the adapter doesn't know, fields of another type, records it can't decode, and session log records its parser doesn't know. Each says the agent, the CLI's version, a short key, how often and when it was first and last seen. It is a sign that the CLI changed its protocol. The summary's drift has the same.",
+        "operationId": "get-drift",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DriftBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Get the protocol drift"
       }
     },
     "/events": {

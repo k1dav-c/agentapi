@@ -13,9 +13,11 @@
 //     all once the output ends. [Answer] tracks where the answer to one
 //     of the agent's requests stands, so it goes out at most once.
 //   - [Decode] and [Drift] read records leniently: a field whose type
-//     changed is left out rather than the record, and unknown records,
-//     changed fields and undecodable lines are logged once each at Warn
-//     with the CLI version.
+//     changed is left out rather than the record. Unknown records,
+//     changed fields and undecodable lines go to the server's lib/drift
+//     collector (the summary's drift, the hub's Protocol drift card) with
+//     the CLI version, and are logged at Warn the first time the server
+//     sees each, then at most hourly.
 //   - [Throttle] holds back snapshots of a streaming message
 //     ([SnapshotInterval], 100 ms); [InterruptDeadline] ends an
 //     interrupted turn the agent didn't end within [InterruptTimeout]

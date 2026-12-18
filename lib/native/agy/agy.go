@@ -15,6 +15,7 @@ import (
 
 	"github.com/coder/agentapi/internal/version"
 	"github.com/coder/agentapi/lib/agentstate"
+	"github.com/coder/agentapi/lib/drift"
 	"github.com/coder/agentapi/lib/native"
 	"github.com/coder/agentapi/lib/native/agentio"
 	"github.com/coder/agentapi/lib/native/jsonrpc"
@@ -35,6 +36,9 @@ type Config struct {
 	// leaked from a parent agent session are removed either way.
 	Env    []string
 	Logger *slog.Logger
+	// Drift collects what the CLI sends that the adapter doesn't
+	// understand, for the summary; nil collects nothing.
+	Drift *drift.Collector
 	// StartProcess starts Antigravity CLI; nil runs Program with procutil.Start.
 	StartProcess procutil.StartFunc
 	// Clock is the real clock when nil.
@@ -178,7 +182,7 @@ func newAdapter(cfg Config, args []string, resumeRef string) *Adapter {
 		cfg:              cfg,
 		args:             args,
 		log:              log,
-		drift:            agentio.NewDrift("Antigravity CLI", log),
+		drift:            agentio.NewDrift("Antigravity CLI", "agy", log, cfg.Drift),
 		resumeRef:        resumeRef,
 		idPrefix:         native.IDPrefix("agy"),
 		clock:            cfg.Clock,

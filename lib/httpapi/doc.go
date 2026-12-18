@@ -34,8 +34,9 @@
 // narrow view of the server: fileAPI (over lib/workspacefs), gitAPI (over
 // lib/gitdraft), terminalAPI (lib/shellterm), uploadAPI, authAPI,
 // webhookAPI (lib/webhook), sessionAPI (lib/sessions), summaryAPI,
-// accountAPI, modelProviders, spendReporter, uploadPruner and
-// instanceRegistry. The two updates, updater (POST /update) and agentCLI
+// accountAPI, modelProviders, spendReporter, driftReporter (the summary's
+// drift and GET /drift, from the lib/drift collector cmd/server makes),
+// uploadPruner and instanceRegistry. The two updates, updater (POST /update) and agentCLI
 // (POST /agent/update), reach the conversation only through updateHost and
 // relaunchHost, which Server implements; both wait for the agent to be
 // idle with one run (idleRun, idleWaiter in idle_restart.go) and register

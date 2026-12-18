@@ -47,7 +47,10 @@
 // [EventEmitter.SendingMessage] before it sends one. The summary is worked
 // out once per emitter call that changed the conversation, only while a
 // summary subscriber exists, and sent as summary_update only when it
-// differs. The emitter keeps the pending requests and the
+// differs. What the server works out beside the conversation (the spend,
+// the providers' health, the protocol drift: SetSpend, SetProviderHealth,
+// SetDrift) is set on the emitter and goes out the same way. The emitter
+// keeps the pending requests and the
 // agentstate.MaxClosedRequests that closed last.
 //
 // [EventEmitter.SetState] takes the native conversation's state whole

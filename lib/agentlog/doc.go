@@ -35,7 +35,9 @@
 // records of unknown types, lines that don't decode, and model calls without
 // a model or usage or whose usage reads as no tokens (which would cost $0
 // without a word). [Drift.Report] logs each kind once per log at Warn, with
-// the CLI version the log records.
+// the CLI version the log records; [Drift.Flush] hands out what was counted
+// since the last flush, by agentstate.DriftKind and key, for lib/sessions
+// to give the server's lib/drift collector.
 //
 // Users: lib/sessions (history, subagents, costs) and, through the
 // subpackages, the native adapters, which parse their stream with the same

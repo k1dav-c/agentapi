@@ -1,14 +1,17 @@
 package codex
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/coder/agentapi/internal/protorecord"
 	"github.com/coder/agentapi/internal/protorecord/protoreplay"
 	"github.com/coder/agentapi/lib/agentstate"
 	conv "github.com/coder/agentapi/lib/conversation"
+	"github.com/coder/agentapi/lib/drift"
 	"github.com/coder/agentapi/lib/native"
 )
 
@@ -111,4 +114,42 @@ func TestRecordedResume(t *testing.T) {
 	checkRecorded(t, r)
 	assert.Len(t, r.Commands, 2)
 	assert.Equal(t, []string{"ok", "kiwi"}, r.Replies())
+}
+
+// A notification app-server sends that the adapter doesn't know reaches
+// the server's drift collector, with the CLI's version from the handshake,
+// and the replay goes on.
+func TestRecordedUnknownNotificationIsCollected(t *testing.T) {
+	t.Parallel()
+	f, err := protorecord.Load("testdata/recorded/plain.ndjson")
+	require.NoError(t, err)
+	edited := false
+	for i, r := range f.Records {
+		if r.Dir == protorecord.DirOut && strings.Contains(r.Line, `"method":"skills/changed"`) {
+			f.Records[i].Line = strings.Replace(r.Line, `"method":"skills/changed"`, `"method":"skills/reshuffled"`, 1)
+			edited = true
+			break
+		}
+	}
+	require.True(t, edited)
+	collector := drift.New(nil)
+	r := protoreplay.RunFixture(t, f, protoreplay.Options{
+		Factory: func(env protoreplay.Env) (native.Factory, error) {
+			return NewFactory(Config{Program: "codex", Args: env.Args, CWD: env.CWD, Env: []string{}, Logger: env.Logger, StartProcess: env.Start, Drift: collector})
+		},
+		AllowWarnings: []string{"skills/reshuffled"},
+	})
+	assert.Equal(t, []string{"pong"}, r.Replies(), "the rest of the turn is read")
+	require.Len(t, r.Warnings, 1, "warned once")
+	assert.Equal(t, []agentstate.DriftEntry{{
+		Kind: agentstate.DriftUnknown, Agent: "codex", Version: "0.177.4", Key: "skills/reshuffled",
+		Count: 1, FirstSeen: collector.Entries()[0].FirstSeen, LastSeen: collector.Entries()[0].LastSeen,
+	}}, collector.Entries())
+}
+
+func TestUserAgentVersion(t *testing.T) {
+	t.Parallel()
+	assert.Equal(t, "0.177.4", userAgentVersion("agentapi/0.177.4 (Ubuntu 24.4.0; x86_64) unknown (agentapi; 0.0.0-dev)"))
+	assert.Equal(t, "codex", userAgentVersion("codex"))
+	assert.Empty(t, userAgentVersion(""))
 }

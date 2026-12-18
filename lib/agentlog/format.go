@@ -8,6 +8,8 @@ import (
 	"maps"
 	"slices"
 	"strings"
+
+	"github.com/coder/agentapi/lib/agentstate"
 )
 
 // Format is an agent's session-log format: what reading its records
@@ -69,6 +71,13 @@ type Drift struct {
 	// reported says what was reported: the records, and each CallDrift.
 	reported      bool
 	callsReported [callDrifts]bool
+	// flushed is what Flush handed out, by kind and key.
+	flushed map[flushKey]int
+}
+
+type flushKey struct {
+	kind agentstate.DriftKind
+	key  string
 }
 
 // CallDrift is what a CallReader found wrong with the record of a model
@@ -82,6 +91,15 @@ const (
 	NoTokens
 	callDrifts
 )
+
+// callDriftKeys name each CallDrift in Flush.
+var callDriftKeys = [callDrifts]string{
+	NoModelOrUsage: "model call without a model or usage",
+	NoTokens:       "model call whose usage reads as no tokens",
+}
+
+// undecodableKey names the lines that are no records in Flush.
+const undecodableKey = "a line that isn't a JSON object"
 
 // callDriftWarnings say what each CallDrift means.
 var callDriftWarnings = [callDrifts]string{
@@ -151,6 +169,32 @@ func (d *Drift) Report(logger *slog.Logger, path string) bool {
 		logger.Warn(callDriftWarnings[kind], "agent", d.format.Agent(), "version", d.version, "path", path, "calls", n)
 	}
 	return logged
+}
+
+// Flush hands record what the log held that its format doesn't know since
+// the last Flush, as the counts of each kind and key, and the CLI version
+// the log records. A nil Drift hands nothing.
+func (d *Drift) Flush(record func(kind agentstate.DriftKind, key, version string, n int)) {
+	if d == nil {
+		return
+	}
+	if d.flushed == nil {
+		d.flushed = make(map[flushKey]int)
+	}
+	hand := func(kind agentstate.DriftKind, key string, total int) {
+		k := flushKey{kind, key}
+		if n := total - d.flushed[k]; n > 0 {
+			d.flushed[k] = total
+			record(kind, key, d.version, n)
+		}
+	}
+	for _, typ := range slices.Sorted(maps.Keys(d.unknown)) {
+		hand(agentstate.DriftLogUnknown, typ, d.unknown[typ])
+	}
+	hand(agentstate.DriftLogUndecodable, undecodableKey, d.undecodable)
+	for kind, n := range d.calls {
+		hand(agentstate.DriftLogCall, callDriftKeys[kind], n)
+	}
 }
 
 // Unmarshal is json.Unmarshal that keeps what it read of a value with a

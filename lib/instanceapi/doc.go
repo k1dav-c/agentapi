@@ -5,7 +5,8 @@
 //     summary and its registry entry), and {ip} in its public URL
 //     ([ExpandPublicURL], [ExpandIP]);
 //   - its summary ([SummaryBody]: GET /summary, summary_update), including
-//     the agent CLI's version and update ([AgentCLI]);
+//     the agent CLI's version and update ([AgentCLI]) and its protocol
+//     drift (agentstate.DriftEntry, from lib/drift);
 //   - the envelope of its webhook events ([WebhookEvent]) and their
 //     signature: [Sign] is the hex HMAC-SHA256 of "<timestamp>.<body>"
 //     keyed with the secret, and [Verify] refuses one more than [MaxSkew]

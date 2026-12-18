@@ -96,6 +96,11 @@ func (s *script) play() error {
 	if words["crash"] || words["crashloop"] {
 		return s.crash(words["crashloop"])
 	}
+	if words["drift"] {
+		s.a.drift.SetVersion(DriftVersion)
+		s.a.drift.Unknown("demo/unknown_notification")
+		s.a.drift.Changed("demo/result", &json.UnmarshalTypeError{Field: "usage.tokens", Value: "string"})
+	}
 	if words["cold"] {
 		s.a.cold.Store(true)
 	}

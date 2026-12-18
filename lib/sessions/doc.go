@@ -41,5 +41,13 @@
 // prices; when it changes, every session is priced again though no log
 // changed. [SessionCost.WithProviderNames] fills in the providers' names.
 //
+// # Drift
+//
+// Each log's agentlog.Drift counts what it holds that its format doesn't
+// know. After a reading, the Store hands what is new to [Config].Drift (a
+// lib/drift collector, for the summary) and logs the log's drift once at
+// Warn only if the collector says one of its keys is due, so one record
+// type in a thousand logs warns once.
+//
 // Users: lib/httpapi makes the Store and serves it.
 package sessions

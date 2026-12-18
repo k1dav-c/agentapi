@@ -116,6 +116,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/drift": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the protocol drift
+         * @description Returns what the agent's CLI sent, or its session logs held, that AgentAPI doesn't understand since it started: record types, notifications and methods the adapter doesn't know, fields of another type, records it can't decode, and session log records its parser doesn't know. Each says the agent, the CLI's version, a short key, how often and when it was first and last seen. It is a sign that the CLI changed its protocol. The summary's drift has the same.
+         */
+        get: operations["get-drift"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/events": {
         parameters: {
             query?: never;
@@ -1249,6 +1269,47 @@ export interface components {
          * @enum {string}
          */
         DispatchMode: "interrupt" | "queue" | "steer";
+        DriftBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/DriftBody.json
+             */
+            readonly $schema?: string;
+            /** @description What the agent's CLI sent, or its session logs held, that AgentAPI doesn't understand since it started, by agent, CLI version, kind and key; empty without any. It keeps the 64 keys seen last. */
+            drift: components["schemas"]["DriftEntry"][];
+        };
+        DriftEntry: {
+            /** @description The agent type whose CLI sent it or wrote the log: claude, codex, pi or agy. */
+            agent: string;
+            /**
+             * Format: int64
+             * @description How often it was seen since AgentAPI started. Session logs count each time AgentAPI reads them anew.
+             */
+            count: number;
+            /**
+             * Format: date-time
+             * @description When it was first seen since AgentAPI started.
+             */
+            first_seen: string;
+            /** @description What wasn't understood, short: the record type or method (unknown, undecodable, log_unknown), the record type and field (changed: "assistant message.usage"), what happened (unexpected, log_call). */
+            key: string;
+            /** @description unknown (a record, notification or update of a type the adapter doesn't know), changed (a field of another type than it expects, left out), undecodable (a record it can't decode), unexpected (behavior it works around), log_unknown (a session log record of a type its parser doesn't know), log_undecodable (a session log line that isn't JSON) or log_call (a session log's model call without a model or usage, which costs nothing). */
+            kind: components["schemas"]["DriftKind"];
+            /**
+             * Format: date-time
+             * @description When it was last seen.
+             */
+            last_seen: string;
+            /** @description The agent CLI's version, as its handshake or the log says; missing before the handshake told it. */
+            version?: string;
+        };
+        /**
+         * DriftKind
+         * @example unknown
+         * @enum {string}
+         */
+        DriftKind: "changed" | "log_call" | "log_undecodable" | "log_unknown" | "undecodable" | "unexpected" | "unknown";
         ErrorBody: {
             /** @description Error level */
             level: components["schemas"]["ErrorLevel"];
@@ -2545,6 +2606,8 @@ export interface components {
             agent_session_id?: string;
             /** @description Why the agent waits for the user: login, request (an approval, question or plan), limit (a usage limit stopped its turn), exited, or none. */
             attention: components["schemas"]["Attention"];
+            /** @description What the agent's CLI sent, or its session logs held, that AgentAPI doesn't understand since it started (protocol drift), as in GET /drift: a sign the CLI changed its protocol. Updated at most every 30 seconds. Missing without any, and from earlier releases. */
+            drift?: components["schemas"]["DriftEntry"][] | null;
             /** @description Who this AgentAPI is: its ID (--instance-id), name (--name), server ID, host, port, directory, agent and URL, as in webhook events. */
             instance: components["schemas"]["WebhookInstance"];
             /** @description The agent process's lifecycle state. */
@@ -2738,6 +2801,8 @@ export interface components {
             agent_session_id?: string;
             /** @description Why the agent waits for the user: login, request (an approval, question or plan), limit (a usage limit stopped its turn), exited, or none. */
             attention: components["schemas"]["Attention"];
+            /** @description What the agent's CLI sent, or its session logs held, that AgentAPI doesn't understand since it started (protocol drift), as in GET /drift: a sign the CLI changed its protocol. Updated at most every 30 seconds. Missing without any, and from earlier releases. */
+            drift?: components["schemas"]["DriftEntry"][] | null;
             /** @description Who this AgentAPI is: its ID (--instance-id), name (--name), server ID, host, port, directory, agent and URL, as in webhook events. */
             instance: components["schemas"]["WebhookInstance"];
             /** @description The agent process's lifecycle state. */
@@ -3561,6 +3626,35 @@ export interface operations {
             };
             /** @description Internal Server Error */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-drift": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DriftBody"];
+                };
+            };
+            /** @description Error */
+            default: {
                 headers: {
                     [name: string]: unknown;
                 };

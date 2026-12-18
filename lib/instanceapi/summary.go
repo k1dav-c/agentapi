@@ -160,6 +160,8 @@ type SummaryBody struct {
 	Update *UpdateStatus `json:"update,omitempty" doc:"Whether a client can update this AgentAPI to the latest release through its API (POST /update), and how far an update is. Missing from AgentAPIs that can't update through their API: earlier releases."`
 	// AgentCLI is nil from earlier releases.
 	AgentCLI *AgentCLI `json:"agent_cli,omitempty" doc:"The agent's CLI: its version, whether POST /agent/update can update it, and how far an update is, as in GET /status. Missing from earlier releases."`
+	// Drift is nil without any, and from earlier releases.
+	Drift []agentstate.DriftEntry `json:"drift,omitempty" doc:"What the agent's CLI sent, or its session logs held, that AgentAPI doesn't understand since it started (protocol drift), as in GET /drift: a sign the CLI changed its protocol. Updated at most every 30 seconds. Missing without any, and from earlier releases."`
 }
 
 // UpdateState is where an update through the API (POST /update) is.

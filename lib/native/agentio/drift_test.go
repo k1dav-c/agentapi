@@ -6,9 +6,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/coder/quartz"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/coder/agentapi/lib/agentstate"
+	"github.com/coder/agentapi/lib/drift"
 	"github.com/coder/agentapi/lib/native/agentio"
 )
 
@@ -41,7 +44,7 @@ func TestDecode(t *testing.T) {
 func TestDrift(t *testing.T) {
 	t.Parallel()
 	var buf bytes.Buffer
-	d := agentio.NewDrift("Codex", slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelWarn})))
+	d := agentio.NewDrift("Codex", "codex", slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelWarn})), nil)
 	d.SetVersion("0.160.0")
 	var v struct {
 		Turn struct {
@@ -73,4 +76,34 @@ func TestDrift(t *testing.T) {
 	none.Unknown("x")
 	require.NoError(t, none.Decode("x", []byte(`{"at":"soon"}`), &v), "a nil Drift decodes and counts nothing")
 	assert.Empty(t, none.Counts())
+}
+
+// With a collector, what each process sees goes to it, and the server's
+// first sighting of a key warns: a restarted agent's doesn't again.
+func TestDriftCollects(t *testing.T) {
+	t.Parallel()
+	var buf bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelWarn}))
+	c := drift.New(quartz.NewMock(t))
+	for range 2 {
+		d := agentio.NewDrift("Claude Code", "claude", logger, c)
+		d.SetVersion("2.1.300")
+		d.Unknown("summary_v2")
+		var v struct {
+			Usage int `json:"usage"`
+		}
+		require.NoError(t, d.Decode("assistant message", []byte(`{"usage":"lots"}`), &v))
+	}
+	entries := c.Entries()
+	require.Len(t, entries, 2)
+	assert.Equal(t, agentstate.DriftChanged, entries[0].Kind)
+	assert.Equal(t, "assistant message.usage", entries[0].Key)
+	assert.Equal(t, agentstate.DriftUnknown, entries[1].Kind)
+	assert.Equal(t, "summary_v2", entries[1].Key)
+	for _, e := range entries {
+		assert.Equal(t, "claude", e.Agent)
+		assert.Equal(t, "2.1.300", e.Version)
+		assert.Equal(t, 2, e.Count)
+	}
+	assert.Equal(t, 2, strings.Count(buf.String(), "level=WARN"), "once per key: %s", buf.String())
 }
