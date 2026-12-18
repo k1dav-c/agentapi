@@ -1047,6 +1047,22 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AccountIdentity: {
+            /** @description The agent whose account it is: claude, codex. */
+            agent: string;
+            /** @description The account's email address, as the CLI reports it. */
+            email?: string;
+            /** @description Identifies the account, the same on every machine: a SHA-256 (in hex, 32 digits) of the agent and the IDs its CLI has for the account (Claude Code's account and organization, Codex's ChatGPT account and user), else of the email address. */
+            id: string;
+            /** @description What to call the account: its email address, else its organization. */
+            label: string;
+            /** @description The Tendyard account the agent runs on, as GET /settings has it: default, or the name of one agentapi account add made. Missing for an agent without accounts. */
+            name?: string;
+            /** @description The account's organization or workspace, when the CLI names one. */
+            organization?: string;
+            /** @description The account's plan as the CLI names it, such as max or pro (Claude Code), plus or team (Codex). */
+            plan?: string;
+        };
         AccountLinkFailure: {
             /** @description Why it couldn't be linked. */
             error: string;
@@ -1124,6 +1140,8 @@ export interface components {
          */
         AgentUpdateWhen: "idle" | "now";
         AgentUsage: {
+            /** @description The subscription account the agent runs on, whose usage limits rate_limits are: Claude Code and Codex signed in with a subscription. Missing with an API key or a model provider, for other agents, and from earlier releases. */
+            account?: components["schemas"]["AccountIdentity"];
             /** @description How full the model's context window is, after the last turn. */
             context?: components["schemas"]["ContextUsage"];
             /** @description How long the model provider keeps the conversation's prompt cache, after the last turn. Claude Code only. */

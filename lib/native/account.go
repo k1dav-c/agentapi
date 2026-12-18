@@ -214,13 +214,14 @@ func (c *Conversation) beginAccountSwitch(change agentstate.Settings) (*Replacem
 	return r, nil
 }
 
-// leaveAccountLocked forgets the rate limits of the account the agent
-// leaves for the account to: the next one's are its own, which its agent
-// reports. The status says to from now on.
+// leaveAccountLocked forgets the rate limits and the identity of the
+// account the agent leaves for the account to: the next one's are its own,
+// which its agent reports. The status says to from now on.
 func (c *Conversation) leaveAccountLocked(to string) {
-	if c.usageReported && c.usage.RateLimits != nil {
+	if c.usageReported && (c.usage.RateLimits != nil || c.usage.Account != nil) {
 		usage := c.usage
 		usage.RateLimits = nil
+		usage.Account = nil
 		c.usage = usage
 	}
 	c.onAccountLocked(to)

@@ -59,6 +59,21 @@ type initializeResponse struct {
 type getAccountResponse struct {
 	Account            json.RawMessage `json:"account"`
 	RequiresOpenaiAuth bool            `json:"requiresOpenaiAuth"`
+	// UserID and WorkspaceRouting identify a ChatGPT account (account.go).
+	UserID           string `json:"userId"`
+	WorkspaceRouting *struct {
+		ChatGPTAccountID string `json:"chatgptAccountId"`
+	} `json:"workspaceRouting"`
+}
+
+// accountInfo is account/read's account: who app-server is signed in
+// as. Its values are the user's: never logged.
+type accountInfo struct {
+	// Type is chatgpt for a ChatGPT plan, apiKey for an API key.
+	Type          string `json:"type"`
+	Email         string `json:"email"`
+	PlanType      string `json:"planType"`
+	WorkspaceName string `json:"workspaceName"`
 }
 
 // --- threads ---
