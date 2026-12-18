@@ -1,9 +1,13 @@
 package sessions
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -43,8 +47,9 @@ type Store struct {
 	views *agentlog.Index[*subagentView]
 	// names reads Codex's session index, which holds its threads' names.
 	names *agentlog.Index[*codexlog.ThreadNames]
-	// metas holds the first lines of Codex's session logs.
-	metas codexlog.Metas
+	// metas holds the first lines of Codex's session logs:
+	// Config.CodexMetas, or the Store's own.
+	metas *codexlog.Metas
 	// costs makes concurrent Costs calls share one reading: GET /sessions,
 	// GET /cost and the webhook ask at once, as the chat does on every
 	// turn, and a long log takes a while. cost is what the last reading
@@ -94,6 +99,15 @@ type Config struct {
 	// Drift collects what the logs hold that their format doesn't know;
 	// nil collects nothing.
 	Drift *drift.Collector
+	// Home is where the agent keeps its logs: Claude Code's config
+	// directory (an account's CLAUDE_CONFIG_DIR), Codex's home (CODEX_HOME)
+	// or Pi's agent directory. Empty is the one lib/agenthome finds, as the
+	// agent run by this process would use.
+	Home string
+	// CodexMetas, if set, keeps the first lines of Codex's logs for every
+	// Store that reads the same Codex home (lib/host's scan of a machine);
+	// nil gives the Store its own.
+	CodexMetas *codexlog.Metas
 }
 
 // The bounds of what a Store keeps of the logs it read: past them, it
@@ -137,6 +151,10 @@ func New(agentType, cwd string, config Config) (*Store, error) {
 		src:    src,
 		names:  agentlog.NewIndex(codexlog.NewThreadNames, 1, maxLogBytes),
 		paths:  make(map[string]string),
+		metas:  config.CodexMetas,
+	}
+	if s.metas == nil {
+		s.metas = &codexlog.Metas{}
 	}
 	s.logs = agentlog.NewIndex(func(string) *sessionLog { return s.newSessionLog(false) }, maxLogs, maxLogBytes)
 	s.subs = agentlog.NewIndex(func(string) *sessionLog { return s.newSessionLog(true) }, maxLogs, maxLogBytes)
@@ -155,6 +173,34 @@ func (s *Store) Scope() string {
 	}
 	return strings.Join(parts, "\n")
 }
+
+// SpendScope identifies the sessions the Store adds up among those of
+// every machine: a hash of the machine's host name and ID (where it has
+// one) and [Store.Scope]. Every Tendyard instance of the agent in the
+// directory, and the machine's launcher (lib/host), which reads the same
+// logs, find the same one, which a hub counts once.
+func (s *Store) SpendScope() string {
+	return spendScope(s.Scope())
+}
+
+// spendScope is SpendScope of a Store's scope.
+func spendScope(scope string) string {
+	hostname, _ := os.Hostname()
+	machineID, _ := os.ReadFile("/etc/machine-id")
+	h := sha256.New()
+	for _, part := range []string{hostname, strings.TrimSpace(string(machineID)), scope} {
+		_, _ = io.WriteString(h, part)
+		_, _ = h.Write([]byte{0})
+	}
+	return hex.EncodeToString(h.Sum(nil)[:8])
+}
+
+// Agent is the agent whose sessions the Store reads.
+func (s *Store) Agent() string { return s.agent }
+
+// Dir is the working directory whose sessions the Store reads, its real
+// path.
+func (s *Store) Dir() string { return s.dir.Paths()[0] }
 
 // logReader reads logs through an index, or a pass over one.
 type logReader interface {
@@ -271,6 +317,9 @@ func (s *Store) identify(path string) (id string, ok, recorded bool) {
 // threadName is the name Codex gave its thread id, from its session index.
 func (s *Store) threadName(id string) string {
 	path, err := codexlog.IndexPath()
+	if s.config.Home != "" {
+		path, err = filepath.Join(s.config.Home, "session_index.jsonl"), nil
+	}
 	if err != nil {
 		return ""
 	}

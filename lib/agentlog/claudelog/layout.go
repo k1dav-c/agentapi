@@ -65,6 +65,12 @@ func ProjectDirs(cwd string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	return ProjectDirsIn(configDir, cwd), nil
+}
+
+// ProjectDirsIn is ProjectDirs in the config directory configDir (an
+// account's CLAUDE_CONFIG_DIR).
+func ProjectDirsIn(configDir, cwd string) []string {
 	projects := filepath.Join(configDir, "projects")
 	name := ProjectDirName(cwd)
 	dirs := []string{filepath.Join(projects, name)}
@@ -79,7 +85,7 @@ func ProjectDirs(cwd string) ([]string, error) {
 			}
 		}
 	}
-	return dirs, nil
+	return dirs
 }
 
 // LogsByID returns the session logs named after session id in any

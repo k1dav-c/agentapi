@@ -39,15 +39,23 @@ func SessionDirName(cwd string) string {
 // dir's settings.json), else it is <agent dir>/sessions/--<cwd>--. Only
 // the last holds one directory's sessions alone.
 func SessionsDir(cwd, dir string) (string, error) {
+	return SessionsDirIn("", cwd, dir)
+}
+
+// SessionsDirIn is SessionsDir with the agent directory agentDir in place
+// of $PI_CODING_AGENT_DIR or ~/.pi/agent; empty is that.
+func SessionsDirIn(agentDir, cwd, dir string) (string, error) {
 	if dir != "" {
 		return normalizeDir(dir, cwd), nil
 	}
 	if dir := os.Getenv("PI_CODING_AGENT_SESSION_DIR"); dir != "" {
 		return normalizeDir(dir, cwd), nil
 	}
-	agentDir, err := agenthome.PiAgentDir()
-	if err != nil {
-		return "", err
+	if agentDir == "" {
+		var err error
+		if agentDir, err = agenthome.PiAgentDir(); err != nil {
+			return "", err
+		}
 	}
 	if dir := settingsSessionDir(agentDir, cwd); dir != "" {
 		return normalizeDir(dir, cwd), nil

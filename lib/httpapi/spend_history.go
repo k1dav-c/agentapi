@@ -3,14 +3,11 @@ package httpapi
 import (
 	"context"
 	"fmt"
-	"maps"
-	"slices"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/coder/agentapi/lib/instanceapi"
-	"github.com/coder/agentapi/lib/pricing"
 	"github.com/coder/agentapi/lib/sessions"
 )
 
@@ -59,59 +56,7 @@ func (a *sessionAPI) spendHistory(_ context.Context, input *SpendHistoryRequest)
 	return resp, nil
 }
 
-// spendHistoryOf adds up cost's hours by UTC day and by provider and
-// model: the days days up to now's, and with before, the hours before it.
+// spendHistoryOf is sessions.SpendHistoryOf.
 func spendHistoryOf(cost sessions.SessionCost, days int, before, now time.Time) []instanceapi.SpendHistoryDay {
-	today := now.UTC().Truncate(24 * time.Hour)
-	from := today.AddDate(0, 0, -(days - 1))
-	type split struct {
-		day             int64
-		provider, model string
-	}
-	type sum struct {
-		usd    float64
-		tokens pricing.Tokens
-	}
-	byDay := map[int64]*sum{}
-	bySplit := map[split]*sum{}
-	for _, p := range cost.Providers {
-		for _, h := range p.ModelHourly() {
-			if h.Hour.Before(from) || (!before.IsZero() && !h.Hour.Before(before)) {
-				continue
-			}
-			day := h.Hour.UTC().Truncate(24 * time.Hour).Unix()
-			for _, s := range []*sum{lookup(byDay, day), lookup(bySplit, split{day, p.Provider, h.Model})} {
-				s.usd += h.USD
-				s.tokens = s.tokens.Add(h.Tokens)
-			}
-		}
-	}
-	list := make([]instanceapi.SpendHistoryDay, 0, len(byDay))
-	index := map[int64]int{}
-	for _, day := range slices.Sorted(maps.Keys(byDay)) {
-		s := byDay[day]
-		index[day] = len(list)
-		list = append(list, instanceapi.SpendHistoryDay{
-			Date: time.Unix(day, 0).UTC().Format(time.DateOnly), USD: microUSD(s.usd), Tokens: *summaryTokens(s.tokens),
-			Models: []instanceapi.SummaryModelSpend{},
-		})
-	}
-	for k, s := range bySplit {
-		d := &list[index[k.day]]
-		d.Models = append(d.Models, instanceapi.SummaryModelSpend{Provider: k.provider, Model: k.model, USD: microUSD(s.usd), Tokens: *summaryTokens(s.tokens)})
-	}
-	for i := range list {
-		slices.SortFunc(list[i].Models, compareModelSpend)
-	}
-	return list
-}
-
-// lookup is m's entry of k, made when missing.
-func lookup[K comparable, V any](m map[K]*V, k K) *V {
-	v, ok := m[k]
-	if !ok {
-		v = new(V)
-		m[k] = v
-	}
-	return v
+	return sessions.SpendHistoryOf(cost, days, before, now)
 }

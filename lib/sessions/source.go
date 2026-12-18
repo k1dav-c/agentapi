@@ -82,7 +82,7 @@ func sourceFor(agentType string) (source, bool) {
 			preamble:           claudelog.Preamble,
 			maxPreamble:        claudelog.MaxPreambleLines,
 			prompt:             claudelog.Prompt,
-			roots:              func(*Store) []string { return home(agenthome.ClaudeConfigDir()) },
+			roots:              func(s *Store) []string { return s.home(agenthome.ClaudeConfigDir) },
 			subagents:          (*Store).claudeSubagents,
 			costLogs:           (*Store).claudeCostLogs,
 			subagentsUnordered: true,
@@ -96,7 +96,7 @@ func sourceFor(agentType string) (source, bool) {
 			header:    codexlog.Header,
 			prompt:    codexlog.Prompt,
 			scan:      codexlog.ScanLog,
-			roots:     func(*Store) []string { return home(agenthome.CodexHome()) },
+			roots:     func(s *Store) []string { return s.home(agenthome.CodexHome) },
 			threads:   true,
 			subagents: (*Store).codexSubagents,
 			costLogs:  (*Store).codexCostLogs,
@@ -115,8 +115,13 @@ func sourceFor(agentType string) (source, bool) {
 	return source{}, false
 }
 
-// home is the directory an agenthome function returns, if it finds one.
-func home(dir string, err error) []string {
+// home is where the agent keeps its logs: Config.Home, else the directory
+// find returns, if it finds one.
+func (s *Store) home(find func() (string, error)) []string {
+	if s.config.Home != "" {
+		return []string{s.config.Home}
+	}
+	dir, err := find()
 	if err != nil {
 		return nil
 	}
@@ -168,11 +173,13 @@ func claudeHeader(line []byte) (string, time.Time, string, bool) {
 // directory's sessions, by its real path and the one AgentAPI was given.
 func claudeProjectDirs(s *Store) ([]string, error) {
 	var dirs []string
+	homes := s.home(agenthome.ClaudeConfigDir)
+	if len(homes) == 0 {
+		_, err := agenthome.ClaudeConfigDir()
+		return nil, err
+	}
 	for _, path := range s.dir.Paths() {
-		named, err := claudelog.ProjectDirs(path)
-		if err != nil {
-			return nil, err
-		}
+		named := claudelog.ProjectDirsIn(homes[0], path)
 		for _, dir := range named {
 			if !slices.Contains(dirs, dir) {
 				dirs = append(dirs, dir)
@@ -272,10 +279,12 @@ type codexThread struct {
 // directory's logs in one tree, so finding a directory's takes all their
 // first lines; the Store reads each once.
 func (s *Store) codexThreads() ([]codexThread, error) {
-	root, err := codexlog.SessionsRoot("")
-	if err != nil {
+	homes := s.home(agenthome.CodexHome)
+	if len(homes) == 0 {
+		_, err := agenthome.CodexHome()
 		return nil, err
 	}
+	root := filepath.Join(homes[0], "sessions")
 	rollouts, err := codexlog.Rollouts(root)
 	if err != nil {
 		return nil, err
@@ -353,7 +362,7 @@ func piFiles(s *Store) ([]string, error) {
 	var files []string
 	var dirs []string
 	for _, path := range s.dir.Paths() {
-		dir, err := pilog.SessionsDir(path, s.config.PiSessionDir)
+		dir, err := pilog.SessionsDirIn(s.config.Home, path, s.config.PiSessionDir)
 		if err != nil {
 			return nil, err
 		}
@@ -374,7 +383,7 @@ func piFiles(s *Store) ([]string, error) {
 func piRoots(s *Store) []string {
 	var dirs []string
 	for _, path := range s.dir.Paths() {
-		if dir, err := pilog.SessionsDir(path, s.config.PiSessionDir); err == nil && !slices.Contains(dirs, dir) {
+		if dir, err := pilog.SessionsDirIn(s.config.Home, path, s.config.PiSessionDir); err == nil && !slices.Contains(dirs, dir) {
 			dirs = append(dirs, dir)
 		}
 	}
