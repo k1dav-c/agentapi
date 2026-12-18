@@ -8,6 +8,14 @@ export function contextPercent(context: ContextUsage): number {
 
 export type UsageTone = "ok" | "warning" | "danger";
 
+// The fill of a bar of a limit in each tone: the chat's usage meter and the
+// hub's Limits card.
+export const USAGE_TONE_FILL: Record<UsageTone, string> = {
+  ok: "bg-foreground/60",
+  warning: "bg-status-warning",
+  danger: "bg-destructive",
+};
+
 // How worrying a share of a limit is: from 80% on a warning, at 95% or a
 // limit the agent says it reached a danger.
 export function usageTone(percent: number | undefined, status?: string): UsageTone {
