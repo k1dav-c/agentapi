@@ -243,9 +243,9 @@ hub 沒有回應時（它停了，或它前面的 proxy 回了錯誤頁），頁
 的指令、提問、登入、用量限制）和等了多久，並有 **Answer** 或 **Open** 按鈕。hub 的[備份](#儲存備份與降版)失敗時，
 標題下方會有一行琥珀色文字說明，並附上原因。工作中的 agent 會顯示
 提示和已經跑了多久；你還沒看過的已完成 agent 會顯示標題。狀態格和這些卡片之間是[花費](#花費)、
-[Token 用量](#token-用量)、[供應商用量](#供應商用量)、[工作時間](#工作時間)和[活動](#活動)卡片；最下方的[版本](#版本)卡片
+[Token 用量](#token-用量)、[供應商用量](#供應商用量)、[工作時間](#工作時間)、[活動](#活動)和[趨勢](#趨勢)卡片；最下方的[版本](#版本)卡片
 統計各 agent 執行的 Tendyard 版本。點卡片標題前的箭頭可以把卡片收合成一行，只留 7 天的數字（活動卡片
-留一年的）；瀏覽器會記得你收合了哪些卡片。
+留一年的，趨勢卡片留所選區間的）；瀏覽器會記得你收合了哪些卡片。
 
 ![深色主題的總覽](screenshots/hub-desktop-dark.png)
 
@@ -361,6 +361,34 @@ Activity 卡片的上色選項旁有 **Your <year>** 按鈕，會把這一年整
 卡片只算 hub 記錄到的部分：hub 在 1 月 1 日之後才開始記錄活動時，卡片會標出 **Since** 那一天；agent 和
 專案是另外記錄的，開始得比較晚時也會寫出從哪天開始。這一年沒有任何工作的 hub 會直接說明，而不是
 顯示一張全是零的卡片。
+
+### 趨勢
+
+總覽在 Activity 下方有一張 **Trends** 卡片，顯示一段區間內 agent 每天的花費或 token 用量：最近
+**7 d**、**30 d**、**90 d**，本月（**Month**）或今年（**Year**），旁邊可選 **Cost** 或 **Tokens**。
+每天一根長條，依 **Agent**、**Machine**、**Provider**、**Model** 或 **Group** 分段堆疊（瀏覽器會記得
+這三個選擇）。區間內花費最多的七個系列各有一種顏色，不論選哪種量測順序都一樣；其餘的加總成灰色的
+**Other**。滑鼠移到長條上，或把焦點移進長條後用方向鍵移動，就會看到那一天的數字和各系列的數字。
+長條上方是這段區間的花費、token、**Cache hit rate**（輸入 token 中從提示快取讀取的比例：`cache_read`
+除以 `input`、`cache_read` 和 `cache_write` 的和）和工作時間；下方是列出各系列數字的圖例，以及最近
+一年的熱度圖，上色方式和[活動](#活動)卡片相同。**Export CSV** 會下載這段區間：每天的每個系列一列，
+包含花費、各類 token 和工作時間。
+
+和其他卡片不同，趨勢可以往回看兩年。hub 在資料庫裡保存一份用量紀錄：每個 scope 每小時的花費，
+依[模型供應商](#模型供應商)和模型分開，來自摘要的 `spend.hours`，和活動一樣設成最新的數字；以及
+每個 agent 的工作時間，來自[工作時間](#工作時間)卡片計算的區段。6.1 之前的 Tendyard 實例不會依模型
+分開它的小時，這些小時會算在 **Not reported**。小時資料保留兩週，之後加總成 UTC 日期，hub 保留兩年
+（731 天）。
+
+hub 第一次記錄某個 scope 時，還會向它的一個 Tendyard 實例詢問這個 scope 之前每天的花費
+（`GET /spend/history`），一直回溯到 agent 的紀錄檔所及之處，並保存這些日子。它們在 hub 自己記錄的
+小時開始處結束，所以不會重複計算。Claude Code 預設 30 天後刪除工作階段紀錄檔：hub 讀到的日子在紀錄檔
+刪除後仍會保留。6.1 之前的實例無法回答；hub 會在一小時後，或實例重新啟動時再試一次。
+
+日期依瀏覽器的時區劃分：每一小時算在它在該時區開始的那一天，已加總的 UTC 日期則算在它中午所在的
+那一天。和其他地方一樣，每個 scope 的花費只算一次；工作時間則把每個 agent 的加起來。工作時間沒有
+供應商或模型之分：依它們分段時，工作時間只算進每天和整段區間的合計。依 agent 分段時，系列是 scope 的
+agent 在它主機上的名稱；依群組分段時，是它的 agent 目前所在的群組。
 
 ### 協定漂移
 
@@ -1337,6 +1365,7 @@ Tendyard 也拿到原樣的 `{ip}`，由它們自己填入。`join` 透過登記
 | `POST /api/dispatch` | 開工、傳訊息、連結 PR、停止（`action`：`start`、`send`、`link_pr`、`stop`；`link_pr` 的 `pr_url` 必須是該 issue 所屬 repository 的 `https://github.com/<owner>/<repo>/pull/<n>`，否則回 400）；也接受 `--dispatch-token`。`start` 在 job 於主機上進入 `starting` 時就回應，之後的狀態由串流和 `GET /api/jobs` 得知 |
 | `GET /api/activity?tz=&days=` | 最近 `days` 天（1 到 371，預設 371，即 53 週）每天的[活動](#活動)，由舊到新，依 `tz` 指定的時區（IANA 名稱，例如 `Asia/Taipei`；預設 UTC）劃分：`{"days": [{"date": "2026-11-10", "work_seconds", "usd", "tokens": {"input", "output", "cache_write", "cache_read", "total"}}, …], "since", "time_zone"}`。`since` 是 hub 開始記錄的那一天（同一時區）；每一小時算在它開始的那一天。不接受的時區或天數回 400 |
 | `GET /api/wrapped?year=&tz=` | 年度回顧：`year`（預設是 `tz` 時區的今年；1970 到今年）在 `tz` 指定時區的[活動](#活動)，算法和 `GET /api/activity` 相同，從 1 月 1 日或 `since` 中較晚的一天（`from`）到 12 月 31 日或今天（`to`；`since` 之前的年份兩者都是空字串）：`{"year", "time_zone", "from", "to", "since", "breakdown_since", "work_seconds", "usd", "tokens", "active_days", "longest_streak": {"days", "from", "to"}, "current_streak", "best_month": {"month", "work_seconds"}, "best_weekday": {"weekday", "work_seconds"}, "busiest_day": {"date", "work_seconds"}, "months": [{"work_seconds", "usd"}, …12], "weekdays": [{"work_seconds"}, …7，星期日在前], "days": [{"date", "work_seconds"}, …], "agents": [{"agent", "work_seconds", "usd"}, …], "projects": [{"name", "work_seconds", "usd"}, …5], "instances", "dispatch": {"issues", "pull_requests", "merged"}}`。有工作的一天算活躍；`current_streak` 連續到今天，今天還沒有工作時連續到昨天（過去的年份為 0）；同分取最早的；沒有工作時 `best_month`、`best_weekday` 和 `busiest_day` 為 `null`。`agents`、`projects`（工作最多的五個）、`instances`（有工作的專案數）和 `dispatch` 來自細目，從 `breakdown_since` 開始（開始之前是空字串）；細目的 UTC 日期算在它中午所在的當地日期。`merged` 計算帶著 pull request 結束為 done 的 job：hub 分不出 pull request 是合併還是關閉。不接受的年份或時區回 400 |
+| `GET /api/usage/history?range=&by=&tz=&format=` | `range`（`7d`、`30d`、`90d` 或 `365d`，即含今天的最近幾天；`month` 或 `year`，即本月或今年；預設 `30d`）每天的[用量紀錄](#趨勢)，依 `tz` 指定的時區（預設 UTC）劃分，並依 `by`（`agent`、`type`、`machine`、`provider`、`model` 或 `group`；預設不分）分成系列：`{"range", "by", "time_zone", "from", "to", "since", "totals", "series": [{"key", "label", "machine", "usd", "tokens", "work_seconds"}, …], "days": [{"date", "usd", "tokens", "work_seconds", "series": [{"key", "usd", "tokens", "work_seconds"}, …]}, …]}`，`tokens` 和 `GET /api/activity` 的相同。`series` 花費最多的在前；`since` 是 hub 有用量資料的第一天。`work_seconds` 不依 `provider` 或 `model` 分開。`format=csv` 以 CSV 回傳相同內容（`text/csv`，附件）：`date`、`by` 的鍵和它的 `label`、`usd`、`input_tokens`、`output_tokens`、`cache_write_tokens`、`cache_read_tokens`、`total_tokens`、`work_seconds`，每天每個有數字的系列一列（沒有 `by` 時每天一列）。不接受的區間、分段、時區或格式回 400；沒有資料庫的 hub 回 404 |
 | `GET /api/push` | hub 的[推播](#推播)金鑰，瀏覽器以它訂閱：`{"public_key"}`（VAPID，base64url） |
 | `PUT /api/push/subscription` | `{"endpoint", "keys": {"p256dh", "auth"}, "label", "enable"}`，即瀏覽器的 `PushSubscription.toJSON()` 加上 `label`（這是什麼裝置）和 `enable`（正在這台裝置上開啟推播時），把這個瀏覽器加進 hub 推播的裝置，或為它續期並保留它的設定，回傳這台裝置，格式同 `GET /api/push/devices` 列出的。endpoint 必須是 https，而且位在瀏覽器的推播服務（或 `--push-service-hosts`），否則回 400。以 `DELETE /api/push/devices/{id}` 移除的裝置，除非 `enable` 為 true，否則回 410。帶著 session cookie 時，裝置會保留到那個 session 結束；頁面每次載入都會再送一次。最多 50 個：超過時，新的取代最舊的 |
 | `GET /api/push/devices` | hub 推播的裝置，不含 endpoint 和金鑰：`{"devices": [{"id", "label", "created_at", "renewed_at", "expires_at", "last_sent_at", "last_error", "last_error_at", "finished", "issues", "groups", "pinned", "quiet_hours"}]}`。`id` 是 endpoint 的 SHA-256 開頭，以十六進位表示；`quiet_hours` 是 `{"start", "end", "time_zone"}`（`HH:MM` 和 IANA 時區），沒有設定時省略 |
@@ -1362,7 +1391,7 @@ case 的 HTTP 狀態（例如 `not_found`）；`error` 和 `message` 相同。
 | --- | --- | --- |
 | `~/.agentapi/config.yaml` | `agentapi hub join` | hub 的 webhook、主機的金鑰（`webhook-secret`）和名稱（`hub-machine`），以及 `allow-update`，每個 `agentapi server` 和 launcher 都會讀取 |
 | `~/.agentapi/instances/` | `agentapi server` | 這台主機上執行中的實例，供 `join` 和 `agentapi list` 使用 |
-| `~/.agentapi/hub/hub.db` | `agentapi hub serve` | hub 的 SQLite 資料庫（0600，hub 執行時旁邊會有 `hub.db-wal`；`--state <name>.json` 則是 `<name>.db`）：hub 記得的實例、它們的群組和釘選、各自最近一次變動的時間、最近 7 天各自工作的區段、hub 最後一次讀到各自摘要的網址，以及手動加入的實例的 token；[我的最愛](#我的最愛)；最近 366 天逐小時（UTC）的[活動](#活動)，含依 UTC 日期的細目和派工的數字；簽章仍有效的事件的 delivery ID；[issue 派工](#issues)的主機（含 launcher 的 token）和 job；GitHub App 與它的私鑰；[模型供應商](#模型供應商)和它們的金鑰；[主機](#主機)的金鑰和加入碼的雜湊；[推播](#推播)金鑰（VAPID）和裝置；以及 OpenRouter 價格的副本 |
+| `~/.agentapi/hub/hub.db` | `agentapi hub serve` | hub 的 SQLite 資料庫（0600，hub 執行時旁邊會有 `hub.db-wal`；`--state <name>.json` 則是 `<name>.db`）：hub 記得的實例、它們的群組和釘選、各自最近一次變動的時間、最近 7 天各自工作的區段、hub 最後一次讀到各自摘要的網址，以及手動加入的實例的 token；[我的最愛](#我的最愛)；最近 366 天逐小時（UTC）的[活動](#活動)，含依 UTC 日期的細目和派工的數字；[用量紀錄](#趨勢)：每個 scope 依供應商和模型分開的花費和每個實例的工作時間，兩週內逐小時（UTC）、兩年內逐 UTC 日期；簽章仍有效的事件的 delivery ID；[issue 派工](#issues)的主機（含 launcher 的 token）和 job；GitHub App 與它的私鑰；[模型供應商](#模型供應商)和它們的金鑰；[主機](#主機)的金鑰和加入碼的雜湊；[推播](#推播)金鑰（VAPID）和裝置；以及 OpenRouter 價格的副本 |
 | `~/.agentapi/hub/backups/` | `agentapi hub serve` | hub 資料庫的快照 `hub-<UTC 時間>.db`，以及 schema 遷移前的副本 `hub-<UTC 時間>-before-v<N>.db`（0600，目錄 0700），含有相同的機密（見[儲存、備份與降版](#儲存備份與降版)） |
 | `~/.agentapi/hub-providers.json` | `agentapi server` | 每台主機上、設定檔旁邊：hub 上次回應的供應商，以主機的金鑰加密；下次啟動時在 hub 回應前先拿來用 |
 

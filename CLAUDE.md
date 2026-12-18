@@ -100,7 +100,7 @@ Each package links to its `doc.go`.
 | [`lib/htmlpreview`](lib/htmlpreview/doc.go) | An HTML file as a self-contained page, for the preview |
 | [`lib/handoff`](lib/handoff/doc.go) | The human reply protocol's types |
 | [`lib/instanceapi`](lib/instanceapi/doc.go) | The instance ↔ hub contract: summary, webhook envelope and signature, agent types |
-| [`lib/hub`](lib/hub/doc.go) | `agentapi hub serve`, with the subpackages `activity`, `providers` and `machinekeys` |
+| [`lib/hub`](lib/hub/doc.go) | `agentapi hub serve`, with the subpackages `activity`, `usage`, `providers` and `machinekeys` |
 | [`lib/hubdb`](lib/hubdb/doc.go) | The hub's SQLite database |
 | [`lib/dispatch`](lib/dispatch/doc.go) | The hub's GitHub issue dispatch |
 | [`lib/github`](lib/github/doc.go) | The hub's GitHub App |
