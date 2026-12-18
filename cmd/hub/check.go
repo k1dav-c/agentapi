@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/coder/agentapi/lib/instanceapi"
@@ -57,13 +58,15 @@ func loopbackHost(host string) bool {
 // will send theirs, and explains why it didn't take it: it isn't reached,
 // a sign-in page is in front of it, or the secret differs.
 func checkHub(ctx context.Context, hubURL, secret string) error {
+	hostname, _ := os.Hostname()
 	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
 	defer cancel()
 	body, err := json.Marshal(map[string]any{
 		"id":         "hub-join-check-" + rand.Text(),
 		"type":       instanceapi.EventWebhookTest,
 		"created_at": time.Now().UTC(),
-		"instance":   map[string]any{"id": "agentapi-hub-join-check"},
+		// The machine's name, whose key the hub checks it with.
+		"instance": map[string]any{"id": "agentapi-hub-join-check", "hostname": hostname},
 	})
 	if err != nil {
 		return err
@@ -97,10 +100,12 @@ func checkHub(ctx context.Context, hubURL, secret string) error {
 			"The AgentAPIs send their events themselves, so give an address of the hub that needs no sign-in, "+
 			"such as its address on your network or VPN", hubURL, resp.Header.Get("Location"))
 	case code == http.StatusUnauthorized && secret == "":
-		return fmt.Errorf("the hub at %s takes only signed events: give --secret (or $AGENTAPI_HUB_SECRET), the hub's --secret", hubURL)
+		return fmt.Errorf("the hub at %s takes only signed events: give a join code from the hub's page (--code)", hubURL)
 	case code == http.StatusUnauthorized:
-		return fmt.Errorf("the hub at %s refused the signature: the secret differs from the hub's --secret, "+
-			"or this machine's clock is more than 10 minutes off", hubURL)
+		detail, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<10))
+		return fmt.Errorf("the hub at %s refused the signature (%s): the secret differs from the hub's --secret, the hub "+
+			"refuses it or this machine has a key of its own there (join with a join code), "+
+			"or this machine's clock is more than 10 minutes off", hubURL, strings.TrimSpace(string(detail)))
 	default:
 		return fmt.Errorf("%s answered %s, not as a hub: is it the hub's address with /hooks?", hubURL, resp.Status)
 	}
