@@ -1,6 +1,3 @@
-// Package registry lists the AgentAPIs running on a machine: each writes an
-// entry file into a directory when it starts serving and removes it when it
-// stops, so a client that watches many finds them without being told.
 package registry
 
 import (

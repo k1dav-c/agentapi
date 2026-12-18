@@ -1,11 +1,3 @@
-// Package hub is agentapi hub serve: a server that watches many AgentAPIs.
-// They join it with their webhook (agentapi hub join): their signed
-// instance.* events add them, and the hub follows each one's summary
-// stream (GET /events?only=summary). A browser signs in to the hub, gets
-// every instance and its changes from one event stream, and opens any of
-// them in the chat through the hub, which sends the instance's API token
-// for it: the browser never holds the instances' tokens or reaches them
-// itself.
 package hub
 
 import (

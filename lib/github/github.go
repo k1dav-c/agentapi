@@ -1,8 +1,3 @@
-// Package github is the hub's GitHub App: registering it from a manifest,
-// the app's JWT and the installation tokens it gives out for one
-// repository at a time, and the REST calls the issue dispatch makes as the
-// app (issues, comments, labels, branches). It has no dependencies beyond
-// the standard library.
 package github
 
 import (

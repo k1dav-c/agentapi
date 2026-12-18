@@ -1,7 +1,3 @@
-// Package webpush sends Web Push messages (RFC 8030) to a browser's push
-// subscription: the payload encrypted to the browser (RFC 8291,
-// aes128gcm), and the sender identified by a VAPID key (RFC 8292). The
-// push service relays the message without reading it.
 package webpush
 
 import (

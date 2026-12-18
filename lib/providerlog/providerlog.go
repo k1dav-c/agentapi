@@ -1,16 +1,3 @@
-// Package providerlog keeps AgentAPI's provider ledger: which model
-// provider each agent session ran on, and from when. Claude Code's session
-// log doesn't say which endpoint a call went to (AgentAPI points the agent
-// at a provider through its environment), so the ledger is what attributes
-// a Claude Code session's calls to a provider; Codex's log names the
-// provider itself.
-//
-// The ledger is a JSON Lines file beside the config file
-// (~/.agentapi/provider-ledger.jsonl), which every AgentAPI of the user's
-// on the machine appends to: one line, in one write, for each entry.
-// Entries older than Retention are dropped when a process rewrites it, at
-// most once a day; the rewrite and the appends take a lock file in turn,
-// so no entry is lost to it.
 package providerlog
 
 import (

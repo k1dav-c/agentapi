@@ -1,9 +1,3 @@
-// Package providers is the hub's model providers (GET and PUT
-// /api/providers, POST /api/providers/check), which the AgentAPIs that
-// report to the hub get with their models' prices, and those prices: the
-// hub's copy of OpenRouter's public list (prices.go, openrouter.go;
-// POST /api/providers/prices, GET /api/providers/openrouter). lib/hub
-// mounts its routes and serves the AgentAPIs' signed sync with Synced.
 package providers
 
 import (

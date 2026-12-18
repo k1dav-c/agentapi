@@ -1,6 +1,3 @@
-// Package claude drives Claude Code through its stream-json protocol: the
-// CLI runs headless (-p) with stream-json on stdin and stdout, and
-// permission prompts arrive as control requests on the same stream.
 package claude
 
 import (

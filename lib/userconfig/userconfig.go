@@ -1,8 +1,3 @@
-// Package userconfig reads and writes the user's AgentAPI settings file,
-// ~/.agentapi/config.yaml: the flags of agentapi server by name, which apply
-// to every server the user starts unless a flag or an AGENTAPI_* variable
-// sets them. A setting there outlives a restart that runs the same command
-// line, such as a Coder workspace's start script.
 package userconfig
 
 import (

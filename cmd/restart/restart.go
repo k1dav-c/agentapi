@@ -1,7 +1,3 @@
-// Package restart implements `agentapi restart`: the AgentAPIs running on
-// this machine restart in place (SIGUSR2) with the program they were
-// started as, which an update may have replaced, and it waits until they
-// serve again.
 package restart
 
 import (

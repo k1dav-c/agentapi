@@ -1,16 +1,3 @@
-// Package accounts keeps the subscription accounts Claude Code and Codex
-// can run on, one directory each: <root>/<agent>/<name> is the account's
-// CLAUDE_CONFIG_DIR or CODEX_HOME. The agent's own directory (~/.claude,
-// ~/.codex, or the variable's value) is the account named default.
-//
-// An account's directory holds its own credentials and runtime state, and
-// links to the default directory for what the accounts share: the session
-// logs and history, so a session started on one account resumes on another
-// and AgentAPI reads every account's sessions in one place, and the user's
-// settings, instructions, skills and commands, so the agent behaves the
-// same on each. A link is made only where the account has nothing of its
-// own: a file the agent replaced (it may write settings.json anew, which
-// replaces the link with a file) stays the account's.
 package accounts
 
 import (

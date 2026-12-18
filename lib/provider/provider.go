@@ -1,8 +1,3 @@
-// Package provider describes the model providers an agent can run on
-// instead of its own: endpoints such as a LiteLLM gateway that speak the
-// Anthropic Messages API (Claude Code) or the OpenAI Responses API (Codex).
-// A provider is defined in ~/.agentapi/config.yaml or on the hub; a session
-// switches to it like it switches models.
 package provider
 
 import (

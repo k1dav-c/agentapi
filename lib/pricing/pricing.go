@@ -1,12 +1,3 @@
-// Package pricing turns the tokens a model call used into what it costs at
-// the model provider's list prices: the API-equivalent cost, which a
-// subscription doesn't charge.
-//
-// The built-in prices (prices.json) are Anthropic's and OpenAI's list prices
-// per million tokens as Pi 1.3.0's model registry has them (October 2026),
-// with retired models and long-context tiers from the providers' pricing
-// pages; scripts/prices.mjs compares them with Pi's registry. A prices file
-// (--prices) adds models or replaces their prices.
 package pricing
 
 import (

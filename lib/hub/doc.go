@@ -1,0 +1,84 @@
+// Package hub is agentapi hub serve: a server that watches many Tendyard
+// instances. Instances join it with their webhook (agentapi hub join); a
+// browser signs in, gets every instance and its changes from one event
+// stream, and opens any instance's chat through the hub, which adds the
+// instance's API token. The browser never holds an instance's token or
+// reaches the instance itself.
+//
+// The hub builds on lib/instanceapi and lib/httpmw, never on the server
+// (lib/httpapi, lib/native). The activity (lib/hub/activity) and the model
+// providers (lib/hub/providers) are subpackages that take the hub's
+// database, a clock and what they need of the store, not the [Hub]. The
+// issue dispatch (lib/dispatch) is mounted when [Config].Dispatch is set,
+// which agentapi hub serve always does. The page is
+// chat/src/components/hub-view.tsx, with its logic in chat/src/lib/hub*.ts.
+//
+// # Instances
+//
+// An instance's signed instance.* events at POST /hooks add it and move it
+// (webhook.go). The hub then follows its GET /events?only=summary
+// (watch.go). An event must name its run (server_id). It moves an instance
+// only when the hub finds its URL dead (it failed past the connect grace,
+// or another Tendyard answers there), never one the hub is connected or
+// connecting to, and never one added by hand (POST /api/instances).
+//
+// The store (store.go) keeps the instances, the hub's settings (the
+// favorite prompts) and when the hub saw each instance working (work.go,
+// the spans of the last 7 days). It is a state machine: a change records
+// typed changes under the store's lock and hands them to the subscribers
+// after it unlocks, in order (changes.go). The subscribers are the activity
+// (activity_follow.go), the dispatch's sightings (sightings.go), the push
+// notifier (push_notify.go) and the browsers' streams (events.go). A
+// subscriber may call back into the store. One upkeep ticker in [Hub.Run]
+// (maintain) refreshes the work times and the machines that went offline.
+//
+// # Persistence
+//
+// Everything the hub keeps is in one SQLite database (lib/hubdb) next to
+// --state, named after it ([DatabasePath]: hub.db for the default
+// instances.json, <name>.db for <name>.json). [OpenStorage] refuses to start
+// a new database next to the JSON files of a hub before 5.17, or next to
+// the hub.db of a 5.17 hub with another --state (checkLegacyFiles). Each
+// part (the store, the activity, the delivery IDs, push, the dispatch)
+// marks what changed and lib/hubdb writes them together.
+//
+// # Locking
+//
+// Each part has its own lock. The store's lock (store.mu) is never held
+// while subscribers run. Hub.watchMu may be taken before the store's lock
+// (unwatchStopped), never inside a store update.
+//
+// # Trust
+//
+// Requests signed with the hub's secret instead of a session (/hooks,
+// POST /api/providers/sync, a launcher's token request) are checked with
+// instanceapi.Verify. Each webhook delivery ID is taken once while its
+// signature holds, and the IDs survive a restart. These routes get 10
+// seconds to send their body (boundBodyRead).
+//
+// The hub sends an instance's token only to a URL from a signed event or
+// one a signed-in user added (tokenFor: the instance's own token, its
+// dispatch job's launcher token, else --instance-token). An instance URL
+// must be http or https without credentials, a query or a fragment, and
+// never link-local; loopback needs --allow-loopback-instances
+// (instance_url.go, through lib/netguard). It is checked when an event
+// names it, before every request (checkInstanceURL), and at every
+// connection by the default client, which follows no redirect.
+//
+// Browsers sign in with the hub token for an HttpOnly, SameSite=Lax cookie
+// signed with the token and the sessions' epoch, refused after 30 days
+// (session.go). POST /api/session/revoke-all moves the epoch on and ends
+// every session (session_epoch.go). Wrong tokens count per client address
+// (an IPv6 /64): 10 in 10 minutes get 429 (signin_limit.go). Browser routes
+// pass the Host check (--allowed-hosts) and cross-origin protection.
+//
+// The proxy (/i/{id}/..., proxy.go) forwards only to an instance it is
+// connected to. It drops the browser's cookies, Authorization, Origin,
+// Referer and Sec-Fetch-* headers and the instance's Set-Cookie, marks
+// every answer Content-Security-Policy: sandbox, and refuses changes to an
+// instance's webhook. Web Push goes only to the browsers' push services
+// and --push-service-hosts (checkPushService).
+//
+// make gen writes the wire types to hub-schema.json ([Schema], schema.go);
+// the page's types come from it.
+package hub

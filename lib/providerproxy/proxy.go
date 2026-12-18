@@ -1,12 +1,3 @@
-// Package providerproxy is the local proxy the agents call model providers
-// through, so that an agent never gets a provider's API key: AgentAPI
-// listens on 127.0.0.1, on a port of its own, for the agent's calls, which
-// carry a token AgentAPI makes up for the process, and sends them on to the
-// provider with its key. It learns how each provider answers (its health)
-// along the way.
-//
-// The proxy starts on the first call of Endpoint, when an agent is to run
-// on a provider: an AgentAPI whose agent never does opens no port.
 package providerproxy
 
 import (

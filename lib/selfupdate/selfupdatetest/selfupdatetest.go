@@ -1,5 +1,3 @@
-// Package selfupdatetest serves a fake latest release of AgentAPI for
-// tests, and writes fake AgentAPI programs that print their version.
 package selfupdatetest
 
 import (

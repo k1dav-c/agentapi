@@ -1,9 +1,3 @@
-// Package htmlpreview turns an HTML file into a page that shows by itself:
-// the stylesheets, scripts, images, fonts and media it refers to by
-// relative path become data: URLs. The chat shows the page in a sandboxed
-// iframe that has no origin of its own, whose requests to AgentAPI would
-// carry neither the chat's session cookie nor the cookie of a proxy in
-// front of it.
 package htmlpreview
 
 import (
