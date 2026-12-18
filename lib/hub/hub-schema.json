@@ -1,6 +1,268 @@
 {
   "components": {
     "schemas": {
+      "AccountLimitHistory": {
+        "additionalProperties": false,
+        "properties": {
+          "days": {
+            "description": "How many days back the samples go.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "description": "The account's ID.",
+            "type": "string"
+          },
+          "windows": {
+            "description": "Each window's samples, in the order GET /api/accounts/limits has the windows.",
+            "items": {
+              "$ref": "#/components/schemas/AccountLimitWindowHistory"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "days",
+          "windows"
+        ],
+        "type": "object"
+      },
+      "AccountLimitPoint": {
+        "additionalProperties": false,
+        "properties": {
+          "observed_at": {
+            "description": "When the hub took it.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "resets_at": {
+            "description": "When that window reset: after it, until the next sample, nothing was used.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "status": {
+            "description": "allowed, allowed_warning or rejected.",
+            "type": "string"
+          },
+          "used_percent": {
+            "description": "How much was used, from 0 to 100.",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "observed_at"
+        ],
+        "type": "object"
+      },
+      "AccountLimitUser": {
+        "additionalProperties": false,
+        "properties": {
+          "account": {
+            "description": "The Tendyard account it runs as there.",
+            "type": "string"
+          },
+          "connected": {
+            "description": "The hub follows it now.",
+            "type": "boolean"
+          },
+          "hostname": {
+            "description": "The machine it runs on.",
+            "type": "string"
+          },
+          "id": {
+            "description": "The instance's ID.",
+            "type": "string"
+          },
+          "last_seen": {
+            "description": "When the hub last heard from it on this account.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "name": {
+            "description": "The instance's name.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "connected",
+          "last_seen"
+        ],
+        "type": "object"
+      },
+      "AccountLimitWindow": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "Which limit, as the agent names it (RateLimit.id of the instances' summaries).",
+            "type": "string"
+          },
+          "label": {
+            "description": "Name to show, e.g. 5-hour limit.",
+            "type": "string"
+          },
+          "observed_at": {
+            "description": "When an instance last reported it.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "reset": {
+            "description": "It reset since it was reported (resets_at passed): nothing of the new window is used yet, as far as the hub knows.",
+            "type": "boolean"
+          },
+          "resets_at": {
+            "description": "When it resets.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "status": {
+            "description": "allowed, allowed_warning or rejected, for agents that say (Claude Code, Antigravity CLI).",
+            "type": "string"
+          },
+          "used_percent": {
+            "description": "How much of it is used, from 0 to 100, as last reported; missing when the agent doesn't say.",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "reset",
+          "observed_at"
+        ],
+        "type": "object"
+      },
+      "AccountLimitWindowHistory": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "Which limit.",
+            "type": "string"
+          },
+          "label": {
+            "description": "Name to show.",
+            "type": "string"
+          },
+          "samples": {
+            "description": "Its samples, the oldest first: one when its value changed, at most one every 10 minutes (the latest of them), and the last before the days asked for, where the line starts.",
+            "items": {
+              "$ref": "#/components/schemas/AccountLimitPoint"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "samples"
+        ],
+        "type": "object"
+      },
+      "AccountLimits": {
+        "additionalProperties": false,
+        "properties": {
+          "agent": {
+            "description": "The agent whose account it is: claude, codex, or for an inferred account the instances' agent type.",
+            "type": "string"
+          },
+          "email": {
+            "description": "The account's email address.",
+            "type": "string"
+          },
+          "id": {
+            "description": "The account's ID, as the instances' summaries have it (usage.account.id): the same on every machine.",
+            "type": "string"
+          },
+          "inferred": {
+            "description": "The agent doesn't say which account it runs on (Antigravity CLI): the hub takes its instances on one machine for one account.",
+            "type": "boolean"
+          },
+          "instances": {
+            "description": "The instances that last reported it, by machine and name.",
+            "items": {
+              "$ref": "#/components/schemas/AccountLimitUser"
+            },
+            "type": "array"
+          },
+          "label": {
+            "description": "What to call the account: its email address, else its organization; for an inferred one, the agent and the machine.",
+            "type": "string"
+          },
+          "last_seen": {
+            "description": "When a connected instance last reported the account.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "machines": {
+            "description": "The machines those instances run on, by name.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "names": {
+            "description": "The Tendyard accounts (agentapi account) it runs as on the machines, such as default or work; empty for an agent without accounts.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "observed_at": {
+            "description": "When an instance last reported any of its windows: its latest sample.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "organization": {
+            "description": "Its organization or workspace, when the agent names one.",
+            "type": "string"
+          },
+          "plan": {
+            "description": "Its plan as the agent names it (max, pro, plus, team, ...).",
+            "type": "string"
+          },
+          "stale": {
+            "description": "No instance reported its windows for a day: they may be out of date.",
+            "type": "boolean"
+          },
+          "windows": {
+            "description": "Its usage limits now, the fullest first.",
+            "items": {
+              "$ref": "#/components/schemas/AccountLimitWindow"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "names",
+          "instances",
+          "machines",
+          "stale",
+          "windows",
+          "agent",
+          "label"
+        ],
+        "type": "object"
+      },
+      "AccountLimitsBody": {
+        "additionalProperties": false,
+        "properties": {
+          "accounts": {
+            "description": "The subscription accounts the instances run on, closest to a limit first; those without a sample for a day (stale) last.",
+            "items": {
+              "$ref": "#/components/schemas/AccountLimits"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "accounts"
+        ],
+        "type": "object"
+      },
       "ActivityBody": {
         "additionalProperties": false,
         "properties": {

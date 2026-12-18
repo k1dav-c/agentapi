@@ -7,6 +7,126 @@ export type paths = Record<string, never>;
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AccountLimitHistory: {
+            /**
+             * Format: int64
+             * @description How many days back the samples go.
+             */
+            days: number;
+            /** @description The account's ID. */
+            id: string;
+            /** @description Each window's samples, in the order GET /api/accounts/limits has the windows. */
+            windows: components["schemas"]["AccountLimitWindowHistory"][];
+        };
+        AccountLimitPoint: {
+            /**
+             * Format: date-time
+             * @description When the hub took it.
+             */
+            observed_at: string;
+            /**
+             * Format: date-time
+             * @description When that window reset: after it, until the next sample, nothing was used.
+             */
+            resets_at?: string;
+            /** @description allowed, allowed_warning or rejected. */
+            status?: string;
+            /**
+             * Format: double
+             * @description How much was used, from 0 to 100.
+             */
+            used_percent?: number;
+        };
+        AccountLimitUser: {
+            /** @description The Tendyard account it runs as there. */
+            account?: string;
+            /** @description The hub follows it now. */
+            connected: boolean;
+            /** @description The machine it runs on. */
+            hostname?: string;
+            /** @description The instance's ID. */
+            id: string;
+            /**
+             * Format: date-time
+             * @description When the hub last heard from it on this account.
+             */
+            last_seen: string;
+            /** @description The instance's name. */
+            name?: string;
+        };
+        AccountLimitWindow: {
+            /** @description Which limit, as the agent names it (RateLimit.id of the instances' summaries). */
+            id: string;
+            /** @description Name to show, e.g. 5-hour limit. */
+            label: string;
+            /**
+             * Format: date-time
+             * @description When an instance last reported it.
+             */
+            observed_at: string;
+            /** @description It reset since it was reported (resets_at passed): nothing of the new window is used yet, as far as the hub knows. */
+            reset: boolean;
+            /**
+             * Format: date-time
+             * @description When it resets.
+             */
+            resets_at?: string;
+            /** @description allowed, allowed_warning or rejected, for agents that say (Claude Code, Antigravity CLI). */
+            status?: string;
+            /**
+             * Format: double
+             * @description How much of it is used, from 0 to 100, as last reported; missing when the agent doesn't say.
+             */
+            used_percent?: number;
+        };
+        AccountLimitWindowHistory: {
+            /** @description Which limit. */
+            id: string;
+            /** @description Name to show. */
+            label: string;
+            /** @description Its samples, the oldest first: one when its value changed, at most one every 10 minutes (the latest of them), and the last before the days asked for, where the line starts. */
+            samples: components["schemas"]["AccountLimitPoint"][];
+        };
+        AccountLimits: {
+            /** @description The agent whose account it is: claude, codex, or for an inferred account the instances' agent type. */
+            agent: string;
+            /** @description The account's email address. */
+            email?: string;
+            /** @description The account's ID, as the instances' summaries have it (usage.account.id): the same on every machine. */
+            id: string;
+            /** @description The agent doesn't say which account it runs on (Antigravity CLI): the hub takes its instances on one machine for one account. */
+            inferred?: boolean;
+            /** @description The instances that last reported it, by machine and name. */
+            instances: components["schemas"]["AccountLimitUser"][];
+            /** @description What to call the account: its email address, else its organization; for an inferred one, the agent and the machine. */
+            label: string;
+            /**
+             * Format: date-time
+             * @description When a connected instance last reported the account.
+             */
+            last_seen?: string;
+            /** @description The machines those instances run on, by name. */
+            machines: string[];
+            /** @description The Tendyard accounts (agentapi account) it runs as on the machines, such as default or work; empty for an agent without accounts. */
+            names: string[];
+            /**
+             * Format: date-time
+             * @description When an instance last reported any of its windows: its latest sample.
+             */
+            observed_at?: string;
+            /** @description Its organization or workspace, when the agent names one. */
+            organization?: string;
+            /** @description Its plan as the agent names it (max, pro, plus, team, ...). */
+            plan?: string;
+            /** @description No instance reported its windows for a day: they may be out of date. */
+            stale: boolean;
+            /** @description Its usage limits now, the fullest first. */
+            windows: components["schemas"]["AccountLimitWindow"][];
+        };
+        AccountLimitsBody: {
+            /** @description The subscription accounts the instances run on, closest to a limit first; those without a sample for a day (stale) last. */
+            accounts: components["schemas"]["AccountLimits"][];
+        };
         ActivityBody: {
             days: components["schemas"]["ActivityDay"][];
             /** @description The first day the hub kept its activity, as YYYY-MM-DD in the time zone asked for: the days before it aren't counted. */

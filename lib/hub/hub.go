@@ -17,6 +17,7 @@ import (
 	"github.com/coder/agentapi/lib/dispatch"
 	"github.com/coder/agentapi/lib/httpmw"
 	"github.com/coder/agentapi/lib/hub/activity"
+	"github.com/coder/agentapi/lib/hub/limits"
 	"github.com/coder/agentapi/lib/hub/machinekeys"
 	"github.com/coder/agentapi/lib/hub/providers"
 	"github.com/coder/agentapi/lib/hubdb"
@@ -107,6 +108,7 @@ type Hub struct {
 	backups   *hubdb.Backups
 	store     *store
 	activity  *activity.Activity
+	limits    *limits.Limits
 	sightings *sightings
 	providers *providers.Service
 	machines  *machinekeys.Keys
@@ -194,6 +196,10 @@ func newHub(config Config, storage *Storage, client *http.Client) (*Hub, error) 
 	if err != nil {
 		return nil, err
 	}
+	lim, err := limits.New(db, config.Clock.Now())
+	if err != nil {
+		return nil, err
+	}
 	deliveries, err := newDeliveries(db, func() time.Time { return config.Clock.Now() })
 	if err != nil {
 		return nil, err
@@ -225,13 +231,14 @@ func newHub(config Config, storage *Storage, client *http.Client) (*Hub, error) 
 		pushClient = newPushClient()
 	}
 	h := &Hub{
-		config: config, logger: config.Logger, backups: backups, store: st, activity: act, providers: providers, machines: machines, client: client,
+		config: config, logger: config.Logger, backups: backups, store: st, activity: act, limits: lim, providers: providers, machines: machines, client: client,
 		clock: config.Clock, deliveries: deliveries, sessions: sessions, signIns: newSignInLimiter(),
 		interfaces: netaddr.Interfaces, watchers: map[string]context.CancelFunc{},
 		streamWriteTimeout: streamWriteTimeout,
 	}
 	// What the store's changes set off elsewhere.
 	followActivity(h.activity, st)
+	followLimits(h.limits, st)
 	h.sightings = newSightings()
 	if config.Dispatch != nil {
 		st.onChange(h.sightings.see)
@@ -305,7 +312,7 @@ func (h *Hub) maintain(ctx context.Context) {
 // opened it. Call it once the hub stops, after Run returned.
 func (h *Hub) Close() error {
 	// The store first: the spans of work it ends go to the activity.
-	err := errors.Join(h.store.close(), h.activity.Close(), h.deliveries.close(), h.push.devices.close())
+	err := errors.Join(h.store.close(), h.activity.Close(), h.limits.Close(), h.deliveries.close(), h.push.devices.close())
 	if h.ownStorage != nil {
 		err = errors.Join(err, h.ownStorage.Close())
 	}
@@ -392,6 +399,7 @@ func (h *Hub) routes(r chi.Router) {
 		r.Post("/api/machines/join-codes", h.newJoinCode)
 		r.Post("/api/machines/{name}/revoke", h.revokeMachine)
 		h.activity.Mount(r, h.store.ongoingWork)
+		h.limits.Mount(r, func() time.Time { return h.clock.Now() })
 		r.Get("/api/push", h.getPush)
 		r.Put("/api/push/subscription", h.putPushSubscription)
 		r.Delete("/api/push/subscription", h.deletePushSubscription)

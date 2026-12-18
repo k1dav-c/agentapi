@@ -55,6 +55,21 @@ CREATE TABLE activity_jobs (job TEXT PRIMARY KEY, round INTEGER NOT NULL, state 
 -- The webhook deliveries the hub took, until their signature expires.
 CREATE TABLE deliveries (id TEXT PRIMARY KEY, expires INTEGER NOT NULL);
 CREATE INDEX deliveries_expires ON deliveries (expires);`,
+	// The subscription accounts' usage limits (lib/hub/limits): each
+	// account's identity, the instances that use it and its windows now, as
+	// JSON, and the windows' samples of the last 30 days, at most one per
+	// window every 10 minutes.
+	`CREATE TABLE limit_accounts (id TEXT PRIMARY KEY, record TEXT NOT NULL);
+CREATE TABLE limit_samples (
+	account_id TEXT NOT NULL,
+	limit_id TEXT NOT NULL,
+	observed_at INTEGER NOT NULL,
+	used_percent REAL,
+	resets_at INTEGER,
+	status TEXT NOT NULL DEFAULT '',
+	PRIMARY KEY (account_id, limit_id, observed_at)
+) WITHOUT ROWID;
+CREATE INDEX limit_samples_observed ON limit_samples (observed_at);`,
 }
 
 // Schema is the newest schema this hub knows.
