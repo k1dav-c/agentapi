@@ -915,12 +915,41 @@ try {
     await page.getByText('Working', {exact: true}).first().waitFor();
     await page.waitForTimeout(800);
     await shot(page, theme === 'light' ? 'hub-desktop.png' : 'hub-desktop-dark.png');
+    // The Trends card: 30 days of cost by agent, the weeks before the hub ran backfilled from the
+    // agents' logs and dev-2's launcher, with a day's tooltip.
+    const trends = page.locator('section[aria-labelledby="hub-trends"]');
+    await trends.getByRole('radiogroup', {name: 'Range'}).getByRole('radio', {name: '30 d'}).click();
+    await trends.getByRole('radiogroup', {name: 'Measure'}).getByRole('radio', {name: 'Cost'}).click();
+    await trends.getByRole('radiogroup', {name: 'Split by'}).getByRole('radio', {name: 'Agent'}).click();
+    await trends.getByRole('list', {name: 'Series'}).getByText(/outside Tendyard/).first().waitFor();
+    await trends.locator('[data-level]').first().waitFor();
+    await trends.scrollIntoViewIfNeeded();
+    // The busiest of the last week's days but the last two, so the tooltip sits beside it.
+    const bars = trends.locator('[data-bar]');
+    const heights = await bars.evaluateAll(list => list.map(bar => bar.firstElementChild?.getBoundingClientRect().height ?? 0));
+    const busiest = heights.slice(-9, -2).reduce((best, height, i) => (height > heights[best] ? heights.length - 9 + i : best), heights.length - 9);
+    await bars.nth(busiest).hover();
+    await trends.getByRole('tooltip').waitFor();
+    await page.waitForTimeout(300);
+    // Not elementShot, which moves the pointer away and with it the tooltip.
+    await save(trends, theme === 'light' ? 'hub-trends.png' : 'hub-trends-dark.png');
+    await page.mouse.move(0, 0);
     if (theme === 'light') {
+      // The Limits card, the Claude Code account close to its limit opened to its 14 days.
+      const limits = page.locator('section[aria-labelledby="hub-limits"]');
+      await limits.locator('[data-stale]').waitFor();
+      await limits.getByRole('button', {name: /team@example\.com/}).click();
+      await limits.locator('[data-limits-sparkline]').first().waitFor();
+      await limits.scrollIntoViewIfNeeded();
+      await page.waitForTimeout(300);
+      await elementShot(page, limits, 'hub-limits.png');
+      await limits.getByRole('button', {name: /team@example\.com/}).click();
       await elementShot(page, page.locator('aside'), 'hub-list.png');
       // The AgentAPI versions they run: the overview's last card.
       await elementShot(page, page.locator('section[aria-labelledby="hub-versions"]'), 'hub-versions.png');
       // The protocol drift two of them acted out: the card below Activity.
-      await page.locator('[data-drift-group]').nth(1).waitFor();
+      // Both keys of each, as the summaries bring them.
+      await page.locator('[data-drift-key]').nth(3).waitFor();
       await elementShot(page, page.locator('section[aria-labelledby="hub-drift"]'), 'hub-drift.png');
       // The list by the agents' latest changes, without groups; then the groups again.
       const order = page.getByRole('group', {name: 'Order the agents'});
@@ -1069,6 +1098,7 @@ try {
     await hubGif.waitForTimeout(1200);
   });
   await hubGif.context().close();
+  hub.stopUsage();
 
   if (errors.length) throw new Error(errors.join('\n'));
   await writeFile(path.join(output, 'capture.json'), JSON.stringify({

@@ -10,6 +10,7 @@ import net from 'node:net';
 import crypto from 'node:crypto';
 import {spawn, execFileSync} from 'node:child_process';
 import {mkdir, writeFile} from 'node:fs/promises';
+import {readFileSync} from 'node:fs';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {createRequire} from 'node:module';
 
@@ -237,18 +238,47 @@ export const portFree = p => new Promise(resolve => {
 
 
 export const servers = [];
+// A small seeded random number generator (mulberry32), so the made-up history is the same on
+// every run.
+export const seeded = seed => () => {
+  seed = (seed + 0x6d2b79f5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+// historyDays is how far back the made-up usage goes: the logs of the hub's demo instances and the
+// stand-in launcher's report, which the hub backfills its usage history (Trends) from.
+export const historyDays = 42;
+// callsPerDay spreads about perWeek calls a week over the days of the last historyDays days, today
+// first: fewer at weekends and fewer the further back, as a team's work grows.
+export const callsPerDay = (perWeek, random) => Array.from({length: historyDays}, (_, ago) => {
+  const day = new Date(Date.now() - ago * 86_400_000).getUTCDay();
+  const weight = (day === 0 || day === 6 ? 0.25 : 1.2) * (1 - 0.5 * ago / historyDays) * (0.6 + 0.8 * random());
+  return Math.round(perWeek / 7 * weight);
+});
+
 // seedClaudeLog writes a Claude Code session log for cwd under home, with
-// calls model calls over the last week (more of them lately), so the
-// summary has a spend to show.
+// about calls model calls a week over the last historyDays days, so the
+// summary has a spend to show and GET /spend/history the days before.
 export async function seedClaudeLog(home, cwd, calls) {
   const dir = path.join(home, '.claude', 'projects', cwd.replace(/[^A-Za-z0-9]/g, '-'));
   await mkdir(dir, {recursive: true});
   const session = '11111111-1111-4111-8111-' + String(calls).padStart(12, '0');
+  const random = seeded(calls);
   const at = (hoursAgo) => new Date(Date.now() - hoursAgo * 3600_000).toISOString();
-  const lines = [{type: 'user', uuid: 'u0', sessionId: session, cwd, timestamp: at(160), message: {role: 'user', content: 'Work on the service'}}];
-  for (let i = 0; i < calls; i++) {
-    lines.push({type: 'assistant', uuid: `a${i}`, requestId: `req_${i}`, sessionId: session, cwd, timestamp: at(160 * (i / calls) ** 2),
-      message: {model: 'claude-opus-5-5', id: `msg_${i}`, type: 'message', role: 'assistant', content: [{type: 'text', text: 'ok'}],
+  const replies = [];
+  for (const [ago, count] of callsPerDay(calls, random).entries()) {
+    for (let i = 0; i < count; i++) {
+      // Today's calls in the hours before now; a day before, anywhere in it.
+      const hoursAgo = ago * 24 + (ago === 0 ? 0.1 + random() * 8 : random() * 24);
+      replies.push({hoursAgo, model: random() < 0.75 ? 'claude-opus-5-5' : 'claude-sonnet-5-5'});
+    }
+  }
+  replies.sort((a, b) => b.hoursAgo - a.hoursAgo);
+  const lines = [{type: 'user', uuid: 'u0', sessionId: session, cwd, timestamp: at(historyDays * 24), message: {role: 'user', content: 'Work on the service'}}];
+  for (const [i, {hoursAgo, model}] of replies.entries()) {
+    lines.push({type: 'assistant', uuid: `a${i}`, requestId: `req_${i}`, sessionId: session, cwd, timestamp: at(hoursAgo),
+      message: {model, id: `msg_${i}`, type: 'message', role: 'assistant', content: [{type: 'text', text: 'ok'}],
         usage: {input_tokens: 2000, cache_read_input_tokens: 400000, cache_creation_input_tokens: 20000, output_tokens: 8000}}});
   }
   await writeFile(path.join(dir, `${session}.jsonl`), lines.map(line => JSON.stringify(line)).join('\n') + '\n');
@@ -410,6 +440,180 @@ const enrollMachine = async (api, code, machine) => {
   if (fingerprint !== answer.fingerprint) throw new Error(`the hub derived another key for ${machine}`);
   return key;
 };
+// accountID is an account's ID as agentstate.AccountID makes it.
+const accountID = (agent, ...ids) => crypto.createHash('sha256').update([agent, ...ids].join('\0')).digest('hex').slice(0, 32);
+const hour = 3600_000;
+// limitSamples are the samples the hub would have taken of windows ({start, length, peak}) until
+// then: each used more every step until its peak at its reset, as the agents' reports say it.
+const limitSamples = (windows, step, until) => windows.flatMap(({start, length, peak}) => {
+  const samples = [];
+  const steps = Math.max(1, Math.floor(length / step) - 1);
+  for (let s = 1; s <= steps && start + s * step <= until; s++) {
+    const used = Math.round(peak * s / steps);
+    samples.push({observed: start + s * step, used, reset: start + length, status: used >= 80 ? 'allowed_warning' : 'allowed'});
+  }
+  return samples;
+});
+// seedLimits writes into the hub's database the usage limits of the subscription accounts as a hub
+// that watched them for two weeks keeps them, which a demo can't run long enough to have:
+// - demo@example.com, the account native-demo reports: its windows' samples of the last 14 days, to
+//   which the demo instances add today's;
+// - team@example.com, a Claude Code account two agents on dev-2 and dev-3 used five minutes ago,
+//   its 5-hour limit at 86%;
+// - ops@example.com, a Codex account last reported two days ago, stale.
+const seedLimits = (db, now) => {
+  const random = seeded(14);
+  const account = db.prepare('INSERT INTO limit_accounts (id, record) VALUES (?, ?)');
+  const sample = db.prepare('INSERT INTO limit_samples (account_id, limit_id, observed_at, used_percent, resets_at, status) VALUES (?, ?, ?, ?, ?, ?)');
+  const day = 24 * hour;
+  const from = now - 14 * day;
+  const dayStart = t => t - t % day;
+  // Two 5-hour windows on a working day, from 09:00 and 14:00 UTC, over before until.
+  const fiveHour = (until, scale) => {
+    const windows = [];
+    for (let start = dayStart(from); start < until; start += day) {
+      if (new Date(start).getUTCDay() % 6 === 0) continue;
+      for (const at of [9, 14]) {
+        const peak = Math.round(scale * (25 + 70 * random()));
+        if (start + at * hour >= from && start + (at + 5) * hour <= until) windows.push({start: start + at * hour, length: 5 * hour, peak});
+      }
+    }
+    return limitSamples(windows, hour / 2, until);
+  };
+  // Weekly windows up to the one that resets at reset, peaks the oldest first.
+  const weekly = (until, reset, peaks) => limitSamples(peaks.map((peak, i) => ({start: reset - (peaks.length - i) * 7 * day, length: 7 * day, peak})), 6 * hour, until)
+    .filter(s => s.observed >= from);
+  const write = (id, identity, users, windows, samples, seen) => {
+    account.run(id, JSON.stringify({identity, users, seen: new Date(seen).toISOString(),
+      windows: windows.map(({current, ...w}) => ({...w, ...current}))}));
+    for (const [limit, list] of Object.entries(samples)) {
+      for (const s of list) sample.run(id, limit, Math.floor(s.observed / 1000), s.used, Math.floor(s.reset / 1000), s.status);
+    }
+  };
+  const iso = t => new Date(t).toISOString();
+  // demo@example.com: the windows the demo reports (lib/native/demo), known from their samples
+  // until an instance reports them; its weekly limit resets in four days.
+  const demoReset = Math.floor((now + 4 * day) / hour) * hour;
+  write(accountID('custom', 'demo'), {agent: 'custom', label: 'demo@example.com', email: 'demo@example.com', plan: 'max'}, [],
+    [{id: 'five_hour', label: '5-hour limit'}, {id: 'seven_day', label: 'Weekly limit'}],
+    {five_hour: fiveHour(now - 6 * hour, 1), seven_day: weekly(now - hour, demoReset, [40, 74, 68, 18])}, now - 6 * hour);
+  // team@example.com: two agents on it as work; close to its 5-hour limit.
+  const teamSeen = now - 5 * 60_000;
+  const teamFive = fiveHour(now - 6 * hour, 0.8);
+  const teamReset = Math.floor((now + 2 * hour + 10 * 60_000) / 60_000) * 60_000;
+  teamFive.push(...[18, 41, 63, 77, 86].map((used, i) => ({observed: teamSeen - (4 - i) * 30 * 60_000, used, reset: teamReset,
+    status: used >= 80 ? 'allowed_warning' : 'allowed'})));
+  const teamWeekReset = Math.floor((now + 2 * day + 7 * hour) / hour) * hour;
+  const teamWeek = weekly(teamSeen, teamWeekReset, [52, 81, 77, 61]);
+  write(accountID('claude', 'team'), {agent: 'claude', label: 'team@example.com', email: 'team@example.com', organization: 'Example Team', plan: 'team'},
+    [{id: 'dev-2:3284', name: 'api-gateway', hostname: 'dev-2', account: 'work', seen: iso(teamSeen)},
+      {id: 'dev-3:3284', name: 'search-indexer', hostname: 'dev-3', account: 'work', seen: iso(teamSeen)}],
+    [{id: 'five_hour', label: '5-hour limit', current: {used_percent: 86, resets_at: iso(teamReset), status: 'allowed_warning', observed: iso(teamSeen), from: 'dev-2:3284'}},
+      {id: 'seven_day', label: 'Weekly limit', current: {used_percent: teamWeek.at(-1).used, resets_at: iso(teamWeekReset), status: 'allowed', observed: iso(teamSeen), from: 'dev-2:3284'}}],
+    {five_hour: teamFive, seven_day: teamWeek}, teamSeen);
+  // ops@example.com: a Codex account no agent reported for two days.
+  const opsSeen = now - 2 * day - 3 * hour;
+  const opsFive = fiveHour(opsSeen, 0.5);
+  const opsWeekReset = Math.floor((now + 3 * day) / hour) * hour;
+  const opsWeek = weekly(opsSeen, opsWeekReset, [35, 58, 47, 72]);
+  write(accountID('codex', 'ops'), {agent: 'codex', label: 'ops@example.com', email: 'ops@example.com', plan: 'plus'},
+    [{id: 'old-laptop:3284', name: 'nightly-reports', hostname: 'old-laptop', seen: iso(opsSeen)}],
+    [{id: 'primary', label: '5-hour limit', current: {used_percent: opsFive.at(-1)?.used ?? 34, resets_at: iso(opsFive.at(-1)?.reset ?? opsSeen), observed: iso(opsSeen), from: 'old-laptop:3284'}},
+      {id: 'secondary', label: 'Weekly limit', current: {used_percent: opsWeek.at(-1).used, resets_at: iso(opsWeekReset), observed: iso(opsSeen), from: 'old-laptop:3284'}}],
+    {primary: opsFive, secondary: opsWeek}, opsSeen);
+};
+
+// scopeOf is a made-up spend scope, a hash as the agents' scopes are.
+const scopeOf = (...parts) => crypto.createHash('sha256').update(parts.join('\0')).digest('hex').slice(0, 32);
+// launcherScopes are the sessions the stand-in launcher of dev-2 reports, run outside Tendyard
+// there: Claude Code in infra-scripts and Codex in research-notes, each call at the list prices of
+// lib/pricing/prices.json.
+const launcherScopes = [
+  {scope: scopeOf('dev-2', 'claude', 'infra-scripts'), agent: 'claude', directory: 'infra-scripts', perWeek: 70, seed: 21,
+    models: ['claude-opus-5-5', 'claude-sonnet-5-5'], tokens: {input: 3000, output: 9000, cache_write: 30000, cache_read: 350000}},
+  {scope: scopeOf('dev-2', 'codex', 'research-notes'), agent: 'codex', directory: 'research-notes', perWeek: 90, seed: 22,
+    models: ['gpt-6.1-sol'], tokens: {input: 4000, output: 7000, cache_write: 0, cache_read: 150000}},
+];
+// launcherUsage is the report of dev-2's launcher at now (hostapi.UsageReport): each scope's last 24
+// hours, 7 days and 48 hours by model, and its days before the hub's backfill time when the hub
+// asked for them (backfill).
+const launcherUsage = (now, backfill = new Map()) => {
+  const prices = JSON.parse(readFileSync(path.join(repo, 'lib', 'pricing', 'prices.json'), 'utf8'));
+  const cost = (model, t) => (t.input * prices[model].input + t.output * prices[model].output +
+    t.cache_write * prices[model].cache_write + t.cache_read * prices[model].cache_read) / 1e6;
+  const tokens = () => ({input: 0, output: 0, cache_write: 0, cache_read: 0, total: 0});
+  const add = (into, t) => { for (const k of Object.keys(t)) into[k] += t[k]; into.total += t.input + t.output + t.cache_write + t.cache_read; };
+  const round = usd => Math.round(usd * 1e6) / 1e6;
+  const scopes = [];
+  for (const s of launcherScopes) {
+    const random = seeded(s.seed);
+    const calls = [];
+    for (const [ago, count] of callsPerDay(s.perWeek, random).entries()) {
+      for (let i = 0; i < count; i++) {
+        const at = now - (ago * 24 + (ago === 0 ? 0.1 + random() * 8 : random() * 24)) * hour;
+        calls.push({at, model: s.models[Math.floor(random() * s.models.length)]});
+      }
+    }
+    const figures = (keyOf, keep) => {
+      const by = new Map();
+      for (const call of calls.filter(keep)) {
+        const key = keyOf(call.at);
+        if (!by.has(key)) by.set(key, {usd: 0, tokens: tokens(), models: new Map()});
+        const entry = by.get(key);
+        entry.usd += cost(call.model, s.tokens);
+        add(entry.tokens, s.tokens);
+        if (!entry.models.has(call.model)) entry.models.set(call.model, {provider: 'default', model: call.model, usd: 0, tokens: tokens()});
+        const model = entry.models.get(call.model);
+        model.usd += cost(call.model, s.tokens);
+        add(model.tokens, s.tokens);
+      }
+      return [...by].sort(([a], [b]) => (a < b ? -1 : 1)).map(([key, entry]) => ({key, usd: round(entry.usd), tokens: entry.tokens,
+        models: [...entry.models.values()].sort((a, b) => a.model.localeCompare(b.model)).map(m => ({...m, usd: round(m.usd)}))}));
+    };
+    const sum = since => {
+      const total = {usd: 0, tokens: tokens()};
+      for (const call of calls.filter(call => call.at >= since)) {
+        total.usd += cost(call.model, s.tokens);
+        add(total.tokens, s.tokens);
+      }
+      return total;
+    };
+    const day = sum(now - 24 * hour);
+    const week = sum(now - 7 * 24 * hour);
+    const report = {scope: s.scope, agent: s.agent, directory: s.directory, day_usd: Math.round(day.usd * 100) / 100,
+      week_usd: Math.round(week.usd * 100) / 100, day_tokens: day.tokens, week_tokens: week.tokens,
+      hours: figures(at => new Date(at - at % hour).toISOString(), call => call.at >= now - now % hour - 47 * hour)
+        .map(({key, ...h}) => ({hour: key, ...h}))};
+    if (backfill.has(s.scope)) {
+      const before = backfill.get(s.scope);
+      report.days = figures(at => new Date(at).toISOString().slice(0, 10), call => call.at < before).map(({key, ...d}) => ({date: key, ...d}));
+    }
+    scopes.push(report);
+  }
+  return {machine: 'dev-2', scopes};
+};
+// reportUsage posts dev-2's usage report to the hub, signed with its own key as the launcher signs it
+// (instanceapi.SignRequest), and then the days of the scopes the hub asks for.
+const reportUsage = async (api, key) => {
+  const post = async report => {
+    const body = JSON.stringify(report);
+    const timestamp = String(Math.floor(Date.now() / 1000));
+    const signature = 'sha256=' + crypto.createHmac('sha256', key).update(`${timestamp}.${body}`).digest('hex');
+    const response = await fetch(`${api}/api/usage/report`, {method: 'POST', body, headers: {'Content-Type': 'application/json',
+      'X-AgentAPI-Event': 'usage.report', 'X-AgentAPI-Timestamp': timestamp, 'X-AgentAPI-Signature-256': signature,
+      'X-AgentAPI-Delivery': crypto.randomUUID(), 'X-AgentAPI-Instance': 'host~dev-2'}});
+    if (!response.ok) throw new Error(`the hub refused dev-2's usage report: ${response.status} ${await response.text()}`);
+    return response.json();
+  };
+  const answer = await post(launcherUsage(Date.now()));
+  if (answer.refused?.length) throw new Error(`the hub refused dev-2's scopes ${answer.refused.join(', ')}`);
+  if (answer.backfill?.length) {
+    const backfill = new Map(answer.backfill.map(b => [b.scope, Date.parse(b.before)]));
+    const report = launcherUsage(Date.now(), backfill);
+    await post({...report, scopes: report.scopes.filter(s => backfill.has(s.scope))});
+  }
+};
+
 export async function startDemoHub({root, env, hubPort, instancePort}) {
   const hubHome = path.join(root, 'hub-home');
   await mkdir(hubHome, {recursive: true});
@@ -435,6 +639,7 @@ export async function startDemoHub({root, env, hubPort, instancePort}) {
       if (before > 0) span.run(id, ago(72 + before), ago(72));
       if (day > 0) span.run(id, ago(3 + day), ago(3));
     }
+    seedLimits(db, seededAt * 1000);
   });
   startProcess('hub', root, hubEnv, ['hub', 'serve', '--bind', '127.0.0.1', '--port', String(hubPort),
     // The shared secret only for the stand-in machine that still signs with it.
@@ -461,7 +666,14 @@ export async function startDemoHub({root, env, hubPort, instancePort}) {
   // Stand-ins for Hub settings → Machines, which no agent of the demo runs on: dev-2 with a key of
   // its own, dev-3 still on the shared secret, and old-laptop revoked. The page names this machine
   // dev-1 (machinesRoute).
-  await signEvent(api, await enrollMachine(api, await joinCode(), 'dev-2'), 'dev-2');
+  const dev2 = await enrollMachine(api, await joinCode(), 'dev-2');
+  await signEvent(api, dev2, 'dev-2');
+  // dev-2's launcher reports the machine's usage, sessions outside Tendyard included, and the days
+  // before that the hub asks for; again every five minutes, as a launcher does, so its figures stay
+  // in the machines' (the hub counts a report for 15 minutes).
+  await reportUsage(api, dev2);
+  const usageTimer = setInterval(() => reportUsage(api, dev2).catch(error => console.error(error.message)), 5 * 60_000);
+  usageTimer.unref();
   await signEvent(api, hubSecret, 'dev-3');
   await enrollMachine(api, await joinCode(), 'old-laptop');
   if (!(await request('/api/machines/old-laptop/revoke', 'POST')).ok) throw new Error('the hub didn\'t revoke old-laptop');
@@ -524,7 +736,15 @@ export async function startDemoHub({root, env, hubPort, instancePort}) {
   }, 'the hub to see every state');
   // One agent at work, for the overview.
   const startWork = () => instances['billing-service'].request('/message', 'POST', {content: 'long migration of the invoices table', type: 'user'});
-  return {api, home: hubHome, env: hubEnv, instances, list, patch, startWork};
+  // The hub backfills the instances' scopes from their logs (GET /spend/history) once it recorded
+  // them: Trends shows the weeks before.
+  await poll(async () => {
+    const body = await (await request('/api/usage/history?range=90d&by=agent')).json();
+    const early = new Set(body.days.slice(0, -10).flatMap(day => (day.series ?? []).map(series => series.key)));
+    return hubSetup.filter(instance => instance.calls).every(instance =>
+      (body.series ?? []).some(series => series.label === instance.name && early.has(series.key)));
+  }, 'the hub to backfill the usage history', 120_000);
+  return {api, home: hubHome, env: hubEnv, instances, list, patch, startWork, stopUsage: () => clearInterval(usageTimer)};
 }
 
 // The demo's instances all run on this machine. The hub's page gets them as if they ran on three,
@@ -537,14 +757,38 @@ export const hubMachines = {
   docs: 'dev-3', 'legacy-cms': 'dev-3',
 };
 // machinesRoute names this machine dev-1 in what the hub's page reads of the machines' keys (GET
-// /api/machines), as the events name it for the rows, so no capture shows its real hostname.
+// /api/machines), as the events name it for the rows, so no capture shows its real hostname. The
+// accounts' usage limits (GET /api/accounts/limits) and the usage history (GET /api/usage/history)
+// name each demo instance's machine as the rows do (hubMachines), and the rest dev-1.
 export const machinesRoute = async context => {
-  await context.route(url => url.pathname === '/api/machines', async route => {
+  const host = os.hostname();
+  const rewrite = (match, change) => context.route(url => match(url.pathname), async route => {
     const response = await route.fetch();
+    if (!response.headers()['content-type']?.includes('json')) return route.fulfill({response});
     const body = JSON.parse(await response.text());
-    for (const machine of body.machines ?? []) if (machine.name === os.hostname()) machine.name = 'dev-1';
-    body.machines?.sort((a, b) => a.name.localeCompare(b.name));
+    change(body);
     await route.fulfill({response, body: JSON.stringify(body)});
+  });
+  const machineOf = (name, hostname) => (hostname === host ? hubMachines[name] ?? 'dev-1' : hostname);
+  await rewrite(path => path === '/api/machines', body => {
+    for (const machine of body.machines ?? []) if (machine.name === host) machine.name = 'dev-1';
+    body.machines?.sort((a, b) => a.name.localeCompare(b.name));
+  });
+  await rewrite(path => path === '/api/accounts/limits', body => {
+    for (const account of body.accounts ?? []) {
+      for (const instance of account.instances ?? []) {
+        instance.hostname = machineOf(instance.name, instance.hostname);
+        instance.id = instance.id.replace(host, instance.hostname);
+      }
+      if (account.machines?.includes(host)) account.machines = [...new Set(account.instances.map(instance => instance.hostname))].sort();
+      account.label = account.label.replace(host, 'dev-1');
+    }
+  });
+  await rewrite(path => path === '/api/usage/history', body => {
+    for (const series of body.series ?? []) {
+      if (series.machine) series.machine = machineOf(series.label, series.machine);
+      if (series.label === host) series.label = 'dev-1';
+    }
   });
 };
 export const machinesScript = machines => {
