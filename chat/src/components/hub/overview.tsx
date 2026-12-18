@@ -16,6 +16,7 @@ import {usesOtherProviders} from "@/lib/provider-usage";
 import {cn} from "@/lib/utils";
 import {ActivityCard} from "./activity-card";
 import {DriftCard} from "./drift-card";
+import {TrendsCard} from "./trends-card";
 import {useHubTime} from "./clock";
 import {Constellation} from "./brand";
 import {StatusGlyph} from "./status-glyph";
@@ -333,6 +334,7 @@ export function Overview({
         <ProvidersCard instances={instances} names={providerNames} fold={fold("providers")} />
         <WorkCard instances={instances} onOpen={onOpen} fold={fold("work")} />
         <ActivityCard root={root} fold={fold("activity")} />
+        <TrendsCard root={root} fold={fold("trends")} providerNames={providerNames} />
         <DriftCard instances={instances} onOpen={onOpen} fold={fold("drift")} />
 
         {needs.length > 0 && (
