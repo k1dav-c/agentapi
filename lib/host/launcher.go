@@ -64,6 +64,8 @@ type Launcher struct {
 	instanceToken string
 	hostname      string
 	client        *http.Client
+	// usageClient sends the usage reports, which take longer.
+	usageClient *http.Client
 	resolver      *netaddr.Resolver
 	// locks serialize what changes a job ("job:<key>") and what changes a
 	// clone ("repo:<owner/name>"): a slow clone holds up its repository's
@@ -127,6 +129,7 @@ func New(config Config, logger *slog.Logger) (*Launcher, error) {
 		instanceToken: instanceToken,
 		hostname:      hostname,
 		client:        &http.Client{Timeout: 10 * time.Second},
+		usageClient:   &http.Client{Timeout: 2 * time.Minute},
 		resolver:      &netaddr.Resolver{Logger: logger},
 		store:         s,
 		repos:         map[string]string{},
@@ -186,6 +189,9 @@ func (l *Launcher) Run(ctx context.Context) {
 	l.rescan(ctx)
 	l.takeOver()
 	go l.reportLoop(ctx)
+	if l.config.ReportsUsage() {
+		go l.newUsageReporter().run(ctx)
+	}
 	check := time.NewTicker(checkInterval)
 	defer check.Stop()
 	scan := time.NewTicker(scanInterval)

@@ -23,6 +23,7 @@ type fakeHub struct {
 	mu     sync.Mutex
 	events []instanceapi.WebhookEvent
 	asked  []hostapi.HubTokenRequest
+	usage  []hostapi.UsageReport
 }
 
 func (f *fakeHub) handler(t *testing.T, secret string) http.Handler {
@@ -45,6 +46,11 @@ func (f *fakeHub) handler(t *testing.T, secret string) http.Handler {
 			require.NoError(t, json.Unmarshal(body, &req))
 			f.asked = append(f.asked, req)
 			_ = json.NewEncoder(w).Encode(hostapi.Token{Value: "ghs_hub", ExpiresAt: time.Now().Add(time.Hour)})
+		case hostapi.UsageReportPath:
+			var report hostapi.UsageReport
+			require.NoError(t, json.Unmarshal(body, &report))
+			f.usage = append(f.usage, report)
+			_ = json.NewEncoder(w).Encode(hostapi.UsageReportResponse{Backfill: []hostapi.UsageBackfill{}, Refused: []string{}})
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}

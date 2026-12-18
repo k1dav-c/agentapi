@@ -41,6 +41,7 @@ func HostCmd() *cobra.Command {
 
 func serveCmd() *cobra.Command {
 	var configPath, logLevel string
+	noUsage, _ := strconv.ParseBool(os.Getenv("AGENTAPI_HOST_NO_USAGE_REPORT"))
 	cmd := &cobra.Command{
 		Use:   "serve",
 		Short: "Run the launcher",
@@ -54,6 +55,10 @@ func serveCmd() *cobra.Command {
 			config, err := host.LoadConfig(configPath)
 			if err != nil {
 				return err
+			}
+			if noUsage {
+				off := false
+				config.UsageReport = &off
 			}
 			launcher, err := host.New(config, logger)
 			if err != nil {
@@ -81,7 +86,7 @@ func serveCmd() *cobra.Command {
 				logger.Warn("No agent is installed: install claude, codex, pi or agy, or list them in agents")
 			}
 			logger.Info("Serving the launcher", "address", ln.Addr().String(), "url", launcher.PublicURL(ctx),
-				"token_file", config.TokenFile, "agents", config.Agents, "workdir", config.Workdir)
+				"token_file", config.TokenFile, "agents", config.Agents, "workdir", config.Workdir, "usage_report", config.ReportsUsage())
 			select {
 			case <-ctx.Done():
 			case err := <-errs:
@@ -97,6 +102,7 @@ func serveCmd() *cobra.Command {
 	}
 	cmd.Flags().StringVar(&configPath, "config", "", "Config file (default ~/.agentapi/config.yaml)")
 	cmd.Flags().StringVar(&logLevel, "log-level", "info", "Least important level to log: debug, info, warn, error")
+	cmd.Flags().BoolVar(&noUsage, "no-usage-report", noUsage, "Don't report the usage of this machine's agents to the hub (AGENTAPI_HOST_NO_USAGE_REPORT; usage-report: false in the host section)")
 	return cmd
 }
 
