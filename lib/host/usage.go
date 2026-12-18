@@ -44,9 +44,6 @@ const (
 	maxUsageStores = 2000
 )
 
-// usageAgents are the agents whose logs the launcher reads.
-var usageAgents = []string{"claude", "codex", "pi"}
-
 // agentHome is a place an agent keeps its logs in.
 type agentHome struct {
 	agent, home string
