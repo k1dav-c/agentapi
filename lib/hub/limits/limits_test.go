@@ -209,7 +209,7 @@ func TestDatabase(t *testing.T) {
 	require.NoError(t, db.Close())
 
 	db = openDB(t, dir)
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 	read, err := New(db, t0.Add(time.Minute))
 	require.NoError(t, err)
 	want := l.Current(t0)
