@@ -586,6 +586,8 @@ Codex、Pi 和 Antigravity CLI 的 CLI 時，可以更新它們。這時 **Updat
 安裝程式的錯誤。伺服器必須允許用戶端更新（`--allow-update`，也就是讓 hub 更新 Tendyard 的同一個
 設定），否則分頁會說明。
 
+![Session 分頁版本下方的提示：Claude Code 送出 2 項這個 Tendyard 看不懂的內容，展開後列出各個鍵](screenshots/session-drift.png)
+
 agent 的 CLI 送出這個 Tendyard 看不懂的內容，或工作階段紀錄檔中有這類內容時
 （[協定漂移](agents.zh-TW.md#協定漂移)），版本下方會依 CLI 版本各顯示一行低調的提示
 （**Claude Code 2.1.346 sent 2 things this Tendyard doesn't understand**）。展開後會列出各個 key、

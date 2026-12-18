@@ -364,6 +364,8 @@ Activity 卡片的上色選項旁有 **Your <year>** 按鈕，會把這一年整
 
 ### 協定漂移
 
+![Protocol drift 卡片：依 agent 和 CLI 版本列出 CLI 送出、這個 Tendyard 看不懂的鍵，以及看到它的 agent 和次數](screenshots/hub-drift.png)
+
 agent 的 CLI 送出它的 Tendyard 看不懂的內容，或工作階段紀錄檔中有這類內容時
 （[協定漂移](agents.zh-TW.md#協定漂移)），總覽會在「活動」下方顯示 **Protocol drift** 卡片。
 它把各實例摘要回報的漂移依 agent 和 CLI 版本分組，新版本在前。每個 key 會列出類型
@@ -696,6 +698,8 @@ hub 用 OpenRouter 的牌價替供應商的模型定價（[價格](providers.zh-
 每一台這類主機、也願意交給每個用這個供應商的 agent 的金鑰。
 
 ### 主機
+
+![Hub settings 的 Machines 分頁：hub 仍接受共用密鑰，有一台主機在用；兩台主機有自己的金鑰，一台仍用共用密鑰，一台已撤銷，各有 Join code 和 Revoke](screenshots/hub-settings-machines.png)
 
 hub 設定裡的 **Machines** 列出每台加入的主機：**Own key**（附金鑰的指紋、核發時間，以及主機最後一次用它
 簽章的時間）、**Shared secret**（過去一天內用 6.1 之前架設的 hub 的共用 secret 送來請求的主機）或

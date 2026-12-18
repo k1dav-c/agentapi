@@ -414,6 +414,8 @@ that started later. A hub without work in the year says so instead of a card of 
 
 ### Protocol drift
 
+![The Protocol drift card: by agent and CLI version, the keys the CLIs sent that this Tendyard doesn't understand, the agents that see each and how often](screenshots/hub-drift.png)
+
 When an agent's CLI sends something its Tendyard doesn't understand, or its session logs hold it
 ([protocol drift](agents.md#protocol-drift)), the overview shows a **Protocol drift** card below
 Activity. It groups what the instances' summaries report by agent and CLI version, newest first.
@@ -816,6 +818,8 @@ keys you would give each of those machines, and each agent that runs on the prov
 <a id="machines"></a>
 
 ### Machines
+
+![Hub settings at its Machines tab: the hub still accepts its shared secret, used by one machine; two machines with their own keys, one on the shared secret and one revoked, each with Join code and Revoke](screenshots/hub-settings-machines.png)
 
 **Machines** in the hub's settings lists each machine that joined: **Own key** (with the key's
 fingerprint, when it was issued and when the machine last signed with it), **Shared secret** (a
