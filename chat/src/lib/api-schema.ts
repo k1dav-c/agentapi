@@ -675,6 +675,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/spend/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the sessions spent each day
+         * @description Returns what the agent's sessions in the working directory spent each UTC day with calls, as far back as their logs go (Claude Code prunes its logs after 30 days by default) and `days` asks, by AgentAPI model provider and model: the API-equivalent cost at list prices and the tokens, as the summary's spend counts them, with the same `scope`. With `before`, only the calls made in the hours before it: a hub reads the days before the first hour it recorded from the summary. Claude Code, Codex and Pi only.
+         */
+        get: operations["get-spend-history"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/status": {
         parameters: {
             query?: never;
@@ -2445,6 +2465,31 @@ export interface components {
             /** @description Current settings; a setting the agent doesn't report is missing. */
             settings: components["schemas"]["Settings"];
         };
+        SpendHistory: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/SpendHistory.json
+             */
+            readonly $schema?: string;
+            /** @description Each UTC day with calls, the earliest first, as far back as the logs go and days asks; with before, the calls made before it only. */
+            days: components["schemas"]["SpendHistoryDay"][];
+            /** @description The scope of the sessions, as the summary's spend has it: AgentAPIs with one scope add up the same sessions. */
+            scope: string;
+        };
+        SpendHistoryDay: {
+            /** @description The day, in UTC, as YYYY-MM-DD. */
+            date: string;
+            /** @description The day's calls by AgentAPI model provider and model, the provider first, then the model, in order of their IDs. */
+            models: components["schemas"]["SummaryModelSpend"][];
+            /** @description The tokens of the day's calls, models without a known price included. */
+            tokens: components["schemas"]["SummaryTokens"];
+            /**
+             * Format: double
+             * @description API-equivalent cost in USD of the day's calls, at list prices.
+             */
+            usd: number;
+        };
         StatusChangeBody: {
             /** @description The agent's CLI: its version, whether POST /agent/update can update it, and how far an update is. Missing from earlier releases. */
             agent_cli?: components["schemas"]["AgentCLI"];
@@ -2665,11 +2710,26 @@ export interface components {
              * @description The start of the hour, in UTC.
              */
             hour: string;
+            /** @description The hour's calls by AgentAPI model provider and model, the provider first, then the model, in order of their IDs: they add up to the hour's figures, but for rounding. Missing from earlier releases. */
+            models?: components["schemas"]["SummaryModelSpend"][] | null;
             /** @description The tokens of the hour's calls, models without a known price included. */
             tokens: components["schemas"]["SummaryTokens"];
             /**
              * Format: double
              * @description API-equivalent cost in USD of the hour's calls, at list prices.
+             */
+            usd: number;
+        };
+        SummaryModelSpend: {
+            /** @description The model, as the agent's log names it; empty when the log names none. */
+            model: string;
+            /** @description The AgentAPI model provider, by its ID; default for the agent's own. */
+            provider: string;
+            /** @description The tokens of the model's calls, a model without a known price included. */
+            tokens: components["schemas"]["SummaryTokens"];
+            /**
+             * Format: double
+             * @description API-equivalent cost in USD of the model's calls, at list prices.
              */
             usd: number;
         };
@@ -5294,6 +5354,58 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-spend-history": {
+        parameters: {
+            query?: {
+                /** @description Count only the calls made in the hours before this time (RFC 3339; it counts from the start of its hour): a hub passes the first hour it recorded itself. Missing counts every call. */
+                before?: string;
+                /** @description How many UTC days to go back, today included. */
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpendHistory"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -62,13 +62,26 @@ type ProviderCost struct {
 	Calls    int            `json:"calls" doc:"How many calls were made."`
 	Priced   bool           `json:"priced" doc:"The price of every model called is known; when one isn't, its calls count no cost."`
 	// hourly is what was spent on the provider in each hour with calls,
-	// for the summary's spend by provider.
-	hourly []HourCost
+	// for the summary's spend by provider; modelHourly the same by model,
+	// for the hub's usage history.
+	hourly      []HourCost
+	modelHourly []ModelHourCost
 }
 
 // Hourly is what was spent on the provider in each hour (UTC) with calls,
 // the earliest first. The caller must not change it.
 func (p ProviderCost) Hourly() []HourCost { return p.hourly }
+
+// ModelHourCost is what was spent on one model in one hour.
+type ModelHourCost struct {
+	Model string
+	HourCost
+}
+
+// ModelHourly is what was spent on each model of the provider in each
+// hour (UTC) with calls, by the hour, the earliest first, then by model.
+// The caller must not change it.
+func (p ProviderCost) ModelHourly() []ModelHourCost { return p.modelHourly }
 
 // WithProviderNames returns c with the name of each of its providers but
 // the agent's own: name's of its ID, empty for none. The providers are a
@@ -137,6 +150,9 @@ type costSum struct {
 	// providerHours finds an hour in the hourly of a provider of
 	// c.Providers, by the provider's index and the hour.
 	providerHours map[providerHour]int
+	// modelHours finds an hour of a model in the modelHourly of a
+	// provider of c.Providers.
+	modelHours map[modelHour]int
 	// model is the index of the last call's model in c.Models, hour of
 	// its hour in c.Hourly, which starts at hourStart (Unix seconds);
 	// provider of its provider in c.Providers, and providerHour of its
@@ -151,6 +167,14 @@ type costSum struct {
 // and the hour's start (Unix seconds).
 type providerHour struct {
 	provider int
+	hour     int64
+}
+
+// modelHour is an hour of a model of a provider's: the provider's index in
+// a sum's providers, the model and the hour's start (Unix seconds).
+type modelHour struct {
+	provider int
+	model    string
 	hour     int64
 }
 
@@ -204,6 +228,23 @@ func (s *costSum) add(call ModelCall) {
 	ph := &p.hourly[s.providerHour]
 	ph.USD += call.USD
 	ph.Tokens = ph.Tokens.Add(call.Tokens)
+	mh := &p.modelHourly[s.modelHourIndex(s.provider, call.Model, ph.Hour)]
+	mh.USD += call.USD
+	mh.Tokens = mh.Tokens.Add(call.Tokens)
+}
+
+// modelHourIndex is the index of model's hour in the modelHourly of the
+// provider at index i of s.c.Providers, which it adds to.
+func (s *costSum) modelHourIndex(i int, model string, hour time.Time) int {
+	key := modelHour{provider: i, model: model, hour: hour.Unix()}
+	j, ok := s.modelHours[key]
+	if !ok {
+		p := &s.c.Providers[i]
+		p.modelHourly = append(p.modelHourly, ModelHourCost{Model: model, HourCost: HourCost{Hour: hour}})
+		j = len(p.modelHourly) - 1
+		s.modelHours[key] = j
+	}
+	return j
 }
 
 // providerIndex is the index of provider name in s.c.Providers, which it
@@ -267,6 +308,12 @@ func (c SessionCost) sorted() SessionCost {
 	})
 	for _, p := range c.Providers {
 		slices.SortFunc(p.hourly, byHour)
+		slices.SortFunc(p.modelHourly, func(a, b ModelHourCost) int {
+			if n := a.Hour.Compare(b.Hour); n != 0 {
+				return n
+			}
+			return strings.Compare(a.Model, b.Model)
+		})
 	}
 	return c
 }
@@ -321,6 +368,12 @@ func (s *costSum) merge(c SessionCost) {
 			sh.USD += h.USD
 			sh.Tokens = sh.Tokens.Add(h.Tokens)
 		}
+		for _, h := range p.modelHourly {
+			j := s.modelHourIndex(i, h.Model, h.Hour)
+			sh := &s.c.Providers[i].modelHourly[j]
+			sh.USD += h.USD
+			sh.Tokens = sh.Tokens.Add(h.Tokens)
+		}
 	}
 	s.provider = -1
 }
@@ -328,7 +381,7 @@ func (s *costSum) merge(c SessionCost) {
 func newCostSum() costSum {
 	return costSum{
 		models: make(map[string]int), hours: make(map[int64]int),
-		providers: make(map[string]int), providerHours: make(map[providerHour]int),
+		providers: make(map[string]int), providerHours: make(map[providerHour]int), modelHours: make(map[modelHour]int),
 		model: -1, hour: -1, provider: -1, providerHour: -1,
 	}
 }

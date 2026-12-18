@@ -48,11 +48,12 @@ func spendOf(cost sessions.SessionCost, now time.Time) instanceapi.SummarySpend 
 	w := windowsOf(cost.Hourly, now)
 	spend.DayUSD, spend.WeekUSD = w.dayUSD, w.weekUSD
 	spend.DayTokens, spend.WeekTokens = summaryTokens(w.dayTokens), summaryTokens(w.weekTokens)
+	models := modelsByHour(cost.Providers, listed)
 	for _, h := range cost.Hourly {
 		if !h.Hour.Before(listed) {
-			// To a millionth of a dollar: enough for any sum of them.
-			usd := math.Round(h.USD*1e6) / 1e6
-			spend.Hours = append(spend.Hours, instanceapi.SummaryHour{Hour: h.Hour.UTC(), USD: usd, Tokens: *summaryTokens(h.Tokens)})
+			spend.Hours = append(spend.Hours, instanceapi.SummaryHour{
+				Hour: h.Hour.UTC(), USD: microUSD(h.USD), Tokens: *summaryTokens(h.Tokens), Models: models[h.Hour.Unix()],
+			})
 		}
 	}
 	for _, p := range cost.Providers {
@@ -78,6 +79,39 @@ func spendOf(cost sessions.SessionCost, now time.Time) instanceapi.SummarySpend 
 		return strings.Compare(a.Provider, b.Provider)
 	})
 	return spend
+}
+
+// microUSD is usd to a millionth of a dollar: enough for any sum of them.
+func microUSD(usd float64) float64 { return math.Round(usd*1e6) / 1e6 }
+
+// modelsByHour splits the hours from from on by provider and model, by
+// the hour's start (Unix seconds): the provider first, then the model, in
+// order of their IDs.
+func modelsByHour(providers []sessions.ProviderCost, from time.Time) map[int64][]instanceapi.SummaryModelSpend {
+	byHour := map[int64][]instanceapi.SummaryModelSpend{}
+	for _, p := range providers {
+		for _, h := range p.ModelHourly() {
+			if h.Hour.Before(from) {
+				continue
+			}
+			at := h.Hour.Unix()
+			byHour[at] = append(byHour[at], instanceapi.SummaryModelSpend{
+				Provider: p.Provider, Model: h.Model, USD: microUSD(h.USD), Tokens: *summaryTokens(h.Tokens),
+			})
+		}
+	}
+	for _, models := range byHour {
+		slices.SortFunc(models, compareModelSpend)
+	}
+	return byHour
+}
+
+// compareModelSpend orders splits by provider, then model.
+func compareModelSpend(a, b instanceapi.SummaryModelSpend) int {
+	if n := strings.Compare(a.Provider, b.Provider); n != 0 {
+		return n
+	}
+	return strings.Compare(a.Model, b.Model)
 }
 
 // spendWindows are the cost (to the cent) and tokens of the hours that end
