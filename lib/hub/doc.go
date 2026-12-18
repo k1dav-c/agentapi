@@ -7,8 +7,8 @@
 //
 // The hub builds on lib/instanceapi and lib/httpmw, never on the server
 // (lib/httpapi, lib/native). The activity (lib/hub/activity), the usage
-// history (lib/hub/usage), the model providers (lib/hub/providers) and the
-// machines' keys
+// history (lib/hub/usage), the accounts' usage limits (lib/hub/limits), the
+// model providers (lib/hub/providers) and the machines' keys
 // (lib/hub/machinekeys) are subpackages that take the hub's database, a
 // clock and what they need of the store, not the [Hub]. The
 // issue dispatch (lib/dispatch) is mounted when [Config].Dispatch is set,
@@ -30,7 +30,8 @@
 // typed changes under the store's lock and hands them to the subscribers
 // after it unlocks, in order (changes.go). The subscribers are the activity
 // (activity_follow.go), the usage history (usage_follow.go, which also
-// backfills a scope from its instance's GET /spend/history), the dispatch's sightings (sightings.go), the push
+// backfills a scope from its instance's GET /spend/history), the usage
+// limits (limits_follow.go), the dispatch's sightings (sightings.go), the push
 // notifier (push_notify.go) and the browsers' streams (events.go). A
 // subscriber may call back into the store. One upkeep ticker in [Hub.Run]
 // (maintain) refreshes the work times and the machines that went offline.
@@ -42,7 +43,8 @@
 // instances.json, <name>.db for <name>.json). [OpenStorage] refuses to start
 // a new database next to the JSON files of a hub before 5.17, or next to
 // the hub.db of a 5.17 hub with another --state (checkLegacyFiles). Each
-// part (the store, the activity, the usage history, the delivery IDs, push,
+// part (the store, the activity, the usage history, the usage limits, the
+// delivery IDs, push,
 // the dispatch)
 // marks what changed and lib/hubdb writes them together.
 //

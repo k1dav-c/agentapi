@@ -15,10 +15,14 @@ type UsageSink interface {
 }
 
 // ReportUsage reports usage to sink, if it is a UsageSink. The sink keeps
-// what it gets, so the rate limits are copied.
+// what it gets, so the rate limits and the account are copied.
 func ReportUsage(sink Sink, usage agentstate.AgentUsage) {
 	if s, ok := sink.(UsageSink); ok {
 		usage.RateLimits = slices.Clone(usage.RateLimits)
+		if usage.Account != nil {
+			account := *usage.Account
+			usage.Account = &account
+		}
 		s.UsageChanged(usage)
 	}
 }

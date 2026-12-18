@@ -40,6 +40,9 @@ type loopState struct {
 	interrupt agentio.InterruptDeadline
 	// usage is what app-server reported of the context and rate limits.
 	usage agentstate.AgentUsage
+	// identity is the ChatGPT account app-server runs on, nil without one
+	// (checkLogin).
+	identity *agentstate.AccountIdentity
 	// spawns holds the spawn_agent tool calls of the subagents still
 	// running, by their thread, to end once they are done.
 	spawns map[string]*itemState

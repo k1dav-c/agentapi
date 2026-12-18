@@ -219,6 +219,9 @@ type Adapter struct {
 	// usage is the usage the CLI last reported (see usage.go). Read loop
 	// only.
 	usage agentstate.AgentUsage
+	// identity is the subscription account the CLI runs on, nil without
+	// one (account.go); set once it started.
+	identity *agentstate.AccountIdentity
 }
 
 var (
@@ -331,8 +334,10 @@ func (a *Adapter) Start(ctx context.Context, sink native.Sink) error {
 	a.readSettings(ctx, info)
 	a.log.Info("Claude Code is ready", "version", info.Version, "permission_mode", info.PermissionMode)
 
+	identity := accountIdentity(info.Account, cmd.Env)
 	a.mu.Lock()
 	a.started = true
+	a.identity = identity
 	a.mu.Unlock()
 	go a.readRateLimits()
 	return nil

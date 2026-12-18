@@ -12,7 +12,10 @@
 // their answers in an agentio.Calls.
 //
 // Before the session starts, `claude auth status --json` checks the login;
-// a missing one is a native.LoginRequiredError. The stream is parsed with
+// a missing one is a native.LoginRequiredError. initialize's account names
+// the subscription account, which the rate limits report (account.go); its
+// ID hashes the account's and organization's UUIDs in .claude.json (read,
+// never written) when that file names the same email address. The stream is parsed with
 // the session log's parser (lib/agentlog/claudelog), so the live messages
 // and the history read the same.
 //

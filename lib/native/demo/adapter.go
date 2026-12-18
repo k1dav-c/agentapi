@@ -420,5 +420,10 @@ func demoUsage(n int, now time.Time) agentstate.AgentUsage {
 			{ID: "five_hour", Label: "5-hour limit", UsedPercent: &fiveHour, ResetsAt: &fiveHourReset, Status: status},
 			{ID: "seven_day", Label: "Weekly limit", UsedPercent: &weekly, ResetsAt: &weeklyReset},
 		},
+		Account: demoAccount,
 	}
 }
+
+// demoAccount is the made-up subscription account whose limits demoUsage
+// simulates.
+var demoAccount = agentstate.NewAccountIdentity("custom", agentstate.AccountID("custom", "demo"), "demo@example.com", "", "max")

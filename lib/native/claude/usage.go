@@ -321,7 +321,14 @@ func (a *Adapter) contextUsage(response json.RawMessage) {
 	a.reportUsage()
 }
 
-// reportUsage tells the conversation about the usage. Read loop only.
+// reportUsage tells the conversation about the usage, with the account
+// whose rate limits they are once the CLI reported any. Read loop only.
 func (a *Adapter) reportUsage() {
-	native.ReportUsage(a.sink, a.usage)
+	usage := a.usage
+	if len(usage.RateLimits) > 0 {
+		a.mu.Lock()
+		usage.Account = a.identity
+		a.mu.Unlock()
+	}
+	native.ReportUsage(a.sink, usage)
 }

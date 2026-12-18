@@ -85,7 +85,7 @@ flowchart TB
 | 持久保存 | [`lib/statedb`](../lib/statedb/)（對話）、[`lib/hubdb`](../lib/hubdb/)（hub）、[`lib/writeretry`](../lib/writeretry/)、[`lib/atomicfile`](../lib/atomicfile/)、[`lib/filelock`](../lib/filelock/) |
 | 工作目錄 | [`lib/workspacefs`](../lib/workspacefs/)、[`lib/gitdraft`](../lib/gitdraft/)、[`lib/htmlpreview`](../lib/htmlpreview/)、[`lib/shellterm`](../lib/shellterm/) |
 | Webhook 與介面約定 | [`lib/webhook`](../lib/webhook/)、[`lib/instanceapi`](../lib/instanceapi/)（實例 ↔ hub）、[`lib/hostapi`](../lib/hostapi/)（launcher ↔ hub）、[`lib/handoff`](../lib/handoff/) |
-| Hub | [`lib/hub`](../lib/hub/) 與 [`activity`](../lib/hub/activity/)、[`usage`](../lib/hub/usage/)、[`providers`](../lib/hub/providers/)、[`machinekeys`](../lib/hub/machinekeys/)，[`lib/dispatch`](../lib/dispatch/)、[`lib/github`](../lib/github/)、[`lib/webpush`](../lib/webpush/)、[`lib/jsonapi`](../lib/jsonapi/)、[`lib/sse`](../lib/sse/)、[`lib/netguard`](../lib/netguard/)、[`lib/netaddr`](../lib/netaddr/) |
+| Hub | [`lib/hub`](../lib/hub/) 與 [`activity`](../lib/hub/activity/)、[`usage`](../lib/hub/usage/)、[`limits`](../lib/hub/limits/)、[`providers`](../lib/hub/providers/)、[`machinekeys`](../lib/hub/machinekeys/)，[`lib/dispatch`](../lib/dispatch/)、[`lib/github`](../lib/github/)、[`lib/webpush`](../lib/webpush/)、[`lib/jsonapi`](../lib/jsonapi/)、[`lib/sse`](../lib/sse/)、[`lib/netguard`](../lib/netguard/)、[`lib/netaddr`](../lib/netaddr/) |
 | Launcher | [`lib/host`](../lib/host/) |
 | 主機 | [`lib/userconfig`](../lib/userconfig/)、[`lib/registry`](../lib/registry/)、[`lib/selfupdate`](../lib/selfupdate/)、[`lib/logctx`](../lib/logctx/)、[`lib/util`](../lib/util/) |
 | 內部 | [`internal/version`](../internal/version/)、[`internal/protorecord`](../internal/protorecord/)（錄製的協定 fixture）、[`internal/docscheck`](../internal/docscheck/)、[`internal/changelog`](../internal/changelog/) |
@@ -422,7 +422,7 @@ agent 的每一次替換，不論是誰發起的，也看得到更新模組登�
   `<checksum>/<name>`。每小時，以及對話清空之後，伺服器移除對話中沒有任何地方參照、且超過 7 天的上傳。
 
 hub 把狀態存在 `--state` 旁的一個 SQLite 資料庫，依它命名（預設的 `instances.json` 對應 `hub.db`），
-透過 [`lib/hubdb`](../lib/hubdb/) 存取。hub 的每個部分（實例、工作區段、活動、用量紀錄、webhook 傳送 ID、設定、
+透過 [`lib/hubdb`](../lib/hubdb/) 存取。hub 的每個部分（實例、工作區段、活動、用量紀錄、用量上限、webhook 傳送 ID、設定、
 推播、供應商、派工）把狀態放在記憶體並標記變更。一個背景寫入器在一秒內把所有標記的部分寫進同一個交易，
 一起做的變更會一起提交。必須先保存才能回應的變更（供應商、新的推播金鑰、GitHub App）會立即寫入。文件
 帶有版本；版本不同或解析失敗的文件會讓 hub 停止，快取除外。同一時間只有一個 hub 能開啟資料庫。還沒有
@@ -439,6 +439,8 @@ API 把快照複製回去。實例的 `--state-db` 沒有備份：它只存一�
   每個實例的工作時間：兩週內逐小時，之後兩年內逐 UTC 日期（`usage_*` 資料表，schema 2）。每個 scope
   會從實例的 `GET /spend/history` 補一次 hub 自己記錄之前的日子。每一列都有 `source`，scope 也記下
   它的主機，讓之後的其他回報來源可以加入自己的資料。
+- 用量上限保留每個訂閱帳號最近一次由摘要回報的各個時段、使用它的實例，以及 30 天的取樣，每個時段每 10
+  分鐘最多一筆。
 
 launcher 把 job 存在 `~/.agentapi/jobs.json`，透過 `lib/atomicfile` 整份寫入；檔案損壞或版本不同時
 launcher 會停止。

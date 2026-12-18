@@ -289,7 +289,8 @@ the hub's settings ends every browser's session without changing the token
 
 The hub's database, `~/.agentapi/hub/hub.db`, keeps the tokens of instances added by hand, the
 launchers' tokens, the GitHub App's private key, the model providers' API keys and the push key
-([Files](hub.md#files)). The hub creates it 0600 in a 0700 directory. Its daily snapshots in
+([Files](hub.md#files)), and the email addresses of the agents' subscription accounts
+([Usage limits](hub.md#usage-limits)), which it shows signed-in browsers and never logs. The hub creates it 0600 in a 0700 directory. Its daily snapshots in
 `~/.agentapi/hub/backups/` hold the same secrets, so the hub writes them 0600 too and creates their
 directory 0700; a `--backup-dir` that exists already keeps its mode
 ([Storage, backup and downgrade](hub.md#storage-backup-and-downgrade)). The database a restore

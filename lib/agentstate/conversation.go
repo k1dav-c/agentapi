@@ -54,6 +54,7 @@ func (s ConversationState) Clone() ConversationState {
 		usage.Context = clonePtr(usage.Context)
 		usage.PromptCache = clonePtr(usage.PromptCache)
 		usage.RateLimits = slices.Clone(usage.RateLimits)
+		usage.Account = clonePtr(usage.Account)
 		s.Usage = &usage
 	}
 	s.Stored = s.Stored.Clone()

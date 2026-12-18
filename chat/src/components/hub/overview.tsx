@@ -17,6 +17,7 @@ import {cn} from "@/lib/utils";
 import {ActivityCard} from "./activity-card";
 import {DriftCard} from "./drift-card";
 import {TrendsCard} from "./trends-card";
+import {LimitsCard} from "./limits-card";
 import {useHubTime} from "./clock";
 import {Constellation} from "./brand";
 import {StatusGlyph} from "./status-glyph";
@@ -329,6 +330,7 @@ export function Overview({
           ))}
         </div>
 
+        <LimitsCard root={root} fold={fold("limits")} />
         <SpendCard instances={instances} onOpen={onOpen} fold={fold("spend")} />
         <TokensCard instances={instances} onOpen={onOpen} fold={fold("tokens")} />
         <ProvidersCard instances={instances} names={providerNames} fold={fold("providers")} />

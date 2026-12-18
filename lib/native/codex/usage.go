@@ -71,7 +71,21 @@ func (s *loopState) contextUsed(used, size int64) {
 	s.reportUsage()
 }
 
-// reportUsage tells the conversation about the usage. Read loop only.
+// setIdentity records the subscription account app-server runs on, and
+// reports it with the rate limits it reported already. Read loop only.
+func (s *loopState) setIdentity(identity *agentstate.AccountIdentity) {
+	s.identity = identity
+	if len(s.usage.RateLimits) > 0 {
+		s.reportUsage()
+	}
+}
+
+// reportUsage tells the conversation about the usage, with the account
+// whose rate limits they are once app-server reported any. Read loop only.
 func (s *loopState) reportUsage() {
-	native.ReportUsage(s.sink(), s.usage)
+	usage := s.usage
+	if len(usage.RateLimits) > 0 {
+		usage.Account = s.identity
+	}
+	native.ReportUsage(s.sink(), usage)
 }

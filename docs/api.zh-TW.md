@@ -164,7 +164,8 @@ Tendyard，用[Handoff 把待處理請求交給其他用戶端回覆](#人工回
   `server_id`、主機、port、目錄、agent 與 `url`）、`status`、`lifecycle`，以及取自工作階段名稱
   或最新提示開頭的 `title`。另外包含最新[任務把每個提示與它啟動的工作放在一起](#任務)、任務數、`pending_requests`、最早的待處理
   `request`（類型、標題和 agent 提出的時間）、`queued_messages`、
-  `login_required`、`limit_stop`、`retry_wait`、`usage`（context window 與帳號用量限制）。
+  `login_required`、`limit_stop`、`retry_wait`、`usage`（context window、帳號用量限制，以及使用訂閱的
+  [Claude Code 和 Codex](agents.zh-TW.md#context-與用量限制) 所用的 `account`）。
   Claude Code、Codex 和 Pi 另有 `spend`：agent 在工作目錄裡所有工作階段最近 24 小時（`day_usd`）
   和 7 天（`week_usd`）換算成 API 價格的金額，每分鐘從紀錄檔重新計算一次，並附上同一批呼叫的 token
   （`day_tokens` 和 `week_tokens`：`input`、`output`、`cache_write`、`cache_read` 和合計 `total`）、

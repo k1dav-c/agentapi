@@ -257,6 +257,14 @@ Codex 回報 context 和用量週期，Pi 回報 context；Antigravity CLI 回�
 使用 `GEMINI_API_KEY` 時 agy 沒有這些限制。新工作階段的 context 會歸零；帳號的用量限制則維持原狀。
 在聊天介面中，輸入框工具列上的圓環顯示 context 用了多少，它的選單則列出各項限制和重置倒數。
 
+除了用量限制，使用訂閱的 Claude Code 和 Codex 也會說明這些限制屬於哪個帳號：`usage.account` 包含
+帳號的 `label`（電子郵件地址，沒有的話就是組織）、`email`、`organization`（Codex 的工作區）、`plan`
+（`max`、`pro`、`plus`、`team` 等）、agent 使用的 [Tendyard 帳號](#帳號)（`name`），以及 `id`：
+agent 與 CLI 對這個帳號的 ID 的 SHA-256（Claude Code 取自 `.claude.json` 的帳號與組織 UUID，Tendyard
+只讀不寫；Codex 是 ChatGPT 帳號與使用者的 ID），所以同一個帳號在兩台機器上的 `id` 相同。沒有這些 ID 時，
+改用電子郵件地址的雜湊。使用 API 金鑰或模型供應商時沒有這一項，Pi 和 Antigravity CLI 也沒有，因為它們
+不會說明。[hub](hub.zh-TW.md#用量上限) 會把各個帳號並排顯示。
+
 Claude Code 也會回報 `prompt_cache`：`ttl_seconds` 是模型供應商在最後一次使用後保留對話
 快取的時間（訂閱帳號為一小時，使用 API 金鑰、Bedrock 或 Vertex 時為五分鐘），`expires_at` 是快取
 過期的時間。過期之後，下一則訊息會讓模型重新讀取整個 context，以全額計價，也會算進
