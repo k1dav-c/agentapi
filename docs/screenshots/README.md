@@ -52,6 +52,22 @@ PDF the script writes, two commits and uncommitted changes):
   `old-laptop` joins and is revoked. The empty hub has no shared secret. The join codes stay
   masked, as the page shows them.
 
+  For Trends, the Claude Code logs the script writes for three of the instances go back six weeks,
+  fewer calls at weekends and further back; the hub backfills the days before it ran from them
+  (`GET /spend/history`), as it does for any instance. `dev-2` also stands in for a launcher that
+  reports its machine's usage: the script posts its usage report (`POST /api/usage/report`, signed
+  with `dev-2`'s own key) of two directories without a Tendyard instance, `infra-scripts` (Claude
+  Code) and `research-notes` (Codex), priced from `lib/pricing/prices.json`, then the six weeks of
+  days the hub asks for, and reports again every five minutes, as a launcher does. So Trends shows
+  them outside Tendyard, the Spend and Tokens cards count `dev-2` with all its sessions, and
+  Machines says when it reported. The Limits card's accounts are what no demo can live through:
+  the hub's database starts with 14 days of samples of `demo@example.com`, the made-up account
+  `native-demo` reports (its instances add today's), and two accounts no agent of the demo runs on,
+  `team@example.com` (Claude Code, two agents on `dev-2` and `dev-3`, its 5-hour limit at 86%) and
+  `ops@example.com` (Codex, last reported two days ago, so stale), which the script writes before
+  the hub starts, as it writes the work time. The page names this machine `dev-1` in the accounts
+  and the usage history too, each instance's machine as the rows name it.
+
 [scripts/capture-dispatch.mjs](../../scripts/capture-dispatch.mjs) runs a real `agentapi hub
 serve` on a scratch home directory: it serves the page, signs the browser in, keeps the favorites
 and two model providers, `gateway` (LiteLLM gateway, three models, a key) and `local` (Local vLLM,
@@ -141,7 +157,7 @@ device scale factor of 1.
 | [lineage.png](lineage.png) | The Lineage panel on a subagent |
 | [file-find.png](file-find.png) | The file viewer on a file found below the working directory |
 | [login-card.png](login-card.png) | A login card |
-| [hub-desktop.png](hub-desktop.png) | The hub's overview: how many need you, a tile per state, a card per request, what runs and what finished |
+| [hub-desktop.png](hub-desktop.png) | The hub's overview: how many need you, a tile per state, then the Limits and Spend cards |
 | [hub-desktop-dark.png](hub-desktop-dark.png) | The same overview in the dark theme |
 | [hub-instance.png](hub-instance.png) | An agent open beside the list, its approval ready to answer, with its machine's agents in the bar |
 | [composer-favorites.png](composer-favorites.png) | An idle agent open from the hub, the composer's ☆ menu of favorites over a draft |
@@ -154,7 +170,7 @@ device scale factor of 1.
 | [hub-settings-favorites.png](hub-settings-favorites.png) | Hub settings at its Favorites tab: the favorites, each with its buttons to move, edit and delete it |
 | [hub-settings-providers.png](hub-settings-providers.png) | Hub settings at its Providers tab: two providers, each with its monogram, ID and endpoint, its models, whether it has a key, its usage and its health over the last hour; one with its models' prices from OpenRouter open |
 | [hub-settings-provider-check.png](hub-settings-provider-check.png) | A new provider's editor after Check connection: reached in about 180 ms with six models, two of them picked to offer |
-| [hub-settings-machines.png](hub-settings-machines.png) | Hub settings at its Machines tab: that the hub still accepts its shared secret, which one machine uses; two machines with keys of their own, one on the shared secret and one revoked, each with Join code and Revoke…, and New join code |
+| [hub-settings-machines.png](hub-settings-machines.png) | Hub settings at its Machines tab: that the hub still accepts its shared secret, which one machine uses; two machines with keys of their own, one of which reported its usage, one on the shared secret and one revoked, each with Join code and Revoke…, and New join code |
 | [hub-settings-github.png](hub-settings-github.png) | Hub settings at its GitHub tab: the hub's GitHub App, the accounts it is installed on with their repositories, and Choose repositories, App settings on GitHub, Reconnect and Disconnect |
 | [hub-recent.png](hub-recent.png) | The hub's list by the agents' latest changes: the pinned agents, then one list without group headers, the most recent first, and each row's group where it has room |
 | [hub-machines.png](hub-machines.png) | The hub's list By machine in the groups: the pinned agents, then each group with a card per machine: the machine with its version and spend once, a tab per agent with its state's dot, and the picked agent below, one older than the hub |
@@ -164,10 +180,13 @@ device scale factor of 1.
 | [hub-phone.png](hub-phone.png) | The hub's list on a phone: the pinned agents, then the groups |
 | [hub-phone-menu.png](hub-phone-menu.png) | A row's menu on a phone: Pin to top, its group, a new one, and Forget |
 | [hub-muted.png](hub-muted.png) | The list on a phone with an agent's login wait muted |
-| [hub-spend.png](hub-spend.png) | The overview's Spend card: the last 24 hours and 7 days, the agents that spent the most with their machines, and each machine |
-| [hub-tokens.png](hub-tokens.png) | The overview's Tokens card: the last 24 hours and 7 days, by kind, the agents that used the most, each group and each machine |
+| [hub-limits.png](hub-limits.png) | The overview's Limits card: three subscription accounts, the closest to a limit first, one opened to its limits' lines over the last 14 days, and a stale one dimmed |
+| [hub-spend.png](hub-spend.png) | The overview's Spend card: the last 24 hours and 7 days, the agents that spent the most with their machines, and each machine, `dev-2` with all its sessions |
+| [hub-tokens.png](hub-tokens.png) | The overview's Tokens card: the last 24 hours and 7 days, by kind, the agents that used the most, each group and each machine, `dev-2` with all its sessions |
 | [hub-work.png](hub-work.png) | The overview's Work time card: the last 24 hours and 7 days, the agents that worked the most, each group and each machine |
 | [hub-activity.png](hub-activity.png) | The overview's Activity card: each day of the last year shaded by work time, a day's tooltip with its work time, tokens and spend |
+| [hub-trends.png](hub-trends.png) | The overview's Trends card: each day's cost over 30 days stacked by agent, two directories outside Tendyard among them, a day's tooltip, the legend and the year's heatmap |
+| [hub-trends-dark.png](hub-trends-dark.png) | The same Trends card in the dark theme |
 | [hub-drift.png](hub-drift.png) | The overview's Protocol drift card: by agent and CLI version, what the CLIs sent that this Tendyard doesn't understand, which agents see it and how often |
 | [hub-versions.png](hub-versions.png) | The overview's Versions card: how many agents run each instance version, on which machines, and how to update the older ones |
 | [hub-phone-chat.png](hub-phone-chat.png) | An instance open from the hub on a phone, with the way back to the list and its machine's agents |

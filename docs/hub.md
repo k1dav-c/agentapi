@@ -263,7 +263,7 @@ the token.
 
 ### The overview shows what needs attention and where work runs
 
-![The overview: how many need you, a tile per state, and a card for each request](screenshots/hub-desktop.png)
+![The overview: how many need you, a tile per state, then the Limits card with three accounts and the Spend card](screenshots/hub-desktop.png)
 
 With no agent open, the right side says how many agents need you and why. A tile per state (need
 you, working, finished unseen, offline) counts them; pick one to filter the list by that state,
@@ -280,6 +280,8 @@ the year's; Trends': its range's); the browser remembers which cards you folded.
 ![The overview in the dark theme](screenshots/hub-desktop-dark.png)
 
 ### Usage limits
+
+![The Limits card: three subscription accounts, the closest to a limit first; team@example.com opened to its 5-hour and weekly limits over the last 14 days, and an account last seen two days ago, dimmed](screenshots/hub-limits.png)
 
 The **Limits** card, right below the tiles, puts every subscription account the agents run on side
 by side: one row per account, named by its email address (else its organization), with its agent,
@@ -308,7 +310,7 @@ at most one per limit every 10 minutes, for 30 days.
 
 ### Spend
 
-![What the agents spent: the last 24 hours and 7 days, the agents that spent the most, and each machine](screenshots/hub-spend.png)
+![What the agents spent: the last 24 hours and 7 days, the agents that spent the most, and each machine, one with all its sessions](screenshots/hub-spend.png)
 
 Once a minute, each instance works out from its agent's session logs what the agent's sessions in
 its working directory cost over the last 24 hours and the last 7 days, and puts it in its summary
@@ -343,7 +345,7 @@ in one row (**Other 9 machines**). Agents that don't report their machine add up
 
 ### Token usage
 
-![The tokens the agents used: the last 24 hours and 7 days, by kind, the agents that used the most, each group and each machine](screenshots/hub-tokens.png)
+![The tokens the agents used: the last 24 hours and 7 days, by kind, the agents that used the most, each group and each machine, one with all its sessions](screenshots/hub-tokens.png)
 
 The pass that works out the spend also counts the tokens of the same calls: `spend` has them for the last 24 hours
 (`day_tokens`) and 7 days (`week_tokens`), as `input`, `output`, `cache_write` (Anthropic's
@@ -447,6 +449,8 @@ The card counts what the hub kept: a hub that kept its activity from later than 
 that started later. A hub without work in the year says so instead of a card of zeros.
 
 ### Trends
+
+![The Trends card: what the agents spent each day of the last 30 days, stacked by agent with two series of sessions outside Tendyard, a day's tooltip, the legend and the last year as a heatmap](screenshots/hub-trends.png)
 
 Below Activity, the overview's **Trends** card shows what the agents spent, or the tokens they used,
 each day of a range: the last **7 d**, **30 d** or **90 d**, this **Month** or this **Year**, with
@@ -895,7 +899,7 @@ keys you would give each of those machines, and each agent that runs on the prov
 
 ### Machines
 
-![Hub settings at its Machines tab: the hub still accepts its shared secret, used by one machine; two machines with their own keys, one on the shared secret and one revoked, each with Join code and Revoke](screenshots/hub-settings-machines.png)
+![Hub settings at its Machines tab: the hub still accepts its shared secret, used by one machine; two machines with their own keys, one of them reporting its usage, one on the shared secret and one revoked, each with Join code and Revoke](screenshots/hub-settings-machines.png)
 
 **Machines** in the hub's settings lists each machine that joined: **Own key** (with the key's
 fingerprint, when it was issued and when the machine last signed with it), **Shared secret** (a

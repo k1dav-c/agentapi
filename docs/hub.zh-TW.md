@@ -236,7 +236,7 @@ hub 沒有回應時（它停了，或它前面的 proxy 回了錯誤頁），頁
 
 ### 總覽顯示待處理事項與工作分布
 
-![總覽：需要你處理的數量、每種狀態一格，以及每個請求一張卡片](screenshots/hub-desktop.png)
+![總覽：需要你處理的數量、每種狀態一格，接著是列出三個帳號的 Limits 卡片和 Spend 卡片](screenshots/hub-desktop.png)
 
 沒有開啟任何 agent 時，右側會顯示有幾個 agent 需要你、各自為了什麼。每種狀態一格（需要你、工作中、
 已完成未讀、離線），點一下就會依該狀態篩選清單，已選的 agent 種類不變（見[下方](#清單)）。下方每個需要你的 agent 各有一張卡片，寫出它在等什麼（核准
@@ -250,6 +250,8 @@ hub 沒有回應時（它停了，或它前面的 proxy 回了錯誤頁），頁
 ![深色主題的總覽](screenshots/hub-desktop-dark.png)
 
 ### 用量上限
+
+![Limits 卡片：三個訂閱帳號，最接近上限的排前面；team@example.com 展開成它的 5 小時與每週上限最近 14 天的走勢線，另一個帳號兩天前最後出現，顯示為淡色](screenshots/hub-limits.png)
 
 狀態格正下方的 **Limits** 卡片，把 agent 使用的每個訂閱帳號並排列出：每個帳號一列，以電子郵件地址
 （沒有的話用組織）命名，附上它的 agent、方案、哪些 agent 在用它（`3 agents on 2 machines`，以及它使用的
@@ -272,7 +274,7 @@ hub 沒有回應時（它停了，或它前面的 proxy 回了錯誤頁），頁
 
 ### 花費
 
-![agent 的花費：最近 24 小時和 7 天、花最多的 agent，以及各主機](screenshots/hub-spend.png)
+![agent 的花費：最近 24 小時和 7 天、花最多的 agent，以及各主機，其中一台計入它所有的工作階段](screenshots/hub-spend.png)
 
 每個實例每分鐘從 agent 的工作階段紀錄算出工作目錄裡所有工作階段在最近 24 小時和最近
 7 天花了多少，放進摘要（`spend`）。這是換算成 API 的金額：依模型供應商的牌價計算 token，訂閱方案
@@ -301,7 +303,7 @@ scope 仍只算一次，用 agent 的數字。卡片的合計和其他表格仍�
 
 ### Token 用量
 
-![agent 用掉的 token：最近 24 小時和 7 天、各類別、用最多的 agent、各群組和各主機](screenshots/hub-tokens.png)
+![agent 用掉的 token：最近 24 小時和 7 天、各類別、用最多的 agent、各群組和各主機，其中一台計入它所有的工作階段](screenshots/hub-tokens.png)
 
 算花費的同一輪也會算出同一批呼叫的 token：`spend` 裡有最近 24 小時（`day_tokens`）和 7 天
 （`week_tokens`）的 `input`、`output`、`cache_write`（Anthropic 五分鐘和一小時的快取合計）、
@@ -390,6 +392,8 @@ Activity 卡片的上色選項旁有 **Your <year>** 按鈕，會把這一年整
 顯示一張全是零的卡片。
 
 ### 趨勢
+
+![Trends 卡片：最近 30 天 agent 每天的花費，依 agent 分段堆疊，其中兩個系列是在 Tendyard 之外執行的工作階段；某一天的提示、圖例，以及最近一年的熱度圖](screenshots/hub-trends.png)
 
 總覽在 Activity 下方有一張 **Trends** 卡片，顯示一段區間內 agent 每天的花費或 token 用量：最近
 **7 d**、**30 d**、**90 d**，本月（**Month**）或今年（**Year**），旁邊可選 **Cost** 或 **Tokens**。
@@ -761,7 +765,7 @@ hub 用 OpenRouter 的牌價替供應商的模型定價（[價格](providers.zh-
 
 ### 主機
 
-![Hub settings 的 Machines 分頁：hub 仍接受共用密鑰，有一台主機在用；兩台主機有自己的金鑰，一台仍用共用密鑰，一台已撤銷，各有 Join code 和 Revoke](screenshots/hub-settings-machines.png)
+![Hub settings 的 Machines 分頁：hub 仍接受共用密鑰，有一台主機在用；兩台主機有自己的金鑰，其中一台有回報用量，一台仍用共用密鑰，一台已撤銷，各有 Join code 和 Revoke](screenshots/hub-settings-machines.png)
 
 hub 設定裡的 **Machines** 列出每台加入的主機：**Own key**（附金鑰的指紋、核發時間，以及主機最後一次用它
 簽章的時間）、**Shared secret**（過去一天內用 6.1 之前架設的 hub 的共用 secret 送來請求的主機）或
