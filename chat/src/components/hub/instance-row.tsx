@@ -25,12 +25,14 @@ import {formatWork, workSeconds, workTitle} from "@/lib/hub-work";
 import {changedAt, type ListOrder} from "@/lib/hub-order";
 import {shownUpdate, updateAction, updateBadge} from "@/lib/hub-update";
 import {agentCLIVersion, agentUpdateBadge, cliName, shownAgentUpdate} from "@/lib/agent-cli";
+import {instanceDriftKeys} from "@/lib/drift";
 import {cn} from "@/lib/utils";
 import {StatusGlyph, stateTone} from "./status-glyph";
 import {UpdateDialog, UpdateMenuItems, cancelFromHub} from "./update";
 import {UpdateChip} from "./update-chip";
 import {AgentUpdateChip, AgentUpdateDialog, AgentUpdateMenuItems, cancelAgentFromHub} from "./agent-update";
 import {useHubTime} from "./clock";
+import {DriftMark, driftTitle} from "./drift-card";
 import {useHubList, type PinPlace} from "./list-context";
 import {JobChip} from "./issues/job-chip";
 import {VersionTag} from "./version-tag";
@@ -98,6 +100,7 @@ export const InstanceRow = memo(function InstanceRow({instance, order, selected,
   const update = shownUpdate(instance);
   const cliVersion = agentCLIVersion(instance);
   const agentUpdate = shownAgentUpdate(instance);
+  const drift = instanceDriftKeys(instance);
   const id = instance.id;
   return (
     <li className="group/row relative px-2">
@@ -113,7 +116,7 @@ export const InstanceRow = memo(function InstanceRow({instance, order, selected,
           data-hub-row={instance.id}
           onClick={() => actions.select(id)}
           aria-current={selected ? "true" : undefined}
-          aria-label={`${displayName(instance)}, ${stateLabel(instance)}${ago ? `, ${ago}` : ""}: ${doing.text}${olderThanHub(instance, hubVersion) ? ". Older than the hub" : ""}${update ? `. ${updateBadge(update).title}` : ""}${agentUpdate ? `. ${agentUpdateBadge(agentUpdate, cliName(instance.agent_type)).title}` : ""}${pinned ? ". Pinned" : ""}${group ? `. Group: ${group}` : ""}`}
+          aria-label={`${displayName(instance)}, ${stateLabel(instance)}${ago ? `, ${ago}` : ""}: ${doing.text}${olderThanHub(instance, hubVersion) ? ". Older than the hub" : ""}${update ? `. ${updateBadge(update).title}` : ""}${agentUpdate ? `. ${agentUpdateBadge(agentUpdate, cliName(instance.agent_type)).title}` : ""}${drift ? `. ${driftTitle(drift)}` : ""}${pinned ? ". Pinned" : ""}${group ? `. Group: ${group}` : ""}`}
           className="flex min-w-0 flex-1 items-start gap-3 rounded-xl py-3 pr-1 pl-3.5 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
         >
           <StatusGlyph state={state} finished={finishedAt(instance)} className="mt-[3px]" />
@@ -143,6 +146,7 @@ export const InstanceRow = memo(function InstanceRow({instance, order, selected,
                   {cliVersion}
                 </span>
               )}
+              {drift > 0 && <DriftMark count={drift} />}
               {instance.hostname && (
                 <>
                   <span aria-hidden="true" className="text-muted-foreground/40">·</span>

@@ -13,6 +13,7 @@ import (
 	"github.com/spf13/viper"
 
 	"github.com/coder/agentapi/lib/accounts"
+	"github.com/coder/agentapi/lib/drift"
 	"github.com/coder/agentapi/lib/filelock"
 	"github.com/coder/agentapi/lib/gitdraft"
 	"github.com/coder/agentapi/lib/httpapi"
@@ -44,6 +45,9 @@ type runningAgent struct {
 	// accounts are the accounts the agent can switch between (Claude
 	// Code, Codex); nil for the others.
 	accounts httpapi.Accounts
+	// drift collects what the agent's CLI sends and its logs hold that
+	// AgentAPI doesn't understand.
+	drift *drift.Collector
 }
 
 // startAgent prepares the agent's adapter factory for cwd. Nothing is
@@ -59,6 +63,7 @@ func startAgent(opts serverOptions, cwd string, logger *slog.Logger) (*runningAg
 			Update:  agentUpdate(opts.agentType, opts.agent, logger),
 		},
 		gitDraft: gitDraftAgent(opts.agentType, opts.agent),
+		drift:    drift.New(nil),
 	}
 	if agentSpecs[opts.agentType].providers {
 		agent.providers = provider.NewSource(userConfigPath(viper.GetViper()), nil)
@@ -73,6 +78,7 @@ func startAgent(opts serverOptions, cwd string, logger *slog.Logger) (*runningAg
 		Args:    opts.agentArgs,
 		CWD:     cwd,
 		Logger:  logger,
+		Drift:   agent.drift,
 	}
 	if agent.proxy != nil {
 		config.ProviderProxy = agent.proxy

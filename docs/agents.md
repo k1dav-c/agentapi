@@ -728,6 +728,34 @@ one at a time, under a lock in `~/.cache/agentapi`; an update that takes over 3 
 See [Opted-in instances update their agent CLI through the API](api.md#updating-the-agent-cli) for
 the API.
 
+<a id="protocol-drift"></a>
+
+## Protocol drift shows when an agent CLI changes what it sends
+
+Agent CLIs change their protocols from release to release. When Claude Code, Codex, Pi or
+Antigravity CLI sends something its adapter doesn't understand, Tendyard keeps working and records
+it as drift:
+
+- a record, notification or update of a type the adapter doesn't know (`unknown`);
+- a field of another type than the adapter expects, which it leaves out of the record (`changed`);
+- a record it can't decode at all (`undecodable`), or behavior it works around (`unexpected`);
+- in the agent's session logs, a record of a type the parser doesn't know (`log_unknown`), a line
+  that isn't JSON (`log_undecodable`), or a model call without a model or usage, which then costs
+  nothing (`log_call`).
+
+Each instance keeps the last 64 keys it saw, with the agent, the CLI version, a short key (the
+record type or method, or the record and field, such as `assistant message.usage`), how often and
+when it saw each. The Explorer's Session tab notes them under the agent CLI's version
+(**Claude Code 2.1.346 sent 2 things this Tendyard doesn't understand**, the keys in a
+disclosure). The [hub](hub.md#protocol-drift) adds up every instance's, and the API has them in
+[`GET /drift` and the summary](api.md#watching-many-instances). The log has a Warn line the first
+time an instance sees a key, then at most once an hour for it.
+
+Drift is usually harmless: the adapter skips what it doesn't know. When a new CLI version shows
+drift on several instances, a newer Tendyard may read it; until then, a feature that depends on it
+(a usage figure, a turn's end) may be missing. The native-demo agent simulates drift when a
+message has the word `drift`.
+
 ## Claude Code
 
 Tendyard runs `claude -p` headless with stream-json on stdin and stdout. Tool calls carry their

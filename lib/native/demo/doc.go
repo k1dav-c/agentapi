@@ -27,6 +27,10 @@
 //     expired, as after an hour away
 //   - "delegate": the agent hands a task to a subagent with Claude Code's
 //     Agent tool
+//   - "drift": the agent sends a notification of an unknown type and a
+//     field of another type, as a changed CLI would: protocol drift,
+//     which shows in the summary, GET /drift and on the hub (as CLI
+//     version DriftVersion)
 //   - "crash": the agent's process exits with an error mid-turn. Tendyard
 //     starts it again on its session.
 //   - "crashloop": the same, and the session can't be resumed any more:

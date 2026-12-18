@@ -1,13 +1,16 @@
 package claude
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/coder/agentapi/internal/protorecord"
 	"github.com/coder/agentapi/internal/protorecord/protoreplay"
 	"github.com/coder/agentapi/lib/agentstate"
+	"github.com/coder/agentapi/lib/drift"
 	"github.com/coder/agentapi/lib/native"
 )
 
@@ -116,4 +119,38 @@ func TestRecordedResume(t *testing.T) {
 	require.Len(t, r.Commands, 2)
 	assert.Contains(t, r.Commands[1].Args, "--resume="+r.Sink.State().Refs[0])
 	assert.Equal(t, []string{"ok", "kiwi"}, r.Replies())
+}
+
+// A record type Claude Code sends that the adapter doesn't know reaches the
+// server's drift collector, with the CLI's version from initialize.
+func TestRecordedUnknownRecordIsCollected(t *testing.T) {
+	t.Parallel()
+	f, err := protorecord.Load("testdata/recorded/plain.ndjson")
+	require.NoError(t, err)
+	edited := false
+	for i, r := range f.Records {
+		if r.Dir == protorecord.DirOut && strings.Contains(r.Line, `"type":"rate_limit_event"`) {
+			f.Records[i].Line = strings.Replace(r.Line, `"type":"rate_limit_event"`, `"type":"rate_limit_event_v2"`, 1)
+			edited = true
+			break
+		}
+	}
+	require.True(t, edited)
+	collector := drift.New(nil)
+	r := protoreplay.RunFixture(t, f, protoreplay.Options{
+		Factory: func(env protoreplay.Env) (native.Factory, error) {
+			return NewFactory(Config{
+				Program: "claude", Args: env.Args, CWD: env.CWD, Env: []string{}, Logger: env.Logger,
+				StartProcess: env.Start, AuthStatus: loggedIn, Drift: collector,
+			})
+		},
+		AllowWarnings: []string{"rate_limit_event_v2"},
+	})
+	assert.Equal(t, []string{"pong"}, r.Replies())
+	entries := collector.Entries()
+	require.Len(t, entries, 1)
+	assert.Equal(t, agentstate.DriftUnknown, entries[0].Kind)
+	assert.Equal(t, "claude", entries[0].Agent)
+	assert.Equal(t, "2.1.346", entries[0].Version)
+	assert.Equal(t, "rate_limit_event_v2", entries[0].Key)
 }

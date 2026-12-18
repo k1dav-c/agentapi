@@ -615,6 +615,30 @@ Tendyard 會回報 agent CLI 的版本，也能直接更新它。版本取自 CL
 `allow-update: true`。執行同一個 CLI 的多個實例會輪流更新，鎖放在 `~/.cache/agentapi`；超過 3 分鐘
 的更新會失敗。API 見[允許更新的實例可透過 API 更新 agent CLI](api.zh-TW.md#更新-agent-cli)。
 
+<a id="協定漂移"></a>
+
+## 協定漂移顯示 agent CLI 改了它送出的內容
+
+Agent CLI 的協定會隨版本改變。Claude Code、Codex、Pi 或 Antigravity CLI 送出 adapter 看不懂的
+內容時，Tendyard 會照常運作，並把它記成漂移（drift）：
+
+- adapter 不認得類型的紀錄、通知或更新（`unknown`）；
+- 型別和 adapter 預期不同的欄位，adapter 會略過這個欄位、保留其餘內容（`changed`）；
+- 完全無法解碼的紀錄（`undecodable`），或 adapter 需要繞過的行為（`unexpected`）；
+- agent 的工作階段紀錄檔中，解析器不認得類型的紀錄（`log_unknown`）、不是 JSON 的行
+  （`log_undecodable`），或沒有模型或用量、因此算不出花費的模型呼叫（`log_call`）。
+
+每個實例保留最近看到的 64 個 key，記下 agent、CLI 版本、簡短的 key（紀錄類型或方法，或是紀錄
+加欄位，例如 `assistant message.usage`）、出現次數，以及第一次和最後一次看到的時間。Explorer
+的 Session 分頁會在 agent CLI 版本下方提示（**Claude Code 2.1.346 sent 2 things this Tendyard
+doesn't understand**，展開可看各個 key）。[hub](hub.zh-TW.md#協定漂移) 會彙整所有實例的漂移，
+API 則透過 [`GET /drift` 和摘要](api.zh-TW.md#監看多個實例)提供。實例第一次看到某個 key 時
+會在 log 寫一行 Warn，之後同一個 key 每小時最多一行。
+
+漂移通常無害：adapter 會略過看不懂的內容。新的 CLI 版本在多個實例上出現漂移時，較新的 Tendyard
+可能已經能讀取；在那之前，依賴這些內容的功能（例如某個用量數字或回合結束）可能會缺少。訊息中
+含有 `drift` 這個字時，native-demo agent 會模擬漂移。
+
 ## Claude Code
 
 Tendyard 會以 headless 模式執行 `claude -p`，stdin 和 stdout 都使用 stream-json。工具

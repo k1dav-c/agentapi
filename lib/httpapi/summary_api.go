@@ -16,7 +16,7 @@ type SummaryResponse struct {
 
 // summaryAPI serves the summary a client that watches many AgentAPIs
 // shows of this one; refresh brings what isn't kept up to date by events
-// (the providers' health) up to date first.
+// (the providers' health, the drift) up to date first.
 type summaryAPI struct {
 	emitter *convstate.EventEmitter
 	refresh func()
@@ -33,7 +33,10 @@ func (a *summaryAPI) markSeen(_ context.Context, _ *struct{}) (*SummaryResponse,
 }
 
 func (s *Server) registerSummaryRoutes() {
-	a := &summaryAPI{emitter: s.emitter, refresh: s.providers.refreshHealth}
+	a := &summaryAPI{emitter: s.emitter, refresh: func() {
+		s.providers.refreshHealth()
+		s.drift.refresh()
+	}}
 	huma.Post(s.api, "/tasks/seen", a.markSeen, func(o *huma.Operation) {
 		o.Summary = "Mark the tasks seen"
 		o.Description = "Records that a client showed the conversation to the user now, so the tasks that ended " +

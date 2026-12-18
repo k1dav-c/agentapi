@@ -107,6 +107,9 @@ const API_CALLS = [
   "getAgentCLI",
   "updateAgent",
   "cancelAgentUpdate",
+  // GET /drift: what the agent sent that Tendyard doesn't understand
+  // (the Session tab's DriftNotice).
+  "getDrift",
   // POST /tasks/seen: the user saw the conversation (SeenMarker).
   "markSeen",
   // GET, PUT /webhook and POST /webhook/test: pushing events to a receiver.

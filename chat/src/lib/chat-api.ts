@@ -10,6 +10,7 @@ import type {components, paths} from "./api-schema";
 import {ApiError, jsonInit, refusal} from "./http";
 import type {StatusChangeEvent} from "./events";
 import {parseAgentCLI, type AgentCLI, type AgentUpdateWhen} from "./agent-cli";
+import type {DriftEntry} from "./drift";
 import type {GitChanges, GitDraft, GitDraftKind} from "./git-changes";
 
 export interface UploadOptions {
@@ -312,6 +313,14 @@ export function createChatAPI(baseURL: string) {
     async getAgentCLI(): Promise<AgentCLI | undefined> {
       const data = await jsonRequest<{agent_cli?: unknown} | undefined>(route("GET", "/status"), {fallback: "Failed to read the agent's version"});
       return parseAgentCLI(data?.agent_cli);
+    },
+
+    // The protocol drift: what the agent's CLI sent, or its session logs
+    // held, that this Tendyard doesn't understand (GET /drift); none from
+    // a server from before it, which answers 404.
+    async getDrift(): Promise<DriftEntry[]> {
+      const data = await jsonRequest<{drift?: DriftEntry[]} | undefined>(route("GET", "/drift"), {fallback: "Failed to read the protocol drift"});
+      return Array.isArray(data?.drift) ? data.drift : [];
     },
 
     // Updates the agent's CLI and restarts the agent into it, once it is

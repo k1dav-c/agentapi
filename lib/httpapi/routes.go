@@ -97,6 +97,7 @@ func (s *Server) registerRoutes(opts routeOptions) {
 	s.registerConversationRoutes()
 	s.registerTaskRoutes()
 	s.registerSummaryRoutes()
+	s.registerDriftRoutes()
 	s.registerUpdateRoutes()
 	s.registerAgentUpdateRoutes()
 	s.registerWebhookRoutes()

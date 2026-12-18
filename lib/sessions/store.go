@@ -13,6 +13,7 @@ import (
 
 	"github.com/coder/agentapi/lib/agentlog"
 	"github.com/coder/agentapi/lib/agentlog/codexlog"
+	"github.com/coder/agentapi/lib/drift"
 	"github.com/coder/agentapi/lib/pricing"
 	"github.com/coder/agentapi/lib/provider"
 	"github.com/coder/agentapi/lib/providerlog"
@@ -90,6 +91,9 @@ type Config struct {
 	// model costs that, before Prices. They are read at each reading of
 	// the costs, which prices the calls again when they change.
 	ProviderPrices func() provider.PriceTable
+	// Drift collects what the logs hold that their format doesn't know;
+	// nil collects nothing.
+	Drift *drift.Collector
 }
 
 // The bounds of what a Store keeps of the logs it read: past them, it

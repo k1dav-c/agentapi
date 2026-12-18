@@ -12,6 +12,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/coder/agentapi/lib/agentstate"
+	"github.com/coder/agentapi/lib/drift"
 	"github.com/coder/agentapi/lib/pricing"
 )
 
@@ -169,6 +171,38 @@ func TestStoreReportsFormatDrift(t *testing.T) {
 	_, err = store.List(10)
 	require.NoError(t, err)
 	assert.Equal(t, 1, strings.Count(out.String(), "level=WARN"), "once per log")
+}
+
+// With a collector, the drift of every log goes to it, each record type
+// counted once per line, and a key the server saw already isn't logged
+// again for another log.
+func TestStoreCollectsFormatDrift(t *testing.T) {
+	config := t.TempDir()
+	t.Setenv("CLAUDE_CONFIG_DIR", config)
+	for _, id := range []string{"s1", "s2"} {
+		writeLog(t, filepath.Join(config, "projects", "-w", id+".jsonl"), time.Now(),
+			`{"type":"user","timestamp":"2026-10-20T10:00:00.000Z","sessionId":"`+id+`","version":"2.9.0","message":{"role":"user","content":"Hi"}}`,
+			`{"type":"brand-new","sessionId":"`+id+`"}`)
+	}
+	var out strings.Builder
+	collector := drift.New(nil)
+	store, err := New("claude", "/w", Config{Logger: slog.New(slog.NewTextHandler(&out, nil)), Drift: collector})
+	require.NoError(t, err)
+	_, err = store.Costs()
+	require.NoError(t, err)
+	assert.Equal(t, 1, strings.Count(out.String(), "level=WARN"), "the second log's brand-new is known already: %s", out.String())
+	entries := collector.Entries()
+	require.Len(t, entries, 1)
+	assert.Equal(t, agentstate.DriftLogUnknown, entries[0].Kind)
+	assert.Equal(t, "claude", entries[0].Agent)
+	assert.Equal(t, "2.9.0", entries[0].Version)
+	assert.Equal(t, "brand-new", entries[0].Key)
+	assert.Equal(t, 2, entries[0].Count)
+
+	appendLines(t, filepath.Join(config, "projects", "-w", "s1.jsonl"), `{"type":"brand-new","sessionId":"s1"}`+"\n")
+	_, err = store.Costs()
+	require.NoError(t, err)
+	assert.Equal(t, 3, collector.Entries()[0].Count, "only the new line counts")
 }
 
 // Stores of one agent in one directory, through a link to it or not, read

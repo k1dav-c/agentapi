@@ -84,6 +84,7 @@ Each package links to its `doc.go`.
 | [`lib/native/*`](lib/native/agentio/doc.go) | One adapter per agent (`claude`, `codex`, `pi`, `agy`, `demo`) and their shared `agentio`, `jsonrpc`, `procutil`, `nativetest` |
 | [`lib/agentlog`](lib/agentlog/doc.go) | Session-log formats, one subpackage per agent |
 | [`lib/sessions`](lib/sessions/doc.go) | Earlier sessions, subagents and costs, read from the logs |
+| [`lib/drift`](lib/drift/doc.go) | Protocol drift: what the agent and its logs sent that Tendyard doesn't understand |
 | [`lib/pricing`](lib/pricing/doc.go) | Model prices and the cost of a call |
 | [`lib/provider`](lib/provider/doc.go) | Model providers: the config file's and the hub's, with prices |
 | [`lib/providerproxy`](lib/providerproxy/doc.go) | The local proxy that keeps provider keys away from agents |

@@ -178,7 +178,11 @@ Tendyard，用[Handoff 把待處理請求交給其他用戶端回覆](#人工回
   代理回應得如何：`provider`、`requests`、`failures`（沒有回應、5xx、429、回應中途斷掉）、
   `client_errors`（其他 4xx）、`first_byte_p50_ms` 與 `first_byte_p95_ms`（最近 100 次非失敗的回應）、
   `last_success_at` 和 `last_failure`（`at`、`kind`、`status`、`message`），每 30 秒計算一次；
-  `GET /settings` 在每個供應商的 `health` 也有相同的內容。
+  `GET /settings` 在每個供應商的 `health` 也有相同的內容。`drift` 列出
+  [協定漂移](agents.zh-TW.md#協定漂移)：Tendyard 啟動以來，agent CLI 送出或工作階段紀錄檔中
+  這個 Tendyard 看不懂的內容，每筆有 `kind`、`agent`、`version`、`key`、`count`、`first_seen` 和
+  `last_seen`。沒有漂移時省略；新的 key 會立刻出現，同一個 key 再次出現最多每 30 秒更新一次。
+  `GET /drift` 為實例自己的用戶端回傳同樣的清單（`drift`，沒有時是空陣列）。
 - `attention` 依優先順序標示需要使用者處理的原因：`login`、`request`（核准、提問或計畫）、
   `limit`（用量限制使回合停止）、`exited`，或 `none`。
 - `GET /events?only=summary` 在連線時及摘要變動時送出 `summary_update`，另有心跳。
@@ -529,6 +533,7 @@ hub，或 `agentapi hub join` 寫入的 hub。
 | `GET /title` | 工作階段的可讀標題 |
 | `GET /events` | Server-sent events；`?sync=1` 會在重新連線時增量重播，並送出任務與佇列的更新；`?only=summary` 只送摘要 |
 | `GET /summary` | 監看多個實例的用戶端要顯示的內容：instance、狀態、attention、標題、最新任務、請求、佇列、用量；見[每個實例一條摘要串流即可集中監看](#監看多個實例) |
+| `GET /drift` | [協定漂移](agents.zh-TW.md#協定漂移)：agent CLI 送出或工作階段紀錄檔中這個 Tendyard 看不懂的內容，依 agent、版本、類型和 key 列出 |
 | `GET /tasks` | 對話的[任務把每個提示與它啟動的工作放在一起](#任務)，預設是最近 20 個：你的每則訊息和 agent 處理它的回合 |
 | `POST /tasks/seen` | 替所有用戶端把任務標為已讀：摘要的 `unread` 會是 false，直到下一個任務結束 |
 | `GET /workspace` | Tendyard 在 Coder workspace 中執行時，該 workspace 的網址 |

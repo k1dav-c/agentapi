@@ -80,7 +80,7 @@ flowchart TB
 | 伺服器與 HTTP | [`lib/httpapi`](../lib/httpapi/)（路由、佇列、模組）、[`lib/httpmw`](../lib/httpmw/)（server 和 hub 共用的部分：Host 與來源檢查、壓縮、內嵌的聊天介面和它的 CSP） |
 | 對話狀態 | [`lib/convstate`](../lib/convstate/)（emitter）、[`lib/conversation`](../lib/conversation/)、[`lib/transcript`](../lib/transcript/)、[`lib/agentstate`](../lib/agentstate/)（native agent 回報的值；末端套件） |
 | Agent | [`lib/native`](../lib/native/) 和每個 adapter 各一個套件（`claude`、`codex`、`pi`、`agy`、`demo`），以及 [`agentio`](../lib/native/agentio/)、[`jsonrpc`](../lib/native/jsonrpc/)、[`procutil`](../lib/native/procutil/)、[`nativetest`](../lib/native/nativetest/) |
-| 工作階段與花費 | [`lib/agentlog`](../lib/agentlog/)（每個 agent 一種紀錄格式）、[`lib/sessions`](../lib/sessions/)、[`lib/pricing`](../lib/pricing/) |
+| 工作階段與花費 | [`lib/agentlog`](../lib/agentlog/)（每個 agent 一種紀錄格式）、[`lib/sessions`](../lib/sessions/)、[`lib/pricing`](../lib/pricing/)、[`lib/drift`](../lib/drift/)（協定漂移） |
 | 供應商與帳號 | [`lib/provider`](../lib/provider/)、[`lib/providerproxy`](../lib/providerproxy/)、[`lib/providerlog`](../lib/providerlog/)、[`lib/accounts`](../lib/accounts/)、[`lib/agenthome`](../lib/agenthome/)、[`lib/procenv`](../lib/procenv/) |
 | 持久保存 | [`lib/statedb`](../lib/statedb/)（對話）、[`lib/hubdb`](../lib/hubdb/)（hub）、[`lib/writeretry`](../lib/writeretry/)、[`lib/atomicfile`](../lib/atomicfile/)、[`lib/filelock`](../lib/filelock/) |
 | 工作目錄 | [`lib/workspacefs`](../lib/workspacefs/)、[`lib/gitdraft`](../lib/gitdraft/)、[`lib/htmlpreview`](../lib/htmlpreview/)、[`lib/shellterm`](../lib/shellterm/) |
@@ -245,7 +245,10 @@ type Factory func(resume Resume) (Adapter, error)
   不能回頭呼叫對話。
 - **格式漂移。**每種紀錄格式只在一個地方解碼（[`lib/agentlog`](../lib/agentlog/)），adapter、歷史和
   花費共用。adapter 寬鬆地解碼協定：型別變了的欄位會略過，而不是丟掉整筆紀錄，因為弄丟回合結束會讓回合
-  永遠停在進行中。不認得的紀錄、變了的欄位和異常行為，各以 Warn 記錄一次，附上 CLI 版本。
+  永遠停在進行中。不認得的紀錄、變了的欄位、異常行為，以及工作階段紀錄檔中不認得的紀錄，都會交給
+  伺服器唯一的收集器（[`lib/drift`](../lib/drift/)），附上 agent、CLI 版本和簡短的 key。它保留 64 個
+  key 和各自的次數與時間，提供摘要的 `drift` 和 `GET /drift`，hub 再彙整整個機群；每個 key 第一次出現時
+  以 Warn 記錄，之後每小時最多一次。
 - **行程。**[`procutil`](../lib/native/procutil/) 在獨立的行程群組中啟動 agent，使用
   [`lib/procenv`](../lib/procenv/) 的環境。每個 agent 有一個迴圈 goroutine 讀取輸出並呼叫 Sink。停止
   agent 前，adapter 會中斷進行中的回合並最多等 3 秒，免得工作階段紀錄停在沒有結果的工具呼叫上。停止時
@@ -348,7 +351,7 @@ Claude Code 和 Codex 把登入和狀態放在一個目錄中，可以用變數�
 - 使用者訊息開始一個任務；任務期間加入的訊息會 steer 它。agent 閒置且沒有開著的請求時，任務在 3 秒的
   寬限後結束，讓工作有機會繼續。結構化訊息送達時取得進行中任務的 `task_id`。
 - emitter 為同時監看多個實例的用戶端維護摘要：狀態、`attention`（agent 為什麼需要使用者）、標題、最新
-  任務、請求、佇列、用量、`spend` 和 `unread`。每次變更重算一次，只有內容不同時才把 `summary_update` 送到
+  任務、請求、佇列、用量、`spend`、`drift` 和 `unread`。每次變更重算一次，只有內容不同時才把 `summary_update` 送到
   `/events?only=summary`。伺服器每分鐘從工作階段紀錄算一次 `spend`，也依供應商分開；它的 `scope` 讓 hub
   把讀同一批紀錄的兩個實例只算一次。`POST /tasks/seen` 記錄用戶端最後一次顯示對話的時間。
 - [`lib/webhook`](../lib/webhook/) 像 `/events` 用戶端一樣訂閱 emitter，把它的事件轉成 `task.*`、

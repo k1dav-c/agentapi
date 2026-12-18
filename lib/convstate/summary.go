@@ -2,6 +2,7 @@ package convstate
 
 import (
 	"reflect"
+	"slices"
 
 	"github.com/coder/agentapi/lib/agentstate"
 	"github.com/coder/agentapi/lib/instanceapi"
@@ -48,6 +49,7 @@ func (e *EventEmitter) summaryLocked() instanceapi.SummaryBody {
 		summary.Update = &update
 	}
 	summary.ProviderHealth = instanceapi.CloneProviderHealth(e.summary.providerHealth)
+	summary.Drift = slices.Clone(e.summary.drift)
 	for _, r := range e.requests {
 		if r.Status != agentstate.RequestStatusPending {
 			continue
@@ -140,6 +142,21 @@ func (e *EventEmitter) SetProviderHealth(health []instanceapi.SummaryProviderHea
 	e.summary.changed = true
 }
 
+// SetDrift records what the agent sent that AgentAPI doesn't understand,
+// and sends the summary if that changed.
+func (e *EventEmitter) SetDrift(drift []agentstate.DriftEntry) {
+	e.mu.Lock()
+	defer e.unlock()
+	if len(drift) == 0 {
+		drift = nil
+	}
+	if slices.Equal(e.summary.drift, drift) {
+		return
+	}
+	e.summary.drift = slices.Clone(drift)
+	e.summary.changed = true
+}
+
 // SummaryChanged sends the summary if it changed by something outside the
 // conversation (the instance's settings).
 func (e *EventEmitter) SummaryChanged() {
@@ -165,6 +182,9 @@ type summaryFeed struct {
 	// providerHealth is how the providers answered (startProviderHealth);
 	// nil without calls.
 	providerHealth []instanceapi.SummaryProviderHealth
+	// drift is the protocol drift (httpapi's driftReporter); nil without
+	// any.
+	drift []agentstate.DriftEntry
 }
 
 // sendSummaryLocked sends the summary if the state changed since it was
