@@ -251,4 +251,11 @@ type ProviderRun struct {
 }
 
 // Factory creates an adapter that opens the session resume says.
+//
+// The conversation calls it with Conversation.mu held, so a factory only
+// builds the adapter: it returns quickly, does no blocking I/O (no process,
+// no listener or network call, no file read, no provider proxy endpoint)
+// and never calls back into the Conversation. Such work belongs in the
+// adapter's Start, which runs without the lock. factories_test.go checks
+// the real factories.
 type Factory func(resume Resume) (Adapter, error)
