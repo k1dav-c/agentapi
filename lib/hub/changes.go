@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/coder/agentapi/lib/hub/activity"
+	"github.com/coder/agentapi/lib/hub/usage"
 	"github.com/coder/agentapi/lib/instanceapi"
 )
 
@@ -28,7 +29,8 @@ const (
 	changeSettings
 	// changeWork: a span of work of who, from start to end, ended.
 	changeWork
-	// changeSpend: a summary of who listed other spend hours (spend).
+	// changeSpend: a summary of who has another spend (spend), with a
+	// scope; its hours may be none.
 	changeSpend
 )
 
@@ -55,7 +57,9 @@ type change struct {
 	readAt   string
 	settings hubSettings
 	// who, start and end are changeWork's; who and spend changeSpend's.
+	// subject is who as the usage history has it.
 	who        activity.Who
+	subject    usage.Subject
 	start, end time.Time
 	spend      *instanceapi.SummarySpend
 }

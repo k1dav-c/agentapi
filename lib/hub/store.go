@@ -17,7 +17,6 @@ import (
 	"github.com/coder/quartz"
 	"github.com/danielgtaylor/huma/v2"
 
-	"github.com/coder/agentapi/lib/hub/activity"
 	"github.com/coder/agentapi/lib/hubdb"
 	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/util"
@@ -480,12 +479,12 @@ func (s *store) close() error {
 // workLogs calls add with each span of work the instances' logs have, for
 // the activity to take what it didn't count (activity.AddWork): all of it
 // the first time, the spans a hub that was killed didn't add.
-func (s *store) workLogs(add func(who activity.Who, start, end time.Time)) {
+func (s *store) workLogs(add func(i *Instance, start, end time.Time)) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, i := range s.sortedLocked() {
 		for _, span := range i.work.spans {
-			add(whoOf(i), span.start, span.end)
+			add(i, span.start, span.end)
 		}
 	}
 }
@@ -585,7 +584,8 @@ func (s *store) update(id string, create bool, apply func(*Instance)) (Instance,
 		span := i.work.spans[len(i.work.spans)-1]
 		s.emitLocked(storeChange(changeWork, now, i, func(c *change) { c.start, c.end = span.start, span.end }))
 	}
-	if spend := spendHours(i.Summary); spend != nil && (summary == nil || summary.Spend == nil || !summary.Spend.Equal(*spend)) {
+	// A scope without hours too: the usage history backfills it.
+	if spend := scopedSpend(i.Summary); spend != nil && (summary == nil || summary.Spend == nil || !summary.Spend.Equal(*spend)) {
 		s.emitLocked(storeChange(changeSpend, now, i, func(c *change) { c.spend = spend }))
 	}
 	s.touchLocked(id)
@@ -601,7 +601,7 @@ func (s *store) update(id string, create bool, apply func(*Instance)) (Instance,
 // storeChange is a change of kind of the instance i at now, as the
 // activity takes it (who), set up further by set.
 func storeChange(kind changeKind, now time.Time, i *Instance, set func(*change)) change {
-	c := change{kind: kind, at: now, who: whoOf(i)}
+	c := change{kind: kind, at: now, who: whoOf(i), subject: subjectOf(i)}
 	set(&c)
 	return c
 }
@@ -822,6 +822,14 @@ func (s *store) emitEachLocked(changed []*Instance, except *Instance) {
 			s.emitLocked(change{kind: changeInstance, instance: *i, before: copyOf(i), shown: true})
 		}
 	}
+}
+
+// scopedSpend is the spend of summary when it has a scope; nil otherwise.
+func scopedSpend(summary *instanceapi.SummaryBody) *instanceapi.SummarySpend {
+	if summary == nil || summary.Spend == nil || summary.Spend.Scope == "" {
+		return nil
+	}
+	return summary.Spend
 }
 
 // spendHours is the spend of summary when it lists its hours; nil

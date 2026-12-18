@@ -2260,6 +2260,198 @@
         "title": "Transport",
         "type": "string"
       },
+      "UsageDay": {
+        "additionalProperties": false,
+        "properties": {
+          "date": {
+            "description": "The day, YYYY-MM-DD.",
+            "type": "string"
+          },
+          "series": {
+            "description": "The day's figures of each series with any, by key.",
+            "items": {
+              "$ref": "#/components/schemas/UsagePoint"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "tokens": {
+            "$ref": "#/components/schemas/SummaryTokens",
+            "description": "The tokens of the calls usd adds up."
+          },
+          "usd": {
+            "description": "API-equivalent cost in USD at list prices; each scope once.",
+            "format": "double",
+            "type": "number"
+          },
+          "work_seconds": {
+            "description": "How long the agents worked, as the hub saw it, each one's time added up. Not split by provider or model.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "date",
+          "usd",
+          "tokens",
+          "work_seconds"
+        ],
+        "type": "object"
+      },
+      "UsageFigures": {
+        "additionalProperties": false,
+        "properties": {
+          "tokens": {
+            "$ref": "#/components/schemas/SummaryTokens",
+            "description": "The tokens of the calls usd adds up."
+          },
+          "usd": {
+            "description": "API-equivalent cost in USD at list prices; each scope once.",
+            "format": "double",
+            "type": "number"
+          },
+          "work_seconds": {
+            "description": "How long the agents worked, as the hub saw it, each one's time added up. Not split by provider or model.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "usd",
+          "tokens",
+          "work_seconds"
+        ],
+        "type": "object"
+      },
+      "UsageHistory": {
+        "additionalProperties": false,
+        "properties": {
+          "by": {
+            "description": "What series split the days: agent, type, machine, provider, model or group; missing for none.",
+            "type": "string"
+          },
+          "days": {
+            "description": "Each day of the range, the earliest first.",
+            "items": {
+              "$ref": "#/components/schemas/UsageDay"
+            },
+            "type": "array"
+          },
+          "from": {
+            "description": "The first day, YYYY-MM-DD.",
+            "type": "string"
+          },
+          "range": {
+            "description": "The range: 7d, 30d, 90d or 365d (the last days, today included), month (this month) or year (this year).",
+            "type": "string"
+          },
+          "series": {
+            "description": "The series of by, the most spent first, then the most tokens, then the most work; none without by.",
+            "items": {
+              "$ref": "#/components/schemas/UsageSeries"
+            },
+            "type": "array"
+          },
+          "since": {
+            "description": "The first day the hub has any usage of, YYYY-MM-DD in the time zone; empty when it has none.",
+            "type": "string"
+          },
+          "time_zone": {
+            "description": "The time zone of the days.",
+            "type": "string"
+          },
+          "to": {
+            "description": "The last day, today, YYYY-MM-DD.",
+            "type": "string"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/UsageFigures",
+            "description": "The figures of the whole range."
+          }
+        },
+        "required": [
+          "range",
+          "time_zone",
+          "from",
+          "to",
+          "since",
+          "totals",
+          "series",
+          "days"
+        ],
+        "type": "object"
+      },
+      "UsagePoint": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "description": "The series' key.",
+            "type": "string"
+          },
+          "tokens": {
+            "$ref": "#/components/schemas/SummaryTokens",
+            "description": "The tokens of the calls usd adds up."
+          },
+          "usd": {
+            "description": "API-equivalent cost in USD at list prices; each scope once.",
+            "format": "double",
+            "type": "number"
+          },
+          "work_seconds": {
+            "description": "How long the agents worked, as the hub saw it, each one's time added up. Not split by provider or model.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "key",
+          "usd",
+          "tokens",
+          "work_seconds"
+        ],
+        "type": "object"
+      },
+      "UsageSeries": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "description": "What identifies the series: the agent's machine and name (machine/name), the agent type, the machine, the provider's ID (default for the agent's own), the model or the group; empty when not reported (no group, a model an older instance didn't say).",
+            "type": "string"
+          },
+          "label": {
+            "description": "The series' name: the agent's name, the agent type's display name, else the key.",
+            "type": "string"
+          },
+          "machine": {
+            "description": "The agent's machine, for by=agent.",
+            "type": "string"
+          },
+          "tokens": {
+            "$ref": "#/components/schemas/SummaryTokens",
+            "description": "The tokens of the calls usd adds up."
+          },
+          "usd": {
+            "description": "API-equivalent cost in USD at list prices; each scope once.",
+            "format": "double",
+            "type": "number"
+          },
+          "work_seconds": {
+            "description": "How long the agents worked, as the hub saw it, each one's time added up. Not split by provider or model.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "usd",
+          "tokens",
+          "work_seconds"
+        ],
+        "type": "object"
+      },
       "WebPushKeys": {
         "additionalProperties": false,
         "properties": {

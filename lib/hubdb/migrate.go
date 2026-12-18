@@ -55,6 +55,36 @@ CREATE TABLE activity_jobs (job TEXT PRIMARY KEY, round INTEGER NOT NULL, state 
 -- The webhook deliveries the hub took, until their signature expires.
 CREATE TABLE deliveries (id TEXT PRIMARY KEY, expires INTEGER NOT NULL);
 CREATE INDEX deliveries_expires ON deliveries (expires);`,
+	// The usage history (lib/hub/usage): what each spend scope spent, by
+	// model provider and model, hour by hour (UTC) for two weeks and day by
+	// day after, and each instance's work time the same way. source says
+	// who reported a row: instance (a Tendyard instance's summary) or
+	// backfill (its session logs, read once); the scopes' machine and
+	// source leave room for another reporter, such as a machine's
+	// launcher.
+	`CREATE TABLE usage_scopes (
+	scope TEXT PRIMARY KEY, source TEXT NOT NULL, instance_id TEXT NOT NULL,
+	machine TEXT NOT NULL, agent TEXT NOT NULL, name TEXT NOT NULL, grp TEXT NOT NULL,
+	recorded_from INTEGER NOT NULL, backfilled INTEGER NOT NULL, updated INTEGER NOT NULL
+);
+CREATE TABLE usage_hours (
+	scope TEXT NOT NULL, at INTEGER NOT NULL, provider TEXT NOT NULL, model TEXT NOT NULL, source TEXT NOT NULL,
+	usd REAL NOT NULL, input INTEGER NOT NULL, output INTEGER NOT NULL, cache_write INTEGER NOT NULL, cache_read INTEGER NOT NULL,
+	PRIMARY KEY (scope, at, provider, model)
+) WITHOUT ROWID;
+CREATE TABLE usage_days (
+	scope TEXT NOT NULL, day INTEGER NOT NULL, provider TEXT NOT NULL, model TEXT NOT NULL, source TEXT NOT NULL,
+	usd REAL NOT NULL, input INTEGER NOT NULL, output INTEGER NOT NULL, cache_write INTEGER NOT NULL, cache_read INTEGER NOT NULL,
+	PRIMARY KEY (scope, day, provider, model, source)
+) WITHOUT ROWID;
+CREATE INDEX usage_hours_at ON usage_hours (at);
+CREATE INDEX usage_days_day ON usage_days (day);
+CREATE TABLE usage_instances (
+	instance_id TEXT PRIMARY KEY, machine TEXT NOT NULL, agent TEXT NOT NULL, name TEXT NOT NULL, grp TEXT NOT NULL,
+	counted INTEGER NOT NULL, updated INTEGER NOT NULL
+);
+CREATE TABLE usage_work_hours (instance_id TEXT NOT NULL, at INTEGER NOT NULL, seconds INTEGER NOT NULL, PRIMARY KEY (instance_id, at)) WITHOUT ROWID;
+CREATE TABLE usage_work_days (instance_id TEXT NOT NULL, day INTEGER NOT NULL, seconds INTEGER NOT NULL, PRIMARY KEY (instance_id, day)) WITHOUT ROWID;`,
 }
 
 // Schema is the newest schema this hub knows.

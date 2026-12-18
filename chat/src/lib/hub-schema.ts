@@ -776,6 +776,94 @@ export interface components {
          * @enum {string}
          */
         Transport: "native";
+        UsageDay: {
+            /** @description The day, YYYY-MM-DD. */
+            date: string;
+            /** @description The day's figures of each series with any, by key. */
+            series?: components["schemas"]["UsagePoint"][] | null;
+            /** @description The tokens of the calls usd adds up. */
+            tokens: components["schemas"]["SummaryTokens"];
+            /**
+             * Format: double
+             * @description API-equivalent cost in USD at list prices; each scope once.
+             */
+            usd: number;
+            /**
+             * Format: int64
+             * @description How long the agents worked, as the hub saw it, each one's time added up. Not split by provider or model.
+             */
+            work_seconds: number;
+        };
+        UsageFigures: {
+            /** @description The tokens of the calls usd adds up. */
+            tokens: components["schemas"]["SummaryTokens"];
+            /**
+             * Format: double
+             * @description API-equivalent cost in USD at list prices; each scope once.
+             */
+            usd: number;
+            /**
+             * Format: int64
+             * @description How long the agents worked, as the hub saw it, each one's time added up. Not split by provider or model.
+             */
+            work_seconds: number;
+        };
+        UsageHistory: {
+            /** @description What series split the days: agent, type, machine, provider, model or group; missing for none. */
+            by?: string;
+            /** @description Each day of the range, the earliest first. */
+            days: components["schemas"]["UsageDay"][];
+            /** @description The first day, YYYY-MM-DD. */
+            from: string;
+            /** @description The range: 7d, 30d, 90d or 365d (the last days, today included), month (this month) or year (this year). */
+            range: string;
+            /** @description The series of by, the most spent first, then the most tokens, then the most work; none without by. */
+            series: components["schemas"]["UsageSeries"][];
+            /** @description The first day the hub has any usage of, YYYY-MM-DD in the time zone; empty when it has none. */
+            since: string;
+            /** @description The time zone of the days. */
+            time_zone: string;
+            /** @description The last day, today, YYYY-MM-DD. */
+            to: string;
+            /** @description The figures of the whole range. */
+            totals: components["schemas"]["UsageFigures"];
+        };
+        UsagePoint: {
+            /** @description The series' key. */
+            key: string;
+            /** @description The tokens of the calls usd adds up. */
+            tokens: components["schemas"]["SummaryTokens"];
+            /**
+             * Format: double
+             * @description API-equivalent cost in USD at list prices; each scope once.
+             */
+            usd: number;
+            /**
+             * Format: int64
+             * @description How long the agents worked, as the hub saw it, each one's time added up. Not split by provider or model.
+             */
+            work_seconds: number;
+        };
+        UsageSeries: {
+            /** @description What identifies the series: the agent's machine and name (machine/name), the agent type, the machine, the provider's ID (default for the agent's own), the model or the group; empty when not reported (no group, a model an older instance didn't say). */
+            key: string;
+            /** @description The series' name: the agent's name, the agent type's display name, else the key. */
+            label: string;
+            /** @description The agent's machine, for by=agent. */
+            machine?: string;
+            /** @description The tokens of the calls usd adds up. */
+            tokens: components["schemas"]["SummaryTokens"];
+            /**
+             * Format: double
+             * @description API-equivalent cost in USD at list prices; each scope once.
+             */
+            usd: number;
+            /**
+             * Format: int64
+             * @description How long the agents worked, as the hub saw it, each one's time added up. Not split by provider or model.
+             */
+            work_seconds: number;
+        };
         WebPushKeys: {
             /** @description The browser's 16-byte authentication secret, base64url. */
             auth: string;

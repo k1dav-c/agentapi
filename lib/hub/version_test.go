@@ -52,6 +52,10 @@ type fakeAgentAPI struct {
 	run instanceapi.WebhookInstance
 	// spend is the summary's spend, if any.
 	spend *instanceapi.SummarySpend
+	// history answers GET /spend/history when set, and asked records the
+	// requests' before and token.
+	history *instanceapi.SpendHistory
+	asked   []string
 	// ended closes when the run ends, and its streams with it.
 	ended chan struct{}
 }
@@ -93,6 +97,17 @@ func (f *fakeAgentAPI) serve(w http.ResponseWriter, r *http.Request) {
 		case <-r.Context().Done():
 		case <-ended:
 		}
+	case "/spend/history":
+		f.mu.Lock()
+		history := f.history
+		f.asked = append(f.asked, r.URL.Query().Get("before")+" "+r.Header.Get("Authorization"))
+		f.mu.Unlock()
+		if history == nil {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(history)
 	default:
 		http.NotFound(w, r)
 	}
