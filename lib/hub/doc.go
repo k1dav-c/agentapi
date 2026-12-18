@@ -42,6 +42,13 @@
 // part (the store, the activity, the delivery IDs, push, the dispatch)
 // marks what changed and lib/hubdb writes them together.
 //
+// With [StorageOptions].Backup (agentapi hub serve sets it unless
+// --backup-interval is 0), [Hub.Run] snapshots the database when it starts
+// and every interval, into backups next to it by default (hubdb.Backups).
+// The browsers' stream sends how that goes (the backup event, backup.go)
+// at first and after each snapshot; the overview warns while it fails.
+// agentapi hub restore (cmd/hub) puts a snapshot back with hubdb.Restore.
+//
 // # Locking
 //
 // Each part has its own lock. The store's lock (store.mu) is never held

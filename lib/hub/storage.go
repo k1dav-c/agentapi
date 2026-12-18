@@ -56,6 +56,9 @@ func DatabasePath(statePath string) string {
 type Storage struct {
 	db     *hubdb.DB
 	logger *slog.Logger
+	// backups snapshots the database (Hub.Run runs it); nil without
+	// StorageOptions.Backup.
+	backups *hubdb.Backups
 }
 
 // StorageOptions are how OpenStorage opens the hub's database.
@@ -66,6 +69,10 @@ type StorageOptions struct {
 	// (github-app.json next to the state path when empty).
 	Dispatch      bool
 	GitHubAppPath string
+	// Backup, when set, is how the hub snapshots its database while it
+	// runs (hubdb.BackupConfig): its Dir is <the database's directory>/backups
+	// when empty. Nil takes no snapshots.
+	Backup *hubdb.BackupConfig
 }
 
 // OpenStorage opens the hub's database next to statePath, the hub's
@@ -83,7 +90,18 @@ func OpenStorage(statePath string, opts StorageOptions) (*Storage, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Storage{db: db, logger: opts.Logger}, nil
+	storage := &Storage{db: db, logger: opts.Logger}
+	if opts.Backup != nil {
+		config := *opts.Backup
+		if config.Dir == "" {
+			config.Dir = filepath.Join(filepath.Dir(path), hubdb.BackupDirName)
+		}
+		if config.Logger == nil {
+			config.Logger = opts.Logger
+		}
+		storage.backups = db.Backups(config)
+	}
+	return storage, nil
 }
 
 // legacyUpgrade is what a refusal of the files of an older hub says to do.

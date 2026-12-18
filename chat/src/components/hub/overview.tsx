@@ -1,9 +1,9 @@
 "use client";
 
 import {useMemo} from "react";
-import {ArrowRight, CircleCheck, ClipboardList, Gauge, KeyRound, MessageCircleQuestion, ShieldQuestion} from "lucide-react";
+import {ArrowRight, CircleCheck, ClipboardList, Gauge, KeyRound, MessageCircleQuestion, ShieldQuestion, TriangleAlert} from "lucide-react";
 import {AgentMark} from "@/components/agent-mark";
-import {displayName, instanceState, type HubInstance, type InstanceState} from "@/lib/hub";
+import {displayName, instanceState, type HubBackup, type HubInstance, type InstanceState} from "@/lib/hub";
 import type {HubFilter} from "@/lib/hub-filter";
 import {formatAge} from "@/lib/format";
 import {activity, formatElapsed} from "@/lib/hub-format";
@@ -175,6 +175,27 @@ function FinishedCard({instance, hubVersion, onOpen}: {instance: HubInstance; hu
   );
 }
 
+// BackupWarning says the hub's snapshots of its database fail, since
+// when and why; nothing while they succeed. The hub tries again on its own.
+export function BackupWarning({backup}: {backup: HubBackup | undefined}) {
+  const since = backup?.failing_since;
+  const ago = useHubTime((now) => (since ? formatAge(since, now) : ""));
+  if (!backup?.error) return null;
+  return (
+    <p
+      role="status"
+      className="mt-4 flex min-w-0 items-start gap-1.5 text-sm text-amber-700 dark:text-amber-400"
+      title={`The hub tries again on its own. ${backup.last ? `The last snapshot is from ${new Date(backup.last).toLocaleString()}.` : "It has no snapshot yet."}`}
+      data-backup-warning
+    >
+      <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+      <span className="min-w-0">
+        The hub&apos;s database isn&apos;t backed up{ago && ago !== "now" ? ` (failing for ${ago})` : ""}: <span className="break-words">{backup.error}</span>
+      </span>
+    </p>
+  );
+}
+
 // useProviderNames is the names of the hub's model providers by their IDs,
 // for the Providers card: read when wanted (an agent used a provider besides
 // its own). Until the hub answers, or if it doesn't, the card shows IDs.
@@ -196,6 +217,7 @@ export function Overview({
   root,
   instances,
   hubVersion,
+  backup,
   counts,
   stopped,
   onOpen,
@@ -206,6 +228,9 @@ export function Overview({
   root: string;
   instances: HubInstance[];
   hubVersion: string;
+  // backup is how the hub's snapshots of its database go, shown when they
+  // fail.
+  backup?: HubBackup;
   counts: Record<HubFilter, number>;
   // stopped counts the offline ones that stopped, which Forget forgets.
   stopped: number;
@@ -239,6 +264,7 @@ export function Overview({
           </p>
           <h2 className="mt-2 text-4xl font-semibold tracking-tight">Connect your first agent</h2>
           <p className="mt-3 text-[15px] text-muted-foreground">Each machine joins once. Its agents show up here and stay after restarts.</p>
+          <BackupWarning backup={backup} />
           <Onboarding root={root} onAdd={onAdd} />
         </div>
       </div>
@@ -266,6 +292,7 @@ export function Overview({
         </p>
         <h2 className={cn("mt-2 text-4xl font-semibold tracking-tight text-balance", needs.length > 0 && "text-state-needs")}>{headline}</h2>
         <p className="mt-3 text-[15px] text-muted-foreground">{sub}</p>
+        <BackupWarning backup={backup} />
 
         <div className="mt-8 grid grid-cols-4 items-start gap-3">
           {stats.map((stat) => (

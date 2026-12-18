@@ -39,13 +39,17 @@ type hubEvents struct {
 	// Dispatch is the issue dispatch's machines and jobs, whole, at first
 	// and after each change; a hub without the dispatch sends none.
 	Dispatch dispatch.Board `json:"dispatch"`
+	// Backup is how the snapshots of the hub's database go, at first and
+	// after each snapshot; a hub that takes none sends none.
+	Backup backupStatus `json:"backup"`
 }
 
 // streamEvents sends the browser the instances and the hub's version
 // (instances) and the settings (favorites), and then each change:
 // instance, with the instance, removed, with its ID, or favorites, with
 // all of them; with the dispatch, its machines and jobs (dispatch) at
-// first and after each change.
+// first and after each change; with backups, how they go (backup) at
+// first and after each snapshot.
 func (h *Hub) streamEvents(w http.ResponseWriter, r *http.Request) {
 	if _, ok := w.(http.Flusher); !ok {
 		http.Error(w, "streaming unsupported", http.StatusInternalServerError)
@@ -102,6 +106,16 @@ func (h *Hub) streamEvents(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// The backups' snapshots; nil, a channel that never says anything.
+	var backup <-chan struct{}
+	if h.backups != nil {
+		var cancel func()
+		backup, cancel = h.backups.Subscribe()
+		defer cancel()
+		if !send("backup", newBackupStatus(h.backups.Status())) {
+			return
+		}
+	}
 	heartbeat := h.clock.NewTicker(hubHeartbeat, "hub", "browser heartbeat")
 	defer heartbeat.Stop()
 	for {
@@ -110,6 +124,10 @@ func (h *Hub) streamEvents(w http.ResponseWriter, r *http.Request) {
 			return
 		case <-heartbeat.C:
 			if !send("heartbeat", heartbeatEvent{Time: h.clock.Now()}) {
+				return
+			}
+		case <-backup:
+			if !send("backup", newBackupStatus(h.backups.Status())) {
 				return
 			}
 		case <-board:
