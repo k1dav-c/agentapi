@@ -272,12 +272,39 @@ agent that needs you names what it waits for (the approval's command, the questi
 usage limit) and since when, with **Answer** or **Open**. While the hub's
 [backups](#storage-backup-and-downgrade) fail, an amber line under the heading says so, and why. Running agents show their prompt and how
 long they've run; finished ones you haven't seen show their title. Between the tiles and these cards
-are the [Spend](#spend), [Tokens](#token-usage), [Providers](#provider-usage), [Work time](#work-time)
+are the [Limits](#usage-limits), [Spend](#spend), [Tokens](#token-usage), [Providers](#provider-usage), [Work time](#work-time)
 and [Activity](#activity) cards; at the bottom, the [Versions](#versions) card counts the Tendyard versions the agents run.
 The chevron before a card's title folds the card to its title and its 7 days' figure (Activity's:
 the year's); the browser remembers which cards you folded.
 
 ![The overview in the dark theme](screenshots/hub-desktop-dark.png)
+
+### Usage limits
+
+The **Limits** card, right below the tiles, puts every subscription account the agents run on side
+by side: one row per account, named by its email address (else its organization), with its agent,
+its plan, which agents use it (`3 agents on 2 machines`, and the [Tendyard accounts](agents.md#accounts)
+it runs as), and each of its usage limits as a bar with how much is used and when it resets
+(`resets in 2h 10m`). The bars take the colors of the chat's usage meter: amber from 80% or once
+the agent says the limit is close, red from 95% or once it is reached. A limit whose reset time
+passed shows `reset`. The account closest to a limit comes first, and within it the fullest limit.
+Pick an account for each limit's line over the last 14 days; hover a line for the share at that
+time. An account no agent reported for a day is dimmed, last, with when it was last seen. Folded,
+the card shows the fullest limit of the accounts that aren't stale.
+
+The accounts come from the instances' summaries: Claude Code and Codex name the account they run on
+(`usage.account`, see [Usage reports](agents.md#context-and-rate-limits)), with an ID that is the
+same on every machine, so agents on several machines that share an account show as one row, and
+two accounts of one machine (`agentapi account`) as two. Antigravity CLI doesn't name its account:
+its agents on one machine count as one account, `Antigravity CLI on <machine>`. Claude Code and
+Codex instances before Tendyard 6.1 don't count, since they may run on any of their machine's
+accounts. Pi reports no limits.
+
+Several agents report the same limit, some of them what they last heard hours ago, so the hub takes
+a value only when an agent's report changed, and only when it is the best it has: a window that
+resets later, or more of the same window used (use only grows within a window), or the agent's own
+update of what it said before. It keeps each limit's value now and a sample of it on each change,
+at most one per limit every 10 minutes, for 30 days.
 
 ### Spend
 
@@ -1567,6 +1594,8 @@ with a key of its own or the shared secret.
 | `GET /api/github/issues?repo=` | A repository's open issues; `POST` opens one, and with `assign`, starts work on it |
 | `POST /api/dispatch` | Starts, messages, links and stops the work on an issue (`action`: `start`, `send`, `link_pr`, `stop`; `link_pr`'s `pr_url` must be `https://github.com/<owner>/<repo>/pull/<n>` for the issue's repository, else 400); also takes `--dispatch-token`. A start answers once its job is `starting` on a machine; the job's state then follows on the stream and in `GET /api/jobs` |
 | `GET /api/activity?tz=&days=` | The [activity](#activity) of each of the last `days` days (1 to 371, 371 by default: 53 weeks), the earliest first, in the time zone `tz` names (an IANA name such as `Asia/Taipei`; UTC by default): `{"days": [{"date": "2026-11-10", "work_seconds", "usd", "tokens": {"input", "output", "cache_write", "cache_read", "total"}}, …], "since", "time_zone"}`. `since` is the first day the hub kept, in that zone; an hour counts in the day it starts in there. 400 for a time zone or a count it doesn't take |
+| `GET /api/accounts/limits` | The subscription accounts' [usage limits](#usage-limits): `{"accounts": [{"id", "agent", "label", "email", "organization", "plan", "inferred", "names", "instances": [{"id", "name", "hostname", "account", "connected", "last_seen"}], "machines", "last_seen", "observed_at", "stale", "windows": [{"id", "label", "used_percent", "resets_at", "status", "reset", "observed_at"}]}]}`, the closest to a limit first and the stale ones (no sample for a day) last; each account's windows the fullest first. `id` is the account's as the summaries have it (`usage.account.id`); `names` are the Tendyard accounts it runs as; `reset` says the window's reset time passed; `inferred` marks an agent that doesn't name its account (Antigravity CLI), one per machine |
+| `GET /api/accounts/limits/{id}?days=` | An account's samples over the last `days` days (1 to 30, 14 by default): `{"id", "days", "windows": [{"id", "label", "samples": [{"observed_at", "used_percent", "resets_at", "status"}]}]}`, the oldest first, starting with the last sample before those days. A window's value holds until its next sample, or until its `resets_at` when that comes first. 400 for a count it doesn't take, 404 for an account the hub doesn't have |
 | `GET /api/wrapped?year=&tz=` | The year in review: the [activity](#activity) of `year` (the current one in `tz` by default; 1970 to the current one) in the time zone `tz` names, as `GET /api/activity` counts it, from January 1st or `since`, whichever is later (`from`), to December 31st or today (`to`; both empty for a year before `since`): `{"year", "time_zone", "from", "to", "since", "breakdown_since", "work_seconds", "usd", "tokens", "active_days", "longest_streak": {"days", "from", "to"}, "current_streak", "best_month": {"month", "work_seconds"}, "best_weekday": {"weekday", "work_seconds"}, "busiest_day": {"date", "work_seconds"}, "months": [{"work_seconds", "usd"}, …12], "weekdays": [{"work_seconds"}, …7, Sunday first], "days": [{"date", "work_seconds"}, …], "agents": [{"agent", "work_seconds", "usd"}, …], "projects": [{"name", "work_seconds", "usd"}, …5], "instances", "dispatch": {"issues", "pull_requests", "merged"}}`. A day with work is active; `current_streak` runs up to today, or yesterday while today has none (0 for a year past); ties go to the earliest; `best_month`, `best_weekday` and `busiest_day` are `null` without work. `agents`, `projects` (the five with the most work), `instances` (the projects with work) and `dispatch` come from the breakdown, which starts on `breakdown_since` (empty before it); its UTC days count in the local day of their noon. `merged` counts the jobs that ended done with a pull request: the hub can't tell a merged pull request from a closed one. 400 for a year or time zone it doesn't take |
 | `GET /api/push` | The hub's [push](#push) key, which a browser subscribes with: `{"public_key"}` (VAPID, base64url) |
 | `PUT /api/push/subscription` | `{"endpoint", "keys": {"p256dh", "auth"}, "label", "enable"}` (a browser's `PushSubscription.toJSON()`, what the device is, and `enable` when push is being turned on there) adds the browser to the devices the hub pushes to, or renews it, keeping its settings, and answers the device as `GET /api/push/devices` lists it. The endpoint is https, at a browser's push service (or `--push-service-hosts`), else 400. A device removed with `DELETE /api/push/devices/{id}` is 410 unless `enable` is true. With the session cookie, the device stays until that session ends; the page sends it again on each load. At most 50: a new one past them replaces the oldest |
@@ -1595,7 +1624,7 @@ A refused or failed request answers `{"code": …, "message": …, "error": …}
 | --- | --- | --- |
 | `~/.agentapi/config.yaml` | `agentapi hub join` | The hub's webhook, the machine's key (`webhook-secret`) and name (`hub-machine`) and `allow-update`, read by every `agentapi server` and the launcher |
 | `~/.agentapi/instances/` | `agentapi server` | The Tendyard instances running on this machine, for `join` and `agentapi list` |
-| `~/.agentapi/hub/hub.db` | `agentapi hub serve` | The hub's SQLite database (0600, with `hub.db-wal` beside it while the hub runs; `<name>.db` for `--state <name>.json`): the instances the hub knows, their groups and pins, when each last changed, the spans each worked in the last 7 days, the URL where the hub last read each one's summary, and tokens of the ones added by hand; the [favorites](#favorites); the [activity](#activity) of the last 366 days, hour by hour (UTC), with its breakdown by UTC day and the dispatch's counts; the delivery IDs of the events whose signature still holds; the [issue dispatch's](#issues) machines with their launchers' tokens and its jobs; the GitHub App and its private key; the [model providers](#model-providers) and their keys; the [machines'](#machines) keys and the join codes' hashes; the [push](#push) key (VAPID) and devices; and the copy of OpenRouter's prices |
+| `~/.agentapi/hub/hub.db` | `agentapi hub serve` | The hub's SQLite database (0600, with `hub.db-wal` beside it while the hub runs; `<name>.db` for `--state <name>.json`): the instances the hub knows, their groups and pins, when each last changed, the spans each worked in the last 7 days, the URL where the hub last read each one's summary, and tokens of the ones added by hand; the [favorites](#favorites); the [activity](#activity) of the last 366 days, hour by hour (UTC), with its breakdown by UTC day and the dispatch's counts; the subscription accounts' [usage limits](#usage-limits), with their email addresses and 30 days of samples; the delivery IDs of the events whose signature still holds; the [issue dispatch's](#issues) machines with their launchers' tokens and its jobs; the GitHub App and its private key; the [model providers](#model-providers) and their keys; the [machines'](#machines) keys and the join codes' hashes; the [push](#push) key (VAPID) and devices; and the copy of OpenRouter's prices |
 | `~/.agentapi/hub/backups/` | `agentapi hub serve` | Snapshots of the hub's database, `hub-<UTC time>.db`, and the copies before a schema migration, `hub-<UTC time>-before-v<N>.db` (0600, in a 0700 directory), with the same secrets ([Storage, backup and downgrade](#storage-backup-and-downgrade)) |
 | `~/.agentapi/hub-providers.json` | `agentapi server` | On each machine, beside its config file: the providers the hub last answered, sealed with the machine's key, which stand in at the next start until the hub answers |
 
@@ -1648,8 +1677,11 @@ the database it replaces beside it as `hub.db.before-restore-<UTC time>`, then c
 in. Pass the hub's `--state` when it has one. Delete the kept database once the hub runs as it
 should. A stopped hub's `hub.db` is a backup too: a stopped hub leaves no `hub.db-wal`.
 
-**Downgrade** by stopping the hub and starting the older binary on the same database: every hub
-from 5.17 on reads it, and a newer hub's database refuses an older one.
+**Downgrade** by stopping the hub and starting the older binary on the same database, as long as
+that binary knows the database's schema: a newer hub's database refuses an older one. Hubs from 5.17
+to 6.0 share one schema. Tendyard 6.1 adds tables for the [usage limits](#usage-limits), so a hub
+before 6.1 refuses its database: to go back, [restore](#storage-backup-and-downgrade) the copy the
+upgrade made (`hub-<UTC time>-before-v<N>.db`), which loses what changed since.
 
 <a id="limits"></a>
 

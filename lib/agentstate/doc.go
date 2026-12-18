@@ -4,7 +4,8 @@
 //
 //   - [Capabilities] (which optional operations the agent supports; clients
 //     decide from these, never from the agent type), [LoginRequired],
-//     [Settings] and [AgentUsage];
+//     [Settings] and [AgentUsage], with the [AccountIdentity] whose rate
+//     limits it reports ([AccountID] hashes the CLI's IDs for it);
 //   - [Request] and [RequestState], the approvals, questions and plans the
 //     agent waits on, with their status and response capability;
 //   - [LimitStop] and [RetryWait], the usage limit stop or failed turn

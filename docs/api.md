@@ -197,8 +197,9 @@ instance:
   `server_id`, host, port, directory, agent and `url`), `status`, `lifecycle` and a `title` from the
   session name or the start of the latest prompt. It also includes the latest [task](#tasks), task
   count, `pending_requests`, the oldest pending `request` (its kind, title and when the agent
-  asked), `queued_messages`, `login_required`, `limit_stop`, `retry_wait` and `usage` (context window and
-  account limits). For Claude Code, Codex and Pi it also has `spend`: the API-equivalent cost of the agent's
+  asked), `queued_messages`, `login_required`, `limit_stop`, `retry_wait` and `usage` (context window,
+  account limits and, for [Claude Code and Codex](agents.md#context-and-rate-limits) on a subscription,
+  the `account` they are). For Claude Code, Codex and Pi it also has `spend`: the API-equivalent cost of the agent's
   sessions in the working directory over the last 24 hours (`day_usd`) and 7 days (`week_usd`),
   worked out from its logs once a minute, the tokens of the same calls (`day_tokens` and
   `week_tokens`: `input`, `output`, `cache_write`, `cache_read` and their `total`), when the amounts

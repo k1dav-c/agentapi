@@ -87,7 +87,7 @@ database is native → observer → emitter → `Persister`.
 | Persistence | [`lib/statedb`](../lib/statedb/) (conversations), [`lib/hubdb`](../lib/hubdb/) (the hub), [`lib/writeretry`](../lib/writeretry/), [`lib/atomicfile`](../lib/atomicfile/), [`lib/filelock`](../lib/filelock/) |
 | Workspace | [`lib/workspacefs`](../lib/workspacefs/), [`lib/gitdraft`](../lib/gitdraft/), [`lib/htmlpreview`](../lib/htmlpreview/), [`lib/shellterm`](../lib/shellterm/) |
 | Webhooks and contracts | [`lib/webhook`](../lib/webhook/), [`lib/instanceapi`](../lib/instanceapi/) (instance ↔ hub), [`lib/hostapi`](../lib/hostapi/) (launcher ↔ hub), [`lib/handoff`](../lib/handoff/) |
-| Hub | [`lib/hub`](../lib/hub/) with [`activity`](../lib/hub/activity/), [`providers`](../lib/hub/providers/) and [`machinekeys`](../lib/hub/machinekeys/), [`lib/dispatch`](../lib/dispatch/), [`lib/github`](../lib/github/), [`lib/webpush`](../lib/webpush/), [`lib/jsonapi`](../lib/jsonapi/), [`lib/sse`](../lib/sse/), [`lib/netguard`](../lib/netguard/), [`lib/netaddr`](../lib/netaddr/) |
+| Hub | [`lib/hub`](../lib/hub/) with [`activity`](../lib/hub/activity/), [`limits`](../lib/hub/limits/), [`providers`](../lib/hub/providers/) and [`machinekeys`](../lib/hub/machinekeys/), [`lib/dispatch`](../lib/dispatch/), [`lib/github`](../lib/github/), [`lib/webpush`](../lib/webpush/), [`lib/jsonapi`](../lib/jsonapi/), [`lib/sse`](../lib/sse/), [`lib/netguard`](../lib/netguard/), [`lib/netaddr`](../lib/netaddr/) |
 | Launcher | [`lib/host`](../lib/host/) |
 | Machine | [`lib/userconfig`](../lib/userconfig/), [`lib/registry`](../lib/registry/), [`lib/selfupdate`](../lib/selfupdate/), [`lib/logctx`](../lib/logctx/), [`lib/util`](../lib/util/) |
 | Internal | [`internal/version`](../internal/version/), [`internal/protorecord`](../internal/protorecord/) (recorded protocol fixtures), [`internal/docscheck`](../internal/docscheck/), [`internal/changelog`](../internal/changelog/) |
@@ -493,7 +493,7 @@ so builds need no cgo).
 
 The hub keeps its state in one SQLite database next to `--state`, named after it (`hub.db` for the
 default `instances.json`), through [`lib/hubdb`](../lib/hubdb/). Each part of the hub (instances,
-work spans, activity, webhook delivery IDs, settings, push, providers, the dispatch) keeps its
+work spans, activity, usage limits, webhook delivery IDs, settings, push, providers, the dispatch) keeps its
 state in memory and marks what changed. One background flusher writes every marked part in one
 transaction within a second, so changes made together commit together. A change that must be kept
 before it is answered (the providers, a new push key, the GitHub App) writes at once. Documents
@@ -511,6 +511,8 @@ agent's own session logs also keep.
   settings is refused until its page turns push on again. At most 50 devices are kept.
 - The activity keeps up to a year of hours of work and spend, each span added once, with a
   breakdown by UTC day per agent type, project and the dispatch's counts.
+- The usage limits keep each subscription account's windows as the summaries last reported them,
+  the instances that use it, and 30 days of samples, at most one per window every 10 minutes.
 
 The launcher keeps its jobs in `~/.agentapi/jobs.json`, written whole through `lib/atomicfile`; a
 damaged file or one of another version stops it.

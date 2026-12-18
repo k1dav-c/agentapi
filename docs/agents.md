@@ -309,6 +309,15 @@ windows, Pi its context, and Antigravity CLI its context and, at the start and a
 rate limits belong to the account and stay. In the chat, a ring in the composer's toolbar shows how
 full the context is, and its menu shows the limits with the time to each reset.
 
+With the rate limits, Claude Code and Codex on a subscription say whose they are: `usage.account`
+has the account's `label` (its email address, else its organization), `email`, `organization` (a
+Codex workspace), `plan` (`max`, `pro`, `plus`, `team`, ...), the [Tendyard account](#accounts) the
+agent runs as (`name`) and an `id`, a SHA-256 of the agent and the IDs the CLI has for the account
+(Claude Code's account and organization UUIDs from `.claude.json`, which Tendyard only reads; Codex's
+ChatGPT account and user), so the same account on two machines has the same `id`. Without those IDs
+it is a hash of the email address. With an API key or a model provider there is none, nor for Pi and
+Antigravity CLI, which don't say. The [hub](hub.md#usage-limits) puts the accounts side by side.
+
 Claude Code also reports its `prompt_cache`: how long the model provider keeps the conversation's
 cache after its last use (`ttl_seconds`: an hour on a subscription, five minutes with an API key, on
 Bedrock or Vertex) and when it expires (`expires_at`). Once it has expired, the model reads the

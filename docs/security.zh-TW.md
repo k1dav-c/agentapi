@@ -241,7 +241,8 @@ hub 的登入也有自己的限制。同一個位址 10 分鐘內送錯 10 次 t
 ## hub 的資料庫和它的備份含有機密
 
 hub 的資料庫 `~/.agentapi/hub/hub.db` 保存手動加入的實例的 token、launcher 的 token、GitHub App 的私鑰、
-模型供應商的 API 金鑰和推播金鑰（見[檔案](hub.zh-TW.md#檔案)）。hub 建立它時權限是 0600、目錄是 0700。
+模型供應商的 API 金鑰和推播金鑰（見[檔案](hub.zh-TW.md#檔案)），以及 agent 訂閱帳號的電子郵件地址
+（見[用量上限](hub.zh-TW.md#用量上限)），hub 只顯示給已登入的瀏覽器，從不寫進記錄。hub 建立它時權限是 0600、目錄是 0700。
 `~/.agentapi/hub/backups/` 裡每天的快照含有相同的機密，所以 hub 也以 0600 寫入，並以 0700 建立目錄；
 已經存在的 `--backup-dir` 會維持原本的權限（見[儲存、備份與降版](hub.zh-TW.md#儲存備份與降版)）。
 還原時被取代的資料庫 `hub.db.before-restore-<UTC 時間>` 同樣是 0600。請像對待 hub secret 一樣對待這些

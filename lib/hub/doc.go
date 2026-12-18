@@ -6,9 +6,10 @@
 // reaches the instance itself.
 //
 // The hub builds on lib/instanceapi and lib/httpmw, never on the server
-// (lib/httpapi, lib/native). The activity (lib/hub/activity), the model
-// providers (lib/hub/providers) and the machines' keys
-// (lib/hub/machinekeys) are subpackages that take the hub's database, a
+// (lib/httpapi, lib/native). The activity (lib/hub/activity), the
+// accounts' usage limits (lib/hub/limits), the model providers
+// (lib/hub/providers) and the machines' keys (lib/hub/machinekeys) are
+// subpackages that take the hub's database, a
 // clock and what they need of the store, not the [Hub]. The
 // issue dispatch (lib/dispatch) is mounted when [Config].Dispatch is set,
 // which agentapi hub serve always does. The page is
@@ -28,7 +29,7 @@
 // the spans of the last 7 days). It is a state machine: a change records
 // typed changes under the store's lock and hands them to the subscribers
 // after it unlocks, in order (changes.go). The subscribers are the activity
-// (activity_follow.go), the dispatch's sightings (sightings.go), the push
+// (activity_follow.go), the usage limits (limits_follow.go), the dispatch's sightings (sightings.go), the push
 // notifier (push_notify.go) and the browsers' streams (events.go). A
 // subscriber may call back into the store. One upkeep ticker in [Hub.Run]
 // (maintain) refreshes the work times and the machines that went offline.
@@ -40,7 +41,8 @@
 // instances.json, <name>.db for <name>.json). [OpenStorage] refuses to start
 // a new database next to the JSON files of a hub before 5.17, or next to
 // the hub.db of a 5.17 hub with another --state (checkLegacyFiles). Each
-// part (the store, the activity, the delivery IDs, push, the dispatch)
+// part (the store, the activity, the usage limits, the delivery IDs, push,
+// the dispatch)
 // marks what changed and lib/hubdb writes them together.
 //
 // With [StorageOptions].Backup (agentapi hub serve sets it unless
