@@ -208,6 +208,7 @@ agentapi hub serve --token "$HUB_TOKEN" --secret "$HUB_SECRET" --instance-token 
 agentapi hub join http://hub.vpn:3290/hooks --secret "$HUB_SECRET" --public-url 'http://{ip}:{port}'
 agentapi hub status
 agentapi hub leave
+agentapi hub restore ~/.agentapi/hub/backups/hub-20261218T030000Z.db
 ```
 
 `serve` 執行 hub：`--token`（或 `AGENTAPI_HUB_TOKEN`）是登入用的 token（改用 `--no-token` 則不需登入，
@@ -225,6 +226,12 @@ agentapi hub leave
 `http://127.0.0.1:3284` 的實例；沒設時這種實例會顯示無法連線，而 link-local 位址上的實例 hub 一律不連
 （見[實例位址](hub.zh-TW.md#instance-addresses)）。`--push-service-hosts` 在瀏覽器的推播服務之外，加上 hub 可以送出
 [推播](hub.zh-TW.md#推播)的主機（主機名稱，或以 `.domain` 表示它的子網域）。
+hub 啟動時和每隔 `--backup-interval`（預設 `24h`；`0` 表示關閉）會把資料庫快照到 `--backup-dir`
+（預設是資料庫旁的 `backups`），保留最近 `--backup-keep-days` 天（7）和 `--backup-keep-weeks` 週（4）
+各自最新的一份（見[儲存、備份與降版](hub.zh-TW.md#儲存備份與降版)）。
+
+`restore <snapshot>` 在 hub 停止時，用快照取代 hub 的資料庫：有 hub 開著資料庫時、或快照來自較新的
+hub 時會拒絕，並把被取代的資料庫留成 `hub.db.before-restore-<UTC 時間>`。`--state` 的意思和 `serve` 的一樣。
 
 `join` 把 hub 的 webhook 寫進 `~/.agentapi/config.yaml`，並套用到正在執行、已登記的 Tendyard。
 `--secret`（或 `AGENTAPI_HUB_SECRET`）為事件簽章，`--events` 選擇事件（預設 `instance.*`，hub 只需要

@@ -97,7 +97,7 @@ agentapi hub serve --bind hub.vpn --token "$HUB_TOKEN" --secret "$HUB_SECRET" \
 ```
 
 hub 監聽 port 3290，並把實例和其他狀態保存在一個 SQLite 資料庫 `~/.agentapi/hub/hub.db`，
-重新啟動後仍然記得。有變動時，hub 會在一秒內寫入，停止時也會寫一次（見[儲存、備份與降版](#儲存備份與降版)）。`--bind` 讓 hub 只聽 VPN 介面；不加的話
+重新啟動後仍然記得。有變動時，hub 會在一秒內寫入，停止時也會寫一次，並且每天把資料庫快照到 `~/.agentapi/hub/backups`（見[儲存、備份與降版](#儲存備份與降版)）。`--bind` 讓 hub 只聽 VPN 介面；不加的話
 監聽所有介面。這些值也可以改用 `AGENTAPI_HUB_TOKEN`、`AGENTAPI_HUB_SECRET` 和
 `AGENTAPI_HUB_INSTANCE_TOKEN` 設定。
 
@@ -236,7 +236,8 @@ hub 沒有回應時（它停了，或它前面的 proxy 回了錯誤頁），頁
 
 沒有開啟任何 agent 時，右側會顯示有幾個 agent 需要你、各自為了什麼。每種狀態一格（需要你、工作中、
 已完成未讀、離線），點一下就會依該狀態篩選清單，已選的 agent 種類不變（見[下方](#清單)）。下方每個需要你的 agent 各有一張卡片，寫出它在等什麼（核准
-的指令、提問、登入、用量限制）和等了多久，並有 **Answer** 或 **Open** 按鈕。工作中的 agent 會顯示
+的指令、提問、登入、用量限制）和等了多久，並有 **Answer** 或 **Open** 按鈕。hub 的[備份](#儲存備份與降版)失敗時，
+標題下方會有一行琥珀色文字說明，並附上原因。工作中的 agent 會顯示
 提示和已經跑了多久；你還沒看過的已完成 agent 會顯示標題。狀態格和這些卡片之間是[花費](#花費)、
 [Token 用量](#token-用量)、[供應商用量](#供應商用量)、[工作時間](#工作時間)和[活動](#活動)卡片；最下方的[版本](#版本)卡片
 統計各 agent 執行的 Tendyard 版本。點卡片標題前的箭頭可以把卡片收合成一行，只留 7 天的數字（活動卡片
@@ -1036,7 +1037,8 @@ secret 預設遮住，按 **Show the secret** 才會顯示；複製按鈕複製�
   不能修改：webhook 決定 hub 把 token 送到哪裡。
 - 以網址加入不會搬動 hub 已有的實例；要先把它移除。
 - `~/.agentapi/hub/hub.db` 保存手動加入的實例的 token、launcher 的 token、供應商的金鑰和 GitHub App
-  的私鑰；它和所在的目錄建立時都只有擁有者能讀取。`~/.agentapi/config.yaml` 保存 hub secret，`agentapi hub join` 也以同樣的權限寫入。
+  的私鑰；它和所在的目錄建立時都只有擁有者能讀取，`~/.agentapi/hub/backups` 裡的快照也是
+  （見[安全性](security.zh-TW.md#hub-的資料庫和它的備份含有機密)）。`~/.agentapi/config.yaml` 保存 hub secret，`agentapi hub join` 也以同樣的權限寫入。
 - 登入時會送出 hub token。hub 請只開在 VPN 上，或放在 HTTPS 後面。
 - 登入 hub 的人能做的事，等同各實例允許的事：送任務、回覆核准、使用終端機，以及更新主機允許
   更新的 Tendyard。hub token 只給你也願意給實例 token 的人。
@@ -1092,6 +1094,8 @@ secret 預設遮住，按 **Show the secret** 才會顯示；複製按鈕複製�
 | 那一列顯示 **Update failed** | 檢查或下載新版時出錯，或新版無法以這個實例的設定啟動 | 滑鼠移上去，或開啟 **Update Tendyard…** 查看錯誤，再試一次。實例會保留原本的程式（見[從 hub 更新](#從-hub-更新)） |
 | hub 無法啟動：`instances.json was written by Tendyard 5.16 or older`（或它的其他檔案，或 `hub.db … written by Tendyard 5.17`） | 目錄裡有資料庫之前的 hub 的檔案，這個 hub 不匯入它們 | 先用 Tendyard 5.24 在那裡啟動一次讓它匯入，再換成這個 hub（見[儲存、備份與降版](#儲存備份與降版)）；或把檔案移到一旁，從空的狀態開始 |
 | hub 無法啟動：`hub.db … of a newer hub` | 資料庫是較新的 hub 寫的 | 改用較新的 hub（見[儲存、備份與降版](#儲存備份與降版)） |
+| 總覽顯示 hub 的資料庫沒有備份 | 快照失敗：錯誤訊息會說明原因，例如磁碟滿了，或 hub 無法寫入 `--backup-dir` | 清出空間或修正目錄；hub 會在一小時內重試，快照成功後這行就會消失 |
+| `agentapi hub restore` 顯示資料庫 `is in use by another hub: stop the hub first` | hub 正在執行 | 停掉 hub（`systemctl --user stop agentapi-hub`），還原後再啟動 |
 | hub 無法啟動：`hub.db is in use by another hub`（或 `<name>.db`） | 另一個 hub 正在用同一個 `--state` | 停掉另一個 hub，或給這個 hub 自己的 `--state`，例如 `--state ~/.agentapi/hub/test.json` |
 | Issues 裡某台主機一直離線，hub 的 log 有 "Refused a host event with another launcher's token than the machine's" | hub 會把主機名稱綁定到它第一次帶來的 launcher token。launcher 換了 token（刪掉了 `~/.agentapi/host.token`，或主機重新安裝），或是另一台持有 hub secret 的機器冒用這個名稱 | 是你自己的主機時：先停掉它的 job，等它顯示離線後在 [Issues](#issues) 按它的 **×** 移除，下一次 heartbeat 就會重新加入。不是你的主機時，更換 hub 的 `--secret`，再讓你的主機重新 join |
 | 主機沒出現在 Issues，或一直離線；hub 的 log 有 "Refused a host event with a URL the hub doesn't call" | launcher 回報的網址是 hub 不會呼叫的：loopback（在 hub 這台主機上以 `localhost` 加入）、link-local，或含有帳號密碼（見 [`agentapi host`](#agentapi-host)） | 用 hub 的內網位址讓主機加入（`agentapi hub join http://<hub 的內網位址>:3290/hooks …`）再重新啟動 launcher，或設定 `host` 區段的 `public-url`；hub 這台主機上的 launcher，也可以改用 `--allow-loopback-launchers` 啟動 hub |
@@ -1120,6 +1124,10 @@ Tendyard 的 log 會記下傳送失敗的 webhook。
 | `--github-app-file` | `--state` 旁的 `github-app.json` | 已棄用：5.17 之前的 hub 的 GitHub App 檔案，還沒有資料庫的 hub 看到它就不啟動；`/github/connect` 註冊的 app 存在資料庫裡 |
 | `--push-service-hosts` | 瀏覽器的推播服務 | 除了 Google、Apple、Mozilla 和 Microsoft 的推播服務，hub 還會送[推播](#推播)到的主機：主機名稱，或以 `.domain` 表示它的子網域（以逗號分隔） |
 | `--allow-loopback-launchers` | `false` | 允許呼叫 loopback 位址上的 launcher，例如在 hub 這台主機上、以 `localhost` 加入的 launcher（[`agentapi host`](#agentapi-host)） |
+| `--backup-interval` | `24h` | hub 除了啟動時之外，多久做一次資料庫快照；`0` 表示不做（見[儲存、備份與降版](#儲存備份與降版)） |
+| `--backup-dir` | 資料庫旁的 `backups` | 快照存放的位置 |
+| `--backup-keep-days` | `7` | 保留的快照：最近這幾天（UTC）每天最新的一份 |
+| `--backup-keep-weeks` | `4` | 另外保留：最近這幾個 ISO 週每週最新的一份；`0` 表示不依週保留 |
 | `--allow-loopback-instances` | `AGENTAPI_HUB_ALLOW_LOOPBACK_INSTANCES`，否則 `false` | 允許連到 loopback 位址上的 Tendyard 實例，例如在 hub 這台主機上、以 `localhost` 加入、位於 `http://127.0.0.1:3284` 的實例；沒設時這種實例會顯示無法連線（見[實例位址](#instance-addresses)） |
 
 hub 透過環境變數中的 proxy 連到實例和瀏覽器的推播服務：`http://` 位址用 `HTTP_PROXY`，`https://` 位址用 `HTTPS_PROXY`，
@@ -1234,7 +1242,7 @@ Tendyard 也拿到原樣的 `{ip}`，由它們自己填入。`join` 透過登記
 | `POST /api/providers/prices` | 重新取得 OpenRouter 的清單，並讓沒有定義模型的供應商列出模型，再以 `GET /api/providers` 的格式回應；OpenRouter 失敗時寫在 `prices.error`。不查價格的 hub 回 409 |
 | `GET /api/providers/openrouter?q=` | hub 保存的清單裡，ID 或名稱含有 `q` 每個字的 OpenRouter 模型，最多 50 個：`{"models": [{"id", "name", "price"}], "fetched_at"}` |
 | `POST /api/providers/sync` | Tendyard 取得含金鑰和模型價格的供應商，以 hub 的 secret 加密：`{"sealed", "nonce", "proof"}`，`proof` 把 `sealed` 綁定到請求的 `nonce`。請求和事件一樣以 `--secret` 簽章，不需要 session |
-| `GET /api/events` | Server-sent events：先送 `instances`（全部實例和 `hub_version`，格式同 `GET /api/instances`）和 `favorites`（格式同 `GET /api/favorites`），再送 `instance`（某個實例有頁面看得到的變動，或工作時間變動滿一分鐘；最後聯絡時間只在它離線時才算）、`removed`（`{"id"}`）、`favorites`（有變動時送出全部）、`dispatch`（[issue 派工](#issues)的主機和 job，格式同 `GET /api/hosts` 和 `GET /api/jobs`，一開始和每次變動時送出），以及每 15 秒一次的 `heartbeat`。瀏覽器 30 秒沒有讀取串流，就會失去串流 |
+| `GET /api/events` | Server-sent events：先送 `instances`（全部實例和 `hub_version`，格式同 `GET /api/instances`）和 `favorites`（格式同 `GET /api/favorites`），再送 `instance`（某個實例有頁面看得到的變動，或工作時間變動滿一分鐘；最後聯絡時間只在它離線時才算）、`removed`（`{"id"}`）、`favorites`（有變動時送出全部）、`dispatch`（[issue 派工](#issues)的主機和 job，格式同 `GET /api/hosts` 和 `GET /api/jobs`，一開始和每次變動時送出）、`backup`（[資料庫快照](#儲存備份與降版)的狀況：`last`，失敗時還有 `failing_since` 和 `error`；一開始和每次快照後送出；`--backup-interval 0` 時不送），以及每 15 秒一次的 `heartbeat`。瀏覽器 30 秒沒有讀取串流，就會失去串流 |
 | `GET /api/hosts` | 有 launcher 回報的主機：能跑的 agent、有的 repo、job 與上限，以及是否在線（`online`） |
 | `DELETE /api/hosts/{name}` | 移除主機，以及 hub 為這個主機名稱記下的 launcher token，讓換了 token 的 launcher 能以同一個名稱重新加入。主機在線（`host_online`）或還有進行中的 job（`host_busy`）時回 409，請先停掉它的 job；hub 沒有這台主機時回 404 |
 | `POST /api/jobs/clear` | 移除 `{"keys": [...]}`（最多 1,000 個）中已結束的 job：已完成，或已停止且主機上已經沒有它的；其他的保留。回應 `{"cleared": [...]}`，即實際移除的 key |
@@ -1271,6 +1279,7 @@ case 的 HTTP 狀態（例如 `not_found`）；`error` 和 `message` 相同。
 | `~/.agentapi/config.yaml` | `agentapi hub join` | hub 的 webhook 和 `allow-update`，每個 `agentapi server` 都會讀取 |
 | `~/.agentapi/instances/` | `agentapi server` | 這台主機上執行中的實例，供 `join` 和 `agentapi list` 使用 |
 | `~/.agentapi/hub/hub.db` | `agentapi hub serve` | hub 的 SQLite 資料庫（0600，hub 執行時旁邊會有 `hub.db-wal`；`--state <name>.json` 則是 `<name>.db`）：hub 記得的實例、它們的群組和釘選、各自最近一次變動的時間、最近 7 天各自工作的區段、hub 最後一次讀到各自摘要的網址，以及手動加入的實例的 token；[我的最愛](#我的最愛)；最近 366 天逐小時（UTC）的[活動](#活動)，含依 UTC 日期的細目和派工的數字；簽章仍有效的事件的 delivery ID；[issue 派工](#issues)的主機（含 launcher 的 token）和 job；GitHub App 與它的私鑰；[模型供應商](#模型供應商)和它們的金鑰；[推播](#推播)金鑰（VAPID）和裝置；以及 OpenRouter 價格的副本 |
+| `~/.agentapi/hub/backups/` | `agentapi hub serve` | hub 資料庫的快照 `hub-<UTC 時間>.db`（0600，目錄 0700），含有相同的機密（見[儲存、備份與降版](#儲存備份與降版)） |
 | `~/.agentapi/hub-providers.json` | `agentapi server` | 每台主機上、設定檔旁邊：hub 上次回應的供應商，以 hub 的 secret 加密；下次啟動時在 hub 回應前先拿來用 |
 
 ### 儲存、備份與降版
@@ -1288,9 +1297,28 @@ hub 把它知道的一切保存在 `--state` 旁的一個資料庫，以 `--stat
 在那個目錄啟動一次，讓它把檔案匯入資料庫，再換成這個 hub。`--state` 是其他名稱的 5.17 hub 在
 `<name>.json.pre-sqlite` 旁留下的 `hub.db` 也一樣：5.18 到 5.24 會把它改名為 `<name>.db`，只做一次。
 
-**備份**：停掉 hub 後複製 `hub.db`；停止的 hub 不會留下 `hub.db-wal`。hub 執行中時，改用
-`sqlite3 ~/.agentapi/hub/hub.db ".backup /path/to/hub-backup.db"` 取得一致的副本。還原時先停掉 hub，
-用副本取代 `hub.db`，並刪掉 `hub.db-wal` 和 `hub.db-shm`（若有）。
+**備份**：hub 啟動時和執行中每天一次，會把資料庫的快照存到旁邊的 `backups`：
+`~/.agentapi/hub/backups/hub-<UTC 時間>.db`（`<name>.db` 則是 `<name>-<UTC 時間>.db`）。每份快照都是
+hub 寫入中取得的一致副本（SQLite 的 `VACUUM INTO`），要嘛完整、要嘛不存在，不會只寫一半。hub 保留最近
+7 天每天最新的一份，以及最近 4 週每週最新的一份，大約一個月、9 到 11 個檔案，同名的較舊快照會刪掉；
+重新啟動會取代當天較早的那份。快照含有資料庫裡的機密，所以檔案是 0600、目錄是 0700
+（見[安全性](security.zh-TW.md#hub-的資料庫和它的備份含有機密)）。`--backup-interval`、`--backup-dir`、`--backup-keep-days` 和
+`--backup-keep-weeks` 可以調整，`--backup-interval 0` 則關閉備份（見[參考資料](#agentapi-hub-serve)）。
+快照失敗（磁碟滿了、hub 無法寫入目錄）時會記錄在 log，一分鐘後重試，間隔每次加倍、最長一小時；在成功之前，
+總覽會顯示資料庫沒有備份，以及原因。要撐過硬碟故障，請把 `backups` 目錄複製到別台機器。
+
+**還原**快照時先停掉 hub：
+
+```sh
+systemctl --user stop agentapi-hub
+agentapi hub restore ~/.agentapi/hub/backups/hub-20261218T030000Z.db
+systemctl --user start agentapi-hub
+```
+
+`agentapi hub restore <snapshot>` 在有 hub 開著資料庫時會拒絕，不是完整 hub 資料庫的檔案、或較新的 hub
+的快照（schema 比這個程式新）也會拒絕。它會把被取代的資料庫留在旁邊，命名為
+`hub.db.before-restore-<UTC 時間>`，再把快照複製進去。hub 有自己的 `--state` 時要一併傳入。確認 hub
+運作正常後，再刪掉留下的資料庫。停止的 hub 的 `hub.db` 本身也是一份備份：停止的 hub 不會留下 `hub.db-wal`。
 
 **降版**：停掉 hub，再用舊版的程式在同一個資料庫上啟動：5.17 起的每個 hub 都讀得懂它，而較新的 hub 的資料庫會讓較舊的 hub 停下。
 
