@@ -229,15 +229,16 @@ Run a hub that watches many Tendyard instances, or connect this machine's Tendya
 [Running a hub](api.md#running-a-hub) and [Joining a hub](api.md#joining-a-hub).
 
 ```bash
-agentapi hub serve --token "$HUB_TOKEN" --secret "$HUB_SECRET" --instance-token "$AGENTAPI_TOKEN"
-agentapi hub join http://hub.vpn:3290/hooks --secret "$HUB_SECRET" --public-url 'http://{ip}:{port}'
+agentapi hub serve --token "$HUB_TOKEN" --instance-token "$AGENTAPI_TOKEN"
+agentapi hub join http://hub.vpn:3290/hooks --code "$JOIN_CODE" --public-url 'http://{ip}:{port}'
 agentapi hub status
+agentapi hub rotate
 agentapi hub leave
 ```
 
 `serve` runs the hub: `--token` (or `AGENTAPI_HUB_TOKEN`) is what you sign in with (`--no-token`
 instead skips signing in, for a hub behind a sign-in of its own such as a Coder workspace app),
-`--secret` (or `AGENTAPI_HUB_SECRET`) checks the Tendyard instances' events, `--instance-token` (or
+`--instance-token` (or
 `AGENTAPI_HUB_INSTANCE_TOKEN`, else `AGENTAPI_API_TOKEN`) is sent to them. `--state` keeps the
 instances, `--port` and `--bind` set where it listens, `--allowed-hosts` the names browsers may
 open it by (any without it), and `--log-level` (or
@@ -253,9 +254,15 @@ by default it calls launchers at other machines' addresses only. `--allow-loopba
 `http://127.0.0.1:3284` on the hub's machine; without it such an instance shows unreachable, and the
 hub never reaches an instance at a link-local address ([Instance addresses](hub.md#instance-addresses)). `--push-service-hosts` adds hosts
 the hub sends [push](hub.md#push) to besides the browsers' push services (a name, or `.domain`).
+The deprecated `--secret` (or `AGENTAPI_HUB_SECRET`) is the shared secret of a hub set up before
+6.1, which it accepts from machines without a key of their own until `--refuse-shared-secret` (or
+`AGENTAPI_HUB_REFUSE_SHARED_SECRET=1`) ([Moving machines to their own keys](hub.md#moving-machines-to-their-own-keys)).
 
 `join` writes the hub's webhook into `~/.agentapi/config.yaml` and applies it to the registered
-Tendyard instances running now. `--secret` (or `AGENTAPI_HUB_SECRET`) signs the events, `--events` picks them
+Tendyard instances running now. `--code` (or `AGENTAPI_HUB_JOIN_CODE`) is a join code from the
+hub's page, which `join` trades for this machine's own key, the one its events are signed with
+(the deprecated `--secret`, or `AGENTAPI_HUB_SECRET`, signs with the hub's shared secret instead).
+`--events` picks them
 (default `instance.*`, all the hub needs: it follows the rest from each summary), `--public-url`
 is where the hub reaches them (`{ip}` follows the machine's address; the config file and the
 Tendyard instances keep it), `--api-token` (or `AGENTAPI_API_TOKEN`) is sent to the ones that need
@@ -264,7 +271,9 @@ too. `join` first sends the hub a signed test event and stops if the hub doesn't
 `--no-check` skips that for a hub that doesn't run yet. A Tendyard instance that `join` can't
 change now applies the file when it restarts. `--allow-update` also writes `allow-update: true`, so
 the hub can [update the Tendyard instances through their API](api.md#updating-through-the-api) once they restart;
-`leave` keeps it.
+`leave` keeps it. `rotate` gives the machine a new key, signed with the old one, which stops working
+at once, and applies it as `join` does; `status` says whether the machine signs with a key of its
+own or the shared secret.
 
 ## `agentapi host`
 
@@ -277,11 +286,11 @@ A machine needs the launcher only to take issues. `agentapi hub join` alone has 
 to the hub, which lists them and opens them. The launcher reports the machine itself (its agents,
 repositories, room and jobs), which Issues shows among the machines, and lets the hub start
 Tendyard instances there; those report like any other. The launcher needs no hub settings of its own: it
-reads the ones `hub join` wrote. The two are separate because the launcher lets the hub start
+reads the ones `hub join` wrote, again whenever `join` or `rotate` changes the machine's key. The two are separate because the launcher lets the hub start
 programs on the machine, which joining doesn't.
 
 ```bash
-agentapi hub join http://hub.vpn:3290/hooks --secret "$HUB_SECRET" --public-url 'http://{ip}:{port}'
+agentapi hub join http://hub.vpn:3290/hooks --code "$JOIN_CODE" --public-url 'http://{ip}:{port}'
 agentapi host install --now
 agentapi host status
 ```

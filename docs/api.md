@@ -256,7 +256,7 @@ The [hub guide](hub.md) covers setup step by step, every state, tokens, troubles
 hub's API.
 
 ```bash
-agentapi hub serve --token "$HUB_TOKEN" --secret "$HUB_SECRET" --instance-token "$AGENTAPI_TOKEN"
+agentapi hub serve --token "$HUB_TOKEN" --instance-token "$AGENTAPI_TOKEN"
 ```
 
 ![The hub: every agent on the left, and an overview of what needs you, with a card per request](screenshots/hub-desktop.png)
@@ -271,7 +271,7 @@ one to open it in the chat. On a phone the list and the chat take turns.
 
 - Tendyard instances join it with [`agentapi hub join`](#joining-a-hub): their signed `instance.*` events
   add them, and the hub follows each one's [summary stream](#watching-many-instances) from one
-  connection. `+` has the join command for a machine, with the hub's address and secret filled in,
+  connection. `+` has the join command for a machine, with the hub's address and a join code filled in,
   and a prompt for an agent there; it also adds an instance by its URL (and token). Each row's `⋯`
   menu pins the instance to the top, puts it in a group of your own, mutes what it waits for until
   that changes (a login you won't do), or forgets a stopped or unreachable one. The Offline tile
@@ -289,7 +289,9 @@ one to open it in the chat. On a phone the list and the chat take turns.
   (`--instance-token`, or the one given when it was added) in place of your credentials. The
   browser never holds the instances' tokens or reaches them itself, so no instance needs CORS for
   it.
-- It accepts only events signed with `--secret`, at most 10 minutes old and with a delivery ID, and
+- It accepts only events signed with the key of the machine they name (each machine gets its own
+  when it joins; a hub set up before 6.1 also takes its shared `--secret` until
+  `--refuse-shared-secret`), at most 10 minutes old and with a delivery ID, and
   ignores a delivery it already received, because an event names the URL the hub sends an instance
   token to. An event never moves an instance the hub follows, or one added by hand; see the
   [hub guide](hub.md#tokens-and-security) for what one can do.
@@ -322,10 +324,13 @@ flags, such as a Coder workspace's:
 
 ```bash
 sudo agentapi update   # the latest release reads the config file
-agentapi hub join http://hub.vpn:3290/hooks --secret "$HUB_SECRET" --public-url 'http://{ip}:{port}'
+read -rs AGENTAPI_HUB_JOIN_CODE && export AGENTAPI_HUB_JOIN_CODE   # a join code from the hub's page
+agentapi hub join http://hub.vpn:3290/hooks --public-url 'http://{ip}:{port}'
 ```
 
-`join` writes the hub's webhook (`webhook-url`, `webhook-secret`, `webhook-events`, `public-url`)
+`join` trades the join code for a key of this machine's own, which both sides derive without
+sending it, and writes the hub's webhook (`webhook-url`, `webhook-secret` with that key,
+`webhook-events`, `public-url`)
 into `~/.agentapi/config.yaml`, which every `agentapi server` of the user reads when it starts, and
 applies it to the registered Tendyard instances running now: each sends `instance.heartbeat` to the hub at
 once. After a restart (of the workspace, for example), the Tendyard instances send `instance.started` from
@@ -335,10 +340,10 @@ up again while it runs: when DHCP gives the machine another address, the next he
 the hub follows. `agentapi hub status` shows the hub and where each running Tendyard reports;
 `agentapi hub leave` removes the hub. With `--allow-update`, the hub can also
 [update them](#updating-through-the-api). `join` first sends the hub a signed test event and stops
-if the hub doesn't take it (not reached, a sign-in page in front of it, or another secret); `--no-check` skips that for a hub that doesn't run yet. The
-hub's page has the command ready: `+` fills in the hub's address and, on a hub with a token, its
-secret, next to a prompt that has an agent on the machine join it. The hub also logs the command for
-each of its addresses when it starts, without the secret. An agent can do it for you with the
+if the hub doesn't take it (not reached, a sign-in page in front of it, or a refused code); `--no-check` skips that for a hub that doesn't run yet. The
+hub's page has the command ready: `+` fills in the hub's address and a new join code, next to a prompt
+that has an agent on the machine join it. The hub also logs the command for each of its addresses
+when it starts, without a code. `agentapi hub rotate` gives the machine a new key. An agent can do it for you with the
 [agentapi-hub-join skill](../skills/agentapi-hub-join/SKILL.md); see the
 [hub guide](hub.md#3-join-each-machines-agentapis) to install it.
 

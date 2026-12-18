@@ -9,7 +9,9 @@
 // at once through lib/atomicfile, readable by its owner only, since it may
 // hold a webhook secret. Comments in the file are not kept.
 //
-// agentapi hub join and leave write a hub's webhook into it, and agentapi
-// update can write allow-update. lib/provider reads its providers section
-// and lib/host its host section, which agentapi server skips.
+// agentapi hub join, rotate and leave write a hub's webhook into it, with
+// the machine's own key as its secret (and hub-machine, the machine it is
+// for), and agentapi update can write allow-update. lib/provider reads its
+// providers section and lib/host its host section, which agentapi server
+// skips.
 package userconfig

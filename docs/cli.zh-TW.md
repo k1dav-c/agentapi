@@ -204,15 +204,15 @@ codex   work     yes        /home/me/.agentapi/accounts/codex/work
 [加入 hub](api.zh-TW.md#加入-hub)。
 
 ```bash
-agentapi hub serve --token "$HUB_TOKEN" --secret "$HUB_SECRET" --instance-token "$AGENTAPI_TOKEN"
-agentapi hub join http://hub.vpn:3290/hooks --secret "$HUB_SECRET" --public-url 'http://{ip}:{port}'
+agentapi hub serve --token "$HUB_TOKEN" --instance-token "$AGENTAPI_TOKEN"
+agentapi hub join http://hub.vpn:3290/hooks --code "$JOIN_CODE" --public-url 'http://{ip}:{port}'
 agentapi hub status
+agentapi hub rotate
 agentapi hub leave
 ```
 
 `serve` 執行 hub：`--token`（或 `AGENTAPI_HUB_TOKEN`）是登入用的 token（改用 `--no-token` 則不需登入，
-適合本身已在另一層登入後面的 hub，例如 Coder workspace app），`--secret`（或
-`AGENTAPI_HUB_SECRET`）用來檢查 Tendyard 的事件，`--instance-token`（或
+適合本身已在另一層登入後面的 hub，例如 Coder workspace app），`--instance-token`（或
 `AGENTAPI_HUB_INSTANCE_TOKEN`，否則 `AGENTAPI_API_TOKEN`）會送給它們。`--state` 保存實例，
 `--port` 和 `--bind` 設定監聽位置，`--allowed-hosts` 是瀏覽器可以用來開啟 hub 的名稱（不設定時任何名稱都可以），`--log-level`（或 `AGENTAPI_HUB_LOG_LEVEL`）設定要記錄多少。
 [issue 派工](hub.zh-TW.md#issues)用到的是 `--dispatch-token`（或 `AGENTAPI_HUB_DISPATCH_TOKEN`）：
@@ -225,15 +225,21 @@ agentapi hub leave
 `http://127.0.0.1:3284` 的實例；沒設時這種實例會顯示無法連線，而 link-local 位址上的實例 hub 一律不連
 （見[實例位址](hub.zh-TW.md#instance-addresses)）。`--push-service-hosts` 在瀏覽器的推播服務之外，加上 hub 可以送出
 [推播](hub.zh-TW.md#推播)的主機（主機名稱，或以 `.domain` 表示它的子網域）。
+已淘汰的 `--secret`（或 `AGENTAPI_HUB_SECRET`）是 6.1 之前架設的 hub 的共用 secret，沒有自己金鑰的主機
+用它簽章時 hub 仍然接受，直到設了 `--refuse-shared-secret`（或 `AGENTAPI_HUB_REFUSE_SHARED_SECRET=1`）
+（見[讓主機改用自己的金鑰](hub.zh-TW.md#讓主機改用自己的金鑰)）。
 
 `join` 把 hub 的 webhook 寫進 `~/.agentapi/config.yaml`，並套用到正在執行、已登記的 Tendyard。
-`--secret`（或 `AGENTAPI_HUB_SECRET`）為事件簽章，`--events` 選擇事件（預設 `instance.*`，hub 只需要
+`--code`（或 `AGENTAPI_HUB_JOIN_CODE`）是 hub 頁面上的加入碼，`join` 用它換取這台主機自己的金鑰，
+事件就以這把金鑰簽章（已淘汰的 `--secret` 或 `AGENTAPI_HUB_SECRET` 則改用 hub 的共用 secret）。
+`--events` 選擇事件（預設 `instance.*`，hub 只需要
 這些，其餘都從摘要得知），`--public-url` 是 hub 連回它們的網址（`{ip}` 會跟著主機的位址走；
 設定檔和 Tendyard 都保留 `{ip}`），
 `--api-token`（或 `AGENTAPI_API_TOKEN`）會送給需要 token 的實例，`--config` 和 `--registry-dir`
 可指定其他檔案；`status` 和 `leave` 也接受這三個旗標。`join` 會先送給 hub 一個有簽章的測試事件，
 hub 沒收下就停止；hub 還沒啟動時，可以用 `--no-check` 略過。當下無法修改的 Tendyard，會在重新啟動時套用設定檔。`--allow-update` 會另外寫入
-`allow-update: true`，Tendyard 重新啟動後，hub 就能[透過 API 更新它們](api.zh-TW.md#透過-api-更新)；`leave` 會保留這個設定。
+`allow-update: true`，Tendyard 重新啟動後，hub 就能[透過 API 更新它們](api.zh-TW.md#透過-api-更新)；`leave` 會保留這個設定。`rotate` 以舊金鑰簽章，替主機換一把新金鑰，舊的立刻失效，並像 `join` 一樣
+套用；`status` 會說明主機是用自己的金鑰還是共用 secret 簽章。
 
 ## `agentapi host`
 
@@ -244,11 +250,11 @@ issue 到這台主機，它就在該 issue 分支的 git worktree 裡啟動一�
 只有要接 issue 的主機才需要 launcher。光是 `agentapi hub join`，主機上的 Tendyard 就會回報給 hub，
 在清單裡看得到、也能開啟。launcher 回報的是主機本身（能跑的 agent、repo、容量和 job），顯示在 Issues
 的主機列，並讓 hub 能在這台主機上啟動 Tendyard；這些 Tendyard 和其他的一樣會回報。launcher 不需要另外
-設定 hub，直接讀 `hub join` 寫入的設定。兩者分開，是因為 launcher 讓 hub 能在主機上啟動程式，加入 hub
+設定 hub，直接讀 `hub join` 寫入的設定，`join` 或 `rotate` 改了主機的金鑰時也會重新讀取。兩者分開，是因為 launcher 讓 hub 能在主機上啟動程式，加入 hub
 則不會。
 
 ```bash
-agentapi hub join http://hub.vpn:3290/hooks --secret "$HUB_SECRET" --public-url 'http://{ip}:{port}'
+agentapi hub join http://hub.vpn:3290/hooks --code "$JOIN_CODE" --public-url 'http://{ip}:{port}'
 agentapi host install --now
 agentapi host status
 ```
