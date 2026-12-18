@@ -1,9 +1,3 @@
-// Package dispatch is the hub's issue dispatch: it starts work on a GitHub
-// issue on a machine's launcher (agentapi host), passes the reviews of its
-// pull request to the agent, and stops it when the pull request closes. It
-// keeps which machine and AgentAPI work on each issue, what each run cost,
-// and the hub's GitHub App, which the launchers get their jobs' tokens
-// from. See docs/specs/issue-dispatch.zh-TW.md.
 package dispatch
 
 import (

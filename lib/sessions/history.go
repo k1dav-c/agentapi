@@ -1,6 +1,3 @@
-// Package sessions reads an agent's earlier sessions in a working
-// directory from its session logs: the list of them, a session's
-// conversation, the subagents it ran and what its model calls cost.
 package sessions
 
 import (

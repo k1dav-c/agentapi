@@ -1,6 +1,3 @@
-// Package docscheck reads the repository's Markdown the way GitHub renders it, for the tests that
-// check the docs: every relative link, image and anchor resolves, and each English page and its
-// zh-TW twin have the same structure.
 package docscheck
 
 import (

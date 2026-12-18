@@ -1,8 +1,3 @@
-// Package agy drives Antigravity CLI (agy) through the Agent Client
-// Protocol (`agy acp`): JSON-RPC 2.0 on stdin and stdout, one message per
-// line. A turn is one session/prompt request, whose response ends it; the
-// session/update notifications meanwhile stream the reply and the tool
-// calls, and agy asks for approvals with session/request_permission.
 package agy
 
 import (

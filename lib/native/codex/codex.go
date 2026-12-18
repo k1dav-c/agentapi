@@ -1,5 +1,3 @@
-// Package codex drives Codex CLI through `codex app-server`, its JSON-RPC
-// protocol over stdio, as a native.Adapter.
 package codex
 
 import (

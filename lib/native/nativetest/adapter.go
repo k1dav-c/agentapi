@@ -1,4 +1,3 @@
-// Package nativetest provides a scriptable native.Adapter for tests.
 package nativetest
 
 import (

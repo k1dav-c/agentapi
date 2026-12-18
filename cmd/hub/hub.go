@@ -1,7 +1,3 @@
-// Package hub implements agentapi hub: connecting this machine's AgentAPIs
-// to a hub, the receiver that watches many. Joining writes the hub's
-// webhook into the user's config file, which every agentapi server reads
-// when it starts, and applies it to the AgentAPIs running now.
 package hub
 
 import (

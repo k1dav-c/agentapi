@@ -1,11 +1,3 @@
-// Package agentio is the plumbing the native adapters share to run their
-// agent process and talk to it over JSON lines. Host starts and stops the
-// process and runs the adapter's loop on its output; Writer writes records
-// to its stdin; Calls matches its responses to the requests waiting for
-// them. Decode and Drift read records leniently and warn when the protocol
-// changed; Throttle and InterruptDeadline time the loop's snapshots and
-// the end of an interrupted turn. Session puts these together for an
-// adapter whose agent runs one turn at a time (Pi, Antigravity CLI).
 package agentio
 
 import (

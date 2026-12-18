@@ -1,6 +1,3 @@
-// Package atomicfile replaces a file at once, in a way that survives a
-// crash: the file is the old data or the new, never part of either nor
-// empty.
 package atomicfile
 
 import (

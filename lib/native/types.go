@@ -1,7 +1,3 @@
-// Package native drives coding agents through their own structured protocols
-// (Claude Code's stream-json, Codex's app-server, Pi's RPC mode) instead of a
-// terminal. An Adapter speaks one agent's protocol; Conversation turns its
-// events into the conversation state the HTTP API serves.
 package native
 
 import (

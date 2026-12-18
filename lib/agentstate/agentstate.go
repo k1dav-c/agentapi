@@ -1,8 +1,3 @@
-// Package agentstate holds the values that describe a native agent's state
-// and what it waits on: its capabilities, login, settings, usage, requests,
-// and the usage limit stop or retry wait that holds its queue. lib/native
-// produces them; lib/convstate, lib/instanceapi, lib/webhook and the HTTP
-// API serve them, without depending on lib/native.
 package agentstate
 
 // LoginRequired tells the user how to log the agent in. Native mode has no

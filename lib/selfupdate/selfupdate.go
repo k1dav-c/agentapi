@@ -1,8 +1,3 @@
-// Package selfupdate installs the latest official release of AgentAPI
-// (k1dav-c/agentapi on GitHub) in place of the program that runs: it looks
-// the release up, picks the binary for the platform, checks it against the
-// release's checksums.txt and replaces the program with it, under a lock
-// file that the AgentAPIs sharing the program take in turn.
 package selfupdate
 
 import (

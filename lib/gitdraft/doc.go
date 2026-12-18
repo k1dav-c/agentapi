@@ -1,6 +1,21 @@
 // Package gitdraft reads the changes in the agent's working directory and
 // drafts a commit message or a pull request description from them with the
-// agent's own CLI, run headless (`claude -p`, `codex exec`).
+// agent's own CLI, run headless (`claude -p`, `codex exec`). It is the
+// Explorer's Changes tab: lib/httpapi's gitAPI serves [ReadStatus] as GET
+// /git/changes and a [Drafter] as POST /git/draft.
+//
+// # Drafts
+//
+// A [Drafter] writes one draft at a time ([ErrBusy] otherwise), for at most
+// [DraftTimeout]. Its [Agent] is [Claude] (print mode, no session saved, no
+// tools, MCP servers or hooks, on Sonnet), [Codex] (`codex exec
+// --ephemeral` in its read-only sandbox) or [Demo] (a canned draft);
+// cmd/server picks it for the agent type (gitDraftAgent). The CLI gets the
+// prompt on stdin and procenv.ForAgent's environment, without Tendyard's
+// secrets. The patch is made from copies of both sides (at most 300 files,
+// 1 MiB a side and 32 MiB in all), then cut to [DiffBudget] bytes shared
+// fairly across the files on line boundaries ([TruncateDiff]), so one large
+// generated file can't crowd out the rest.
 //
 // # Git runs no program the repository configures
 //

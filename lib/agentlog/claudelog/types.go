@@ -1,6 +1,3 @@
-// Package claudelog reads Claude Code's session logs: the rich messages,
-// timeline events, prompts and session name their records hold, and where
-// Claude Code keeps them.
 package claudelog
 
 import (

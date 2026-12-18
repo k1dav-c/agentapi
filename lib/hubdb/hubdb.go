@@ -1,16 +1,3 @@
-// Package hubdb is the hub's database: one SQLite file (hub.db in the hub's
-// directory) that keeps everything the hub keeps across restarts, the
-// instances and their spans of work, the activity, the webhook deliveries,
-// the push devices, the model providers and their prices, the dispatch's
-// machines and jobs and the GitHub App.
-//
-// Each part of the hub keeps its state in memory and tells the database
-// when it changed (Marker.Mark); a background goroutine writes what every
-// part that changed has, in one transaction, within the shortest delay
-// they asked for. A crash leaves what the last transaction committed, of
-// every part together: changes that belong together (a dispatch's count
-// in the activity and the mark that it counted) are in one. Update writes
-// at once, for a change the caller answers only once it is kept.
 package hubdb
 
 import (

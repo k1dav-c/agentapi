@@ -1,6 +1,3 @@
-// Package pi drives the Pi coding agent through its RPC mode
-// (`pi --mode rpc`): JSON commands on stdin, JSON events and responses on
-// stdout, one object per line.
 package pi
 
 import (
