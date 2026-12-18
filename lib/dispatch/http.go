@@ -68,7 +68,7 @@ func (s *Service) HasDispatchToken(r *http.Request) bool {
 }
 
 // MountLauncher adds the route a launcher gets a job's GitHub token from,
-// signed with the hub's secret.
+// signed with its machine's key.
 func (s *Service) MountLauncher(r chi.Router) {
 	r.Post(hostapi.HubTokenPath, s.handleToken)
 }
@@ -106,8 +106,9 @@ func (s *Service) handleToken(w http.ResponseWriter, r *http.Request) {
 	jsonapi.Write(w, http.StatusOK, hostapi.Token{Value: token.Value, ExpiresAt: token.ExpiresAt})
 }
 
-// authLauncher reads a launcher's token request: signed with the hub's
-// secret, not answered before, and with the launcher's token of the
+// authLauncher reads a launcher's token request: signed with the key of
+// the machine it names (or the shared secret, for a machine without one),
+// not answered before, and with the launcher's token of the
 // machine it names. It returns the machine and the job asked about, or a
 // *jsonapi.Error.
 func (s *Service) authLauncher(r *http.Request) (string, hostapi.Key, error) {
@@ -116,23 +117,25 @@ func (s *Service) authLauncher(r *http.Request) (string, hostapi.Key, error) {
 		return "", hostapi.Key{}, jsonapi.Errorf(http.StatusBadRequest, "bad_request", "unreadable request")
 	}
 	now := s.config.Now()
-	if err := instanceapi.Verify(s.config.Secret, r.Header, body, now); err != nil {
-		return "", hostapi.Key{}, jsonapi.Errorf(http.StatusUnauthorized, "unauthorized", "invalid signature: %v", err)
-	}
-	if s.replayedToken(r.Header.Get(instanceapi.HeaderSignature), now) {
-		return "", hostapi.Key{}, jsonapi.Errorf(http.StatusConflict, "replayed", "the request was answered already")
-	}
 	var req hostapi.HubTokenRequest
 	if err := json.Unmarshal(body, &req); err != nil {
 		return "", hostapi.Key{}, jsonapi.Errorf(http.StatusBadRequest, "bad_request", "%v", err)
+	}
+	// Signed with the key of the machine it names: another machine's key
+	// can't ask for this one's jobs.
+	if _, err := s.config.Machines.Verify(req.Hostname, r.Header, body); err != nil {
+		return "", hostapi.Key{}, jsonapi.Errorf(http.StatusUnauthorized, "unauthorized", "%v", err)
+	}
+	if s.replayedToken(r.Header.Get(instanceapi.HeaderSignature), now) {
+		return "", hostapi.Key{}, jsonapi.Errorf(http.StatusConflict, "replayed", "the request was answered already")
 	}
 	key, err := hostapi.ParseKey(req.Job)
 	if err != nil {
 		return "", hostapi.Key{}, jsonapi.Errorf(http.StatusBadRequest, "bad_request", "%v", err)
 	}
-	// The machine proves its name with its launcher's token, which the
-	// hub has from its events: the secret alone, which every machine that
-	// joined has, doesn't name it.
+	// The machine proves its name with its launcher's token too, which the
+	// hub has from its events: the shared secret, which every machine that
+	// joined with it has, doesn't name it.
 	bearer, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	s.mu.Lock()
 	machine := s.hosts[req.Hostname]

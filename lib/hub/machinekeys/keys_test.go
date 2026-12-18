@@ -55,7 +55,7 @@ func newKeys(t *testing.T, config machinekeys.Config) (*machinekeys.Keys, *quart
 	t.Helper()
 	clock := quartz.NewMock(t)
 	clock.Set(time.Date(2026, 12, 18, 10, 0, 0, 0, time.UTC))
-	config.Clock = clock
+	config.Now = func() time.Time { return clock.Now() }
 	keys, err := machinekeys.Open(config)
 	require.NoError(t, err)
 	return keys, clock
@@ -237,7 +237,7 @@ func TestKeysOutliveARestart(t *testing.T) {
 	db, err = hubdb.Open(path, slog.New(slog.DiscardHandler))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = db.Close() })
-	reopened, err := machinekeys.Open(machinekeys.Config{DB: db, Clock: clock})
+	reopened, err := machinekeys.Open(machinekeys.Config{DB: db, Now: func() time.Time { return clock.Now() }})
 	require.NoError(t, err)
 	body := []byte(`{}`)
 	_, err = reopened.Verify("dev-a", signed(t, clock, key, body), body)

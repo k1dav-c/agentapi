@@ -17,8 +17,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/coder/quartz"
-
 	"github.com/coder/agentapi/lib/hubdb"
 	"github.com/coder/agentapi/lib/instanceapi"
 )
@@ -51,8 +49,9 @@ type Config struct {
 	// a key of their own may sign with unless RefuseShared; empty is none.
 	Shared       string
 	RefuseShared bool
-	Clock        quartz.Clock
-	Logger       *slog.Logger
+	// Now is the time; nil is time.Now.
+	Now    func() time.Time
+	Logger *slog.Logger
 }
 
 // Keys are the machines' keys and the join codes.
@@ -96,8 +95,8 @@ type document struct {
 
 // Open returns the keys config.DB keeps.
 func Open(config Config) (*Keys, error) {
-	if config.Clock == nil {
-		config.Clock = quartz.NewReal()
+	if config.Now == nil {
+		config.Now = time.Now
 	}
 	if config.Logger == nil {
 		config.Logger = slog.New(slog.DiscardHandler)
@@ -125,7 +124,7 @@ func (k *Keys) saveLocked() error {
 	for _, m := range k.machines {
 		doc.Machines = append(doc.Machines, m)
 	}
-	now := k.config.Clock.Now()
+	now := k.config.Now()
 	for hash, c := range k.codes {
 		if !now.Before(c.Expires) {
 			delete(k.codes, hash)
@@ -175,7 +174,7 @@ func refused(format string, args ...any) error { return &Error{msg: fmt.Sprintf(
 // it claims: with its own key when it has one, never when it is revoked,
 // else with the shared secret while the hub accepts it.
 func (k *Keys) Verify(claim string, header http.Header, body []byte) (Signer, error) {
-	now := k.config.Clock.Now()
+	now := k.config.Now()
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	if m := k.machines[claim]; m != nil && claim != "" {
@@ -195,7 +194,7 @@ func (k *Keys) Verify(claim string, header http.Header, body []byte) (Signer, er
 // Tendyard 5.24 or older): with each machine's key, then the shared
 // secret.
 func (k *Keys) VerifyAny(header http.Header, body []byte) (Signer, error) {
-	now := k.config.Clock.Now()
+	now := k.config.Now()
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	for _, m := range k.machines {
@@ -257,7 +256,7 @@ func (k *Keys) NewCode(machine string) (string, time.Time, error) {
 	code := "ajc1_" + rand.Text()
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	now := k.config.Clock.Now()
+	now := k.config.Now()
 	for hash, c := range k.codes {
 		if !now.Before(c.Expires) {
 			delete(k.codes, hash)
@@ -290,7 +289,7 @@ func (k *Keys) issueLocked(name, publicKey string) (instanceapi.EnrollResponse, 
 		return instanceapi.EnrollResponse{}, refused("%v", err)
 	}
 	previous := k.machines[name]
-	k.machines[name] = &machine{Name: name, Key: key, IssuedAt: k.config.Clock.Now()}
+	k.machines[name] = &machine{Name: name, Key: key, IssuedAt: k.config.Now()}
 	if err := k.saveLocked(); err != nil {
 		if previous != nil {
 			k.machines[name] = previous
@@ -314,7 +313,7 @@ func (k *Keys) Enroll(req instanceapi.EnrollRequest) (instanceapi.EnrollResponse
 	defer k.mu.Unlock()
 	hash := hashCode(req.Code)
 	c, ok := k.codes[hash]
-	if !ok || !k.config.Clock.Now().Before(c.Expires) {
+	if !ok || !k.config.Now().Before(c.Expires) {
 		return instanceapi.EnrollResponse{}, refused("the join code is unknown, used or expired: make a new one on the hub's page")
 	}
 	if c.Machine != "" && c.Machine != req.Machine {
@@ -350,7 +349,7 @@ func (k *Keys) Rotate(header http.Header, body []byte) (instanceapi.EnrollRespon
 	}
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	now := k.config.Clock.Now()
+	now := k.config.Now()
 	for signature, at := range k.rotations {
 		if now.Sub(at) > 2*instanceapi.MaxSkew {
 			delete(k.rotations, signature)
@@ -381,7 +380,7 @@ var ErrUnknown = errors.New("no such machine")
 func (k *Keys) Revoke(name string) error {
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	now := k.config.Clock.Now()
+	now := k.config.Now()
 	previous := k.machines[name]
 	if previous == nil && k.sharedUse[name].IsZero() {
 		return ErrUnknown
@@ -468,7 +467,7 @@ var WireTypes = []reflect.Type{
 func (k *Keys) List() MachinesBody {
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	now := k.config.Clock.Now()
+	now := k.config.Now()
 	body := MachinesBody{Machines: []MachineStatus{}, SharedSecret: "accepted"}
 	switch {
 	case k.config.Shared == "":

@@ -112,19 +112,23 @@ func Fingerprint(key string) string {
 const HostInstancePrefix = "host~"
 
 // ClaimedMachine is the machine an event's instance says it is on, which a
-// hub checks its signature with: the host of an ID <host>:<port>, the name
-// of a launcher's host~<name>, else the instance's hostname. An instance
-// whose hostname isn't the machine its ID names is an error; "" is no
-// machine.
+// hub checks its signature with: its hostname, else the host of an ID
+// <host>:<port> or the name of a launcher's host~<name>. A launcher whose
+// hostname isn't the name in its ID is an error; "" is no machine. An
+// instance may have another ID (--instance-id), so the hub also refuses an
+// event for an instance it knows on another machine.
 func ClaimedMachine(instance WebhookInstance) (string, error) {
-	machine := instance.Hostname
 	if name, ok := strings.CutPrefix(instance.ID, HostInstancePrefix); ok {
-		machine = name
-	} else if host, _, err := net.SplitHostPort(instance.ID); err == nil && host != "" {
-		machine = host
+		if instance.Hostname != "" && instance.Hostname != name {
+			return "", fmt.Errorf("the launcher %s names the machine %s", instance.ID, instance.Hostname)
+		}
+		return name, nil
 	}
-	if instance.Hostname != "" && instance.Hostname != machine {
-		return "", fmt.Errorf("the instance %s names the machine %s, not %s", instance.ID, instance.Hostname, machine)
+	if instance.Hostname != "" {
+		return instance.Hostname, nil
 	}
-	return machine, nil
+	if host, _, err := net.SplitHostPort(instance.ID); err == nil {
+		return host, nil
+	}
+	return "", nil
 }

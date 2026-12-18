@@ -23,7 +23,8 @@ func TestClaimedMachine(t *testing.T) {
 		{instance: instanceapi.WebhookInstance{ID: "host~dev-1", Hostname: "dev-1"}, want: "dev-1"},
 		{instance: instanceapi.WebhookInstance{ID: "agentapi-hub-join-check", Hostname: "dev-1"}, want: "dev-1"},
 		{instance: instanceapi.WebhookInstance{ID: "agentapi-hub-join-check"}, want: ""},
-		{instance: instanceapi.WebhookInstance{ID: "dev-2:3285", Hostname: "dev-1"}, err: true},
+		{instance: instanceapi.WebhookInstance{ID: "dev-2:3285", Hostname: "dev-1"}, want: "dev-1"},
+		{instance: instanceapi.WebhookInstance{ID: "api", Hostname: "dev-1"}, want: "dev-1"},
 		{instance: instanceapi.WebhookInstance{ID: "host~dev-2", Hostname: "dev-1"}, err: true},
 	} {
 		got, err := instanceapi.ClaimedMachine(tc.instance)

@@ -37,6 +37,10 @@ const SyncEvent = "providers.sync"
 // different.
 type SyncRequest struct {
 	Nonce string `json:"nonce"`
+	// Machine is the machine whose key signs the request (its hostname),
+	// so the hub checks it with that key alone; Tendyard 5.24 and older
+	// send none.
+	Machine string `json:"machine,omitempty"`
 }
 
 // SyncResponse is the answer to a sync request: the providers, keys
@@ -142,7 +146,7 @@ type HubSync struct {
 	// (Restore), sealed with its secret.
 	CachePath string
 	// OnChange, if set, is called once the hub's providers were dropped
-	// because the hub is another one (another URL or secret, or none) than
+	// because the hub is another one (another URL, or none) than
 	// the one they came from, now or before the server started. A provider
 	// chosen from the previous hub must not go on as the new hub's
 	// provider of the same ID: OnChange has the agent leave it.
@@ -153,12 +157,14 @@ type HubSync struct {
 	from string
 }
 
-// hubIdentity identifies a hub by its URL and secret.
+// hubIdentity identifies a hub by its URL; none without a secret. A new
+// secret at the same URL is the same hub: the machine's own key that
+// replaced the shared secret (agentapi hub join --code), or a rotated one.
 func hubIdentity(url, secret string) string {
 	if url == "" || secret == "" {
 		return ""
 	}
-	sum := sha256.Sum256([]byte(url + "\x00" + secret))
+	sum := sha256.Sum256([]byte(url))
 	return hex.EncodeToString(sum[:])
 }
 
@@ -186,9 +192,9 @@ type hubCache struct {
 // it is still the hub the AgentAPI reports to: a session on one of them
 // starts on it again even while the hub can't be reached.
 //
-// A cache of another hub (another URL or secret, or none now) means the
-// hub changed while the server didn't run: Restore drops it and calls
-// OnChange.
+// A cache of another hub (another URL, or none now) means the hub changed
+// while the server didn't run: Restore drops it and calls OnChange. One
+// sealed with another key of the same hub is dropped alone.
 func (h *HubSync) Restore() {
 	if h.CachePath == "" {
 		return
@@ -209,8 +215,10 @@ func (h *HubSync) Restore() {
 	}
 	providers, err := Open(secret, cache.Sealed)
 	if err != nil {
-		// Sealed with another secret.
-		h.changed(id)
+		// Sealed with the key the machine had before: the same hub, whose
+		// next sync fills it again.
+		h.from = id
+		_ = os.Remove(h.CachePath)
 		return
 	}
 	h.from = id
@@ -288,7 +296,8 @@ func (h *HubSync) Sync(ctx context.Context) error {
 	nonce := make([]byte, 16)
 	_, _ = rand.Read(nonce)
 	requestNonce := hex.EncodeToString(nonce)
-	body, _ := json.Marshal(SyncRequest{Nonce: requestNonce})
+	machine, _ := os.Hostname()
+	body, _ := json.Marshal(SyncRequest{Nonce: requestNonce, Machine: machine})
 	base := strings.TrimSuffix(strings.TrimSuffix(url, "/"), "/hooks")
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+SyncPath, bytes.NewReader(body))
 	if err != nil {

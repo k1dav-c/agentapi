@@ -179,12 +179,12 @@ func TestHubSync(t *testing.T) {
 	assert.Equal(t, "sk-1", got.APIKey)
 	assert.Equal(t, provider.OriginHub, got.Origin)
 
-	// Another secret is another hub: the providers of the one before go,
-	// and an answer it can't prove is an error.
+	// A key the hub refuses is an error; the providers stay, as the hub
+	// at the URL is the same one.
 	key = "wrong"
 	assert.Error(t, sync.Sync(context.Background()))
 	_, ok = source.Lookup("kimi")
-	assert.False(t, ok)
+	assert.True(t, ok)
 	key = secret
 	require.NoError(t, sync.Sync(context.Background()))
 	_, ok = source.Lookup("kimi")
