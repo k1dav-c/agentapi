@@ -1,4 +1,3 @@
-// Package handoff defines the browser-independent human reply protocol.
 package handoff
 
 type Request struct {

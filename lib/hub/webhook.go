@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -15,7 +14,6 @@ import (
 
 	"github.com/coder/agentapi/lib/hubdb"
 	"github.com/coder/agentapi/lib/instanceapi"
-	"github.com/coder/agentapi/lib/jsonstate"
 )
 
 const (
@@ -107,25 +105,10 @@ type deliveries struct {
 	now    func() time.Time
 }
 
-// deliveriesVersion is the version of the file of delivery IDs a hub
-// before the database wrote.
-const deliveriesVersion = 1
-
-// deliveriesFile is the file of delivery IDs.
-type deliveriesFile struct {
-	Version    int              `json:"version"`
-	Deliveries []storedDelivery `json:"deliveries"`
-}
-
+// storedDelivery is a delivery ID in the database.
 type storedDelivery struct {
 	ID      string    `json:"id"`
 	Expires time.Time `json:"expires"`
-}
-
-// deliveriesPath is the file of delivery IDs next to the instances' file
-// statePath: instances.deliveries.json for instances.json.
-func deliveriesPath(statePath string) string {
-	return strings.TrimSuffix(statePath, ".json") + ".deliveries.json"
 }
 
 // newDeliveries returns the delivery IDs kept in db (nil keeps none) whose
@@ -207,32 +190,6 @@ func putDelivery(tx *sql.Tx, delivery storedDelivery) error {
 	_, err := tx.Exec("INSERT INTO deliveries (id, expires) VALUES (?, ?) ON CONFLICT (id) DO UPDATE SET expires = excluded.expires",
 		delivery.ID, delivery.Expires.Unix())
 	return err
-}
-
-// importDeliveries imports the file of delivery IDs of a hub before the
-// database (deliveriesPolicy): one that doesn't parse is dropped.
-func importDeliveries(tx *sql.Tx, path string, logger *slog.Logger, now time.Time) (bool, error) {
-	var file deliveriesFile
-	res, err := jsonstate.Load(path, &file, deliveriesPolicy)
-	if err != nil {
-		logger.Warn("Failed to read the delivery IDs the hub took; not imported", "file", path, "error", err)
-		return false, nil
-	}
-	if res.Damaged != nil {
-		logger.Warn("The file of delivery IDs the hub took doesn't parse; not imported", "file", path, "error", res.Damaged)
-		return false, nil
-	}
-	if !res.Loaded {
-		return false, nil
-	}
-	for _, delivery := range file.Deliveries {
-		if delivery.ID != "" && delivery.Expires.After(now) {
-			if err := putDelivery(tx, delivery); err != nil {
-				return false, err
-			}
-		}
-	}
-	return true, nil
 }
 
 func (d *deliveries) close() error {

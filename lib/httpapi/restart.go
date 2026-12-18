@@ -8,6 +8,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/native"
 )
 
@@ -64,7 +65,7 @@ func (s *Server) deleteMessages(_ context.Context, _ *struct{}) (*DeleteMessages
 func (s *Server) forgetConversationLocked() {
 	s.emitter.Reset()
 	s.queue.Clear()
-	s.requestUploadPrune()
+	s.pruner.request()
 }
 
 // restartRefusedLocked returns why the agent can't be replaced now, or
@@ -116,14 +117,12 @@ func (s *Server) beginRestart() (*native.Replacement, func(context.Context) erro
 		return nil, nil, err
 	}
 	return replacement, func(ctx context.Context) error {
-		if s.updateAgent != nil {
+		if s.agentCLI.updatesOnRestart() {
 			// The update can take minutes: the old agent stops first, so
 			// it doesn't go on working meanwhile.
 			replacement.CloseOld()
-			// The new agent is the latest release; a failed update (e.g.
-			// offline) still restarts the installed one.
-			s.updateAgent(ctx)
-			s.agentCLI.readVersion(ctx)
+			// The new agent is the latest release.
+			s.agentCLI.updateBeforeRestart(ctx)
 		}
 		// The conversation reports the new agent's status itself.
 		return replacement.Start(ctx)
@@ -171,4 +170,62 @@ func (s *Server) unlocked(f func() error) error {
 	s.mu.Unlock()
 	defer s.mu.Lock()
 	return f()
+}
+
+// launches counts the agents launched (relaunchHost).
+func (s *Server) launches() uint64 {
+	return s.sup.Launches()
+}
+
+// relaunchForAgentUpdate restarts the agent on its session for an update
+// of its CLI once the agent is idle, or at once when now reports true
+// (relaunchHost): advance says restarting, and messages wait in the queue
+// meanwhile (runReplacementLocked). It reports whether it is done, with
+// the error it ended with: the restart's, errAgentReplaced,
+// errRunCancelled or errStopping.
+func (s *Server) relaunchForAgentUpdate(now func() bool, launches uint64, advance func(instanceapi.AgentUpdateState) bool) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.shutdownCtx.Err() != nil {
+		return true, errStopping
+	}
+	switch {
+	case s.sup.Replacing():
+		// Whoever replaces the agent now launches the new CLI: the
+		// update waits for it rather than restarting the agent again.
+		return false, nil
+	case s.sup.Launches() != launches:
+		return true, errAgentReplaced
+	}
+	switch err := s.restartRefusedLocked(); {
+	case errors.Is(err, errStopping):
+		return true, err
+	case err != nil:
+		return false, nil
+	}
+	if !now() && s.native.Busy() {
+		return false, nil
+	}
+	if !advance(instanceapi.AgentUpdateStateRestarting) {
+		return true, errRunCancelled
+	}
+	s.logger.Info("Restarting the agent on its session into the updated CLI")
+	replacement, err := s.native.BeginRelaunch()
+	if err != nil {
+		// The supervisor's refusal: AgentAPI stops, or another
+		// replacement began first, which the next check waits for.
+		if err = refusal(err); errors.Is(err, errStopping) {
+			return true, err
+		}
+		advance(instanceapi.AgentUpdateStateWaiting)
+		return false, nil
+	}
+	// The update ran already: not the restart's own (beginRestart).
+	if err := s.runReplacementLocked(replacement, nil, nil); err != nil {
+		if errors.Is(err, errStopping) {
+			return true, err
+		}
+		return true, fmt.Errorf("the agent failed to restart: %w", err)
+	}
+	return true, nil
 }

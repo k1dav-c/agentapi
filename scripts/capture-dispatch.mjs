@@ -358,7 +358,7 @@ const shiftTimes = (value, ms) => {
 };
 
 // ---------------------------------------------------------------------------------------------
-// The overview's Activity: a year of work as the hub keeps it in activity.json, hour by hour (the
+// The overview's Activity: a year of work as the hub keeps it in its database, hour by hour (the
 // hour's start in Unix seconds, the work seconds, then USD and the input, output, cache_write and
 // cache_read tokens). Weekdays mostly, more of it lately, two weeks off; each agent's time adds up,
 // so a busy hour has more than an hour of work.
@@ -547,6 +547,29 @@ const poll = async (check, label, ms = 40_000) => {
   } while (Date.now() < deadline);
   throw new Error(`Timed out waiting for ${label}`);
 };
+
+// seedHubDatabase gives the hub's database next to state what a demo can't run long enough to have:
+// a first start of the hub (with args) makes it, and seed writes its rows through node:sqlite once
+// that hub stopped.
+const seedHubDatabase = async (cwd, env, state, args, seed) => {
+  const child = spawn(binary, ['hub', 'serve', '--bind', '127.0.0.1', '--port', '0', '--state', state, ...args],
+    {cwd, env, stdio: ['ignore', 'pipe', 'pipe']});
+  let out = '';
+  child.stdout.on('data', chunk => { out += chunk; });
+  const exited = new Promise(resolve => child.once('exit', resolve));
+  await poll(async () => out.includes('Hub listening'), 'the hub to make its database');
+  child.kill('SIGTERM');
+  await exited;
+  const {DatabaseSync} = await import('node:sqlite');
+  const db = new DatabaseSync(path.join(path.dirname(state), 'hub.db'));
+  try {
+    db.exec('BEGIN');
+    seed(db);
+    db.exec('COMMIT');
+  } finally {
+    db.close();
+  }
+};
 const hubAPI = `http://127.0.0.1:${hubPort}`;
 const hubCall = async (route, method = 'GET', body) => {
   const response = await fetch(`${hubAPI}${route}`, {method,
@@ -658,11 +681,22 @@ try {
   const env = {HOME: home, PATH: '/usr/local/bin:/usr/bin:/bin', SHELL: '/bin/bash', LANG: 'C.UTF-8', TERM: 'xterm-256color'};
   const hubEnv = {...env, HTTPS_PROXY: 'http://127.0.0.1:9', HTTP_PROXY: 'http://127.0.0.1:9', NO_PROXY: '127.0.0.1,localhost'};
 
-  await writeFile(path.join(hubDir, 'github-app.json'), JSON.stringify(githubApp(), null, 2), {mode: 0o600});
-  await writeFile(path.join(hubDir, 'activity.json'), JSON.stringify(activityFile(new Date())), {mode: 0o600});
-  await writeFile(path.join(hubDir, 'openrouter.json'), JSON.stringify({version: 1, fetched_at: pricesFetched(), models: openRouterModels}), {mode: 0o600});
+  const state = path.join(hubDir, 'instances.json');
+  await seedHubDatabase(root, hubEnv, state, ['--token', hubToken, '--secret', hubSecret], db => {
+    const doc = db.prepare('INSERT INTO documents (name, version, data) VALUES (?, 1, ?)');
+    doc.run('github_app', JSON.stringify(githubApp(), null, 2));
+    doc.run('openrouter', JSON.stringify({version: 1, fetched_at: pricesFetched(), models: openRouterModels}));
+    const activity = activityFile(new Date());
+    const meta = db.prepare('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)');
+    meta.run('activity_started', activity.started);
+    meta.run('activity_by_since', activity.by_since);
+    const hour = db.prepare('INSERT INTO activity_hours (at, work, usd, input, output, cache_write, cache_read) VALUES (?, ?, ?, ?, ?, ?, ?)');
+    for (const row of activity.hours) hour.run(...row);
+    const by = db.prepare('INSERT INTO activity_by (key, day, work, usd, count) VALUES (?, ?, ?, ?, ?)');
+    for (const [key, rows] of Object.entries(activity.by)) for (const row of rows) by.run(key, ...row);
+  });
   startProcess('hub', root, hubEnv, ['hub', 'serve', '--bind', '127.0.0.1', '--port', String(hubPort),
-    '--token', hubToken, '--secret', hubSecret, '--state', path.join(hubDir, 'instances.json'),
+    '--token', hubToken, '--secret', hubSecret, '--state', state,
     // The jobs' Tendyard instances listen on loopback.
     '--allow-loopback-instances']);
   await poll(async () => (await fetch(`${hubAPI}/api/session`)).ok, 'the hub');

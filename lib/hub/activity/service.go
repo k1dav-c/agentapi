@@ -1,9 +1,3 @@
-// Package activity is the hub's record of what the agents did each hour
-// of the last year (activity.go, kept in the hub's database by
-// activity_db.go), its breakdown by agent type, project and the
-// dispatch's counts (activity_by.go), and the year in review
-// (wrapped.go): GET /api/activity and GET /api/wrapped. lib/hub hands it
-// the store's changes (AddWork, SetSpend) and the work going on (Ongoing).
 package activity
 
 import (
@@ -12,14 +6,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
-
-	"github.com/coder/agentapi/lib/jsonstate"
 )
-
-// activityPolicy is activity.json's (jsonstate.Load), which the hub
-// imports once: statistics, not what the hub needs to run; moved aside,
-// of a newer hub too, and the hub starts a new one.
-var activityPolicy = jsonstate.Options{Version: activityVersion, OnDamaged: jsonstate.Aside, KeepBak: true}
 
 // WireTypes are the bodies of the activity's routes, for the hub's schema.
 var WireTypes = []reflect.Type{

@@ -6,6 +6,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/coder/quartz"
+
 	"github.com/coder/agentapi/lib/convstate"
 )
 
@@ -23,7 +25,7 @@ var errRunCancelled = errors.New("the update was cancelled")
 // /update, which restarts AgentAPI) or of the agent's CLI (POST
 // /agent/update, which restarts the agent). It lasts from the request that
 // starts it until it is done, fails or is cancelled (DELETE, which cancels
-// ctx). Both wait the same way (awaitIdle).
+// ctx). Both wait the same way (idleWaiter).
 type idleRun struct {
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -54,7 +56,18 @@ func (r *idleRun) isNow() bool {
 	}
 }
 
-// awaitIdle waits until try, which restarts once it can, says it is done,
+// idleWaiter is what a run that waits for the agent to be idle watches:
+// the status changes (emitter), the changes of a replacement of the agent
+// (changes, native.Supervisor.Changes), a poll on clock, and the server's
+// stop (stopping, which ends when it stops).
+type idleWaiter struct {
+	emitter  *convstate.EventEmitter
+	changes  func() <-chan struct{}
+	clock    quartz.Clock
+	stopping context.Context
+}
+
+// await waits until try, which restarts once it can, says it is done,
 // and returns try's error. The first time try isn't done, waiting is
 // called, to say that run waits; it returns false once run is no longer
 // the one under way. try is tried again at every status change, every
@@ -62,18 +75,18 @@ func (r *idleRun) isNow() bool {
 // change), when run is asked to restart now, and every
 // idleRestartPollInterval. It returns errRunCancelled when run was
 // cancelled, errStopping when the server stops.
-func (s *Server) awaitIdle(run *idleRun, waiting func() bool, try func() (bool, error)) error {
+func (w *idleWaiter) await(run *idleRun, waiting func() bool, try func() (bool, error)) error {
 	// Subscribed first, so no change goes unseen.
 	statusChanges := func(t convstate.EventType) bool { return t == convstate.EventTypeStatusChange }
-	id, changes, _ := s.emitter.SubscribeTo(statusChanges, 0, "")
-	defer func() { s.emitter.Unsubscribe(id) }()
-	ticker := s.clock.NewTicker(idleRestartPollInterval, "idleRestart", "wait")
+	id, changes, _ := w.emitter.SubscribeTo(statusChanges, 0, "")
+	defer func() { w.emitter.Unsubscribe(id) }()
+	ticker := w.clock.NewTicker(idleRestartPollInterval, "idleRestart", "wait")
 	defer ticker.Stop()
 	waited := false
 	now := run.now
 	for {
 		// Taken before the check, as the subscription.
-		replaced := s.sup.Changes()
+		replaced := w.changes()
 		done, err := try()
 		switch {
 		case done:
@@ -86,7 +99,7 @@ func (s *Server) awaitIdle(run *idleRun, waiting func() bool, try func() (bool, 
 		}
 		select {
 		case <-run.ctx.Done():
-			if s.shutdownCtx.Err() != nil {
+			if w.stopping.Err() != nil {
 				return errStopping
 			}
 			return errRunCancelled
@@ -98,7 +111,7 @@ func (s *Server) awaitIdle(run *idleRun, waiting func() bool, try func() (bool, 
 		case _, ok := <-changes:
 			if !ok {
 				// The emitter drops a subscription that falls behind.
-				id, changes, _ = s.emitter.SubscribeTo(statusChanges, 0, "")
+				id, changes, _ = w.emitter.SubscribeTo(statusChanges, 0, "")
 			}
 		}
 	}

@@ -1,11 +1,3 @@
-// Package hub is agentapi hub serve: a server that watches many AgentAPIs.
-// They join it with their webhook (agentapi hub join): their signed
-// instance.* events add them, and the hub follows each one's summary
-// stream (GET /events?only=summary). A browser signs in to the hub, gets
-// every instance and its changes from one event stream, and opens any of
-// them in the chat through the hub, which sends the instance's API token
-// for it: the browser never holds the instances' tokens or reaches them
-// itself.
 package hub
 
 import (
@@ -58,8 +50,8 @@ type Config struct {
 	Port int
 	// Storage is the hub's database (OpenStorage), which the caller closes
 	// after the hub. Without it, StatePath names where the hub opens one of
-	// its own (DatabasePath: next to it, importing the files a hub before it kept
-	// there); empty keeps nothing across restarts.
+	// its own (DatabasePath: next to it; the JSON files of a hub before 5.17
+	// there make it refuse to start); empty keeps nothing across restarts.
 	Storage   *Storage
 	StatePath string
 	// ChatBasePath is where the hub serves the chat UI, by default /chat.
@@ -247,8 +239,8 @@ func (h *Hub) Run(ctx context.Context) {
 		}
 	}
 	if len(refused) > 0 {
-		// A hub before 5.18 reached them; this one doesn't without the
-		// flag, and says so once here and on each one's row.
+		// The hub doesn't reach them without the flag, and says so once
+		// here and on each one's row.
 		h.logger.Error("The hub doesn't reach instances on its own machine (loopback) without "+loopbackInstancesFlag+
 			" (AGENTAPI_HUB_ALLOW_LOOPBACK_INSTANCES=1); they show unreachable until it is set", "instances", strings.Join(refused, ", "))
 	}

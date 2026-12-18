@@ -2,7 +2,6 @@ package hub
 
 import (
 	"log/slog"
-	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -128,8 +127,7 @@ func TestChangedAt(t *testing.T) {
 }
 
 // The database keeps when each instance changed, and what it did: a summary
-// after a restart that says the same isn't a change. One a hub kept before
-// it recorded changes gets its first with its next change.
+// after a restart that says the same isn't a change.
 func TestChangedAtAfterARestart(t *testing.T) {
 	clock := quartz.NewMock(t)
 	path := filepath.Join(t.TempDir(), "instances.json")
@@ -171,14 +169,4 @@ func TestChangedAtAfterARestart(t *testing.T) {
 	clock.Advance(time.Minute)
 	assert.Equal(t, clock.Now(), follow(again.store, "dev:1", working).ChangedAt)
 
-	// A file of an earlier hub.
-	require.NoError(t, again.close())
-	path = filepath.Join(t.TempDir(), "instances.json")
-	require.NoError(t, os.WriteFile(path, []byte(`{"version": 1, "instances": [{"id": "dev:3", "url": "http://dev:3", "source": "webhook", "last_seen": "2026-10-30T09:00:00Z"}]}`), 0o600))
-	earlier, err := newTrackedStore(path, logger, clock)
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = earlier.close() })
-	assert.True(t, follow(earlier.store, "dev:3", idle).ChangedAt.IsZero(), "nothing to differ from")
-	clock.Advance(time.Minute)
-	assert.Equal(t, clock.Now(), follow(earlier.store, "dev:3", working).ChangedAt)
 }

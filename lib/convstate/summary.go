@@ -156,7 +156,7 @@ type summaryFeed struct {
 	changed bool
 	// sent is the summary sent last, nil while no subscription wants it.
 	sent *instanceapi.SummaryBody
-	// spend is what the agent's sessions cost recently (startSpend); nil
+	// spend is what the agent's sessions cost recently (httpapi.spendReporter); nil
 	// until it is worked out, and for agents whose logs aren't read.
 	spend *instanceapi.SummarySpend
 	// update is how far an update through the API is (updater); nil

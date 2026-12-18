@@ -2,18 +2,15 @@ package dispatch
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/coder/agentapi/lib/github"
-	"github.com/coder/agentapi/lib/jsonstate"
 )
 
-// storedHost is a machine as dispatch.json keeps it: with its launcher's
+// storedHost is a machine as the store keeps it: with its launcher's
 // token and its jobs' AgentAPIs', which the hub never sends.
 type storedHost struct {
 	Host
@@ -21,7 +18,7 @@ type storedHost struct {
 	InstanceToken string `json:"instance_token,omitempty"`
 }
 
-// stateFile is dispatch.json.
+// stateFile is the machines and jobs, as dispatch.json had them.
 type stateFile struct {
 	Version    int                      `json:"version"`
 	Hosts      []storedHost             `json:"hosts"`
@@ -51,27 +48,28 @@ type startAttempt struct {
 
 const stateVersion = 1
 
-// statePolicy is dispatch.json's: a hub doesn't start on a file that
-// doesn't parse or is of another version, rather than lose its machines'
-// tokens and its jobs.
-var statePolicy = jsonstate.Options{Version: stateVersion, Program: "hub"}
-
-// CheckState checks data, dispatch.json as named, as the dispatch would
-// read it (statePolicy): for the hub's database, which imports the file of
-// a hub before it only if it reads.
-func CheckState(name string, data []byte) error {
+// decodeState parses data, the machines and jobs as named: one that
+// doesn't parse or is of another version stops the hub rather than lose
+// its machines' tokens and its jobs.
+func decodeState(name string, data []byte) (stateFile, error) {
 	var file stateFile
-	return jsonstate.Decode(name, data, &file, statePolicy)
+	if err := json.Unmarshal(data, &file); err != nil {
+		return file, fmt.Errorf("read %s: %w", name, err)
+	}
+	if file.Version != stateVersion {
+		return file, fmt.Errorf("read %s: version %d, this hub reads %d", name, file.Version, stateVersion)
+	}
+	return file, nil
 }
 
-// loadState takes data, dispatch.json as named (statePolicy); nil is
-// none.
+// loadState takes data, the machines and jobs as named (decodeState); nil
+// is none.
 func (s *Service) loadState(name string, data []byte) error {
 	if data == nil {
 		return nil
 	}
-	var file stateFile
-	if err := jsonstate.Decode(name, data, &file, statePolicy); err != nil {
+	file, err := decodeState(name, data)
+	if err != nil {
 		return err
 	}
 	for _, h := range file.Hosts {
@@ -81,13 +79,7 @@ func (s *Service) loadState(name string, data []byte) error {
 	}
 	for _, j := range file.Jobs {
 		for i := range j.Runs {
-			run := &j.Runs[i]
-			// A hub before 5.5 kept only the events' cost, as the
-			// run's.
-			if run.Events == (Cost{}) && run.Seen == nil {
-				run.Events = run.Cost
-			}
-			run.Cost = run.shown()
+			j.Runs[i].Cost = j.Runs[i].shown()
 		}
 		// The hub may have missed the cost of the tasks that ended
 		// while it didn't run.
@@ -107,18 +99,6 @@ func (s *Service) loadState(name string, data []byte) error {
 	return nil
 }
 
-// LoadApp reads a GitHub App file; a missing one is none.
-func LoadApp(path string) (*github.App, error) {
-	data, err := os.ReadFile(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	return parseApp(path, data)
-}
-
 // parseApp reads a GitHub App, named name.
 func parseApp(name string, data []byte) (*github.App, error) {
 	var app github.App
@@ -133,7 +113,7 @@ func parseApp(name string, data []byte) (*github.App, error) {
 
 // pruneLocked drops the delivery IDs past deliveryTTL, the jobs that
 // ended or failed more than keepJobs ago, and the starts of jobs gone,
-// with a state file or without. s.mu is held.
+// with a store or without. s.mu is held.
 func (s *Service) pruneLocked(now time.Time) {
 	for id, at := range s.deliveries {
 		if now.Sub(at) > deliveryTTL {
@@ -152,7 +132,7 @@ func (s *Service) pruneLocked(now time.Time) {
 	}
 }
 
-// saveLocked has dispatch.json written with the state, in the background.
+// saveLocked has the store write the state, in the background.
 // s.mu is held.
 func (s *Service) saveLocked() {
 	s.pruneLocked(s.config.Now())
@@ -162,15 +142,7 @@ func (s *Service) saveLocked() {
 	}
 }
 
-// newWriter returns the writer of the state file, which gathers changes
-// for interval.
-func (s *Service) newWriter(interval time.Duration) *jsonstate.Writer {
-	write := func(path string, data []byte) error { return s.writeState(path, data) }
-	return jsonstate.NewWriter(s.config.StatePath, "the dispatch's machines and jobs", s.snapshot,
-		jsonstate.WriterOptions{Interval: interval, Logger: s.logger, Write: write})
-}
-
-// snapshot is dispatch.json with the state now.
+// snapshot is the machines and jobs now, as dispatch.json had them.
 func (s *Service) snapshot() ([]byte, error) {
 	s.mu.Lock()
 	file := stateFile{Version: stateVersion, Deliveries: s.deliveries, Starts: s.attempts}
@@ -190,8 +162,8 @@ func (s *Service) snapshot() ([]byte, error) {
 	return append(data, '\n'), nil
 }
 
-// Flush writes the state file now, if a change waits; a failure leaves it
-// waiting.
+// Flush writes the machines and jobs now, if a change waits; a failure
+// leaves it waiting.
 func (s *Service) Flush() {
 	if s.persist != nil {
 		_ = s.persist.Flush()

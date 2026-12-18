@@ -93,8 +93,8 @@ func serveCmd() *cobra.Command {
 				return err
 			}
 			port = listener.Addr().(*net.TCPAddr).Port
-			// The hub's database, which imports the files of a hub before
-			// it the first time.
+			// The hub's database, which refuses the files of a hub before
+			// it.
 			storage, err := hub.OpenStorage(statePath, hub.StorageOptions{Logger: logger, Dispatch: true, GitHubAppPath: githubApp})
 			if err != nil {
 				_ = listener.Close()
@@ -186,11 +186,12 @@ func serveCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&noToken, "no-token", false, "Let in everyone who reaches the hub, without signing in: only behind a sign-in of its own (a Coder workspace app, a private VPN)")
 	cmd.Flags().StringVar(&secret, "secret", "", "Secret the AgentAPIs sign their events with, as given to agentapi hub join (default $AGENTAPI_HUB_SECRET); required")
 	cmd.Flags().StringVar(&instanceToken, "instance-token", "", "API token sent to the AgentAPIs (default $AGENTAPI_HUB_INSTANCE_TOKEN, else $AGENTAPI_API_TOKEN)")
-	cmd.Flags().StringVar(&statePath, "state", "", "The hub's state: its database is next to this path, named after it (hub.db for instances.json, <name>.db for <name>.json), and imports the files a hub before its database kept there, this one included (default ~/.agentapi/hub/instances.json)")
+	cmd.Flags().StringVar(&statePath, "state", "", "The hub's state: its database is next to this path, named after it (hub.db for instances.json, <name>.db for <name>.json) (default ~/.agentapi/hub/instances.json)")
 	cmd.Flags().StringVar(&dispatchToken, "dispatch-token", "", "Token a client (a GitHub workflow's runner) calls POST /api/dispatch with, and nothing else (default $AGENTAPI_HUB_DISPATCH_TOKEN)")
 	cmd.Flags().BoolVar(&loopback, "allow-loopback-launchers", false, "Call a launcher at a loopback address, such as one on this machine that joined the hub by localhost (by default the hub calls launchers on other addresses only)")
 	cmd.Flags().BoolVar(&loopbackInst, "allow-loopback-instances", false, "Reach instances at a loopback address, such as one on this machine at http://127.0.0.1:3284 (default $AGENTAPI_HUB_ALLOW_LOOPBACK_INSTANCES; by default the hub reaches instances on other addresses only, and shows one on loopback unreachable)")
-	cmd.Flags().StringVar(&githubApp, "github-app-file", "", "The GitHub App file of a hub before its database, which the hub's database imports once (default github-app.json next to --state); the database keeps the app /github/connect registers")
+	cmd.Flags().StringVar(&githubApp, "github-app-file", "", "The GitHub App file of a hub before 5.17, which the hub refuses to start a new database next to (default github-app.json next to --state); the database keeps the app /github/connect registers")
+	_ = cmd.Flags().MarkDeprecated("github-app-file", "the hub keeps its GitHub App in its database; the flag only names a file of a hub before 5.17, which it refuses to start a new database next to")
 	cmd.Flags().StringVar(&logLevel, "log-level", "", "Least important level to log: "+logctx.LevelNames+" (default $AGENTAPI_HUB_LOG_LEVEL, else info)")
 	cmd.Flags().StringSliceVar(&pushHosts, "push-service-hosts", nil, "Hosts the hub sends Web Push to besides the browsers' push services (Google's, Apple's, Mozilla's, Microsoft's): a name, or .domain for its subdomains (comma-separated)")
 	cmd.Flags().StringSliceVar(&allowedHosts, "allowed-hosts", nil, "Names browsers open the hub by, besides IP addresses and localhost, which always work (hostnames only, comma-separated; '*' for any); without it the hub answers to any name")

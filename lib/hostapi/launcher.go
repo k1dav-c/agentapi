@@ -1,10 +1,3 @@
-// Package hostapi is the contract between the issue dispatch's launcher
-// (lib/host, agentapi host serve) and the hub that calls it (lib/dispatch):
-// a job's key, the launcher's API bodies, its jobs as it tells of them,
-// and its signed host.* events and token requests. It holds types and
-// small pure functions only, so the hub depends on it rather than on the
-// launcher. The hub's schema names its types Launcher* (lib/hub's
-// schemaNamer).
 package hostapi
 
 import "time"

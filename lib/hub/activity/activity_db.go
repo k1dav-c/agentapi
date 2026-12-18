@@ -3,7 +3,6 @@ package activity
 import (
 	"database/sql"
 	"fmt"
-	"log/slog"
 	"strconv"
 	"time"
 
@@ -174,32 +173,6 @@ ON CONFLICT (key, day) DO UPDATE SET work = excluded.work, usd = excluded.usd, c
 	return out
 }
 
-// markAllLocked has the database write the whole activity. Caller holds
-// a.mu.
-func (a *Activity) markAllLocked() {
-	for at := range a.hours {
-		a.dirty.hours[at] = struct{}{}
-	}
-	for scope := range a.recent {
-		a.dirty.recent[scope] = struct{}{}
-	}
-	for id := range a.counted {
-		a.dirty.counted[id] = struct{}{}
-	}
-	for key, rows := range a.by {
-		for day := range rows {
-			a.dirty.by[byDay{key, day}] = struct{}{}
-		}
-	}
-	for scope := range a.scopes {
-		a.dirty.scopes[scope] = struct{}{}
-	}
-	for key := range a.jobs {
-		a.dirty.jobs[key] = struct{}{}
-	}
-	a.dirty.meta = true
-}
-
 // New returns the activity kept in db (nil keeps none), at now.
 func New(db *hubdb.DB, now time.Time) (*Activity, error) {
 	a := emptyActivity(now)
@@ -312,19 +285,4 @@ func (a *Activity) read(db *sql.DB) error {
 		a.jobs[key] = job
 		return err
 	})
-}
-
-// Import imports activity.json of a hub before the database
-// (activityPolicy): one that doesn't parse is moved aside and the hub
-// starts a new activity.
-func Import(tx *sql.Tx, path string, logger *slog.Logger, now time.Time) (bool, error) {
-	a, ok := readActivityFile(path, logger, now)
-	if !ok {
-		return false, nil
-	}
-	a.mu.Lock()
-	a.markAllLocked()
-	a.mu.Unlock()
-	_, err := a.Persist(tx)
-	return err == nil, err
 }

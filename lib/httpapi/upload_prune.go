@@ -1,9 +1,11 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path"
 	"time"
@@ -164,66 +166,86 @@ func (r *uploadRefs) scanJSON(v any) bool {
 	return true
 }
 
-// startUploadPruning removes unused uploads now, before it returns, then
-// every uploadPruneInterval and when asked to (requestUploadPrune), until
-// the server stops. The run on start is done by the time NewServer
-// returns, so nothing races it.
-func (s *Server) startUploadPruning() {
-	s.pruneUploads(time.Now())
-	s.uploadPruneNow = make(chan struct{}, 1)
-	s.uploadPruneDone = make(chan struct{})
+// uploadPruner removes the uploads the conversation no longer refers to.
+// refs notes those it refers to, and reports false when it couldn't read
+// all of it (Server.scanUploadRefs).
+type uploadPruner struct {
+	uploads *uploadStore
+	logger  *slog.Logger
+	refs    func(*uploadRefs) bool
+
+	now  chan struct{} // nil until start
+	done chan struct{} // closed once pruning stopped; nil until it starts
+}
+
+// start removes unused uploads now, before it returns, then every
+// uploadPruneInterval and when asked to (request), until ctx ends. The
+// run on start is done by the time NewServer returns, so nothing races
+// it.
+func (p *uploadPruner) start(ctx context.Context) {
+	p.prune(time.Now())
+	p.now = make(chan struct{}, 1)
+	p.done = make(chan struct{})
 	go func() {
-		defer close(s.uploadPruneDone)
+		defer close(p.done)
 		ticker := time.NewTicker(uploadPruneInterval)
 		defer ticker.Stop()
 		for {
 			select {
-			case <-s.shutdownCtx.Done():
+			case <-ctx.Done():
 				return
 			case <-ticker.C:
-			case <-s.uploadPruneNow:
+			case <-p.now:
 			}
-			s.pruneUploads(time.Now())
+			p.prune(time.Now())
 		}
 	}()
 }
 
-// requestUploadPrune has the unused uploads removed soon, such as those of
-// a conversation that was cleared.
-func (s *Server) requestUploadPrune() {
-	if s.uploadPruneNow == nil {
+// request has the unused uploads removed soon, such as those of a
+// conversation that was cleared.
+func (p *uploadPruner) request() {
+	if p.now == nil {
 		return
 	}
 	select {
-	case s.uploadPruneNow <- struct{}{}:
+	case p.now <- struct{}{}:
 	default:
 	}
 }
 
-// pruneUploads removes the uploads the conversation doesn't refer to that
-// are older than uploadGrace as of now.
-func (s *Server) pruneUploads(now time.Time) {
+// wait returns once pruning stopped, after its context ended; at once if
+// it never started.
+func (p *uploadPruner) wait() {
+	if p.done != nil {
+		<-p.done
+	}
+}
+
+// prune removes the uploads the conversation doesn't refer to that are
+// older than uploadGrace as of now.
+func (p *uploadPruner) prune(now time.Time) {
 	cutoff := now.Add(-uploadGrace)
-	candidates, err := s.uploads.pruneCandidates(cutoff)
+	candidates, err := p.uploads.pruneCandidates(cutoff)
 	if err != nil {
-		s.logger.Warn("Failed to look for unused uploads", "uploadDir", s.uploads.dir, "error", err)
+		p.logger.Warn("Failed to look for unused uploads", "uploadDir", p.uploads.dir, "error", err)
 		return
 	}
 	if len(candidates) == 0 {
 		return
 	}
 	refs := newUploadRefs(candidates)
-	if !s.scanUploadRefs(refs) {
+	if !p.refs(refs) {
 		// Unsure what the conversation refers to: keep everything.
-		s.logger.Warn("Failed to read the conversation for unused uploads; keeping them")
+		p.logger.Warn("Failed to read the conversation for unused uploads; keeping them")
 		return
 	}
-	count, size, err := s.uploads.prune(candidates, func(checksum string) bool { return !refs.found[checksum] }, cutoff)
+	count, size, err := p.uploads.prune(candidates, func(checksum string) bool { return !refs.found[checksum] }, cutoff)
 	if err != nil {
-		s.logger.Warn("Failed to remove unused uploads", "uploadDir", s.uploads.dir, "error", err)
+		p.logger.Warn("Failed to remove unused uploads", "uploadDir", p.uploads.dir, "error", err)
 	}
 	if count > 0 {
-		s.logger.Info("Removed unused uploads", "uploadDir", s.uploads.dir, "files", count, "bytes", size)
+		p.logger.Info("Removed unused uploads", "uploadDir", p.uploads.dir, "files", count, "bytes", size)
 	}
 }
 

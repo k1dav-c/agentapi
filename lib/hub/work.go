@@ -123,15 +123,14 @@ func (w WorkTime) minutes() workMinutes {
 	return workMinutes{day: w.Day / 60, week: w.Week / 60}
 }
 
-// storedWork is a workLog in the file of instances: each span as its
-// start and end in Unix seconds, and since, the start of the one going on.
-// An older hub ignores it, and writes the file without it.
+// storedWork is a workLog in the database: each span as its start and end
+// in Unix seconds, and since, the start of the one going on.
 type storedWork struct {
 	Spans [][2]int64 `json:"spans,omitempty"`
 	Since int64      `json:"since,omitempty"`
 }
 
-// stored is the log in the file; nil when it is empty.
+// stored is the log in the database; nil when it is empty.
 func (w workLog) stored() *storedWork {
 	if len(w.spans) == 0 && w.since.IsZero() {
 		return nil

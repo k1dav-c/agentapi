@@ -653,8 +653,8 @@ hub 開啟的聊天裡還需要 iframe 的權限，hub 會給。瀏覽器讀不�
 終端機。
 
 終端機透過一條 WebSocket 和伺服器溝通，每個按鍵只是一來一回的訊息，不必各發一個請求。在每個請求都要
-檢查的 proxy 後面（例如 Coder 的 workspace app），打字因此不會卡頓。WebSocket 開不起來時（伺服器早於
-5.13，或 proxy 不轉送 WebSocket），終端機會改用事件串流，每個按鍵發一個請求，直到關閉這個頁面。
+檢查的 proxy 後面（例如 Coder 的 workspace app），打字因此不會卡頓。WebSocket 開不起來時（proxy 不轉送
+WebSocket），終端機會改用事件串流，每個按鍵發一個請求，直到關閉這個頁面。
 
 ![終端機：git status、顯示在終端機上方的連結，以及按住 Ctrl 清除畫面](screenshots/demo-terminal.gif)
 

@@ -101,21 +101,20 @@ export function joinPrompt(options: JoinOptions): string {
       : "   000 or a timeout: no route to the hub. 302, 303 or an HTML page: a sign-in page is in the way. Then stop and tell me.",
     "2. Join. It sends the hub a signed test event first; if that fails, follow its message, and don't use --no-check:",
     `   AGENTAPI_HUB_SECRET=${shellQuote(secret ?? SECRET_PLACEHOLDER)} agentapi hub join ${url} --public-url ${shellQuote(PUBLIC_URL)}${allowUpdate ? " --allow-update" : ""}`,
-    "   It prints the address {ip} stands for now. A running instance it calls too old for {ip} reports that address until it restarts.",
+    "   It prints the address {ip} stands for now.",
     `3. agentapi hub status: each running instance should report to ${hub.url}.`,
   ];
   if (allowUpdate) {
     lines.push(
       "",
-      "Updates: if join prints that the hub can't update them yet because it can't replace its binary, explain the one-time setup it prints (it copies the binary to ~/.local/bin and leaves a symlink in its place, with sudo) and ask me before you run it. If agentapi --version is below 5.19, which keeps no state database by default, and ~/.agentapi/config.yaml has no state-db, also suggest this line, so an update keeps each instance's conversation, and ask me before you add it:",
-      "   state-db: ~/.agentapi/state/{port}.db",
+      "Updates: if join prints that the hub can't update them yet because it can't replace its binary, explain the one-time setup it prints (it copies the binary to ~/.local/bin and leaves a symlink in its place, with sudo) and ask me before you run it.",
     );
   }
   lines.push(
     "",
     "Rules: don't restart or stop any instance (one of them runs this conversation); list the ones that need a restart and let me decide. Don't print, log or commit the secret.",
     "",
-    `Report: the hub URL you used, the address join printed for {ip}, agentapi --version, each instance's join result, ${allowUpdate ? "whether the hub can update them, " : ""}and which ones need a restart (those too old for {ip}).`,
+    `Report: the hub URL you used, the address join printed for {ip}, agentapi --version, each instance's join result, ${allowUpdate ? "whether the hub can update them, " : ""}and which ones need a restart.`,
   );
   return lines.join("\n");
 }

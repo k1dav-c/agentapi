@@ -1,5 +1,3 @@
-// Package agenthome finds the directories the agents keep their state in,
-// honoring the same environment variables the agents do.
 package agenthome
 
 import (

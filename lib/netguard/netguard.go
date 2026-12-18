@@ -1,13 +1,3 @@
-// Package netguard keeps the hub's requests to addresses that others name
-// (a launcher's URL in its host.* events, an instance's in its instance.*
-// events, or a URL a signed-in user adds) off the hub's own machine and
-// the link: any machine with the hub's secret signs those events, and the
-// hub sends a token with each request. It refuses loopback (unless
-// allowed), link-local (a cloud's metadata at 169.254.169.254, fe80::/10),
-// unspecified and multicast addresses, checked for an address in the URL
-// and at every connection for the address a name resolves to, so a DNS
-// change can't get around it. Private addresses stay allowed: the
-// machines are on the LAN, or a VPN. Standard library only.
 package netguard
 
 import (

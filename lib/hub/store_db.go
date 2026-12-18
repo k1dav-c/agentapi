@@ -4,11 +4,9 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"log/slog"
 	"time"
 
 	"github.com/coder/agentapi/lib/hubdb"
-	"github.com/coder/agentapi/lib/jsonstate"
 )
 
 // The instances in the database: a row each (instances), with what the
@@ -20,9 +18,6 @@ import (
 // instances before it writes them: a summary stream that changes many
 // times a second costs one write, not one per change.
 const persistInterval = time.Second
-
-// settingsPolicy is the settings document's.
-var settingsPolicy = jsonstate.Options{Version: settingsVersion, Program: "hub"}
 
 // settingsDocument is the settings document.
 type settingsDocument struct {
@@ -149,10 +144,17 @@ confirmed_url = excluded.confirmed_url, work_since = excluded.work_since`,
 	return err
 }
 
+// storedState is what the database keeps of the instances and the
+// settings.
+type storedState struct {
+	Instances []storedInstance
+	Settings  *hubSettings
+}
+
 // readStateDB is what the database keeps of the instances and the
-// settings, as the file of instances had it.
-func readStateDB(db *hubdb.DB) (stateFile, error) {
-	file := stateFile{Version: stateVersion}
+// settings.
+func readStateDB(db *hubdb.DB) (storedState, error) {
+	var file storedState
 	rows, err := db.SQL().Query("SELECT id, record, stopped, activity, confirmed_url, work_since FROM instances ORDER BY id")
 	if err != nil {
 		return file, fmt.Errorf("read the instances: %w", err)
@@ -202,7 +204,7 @@ func readStateDB(db *hubdb.DB) (stateFile, error) {
 		return file, err
 	}
 	var settings settingsDocument
-	ok, err := hubdb.LoadDocument(db, docSettings, &settings, settingsPolicy)
+	ok, err := hubdb.LoadDocument(db, docSettings, settingsVersion, &settings, false)
 	if err != nil {
 		return file, err
 	}
@@ -210,45 +212,4 @@ func readStateDB(db *hubdb.DB) (stateFile, error) {
 		file.Settings = &settings.hubSettings
 	}
 	return file, nil
-}
-
-// importInstances imports the file of instances of a hub before the
-// database (instancesPolicy).
-func importInstances(tx *sql.Tx, path string, logger *slog.Logger) (bool, error) {
-	file, loaded, err := readState(path, logger)
-	if err != nil || !loaded {
-		return false, err
-	}
-	for _, si := range file.Instances {
-		if si.ID == "" {
-			continue
-		}
-		row := storeRow{id: si.ID, stored: si}
-		if si.Work != nil {
-			for _, span := range si.Work.Spans {
-				if span[1] > span[0] {
-					row.spans = append(row.spans, span)
-				}
-			}
-			row.stored.Work = &storedWork{Since: si.Work.Since}
-		}
-		for n, span := range row.spans {
-			if n == 0 || span[0] < row.first {
-				row.first = span[0]
-			}
-		}
-		if err := writeInstanceRow(tx, row); err != nil {
-			return false, err
-		}
-	}
-	if file.Settings != nil {
-		data, err := json.Marshal(settingsDocument{Version: settingsVersion, hubSettings: file.Settings.clone()})
-		if err != nil {
-			return false, err
-		}
-		if err := hubdb.PutDocument(tx, docSettings, settingsVersion, data); err != nil {
-			return false, err
-		}
-	}
-	return true, nil
 }

@@ -2,11 +2,9 @@ package activity
 
 import (
 	"fmt"
-	"log/slog"
 	"math"
 	"net/http"
 	"net/url"
-	"path/filepath"
 	"strconv"
 	"sync"
 	"time"
@@ -16,13 +14,12 @@ import (
 	"github.com/coder/agentapi/lib/hubdb"
 	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/jsonapi"
-	"github.com/coder/agentapi/lib/jsonstate"
 )
 
 // The activity: what the agents did each hour of the last year, as the
 // hub saw it, for the page's heatmap (GET /api/activity). The hub keeps it
-// in activity.json next to its file of instances, hour by hour in UTC, so
-// the page adds up the days in its own time zone.
+// in its database, hour by hour in UTC, so the page adds up the days in its
+// own time zone.
 //
 // Work is the work time the hub saw (workLog): each span that ended, split
 // across the hours it covers, and the spans going on as of the request.
@@ -33,7 +30,6 @@ import (
 // them, and instances of one scope set the same hours to the same figures.
 // Once an hour is older than activityRecent, no summary lists it any more:
 // its figures are final, and the hub adds them into the hour's totals.
-// AgentAPIs before 4.2 don't list their hours: their spend doesn't count.
 //
 // Beside the totals, the hub keeps a breakdown by UTC day (activity_by.go):
 // each agent type's and each instance's work and spend, and the dispatch's
@@ -58,9 +54,6 @@ const (
 	// changes before it writes them: rows of the hours and days that
 	// changed, with the instances' changes.
 	activityPersistInterval = time.Second
-	// activityVersion is the version of activity.json a hub before the
-	// database wrote, which this one imports.
-	activityVersion = 1
 )
 
 // activitySpend is what a scope spent in an hour.
@@ -117,29 +110,6 @@ type Activity struct {
 	marker *hubdb.Marker
 }
 
-// Path is the activity's file next to the instances' file
-// statePath.
-func Path(statePath string) string {
-	return filepath.Join(filepath.Dir(statePath), "activity.json")
-}
-
-// activityFile is activity.json. Each hour is an array of numbers: its
-// start in Unix seconds, then, in hours, the work seconds, and the USD,
-// input, output, cache_write and cache_read tokens; in recent, the same
-// without the work. The breakdown's rows, in by, are each a UTC day's
-// start, work seconds, USD and count; scopes has whose each scope in
-// recent is. A hub before them writes none of the three.
-type activityFile struct {
-	Version int                         `json:"version"`
-	Started time.Time                   `json:"started"`
-	Hours   [][7]float64                `json:"hours"`
-	Recent  map[string][][6]float64     `json:"recent,omitempty"`
-	Counted map[string]int64            `json:"counted,omitempty"`
-	By      map[string][][4]float64     `json:"by,omitempty"`
-	BySince time.Time                   `json:"by_since,omitzero"`
-	Scopes  map[string]activityScopeWho `json:"scopes,omitempty"`
-}
-
 // emptyActivity is an activity with nothing in it, begun at now.
 func emptyActivity(now time.Time) *Activity {
 	return &Activity{
@@ -148,61 +118,6 @@ func emptyActivity(now time.Time) *Activity {
 		by: map[string]map[int64]*activityRow{}, scopes: map[string]Who{}, jobs: map[string]jobRound{},
 		dirty: newActivityDirty(),
 	}
-}
-
-// readActivityFile returns the activity a hub before the database kept in
-// path, at now (activityPolicy), and whether it loaded.
-func readActivityFile(path string, logger *slog.Logger, now time.Time) (*Activity, bool) {
-	a := emptyActivity(now)
-	policy := activityPolicy
-	policy.Now = func() time.Time { return now }
-	var file activityFile
-	res, err := jsonstate.Load(path, &file, policy)
-	switch {
-	case err != nil:
-		logger.Warn("Failed to read the hub's activity; not imported", "file", path, "error", err)
-	case res.Damaged != nil:
-		logger.Warn("The hub's activity doesn't parse; moved it aside and not imported", "file", path, "moved_to", res.MovedTo, "error", res.Damaged)
-	case res.Loaded:
-		a.load(file)
-		if res.BakErr != nil {
-			logger.Warn("Failed to keep a copy of the hub's activity", "file", path+".bak", "error", res.BakErr)
-		}
-		a.foldLocked(now)
-		return a, true
-	}
-	return a, false
-}
-
-// load takes what file keeps.
-func (a *Activity) load(file activityFile) {
-	if !file.Started.IsZero() {
-		a.started = file.Started
-	}
-	for _, row := range file.Hours {
-		hour := a.hourLocked(int64(row[0]))
-		hour.work += int64(row[1])
-		hour.add(spendOfRow(row[2:]))
-	}
-	for scope, rows := range file.Recent {
-		hours := map[int64]activitySpend{}
-		for _, row := range rows {
-			hours[int64(row[0])] = spendOfRow(row[1:])
-		}
-		a.recent[scope] = hours
-	}
-	for id, end := range file.Counted {
-		a.counted[id] = time.Unix(end, 0)
-	}
-	a.loadBy(file)
-}
-
-// spendOfRow is the spend of a row of the file: USD, input, output,
-// cache_write and cache_read.
-func spendOfRow(row []float64) activitySpend {
-	tokens := instanceapi.SummaryTokens{Input: int(row[1]), Output: int(row[2]), CacheWrite: int(row[3]), CacheRead: int(row[4])}
-	tokens.Total = tokens.Input + tokens.Output + tokens.CacheWrite + tokens.CacheRead
-	return activitySpend{usd: row[0], tokens: tokens}
 }
 
 // changedLocked has the database write what it is behind on soon.

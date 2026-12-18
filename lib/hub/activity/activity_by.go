@@ -66,12 +66,6 @@ func WhoOf(id, name string, agentType instanceapi.AgentType) Who {
 	return Who{id: id, agent: "agent/" + agent, project: "project/" + cmp.Or(name, id)}
 }
 
-// activityScopeWho is a scope's Who in activity.json.
-type activityScopeWho struct {
-	Agent   string `json:"agent,omitempty"`
-	Project string `json:"project,omitempty"`
-}
-
 // alwaysKept reports whether key is kept past maxActivityKeys.
 func alwaysKept(key string) bool {
 	return strings.HasPrefix(key, "agent/") || strings.HasPrefix(key, "dispatch/")
@@ -157,23 +151,6 @@ func (a *Activity) pruneByLocked(keep time.Time) bool {
 		}
 	}
 	return changed
-}
-
-// loadBy takes the breakdown file keeps.
-func (a *Activity) loadBy(file activityFile) {
-	if !file.BySince.IsZero() {
-		a.bySince = file.BySince
-	}
-	for key, rows := range file.By {
-		kept := make(map[int64]*activityRow, len(rows))
-		for _, row := range rows {
-			kept[dayOfUTC(int64(row[0]))] = &activityRow{work: int64(row[1]), usd: row[2], count: int64(row[3])}
-		}
-		a.by[key] = kept
-	}
-	for scope, who := range file.Scopes {
-		a.scopes[scope] = Who{agent: who.Agent, project: who.Project}
-	}
 }
 
 // breakdown is the sums of each key over the days from to to (YYYY-MM-DD

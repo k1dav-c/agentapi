@@ -1,9 +1,7 @@
 package hub
 
 import (
-	"fmt"
 	"log/slog"
-	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -99,21 +97,6 @@ func TestActivityWorkRestart(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, worked, dayOf(t, third.activityDays(time.UTC, 1), "2026-11-03").WorkSeconds)
 	require.NoError(t, third.close())
-}
-
-// The first start on the files of a hub before the database counts the
-// week of work the instances' file has when it has no activity.json.
-func TestActivityImportsTheWorkLogs(t *testing.T) {
-	clock := workClock(t)
-	dir := t.TempDir()
-	start := clock.Now().Add(-2 * time.Hour).Unix()
-	legacy := fmt.Sprintf(`{"version": 1, "instances": [{"id": "dev:1", "url": "http://dev:1", "source": "webhook", "last_seen": "2026-11-03T08:00:00Z",
-		"work": {"spans": [[%d, %d]]}}]}`, start, start+600)
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "instances.json"), []byte(legacy), 0o600))
-	s, err := newTrackedStore(filepath.Join(dir, "instances.json"), slog.New(slog.DiscardHandler), clock)
-	require.NoError(t, err)
-	assert.Equal(t, int64(600), dayOf(t, s.activityDays(time.UTC, 1), "2026-11-03").WorkSeconds)
-	require.NoError(t, s.close())
 }
 
 // A scope's spend in an hour is what its latest summary says of it:

@@ -17,8 +17,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -35,7 +33,6 @@ import (
 	"github.com/coder/agentapi/lib/hostapi"
 	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/jsonapi"
-	"github.com/coder/agentapi/lib/jsonstate"
 )
 
 // fakeLauncher is a machine's launcher: it records what the hub asks.
@@ -266,9 +263,8 @@ func newService(t *testing.T, g *fakeGitHub) (*Service, *time.Time) {
 	if g != nil {
 		client.API, client.Web = g.srv.URL, "https://github.example"
 	}
-	dir := t.TempDir()
 	s, err := New(Config{
-		StatePath: filepath.Join(dir, "dispatch.json"), AppPath: filepath.Join(dir, "github-app.json"),
+		Store:  &memStore{},
 		Secret: "hub-secret", DispatchToken: "dispatch-token", GitHub: client,
 		Now: func() time.Time { return now }, Location: time.UTC,
 		// The fake launchers listen on loopback.
@@ -429,7 +425,7 @@ func TestDispatchWithGitHubApp(t *testing.T) {
 	resp, err = http.Get(srv.URL + "/github/setup?installation_id=7&setup_action=install")
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
-	app, err := LoadApp(s.config.AppPath)
+	app, err := s.config.Store.(*memStore).savedApp()
 	require.NoError(t, err)
 	assert.Equal(t, int64(42), app.ID)
 	assert.Equal(t, int64(99), app.BotUserID)
@@ -771,7 +767,7 @@ func TestJobMessages(t *testing.T) {
 	assert.Equal(t, maxMessageText, len([]rune(job.Messages[0].Text)))
 	assert.True(t, strings.HasSuffix(job.Messages[0].Text, "…"))
 
-	// dispatch.json keeps them; a file of a hub before them reads.
+	// The store keeps them; a job kept before them reads.
 	s.Flush()
 	again, err := New(s.config)
 	require.NoError(t, err)
@@ -935,14 +931,14 @@ func TestReconnectReplacesTheAppOnlyOnceSaved(t *testing.T) {
 	body, _ := io.ReadAll(resp.Body)
 	assert.Contains(t, string(body), "這個 hub 現在用的是 agentapi-hub-x")
 	assert.Equal(t, "agentapi-hub-x", s.currentApp().Slug, "a connect alone changes nothing")
-	saved, err := LoadApp(s.config.AppPath)
+	saved, err := s.config.Store.(*memStore).savedApp()
 	require.NoError(t, err)
 	assert.Equal(t, "agentapi-hub-x", saved.Slug)
 
 	// GitHub hands the new app back: it replaces the old one, which had
 	// its installations, and the old one's tokens go.
 	assert.Equal(t, http.StatusFound, get("/github/callback?code=another-code&state="+s.newState()).StatusCode)
-	saved, err = LoadApp(s.config.AppPath)
+	saved, err = s.config.Store.(*memStore).savedApp()
 	require.NoError(t, err)
 	assert.Equal(t, "agentapi-hub-y", saved.Slug)
 	assert.Equal(t, "User", saved.OwnerType)
@@ -1290,158 +1286,6 @@ func TestCapacityRefusalTriesAnother(t *testing.T) {
 	assert.Equal(t, JobFailed, job.State)
 	assert.Equal(t, "a", job.Host)
 	assert.Contains(t, job.Error, "its most")
-}
-
-// newFlushTestService returns a service whose background writer waits an
-// hour, so a test controls every Flush and its injected write failure.
-func newFlushTestService(t *testing.T) *Service {
-	t.Helper()
-	s, err := New(Config{StatePath: filepath.Join(t.TempDir(), "dispatch.json")})
-	require.NoError(t, err)
-	require.NoError(t, s.persist.Close())
-	s.persist = s.newWriter(time.Hour)
-	t.Cleanup(func() { _ = s.persist.Close() })
-	return s
-}
-
-// A failed state write stays pending even if nothing else changes.
-func TestFlushRetriesFailedSnapshot(t *testing.T) {
-	s := newFlushTestService(t)
-	s.jobs["acme/widget#1"] = &Job{Key: "acme/widget#1", State: JobWorking, Runs: []Run{{Cost: Cost{USD: 0.5}}}}
-	s.mu.Lock()
-	s.saveLocked()
-	s.mu.Unlock()
-	writes := 0
-	s.writeState = func(path string, data []byte) error {
-		writes++
-		if writes == 1 {
-			return fmt.Errorf("injected write failure")
-		}
-		return jsonstate.WriteFile(path, data)
-	}
-
-	s.Flush()
-	assert.Equal(t, 1, writes)
-
-	// No new save: the failed write stays pending.
-	s.Flush()
-	assert.Equal(t, 2, writes)
-	again, err := New(s.config)
-	require.NoError(t, err)
-	defer again.Close()
-	require.NotNil(t, again.job("acme/widget#1"))
-	assert.InDelta(t, 0.5, again.job("acme/widget#1").Runs[0].Cost.USD, 1e-9)
-}
-
-// The background writer retries a failed snapshot without a newer mutation
-// nudging it, while leaving enough time between attempts to avoid a log loop.
-func TestWriteLoopRetriesFailedSnapshot(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "dispatch.json")
-	s, err := New(Config{StatePath: path})
-	require.NoError(t, err)
-	t.Cleanup(s.Close)
-	var writesMu sync.Mutex
-	writes := 0
-	s.writeState = func(path string, data []byte) error {
-		writesMu.Lock()
-		writes++
-		first := writes == 1
-		writesMu.Unlock()
-		if first {
-			return fmt.Errorf("injected write failure")
-		}
-		return jsonstate.WriteFile(path, data)
-	}
-	s.mu.Lock()
-	s.jobs["acme/widget#1"] = &Job{Key: "acme/widget#1", State: JobWorking}
-	s.saveLocked()
-	s.mu.Unlock()
-
-	require.Eventually(t, func() bool {
-		writesMu.Lock()
-		attempted := writes >= 2
-		writesMu.Unlock()
-		if !attempted {
-			return false
-		}
-		data, err := os.ReadFile(path)
-		return err == nil && strings.Contains(string(data), `"acme/widget#1"`)
-	}, 5*time.Second, 10*time.Millisecond)
-}
-
-// Close stops the retry loop after one final failed flush, rather than
-// repeatedly selecting a closed done channel and spinning on the writer.
-func TestCloseStopsFailedWriteRetry(t *testing.T) {
-	s, err := New(Config{StatePath: filepath.Join(t.TempDir(), "dispatch.json")})
-	require.NoError(t, err)
-	attempted := make(chan struct{})
-	var once sync.Once
-	s.writeState = func(string, []byte) error {
-		once.Do(func() { close(attempted) })
-		return fmt.Errorf("injected persistent write failure")
-	}
-	s.mu.Lock()
-	s.jobs["acme/widget#1"] = &Job{Key: "acme/widget#1", State: JobWorking}
-	s.saveLocked()
-	s.mu.Unlock()
-	select {
-	case <-attempted:
-	case <-time.After(5 * time.Second):
-		t.Fatal("the pending snapshot was never written")
-	}
-
-	closed := make(chan struct{})
-	go func() {
-		s.Close()
-		close(closed)
-	}()
-	select {
-	case <-closed:
-	case <-time.After(5 * time.Second):
-		t.Fatal("Close keeps retrying a permanently failed state write")
-	}
-}
-
-// A change made during a failed disk write is written with the next one,
-// not lost to the failure.
-func TestFlushFailureKeepsNewerPending(t *testing.T) {
-	s := newFlushTestService(t)
-	job := &Job{Key: "acme/widget#1", State: JobWorking, Title: "before"}
-	s.jobs[job.Key] = job
-	s.mu.Lock()
-	s.saveLocked()
-	s.mu.Unlock()
-	entered, release := make(chan struct{}), make(chan struct{})
-	writes := 0
-	s.writeState = func(path string, data []byte) error {
-		writes++
-		if writes == 1 {
-			close(entered)
-			<-release
-			return fmt.Errorf("injected write failure")
-		}
-		return jsonstate.WriteFile(path, data)
-	}
-	flushed := make(chan struct{})
-	go func() {
-		s.Flush()
-		close(flushed)
-	}()
-	<-entered
-
-	s.mu.Lock()
-	job.Title = "after"
-	s.saveLocked()
-	s.mu.Unlock()
-	close(release)
-	<-flushed
-
-	s.Flush()
-	assert.Equal(t, 2, writes)
-	again, err := New(s.config)
-	require.NoError(t, err)
-	defer again.Close()
-	assert.Equal(t, "after", again.job(job.Key).Title)
 }
 
 // A dispatch without a state file drops old jobs and delivery IDs too,
@@ -1808,27 +1652,20 @@ func TestClearJobs(t *testing.T) {
 	assert.JSONEq(t, `{"cleared": []}`, string(data))
 }
 
-// A dispatch.json that doesn't parse, or of another version, stops the
-// hub rather than lose its machines' tokens and its jobs (statePolicy).
-func TestStateFilePolicy(t *testing.T) {
+// A state that doesn't parse, or of another version, stops the hub rather
+// than lose its machines' tokens and its jobs (decodeState).
+func TestStatePolicy(t *testing.T) {
 	for name, content := range map[string]string{
 		"newer":      `{"version": 2, "hosts": [], "jobs": []}`,
 		"no version": `{"hosts": [], "jobs": []}`,
 		"not json":   `{"version": 1, "hosts": [`,
 	} {
-		path := filepath.Join(t.TempDir(), "dispatch.json")
-		require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
-		_, err := New(Config{StatePath: path})
+		_, err := New(Config{Store: &memStore{state: []byte(content)}})
 		require.Error(t, err, name)
-		assert.Contains(t, err.Error(), "read "+path, name)
-		data, err := os.ReadFile(path)
-		require.NoError(t, err)
-		assert.Equal(t, content, string(data), "%s: left as it was", name)
+		assert.Contains(t, err.Error(), "read the dispatch's machines and jobs", name)
 	}
-	path := filepath.Join(t.TempDir(), "dispatch.json")
-	require.NoError(t, os.WriteFile(path, []byte(`{"version": 2}`), 0o600))
-	_, err := New(Config{StatePath: path})
-	assert.EqualError(t, err, "read "+path+": version 2, this hub reads 1")
+	_, err := New(Config{Store: &memStore{state: []byte(`{"version": 2}`)}})
+	assert.EqualError(t, err, "read the dispatch's machines and jobs: version 2, this hub reads 1")
 }
 
 // The board's JSON is marshalled once per change, and shared.

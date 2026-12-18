@@ -216,9 +216,9 @@ agentapi hub leave
 `AGENTAPI_HUB_INSTANCE_TOKEN`，否則 `AGENTAPI_API_TOKEN`）會送給它們。`--state` 保存實例，
 `--port` 和 `--bind` 設定監聽位置，`--allowed-hosts` 是瀏覽器可以用來開啟 hub 的名稱（不設定時任何名稱都可以），`--log-level`（或 `AGENTAPI_HUB_LOG_LEVEL`）設定要記錄多少。
 [issue 派工](hub.zh-TW.md#issues)用到的是 `--dispatch-token`（或 `AGENTAPI_HUB_DISPATCH_TOKEN`）：
-用戶端（GitHub workflow 的 runner）只能拿它呼叫 `POST /api/dispatch`；以及 `--github-app-file`：
-資料庫之前的 hub 存放 GitHub App 的檔案，只匯入一次（預設是 `--state` 旁的 `github-app.json`；
-hub 的資料庫也在 `--state` 旁：預設的 `instances.json` 是 `hub.db`，`<name>.json` 是 `<name>.db`）。`--allow-loopback-launchers`
+用戶端（GitHub workflow 的 runner）只能拿它呼叫 `POST /api/dispatch`。hub 把 GitHub App 存在 `--state`
+旁的資料庫（預設的 `instances.json` 是 `hub.db`，`<name>.json` 是 `<name>.db`）；已棄用的
+`--github-app-file` 只用來指出 5.17 之前的 hub 的檔案，還沒有資料庫的 hub 看到它就不啟動。`--allow-loopback-launchers`
 讓 hub 可以呼叫 loopback 位址上的 launcher，也就是在 hub 這台主機上、以 `localhost` 加入的 launcher；
 預設只呼叫其他主機位址上的 launcher。`--allow-loopback-instances`（或
 `AGENTAPI_HUB_ALLOW_LOOPBACK_INSTANCES=1`）對 Tendyard 實例做同樣的事，例如 hub 這台主機上位於

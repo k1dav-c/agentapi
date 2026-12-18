@@ -11,11 +11,13 @@ import (
 	"time"
 
 	"github.com/Masterminds/semver/v3"
+	"github.com/coder/quartz"
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/coder/agentapi/internal/version"
 	"github.com/coder/agentapi/lib/convstate"
 	"github.com/coder/agentapi/lib/instanceapi"
+	"github.com/coder/agentapi/lib/native"
 	"github.com/coder/agentapi/lib/selfupdate"
 )
 
@@ -86,15 +88,30 @@ type UpdateResponse struct {
 	Body   UpdateResponseBody
 }
 
-// updater updates the server to the latest release through its API: it
-// looks the release up, installs it in place of the program unless the
-// program on disk is that new already, waits for the agent to be idle
-// (unless asked to restart now), and restarts the server in place. Every
-// step changes the summary's update.
+// updateHost is what an update of AgentAPI needs of the conversation.
+type updateHost interface {
+	// beginUpdateRestart calls begin, with the conversation's lock held,
+	// once the agent is idle (no turn may start and it has no work left)
+	// or at once when now reports true. It reports whether begin ran and
+	// returned true, and false for current when begin returned false.
+	beginUpdateRestart(now func() bool, begin func() bool) (began, current bool)
+}
+
+// updater updates the server to the latest release through its API (POST
+// and DELETE /update): it looks the release up, installs it in place of
+// the program unless the program on disk is that new already, waits for
+// the agent to be idle (unless asked to restart now), and restarts the
+// server in place. Every step changes the summary's update. Its holds on
+// turns (registerHolds) stop the agent's work meanwhile.
 type updater struct {
 	config  UpdateConfig
 	logger  *slog.Logger
 	emitter *convstate.EventEmitter
+	clock   quartz.Clock
+	host    updateHost
+	idle    *idleWaiter
+	// stopping ends when the server stops, and every update with it.
+	stopping context.Context
 	// running is the version that runs; nil if it doesn't parse, which
 	// any release is newer than.
 	running *semver.Version
@@ -102,10 +119,12 @@ type updater struct {
 	// holding is set while the update waits for the agent or restarts the
 	// server: queued messages stay queued, for the new program.
 	holding atomic.Bool
+	// restarting is set, under the conversation's lock, once the update
+	// restarts AgentAPI: no turn starts, and no agent restart begins.
+	restarting atomic.Bool
 
-	// mu guards status and run. It is taken after the server's mu and
-	// before the emitter's lock, which publishing the status takes (see
-	// the lock order on Server.mu).
+	// mu guards status and run. It is a module's lock (see the lock order
+	// on Server.mu): publishing the status takes the emitter's.
 	mu     sync.Mutex
 	status instanceapi.UpdateStatus
 	// run is the update under way, nil when there is none. It stays set
@@ -132,11 +151,14 @@ type updateCheck struct {
 // newUpdater returns the server's updater, which reports its status in the
 // summary from now on. keepsConversation and keepsSession say what a
 // restart keeps (UpdateStatus).
-func newUpdater(config UpdateConfig, logger *slog.Logger, emitter *convstate.EventEmitter, keepsConversation, keepsSession bool) *updater {
+func newUpdater(config UpdateConfig, host updateHost, idle *idleWaiter, logger *slog.Logger, keepsConversation, keepsSession bool) *updater {
 	if config.Version == "" {
 		config.Version = version.Version
 	}
-	u := &updater{config: config, logger: logger, emitter: emitter}
+	u := &updater{
+		config: config, logger: logger, emitter: idle.emitter, clock: idle.clock,
+		host: host, idle: idle, stopping: idle.stopping,
+	}
 	u.running, _ = selfupdate.ParseVersion(config.Version)
 	u.status = instanceapi.UpdateStatus{Allowed: config.Allowed, State: instanceapi.UpdateStateIdle, KeepsConversation: keepsConversation, KeepsSession: keepsSession}
 	if config.Allowed {
@@ -148,8 +170,25 @@ func newUpdater(config UpdateConfig, logger *slog.Logger, emitter *convstate.Eve
 			logger.Info("Updates through the API are on", "program", program.Real)
 		}
 	}
-	emitter.SetUpdate(u.status)
+	u.emitter.SetUpdate(u.status)
 	return u
+}
+
+// registerHolds registers the update's holds on turns with the agent's
+// supervisor (addHold): they read only atomic values.
+func (u *updater) registerHolds(addHold func(native.HoldLevel, func() error)) {
+	addHold(native.HoldTurns, func() error {
+		if u.restarting.Load() {
+			return errUpdateRestarts
+		}
+		return nil
+	})
+	addHold(native.HoldQueue, func() error {
+		if u.holdsQueue() {
+			return errUpdateWaits
+		}
+		return nil
+	})
 }
 
 // program finds the program an update replaces, and says why the server
@@ -170,11 +209,11 @@ func (u *updater) program() (selfupdate.Program, string) {
 
 // watchBlocked checks again, now and then, whether the server can replace
 // its program, which the user may have fixed meanwhile.
-func (u *updater) watchBlocked(s *Server) {
+func (u *updater) watchBlocked() {
 	if !u.config.Allowed {
 		return
 	}
-	s.clock.TickerFunc(s.shutdownCtx, updateBlockedInterval, func() error {
+	u.clock.TickerFunc(u.stopping, updateBlockedInterval, func() error {
 		_, blocked := u.program()
 		u.mu.Lock()
 		defer u.mu.Unlock()
@@ -283,8 +322,7 @@ func versionString(v *semver.Version) string {
 }
 
 // postUpdate handles POST /update.
-func (s *Server) postUpdate(ctx context.Context, input *UpdateRequest) (*UpdateResponse, error) {
-	u := s.updater
+func (u *updater) postUpdate(ctx context.Context, input *UpdateRequest) (*UpdateResponse, error) {
 	if !u.config.Allowed {
 		return nil, huma.Error403Forbidden(errUpdatesOff.Error())
 	}
@@ -292,7 +330,7 @@ func (s *Server) postUpdate(ctx context.Context, input *UpdateRequest) (*UpdateR
 	if input.Body != nil && input.Body.When != "" {
 		when = input.Body.When
 	}
-	if s.shutdownCtx.Err() != nil {
+	if u.stopping.Err() != nil {
 		return nil, huma.Error409Conflict(errStopping.Error())
 	}
 	program, blocked := u.program()
@@ -311,13 +349,13 @@ func (s *Server) postUpdate(ctx context.Context, input *UpdateRequest) (*UpdateR
 		u.mu.Unlock()
 		return nil, huma.Error409Conflict(blocked)
 	}
-	run := &updateRun{idleRun: newIdleRun(s.shutdownCtx, when == UpdateWhenNow), checked: make(chan updateCheck, 1)}
+	run := &updateRun{idleRun: newIdleRun(u.stopping, when == UpdateWhenNow), checked: make(chan updateCheck, 1)}
 	u.run = run
 	u.status.State, u.status.Target, u.status.Error = instanceapi.UpdateStateChecking, "", ""
 	u.publishLocked()
 	u.mu.Unlock()
 	u.logger.Info("Updating AgentAPI", "when", when, "running", u.config.Version, "program", program.Path)
-	go s.runUpdate(run, program)
+	go u.runUpdate(run, program)
 
 	select {
 	case checked := <-run.checked:
@@ -340,8 +378,7 @@ func (s *Server) postUpdate(ctx context.Context, input *UpdateRequest) (*UpdateR
 
 // runUpdate runs the update run of program: the check, the installation,
 // the wait for the agent, and the restart.
-func (s *Server) runUpdate(run *updateRun, program selfupdate.Program) {
-	u := s.updater
+func (u *updater) runUpdate(run *updateRun, program selfupdate.Program) {
 	target, release, err := u.check(run.ctx, program)
 	if err != nil || target == nil {
 		cancelled := run.ctx.Err() != nil
@@ -381,34 +418,33 @@ func (s *Server) runUpdate(run *updateRun, program selfupdate.Program) {
 	} else {
 		u.logger.Info("The program on disk is newer than the one running: restarting into it", "version", version, "program", program.Real)
 	}
-	if !s.awaitUpdateRestart(run, version, moved) {
+	if !u.awaitRestart(run, version, moved) {
 		return
 	}
 	u.logger.Info("Restarting into the new version", "version", version)
 	if err := u.config.Restart(run.ctx); err != nil {
-		s.mu.Lock()
-		s.updating.Store(false)
-		s.mu.Unlock()
+		// Turns may start again: AgentAPI goes on serving.
+		u.restarting.Store(false)
 		u.end(run, fmt.Errorf("restart into %s: %w", version, err))
 	}
 }
 
-// awaitUpdateRestart begins the restart of run into version
-// (beginUpdateRestart) once the agent is idle, or at once if run restarts
-// now; meanwhile the state says it waits (awaitIdle). moved is called once
+// awaitRestart begins the restart of run into version once the agent is
+// idle, or at once if run restarts now (updateHost.beginUpdateRestart);
+// meanwhile the state says it waits (idleWaiter). moved is called once
 // the state moved on. It reports false when run was cancelled or the
 // server stops.
-func (s *Server) awaitUpdateRestart(run *updateRun, version string, moved func()) bool {
+func (u *updater) awaitRestart(run *updateRun, version string, moved func()) bool {
 	waiting := func() bool {
-		if !s.updater.advance(run, instanceapi.UpdateStateWaiting, version) {
+		if !u.advance(run, instanceapi.UpdateStateWaiting, version) {
 			return false
 		}
 		moved()
-		s.logger.Info("Waiting for the agent to be idle to restart", "version", version)
+		u.logger.Info("Waiting for the agent to be idle to restart", "version", version)
 		return true
 	}
-	err := s.awaitIdle(run.idleRun, waiting, func() (bool, error) {
-		switch began, current := s.beginUpdateRestart(run, version); {
+	err := u.idle.await(run.idleRun, waiting, func() (bool, error) {
+		switch began, current := u.host.beginUpdateRestart(run.isNow, func() bool { return u.beginRestart(run, version) }); {
 		case began:
 			moved()
 			return true, nil
@@ -420,30 +456,21 @@ func (s *Server) awaitUpdateRestart(run *updateRun, version string, moved func()
 	return err == nil
 }
 
-// beginUpdateRestart begins the restart of run into version once the
-// agent is idle, or at once if run restarts now: the state says
+// beginRestart begins the restart of run into version, with the
+// conversation's lock held once the agent is idle: the state says
 // restarting, and from now on messages wait in the queue, which sends
-// nothing, so the agent starts no new work. It reports whether it began,
-// and whether run is still the update under way.
-func (s *Server) beginUpdateRestart(run *updateRun, version string) (began, current bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	// The agent's own view, not the emitter's: an agent that exited in the
-	// middle of a turn has no work left, though its last status said it
-	// worked.
-	if !run.isNow() && (s.turnGateLocked(turnUser, s.clock.Now()) != nil || s.native.Busy()) {
-		return false, true
+// nothing, so the agent starts no new work. It reports false, changing
+// nothing, once run is no longer the update under way.
+func (u *updater) beginRestart(run *updateRun, version string) bool {
+	if !u.advance(run, instanceapi.UpdateStateRestarting, version) {
+		return false
 	}
-	if !s.updater.advance(run, instanceapi.UpdateStateRestarting, version) {
-		return false, false
-	}
-	s.updating.Store(true)
-	return true, true
+	u.restarting.Store(true)
+	return true
 }
 
 // deleteUpdate handles DELETE /update.
-func (s *Server) deleteUpdate(_ context.Context, _ *struct{}) (*UpdateResponse, error) {
-	u := s.updater
+func (u *updater) deleteUpdate(_ context.Context, _ *struct{}) (*UpdateResponse, error) {
 	if !u.config.Allowed {
 		return nil, huma.Error403Forbidden(errUpdatesOff.Error())
 	}
@@ -463,7 +490,8 @@ func (s *Server) deleteUpdate(_ context.Context, _ *struct{}) (*UpdateResponse, 
 }
 
 func (s *Server) registerUpdateRoutes() {
-	huma.Post(s.api, "/update", s.postUpdate, func(o *huma.Operation) {
+	u := s.updater
+	huma.Post(s.api, "/update", u.postUpdate, func(o *huma.Operation) {
 		o.Summary = "Update AgentAPI"
 		o.Description = "Installs the latest official release of AgentAPI (k1dav-c/agentapi on GitHub) for this " +
 			"machine's OS and architecture, checked against the release's checksums.txt, in place of the program " +
@@ -490,7 +518,7 @@ func (s *Server) registerUpdateRoutes() {
 			op.Responses["202"] = &huma.Response{Description: "The update is under way.", Content: ok.Content}
 		}
 	}
-	huma.Delete(s.api, "/update", s.deleteUpdate, func(o *huma.Operation) {
+	huma.Delete(s.api, "/update", u.deleteUpdate, func(o *huma.Operation) {
 		o.Summary = "Cancel an update"
 		o.Description = "Cancels the update under way while it hasn't begun to restart AgentAPI (it looks up the " +
 			"release, downloads it or waits for the agent to be idle), and forgets a failed one. A program it " +

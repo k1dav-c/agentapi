@@ -136,7 +136,9 @@ func TestPushRoutes(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, code)
 
 	sub := b.subscription("/a")
-	code, _ = pushRequest(t, srv, http.MethodPut, "/api/push/subscription", pushSubscribeBody{Subscription: sub, Label: "Pixel ·   Chrome", Finished: true})
+	code, _ = pushRequest(t, srv, http.MethodPut, "/api/push/subscription", pushSubscribeBody{Subscription: sub, Label: "Pixel ·   Chrome"})
+	require.Equal(t, http.StatusOK, code)
+	code, _ = rawRequest(t, srv, http.MethodPatch, "/api/push/devices/"+pushDeviceID(sub.Endpoint), `{"finished": true}`)
 	require.Equal(t, http.StatusOK, code)
 	code, body = pushRequest(t, srv, http.MethodPut, "/api/push/subscription", pushSubscribeBody{Subscription: sub})
 	require.Equal(t, http.StatusOK, code)

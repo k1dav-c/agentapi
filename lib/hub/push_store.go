@@ -100,7 +100,7 @@ type pushFile struct {
 
 // newPushStore reads the push devices kept in db (as push.json had them),
 // or makes the key. It forgets the devices renewed under another hub token
-// than tokenID's; those of 5.8, which kept no token, take this one.
+// than tokenID's.
 func newPushStore(db *hubdb.DB, tokenID string, logger *slog.Logger) (*pushStore, error) {
 	s := &pushStore{}
 	if db == nil {
@@ -112,7 +112,7 @@ func newPushStore(db *hubdb.DB, tokenID string, logger *slog.Logger) (*pushStore
 		return db.Document(docPush, pushVersion, s.snapshot, persistInterval)
 	}
 	var stored pushFile
-	loaded, err := hubdb.LoadDocument(db, docPush, &stored, pushPolicy)
+	loaded, err := hubdb.LoadDocument(db, docPush, pushVersion, &stored, false)
 	if err != nil {
 		return nil, err
 	}
@@ -135,9 +135,6 @@ func newPushStore(db *hubdb.DB, tokenID string, logger *slog.Logger) (*pushStore
 	}
 	s.revoked = stored.Revoked
 	for _, sub := range stored.Subscriptions {
-		if sub.TokenID == "" {
-			sub.TokenID = tokenID
-		}
 		if sub.TokenID == tokenID {
 			s.subs = append(s.subs, sub)
 		}

@@ -1,7 +1,3 @@
-// Package shellterm runs a shell in a pseudo-terminal that several clients
-// can watch and type into at once, like a shared tmux window. The native
-// transport offers it to the chat: its agent has no terminal of its own,
-// and a login or a quick command needs one.
 package shellterm
 
 import (

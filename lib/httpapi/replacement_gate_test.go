@@ -160,7 +160,7 @@ func startWaitingUpdate(t *testing.T, srv *Server) <-chan bool {
 	srv.updater.run = run
 	srv.updater.mu.Unlock()
 	began := make(chan bool, 1)
-	go func() { began <- srv.awaitUpdateRestart(run, "2.2.0", func() {}) }()
+	go func() { began <- srv.updater.awaitRestart(run, "2.2.0", func() {}) }()
 	require.Eventually(t, func() bool { return srv.updater.holdsQueue() }, 5*time.Second, time.Millisecond, "the update waits")
 	return began
 }

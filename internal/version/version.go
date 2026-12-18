@@ -1,5 +1,3 @@
-// package version defines the current version of agentapi.
-
 package version
 
 // Version is the agentapi version, without a leading "v". Release builds

@@ -287,7 +287,7 @@ func (s *Server) settingsResponse(ctx context.Context) (*SettingsResponse, error
 		resp.Body.Options.Models = []native.ModelOption{}
 	}
 	for i := range resp.Body.Options.Providers {
-		resp.Body.Options.Providers[i].Health = s.proxy.Health(resp.Body.Options.Providers[i].ID)
+		resp.Body.Options.Providers[i].Health = s.providers.health(resp.Body.Options.Providers[i].ID)
 	}
 	return resp, nil
 }

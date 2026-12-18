@@ -10,10 +10,12 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/coder/quartz"
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/coder/agentapi/lib/convstate"
 	"github.com/coder/agentapi/lib/instanceapi"
+	"github.com/coder/agentapi/lib/native"
 )
 
 // agentVersionTimeout bounds a run of the agent CLI's --version.
@@ -49,28 +51,54 @@ type AgentCLIResponse struct {
 	Body   instanceapi.AgentCLI
 }
 
+// relaunchHost is what an update of the agent's CLI needs of the
+// conversation.
+type relaunchHost interface {
+	// launches counts the agents launched (native.Supervisor.Launches).
+	launches() uint64
+	// relaunchForAgentUpdate restarts the agent on its session, with the
+	// conversation's lock held, once it is idle or at once when now
+	// reports true, unless an agent was launched since launches. advance
+	// moves the update on to a state first, and reports false once the
+	// update was cancelled. It reports whether it is done, with the error
+	// it ended with.
+	relaunchForAgentUpdate(now func() bool, launches uint64, advance func(instanceapi.AgentUpdateState) bool) (bool, error)
+}
+
 // agentCLI follows the agent's CLI: its version, and an update of it
-// through the API, which runs the CLI's update command, waits for the
-// agent to be idle (unless asked to restart now) and restarts the agent on
-// its session. Every change is a status update and changes the summary.
+// through the API (POST and DELETE /agent/update), which runs the CLI's
+// update command, waits for the agent to be idle (unless asked to restart
+// now) and restarts the agent on its session. Every change is a status
+// update and changes the summary. Its hold on the queue (registerHolds)
+// keeps queued messages for the restarted agent.
 type agentCLI struct {
 	config  AgentCLIConfig
 	logger  *slog.Logger
 	emitter *convstate.EventEmitter
-
-	// readMu has one --version run at a time, so the last to run says
-	// last what it read.
-	readMu sync.Mutex
+	clock   quartz.Clock
+	host    relaunchHost
+	idle    *idleWaiter
+	// stopping ends when the server stops, and every update with it.
+	stopping context.Context
+	// allowed: updates through the API are on (--allow-update).
+	allowed bool
+	// updateOnRestart, if set, updates the agent's CLI before a restart
+	// starts a new agent (NativeConfig.UpdateAgent).
+	updateOnRestart func(context.Context)
 
 	// holding is set while an update waits for the agent: queued messages
 	// stay queued, for the restarted agent.
 	holding atomic.Bool
 
-	// mu guards status and run. It is taken after the server's mu and
-	// before the emitter's lock, which publishing the status takes (see
-	// the lock order on Server.mu).
+	// mu guards status, run and the reads of the version. It is a
+	// module's lock (see the lock order on Server.mu): publishing the
+	// status takes the emitter's.
 	mu     sync.Mutex
 	status instanceapi.AgentCLI
+	// reads counts the runs of --version begun; read is the latest whose
+	// answer is recorded, so an earlier run that ends later doesn't undo
+	// what a later one read.
+	reads, read uint64
 	// run is the update under way, nil when there is none.
 	run *agentUpdateRun
 }
@@ -80,12 +108,40 @@ type agentCLI struct {
 type agentUpdateRun = idleRun
 
 // newAgentCLI returns what follows the agent's CLI, which reports it in
-// the status from now on.
-func newAgentCLI(config AgentCLIConfig, logger *slog.Logger, emitter *convstate.EventEmitter) *agentCLI {
-	a := &agentCLI{config: config, logger: logger, emitter: emitter}
+// the status from now on; allowed turns its updates through the API on.
+func newAgentCLI(config AgentCLIConfig, allowed bool, updateOnRestart func(context.Context), host relaunchHost, idle *idleWaiter, logger *slog.Logger) *agentCLI {
+	a := &agentCLI{
+		config: config, logger: logger, emitter: idle.emitter, clock: idle.clock,
+		host: host, idle: idle, stopping: idle.stopping, allowed: allowed, updateOnRestart: updateOnRestart,
+	}
 	a.status.Updatable = config.Update != nil
-	emitter.SetAgentCLI(a.status)
+	a.emitter.SetAgentCLI(a.status)
 	return a
+}
+
+// registerHolds registers the update's hold on the queue with the agent's
+// supervisor (addHold): it reads only an atomic value.
+func (a *agentCLI) registerHolds(addHold func(native.HoldLevel, func() error)) {
+	addHold(native.HoldQueue, func() error {
+		if a.holdsQueue() {
+			return errUpdateWaits
+		}
+		return nil
+	})
+}
+
+// updatesOnRestart reports whether a restart of the agent updates its CLI
+// first (updateBeforeRestart).
+func (a *agentCLI) updatesOnRestart() bool {
+	return a.updateOnRestart != nil
+}
+
+// updateBeforeRestart updates the agent's CLI before a restart starts a
+// new agent, and reads its version again. A failed update (e.g. offline)
+// still restarts the installed one.
+func (a *agentCLI) updateBeforeRestart(ctx context.Context) {
+	a.updateOnRestart(ctx)
+	a.readVersion(ctx)
 }
 
 // publishLocked puts the status in the status updates and the summary.
@@ -106,19 +162,24 @@ func (a *agentCLI) readVersion(ctx context.Context) string {
 	if a.config.Version == nil {
 		return ""
 	}
-	a.readMu.Lock()
-	defer a.readMu.Unlock()
+	a.mu.Lock()
+	a.reads++
+	run := a.reads
+	a.mu.Unlock()
 	ctx, cancel := context.WithTimeout(ctx, agentVersionTimeout)
 	defer cancel()
 	version := a.config.Version(ctx)
-	if ctx.Err() != nil && version == "" {
-		// Cut short: what it said before stands.
-		a.mu.Lock()
-		defer a.mu.Unlock()
-		return a.status.Version
-	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if ctx.Err() != nil && version == "" {
+		// Cut short: what it said before stands.
+		return a.status.Version
+	}
+	if run < a.read {
+		// A later run told already.
+		return version
+	}
+	a.read = run
 	if a.status.Version != version {
 		a.status.Version = version
 		a.publishLocked()
@@ -171,16 +232,15 @@ func (a *agentCLI) end(run *agentUpdateRun, to string, err error, now time.Time)
 var errAgentNotUpdatable = errors.New("AgentAPI can't update this agent's CLI: AgentAPI runs a wrapper or a test double rather than the CLI itself, or the agent has no update command")
 
 // postAgentUpdate handles POST /agent/update.
-func (s *Server) postAgentUpdate(_ context.Context, input *AgentUpdateRequest) (*AgentCLIResponse, error) {
-	a := s.agentCLI
-	if !s.updater.config.Allowed {
+func (a *agentCLI) postAgentUpdate(_ context.Context, input *AgentUpdateRequest) (*AgentCLIResponse, error) {
+	if !a.allowed {
 		return nil, huma.Error403Forbidden(errUpdatesOff.Error())
 	}
 	when := instanceapi.AgentUpdateWhenIdle
 	if input.Body != nil && input.Body.When != "" {
 		when = input.Body.When
 	}
-	if s.shutdownCtx.Err() != nil {
+	if a.stopping.Err() != nil {
 		return nil, huma.Error409Conflict(errStopping.Error())
 	}
 	if a.config.Update == nil {
@@ -201,33 +261,32 @@ func (s *Server) postAgentUpdate(_ context.Context, input *AgentUpdateRequest) (
 		}
 		return nil, huma.Error409Conflict(fmt.Sprintf("an update of the agent's CLI is under way (%s)", a.status.Update.State))
 	}
-	run := newIdleRun(s.shutdownCtx, when == instanceapi.AgentUpdateWhenNow)
+	run := newIdleRun(a.stopping, when == instanceapi.AgentUpdateWhenNow)
 	a.run = run
 	a.status.Update = &instanceapi.AgentCLIUpdate{
 		State: instanceapi.AgentUpdateStateUpdating, When: when,
-		From: a.status.Version, At: s.clock.Now(),
+		From: a.status.Version, At: a.clock.Now(),
 	}
 	a.publishLocked()
 	a.logger.Info("Updating the agent's CLI", "when", when, "version", a.status.Version)
-	go s.runAgentUpdate(run, a.status.Version)
+	go a.runAgentUpdate(run, a.status.Version)
 	return a.responseLocked(http.StatusAccepted), nil
 }
 
 // runAgentUpdate runs the update run of the CLI at version from: the
 // update command, the version it installed, the wait for the agent and
 // the restart.
-func (s *Server) runAgentUpdate(run *agentUpdateRun, from string) {
-	a := s.agentCLI
+func (a *agentCLI) runAgentUpdate(run *agentUpdateRun, from string) {
 	if err := a.config.Update(run.ctx); err != nil {
 		if run.ctx.Err() != nil {
 			err = errStopping
 		}
-		a.end(run, "", err, s.clock.Now())
+		a.end(run, "", err, a.clock.Now())
 		return
 	}
 	// Any agent launched from now on, by whichever replacement, runs the
 	// new CLI.
-	launches := s.sup.Launches()
+	launches := a.host.launches()
 	to := a.readVersion(run.ctx)
 	a.mu.Lock()
 	if a.run == run {
@@ -236,18 +295,18 @@ func (s *Server) runAgentUpdate(run *agentUpdateRun, from string) {
 	a.mu.Unlock()
 	if from != "" && to == from {
 		a.logger.Info("The agent's CLI is up to date", "version", to)
-		a.end(run, to, nil, s.clock.Now())
+		a.end(run, to, nil, a.clock.Now())
 		return
 	}
-	switch err := s.awaitAgentUpdateRestart(run, launches); {
+	switch err := a.awaitRestart(run, launches); {
 	case errors.Is(err, errAgentReplaced):
 		a.logger.Info("The agent restarted into the updated CLI meanwhile", "version", to)
 	case err != nil:
-		a.end(run, "", err, s.clock.Now())
+		a.end(run, "", err, a.clock.Now())
 		return
 	}
 	// The new agent runs the version on disk now.
-	a.end(run, a.readVersion(run.ctx), nil, s.clock.Now())
+	a.end(run, a.readVersion(run.ctx), nil, a.clock.Now())
 }
 
 // errAgentReplaced: an agent was launched after the update (a restart, a
@@ -255,79 +314,29 @@ func (s *Server) runAgentUpdate(run *agentUpdateRun, from string) {
 // an agent that exited or recovery), so it runs the new CLI.
 var errAgentReplaced = errors.New("the agent was replaced")
 
-// awaitAgentUpdateRestart restarts the agent of run on its session once it
-// is idle, or at once if run restarts now; meanwhile the state says it
-// waits. It returns errAgentReplaced once an agent was launched since
-// launches (Supervisor.Launches) and no replacement is under way, and an
-// error when run was cancelled, the server stops or the restart failed.
-func (s *Server) awaitAgentUpdateRestart(run *agentUpdateRun, launches uint64) error {
+// awaitRestart restarts the agent of run on its session once it is idle,
+// or at once if run restarts now (relaunchHost.relaunchForAgentUpdate);
+// meanwhile the state says it waits. It returns errAgentReplaced once an
+// agent was launched since launches (Supervisor.Launches) and no
+// replacement is under way, and an error when run was cancelled, the
+// server stops or the restart failed.
+func (a *agentCLI) awaitRestart(run *agentUpdateRun, launches uint64) error {
 	waiting := func() bool {
-		if !s.agentCLI.advance(run, instanceapi.AgentUpdateStateWaiting, s.clock.Now()) {
+		if !a.advance(run, instanceapi.AgentUpdateStateWaiting, a.clock.Now()) {
 			return false
 		}
-		s.logger.Info("Waiting for the agent to be idle to restart it into the updated CLI")
+		a.logger.Info("Waiting for the agent to be idle to restart it into the updated CLI")
 		return true
 	}
-	return s.awaitIdle(run, waiting, func() (bool, error) { return s.restartForAgentUpdate(run, launches) })
-}
-
-// restartForAgentUpdate restarts the agent of run on its session once the
-// agent is idle, or at once if run restarts now: the state says
-// restarting, and messages wait in the queue meanwhile
-// (runReplacementLocked). It reports whether it is done, with the error it
-// ended with: the restart's, errAgentReplaced, errAgentUpdateCancelled or
-// errStopping.
-func (s *Server) restartForAgentUpdate(run *agentUpdateRun, launches uint64) (bool, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.shutdownCtx.Err() != nil {
-		return true, errStopping
-	}
-	switch {
-	case s.sup.Replacing():
-		// Whoever replaces the agent now launches the new CLI: the
-		// update waits for it rather than restarting the agent again.
-		return false, nil
-	case s.sup.Launches() != launches:
-		return true, errAgentReplaced
-	}
-	switch err := s.restartRefusedLocked(); {
-	case errors.Is(err, errStopping):
-		return true, err
-	case err != nil:
-		return false, nil
-	}
-	if !run.isNow() && s.native.Busy() {
-		return false, nil
-	}
-	if !s.agentCLI.advance(run, instanceapi.AgentUpdateStateRestarting, s.clock.Now()) {
-		return true, errRunCancelled
-	}
-	s.logger.Info("Restarting the agent on its session into the updated CLI")
-	replacement, err := s.native.BeginRelaunch()
-	if err != nil {
-		// The supervisor's refusal: AgentAPI stops, or another
-		// replacement began first, which the next check waits for.
-		if err = refusal(err); errors.Is(err, errStopping) {
-			return true, err
-		}
-		s.agentCLI.advance(run, instanceapi.AgentUpdateStateWaiting, s.clock.Now())
-		return false, nil
-	}
-	// The update ran already: not the restart's own (beginRestart).
-	if err := s.runReplacementLocked(replacement, nil, nil); err != nil {
-		if errors.Is(err, errStopping) {
-			return true, err
-		}
-		return true, fmt.Errorf("the agent failed to restart: %w", err)
-	}
-	return true, nil
+	advance := func(state instanceapi.AgentUpdateState) bool { return a.advance(run, state, a.clock.Now()) }
+	return a.idle.await(run, waiting, func() (bool, error) {
+		return a.host.relaunchForAgentUpdate(run.isNow, launches, advance)
+	})
 }
 
 // deleteAgentUpdate handles DELETE /agent/update.
-func (s *Server) deleteAgentUpdate(_ context.Context, _ *struct{}) (*AgentCLIResponse, error) {
-	a := s.agentCLI
-	if !s.updater.config.Allowed {
+func (a *agentCLI) deleteAgentUpdate(_ context.Context, _ *struct{}) (*AgentCLIResponse, error) {
+	if !a.allowed {
 		return nil, huma.Error403Forbidden(errUpdatesOff.Error())
 	}
 	a.mu.Lock()
@@ -343,7 +352,7 @@ func (s *Server) deleteAgentUpdate(_ context.Context, _ *struct{}) (*AgentCLIRes
 	a.run = nil
 	run.cancel()
 	update := a.status.Update
-	update.State, update.At = instanceapi.AgentUpdateStateFailed, s.clock.Now()
+	update.State, update.At = instanceapi.AgentUpdateStateFailed, a.clock.Now()
 	update.Error = "cancelled: the updated CLI stays installed, and the agent starts it when it restarts"
 	a.publishLocked()
 	a.logger.Info("Cancelled the update of the agent's CLI", "to", update.To)
@@ -351,7 +360,8 @@ func (s *Server) deleteAgentUpdate(_ context.Context, _ *struct{}) (*AgentCLIRes
 }
 
 func (s *Server) registerAgentUpdateRoutes() {
-	huma.Post(s.api, "/agent/update", s.postAgentUpdate, func(o *huma.Operation) {
+	a := s.agentCLI
+	huma.Post(s.api, "/agent/update", a.postAgentUpdate, func(o *huma.Operation) {
 		o.Summary = "Update the agent's CLI"
 		o.Description = "Runs the agent CLI's own update command (Claude Code: `claude update`, Codex: " +
 			"`codex update`, Pi: `pi update --self`, Antigravity CLI: `agy update`), under a lock the AgentAPIs that run the CLI take in turn, " +
@@ -366,7 +376,7 @@ func (s *Server) registerAgentUpdateRoutes() {
 		o.DefaultStatus = http.StatusAccepted
 		o.Errors = []int{403, 409}
 	})
-	huma.Delete(s.api, "/agent/update", s.deleteAgentUpdate, func(o *huma.Operation) {
+	huma.Delete(s.api, "/agent/update", a.deleteAgentUpdate, func(o *huma.Operation) {
 		o.Summary = "Cancel an update of the agent's CLI"
 		o.Description = "Cancels the update of the agent's CLI that waits for the agent to be idle: the state is " +
 			"failed, saying it was cancelled. The updated CLI stays installed, and the agent starts it when it " +

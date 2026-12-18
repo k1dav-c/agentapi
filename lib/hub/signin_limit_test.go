@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -116,8 +115,7 @@ func TestHubLimitsWrongTokens(t *testing.T) {
 func TestHubLimitsWrongDispatchTokens(t *testing.T) {
 	clock := quartz.NewMock(t)
 	clock.Set(time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC))
-	dir := t.TempDir()
-	d, err := dispatch.New(dispatch.Config{StatePath: filepath.Join(dir, "dispatch.json"), AppPath: filepath.Join(dir, "github-app.json"), Secret: "s", DispatchToken: "dispatch-token"})
+	d, err := dispatch.New(dispatch.Config{Secret: "s", DispatchToken: "dispatch-token"})
 	require.NoError(t, err)
 	t.Cleanup(d.Close)
 	h, err := New(Config{Token: "t", Secret: "s", Clock: clock, Dispatch: d})

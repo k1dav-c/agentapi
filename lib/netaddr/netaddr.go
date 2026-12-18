@@ -1,6 +1,3 @@
-// Package netaddr finds this machine's IPv4 addresses: the ones other
-// machines may reach it at (the URLs a hub is joined by), and the one it
-// reaches a given host from ({ip} in --public-url).
 package netaddr
 
 import (

@@ -56,6 +56,12 @@ func TestConversationCallsTheAdapterUnlocked(t *testing.T) {
 	require.NoError(t, c.Compact(ctx))
 	require.NoError(t, c.Restart(ctx))
 	require.NoError(t, c.Close())
+	// The exit watcher, a goroutine of its own, calls Wait.
+	require.Eventually(t, func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return called["Wait"]
+	}, 5*time.Second, time.Millisecond)
 
 	mu.Lock()
 	defer mu.Unlock()

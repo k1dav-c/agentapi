@@ -3,8 +3,6 @@ package activity
 import (
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -74,16 +72,12 @@ func TestActivityByBounds(t *testing.T) {
 	assert.Equal(t, int64(1), byRow(a, byMerged, later).count)
 }
 
-// The database keeps the breakdown; activity.json of a hub before it
-// imports.
+// The database keeps the breakdown.
 func TestActivityByFile(t *testing.T) {
 	dir := t.TempDir()
-	path := filepath.Join(dir, "activity.json")
 	now := time.Date(2026, 11, 3, 9, 30, 0, 0, time.UTC)
-	require.NoError(t, os.WriteFile(path, []byte(`{"version":1,"started":"2026-11-01T00:00:00Z","hours":[[1762160400,60,1,1,0,0,0]]}`), 0o600))
 	a, closeA, err := openActivity(dir, now)
 	require.NoError(t, err)
-	assert.Len(t, a.hours, 1)
 	assert.Empty(t, a.by)
 	who := Who{id: "dev:1", agent: "agent/claude", project: "project/api"}
 	a.AddWork(who, now.Add(-time.Hour), now, now)

@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"sort"
 
+	"github.com/coder/agentapi/lib/gitdraft"
 	"github.com/coder/agentapi/lib/httpmw"
 )
 
@@ -65,18 +66,32 @@ func guard[I, O any](check func() error, handler func(context.Context, *I) (*O, 
 	}
 }
 
+// routeOptions is what only the routes of the feature modules need of the
+// configuration; the server doesn't keep it.
+type routeOptions struct {
+	cwd string
+	// gitDraft drafts commit messages and pull request descriptions (POST
+	// /git/draft); nil when the agent can't.
+	gitDraft     gitdraft.Agent
+	chatBasePath string
+	// allowedOrigins may frame the chat (--allowed-origins).
+	allowedOrigins []string
+	accounts       Accounts   // the agent's accounts (POST /accounts); nil without them
+	auth           *tokenAuth // nil when no API token is configured
+}
+
 // registerRoutes sets up all API endpoints
-func (s *Server) registerRoutes() {
-	s.registerAuthRoutes()
+func (s *Server) registerRoutes(opts routeOptions) {
+	s.registerAuthRoutes(opts.auth)
 	s.registerNativeRoutes()
-	s.registerAccountRoutes()
+	s.registerAccountRoutes(opts.accounts)
 	s.registerLimitRoutes()
 	s.registerRetryRoutes()
 	s.registerSessionRoutes()
 	s.registerSubagentRoutes()
-	s.registerFileRoutes()
-	s.registerFilePreviewRoutes()
-	s.registerGitRoutes()
+	s.registerFileRoutes(opts.cwd)
+	s.registerFilePreviewRoutes(opts.cwd)
+	s.registerGitRoutes(opts.cwd, opts.gitDraft)
 	s.registerTerminalRoutes()
 	s.registerHandoffRoutes()
 	s.registerConversationRoutes()
@@ -89,27 +104,30 @@ func (s *Server) registerRoutes() {
 	s.registerUploadRoutes()
 	s.registerEventRoutes()
 
-	s.router.Handle("/", http.HandlerFunc(s.redirectToChat))
+	s.router.Handle("/", s.redirectToChat(opts.chatBasePath))
 
 	// Serve static files for the chat interface under /chat
-	s.registerStaticFileRoutes()
+	s.registerStaticFileRoutes(opts.chatBasePath, opts.allowedOrigins)
 }
 
 // registerStaticFileRoutes sets up routes for serving static files
-func (s *Server) registerStaticFileRoutes() {
-	chatHandler := httpmw.FileServerWithIndexFallback(s.chatBasePath, s.allowedOrigins)
+func (s *Server) registerStaticFileRoutes(chatBasePath string, allowedOrigins []string) {
+	chatHandler := httpmw.FileServerWithIndexFallback(chatBasePath, allowedOrigins)
 
 	// Mount the file server at /chat
 	s.router.Handle("/chat", http.StripPrefix("/chat", chatHandler))
 	s.router.Handle("/chat/*", http.StripPrefix("/chat", chatHandler))
 }
 
-func (s *Server) redirectToChat(w http.ResponseWriter, r *http.Request) {
-	rdir, err := url.JoinPath(s.chatBasePath, "embed")
-	if err != nil {
-		s.logger.Error("Failed to construct redirect URL", "error", err)
-		http.Error(w, "Failed to redirect", http.StatusInternalServerError)
-		return
+// redirectToChat sends / to the chat under chatBasePath.
+func (s *Server) redirectToChat(chatBasePath string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		rdir, err := url.JoinPath(chatBasePath, "embed")
+		if err != nil {
+			s.logger.Error("Failed to construct redirect URL", "error", err)
+			http.Error(w, "Failed to redirect", http.StatusInternalServerError)
+			return
+		}
+		http.Redirect(w, r, rdir, http.StatusTemporaryRedirect)
 	}
-	http.Redirect(w, r, rdir, http.StatusTemporaryRedirect)
 }

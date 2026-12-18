@@ -1,6 +1,3 @@
-// Package sse reads and writes server-sent events (text/event-stream) as
-// the HTML standard defines them: an event is the fields up to a blank
-// line, and its data the data: lines of it, joined by newlines.
 package sse
 
 import (

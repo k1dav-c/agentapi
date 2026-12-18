@@ -94,10 +94,10 @@ type gitAPI struct {
 	drafter *gitdraft.Drafter
 }
 
-func (s *Server) registerGitRoutes() {
-	g := &gitAPI{cwd: s.cwd}
-	if s.gitDraftAgent != nil {
-		g.drafter = &gitdraft.Drafter{Dir: s.cwd, Agent: s.gitDraftAgent}
+func (s *Server) registerGitRoutes(cwd string, agent gitdraft.Agent) {
+	g := &gitAPI{cwd: cwd}
+	if agent != nil {
+		g.drafter = &gitdraft.Drafter{Dir: cwd, Agent: agent}
 	}
 	huma.Get(s.api, "/git/changes", g.getChanges, func(o *huma.Operation) {
 		o.Summary = "List the uncommitted changes"

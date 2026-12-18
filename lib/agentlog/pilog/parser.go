@@ -1,6 +1,3 @@
-// Package pilog reads Pi's session logs: the rich messages, timeline
-// events, prompts and session name their records hold, and where Pi keeps
-// them.
 package pilog
 
 import (

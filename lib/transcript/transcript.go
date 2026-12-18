@@ -1,6 +1,3 @@
-// Package transcript has the types of a conversation's structured
-// transcript: rich messages with their content blocks, as an agent's
-// protocol or its session log reports them, and the timeline's events.
 package transcript
 
 import (

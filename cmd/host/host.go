@@ -1,7 +1,3 @@
-// Package host implements agentapi host: the launcher that starts an
-// AgentAPI for each GitHub issue a hub dispatches to this machine (see
-// lib/host), the systemd user service that runs it, and the git credential
-// helper and gh token its jobs use.
 package host
 
 import (

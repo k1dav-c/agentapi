@@ -1,15 +1,18 @@
 package httpapi
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"io"
+	"log/slog"
 	"math"
 	"os"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/coder/agentapi/lib/convstate"
 	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/pricing"
 	"github.com/coder/agentapi/lib/sessions"
@@ -146,24 +149,31 @@ func nextSpend(last, spend instanceapi.SummarySpend, scope string, now time.Time
 	return spend
 }
 
-// startSpend works the summary's spend out now and once a minute until the
-// server stops, for an agent whose session logs AgentAPI reads (native
-// Claude Code, Codex and Pi).
-func (s *Server) startSpend() {
-	if s.sessions == nil {
+// spendReporter puts the spend of the agent's sessions in the summary.
+type spendReporter struct {
+	store   *sessions.Store // the agent's sessions; nil when AgentAPI doesn't read their logs
+	emitter *convstate.EventEmitter
+	logger  *slog.Logger
+}
+
+// start works the summary's spend out now and once a minute until ctx
+// ends, for an agent whose session logs AgentAPI reads (native Claude
+// Code, Codex and Pi).
+func (r *spendReporter) start(ctx context.Context) {
+	if r.store == nil {
 		return
 	}
-	scope := spendScope(s.sessions)
+	scope := spendScope(r.store)
 	var last instanceapi.SummarySpend
 	update := func() {
-		costs, err := s.sessions.Costs()
+		costs, err := r.store.Costs()
 		if err != nil {
-			s.logger.Debug("Failed to work out what the sessions spent", "error", err)
+			r.logger.Debug("Failed to work out what the sessions spent", "error", err)
 			return
 		}
 		now := time.Now()
 		last = nextSpend(last, spendOf(costs.Total, now), scope, now)
-		s.emitter.SetSpend(last)
+		r.emitter.SetSpend(last)
 	}
 	go func() {
 		update()
@@ -171,7 +181,7 @@ func (s *Server) startSpend() {
 		defer ticker.Stop()
 		for {
 			select {
-			case <-s.shutdownCtx.Done():
+			case <-ctx.Done():
 				return
 			case <-ticker.C:
 				update()

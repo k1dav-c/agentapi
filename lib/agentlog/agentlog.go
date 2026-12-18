@@ -1,7 +1,3 @@
-// Package agentlog has what reading the agents' session logs takes,
-// whichever agent wrote them: reading their lines, and the interfaces the
-// readers of each agent's records implement. The records themselves are
-// read by claudelog (Claude Code), codexlog (Codex) and pilog (Pi).
 package agentlog
 
 import (

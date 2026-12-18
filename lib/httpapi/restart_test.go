@@ -16,7 +16,7 @@ import (
 // whose deferred Unlock needs it, and no restart under way.
 func TestRestartPanicKeepsTheLock(t *testing.T) {
 	s, _ := newQuietNativeServer(t, nil)
-	s.updateAgent = func(context.Context) { panic("boom") }
+	s.agentCLI.updateOnRestart = func(context.Context) { panic("boom") }
 	func() {
 		defer func() { assert.Equal(t, "boom", recover()) }()
 		_, _ = s.deleteMessages(t.Context(), nil)
@@ -32,7 +32,7 @@ func TestRestartPanicKeepsTheLock(t *testing.T) {
 func TestRestartOffersNoHandoff(t *testing.T) {
 	s, a, _ := offeringServer(t)
 	updating, release := make(chan struct{}), make(chan struct{})
-	s.updateAgent = func(context.Context) {
+	s.agentCLI.updateOnRestart = func(context.Context) {
 		close(updating)
 		<-release
 	}

@@ -1,8 +1,3 @@
-// Package jsonapi is the JSON plumbing the launcher's API (lib/host) and the
-// hub (lib/hub, lib/dispatch) share: reading a request body, writing an
-// answer, and Error, a refusal with its HTTP status and a code clients tell
-// apart. Its errors answer ErrorBody, {"code", "message", "error"}: error
-// repeats the message, the shape the hub answered before it had codes.
 package jsonapi
 
 import (

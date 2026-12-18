@@ -3,12 +3,10 @@ package dispatch
 import (
 	"crypto/hmac"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
-	"os"
 	"slices"
 	"strings"
 	"time"
@@ -263,11 +261,6 @@ func (s *Service) MountSession(r chi.Router) {
 		s.gh.Forget()
 		if s.config.Store != nil {
 			if err := s.config.Store.SaveApp(nil); err != nil {
-				jsonapi.WriteError(w, err)
-				return
-			}
-		} else if s.config.AppPath != "" {
-			if err := os.Remove(s.config.AppPath); err != nil && !errors.Is(err, os.ErrNotExist) {
 				jsonapi.WriteError(w, err)
 				return
 			}

@@ -12,7 +12,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/coder/quartz"
@@ -43,13 +42,13 @@ import (
 type Server struct {
 	router chi.Router
 	api    huma.API
-	port   int
-	bind   string
-	auth   *tokenAuth // nil when no API token is configured
 	srv    *http.Server
-	// mu serializes what changes the agent or acts on its state: messages
-	// and their queue, answers, the beginning of a replacement of the
-	// agent. Reads that only need a snapshot don't take it.
+	// mu guards the conversation: it serializes what changes the agent or
+	// acts on its state (messages and their queue, answers, handoff
+	// replies, the beginning of a replacement of the agent, the update
+	// modules' steps that need the agent idle, through updateHost and
+	// relaunchHost). Reads that only need a snapshot don't take it, and
+	// the feature modules keep their own state under their own locks.
 	//
 	// The lock order, the one place it is written down: locks are taken in
 	// this order, never the other way round.
@@ -65,58 +64,41 @@ type Server struct {
 	//     supervisor's state too; it is never held while an adapter is
 	//     called, and the holds registered with the supervisor read only
 	//     atomic values under it.
-	//  4. The updates' updater.mu and agentCLI.mu; agentCLI.readMu, which
-	//     has one --version run at a time, is taken without mu, before
-	//     agentCLI.mu. queueStoreMu.
-	//  5. The emitter's lock (convstate.EventEmitter).
-	//  6. The webhook dispatcher's and the state DB's.
+	//  4. The feature modules' locks: webhookAPI.updateMu (PUT /webhook,
+	//     without mu), then one of updater.mu, agentCLI.mu, queueStore.mu
+	//     and instanceRegistry.mu, never two of them at once.
+	//  5. The emitter's lock (convstate.EventEmitter), then the webhook
+	//     dispatcher's and the state DB's.
 	//
-	// webhookAPI.updateMu (PUT /webhook) is taken without mu, before the
-	// dispatcher's, the state DB's and the emitter's.
+	// Any other lock (the queue's, the handoff's, the upload store's, the
+	// ledger writer's) is taken last, with nothing called while it is held.
 	mu       sync.Mutex
 	stopOnce sync.Once
-	updating atomic.Bool // set under mu once an update restarts AgentAPI: no turn starts, and no agent restart begins (registerHolds)
 	logger   *slog.Logger
 	native   *native.Conversation
 	// sup is the native conversation's supervisor: the one owner of the
 	// agent's replacements, and of the gate turns go through.
 	sup       *native.Supervisor
-	sessions  *sessions.Store      // the agent's sessions; nil unless it keeps logs
-	providers *provider.Source     // the model providers, which name the costs'; nil for none
-	ledger    *ledgerWriter        // appends to the provider ledger
-	proxy     *providerproxy.Proxy // where the agent calls the model providers; nil without them
-	accounts  Accounts             // the agent's accounts (POST /accounts); nil without them
-	stateDB   *statedb.DB          // nil unless the conversation is kept
-	// queueStoreMu guards what storeQueue last stored in stateDB: the
-	// queue, its last ID and the version of the queue they are.
-	queueStoreMu      sync.Mutex
-	savedQueue        []convstate.QueuedMessage
-	savedNextQueueID  int
-	savedQueueVersion uint64
-	agentType         instanceapi.AgentType
-	emitter           *convstate.EventEmitter
-	chatBasePath      string
-	// allowedOrigins may frame the chat (--allowed-origins).
-	allowedOrigins  []string
-	uploads         *uploadStore
-	uploadPruneNow  chan struct{} // nil until startUploadPruning
-	uploadPruneDone chan struct{} // closed once pruning stopped; nil until it starts
-	cwd             string
-	// gitDraftAgent drafts commit messages and pull request descriptions
-	// (POST /git/draft); nil when the agent can't.
-	gitDraftAgent gitdraft.Agent
-	clock         quartz.Clock
-	shutdownCtx   context.Context
-	shutdown      context.CancelFunc
-	queue         messageQueue  // guarded by mu
-	queueLoop     quartz.Waiter // the queue's loop, nil until it starts
-	webhook       *webhook.Dispatcher
-	registry      *instanceRegistry // nil without a registry directory
-	updater       *updater
-	agentCLI      *agentCLI
-	handoff       handoffState
-	updateAgent   func(context.Context)
-	terminal      *shellterm.Terminal // nil without a terminal
+	sessions  *sessions.Store // the agent's sessions; nil unless it keeps logs
+	providers *modelProviders // the model providers; its parts are nil without them
+	stateDB   *statedb.DB     // nil unless the conversation is kept
+	// queueStore keeps the queue in stateDB.
+	queueStore  queueStore
+	agentType   instanceapi.AgentType
+	emitter     *convstate.EventEmitter
+	uploads     *uploadStore
+	pruner      *uploadPruner // removes the uploads the conversation no longer refers to
+	clock       quartz.Clock
+	shutdownCtx context.Context
+	shutdown    context.CancelFunc
+	queue       messageQueue  // guarded by mu
+	queueLoop   quartz.Waiter // the queue's loop, nil until it starts
+	webhook     *webhook.Dispatcher
+	registry    *instanceRegistry // nil without a registry directory
+	updater     *updater
+	agentCLI    *agentCLI
+	handoff     handoffState
+	terminal    *shellterm.Terminal // nil without a terminal
 }
 
 type ServerConfig struct {
@@ -325,39 +307,33 @@ func NewServer(ctx context.Context, config ServerConfig) (*Server, error) {
 	ledger := newLedgerWriter(config.Native.ProviderLedger, string(config.AgentType), logger)
 
 	s := &Server{
-		router:         router,
-		api:            api,
-		port:           config.Port,
-		bind:           bind,
-		auth:           auth,
-		native:         newNativeConversation(config, restored, emitter, uploads, ledger, logger),
-		ledger:         ledger,
-		proxy:          config.Native.ProviderProxy,
-		logger:         logger,
-		agentType:      config.AgentType,
-		emitter:        emitter,
-		chatBasePath:   strings.TrimSuffix(config.ChatBasePath, "/"),
-		allowedOrigins: allowedOrigins,
-		uploads:        uploads,
-		cwd:            config.CWD,
-		gitDraftAgent:  config.Native.GitDraft,
-		clock:          config.Clock,
-		shutdownCtx:    shutdownCtx,
-		shutdown:       shutdownCancel,
-		webhook:        dispatcher,
-		updateAgent:    config.Native.UpdateAgent,
-		terminal:       terminal,
-		stateDB:        stateDB,
-		sessions:       history,
-		providers:      config.Native.Providers,
-		accounts:       config.Native.Accounts,
+		router:      router,
+		api:         api,
+		native:      newNativeConversation(config, restored, emitter, uploads, ledger, logger),
+		logger:      logger,
+		agentType:   config.AgentType,
+		emitter:     emitter,
+		uploads:     uploads,
+		clock:       config.Clock,
+		shutdownCtx: shutdownCtx,
+		shutdown:    shutdownCancel,
+		webhook:     dispatcher,
+		terminal:    terminal,
+		stateDB:     stateDB,
+		queueStore:  queueStore{db: stateDB},
+		sessions:    history,
+		providers: &modelProviders{
+			source: config.Native.Providers, proxy: config.Native.ProviderProxy, ledger: ledger,
+			emitter: emitter, logger: logger,
+		},
 	}
+	s.pruner = &uploadPruner{uploads: uploads, logger: logger, refs: s.scanUploadRefs}
 	// Clients follow the queue through queue_update events, and the state
 	// database has every change: a message that went out isn't sent again
 	// after a crash.
 	s.queue.onChange = func(queue []convstate.QueuedMessage, lastID int, version uint64) {
 		emitter.SetQueue(queue, version)
-		s.storeQueue(queue, lastID, version)
+		s.queueStore.store(queue, lastID, version)
 	}
 	// The summary and the registry entry name the new address.
 	dispatcher.OnURLChange(s.instanceChanged)
@@ -367,25 +343,34 @@ func NewServer(ctx context.Context, config ServerConfig) (*Server, error) {
 	}
 
 	s.startWebhook(config)
-	s.registry = s.newInstanceRegistry(config.RegistryDir, bind, config.RestartsInPlace)
-	s.startSpend()
-	s.startProviderHealth()
+	s.registry = newInstanceRegistry(config.RegistryDir, bind, config.RestartsInPlace, auth != nil, dispatcher, config.Clock, logger)
+	(&spendReporter{store: history, emitter: emitter, logger: logger}).start(s.shutdownCtx)
+	s.providers.startHealth(s.shutdownCtx)
+	s.sup = s.native.Supervisor()
+	// The updates wait for the agent the same way, and hold its turns.
+	idle := &idleWaiter{emitter: emitter, changes: s.sup.Changes, clock: config.Clock, stopping: shutdownCtx}
 	// Without a state database, a restart in place carries the agent's
 	// session, which the next run resumes if it can read its log.
-	s.updater = newUpdater(config.Update, logger, emitter, stateDB != nil, stateDB != nil || s.sessions != nil)
-	s.updater.watchBlocked(s)
-	s.agentCLI = newAgentCLI(config.Native.AgentCLI, logger, emitter)
-	s.sup = s.native.Supervisor()
-	s.registerHolds()
+	s.updater = newUpdater(config.Update, s, idle, logger, stateDB != nil, stateDB != nil || s.sessions != nil)
+	s.updater.watchBlocked()
+	s.updater.registerHolds(s.sup.AddHold)
+	s.agentCLI = newAgentCLI(config.Native.AgentCLI, config.Update.Allowed, config.Native.UpdateAgent, s, idle, logger)
+	s.agentCLI.registerHolds(s.sup.AddHold)
 
-	// Register API routes
-	s.registerRoutes()
+	s.registerRoutes(routeOptions{
+		cwd:            config.CWD,
+		gitDraft:       config.Native.GitDraft,
+		chatBasePath:   strings.TrimSuffix(config.ChatBasePath, "/"),
+		allowedOrigins: allowedOrigins,
+		accounts:       config.Native.Accounts,
+		auth:           auth,
+	})
 	// Created here rather than in Start, so Stop can shut it down whichever
 	// runs first. A client gets 10 s to send a request's headers and an idle
 	// keep-alive connection is closed after 2 minutes; there is no write
 	// timeout, as the event streams stay open.
 	s.srv = &http.Server{
-		Addr:              s.ListenAddr(),
+		Addr:              net.JoinHostPort(bind, strconv.Itoa(config.Port)),
 		Handler:           s.router,
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       2 * time.Minute,
@@ -393,40 +378,13 @@ func NewServer(ctx context.Context, config ServerConfig) (*Server, error) {
 
 	// Without a factory (--print-openapi) no agent runs.
 	if config.Native.Factory != nil {
-		s.syncProviders(config.Native.Providers, config.Webhook)
+		s.providers.syncHub(s.shutdownCtx, config.Webhook, func() { s.leaveHubProviders(config.Native.Providers) })
 		s.native.Start(ctx)
 		go s.agentCLI.readVersion(s.shutdownCtx)
 		s.startMessageQueue()
-		s.startUploadPruning()
+		s.pruner.start(s.shutdownCtx)
 	}
 	return s, nil
-}
-
-// syncProviders keeps the hub's providers in providers while the server
-// runs. The first sync is done before the agent starts, which may start
-// on one of them. The hub is the one startup (the webhook the server
-// started with) or agentapi hub join named, never one PUT /webhook set:
-// see provider.JoinedHub.
-func (s *Server) syncProviders(providers *provider.Source, startup webhook.Config) {
-	if providers == nil {
-		return
-	}
-	joined := provider.NewJoinedHub(providers.ConfigPath(), startup.URL, startup.Secret)
-	sync := &provider.HubSync{
-		Source:    providers,
-		Hub:       joined.Hub,
-		Logger:    s.logger,
-		CachePath: providers.HubCachePath(),
-		OnChange:  func() { s.leaveHubProviders(providers) },
-	}
-	// What the hub answered last time stands in until it answers.
-	sync.Restore()
-	ctx, cancel := context.WithTimeout(s.shutdownCtx, 5*time.Second)
-	defer cancel()
-	if err := sync.Sync(ctx); err != nil {
-		s.logger.Warn("Couldn't get the hub's model providers; trying again in a minute", "error", err)
-	}
-	go sync.Run(s.shutdownCtx)
 }
 
 // newServerID returns a random ID for this run of the server.
@@ -569,7 +527,7 @@ func (w *responseWriter) WriteHeader(code int) {
 // ListenAddr returns the address Start listens on, e.g. ":3284" (all
 // interfaces), "127.0.0.1:3284" or "[::1]:3284".
 func (s *Server) ListenAddr() string {
-	return net.JoinHostPort(s.bind, strconv.Itoa(s.port))
+	return s.srv.Addr
 }
 
 // Start starts the HTTP server
@@ -629,15 +587,9 @@ func (s *Server) Stop(ctx context.Context) error {
 			_ = s.terminal.Close()
 		}
 		// The agent stopped: nothing calls a provider.
-		if err := s.proxy.Close(); err != nil {
-			s.logger.Warn("Failed to close the model provider proxy", "error", err)
-		}
-		// The provider ledger has what the agent reported.
-		s.ledger.wait()
+		s.providers.stop()
 		s.persistQueue()
-		if s.uploadPruneDone != nil {
-			<-s.uploadPruneDone
-		}
+		s.pruner.wait()
 		s.cleanupUploadDir()
 	})
 	return err

@@ -26,9 +26,6 @@ type pushInfo struct {
 type pushSubscribeBody struct {
 	webpush.Subscription
 	Label string `json:"label,omitempty" doc:"What the device is, as the page names it (such as iPhone · Home Screen); at most 60 characters."`
-	// Finished is what pages of 5.8 sent; it sets the setting of a new
-	// device only.
-	Finished bool `json:"finished,omitempty" doc:"For a new device: push the finished tasks too. Its settings are changed with PATCH /api/push/devices/{id}."`
 	// Enable is a page turning push on, rather than renewing it: a
 	// device removed from the settings comes back only so.
 	Enable bool `json:"enable,omitempty" doc:"Push is being turned on here: a device removed from the settings (DELETE /api/push/devices/{id}) is added again; without it, its renewal is 410."`
@@ -104,8 +101,8 @@ func (h *Hub) putPushSubscription(w http.ResponseWriter, r *http.Request) {
 	}
 	now := h.clock.Now()
 	sub := pushSubscription{
-		Subscription: body.Subscription, PushPrefs: PushPrefs{Finished: body.Finished},
-		Label: clip(strings.Join(strings.Fields(body.Label), " "), maxPushLabel), CreatedAt: now, RenewedAt: now,
+		Subscription: body.Subscription,
+		Label:        clip(strings.Join(strings.Fields(body.Label), " "), maxPushLabel), CreatedAt: now, RenewedAt: now,
 		TokenID: pushTokenID(h.config.Token),
 	}
 	if issued, ok := h.sessionIssued(r); ok {

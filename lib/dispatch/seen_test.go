@@ -3,13 +3,10 @@ package dispatch
 import (
 	"context"
 	"encoding/json"
-	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 
 	"github.com/coder/agentapi/lib/hostapi"
 	"github.com/coder/agentapi/lib/instanceapi"
@@ -135,21 +132,6 @@ func TestSawSharedHour(t *testing.T) {
 	got := s.job("acme/widget#1")
 	assert.InDelta(t, 1, got.Runs[0].Cost.USD, 1e-9)
 	assert.InDelta(t, 2.5, got.Runs[1].Cost.USD, 1e-9)
-}
-
-// A dispatch.json of a hub before 5.5 has the events' cost as the run's:
-// it becomes the run's Events.
-func TestLoadEventsCost(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "dispatch.json")
-	data := `{"version": 1, "jobs": [{"key": "acme/widget#1", "repo": "acme/widget", "issue": 1, "state": "done", "runs": [
-		{"round": 1, "agent": "claude", "host": "a", "instance_id": "x", "started_at": "2026-11-08T09:00:00Z", "ended_at": "2026-11-08T10:00:00Z", "cost": {"usd": 2, "tasks": 3, "work_seconds": 60}}]}]}`
-	require.NoError(t, os.WriteFile(path, []byte(data), 0o600))
-	s, err := New(Config{StatePath: path})
-	require.NoError(t, err)
-	t.Cleanup(s.Close)
-	run := s.job("acme/widget#1").Runs[0]
-	assert.Equal(t, Cost{USD: 2, Tasks: 3, WorkSeconds: 60}, run.Events)
-	assert.Equal(t, run.Events, run.Cost)
 }
 
 // The comment of a round that ended says how long it took, from its first

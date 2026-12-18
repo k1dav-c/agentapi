@@ -1,5 +1,3 @@
-// Command schemagen writes the hub's schema (hub.Schema) to the file it is
-// given: go generate in lib/hub, which make gen runs.
 package main
 
 import (

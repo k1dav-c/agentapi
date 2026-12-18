@@ -1,9 +1,3 @@
-// Package dispatch is the hub's issue dispatch: it starts work on a GitHub
-// issue on a machine's launcher (agentapi host), passes the reviews of its
-// pull request to the agent, and stops it when the pull request closes. It
-// keeps which machine and AgentAPI work on each issue, what each run cost,
-// and the hub's GitHub App, which the launchers get their jobs' tokens
-// from. See docs/specs/issue-dispatch.zh-TW.md.
 package dispatch
 
 import (
@@ -103,11 +97,11 @@ type Response struct {
 // Host is a machine whose launcher reports to the hub.
 type Host struct {
 	hostapi.HostInfo
-	// Token is what the hub calls the launcher with: kept in
-	// dispatch.json (storedHost), never sent.
+	// Token is what the hub calls the launcher with: kept in the hub's
+	// database (storedHost), never sent.
 	Token string `json:"-"`
 	// InstanceToken is what the hub calls the jobs' AgentAPIs with, as
-	// the launcher's events say: kept in dispatch.json, never sent.
+	// the launcher's events say: kept in the hub's database, never sent.
 	InstanceToken    string    `json:"-"`
 	HeartbeatSeconds int       `json:"heartbeat_seconds"`
 	LastSeen         time.Time `json:"last_seen"`

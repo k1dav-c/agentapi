@@ -2,11 +2,11 @@ package hub_test
 
 import (
 	"bytes"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
-	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/coder/agentapi/lib/hub"
+	"github.com/coder/agentapi/lib/hubdb"
 )
 
 // heartbeat has the instance id join the hub, as its webhook does; delivery
@@ -218,18 +219,22 @@ func TestHubPinsRefused(t *testing.T) {
 	assert.Equal(t, map[string]int{"dev-1:3284": 2, "dev-2:3284": 1}, pins(t, open))
 }
 
-// A file edited by hand, with gaps and twins among the pins, is numbered
-// again: by pin, then by ID.
-func TestHubPinsFromAnEditedFile(t *testing.T) {
+// A database edited by hand, with gaps and twins among the pins, is
+// numbered again: by pin, then by ID.
+func TestHubPinsFromAnEditedDatabase(t *testing.T) {
 	statePath := filepath.Join(t.TempDir(), "instances.json")
-	stored := `{"version": 1, "instances": [
-		{"id": "a", "url": "http://a", "source": "manual", "last_seen": "2026-11-01T09:00:00Z", "pin": 7},
-		{"id": "b", "url": "http://b", "source": "manual", "last_seen": "2026-11-01T09:00:00Z", "pin": 3},
-		{"id": "c", "url": "http://c", "source": "manual", "last_seen": "2026-11-01T09:00:00Z", "pin": 3},
-		{"id": "d", "url": "http://d", "source": "manual", "last_seen": "2026-11-01T09:00:00Z", "pin": -2},
-		{"id": "e", "url": "http://e", "source": "manual", "last_seen": "2026-11-01T09:00:00Z"}
-	]}`
-	require.NoError(t, os.WriteFile(statePath, []byte(stored), 0o600))
+	db, err := hubdb.Open(hub.DatabasePath(statePath), nil)
+	require.NoError(t, err)
+	require.NoError(t, db.Update(func(tx *sql.Tx) error {
+		for id, pin := range map[string]int{"a": 7, "b": 3, "c": 3, "d": -2, "e": 0} {
+			record := fmt.Sprintf(`{"id": %q, "url": "http://%s", "source": "manual", "last_seen": "2026-11-01T09:00:00Z", "pin": %d}`, id, id, pin)
+			if _, err := tx.Exec("INSERT INTO instances (id, record) VALUES (?, ?)", id, record); err != nil {
+				return err
+			}
+		}
+		return nil
+	}))
+	require.NoError(t, db.Close())
 	hubURL := startHubWith(t, hub.Config{StatePath: statePath}, false).URL
 	assert.Equal(t, map[string]int{"a": 3, "b": 1, "c": 2, "d": 0, "e": 0}, pins(t, hubURL))
 }

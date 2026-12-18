@@ -1,9 +1,3 @@
-// Package statedb keeps a native session's conversation in a SQLite file so
-// it survives AgentAPI restarts: messages, rich messages, timeline events,
-// requests, the queue, and what is needed to resume the agent's session.
-//
-// Writes are asynchronous: callers enqueue changes, which a background
-// goroutine applies in batched transactions. Close flushes what is pending.
 package statedb
 
 import (

@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
-	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -168,22 +167,9 @@ func TestWorkTimeAcrossRestarts(t *testing.T) {
 	assert.EqualValues(t, 2, spans, "the span the killed hub left ended, and is kept")
 }
 
-// A file of instances without work time (an earlier hub's) imports as
-// none; one with spans imports them, a row each; damaged spans are left
-// out.
-func TestWorkTimeFiles(t *testing.T) {
-	clock := workClock(t)
-	logger := slog.New(slog.DiscardHandler)
-	path := filepath.Join(t.TempDir(), "instances.json")
-	earlier := `{"version": 1, "instances": [{"id": "dev:1", "url": "http://dev:1", "source": "webhook", "last_seen": "2026-11-01T09:00:00Z", "group": "Work"}]}`
-	require.NoError(t, os.WriteFile(path, []byte(earlier), 0o600))
-	s, err := newTrackedStore(path, logger, clock)
-	require.NoError(t, err)
-	assert.Equal(t, WorkTime{}, workOf(t, s, clock, "dev:1"))
-	require.NoError(t, s.close())
-
-	// Damaged spans (by hand): one that ends before it starts, or
-	// overlaps the one before, is dropped.
+// Damaged spans (by hand): one that ends before it starts, or overlaps
+// the one before, is dropped.
+func TestWorkTimeDamagedSpans(t *testing.T) {
 	stored := &storedWork{Spans: [][2]int64{{100, 50}, {1000, 2000}, {1500, 2500}, {3000, 3100}}}
 	log := stored.log(time.Time{}, time.Unix(4000, 0))
 	assert.Equal(t, []workSpan{{time.Unix(1000, 0), time.Unix(2000, 0)}, {time.Unix(3000, 0), time.Unix(3100, 0)}}, log.spans)
