@@ -405,6 +405,20 @@ The card counts what the hub kept: a hub that kept its activity from later than 
 **Since** that day, and the agents and projects, which the hub records apart, say since when when
 that started later. A hub without work in the year says so instead of a card of zeros.
 
+### Protocol drift
+
+When an agent's CLI sends something its Tendyard doesn't understand, or its session logs hold it
+([protocol drift](agents.md#protocol-drift)), the overview shows a **Protocol drift** card below
+Activity. It groups what the instances' summaries report by agent and CLI version, newest first.
+Each key has its kind (**Unknown type**, **Changed field**, **Log record**, ...), the agents that
+see it (the first three open them) and how often they saw it in all. A row whose agent has drift
+has a small plug mark after its CLI version, which says how many keys it has. The card folds like
+the others and is gone while no agent has drift; on a phone, where the overview doesn't show,
+the rows' marks still do.
+
+Drift that shows on many agents right after a CLI update is the first sign that the CLI changed its
+protocol: check for a newer Tendyard, or report it. An instance forgets its drift when it restarts.
+
 ### Versions
 
 ![The Tendyard versions the agents run, on which machines, and how to update the older ones](screenshots/hub-versions.png)

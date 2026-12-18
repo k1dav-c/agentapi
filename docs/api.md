@@ -213,7 +213,12 @@ instance:
   proxy: its `provider`, `requests`, `failures` (no answer, 5xx, 429, an answer that broke off),
   `client_errors` (another 4xx), `first_byte_p50_ms` and `first_byte_p95_ms` (of the latest 100
   answers that weren't failures), `last_success_at` and `last_failure` (`at`, `kind`, `status`, `message`), worked out every
-  30 seconds; `GET /settings` has the same in each provider's `health`.
+  30 seconds; `GET /settings` has the same in each provider's `health`. `drift` lists the
+  [protocol drift](agents.md#protocol-drift): what the agent CLI sent, or its session logs held,
+  that this Tendyard doesn't understand since it started, each with its `kind`, `agent`, `version`,
+  `key`, `count`, `first_seen` and `last_seen`. It is missing without any; a new key shows at once,
+  more sightings at most every 30 seconds. `GET /drift` returns the same list (`drift`, empty
+  without any) for the instance's own clients.
 - `attention` identifies why the agent needs you, in priority order: `login`, `request` (approval,
   question or plan), `limit` (a usage limit stopped the turn), `exited`, or `none`.
 - `GET /events?only=summary` sends `summary_update` on connection and when the summary changes,
@@ -606,6 +611,7 @@ default.
 | `GET /title` | The session's human-readable title |
 | `GET /events` | Server-sent events; `?sync=1` for incremental replay on reconnect, and task and queue updates; `?only=summary` for the summary alone |
 | `GET /summary` | What a client that watches many Tendyard instances shows of this one: instance, status, attention, title, latest task, requests, queue, usage; see [One summary stream per instance supports fleet monitoring](#watching-many-instances) |
+| `GET /drift` | The [protocol drift](agents.md#protocol-drift): what the agent CLI sent, or its session logs held, that this Tendyard doesn't understand, by agent, version, kind and key |
 | `GET /tasks` | The conversation's [tasks](#tasks), the latest 20 by default: each message of yours and the agent's turn on it |
 | `POST /tasks/seen` | Mark the tasks seen for every client: the summary's `unread` is false until a task ends again |
 | `GET /workspace` | The Coder workspace URL, when Tendyard runs in one |

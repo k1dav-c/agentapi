@@ -74,6 +74,7 @@ Tendyard 在 [`k1dav-c/agentapi`](https://github.com/k1dav-c/agentapi) 開發；
 - 透過比對 checksum 的[更新](docs/cli.zh-TW.md#agentapi-update)與[原地重新啟動](docs/cli.zh-TW.md#agentapi-restart)
   維護實例。允許更新的主機也能[透過 API 更新](docs/api.zh-TW.md#透過-api-更新)，包括由 hub 發起，
   也能[更新 agent 的 CLI](docs/agents.zh-TW.md#更新-agent-cli)，對話不會中斷。
+  hub 會顯示[協定漂移](docs/hub.zh-TW.md#協定漂移)：新版 CLI 送出、Tendyard 還看不懂的內容。
 
 **聊天介面集中處理與 agent 的互動**
 

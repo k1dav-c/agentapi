@@ -586,6 +586,11 @@ Codex、Pi 和 Antigravity CLI 的 CLI 時，可以更新它們。這時 **Updat
 安裝程式的錯誤。伺服器必須允許用戶端更新（`--allow-update`，也就是讓 hub 更新 Tendyard 的同一個
 設定），否則分頁會說明。
 
+agent 的 CLI 送出這個 Tendyard 看不懂的內容，或工作階段紀錄檔中有這類內容時
+（[協定漂移](agents.zh-TW.md#協定漂移)），版本下方會依 CLI 版本各顯示一行低調的提示
+（**Claude Code 2.1.346 sent 2 things this Tendyard doesn't understand**）。展開後會列出各個 key、
+它的類型和出現次數。分頁顯示時會讀取一次，之後每分鐘再讀一次。
+
 **Restart agent** 會停止 agent、清除對話，並在新的工作階段中重新啟動；需要再點一次。
 agent 一再結束、Tendyard 已放棄重新啟動時，也用這個按鈕重新啟動。Tendyard 能更新 CLI 的 agent
 會先更新到最新的發行版。

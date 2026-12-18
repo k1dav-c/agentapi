@@ -82,7 +82,7 @@ database is native → observer → emitter → `Persister`.
 | Server and HTTP | [`lib/httpapi`](../lib/httpapi/) (routes, queue, modules), [`lib/httpmw`](../lib/httpmw/) (what the server and the hub share: Host and origin checks, compression, the embedded chat and its CSP) |
 | Conversation state | [`lib/convstate`](../lib/convstate/) (the emitter), [`lib/conversation`](../lib/conversation/), [`lib/transcript`](../lib/transcript/), [`lib/agentstate`](../lib/agentstate/) (the values native agents report; a leaf package) |
 | Agents | [`lib/native`](../lib/native/) and one package per adapter (`claude`, `codex`, `pi`, `agy`, `demo`), with [`agentio`](../lib/native/agentio/), [`jsonrpc`](../lib/native/jsonrpc/), [`procutil`](../lib/native/procutil/) and [`nativetest`](../lib/native/nativetest/) |
-| Sessions and cost | [`lib/agentlog`](../lib/agentlog/) (one log format per agent), [`lib/sessions`](../lib/sessions/), [`lib/pricing`](../lib/pricing/) |
+| Sessions and cost | [`lib/agentlog`](../lib/agentlog/) (one log format per agent), [`lib/sessions`](../lib/sessions/), [`lib/pricing`](../lib/pricing/), [`lib/drift`](../lib/drift/) (protocol drift) |
 | Providers and accounts | [`lib/provider`](../lib/provider/), [`lib/providerproxy`](../lib/providerproxy/), [`lib/providerlog`](../lib/providerlog/), [`lib/accounts`](../lib/accounts/), [`lib/agenthome`](../lib/agenthome/), [`lib/procenv`](../lib/procenv/) |
 | Persistence | [`lib/statedb`](../lib/statedb/) (conversations), [`lib/hubdb`](../lib/hubdb/) (the hub), [`lib/writeretry`](../lib/writeretry/), [`lib/atomicfile`](../lib/atomicfile/), [`lib/filelock`](../lib/filelock/) |
 | Workspace | [`lib/workspacefs`](../lib/workspacefs/), [`lib/gitdraft`](../lib/gitdraft/), [`lib/htmlpreview`](../lib/htmlpreview/), [`lib/shellterm`](../lib/shellterm/) |
@@ -273,8 +273,11 @@ type Factory func(resume Resume) (Adapter, error)
 - **Drift.** Each log format is decoded in one place ([`lib/agentlog`](../lib/agentlog/)), for the
   adapters, the history and the costs alike. The adapters decode the protocol leniently: a field
   whose type changed is left out, not the record, since a lost turn end would leave a turn running
-  for good. Unknown records, changed fields and odd behavior are logged once each at Warn with the
-  CLI's version.
+  for good. Unknown records, changed fields and odd behavior, and the session logs' unknown records,
+  go to the server's one collector ([`lib/drift`](../lib/drift/)) with the agent, the CLI's version
+  and a short key. It keeps 64 keys with their counts and times for the summary's `drift` and
+  `GET /drift`, which the hub adds up across the fleet, and logs each key at Warn the first time,
+  then at most hourly.
 - **Processes.** [`procutil`](../lib/native/procutil/) starts the agent in its own process group,
   with the environment of [`lib/procenv`](../lib/procenv/). One loop goroutine per agent reads its
   output and calls the Sink. Before stopping the agent, the adapters interrupt a running turn and
@@ -397,8 +400,8 @@ server ID, turn, session, capabilities, settings, usage, a limit stop, a retry w
   agent is idle with no open request, after a 3-second grace for work to resume. Rich messages get
   the running task's `task_id` on arrival.
 - The emitter keeps a summary for clients that watch many instances: status,
-  `attention` (why the agent needs the user), title, latest task, requests, queue, usage, `spend`
-  and `unread`. It is recalculated once per change, and `summary_update` goes to
+  `attention` (why the agent needs the user), title, latest task, requests, queue, usage, `spend`,
+  `drift` and `unread`. It is recalculated once per change, and `summary_update` goes to
   `/events?only=summary` only when it differs. The server works out `spend` once a minute from the
   session logs, also by provider; its `scope` lets a hub count two instances that read the same
   logs once. `POST /tasks/seen` records when a client last showed the conversation.
