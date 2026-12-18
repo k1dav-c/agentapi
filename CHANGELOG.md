@@ -9,6 +9,10 @@
   runs with `--refuse-shared-secret`. Update the hub, then every machine's Tendyard and launcher,
   then run `agentapi hub join --code` on each machine (see "Moving machines to their own keys" in
   docs/hub.md) before refusing the secret.
+- The hub database moves to schema 4 (usage history, usage limits, launcher reports); the hub copies
+  it first as `hub-<UTC time>-before-v4.db`. A hub before 6.1 refuses the new schema: to go back,
+  restore that copy.
+- The hub's emails of the subscription accounts are kept in hub.db and shown to signed-in users.
 
 ### Features
 
@@ -34,6 +38,22 @@
   `GET /drift`. The hub's overview has a Protocol drift card grouped by agent and CLI version, rows
   whose agent has drift get a mark, and the chat's Session tab notes it. Warn logs are
   rate-limited per key. native-demo simulates drift for a message with the word `drift`.
+- Hub: a Trends card with up to a year of spend and tokens, day by day, split by agent, machine,
+  provider, model or group, with a calendar heatmap, the cache hit rate, work time and CSV export
+  (`GET /api/usage/history`). The hub keeps each scope's usage by provider and model in its
+  database (hours for two weeks, then days for two years), and fills in the days before it started
+  from each instance's new `GET /spend/history`, so usage outlives the agents' pruned session logs.
+  The summary's spend hours list their models (`models`).
+- Hub: a Limits card with each subscription account's usage limits side by side (5-hour, weekly and
+  per-model windows), when each resets, who uses the account, and 14 days of history per window
+  (`GET /api/accounts/limits`). Instances report which account their agent runs on as
+  `usage.account` (Claude Code and Codex; Antigravity CLI counts one account per machine).
+- The launcher (`agentapi host`) reports the usage of every Claude Code, Codex and Pi session on its
+  machine, including those run outside Tendyard and each `agentapi account`'s, every 5 minutes,
+  signed with the machine's key (`POST /api/usage/report`): per directory its name, cost and
+  tokens, never prompts or paths. Trends shows directories without an instance as outside Tendyard,
+  the Spend and Tokens cards' By machine rows add them (all sessions), and Machines shows when each
+  machine last reported. `agentapi host serve --no-usage-report` turns it off.
 
 ### Bug fixes
 
@@ -48,7 +68,8 @@
 
 ### Internal
 
-- New packages `lib/drift` and `lib/hub/machinekeys`; spec in `docs/specs/machine-credentials.md`.
+- New packages `lib/drift`, `lib/hub/machinekeys`, `lib/hub/usage` and `lib/hub/limits`; the spend
+  scope and sums moved into `lib/sessions` so instances and the launcher share them; spec in `docs/specs/machine-credentials.md`.
 - A test checks that each agent's adapter factory only builds its adapter, since the conversation
   calls it with its lock held.
 - A test runs the hub page's parsers over summaries and events captured from 5.20.0 and current
