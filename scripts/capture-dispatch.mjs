@@ -69,7 +69,6 @@ const at = minutes => new Date(now.getTime() - minutes * 60_000).toISOString();
 const hours = h => h * 60;
 
 const hubToken = 'docs-token';
-const hubSecret = 'docs-secret';
 
 // ---------------------------------------------------------------------------------------------
 // GitHub: the repositories the app is on, the latest pushed first, and their open issues.
@@ -682,7 +681,7 @@ try {
   const hubEnv = {...env, HTTPS_PROXY: 'http://127.0.0.1:9', HTTP_PROXY: 'http://127.0.0.1:9', NO_PROXY: '127.0.0.1,localhost'};
 
   const state = path.join(hubDir, 'instances.json');
-  await seedHubDatabase(root, hubEnv, state, ['--token', hubToken, '--secret', hubSecret], db => {
+  await seedHubDatabase(root, hubEnv, state, ['--token', hubToken], db => {
     const doc = db.prepare('INSERT INTO documents (name, version, data) VALUES (?, 1, ?)');
     doc.run('github_app', JSON.stringify(githubApp(), null, 2));
     doc.run('openrouter', JSON.stringify({version: 1, fetched_at: pricesFetched(), models: openRouterModels}));
@@ -696,7 +695,7 @@ try {
     for (const [key, rows] of Object.entries(activity.by)) for (const row of rows) by.run(key, ...row);
   });
   startProcess('hub', root, hubEnv, ['hub', 'serve', '--bind', '127.0.0.1', '--port', String(hubPort),
-    '--token', hubToken, '--secret', hubSecret, '--state', state,
+    '--token', hubToken, '--state', state,
     // The jobs' Tendyard instances listen on loopback.
     '--allow-loopback-instances']);
   await poll(async () => (await fetch(`${hubAPI}/api/session`)).ok, 'the hub');
@@ -867,8 +866,10 @@ try {
   await writeFile(path.join(bin, 'claude'), fakeClaude);
   await chmod(path.join(bin, 'claude'), 0o755);
   const chatEnv = {...env, PATH: `${bin}:${path.dirname(process.execPath)}:${env.PATH}`};
-  execFileSync(binary, ['hub', 'join', `${hubAPI}/hooks`, '--secret', hubSecret, '--public-url', 'http://127.0.0.1:{port}'],
-    {env: chatEnv, stdio: 'ignore'});
+  // It joins with a join code, as the hub's page makes one, for a key of this machine's own.
+  const {code} = await hubCall('/api/machines/join-codes', 'POST');
+  execFileSync(binary, ['hub', 'join', `${hubAPI}/hooks`, '--public-url', 'http://127.0.0.1:{port}'],
+    {env: {...chatEnv, AGENTAPI_HUB_JOIN_CODE: code}, stdio: 'ignore'});
   const work = path.join(root, 'web');
   await mkdir(work, {recursive: true});
   startProcess('claude server', work, chatEnv, ['server', '--bind', '127.0.0.1', '--allowed-hosts', 'localhost,127.0.0.1',

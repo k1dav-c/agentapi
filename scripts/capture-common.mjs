@@ -7,6 +7,7 @@
 import path from 'node:path';
 import os from 'node:os';
 import net from 'node:net';
+import crypto from 'node:crypto';
 import {spawn, execFileSync} from 'node:child_process';
 import {mkdir, writeFile} from 'node:fs/promises';
 import {fileURLToPath, pathToFileURL} from 'node:url';
@@ -357,16 +358,17 @@ export const typeSlowly = (page, text) => page.keyboard.type(text, {delay: 28});
 
 export const contextOptions = {deviceScaleFactor: 1, colorScheme: 'light', locale: 'en-US', timezoneId: 'UTC', reducedMotion: 'reduce'};
 
-// A hub watching nine demo instances, which join it as agentapi hub join has them do, posing as the
-// agents they'd be: one asks for an approval, one asks questions, one needs a login, one hit its
-// usage limit, one works, one finished a task nobody saw, one is idle, one stopped and one was
+// A hub watching nine demo instances, which join it as agentapi hub join --code has them do, posing
+// as the agents they'd be: one asks for an approval, one asks questions, one needs a login, one hit
+// its usage limit, one works, one finished a task nobody saw, one is idle, one stopped and one was
 // killed, so the hub can't reach it. The one that asks questions runs the older binary, if there is
-// one. The hub listens on hubPort and the instances on the nine ports from instancePort.
+// one. Two first get a task that makes the demo act out protocol drift ("drift"), so the hub has
+// some to show. The hub listens on hubPort and the instances on the nine ports from instancePort.
 export const hubSetup = [
   {name: 'checkout-api', type: 'claude', group: 'Client work', message: 'Deploy the release: approve', wait: 'approval', calls: 60},
-  {name: 'marketing-site', type: 'codex', group: 'Client work', message: 'ask me about the launch copy', wait: 'question', older: true},
+  {name: 'marketing-site', type: 'codex', group: 'Client work', message: 'ask me about the launch copy', wait: 'question', older: true, drift: true},
   {name: 'mobile-app', type: 'agy', group: 'Client work', message: 'Check the login'},
-  {name: 'data-pipeline', type: 'claude', group: 'Internal', message: 'Rebuild the nightly aggregates; limit', calls: 180},
+  {name: 'data-pipeline', type: 'claude', group: 'Internal', message: 'Rebuild the nightly aggregates; limit', calls: 180, drift: true},
   {name: 'billing-service', type: 'claude', group: 'Internal', calls: 25},
   {name: 'design-system', type: 'pi', group: 'Internal', message: 'Refactor the button tokens and update the docs', idle: true},
   {name: 'docs', type: 'custom'},
@@ -374,7 +376,40 @@ export const hubSetup = [
   {name: 'prototype-2025', type: 'custom'},
 ];
 export const hubToken = 'docs-token';
+// The hub's shared secret, deprecated: the demo's own machine joins with a join code, and only a
+// stand-in machine (dev-3) still signs with it, for Hub settings → Machines.
 export const hubSecret = 'docs-secret';
+
+// signEvent posts a webhook.test event to the hub's /hooks from machine, signed with key (a machine
+// key or the shared secret) as agentapi signs its events (instanceapi.Sign).
+const signEvent = async (api, key, machine) => {
+  const body = JSON.stringify({id: `docs-check-${crypto.randomUUID()}`, type: 'webhook.test', created_at: new Date().toISOString(),
+    instance: {id: 'agentapi-hub-join-check', hostname: machine}});
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const signature = 'sha256=' + crypto.createHmac('sha256', key).update(`${timestamp}.${body}`).digest('hex');
+  const response = await fetch(`${api}/hooks`, {method: 'POST', body, headers: {'Content-Type': 'application/json',
+    'X-AgentAPI-Event': 'webhook.test', 'X-AgentAPI-Timestamp': timestamp, 'X-AgentAPI-Signature-256': signature}});
+  if (!response.ok) throw new Error(`the hub refused ${machine}'s signed event: ${response.status} ${await response.text()}`);
+};
+// enrollMachine trades a join code for machine's own key, as agentapi hub join --code does
+// (instanceapi.DeriveMachineKey): an X25519 exchange, the key derived with HKDF-SHA256 on both sides.
+const enrollMachine = async (api, code, machine) => {
+  const own = crypto.generateKeyPairSync('x25519');
+  const raw = key => Buffer.from(key.export({format: 'jwk'}).x, 'base64url');
+  const ownPub = raw(own.publicKey);
+  const response = await fetch(`${api}/api/machines/enroll`, {method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({code, machine, public_key: ownPub.toString('base64url')})});
+  if (!response.ok) throw new Error(`the hub refused to enroll ${machine}: ${response.status} ${await response.text()}`);
+  const answer = await response.json();
+  const hubPub = Buffer.from(answer.public_key, 'base64url');
+  const hubKey = crypto.createPublicKey({key: {kty: 'OKP', crv: 'X25519', x: answer.public_key}, format: 'jwk'});
+  const shared = crypto.diffieHellman({privateKey: own.privateKey, publicKey: hubKey});
+  const info = Buffer.concat([Buffer.from(`agentapi machine key v1\0${machine}\0`), ownPub, hubPub]);
+  const key = 'amk1_' + Buffer.from(crypto.hkdfSync('sha256', shared, Buffer.alloc(0), info, 32)).toString('base64url');
+  const fingerprint = crypto.createHash('sha256').update(key).digest('hex').slice(0, 16);
+  if (fingerprint !== answer.fingerprint) throw new Error(`the hub derived another key for ${machine}`);
+  return key;
+};
 export async function startDemoHub({root, env, hubPort, instancePort}) {
   const hubHome = path.join(root, 'hub-home');
   await mkdir(hubHome, {recursive: true});
@@ -402,15 +437,34 @@ export async function startDemoHub({root, env, hubPort, instancePort}) {
     }
   });
   startProcess('hub', root, hubEnv, ['hub', 'serve', '--bind', '127.0.0.1', '--port', String(hubPort),
+    // The shared secret only for the stand-in machine that still signs with it.
     '--token', hubToken, '--secret', hubSecret, '--state', state,
     // The push settings' shots subscribe a stand-in browser at push.invalid, which takes nothing.
     '--push-service-hosts', 'push.invalid',
     // The demo instances listen on this machine's loopback.
     '--allow-loopback-instances']);
   await poll(async () => (await fetch(`http://127.0.0.1:${hubPort}/api/session`)).ok, 'the hub');
-  // After the hub runs: join checks that it takes the events.
-  execFileSync(binary, ['hub', 'join', `http://127.0.0.1:${hubPort}/hooks`, '--secret', hubSecret,
-    '--public-url', 'http://127.0.0.1:{port}'], {env: hubEnv, stdio: 'ignore'});
+  const api = `http://127.0.0.1:${hubPort}`;
+  const request = (route, method = 'GET', body) => fetch(`${api}${route}`, {method,
+    headers: {Authorization: `Bearer ${hubToken}`, ...(body === undefined ? {} : {'Content-Type': 'application/json'})},
+    body: body === undefined ? undefined : JSON.stringify(body)});
+  const joinCode = async machine => {
+    const response = await request('/api/machines/join-codes', 'POST', machine ? {machine} : undefined);
+    if (!response.ok) throw new Error(`the hub made no join code: ${response.status}`);
+    return (await response.json()).code;
+  };
+  // After the hub runs: join trades a join code, as the hub's page makes one, for this machine's
+  // own key, and checks that the hub takes the events signed with it. The code goes in the
+  // environment, as Hub settings → Machines has it.
+  execFileSync(binary, ['hub', 'join', `${api}/hooks`, '--public-url', 'http://127.0.0.1:{port}'],
+    {env: {...hubEnv, AGENTAPI_HUB_JOIN_CODE: await joinCode()}, stdio: 'ignore'});
+  // Stand-ins for Hub settings → Machines, which no agent of the demo runs on: dev-2 with a key of
+  // its own, dev-3 still on the shared secret, and old-laptop revoked. The page names this machine
+  // dev-1 (machinesRoute).
+  await signEvent(api, await enrollMachine(api, await joinCode(), 'dev-2'), 'dev-2');
+  await signEvent(api, hubSecret, 'dev-3');
+  await enrollMachine(api, await joinCode(), 'old-laptop');
+  if (!(await request('/api/machines/old-laptop/revoke', 'POST')).ok) throw new Error('the hub didn\'t revoke old-laptop');
   const instances = {};
   for (const [i, instance] of hubSetup.entries()) {
     const dir = path.join(root, 'workspaces', instance.name);
@@ -421,10 +475,6 @@ export async function startDemoHub({root, env, hubPort, instancePort}) {
     instances[instance.name] = client(`http://127.0.0.1:${instancePort + i}`);
     await poll(async () => (await instances[instance.name].status()).lifecycle === 'ready', `the ${instance.name} instance`);
   }
-  const api = `http://127.0.0.1:${hubPort}`;
-  const request = (route, method = 'GET', body) => fetch(`${api}${route}`, {method,
-    headers: {Authorization: `Bearer ${hubToken}`, ...(body === undefined ? {} : {'Content-Type': 'application/json'})},
-    body: body === undefined ? undefined : JSON.stringify(body)});
   const list = async () => (await (await request('/api/instances')).json()).instances;
   const patch = async (name, body) => {
     const instance = (await list()).find(entry => entry.name === name);
@@ -451,6 +501,11 @@ export async function startDemoHub({root, env, hubPort, instancePort}) {
   };
   await stopInstance('prototype-2025', 'SIGTERM');
   await stopInstance('legacy-cms', 'SIGKILL');
+  // Protocol drift first, a turn the demo ends on its own, then each one's task.
+  for (const instance of hubSetup.filter(entry => entry.drift)) {
+    await instances[instance.name].send('drift');
+    await instances[instance.name].idle();
+  }
   for (const instance of hubSetup) {
     if (!instance.message) continue;
     if (instance.idle) {
@@ -480,6 +535,17 @@ export const hubMachines = {
   'checkout-api': 'dev-1', 'marketing-site': 'dev-1', 'mobile-app': 'dev-1',
   'data-pipeline': 'dev-2', 'billing-service': 'dev-2', 'design-system': 'dev-2', 'prototype-2025': 'dev-2',
   docs: 'dev-3', 'legacy-cms': 'dev-3',
+};
+// machinesRoute names this machine dev-1 in what the hub's page reads of the machines' keys (GET
+// /api/machines), as the events name it for the rows, so no capture shows its real hostname.
+export const machinesRoute = async context => {
+  await context.route(url => url.pathname === '/api/machines', async route => {
+    const response = await route.fetch();
+    const body = JSON.parse(await response.text());
+    for (const machine of body.machines ?? []) if (machine.name === os.hostname()) machine.name = 'dev-1';
+    body.machines?.sort((a, b) => a.name.localeCompare(b.name));
+    await route.fulfill({response, body: JSON.stringify(body)});
+  });
 };
 export const machinesScript = machines => {
   const move = instance => { if (instance && machines[instance.name]) instance.hostname = machines[instance.name]; };
