@@ -43,6 +43,20 @@
 // themselves. The launcher reads the host section of
 // ~/.agentapi/config.yaml ([LoadConfig]), which agentapi server skips.
 //
+// # Usage
+//
+// Unless usage-report is false (--no-usage-report), usage.go reports the
+// machine's usage to the hub every five minutes, signed as the events are:
+// it reads the session logs of Claude Code, Codex and Pi in each agent's
+// home and each account's (lib/accounts; one home per place of logs, so a
+// shared one is read once), finds their working directories
+// (sessions.Workdirs) and keeps a sessions.Store of each, which reads only
+// what was appended. Each store's scope (sessions.Store.SpendScope) is the
+// one a Tendyard instance in the directory reports, so the hub counts it
+// once. The first report of a run sends every scope, later ones those with
+// calls in the last 7 days; then it sends the days of the scopes the hub
+// asks for. Only figures and the directory's name go.
+//
 // # Locking
 //
 // Launcher.locks serializes what changes one job ("job:<key>") and what

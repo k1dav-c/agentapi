@@ -101,8 +101,8 @@ flowchart TB
 - `cmd/hub`、`lib/hub` → `lib/instanceapi`、`lib/httpmw`：hub 不會連伺服器一起建置。
 - `lib/hub` → `lib/dispatch` → `lib/hostapi`、`lib/github`、`lib/jsonapi`：hub 不會連 launcher
   一起建置。
-- `cmd/host` → `lib/host` → `lib/hostapi`、`lib/instanceapi`、`lib/jsonapi`：launcher 不會連伺服器
-  或 hub 一起建置。
+- `cmd/host` → `lib/host` → `lib/hostapi`、`lib/instanceapi`、`lib/jsonapi`，以及為了主機用量的
+  `lib/sessions` 和 `lib/accounts`：launcher 不會連伺服器或 hub 一起建置。
 
 <a id="啟動與關閉"></a>
 
@@ -437,8 +437,11 @@ API 把快照複製回去。實例的 `--state-db` 沒有備份：它只存一�
   計數分開的明細。
 - 用量紀錄（[`lib/hub/usage`](../lib/hub/usage/)）保存每個花費 scope 依模型供應商和模型分開的花費，以及
   每個實例的工作時間：兩週內逐小時，之後兩年內逐 UTC 日期（`usage_*` 資料表，schema 2）。每個 scope
-  會從實例的 `GET /spend/history` 補一次 hub 自己記錄之前的日子。每一列都有 `source`，scope 也記下
-  它的主機，讓之後的其他回報來源可以加入自己的資料。
+  會從實例的 `GET /spend/history` 補一次 hub 自己記錄之前的日子。每一列都有 `source`（`instance`、
+  `backfill` 或 `launcher`），scope 也記下它的主機：主機的 launcher 會回報這台主機的每個 scope
+  （`POST /api/usage/report`），雜湊和在該目錄執行的實例相同（`sessions.Store.SpendScope`），所以不論
+  誰回報，一個 scope 的一個小時只有一列。`usage_machines`（schema 4）記錄每台主機的 launcher 最後一次
+  回報的時間。
 - 用量上限保留每個訂閱帳號最近一次由摘要回報的各個時段、使用它的實例，以及 30 天的取樣，每個時段每 10
   分鐘最多一筆。
 

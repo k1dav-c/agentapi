@@ -35,6 +35,9 @@
 // notifier (push_notify.go) and the browsers' streams (events.go). A
 // subscriber may call back into the store. One upkeep ticker in [Hub.Run]
 // (maintain) refreshes the work times and the machines that went offline.
+// The usage history also takes each launcher's report of its machine
+// (usage_report.go, POST /api/usage/report), signed with the machine's own
+// key, with the scopes the connected instances report (liveScopes).
 //
 // # Persistence
 //

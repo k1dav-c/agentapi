@@ -307,7 +307,7 @@ agentapi host status
 
 | Command | Flags | Does |
 | --- | --- | --- |
-| `serve` | `--config`, `--log-level` (`info`) | Runs the launcher in the foreground |
+| `serve` | `--config`, `--log-level` (`info`), `--no-usage-report` | Runs the launcher in the foreground; `--no-usage-report` (or `AGENTAPI_HOST_NO_USAGE_REPORT=1`) keeps it from reporting the machine's usage |
 | `status` | `--config` | Shows the launcher, its hub, agents and repositories, and its jobs |
 | `install` | `--config`, `--now` | Writes `~/.config/systemd/user/agentapi-host.service` (`agentapi host serve`) and enables it; `--now` also starts it, or restarts it if it runs. Running it again rewrites the unit, as after the program moved |
 | `uninstall` | | Disables, stops and removes the service; the jobs' Tendyard instances keep running, and their files stay |
@@ -353,7 +353,15 @@ host:
   agents: [claude, codex]       # default: those installed (claude, codex, pi, agy)
   agent: claude                 # an issue's agent when the dispatch names none
   clone: true                   # clone a repository it doesn't have
+  usage-report: true            # report the machine's usage to the hub
 ```
+
+Every five minutes, the launcher reads the session logs of Claude Code, Codex and Pi on the machine,
+in each agent's own directory and each [account](#agentapi-account)'s, and reports to the hub what
+each working directory's sessions spent, those run outside Tendyard too, so the hub's
+[Trends](hub.md#trends) and **By machine** rows count the whole machine. It sends figures and the
+directory's name only. `usage-report: false`, `--no-usage-report` or
+`AGENTAPI_HOST_NO_USAGE_REPORT=1` turns it off.
 
 | File | Holds |
 | --- | --- |

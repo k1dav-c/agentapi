@@ -328,6 +328,13 @@ the hub doesn't follow right now (stopped, unreachable, connecting) shows its la
 as last known, and the totals leave it out. A scope belongs to one machine, so the machines add up
 to the totals.
 
+A machine whose [launcher](#agentapi-host) reports its usage counts more in **By machine**: the
+launcher reads every session log of Claude Code, Codex and Pi on the machine, those run in a
+terminal or in a directory without a Tendyard instance too, and the hub adds the scopes no counted
+agent reports to that machine's row, marked **all sessions**. A scope an agent reports still counts
+once, with the agent's figure. The card's totals and its other tables stay the agents', so with
+such a machine the rows can add up to more than the totals; the card says so under the table.
+
 The overview's tables name each agent's machine after its name, since agents on different machines
 often share a name (their home directory's). **By machine** puts the most this week first and leaves
 out the machines with none. With more than eight, the seven with the most show and the rest add up
@@ -465,6 +472,15 @@ scope spent each day before (`GET /spend/history`), as far back as the agent's l
 those days. They end where the hub's own hours begin, so nothing counts twice. Claude Code removes
 its session logs after 30 days by default: the days the hub read stay after the logs are gone. An
 instance before 6.1 can't answer; the hub tries again an hour later, or when the instance restarts.
+
+A machine's [launcher](#agentapi-host) adds the sessions no Tendyard instance reads. Every five
+minutes it reports each scope of the machine, the same scope a Tendyard instance in the directory
+reports, with its last 48 hours by provider and model. For a scope a connected Tendyard instance
+reports, the instance's hours stand; otherwise the launcher's replace the same rows, so a scope's
+hour is one row whoever reported it. A scope no instance ever reported shows by agent as
+**<directory> (<agent>, outside Tendyard)**, and by machine under its machine. The first time the
+hub hears of a scope from a launcher and has no days of it, it asks the launcher for them, as it
+asks an instance: they end where the hub's own hours begin.
 
 The days are your browser's time zone's: an hour counts in the day it starts in there, and a UTC
 day of the folded days in the day its noon falls in. Spend counts each scope once, as everywhere;
@@ -897,6 +913,9 @@ machines use it.
 On the machine, `agentapi hub rotate` trades its key for a new one, signed with the old one, which
 stops working at once. It applies the new key to the running Tendyard instances, as `join` does,
 and the launcher reads it from the config file.
+
+A machine whose launcher reports its usage says when it last did (**usage reported**). The hub
+takes the report only signed with the machine's own key, not the shared secret.
 
 ### GitHub settings
 
@@ -1544,6 +1563,17 @@ to at every connection. A launcher on the hub's machine joins with the hub's LAN
 startup log has it, and then reports that address. One that joined by `localhost` reports
 `127.0.0.1`, which the hub refuses unless it was started with `--allow-loopback-launchers`.
 
+The launcher also reports the machine's usage every five minutes, unless `--no-usage-report`,
+`usage-report: false` in the `host` section or `AGENTAPI_HOST_NO_USAGE_REPORT=1` turns it off: what
+every session of Claude Code, Codex and Pi on the machine spent, in each agent's own directory
+(`~/.claude`, `~/.codex`, `~/.pi/agent`, or the variables that move them) and each
+[account](cli.md#agentapi-account)'s, by scope ([Trends](#trends), [Spend](#spend)). It sends
+figures and each directory's name, never a prompt, a title, a file or a path
+([security](security.md#the-hub-limits-where-it-sends-tokens-and-who-stays-signed-in)). The first
+report reads every log, which takes a while on a machine with a long history; later ones read
+only what was appended. Pi's logs kept elsewhere (`--session-dir`, its `sessionDir` setting) aren't
+found.
+
 ### `agentapi hub join`, `leave`, `status`
 
 | Flag | Default | Description |
@@ -1596,7 +1626,7 @@ with a key of its own or the shared secret.
 | `POST /hooks` | Tendyard webhook events; signed with the machine's key (or, while the hub accepts it, the shared secret), no session needed |
 | `POST /api/machines/enroll` | `{"code", "machine", "public_key"}` trades a join code for a machine key: the hub answers its own `public_key` and the key's `fingerprint`, and both sides derive the key (`agentapi hub join --code`). No session needed; 403 for a code that is unknown, used, expired or for another machine |
 | `POST /api/machines/rotate` | `{"machine", "public_key"}`, signed with the machine's current key, gives it a new one, as `enroll` answers (`agentapi hub rotate`) |
-| `GET /api/machines` | The [machines](#machines): `{"machines": [{"name", "state", "fingerprint", "issued_at", "revoked_at", "last_used"}], "shared_secret"}`, `state` `own_key`, `shared_secret` or `revoked`; `shared_secret` is `accepted`, `refused` or `none` (a hub without `--secret`) |
+| `GET /api/machines` | The [machines](#machines): `{"machines": [{"name", "state", "fingerprint", "issued_at", "revoked_at", "last_used", "usage_reported_at"}], "shared_secret"}`, `state` `own_key`, `shared_secret` or `revoked`; `shared_secret` is `accepted`, `refused` or `none` (a hub without `--secret`) |
 | `POST /api/machines/join-codes` | `{"machine"}` (or `{}` for any new machine) makes a join code: `{"code", "machine", "expires_at"}`, 201. At most 100 wait to be used |
 | `POST /api/machines/{name}/revoke` | Refuses the machine's key from now on; 204, 404 for a machine the hub doesn't have |
 | `GET /api/session` | `{"authenticated": true}` when the request carries the session or the hub token |
@@ -1631,6 +1661,8 @@ with a key of its own or the shared secret.
 | `GET /api/accounts/limits/{id}?days=` | An account's samples over the last `days` days (1 to 30, 14 by default): `{"id", "days", "windows": [{"id", "label", "samples": [{"observed_at", "used_percent", "resets_at", "status"}]}]}`, the oldest first, starting with the last sample before those days. A window's value holds until its next sample, or until its `resets_at` when that comes first. 400 for a count it doesn't take, 404 for an account the hub doesn't have |
 | `GET /api/wrapped?year=&tz=` | The year in review: the [activity](#activity) of `year` (the current one in `tz` by default; 1970 to the current one) in the time zone `tz` names, as `GET /api/activity` counts it, from January 1st or `since`, whichever is later (`from`), to December 31st or today (`to`; both empty for a year before `since`): `{"year", "time_zone", "from", "to", "since", "breakdown_since", "work_seconds", "usd", "tokens", "active_days", "longest_streak": {"days", "from", "to"}, "current_streak", "best_month": {"month", "work_seconds"}, "best_weekday": {"weekday", "work_seconds"}, "busiest_day": {"date", "work_seconds"}, "months": [{"work_seconds", "usd"}, …12], "weekdays": [{"work_seconds"}, …7, Sunday first], "days": [{"date", "work_seconds"}, …], "agents": [{"agent", "work_seconds", "usd"}, …], "projects": [{"name", "work_seconds", "usd"}, …5], "instances", "dispatch": {"issues", "pull_requests", "merged"}}`. A day with work is active; `current_streak` runs up to today, or yesterday while today has none (0 for a year past); ties go to the earliest; `best_month`, `best_weekday` and `busiest_day` are `null` without work. `agents`, `projects` (the five with the most work), `instances` (the projects with work) and `dispatch` come from the breakdown, which starts on `breakdown_since` (empty before it); its UTC days count in the local day of their noon. `merged` counts the jobs that ended done with a pull request: the hub can't tell a merged pull request from a closed one. 400 for a year or time zone it doesn't take |
 | `GET /api/usage/history?range=&by=&tz=&format=` | The [usage history](#trends) of each day of `range` (`7d`, `30d`, `90d` or `365d`, the last days with today; `month` or `year`, this one; `30d` by default) in the time zone `tz` names (UTC by default), split by `by` (`agent`, `type`, `machine`, `provider`, `model` or `group`; none by default): `{"range", "by", "time_zone", "from", "to", "since", "totals", "series": [{"key", "label", "machine", "usd", "tokens", "work_seconds"}, …], "days": [{"date", "usd", "tokens", "work_seconds", "series": [{"key", "usd", "tokens", "work_seconds"}, …]}, …]}`, `tokens` as in `GET /api/activity`. `series` has the most spent first; `since` is the first day the hub has any usage of. `work_seconds` isn't split by `provider` or `model`. `format=csv` answers the same as CSV (`text/csv`, an attachment): `date`, the `by` key and its `label`, `usd`, `input_tokens`, `output_tokens`, `cache_write_tokens`, `cache_read_tokens`, `total_tokens`, `work_seconds`, a row for each series of each day with any (each day without `by`). 400 for a range, split, time zone or format it doesn't take; 404 on a hub without a database |
+| `GET /api/usage/machines` | What each machine's launcher last reported ([Spend](#spend)): `{"machines": [{"machine", "reported_at", "scopes": [{"scope", "agent", "directory", "outside", "day_usd", "week_usd", "day_tokens", "week_tokens"}, …]}, …]}`, the scopes with spend or tokens in the last 7 days from reports of the last 15 minutes; `outside` is a scope no Tendyard instance ever reported |
+| `POST /api/usage/report` | A launcher's usage report, signed with its machine's own key (not the shared secret), no session needed: `{"machine", "scopes": [{"scope", "agent", "directory", "day_usd", "week_usd", "day_tokens", "week_tokens", "hours", "days"}, …]}`, `hours` as the summaries' `spend.hours` (48 of them), `days` as `GET /spend/history`'s. Answers `{"backfill": [{"scope", "before"}, …], "refused": [scope, …]}`: the scopes whose days before `before` the hub wants, and those it has of another machine. 401 for a signature not of the machine named, 403 for the shared secret, 409 for a copy |
 | `GET /api/push` | The hub's [push](#push) key, which a browser subscribes with: `{"public_key"}` (VAPID, base64url) |
 | `PUT /api/push/subscription` | `{"endpoint", "keys": {"p256dh", "auth"}, "label", "enable"}` (a browser's `PushSubscription.toJSON()`, what the device is, and `enable` when push is being turned on there) adds the browser to the devices the hub pushes to, or renews it, keeping its settings, and answers the device as `GET /api/push/devices` lists it. The endpoint is https, at a browser's push service (or `--push-service-hosts`), else 400. A device removed with `DELETE /api/push/devices/{id}` is 410 unless `enable` is true. With the session cookie, the device stays until that session ends; the page sends it again on each load. At most 50: a new one past them replaces the oldest |
 | `GET /api/push/devices` | The devices the hub pushes to, without their endpoints and keys: `{"devices": [{"id", "label", "created_at", "renewed_at", "expires_at", "last_sent_at", "last_error", "last_error_at", "finished", "issues", "groups", "pinned", "quiet_hours"}]}`. `id` is the start of the endpoint's SHA-256 in hex; `quiet_hours` is `{"start", "end", "time_zone"}` (`HH:MM`, an IANA zone), missing for none |

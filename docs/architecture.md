@@ -104,8 +104,8 @@ The internal imports point one way, from the commands to the leaves:
 - `cmd/hub`, `lib/hub` → `lib/instanceapi`, `lib/httpmw`: the hub doesn't build the server.
 - `lib/hub` → `lib/dispatch` → `lib/hostapi`, `lib/github`, `lib/jsonapi`: the hub doesn't build
   the launcher.
-- `cmd/host` → `lib/host` → `lib/hostapi`, `lib/instanceapi`, `lib/jsonapi`: the launcher doesn't
-  build the server or the hub.
+- `cmd/host` → `lib/host` → `lib/hostapi`, `lib/instanceapi`, `lib/jsonapi`, and `lib/sessions`
+  and `lib/accounts` for the machine's usage: the launcher doesn't build the server or the hub.
 
 <a id="startup-and-shutdown"></a>
 
@@ -514,8 +514,11 @@ agent's own session logs also keep.
 - The usage history ([`lib/hub/usage`](../lib/hub/usage/)) keeps each spend scope's spend by
   model provider and model and each instance's work: hours for two weeks, then UTC days for two
   years (`usage_*` tables, schema 2). Each scope is backfilled once from an instance's
-  `GET /spend/history`, for the days before the hub's own hours. Rows carry a `source` and the
-  scopes their machine, so another reporter can add its own.
+  `GET /spend/history`, for the days before the hub's own hours. Rows carry a `source`
+  (`instance`, `backfill` or `launcher`) and the scopes their machine: a machine's launcher reports
+  every scope of its machine (`POST /api/usage/report`), the same scope hash an instance in the
+  directory has (`sessions.Store.SpendScope`), so a scope's hour is one row whoever reports it.
+  `usage_machines` (schema 4) keeps when each machine's launcher last reported.
 - The usage limits keep each subscription account's windows as the summaries last reported them,
   the instances that use it, and 30 days of samples, at most one per window every 10 minutes.
 

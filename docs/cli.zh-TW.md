@@ -269,7 +269,7 @@ agentapi host status
 
 | 指令 | 旗標 | 作用 |
 | --- | --- | --- |
-| `serve` | `--config`、`--log-level`（`info`） | 在前景執行 launcher |
+| `serve` | `--config`、`--log-level`（`info`）、`--no-usage-report` | 在前景執行 launcher；`--no-usage-report`（或 `AGENTAPI_HOST_NO_USAGE_REPORT=1`）讓它不回報這台主機的用量 |
 | `status` | `--config` | 顯示 launcher、它的 hub、agent、repo 和 job |
 | `install` | `--config`、`--now` | 寫入 `~/.config/systemd/user/agentapi-host.service`（執行 `agentapi host serve`）並啟用；`--now` 會一併啟動，已在執行就重新啟動。再執行一次會重寫 unit，例如程式搬了位置之後 |
 | `uninstall` | | 停用、停止並移除這個 service；job 的 Tendyard 繼續執行，檔案也都保留 |
@@ -312,7 +312,13 @@ host:
   agents: [claude, codex]       # 預設為已安裝的（claude、codex、pi、agy）
   agent: claude                 # 派工沒指定 agent 時用的 agent
   clone: true                   # 沒有的 repo 是否自動 clone
+  usage-report: true            # 向 hub 回報這台主機的用量
 ```
+
+launcher 每五分鐘讀一次主機上 Claude Code、Codex 和 Pi 的工作階段紀錄檔，涵蓋每個 agent 自己的目錄和
+每個[帳號](#agentapi-account)的目錄，並向 hub 回報每個工作目錄的工作階段花了多少，包括在 Tendyard 之外
+執行的，讓 hub 的[趨勢](hub.zh-TW.md#趨勢)和 **By machine** 算到整台主機。它只送數字和目錄名稱。
+`usage-report: false`、`--no-usage-report` 或 `AGENTAPI_HOST_NO_USAGE_REPORT=1` 會關掉它。
 
 | 檔案 | 內容 |
 | --- | --- |

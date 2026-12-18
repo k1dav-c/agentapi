@@ -34,9 +34,24 @@
 // # Sources
 //
 // A row's source says who reported it: instance (a summary), backfill (an
-// instance's logs). The scopes keep their machine and source, so another
-// reporter (a machine's launcher, covering every session on the machine)
-// can add rows under its own scopes later.
+// instance's or a launcher's logs, before the hub's own hours), launcher
+// (a machine's launcher, which reports every session on its machine).
+//
+// # Launchers
+//
+// [Usage.Report] takes a launcher's report (lib/hostapi's usage report),
+// which lib/hub checked was signed with the machine's own key. A scope the
+// hub has of another machine is refused. A new scope is recorded from the
+// start of the report's 48 hours, under the directory's name, as sessions
+// outside Tendyard (the history's by=agent series machine/outside/...)
+// until an instance reports it. Its hours replace the same rows a summary
+// sets, the PK being (scope, at, provider, model), unless a connected
+// instance reports the scope (Live): then the instance's stand. A scope not
+// backfilled is asked for its days (UsageReportResponse.Backfill), which
+// the next report brings and which are kept once, as an instance's.
+// [Usage.Machines] (GET /api/usage/machines) has each machine's scopes'
+// day and week figures from the reports of the last 15 minutes, in memory;
+// usage_machines keeps when each machine last reported ([Usage.Reported]).
 //
 // # Locking and writes
 //

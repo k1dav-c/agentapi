@@ -289,6 +289,12 @@ scope 只算一次，取最新的數字（`updated_at`）。hub 目前沒在追�
 會以淡色顯示最後一次的數字，標示為最後已知的金額，不算進合計。一個 scope 只屬於一台主機，所以各主機的
 小計加起來就是合計。
 
+[launcher](#agentapi-host) 有回報用量的主機，在 **By machine** 會算得更多：launcher 會讀這台主機上
+Claude Code、Codex 和 Pi 的所有工作階段紀錄檔，包括直接在終端機執行、或在沒有 Tendyard 實例的目錄執行的，
+hub 再把沒有任何已計入的 agent 回報的 scope 加進這台主機的那一列，並標上 **all sessions**。agent 有回報的
+scope 仍只算一次，用 agent 的數字。卡片的合計和其他表格仍只算 agent，所以有這種主機時，各列加起來可能
+超過合計；卡片會在表格下方說明。
+
 不同主機上的 agent 常常同名（都是家目錄的名稱），所以總覽的表格會在每個 agent 的名稱後面標出主機。
 **By machine** 把這週最多的排前面，這週為零的主機不列出。超過八台時，只列出最多的七台，其餘的加總成
 一列（**Other 9 machines**）。沒有回報主機的 agent 合計在 **Not reported**。
@@ -405,6 +411,13 @@ hub 第一次記錄某個 scope 時，還會向它的一個 Tendyard 實例詢�
 （`GET /spend/history`），一直回溯到 agent 的紀錄檔所及之處，並保存這些日子。它們在 hub 自己記錄的
 小時開始處結束，所以不會重複計算。Claude Code 預設 30 天後刪除工作階段紀錄檔：hub 讀到的日子在紀錄檔
 刪除後仍會保留。6.1 之前的實例無法回答；hub 會在一小時後，或實例重新啟動時再試一次。
+
+主機的 [launcher](#agentapi-host) 會補上沒有 Tendyard 實例在讀的工作階段。它每五分鐘回報這台主機的每個
+scope（和在該目錄執行的 Tendyard 實例回報的是同一個 scope），附上最近 48 小時依供應商和模型分開的數字。
+有已連線的 Tendyard 實例回報的 scope，以實例的小時為準；否則 launcher 的數字會取代同樣的資料列，所以
+不論是誰回報，一個 scope 的一個小時只有一列。從沒有實例回報過的 scope，依 agent 分時顯示為
+**<目錄> (<agent>, outside Tendyard)**，依主機分時算在它的主機底下。hub 第一次從 launcher 得知某個
+scope、又沒有它之前的日子時，會像詢問實例一樣向 launcher 要那些日子：它們在 hub 自己記錄的小時開始處結束。
 
 日期依瀏覽器的時區劃分：每一小時算在它在該時區開始的那一天，已加總的 UTC 日期則算在它中午所在的
 那一天。和其他地方一樣，每個 scope 的花費只算一次；工作時間則把每個 agent 的加起來。工作時間沒有
@@ -761,6 +774,9 @@ hub 設定裡的 **Machines** 列出每台加入的主機：**Own key**（附金
 
 在主機上，`agentapi hub rotate` 會用目前的金鑰簽章，換一把新的金鑰，舊的立刻失效。它和 `join`
 一樣把新金鑰套用到執行中的 Tendyard，launcher 則從設定檔讀取。
+
+launcher 有回報用量的主機，會顯示最後一次回報的時間（**usage reported**）。hub 只接受用這台主機自己的
+金鑰簽章的回報，不接受共用密鑰。
 
 ### GitHub 設定
 
@@ -1309,6 +1325,15 @@ loopback（`127.0.0.1`、`::1`）、link-local 位址（`169.254.0.0/16`、`fe80
 請用 hub 的內網位址加入（啟動 log 列出的那個），它回報的就是那個位址。以 `localhost` 加入的 launcher 會
 回報 `127.0.0.1`，除非 hub 以 `--allow-loopback-launchers` 啟動，否則 hub 會拒絕。
 
+launcher 也會每五分鐘回報這台主機的用量，除非以 `--no-usage-report`、`host` 區段的
+`usage-report: false` 或 `AGENTAPI_HOST_NO_USAGE_REPORT=1` 關掉：主機上 Claude Code、Codex 和 Pi
+所有工作階段的花費，涵蓋每個 agent 自己的目錄（`~/.claude`、`~/.codex`、`~/.pi/agent`，或改變它們的
+環境變數）和每個[帳號](cli.zh-TW.md#agentapi-account)的目錄，依 scope 分開（見[趨勢](#趨勢)、[花費](#花費)）。
+它只送數字和每個目錄的名稱，絕不送提示、標題、檔案或路徑
+（見[安全性](security.zh-TW.md#hub-限制-token-送往哪裡誰能保持登入)）。第一次回報會讀完所有紀錄檔，歷史
+很長的主機要花一點時間；之後只讀新寫入的部分。Pi 放在別處的紀錄檔（`--session-dir`、它的 `sessionDir`
+設定）不會被找到。
+
 ### `agentapi hub join`、`leave`、`status`
 
 | 旗標 | 預設值 | 說明 |
@@ -1354,7 +1379,7 @@ Tendyard 也拿到原樣的 `{ip}`，由它們自己填入。`join` 透過登記
 | `POST /hooks` | Tendyard 的 webhook 事件；以主機的金鑰簽章（hub 仍接受時，也可以用共用 secret），不需要登入 |
 | `POST /api/machines/enroll` | `{"code", "machine", "public_key"}` 用加入碼換取主機金鑰：hub 回應自己的 `public_key` 和金鑰的 `fingerprint`，兩端各自推導出金鑰（`agentapi hub join --code`）。不需要登入；加入碼不存在、已用過、已過期或屬於別台主機時回 403 |
 | `POST /api/machines/rotate` | `{"machine", "public_key"}`，以主機目前的金鑰簽章，換一把新的，回應和 `enroll` 相同（`agentapi hub rotate`） |
-| `GET /api/machines` | [主機](#主機)：`{"machines": [{"name", "state", "fingerprint", "issued_at", "revoked_at", "last_used"}], "shared_secret"}`，`state` 是 `own_key`、`shared_secret` 或 `revoked`；`shared_secret` 是 `accepted`、`refused` 或 `none`（沒有 `--secret` 的 hub） |
+| `GET /api/machines` | [主機](#主機)：`{"machines": [{"name", "state", "fingerprint", "issued_at", "revoked_at", "last_used", "usage_reported_at"}], "shared_secret"}`，`state` 是 `own_key`、`shared_secret` 或 `revoked`；`shared_secret` 是 `accepted`、`refused` 或 `none`（沒有 `--secret` 的 hub） |
 | `POST /api/machines/join-codes` | `{"machine"}`（或 `{}`，給任何新主機）產生加入碼：`{"code", "machine", "expires_at"}`，201。最多 100 組等待使用 |
 | `POST /api/machines/{name}/revoke` | 從此拒絕這台主機的金鑰；204，hub 沒有這台主機時 404 |
 | `GET /api/session` | 請求帶有 session 或 hub token 時回傳 `{"authenticated": true}` |
@@ -1389,6 +1414,8 @@ Tendyard 也拿到原樣的 `{ip}`，由它們自己填入。`join` 透過登記
 | `GET /api/accounts/limits/{id}?days=` | 一個帳號最近 `days` 天（1 到 30，預設 14）的取樣：`{"id", "days", "windows": [{"id", "label", "samples": [{"observed_at", "used_percent", "resets_at", "status"}]}]}`，由舊到新，從那段期間之前的最後一筆開始。時段的數值維持到下一筆取樣，或在它的 `resets_at` 先到時歸零。不接受的天數回 400，hub 沒有的帳號回 404 |
 | `GET /api/wrapped?year=&tz=` | 年度回顧：`year`（預設是 `tz` 時區的今年；1970 到今年）在 `tz` 指定時區的[活動](#活動)，算法和 `GET /api/activity` 相同，從 1 月 1 日或 `since` 中較晚的一天（`from`）到 12 月 31 日或今天（`to`；`since` 之前的年份兩者都是空字串）：`{"year", "time_zone", "from", "to", "since", "breakdown_since", "work_seconds", "usd", "tokens", "active_days", "longest_streak": {"days", "from", "to"}, "current_streak", "best_month": {"month", "work_seconds"}, "best_weekday": {"weekday", "work_seconds"}, "busiest_day": {"date", "work_seconds"}, "months": [{"work_seconds", "usd"}, …12], "weekdays": [{"work_seconds"}, …7，星期日在前], "days": [{"date", "work_seconds"}, …], "agents": [{"agent", "work_seconds", "usd"}, …], "projects": [{"name", "work_seconds", "usd"}, …5], "instances", "dispatch": {"issues", "pull_requests", "merged"}}`。有工作的一天算活躍；`current_streak` 連續到今天，今天還沒有工作時連續到昨天（過去的年份為 0）；同分取最早的；沒有工作時 `best_month`、`best_weekday` 和 `busiest_day` 為 `null`。`agents`、`projects`（工作最多的五個）、`instances`（有工作的專案數）和 `dispatch` 來自細目，從 `breakdown_since` 開始（開始之前是空字串）；細目的 UTC 日期算在它中午所在的當地日期。`merged` 計算帶著 pull request 結束為 done 的 job：hub 分不出 pull request 是合併還是關閉。不接受的年份或時區回 400 |
 | `GET /api/usage/history?range=&by=&tz=&format=` | `range`（`7d`、`30d`、`90d` 或 `365d`，即含今天的最近幾天；`month` 或 `year`，即本月或今年；預設 `30d`）每天的[用量紀錄](#趨勢)，依 `tz` 指定的時區（預設 UTC）劃分，並依 `by`（`agent`、`type`、`machine`、`provider`、`model` 或 `group`；預設不分）分成系列：`{"range", "by", "time_zone", "from", "to", "since", "totals", "series": [{"key", "label", "machine", "usd", "tokens", "work_seconds"}, …], "days": [{"date", "usd", "tokens", "work_seconds", "series": [{"key", "usd", "tokens", "work_seconds"}, …]}, …]}`，`tokens` 和 `GET /api/activity` 的相同。`series` 花費最多的在前；`since` 是 hub 有用量資料的第一天。`work_seconds` 不依 `provider` 或 `model` 分開。`format=csv` 以 CSV 回傳相同內容（`text/csv`，附件）：`date`、`by` 的鍵和它的 `label`、`usd`、`input_tokens`、`output_tokens`、`cache_write_tokens`、`cache_read_tokens`、`total_tokens`、`work_seconds`，每天每個有數字的系列一列（沒有 `by` 時每天一列）。不接受的區間、分段、時區或格式回 400；沒有資料庫的 hub 回 404 |
+| `GET /api/usage/machines` | 每台主機的 launcher 最近一次的回報（見[花費](#花費)）：`{"machines": [{"machine", "reported_at", "scopes": [{"scope", "agent", "directory", "outside", "day_usd", "week_usd", "day_tokens", "week_tokens"}, …]}, …]}`，只列最近 15 分鐘內回報、且最近 7 天有花費或 token 的 scope；`outside` 表示從沒有 Tendyard 實例回報過的 scope |
+| `POST /api/usage/report` | launcher 的用量回報，用它的主機自己的金鑰簽章（不接受共用密鑰），不需要登入：`{"machine", "scopes": [{"scope", "agent", "directory", "day_usd", "week_usd", "day_tokens", "week_tokens", "hours", "days"}, …]}`，`hours` 和摘要的 `spend.hours` 相同（48 個），`days` 和 `GET /spend/history` 的相同。回傳 `{"backfill": [{"scope", "before"}, …], "refused": [scope, …]}`：hub 想要 `before` 之前那些日子的 scope，以及 hub 記在其他主機下的 scope。簽章不是所指主機的回 401，共用密鑰回 403，重送的副本回 409 |
 | `GET /api/push` | hub 的[推播](#推播)金鑰，瀏覽器以它訂閱：`{"public_key"}`（VAPID，base64url） |
 | `PUT /api/push/subscription` | `{"endpoint", "keys": {"p256dh", "auth"}, "label", "enable"}`，即瀏覽器的 `PushSubscription.toJSON()` 加上 `label`（這是什麼裝置）和 `enable`（正在這台裝置上開啟推播時），把這個瀏覽器加進 hub 推播的裝置，或為它續期並保留它的設定，回傳這台裝置，格式同 `GET /api/push/devices` 列出的。endpoint 必須是 https，而且位在瀏覽器的推播服務（或 `--push-service-hosts`），否則回 400。以 `DELETE /api/push/devices/{id}` 移除的裝置，除非 `enable` 為 true，否則回 410。帶著 session cookie 時，裝置會保留到那個 session 結束；頁面每次載入都會再送一次。最多 50 個：超過時，新的取代最舊的 |
 | `GET /api/push/devices` | hub 推播的裝置，不含 endpoint 和金鑰：`{"devices": [{"id", "label", "created_at", "renewed_at", "expires_at", "last_sent_at", "last_error", "last_error_at", "finished", "issues", "groups", "pinned", "quiet_hours"}]}`。`id` 是 endpoint 的 SHA-256 開頭，以十六進位表示；`quiet_hours` 是 `{"start", "end", "time_zone"}`（`HH:MM` 和 IANA 時區），沒有設定時省略 |

@@ -232,6 +232,12 @@ diff、fsmonitor、hook、簽章檢查或 lazy fetch），工作樹由 Tendyard 
 以獨立的使用者或在沙箱裡執行，就拿不到它。6.1 之前架設的 hub 也會接受沒有金鑰的主機用共用的
 `--secret`，直到以 `--refuse-shared-secret` 執行（見[讓主機改用自己的金鑰](hub.zh-TW.md#讓主機改用自己的金鑰)）。
 
+主機的 launcher 會用主機自己的金鑰簽章，向 hub 回報這台主機的用量（見 [`agentapi host`](hub.zh-TW.md#agentapi-host)）：
+每個有工作階段紀錄檔的 agent 和工作目錄，最近 48 小時每小時依模型供應商和模型分開的費用和 token、最近
+24 小時和 7 天的數字，以及更早每一天的數字（只送一次），再加上 agent 和目錄名稱，不含路徑。它也會讀在
+Tendyard 之外執行的工作階段紀錄檔，但不送任何提示、標題、檔案或路徑。hub 會拒絕它記在其他主機下的 scope、
+用共用密鑰簽章的回報，以及已收過的回報副本。`--no-usage-report` 會關掉回報。
+
 hub 的登入也有自己的限制。同一個位址 10 分鐘內送錯 10 次 token（登入、bearer token，或在
 `POST /api/dispatch` 送的 dispatch token 都算），hub 就會拒絕那個位址（429），連正確的 token 也一樣，直到
 最早的一次滿 10 分鐘；只有登入成功會清掉計數；在反向代理後面時，所有瀏覽器共用代理的位址。hub 設定裡的

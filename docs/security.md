@@ -278,6 +278,14 @@ or in a sandbox to keep it from them. A hub set up before 6.1 also accepts its s
 from machines without a key until it runs with `--refuse-shared-secret`
 ([Moving machines to their own keys](hub.md#moving-machines-to-their-own-keys)).
 
+A machine's launcher reports the machine's usage to the hub, signed with its own key
+([`agentapi host`](hub.md#agentapi-host)): for each agent and working directory with session logs,
+the cost and tokens of each of the last 48 hours by model provider and model, of the last 24 hours
+and 7 days, and once of each earlier day, with the agent and the directory's name, not its path. It
+reads the logs of sessions run outside Tendyard too, but sends no prompt, title, file or path. The
+hub refuses a scope it has of another machine, a report signed with the shared secret, and a copy
+of one it took. `--no-usage-report` turns the report off.
+
 The hub's sign-in has limits of its own. After 10 wrong tokens from one address in 10 minutes, at
 sign-in, as a bearer token or as the dispatch token on `POST /api/dispatch`, the hub refuses that
 address (429), the right token too, until the oldest is 10 minutes old; only a sign-in clears the
