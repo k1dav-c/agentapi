@@ -32,6 +32,7 @@ const (
 	// The sources of rows.
 	sourceInstance = "instance"
 	sourceBackfill = "backfill"
+	sourceLauncher = "launcher"
 )
 
 // Subject is the instance a summary or a span of work is of, as the
@@ -94,6 +95,12 @@ type instanceInfo struct {
 	updated int64
 }
 
+// hourRows are a scope's rows of an hour, and who reported them.
+type hourRows struct {
+	source string
+	splits map[split]figures
+}
+
 // scopeHour is an hour of a scope.
 type scopeHour struct {
 	scope string
@@ -119,13 +126,16 @@ type Usage struct {
 	instances map[string]*instanceInfo
 	// hours are the hours to write: each replaces the scope's rows of the
 	// hour.
-	hours map[scopeHour]map[split]figures
+	hours map[scopeHour]hourRows
 	// work is the work to add, in seconds.
 	work map[instanceHour]int64
 	// backfills are the backfills to write, by scope.
 	backfills map[string][]instanceapi.SpendHistoryDay
-	// dirtyScopes and dirtyInstances are the rows to write again.
-	dirtyScopes, dirtyInstances map[string]struct{}
+	// machines are the machines whose launcher reports, by name.
+	machines map[string]*machineInfo
+	// dirtyScopes, dirtyInstances and dirtyMachines are the rows to write
+	// again.
+	dirtyScopes, dirtyInstances, dirtyMachines map[string]struct{}
 	// foldedAt is the hour (Unix seconds) the hours last folded in; fold
 	// that they are to fold at the next write, as of now.
 	foldedAt int64
@@ -149,8 +159,9 @@ func New(db *hubdb.DB, logger *slog.Logger, now time.Time) (*Usage, error) {
 	}
 	u := &Usage{
 		scopes: map[string]*scopeInfo{}, instances: map[string]*instanceInfo{},
-		hours: map[scopeHour]map[split]figures{}, work: map[instanceHour]int64{},
+		hours: map[scopeHour]hourRows{}, work: map[instanceHour]int64{},
 		backfills: map[string][]instanceapi.SpendHistoryDay{}, dirtyScopes: map[string]struct{}{}, dirtyInstances: map[string]struct{}{},
+		machines: map[string]*machineInfo{}, dirtyMachines: map[string]struct{}{},
 		attempts: map[string]attempt{}, wake: make(chan struct{}, 1), db: db, logger: logger,
 	}
 	if db == nil {
@@ -269,7 +280,7 @@ func (u *Usage) SetSpend(scope string, s Subject, hours []instanceapi.SummaryHou
 			f.add(figuresOf(m.USD, m.Tokens))
 			splits[split{m.Provider, m.Model}] = f
 		}
-		u.hours[scopeHour{scope, at}] = splits
+		u.hours[scopeHour{scope, at}] = hourRows{source: sourceInstance, splits: splits}
 		u.changedLocked()
 	}
 }

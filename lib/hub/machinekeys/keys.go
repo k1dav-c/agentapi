@@ -431,6 +431,9 @@ type MachineStatus struct {
 	// LastUsed is when it last signed a request the hub took, since the
 	// hub started.
 	LastUsed *time.Time `json:"last_used,omitempty"`
+	// UsageReportedAt is when its launcher last reported the machine's
+	// usage (lib/hub/usage); lib/hub fills it in.
+	UsageReportedAt *time.Time `json:"usage_reported_at,omitempty"`
 }
 
 // MachinesBody is GET /api/machines.

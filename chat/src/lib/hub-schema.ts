@@ -582,6 +582,47 @@ export interface components {
             revoked_at?: string;
             /** @enum {string} */
             state: "own_key" | "shared_secret" | "revoked";
+            /** Format: date-time */
+            usage_reported_at?: string;
+        };
+        MachineUsage: {
+            /** @description The machine. */
+            machine: string;
+            /**
+             * Format: date-time
+             * @description When its launcher last reported.
+             */
+            reported_at: string;
+            /** @description Its scopes with spend or tokens in the last 7 days, from the launcher's reports of the last 15 minutes. */
+            scopes: components["schemas"]["MachineUsageScope"][];
+        };
+        MachineUsageBody: {
+            /** @description The machines whose launcher reports their usage, by name. */
+            machines: components["schemas"]["MachineUsage"][];
+        };
+        MachineUsageScope: {
+            /** @description The agent: claude, codex or pi. */
+            agent: string;
+            /** @description The tokens of the last 24 hours. */
+            day_tokens: components["schemas"]["SummaryTokens"];
+            /**
+             * Format: double
+             * @description API-equivalent cost in USD of the last 24 hours.
+             */
+            day_usd: number;
+            /** @description The working directory's name. */
+            directory: string;
+            /** @description No Tendyard instance ever reported the scope: sessions run outside Tendyard. */
+            outside: boolean;
+            /** @description The scope, as the summaries' spend has it. */
+            scope: string;
+            /** @description The tokens of the last 7 days. */
+            week_tokens: components["schemas"]["SummaryTokens"];
+            /**
+             * Format: double
+             * @description API-equivalent cost in USD of the last 7 days.
+             */
+            week_usd: number;
         };
         MachinesBody: {
             machines: components["schemas"]["MachineStatus"][];
@@ -971,6 +1012,8 @@ export interface components {
             label: string;
             /** @description The agent's machine, for by=agent. */
             machine?: string;
+            /** @description For by=agent: sessions run outside Tendyard in a directory of the machine, which its launcher reported (the key is machine/outside/agent/directory). */
+            outside?: boolean;
             /** @description The tokens of the calls usd adds up. */
             tokens: components["schemas"]["SummaryTokens"];
             /**

@@ -37,13 +37,22 @@ func (u *Usage) read(db *hubdb.DB) error {
 	}); err != nil {
 		return fmt.Errorf("the hub's database %s: read the usage history: %w", db.Path(), err)
 	}
+	if err := hubdb.Each(q, "SELECT machine, reported FROM usage_machines", func(scan func(...any) error) error {
+		var name string
+		m := &machineInfo{scopes: map[string]machineScope{}}
+		err := scan(&name, &m.reported)
+		u.machines[name] = m
+		return err
+	}); err != nil {
+		return fmt.Errorf("the hub's database %s: read the usage history: %w", db.Path(), err)
+	}
 	return nil
 }
 
 // pending is what a write takes from the usage: what it writes, given
 // back if it doesn't commit.
 type pending struct {
-	hours          map[scopeHour]map[split]figures
+	hours          map[scopeHour]hourRows
 	work           map[instanceHour]int64
 	backfills      map[string][]instanceapi.SpendHistoryDay
 	scopes         map[string]scopeInfo
@@ -53,6 +62,8 @@ type pending struct {
 	now            time.Time
 	dirtyScopes    map[string]struct{}
 	dirtyInstances map[string]struct{}
+	machines       map[string]int64
+	dirtyMachines  map[string]struct{}
 }
 
 // take is what to write now; it leaves the usage with nothing to write.
@@ -62,6 +73,12 @@ func (u *Usage) takeLocked() pending {
 		hours: u.hours, work: u.work, backfills: u.backfills, fold: u.fold, foldNow: u.foldNow, now: u.now,
 		dirtyScopes: u.dirtyScopes, dirtyInstances: u.dirtyInstances,
 		scopes: map[string]scopeInfo{}, instances: map[string]instanceInfo{},
+		machines: map[string]int64{}, dirtyMachines: u.dirtyMachines,
+	}
+	for name := range u.dirtyMachines {
+		if m, ok := u.machines[name]; ok {
+			p.machines[name] = m.reported
+		}
 	}
 	for scope := range u.dirtyScopes {
 		if sc, ok := u.scopes[scope]; ok {
@@ -73,8 +90,8 @@ func (u *Usage) takeLocked() pending {
 			p.instances[id] = *i
 		}
 	}
-	u.hours, u.work, u.backfills = map[scopeHour]map[split]figures{}, map[instanceHour]int64{}, map[string][]instanceapi.SpendHistoryDay{}
-	u.dirtyScopes, u.dirtyInstances = map[string]struct{}{}, map[string]struct{}{}
+	u.hours, u.work, u.backfills = map[scopeHour]hourRows{}, map[instanceHour]int64{}, map[string][]instanceapi.SpendHistoryDay{}
+	u.dirtyScopes, u.dirtyInstances, u.dirtyMachines = map[string]struct{}{}, map[string]struct{}{}, map[string]struct{}{}
 	u.fold = false
 	return p
 }
@@ -97,6 +114,7 @@ func (u *Usage) giveBackLocked(p pending) {
 	}
 	maps.Copy(u.dirtyScopes, p.dirtyScopes)
 	maps.Copy(u.dirtyInstances, p.dirtyInstances)
+	maps.Copy(u.dirtyMachines, p.dirtyMachines)
 	if p.fold {
 		u.fold, u.foldNow = true, p.foldNow
 	}
@@ -154,13 +172,23 @@ counted = excluded.counted, updated = excluded.updated`, id, i.machine, i.agent,
 			return err
 		}
 	}
-	for key, splits := range p.hours {
+	for name := range p.dirtyMachines {
+		reported, ok := p.machines[name]
+		if !ok {
+			continue
+		}
+		if err := exec(`INSERT INTO usage_machines (machine, reported) VALUES (?, ?)
+ON CONFLICT (machine) DO UPDATE SET reported = excluded.reported`, name, reported); err != nil {
+			return err
+		}
+	}
+	for key, rows := range p.hours {
 		if err := exec("DELETE FROM usage_hours WHERE scope = ? AND at = ?", key.scope, key.at); err != nil {
 			return err
 		}
-		for s, f := range splits {
+		for s, f := range rows.splits {
 			if err := exec("INSERT INTO usage_hours (scope, at, provider, model, source, usd, input, output, cache_write, cache_read) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-				append([]any{key.scope, key.at, s.provider, s.model, sourceInstance}, spendArgs(f)...)...); err != nil {
+				append([]any{key.scope, key.at, s.provider, s.model, rows.source}, spendArgs(f)...)...); err != nil {
 				return err
 			}
 		}

@@ -27,7 +27,7 @@ import (
 // its noon falls in there.
 
 // WireTypes are the bodies of the usage's routes, for the hub's schema.
-var WireTypes = []reflect.Type{reflect.TypeFor[usageHistory]()}
+var WireTypes = []reflect.Type{reflect.TypeFor[usageHistory](), reflect.TypeFor[machineUsageBody]()}
 
 // Working is an instance at work: since when, and who it is.
 type Working struct {
@@ -42,6 +42,10 @@ type Ongoing func() (time.Time, map[string]Working)
 // going on as ongoing has it.
 func (u *Usage) Mount(r chi.Router, ongoing Ongoing) {
 	r.Get("/api/usage/history", func(w http.ResponseWriter, r *http.Request) { u.getHistory(w, r, ongoing) })
+	r.Get("/api/usage/machines", func(w http.ResponseWriter, _ *http.Request) {
+		now, _ := ongoing()
+		u.getMachines(w, now)
+	})
 }
 
 // The ranges and splits the history takes.
@@ -89,6 +93,7 @@ type usageSeries struct {
 	Key     string `json:"key" doc:"What identifies the series: the agent's machine and name (machine/name), the agent type, the machine, the provider's ID (default for the agent's own), the model or the group; empty when not reported (no group, a model an older instance didn't say)."`
 	Label   string `json:"label" doc:"The series' name: the agent's name, the agent type's display name, else the key."`
 	Machine string `json:"machine,omitempty" doc:"The agent's machine, for by=agent."`
+	Outside bool   `json:"outside,omitempty" doc:"For by=agent: sessions run outside Tendyard in a directory of the machine, which its launcher reported (the key is machine/outside/agent/directory)."`
 	UsageFigures
 }
 
@@ -136,6 +141,13 @@ func seriesOf(by string, machine, name, group, agent, fallback string, s *split)
 	return "", "", ""
 }
 
+// outsideLabel names the sessions an agent ran outside Tendyard in a
+// directory.
+func outsideLabel(dir, agent string) string {
+	_, label, _ := seriesOf("type", "", "", "", agent, "", nil)
+	return fmt.Sprintf("%s (%s, outside Tendyard)", cmp.Or(dir, "?"), label)
+}
+
 // history is the usage of the range rangeName in loc at now, split by by.
 func (u *Usage) history(rangeName, by string, loc *time.Location, now time.Time, working map[string]Working) (usageHistory, error) {
 	if err := u.marker.Flush(); err != nil {
@@ -167,6 +179,7 @@ func (u *Usage) history(rangeName, by string, loc *time.Location, now time.Time,
 	points := make([]map[string]*usagePoint, len(body.Days))
 	// count adds to the day of date and the totals, and with inSeries, to
 	// the series key.
+	outside := map[string]bool{}
 	count := func(date string, inSeries bool, key, label, machine string, add func(*UsageFigures)) {
 		n, ok := index[date]
 		if !ok {
@@ -179,7 +192,7 @@ func (u *Usage) history(rangeName, by string, loc *time.Location, now time.Time,
 		}
 		s, ok := series[key]
 		if !ok {
-			s = &usageSeries{Key: key, Label: label, Machine: machine}
+			s = &usageSeries{Key: key, Label: label, Machine: machine, Outside: outside[key]}
 			series[key] = s
 		}
 		add(&s.UsageFigures)
@@ -225,6 +238,12 @@ func (u *Usage) history(rangeName, by string, loc *time.Location, now time.Time,
 			}
 			sc := scopes[scope]
 			key, label, machine := seriesOf(by, sc.machine, sc.name, sc.group, sc.agent, sc.instanceID, &s)
+			if by == "agent" && sc.instanceID == "" && sc.source == sourceLauncher {
+				// No instance ever reported it: sessions outside Tendyard,
+				// by agent and directory.
+				key, label = sc.machine+"/outside/"+sc.agent+"/"+sc.name, outsideLabel(sc.name, sc.agent)
+				outside[key] = true
+			}
 			count(at(t), true, key, label, machine, func(u *UsageFigures) { u.add(f) })
 		}
 		return hubdb.CloseRows(rows)

@@ -67,7 +67,13 @@ func (h *Hub) rotateMachine(w http.ResponseWriter, r *http.Request) {
 // listMachines is GET /api/machines: the machines with a key of their own,
 // those that signed with the shared secret lately, and the revoked ones.
 func (h *Hub) listMachines(w http.ResponseWriter, _ *http.Request) {
-	jsonapi.Write(w, http.StatusOK, h.machines.List())
+	body := h.machines.List()
+	for i := range body.Machines {
+		if at := h.usage.Reported(body.Machines[i].Name); !at.IsZero() {
+			body.Machines[i].UsageReportedAt = &at
+		}
+	}
+	jsonapi.Write(w, http.StatusOK, body)
 }
 
 // newJoinCode makes a join code (POST /api/machines/join-codes), for one

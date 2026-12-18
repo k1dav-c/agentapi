@@ -22,6 +22,7 @@ import (
 	"github.com/coder/agentapi/lib/hub/providers"
 	"github.com/coder/agentapi/lib/hub/usage"
 	"github.com/coder/agentapi/lib/hubdb"
+	"github.com/coder/agentapi/lib/hostapi"
 	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/jsonapi"
 	"github.com/coder/agentapi/lib/netaddr"
@@ -123,6 +124,8 @@ type Hub struct {
 	deliveries *deliveries
 	// badSignatures limits the log of events refused for their signature.
 	badSignatures logLimiter
+	// usageReplays refuses copies of launchers' usage reports.
+	usageReplays usageReplays
 	clock         quartz.Clock
 	// interfaces lists the machine's network interfaces, for the join URLs.
 	interfaces func() ([]netaddr.Interface, error)
@@ -361,6 +364,8 @@ func (h *Hub) Handler() http.Handler {
 		// the key it has.
 		r.Post(instanceapi.EnrollPath, h.enrollMachine)
 		r.Post(instanceapi.RotatePath, h.rotateMachine)
+		// A launcher reports its machine's usage, signed with its key.
+		r.Post(hostapi.UsageReportPath, h.reportUsage)
 		if h.config.Dispatch != nil {
 			// Signed with the hub's secret, as the events are.
 			h.config.Dispatch.MountLauncher(r)

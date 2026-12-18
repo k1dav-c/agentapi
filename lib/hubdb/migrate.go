@@ -100,6 +100,9 @@ CREATE TABLE limit_samples (
 	PRIMARY KEY (account_id, limit_id, observed_at)
 ) WITHOUT ROWID;
 CREATE INDEX limit_samples_observed ON limit_samples (observed_at);`,
+	// The machines whose launcher reports their usage (lib/hub/usage):
+	// when each last did.
+	`CREATE TABLE usage_machines (machine TEXT PRIMARY KEY, reported INTEGER NOT NULL);`,
 }
 
 // Schema is the newest schema this hub knows.

@@ -1750,11 +1750,108 @@
               "revoked"
             ],
             "type": "string"
+          },
+          "usage_reported_at": {
+            "format": "date-time",
+            "type": "string"
           }
         },
         "required": [
           "name",
           "state"
+        ],
+        "type": "object"
+      },
+      "MachineUsage": {
+        "additionalProperties": false,
+        "properties": {
+          "machine": {
+            "description": "The machine.",
+            "type": "string"
+          },
+          "reported_at": {
+            "description": "When its launcher last reported.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "scopes": {
+            "description": "Its scopes with spend or tokens in the last 7 days, from the launcher's reports of the last 15 minutes.",
+            "items": {
+              "$ref": "#/components/schemas/MachineUsageScope"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "machine",
+          "reported_at",
+          "scopes"
+        ],
+        "type": "object"
+      },
+      "MachineUsageBody": {
+        "additionalProperties": false,
+        "properties": {
+          "machines": {
+            "description": "The machines whose launcher reports their usage, by name.",
+            "items": {
+              "$ref": "#/components/schemas/MachineUsage"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "machines"
+        ],
+        "type": "object"
+      },
+      "MachineUsageScope": {
+        "additionalProperties": false,
+        "properties": {
+          "agent": {
+            "description": "The agent: claude, codex or pi.",
+            "type": "string"
+          },
+          "day_tokens": {
+            "$ref": "#/components/schemas/SummaryTokens",
+            "description": "The tokens of the last 24 hours."
+          },
+          "day_usd": {
+            "description": "API-equivalent cost in USD of the last 24 hours.",
+            "format": "double",
+            "type": "number"
+          },
+          "directory": {
+            "description": "The working directory's name.",
+            "type": "string"
+          },
+          "outside": {
+            "description": "No Tendyard instance ever reported the scope: sessions run outside Tendyard.",
+            "type": "boolean"
+          },
+          "scope": {
+            "description": "The scope, as the summaries' spend has it.",
+            "type": "string"
+          },
+          "week_tokens": {
+            "$ref": "#/components/schemas/SummaryTokens",
+            "description": "The tokens of the last 7 days."
+          },
+          "week_usd": {
+            "description": "API-equivalent cost in USD of the last 7 days.",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "scope",
+          "agent",
+          "directory",
+          "outside",
+          "day_usd",
+          "week_usd",
+          "day_tokens",
+          "week_tokens"
         ],
         "type": "object"
       },
@@ -2689,6 +2786,10 @@
           "machine": {
             "description": "The agent's machine, for by=agent.",
             "type": "string"
+          },
+          "outside": {
+            "description": "For by=agent: sessions run outside Tendyard in a directory of the machine, which its launcher reported (the key is machine/outside/agent/directory).",
+            "type": "boolean"
           },
           "tokens": {
             "$ref": "#/components/schemas/SummaryTokens",
