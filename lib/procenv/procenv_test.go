@@ -23,6 +23,7 @@ func TestForAgent(t *testing.T) {
 		"AGENTAPI_API_TOKEN=secret",
 		"AGENTAPI_WEBHOOK_SECRET=secret",
 		"AGENTAPI_HUB_SECRET=secret",
+		"AGENTAPI_HUB_JOIN_CODE=secret",
 		"AGENTAPI_HUB_TOKEN=secret",
 		"AGENTAPI_HUB_INSTANCE_TOKEN=secret",
 		"AGENTAPI_GENERATED_API_TOKEN=secret",
