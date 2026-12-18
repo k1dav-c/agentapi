@@ -144,19 +144,24 @@ export function needsYou(instances: Iterable<HubInstance>): number {
 // HubEventName is an event of the hub's stream (/api/events); the page
 // listens for these, not the heartbeat.
 export type HubEventName = Exclude<keyof HubWire["HubEvents"], "heartbeat">;
-export const hubEventNames = ["instances", "instance", "removed", "favorites", "dispatch"] as const satisfies readonly HubEventName[];
+export const hubEventNames = ["instances", "instance", "removed", "favorites", "dispatch", "backup"] as const satisfies readonly HubEventName[];
 
 // HubEvent is an event of the stream as the page reads it. The first,
 // instances, also has the hub's own version (hubVersion), which the page
 // compares the instances' with; favorites has all of them, on every change
 // (a hub before 3.5 sends none); dispatch, the issue dispatch's machines
-// and jobs, whole, on every change.
+// and jobs, whole, on every change; backup, how the snapshots of the hub's
+// database go, after each one (a hub that takes none sends none).
 export type HubEvent =
   | {type: "instances"; instances: HubInstance[]; hubVersion: string}
   | {type: "instance"; instance: HubInstance}
   | {type: "removed"; id: string}
   | {type: "favorites"; favorites: Favorite[]}
-  | {type: "dispatch"; board: DispatchBoard};
+  | {type: "dispatch"; board: DispatchBoard}
+  | {type: "backup"; backup: HubBackup};
+
+// HubBackup is how the snapshots of the hub's database go.
+export type HubBackup = HubWire["BackupStatus"];
 
 // DispatchBoard is the issue dispatch's machines and jobs.
 export type DispatchBoard = {jobs: HubWire["DispatchJob"][]; hosts: HubWire["DispatchHost"][]};
@@ -204,11 +209,16 @@ export function parseHubEvent(type: HubEventName, data: string): HubEvent | unde
       const body = parsed as Partial<Record<keyof HubWire["DispatchBoard"], unknown>>;
       return {type, board: {jobs: objectsWith(body.jobs, "key"), hosts: objectsWith(body.hosts, "hostname")}};
     }
+    case "backup": {
+      const body = parsed as Partial<Record<keyof HubBackup, unknown>>;
+      const text = (value: unknown) => (typeof value === "string" && value ? value : undefined);
+      return {type, backup: {last: text(body.last), failing_since: text(body.failing_since), error: text(body.error)}};
+    }
   }
 }
 
 // applyHubEvent returns the instances by ID after event.
-export function applyHubEvent(instances: ReadonlyMap<string, HubInstance>, event: Exclude<HubEvent, {type: "favorites" | "dispatch"}>): Map<string, HubInstance> {
+export function applyHubEvent(instances: ReadonlyMap<string, HubInstance>, event: Exclude<HubEvent, {type: "favorites" | "dispatch" | "backup"}>): Map<string, HubInstance> {
   switch (event.type) {
     case "instances":
       return new Map(event.instances.map((instance) => [instance.id, instance]));

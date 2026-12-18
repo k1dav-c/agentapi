@@ -96,12 +96,14 @@ type Hub struct {
 	logger *slog.Logger
 	// ownStorage is the database New opened, which Close closes.
 	ownStorage *Storage
-	store      *store
-	activity   *activity.Activity
-	sightings  *sightings
-	providers  *providers.Service
-	push       *pusher
-	client     *http.Client
+	// backups snapshots the database while Run runs; nil takes none.
+	backups   *hubdb.Backups
+	store     *store
+	activity  *activity.Activity
+	sightings *sightings
+	providers *providers.Service
+	push      *pusher
+	client    *http.Client
 	// sessions is the sessions' epoch, which "Sign out everywhere" moves
 	// on; signIns counts the clients' wrong tokens.
 	sessions   *sessionEpoch
@@ -175,8 +177,9 @@ func New(config Config) (*Hub, error) {
 // newHub is New's hub on storage (nil keeps nothing).
 func newHub(config Config, storage *Storage, client *http.Client) (*Hub, error) {
 	var db *hubdb.DB
+	var backups *hubdb.Backups
 	if storage != nil {
-		db = storage.db
+		db, backups = storage.db, storage.backups
 	}
 	st, err := newStore(db, config.Logger, config.Clock)
 	if err != nil {
@@ -209,7 +212,7 @@ func newHub(config Config, storage *Storage, client *http.Client) (*Hub, error) 
 		pushClient = newPushClient()
 	}
 	h := &Hub{
-		config: config, logger: config.Logger, store: st, activity: act, providers: providers, client: client,
+		config: config, logger: config.Logger, backups: backups, store: st, activity: act, providers: providers, client: client,
 		clock: config.Clock, deliveries: deliveries, sessions: sessions, signIns: newSignInLimiter(),
 		interfaces: netaddr.Interfaces, watchers: map[string]context.CancelFunc{},
 		streamWriteTimeout: streamWriteTimeout,
@@ -247,6 +250,9 @@ func (h *Hub) Run(ctx context.Context) {
 	h.watchWG.Go(func() { h.maintain(ctx) })
 	h.watchWG.Go(func() { h.providers.Run(ctx) })
 	h.watchWG.Go(func() { h.notifyPush(ctx) })
+	if h.backups != nil {
+		h.watchWG.Go(func() { h.backups.Run(ctx) })
+	}
 	if d := h.config.Dispatch; d != nil {
 		h.watchWG.Go(func() { h.sightings.run(ctx, d.Saw) })
 		h.watchWG.Go(func() { h.notifyIssues(ctx, d) })

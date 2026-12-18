@@ -156,11 +156,12 @@ an effect never holds `Conversation.mu` while it waits, and posts its result as 
 | `fxTimer{attempt, delay, wake}` | waits for the clock (`"Conversation"`, `"restart"` or `"loginRetry"`) or `wake` | `evTimer` |
 | `fxAccounts{attempt, stop, from}` | lists the accounts (reads files) | `evAccounts` |
 
-`evCreate` calls `Config.Factory` under the lock. A factory builds the adapter and starts nothing
-(the process starts in `Adapter.Start`), so this holds the lock only briefly. The one lock it can
-take is the provider proxy's, the first time an agent runs on a provider; that lock comes after
-`Conversation.mu` and never calls back. In return, an adapter is created only for the current
-attempt in `starting`: a stale launch is dropped before `Factory`.
+`evCreate` calls `Config.Factory` under the lock. A factory only builds the adapter: it starts no
+process, opens no listener, reads no file, takes no other lock and never calls back into the
+conversation (see `native.Factory`). The process, the provider proxy's endpoint and the login check
+come in `Adapter.Start`, which runs unlocked, so this holds the lock only briefly;
+`factories_test.go` checks the real factories. In return, an adapter is created only for the
+current attempt in `starting`: a stale launch is dropped before `Factory`.
 
 A server replacement does not use `fxLaunch` for its old adapter: `Begin*` returns it inside the
 `Replacement`, the caller may close it early (`CloseOld`, before a CLI update), and
@@ -252,8 +253,8 @@ open; `Replacement.Run` now closes it.
 ## 6. Risks
 
 - `Factory` now runs under `Conversation.mu`. A factory that blocks or calls back into the
-  conversation would stall or deadlock it. The four adapters' factories only build a struct; the
-  test factory's `Configure` must stay as simple.
+  conversation would stall or deadlock it. The five adapters' factories only build a struct
+  (`factories_test.go`); the test factory's `Configure` must stay as simple.
 - The lifecycle counts its running launches and account lookups (`lifecycle.effects`) and calls a
   test hook on each transition (`stepHook`, an atomic pointer that is nil outside tests). Both are
   for the model test.

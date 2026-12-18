@@ -82,7 +82,7 @@ func HubCmd() *cobra.Command {
 			"webhook into ~/.agentapi/config.yaml, which agentapi server reads when it starts, so the AgentAPIs this " +
 			"user starts, also after a restart, report to the hub; it also applies it to the ones running now.",
 	}
-	cmd.AddCommand(joinCmd(), leaveCmd(), statusCmd(), serveCmd())
+	cmd.AddCommand(joinCmd(), leaveCmd(), statusCmd(), serveCmd(), restoreCmd())
 	return cmd
 }
 

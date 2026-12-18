@@ -233,6 +233,7 @@ agentapi hub serve --token "$HUB_TOKEN" --secret "$HUB_SECRET" --instance-token 
 agentapi hub join http://hub.vpn:3290/hooks --secret "$HUB_SECRET" --public-url 'http://{ip}:{port}'
 agentapi hub status
 agentapi hub leave
+agentapi hub restore ~/.agentapi/hub/backups/hub-20261218T030000Z.db
 ```
 
 `serve` runs the hub: `--token` (or `AGENTAPI_HUB_TOKEN`) is what you sign in with (`--no-token`
@@ -253,6 +254,14 @@ by default it calls launchers at other machines' addresses only. `--allow-loopba
 `http://127.0.0.1:3284` on the hub's machine; without it such an instance shows unreachable, and the
 hub never reaches an instance at a link-local address ([Instance addresses](hub.md#instance-addresses)). `--push-service-hosts` adds hosts
 the hub sends [push](hub.md#push) to besides the browsers' push services (a name, or `.domain`).
+The hub snapshots its database when it starts and every `--backup-interval` (default `24h`; `0`
+turns it off) into `--backup-dir` (default `backups` next to the database), keeping the newest of
+each of the last `--backup-keep-days` days (7) and `--backup-keep-weeks` weeks (4)
+([Storage, backup and downgrade](hub.md#storage-backup-and-downgrade)).
+
+`restore <snapshot>` puts a snapshot in place of the hub's database while the hub is stopped: it
+refuses while a hub has the database open, or a snapshot of a newer hub, and keeps the database it
+replaces as `hub.db.before-restore-<UTC time>`. `--state` names the hub's state as `serve`'s does.
 
 `join` writes the hub's webhook into `~/.agentapi/config.yaml` and applies it to the registered
 Tendyard instances running now. `--secret` (or `AGENTAPI_HUB_SECRET`) signs the events, `--events` picks them

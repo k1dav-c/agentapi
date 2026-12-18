@@ -20,6 +20,7 @@ import (
 	"github.com/coder/agentapi/lib/httpmw"
 	"github.com/coder/agentapi/lib/hub"
 	"github.com/coder/agentapi/lib/hub/providers"
+	"github.com/coder/agentapi/lib/hubdb"
 	"github.com/coder/agentapi/lib/logctx"
 )
 
@@ -45,6 +46,7 @@ func serveCmd() *cobra.Command {
 		loopback      bool
 		loopbackInst  bool
 		pushHosts     []string
+		backup        backupFlags
 	)
 	cmd := &cobra.Command{
 		Use:   "serve",
@@ -95,7 +97,12 @@ func serveCmd() *cobra.Command {
 			port = listener.Addr().(*net.TCPAddr).Port
 			// The hub's database, which refuses the files of a hub before
 			// it.
-			storage, err := hub.OpenStorage(statePath, hub.StorageOptions{Logger: logger, Dispatch: true, GitHubAppPath: githubApp})
+			backupConfig, err := backup.config()
+			if err != nil {
+				_ = listener.Close()
+				return err
+			}
+			storage, err := hub.OpenStorage(statePath, hub.StorageOptions{Logger: logger, Dispatch: true, GitHubAppPath: githubApp, Backup: backupConfig})
 			if err != nil {
 				_ = listener.Close()
 				return err
@@ -195,7 +202,42 @@ func serveCmd() *cobra.Command {
 	cmd.Flags().StringVar(&logLevel, "log-level", "", "Least important level to log: "+logctx.LevelNames+" (default $AGENTAPI_HUB_LOG_LEVEL, else info)")
 	cmd.Flags().StringSliceVar(&pushHosts, "push-service-hosts", nil, "Hosts the hub sends Web Push to besides the browsers' push services (Google's, Apple's, Mozilla's, Microsoft's): a name, or .domain for its subdomains (comma-separated)")
 	cmd.Flags().StringSliceVar(&allowedHosts, "allowed-hosts", nil, "Names browsers open the hub by, besides IP addresses and localhost, which always work (hostnames only, comma-separated; '*' for any); without it the hub answers to any name")
+	backup.addFlags(cmd)
 	return cmd
+}
+
+// backupFlags are the flags of the database's snapshots.
+type backupFlags struct {
+	interval time.Duration
+	dir      string
+	days     int
+	weeks    int
+}
+
+func (b *backupFlags) addFlags(cmd *cobra.Command) {
+	cmd.Flags().DurationVar(&b.interval, "backup-interval", hubdb.DefaultBackupInterval, "How often the hub snapshots its database, besides when it starts and before a schema migration; 0 takes no snapshots")
+	cmd.Flags().StringVar(&b.dir, "backup-dir", "", "Where the snapshots go (default backups next to the database, e.g. ~/.agentapi/hub/backups)")
+	cmd.Flags().IntVar(&b.days, "backup-keep-days", hubdb.DefaultBackupDays, "Snapshots kept: the newest of each of this many days")
+	cmd.Flags().IntVar(&b.weeks, "backup-keep-weeks", hubdb.DefaultBackupWeeks, "Snapshots kept besides: the newest of each of this many weeks (0 keeps none for the weeks)")
+}
+
+// config is the snapshots' configuration; nil takes none.
+func (b *backupFlags) config() (*hubdb.BackupConfig, error) {
+	switch {
+	case b.interval < 0:
+		return nil, errors.New("--backup-interval must not be negative")
+	case b.interval == 0:
+		return nil, nil
+	case b.days < 1:
+		return nil, errors.New("--backup-keep-days must be at least 1, which keeps the newest snapshot")
+	case b.weeks < 0:
+		return nil, errors.New("--backup-keep-weeks must not be negative")
+	}
+	weeks := b.weeks
+	if weeks == 0 {
+		weeks = -1
+	}
+	return &hubdb.BackupConfig{Dir: b.dir, Interval: b.interval, Days: b.days, Weeks: weeks}, nil
 }
 
 // logJoin logs the command that joins a machine to the hub, for each URL

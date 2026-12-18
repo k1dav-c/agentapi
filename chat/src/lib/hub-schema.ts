@@ -34,6 +34,13 @@ export interface components {
             token?: string;
             url: string;
         };
+        BackupStatus: {
+            error?: string;
+            /** Format: date-time */
+            failing_since?: string;
+            /** Format: date-time */
+            last?: string;
+        };
         /**
          * Connection
          * @example connecting
@@ -310,6 +317,7 @@ export interface components {
             time: string;
         };
         HubEvents: {
+            backup: components["schemas"]["BackupStatus"];
             dispatch: components["schemas"]["DispatchBoard"];
             favorites: components["schemas"]["FavoritesBody"];
             heartbeat: components["schemas"]["HeartbeatEvent"];

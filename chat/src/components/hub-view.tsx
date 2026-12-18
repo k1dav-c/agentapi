@@ -53,7 +53,7 @@ const HubSettings = dynamic(() => import("./hub/settings").then((module) => modu
 // the one picked. On a narrow screen the list and the chat take turns.
 export function HubView() {
   const root = useMemo(() => (typeof window === "undefined" ? "" : hubRoot(basePath, window.location.origin)), []);
-  const {session, signedIn, signedOut, retrySession, instances, hubVersion, favorites, setFavorites, dispatch, unreachable, status} = useHubStream(root);
+  const {session, signedIn, signedOut, retrySession, instances, hubVersion, favorites, setFavorites, dispatch, backup, unreachable, status} = useHubStream(root);
   useHubUpdated(hubVersion);
   // The agent open beside the list, and whether the Issues view is open
   // there instead of the overview (or below the agent, opened from it).
@@ -295,6 +295,7 @@ export function HubView() {
               root={root}
               instances={all}
               hubVersion={hubVersion}
+              backup={backup}
               counts={counts}
               stopped={stopped.length}
               onOpen={select}

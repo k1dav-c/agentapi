@@ -1,7 +1,7 @@
 "use client";
 
 import {useEffect, useState} from "react";
-import {applyHubEvent, hubEventNames, parseHubEvent, type DispatchBoard, type HubEventName, type HubInstance} from "@/lib/hub";
+import {applyHubEvent, hubEventNames, parseHubEvent, type DispatchBoard, type HubBackup, type HubEventName, type HubInstance} from "@/lib/hub";
 import type {Favorite} from "@/lib/hub-favorites";
 import {checkHubSession, type HubSession} from "@/lib/hub-session";
 import {getReconnectDelay} from "@/lib/reconnect";
@@ -23,6 +23,9 @@ export function useHubStream(root: string) {
   // The issue dispatch's machines and jobs; undefined until the hub sends
   // them.
   const [dispatch, setDispatch] = useState<DispatchBoard | undefined>(undefined);
+  // How the snapshots of the hub's database go; undefined until the hub
+  // says (a hub that takes none never does).
+  const [backup, setBackup] = useState<HubBackup | undefined>(undefined);
   // The last session check after the stream failed found the hub
   // unreachable.
   const [unreachable, setUnreachable] = useState(false);
@@ -68,6 +71,10 @@ export function useHubStream(root: string) {
           setDispatch(event.board);
           return;
         }
+        if (event.type === "backup") {
+          setBackup(event.backup);
+          return;
+        }
         if (event.type === "instances") setHubVersion(event.hubVersion);
         setInstances((previous) => applyHubEvent(previous, event));
       };
@@ -97,6 +104,7 @@ export function useHubStream(root: string) {
     // of it.
     setFavorites,
     dispatch,
+    backup,
     unreachable,
     status: stream.status,
   };

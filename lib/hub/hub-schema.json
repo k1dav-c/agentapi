@@ -71,6 +71,23 @@
         ],
         "type": "object"
       },
+      "BackupStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "failing_since": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "last": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "Connection": {
         "enum": [
           "connecting",
@@ -1085,6 +1102,9 @@
       "HubEvents": {
         "additionalProperties": false,
         "properties": {
+          "backup": {
+            "$ref": "#/components/schemas/BackupStatus"
+          },
           "dispatch": {
             "$ref": "#/components/schemas/DispatchBoard"
           },
@@ -1110,7 +1130,8 @@
           "removed",
           "favorites",
           "heartbeat",
-          "dispatch"
+          "dispatch",
+          "backup"
         ],
         "type": "object"
       },

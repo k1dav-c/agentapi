@@ -56,6 +56,15 @@ describe("hub", () => {
     expect(parseHubEvent("dispatch", JSON.stringify({}))).toEqual({type: "dispatch", board: {jobs: [], hosts: []}});
     expect(parseHubEvent("instance", JSON.stringify(a))).toEqual({type: "instance", instance: a});
     expect(parseHubEvent("removed", JSON.stringify({id: "a"}))).toEqual({type: "removed", id: "a"});
+    // How the hub's backups go: what isn't a string left out.
+    expect(parseHubEvent("backup", JSON.stringify({last: "2026-12-18T03:00:00Z"}))).toEqual({
+      type: "backup",
+      backup: {last: "2026-12-18T03:00:00Z", failing_since: undefined, error: undefined},
+    });
+    expect(parseHubEvent("backup", JSON.stringify({failing_since: "2026-12-18T03:00:00Z", error: "disk full", last: 3}))).toEqual({
+      type: "backup",
+      backup: {last: undefined, failing_since: "2026-12-18T03:00:00Z", error: "disk full"},
+    });
     expect(parseHubEvent("favorites", JSON.stringify({favorites: [{id: "f", text: "Hi"}, {text: "no id"}]}))).toEqual({type: "favorites", favorites: [{id: "f", text: "Hi"}]});
     for (const [type, data] of [
       ["instances", "{}"],

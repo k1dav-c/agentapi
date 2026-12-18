@@ -495,6 +495,11 @@ before it is answered (the providers, a new push key, the GitHub App) writes at 
 carry a version; one of another version, or one that doesn't parse, stops the hub, except caches.
 One hub opens the database at a time. A hub without a database refuses to start next to the JSON
 files of a hub before 5.17 ([Storage, backup and downgrade](hub.md#storage-backup-and-downgrade)).
+The hub snapshots the database with `VACUUM INTO` when it starts and daily into `backups` next to
+it, keeps the newest of each of the last 7 days and 4 weeks, and sends the browsers a `backup` event
+after each snapshot; `agentapi hub restore` copies one back with SQLite's backup API while it holds
+the database's lock. An instance's `--state-db` has no backups: it holds one conversation, which the
+agent's own session logs also keep.
 
 - Push's VAPID key is made on the first start, so subscriptions outlive a restart. A device
   ends with the session that renewed it, or when the hub's token changes. A device removed in the

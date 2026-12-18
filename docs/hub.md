@@ -105,7 +105,8 @@ agentapi hub serve --bind hub.vpn --token "$HUB_TOKEN" --secret "$HUB_SECRET" \
 
 It listens on port 3290 and keeps the instances, and the rest of its state, in one SQLite database,
 `~/.agentapi/hub/hub.db`, so it still knows them after a restart. It writes a change within a second,
-and when it stops ([Storage, backup and downgrade](#storage-backup-and-downgrade)).
+and when it stops, and snapshots the database daily into `~/.agentapi/hub/backups`
+([Storage, backup and downgrade](#storage-backup-and-downgrade)).
 `--bind` limits it to the VPN interface; leave it out to listen everywhere. The values can come
 from `AGENTAPI_HUB_TOKEN`, `AGENTAPI_HUB_SECRET` and `AGENTAPI_HUB_INSTANCE_TOKEN` instead of
 flags.
@@ -263,7 +264,8 @@ With no agent open, the right side says how many agents need you and why. A tile
 you, working, finished unseen, offline) counts them; pick one to filter the list by that state,
 keeping the agents picked ([below](#the-list)). Below, a card per
 agent that needs you names what it waits for (the approval's command, the question, the login, the
-usage limit) and since when, with **Answer** or **Open**. Running agents show their prompt and how
+usage limit) and since when, with **Answer** or **Open**. While the hub's
+[backups](#storage-backup-and-downgrade) fail, an amber line under the heading says so, and why. Running agents show their prompt and how
 long they've run; finished ones you haven't seen show their title. Between the tiles and these cards
 are the [Spend](#spend), [Tokens](#token-usage), [Providers](#provider-usage), [Work time](#work-time)
 and [Activity](#activity) cards; at the bottom, the [Versions](#versions) card counts the Tendyard versions the agents run.
@@ -1226,7 +1228,8 @@ right is forgotten, it closes.
 - Adding a URL never moves an instance the hub has; forget it first.
 - `~/.agentapi/hub/hub.db` holds the tokens of instances added by hand, the launchers' tokens, the
   providers' keys and the GitHub App's private key; it and its directory are created readable by
-  their owner only. `~/.agentapi/config.yaml` holds the hub secret;
+  their owner only, as are its snapshots in `~/.agentapi/hub/backups`
+  ([Security](security.md#the-hubs-database-and-its-backups-hold-secrets)). `~/.agentapi/config.yaml` holds the hub secret;
   `agentapi hub join` writes it the same way.
 - Signing in sends the hub token. Serve the hub only on the VPN, or behind HTTPS.
 - Anyone signed in to the hub can do what the Tendyard instances allow: send tasks, answer approvals, use
@@ -1287,6 +1290,9 @@ right is forgotten, it closes.
 | A row says **Update failed** | Checking or downloading the release failed, or the new version wouldn't start with this instance's settings | Hover it, or open **Update Tendyard…**, for the error; then try again. The instance keeps its program meanwhile ([Updating from the hub](#updating-from-the-hub)) |
 | The hub doesn't start: `instances.json was written by Tendyard 5.16 or older` (or another of its files, or `hub.db … written by Tendyard 5.17`) | The directory has a hub's files from before its database, which this hub doesn't import | Start Tendyard 5.24 on it once, which imports them, then this one ([Storage, backup and downgrade](#storage-backup-and-downgrade)); or move the file aside to start empty |
 | The hub doesn't start: `hub.db … of a newer hub` | A newer hub wrote the database | Run the newer hub ([Storage, backup and downgrade](#storage-backup-and-downgrade)) |
+| The overview says the hub's database isn't backed up | The snapshots fail: the error says why, such as a full disk or a `--backup-dir` the hub can't write | Free space or fix the directory; the hub tries again within the hour, and the line goes once a snapshot succeeds |
+| The hub doesn't start: `needs a migration from schema … its copy before it failed, so it isn't migrated` | A new version changes the schema, and the copy of the database before it couldn't be written to the backups' directory | Fix the directory (space, permissions, `--backup-dir`) and start again; `--backup-interval 0` migrates without a copy |
+| `agentapi hub restore` says the database `is in use by another hub: stop the hub first` | The hub runs | Stop it (`systemctl --user stop agentapi-hub`), restore, start it again |
 | The hub doesn't start: `hub.db is in use by another hub` (or `<name>.db`) | Another hub runs with the same `--state` | Stop the other hub, or give this one a `--state` of its own, such as `--state ~/.agentapi/hub/test.json` |
 | A machine stays offline in Issues; the hub logs "Refused a host event with another launcher's token than the machine's" | The hub pins a machine's name to the launcher token it first came with. The launcher has a new token (its `~/.agentapi/host.token` was deleted, or the machine was set up again), or another machine with the hub's secret uses the name | If it is your machine: stop its jobs, and once it shows offline, forget it with its **×** in Issues ([Issues](#issues)); it joins with its next heartbeat. If it isn't, change the hub's `--secret` and join your machines again |
 | A machine doesn't show in Issues, or stays offline; the hub logs "Refused a host event with a URL the hub doesn't call" | The launcher reports a URL the hub doesn't call a launcher at: on loopback (it joined the hub by `localhost` on the hub's machine), link-local, or with a user and password in it ([`agentapi host`](#agentapi-host)) | Join the machine with the hub's LAN address (`agentapi hub join http://<hub's LAN address>:3290/hooks …`) and restart the launcher, or set the `host` section's `public-url`; for a launcher on the hub's machine, starting the hub with `--allow-loopback-launchers` also works |
@@ -1316,6 +1322,10 @@ failed.
 | `--github-app-file` | `github-app.json` next to `--state` | Deprecated: the GitHub App file of a hub before 5.17, which a hub without a database refuses to start next to; the database keeps the app `/github/connect` registers |
 | `--push-service-hosts` | the browsers' push services | Hosts the hub sends [push](#push) to besides Google's, Apple's, Mozilla's and Microsoft's push services: a name, or `.domain` for its subdomains (comma-separated) |
 | `--allow-loopback-launchers` | `false` | Calls a launcher at a loopback address, such as one on the hub's machine that joined it by `localhost` ([`agentapi host`](#agentapi-host)) |
+| `--backup-interval` | `24h` | How often the hub snapshots its database, besides when it starts and before a schema migration; `0` takes no snapshots ([Storage, backup and downgrade](#storage-backup-and-downgrade)) |
+| `--backup-dir` | `backups` next to the database | Where the snapshots go |
+| `--backup-keep-days` | `7` | Snapshots kept: the newest of each of this many days (UTC) |
+| `--backup-keep-weeks` | `4` | Snapshots kept besides: the newest of each of this many ISO weeks; `0` keeps none for the weeks |
 | `--allow-loopback-instances` | `AGENTAPI_HUB_ALLOW_LOOPBACK_INSTANCES`, else `false` | Reaches a Tendyard instance at a loopback address, such as one on the hub's machine at `http://127.0.0.1:3284` that joined it by `localhost`; without it such an instance shows unreachable ([Instance addresses](#instance-addresses)) |
 
 The hub reaches the instances, and the browsers' push services, through the proxy of the environment: `HTTP_PROXY` for
@@ -1444,7 +1454,7 @@ running Tendyard instances, which then no longer follow their conversation for t
 | `POST /api/providers/prices` | Gets OpenRouter's list again and has the providers without models list theirs, then answers as `GET /api/providers`; OpenRouter failing is in `prices.error`. 409 for a hub that doesn't look prices up |
 | `GET /api/providers/openrouter?q=` | The OpenRouter models of the hub's copy whose ID or name has every word of `q`, at most 50: `{"models": [{"id", "name", "price"}], "fetched_at"}` |
 | `POST /api/providers/sync` | A Tendyard instance gets the providers with their keys and their models' prices, sealed with the hub's secret: `{"sealed", "nonce", "proof"}`, `proof` binding `sealed` to the request's `nonce`. Signed with `--secret` as events are, no session needed |
-| `GET /api/events` | Server-sent events: `instances` (all of them and `hub_version`, as `GET /api/instances` has them) and `favorites` (as `GET /api/favorites` has them), then `instance` (one changed what the page shows, or its work time moved by a minute; when it was last heard of counts only while it is offline), `removed` (`{"id"}`), `favorites` (all of them, after a change), `dispatch` (the [issue dispatch's](#issues) machines and jobs, as `GET /api/hosts` and `GET /api/jobs` have them, at first and after each change) and a `heartbeat` every 15 s. A browser that stops reading the stream for 30 s loses it |
+| `GET /api/events` | Server-sent events: `instances` (all of them and `hub_version`, as `GET /api/instances` has them) and `favorites` (as `GET /api/favorites` has them), then `instance` (one changed what the page shows, or its work time moved by a minute; when it was last heard of counts only while it is offline), `removed` (`{"id"}`), `favorites` (all of them, after a change), `dispatch` (the [issue dispatch's](#issues) machines and jobs, as `GET /api/hosts` and `GET /api/jobs` have them, at first and after each change), `backup` (how the [snapshots of the database](#storage-backup-and-downgrade) go: `last`, and `failing_since` and `error` while they fail, at first and after each snapshot; none with `--backup-interval 0`) and a `heartbeat` every 15 s. A browser that stops reading the stream for 30 s loses it |
 | `GET /api/hosts` | The machines whose launchers report: their agents, repositories, jobs and room, and whether each is `online` |
 | `DELETE /api/hosts/{name}` | Forgets a machine and the launcher token the hub pinned its name to, so a launcher with a new token can join under the name. 409 while the machine is online (`host_online`) or has a job that works (`host_busy`): stop its jobs first; 404 for a machine the hub doesn't have |
 | `POST /api/jobs/clear` | Forgets the ended jobs of `{"keys": [...]}` (at most 1,000): done, or stopped and no longer on their machine; the others stay. Answers `{"cleared": [...]}`, the keys it forgot |
@@ -1482,6 +1492,7 @@ A refused or failed request answers `{"code": …, "message": …, "error": …}
 | `~/.agentapi/config.yaml` | `agentapi hub join` | The hub's webhook and `allow-update`, read by every `agentapi server` |
 | `~/.agentapi/instances/` | `agentapi server` | The Tendyard instances running on this machine, for `join` and `agentapi list` |
 | `~/.agentapi/hub/hub.db` | `agentapi hub serve` | The hub's SQLite database (0600, with `hub.db-wal` beside it while the hub runs; `<name>.db` for `--state <name>.json`): the instances the hub knows, their groups and pins, when each last changed, the spans each worked in the last 7 days, the URL where the hub last read each one's summary, and tokens of the ones added by hand; the [favorites](#favorites); the [activity](#activity) of the last 366 days, hour by hour (UTC), with its breakdown by UTC day and the dispatch's counts; the delivery IDs of the events whose signature still holds; the [issue dispatch's](#issues) machines with their launchers' tokens and its jobs; the GitHub App and its private key; the [model providers](#model-providers) and their keys; the [push](#push) key (VAPID) and devices; and the copy of OpenRouter's prices |
+| `~/.agentapi/hub/backups/` | `agentapi hub serve` | Snapshots of the hub's database, `hub-<UTC time>.db`, and the copies before a schema migration, `hub-<UTC time>-before-v<N>.db` (0600, in a 0700 directory), with the same secrets ([Storage, backup and downgrade](#storage-backup-and-downgrade)) |
 | `~/.agentapi/hub-providers.json` | `agentapi server` | On each machine, beside its config file: the providers the hub last answered, sealed with the hub's secret, which stand in at the next start until the hub answers |
 
 ### Storage, backup and downgrade
@@ -1503,10 +1514,35 @@ them is next to `--state`, and says which. Start Tendyard 5.24 on that directory
 them into the database, then this one. The same goes for the `hub.db` a 5.17 hub with another
 `--state` left next to a `<name>.json.pre-sqlite`: 5.18 to 5.24 rename it to `<name>.db` once.
 
-**Back up** by stopping the hub and copying `hub.db`; a stopped hub leaves no `hub.db-wal`. On a
-running hub, `sqlite3 ~/.agentapi/hub/hub.db ".backup /path/to/hub-backup.db"` takes a consistent
-copy instead. Restore by stopping the hub and putting the copy in place of `hub.db`, removing any
-`hub.db-wal` and `hub.db-shm`.
+**Backups.** The hub snapshots its database when it starts and once a day while it runs, into
+`backups` next to it: `~/.agentapi/hub/backups/hub-<UTC time>.db` (`<name>-<UTC time>.db` for
+`<name>.db`). Each snapshot is a consistent copy taken while the hub writes (SQLite's `VACUUM INTO`),
+complete or absent, never half-written. It keeps the newest snapshot of each of the last 7 days and
+of each of the last 4 weeks, about a month in 9 to 11 files, and removes the older ones of that name;
+a restart replaces that day's earlier snapshot. The snapshots hold the database's secrets, so they
+are 0600 in a 0700 directory ([Security](security.md#the-hubs-database-and-its-backups-hold-secrets)).
+`--backup-interval`, `--backup-dir`, `--backup-keep-days` and `--backup-keep-weeks` change this, and
+`--backup-interval 0` turns it off ([Reference](#agentapi-hub-serve)). Before a new version
+changes the database's schema, the hub also copies it as it was, `hub-<UTC time>-before-v<N>.db`
+(`N` the new schema), and doesn't start if that copy fails, unless backups are off. Rotation never
+removes these copies, one per upgrade that changes the schema; delete old ones by hand. A snapshot that fails (a
+full disk, a directory the hub can't write) is logged and tried again after a minute, doubling up to
+an hour; until one succeeds, the overview says the database isn't backed up, and why. Copy the
+`backups` directory off the machine to survive a lost disk.
+
+**Restore** a snapshot with the hub stopped:
+
+```sh
+systemctl --user stop agentapi-hub
+agentapi hub restore ~/.agentapi/hub/backups/hub-20261218T030000Z.db
+systemctl --user start agentapi-hub
+```
+
+`agentapi hub restore <snapshot>` refuses while a hub has the database open, and refuses a file that
+isn't a whole hub database or one of a newer hub (its schema is newer than this binary's). It keeps
+the database it replaces beside it as `hub.db.before-restore-<UTC time>`, then copies the snapshot
+in. Pass the hub's `--state` when it has one. Delete the kept database once the hub runs as it
+should. A stopped hub's `hub.db` is a backup too: a stopped hub leaves no `hub.db-wal`.
 
 **Downgrade** by stopping the hub and starting the older binary on the same database: every hub
 from 5.17 on reads it, and a newer hub's database refuses an older one.

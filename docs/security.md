@@ -274,3 +274,16 @@ address (429), the right token too, until the oldest is 10 minutes old; only a s
 count; behind a reverse proxy every browser shares the proxy's address. **Sign out everywhere…** in
 the hub's settings ends every browser's session without changing the token
 ([Sign out everywhere](hub.md#sign-out-everywhere)); a bearer token with the hub token still works.
+
+## The hub's database and its backups hold secrets
+
+The hub's database, `~/.agentapi/hub/hub.db`, keeps the tokens of instances added by hand, the
+launchers' tokens, the GitHub App's private key, the model providers' API keys and the push key
+([Files](hub.md#files)). The hub creates it 0600 in a 0700 directory. Its daily snapshots in
+`~/.agentapi/hub/backups/` hold the same secrets, so the hub writes them 0600 too and creates their
+directory 0700; a `--backup-dir` that exists already keeps its mode
+([Storage, backup and downgrade](hub.md#storage-backup-and-downgrade)). The database a restore
+replaces, `hub.db.before-restore-<UTC time>`, is 0600 as well. Treat a copy of these files as you
+treat the hub secret: keep it encrypted off the machine, and delete the old ones. Someone with a
+snapshot can reach the instances and launchers with their tokens, call the providers and act as
+the GitHub App until you rotate those keys.
