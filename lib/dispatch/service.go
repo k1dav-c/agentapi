@@ -72,7 +72,7 @@ type Service struct {
 	// fixed set, so they don't grow with the jobs.
 	jobLocks [64]sync.Mutex
 	// attempts are the starts the hub hasn't heard the end of, by job
-	// key, kept in dispatch.json; running those a goroutine of this hub
+	// key, kept in the hub's database; running those a goroutine of this hub
 	// calls the launcher for now (runStart), which ctx ends on Close and
 	// starts waits for.
 	attempts map[string]*startAttempt

@@ -18,8 +18,8 @@ import (
 
 // The activity: what the agents did each hour of the last year, as the
 // hub saw it, for the page's heatmap (GET /api/activity). The hub keeps it
-// in activity.json next to its file of instances, hour by hour in UTC, so
-// the page adds up the days in its own time zone.
+// in its database, hour by hour in UTC, so the page adds up the days in its
+// own time zone.
 //
 // Work is the work time the hub saw (workLog): each span that ended, split
 // across the hours it covers, and the spans going on as of the request.
@@ -30,7 +30,6 @@ import (
 // them, and instances of one scope set the same hours to the same figures.
 // Once an hour is older than activityRecent, no summary lists it any more:
 // its figures are final, and the hub adds them into the hour's totals.
-// AgentAPIs before 4.2 don't list their hours: their spend doesn't count.
 //
 // Beside the totals, the hub keeps a breakdown by UTC day (activity_by.go):
 // each agent type's and each instance's work and spend, and the dispatch's

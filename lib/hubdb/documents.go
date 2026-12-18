@@ -42,8 +42,8 @@ func PutDocument(tx Execer, name string, version int, data []byte) error {
 
 // LoadDocument reads the document name, of version, into v and reports
 // whether there was one; nil db keeps none. One that doesn't parse, or is
-// of another version, is an error, or with drop left out (false): a cache
-// the hub fills again.
+// of another version, is an error; with drop set it counts as none
+// instead, for a cache the hub fills again.
 func LoadDocument(db *DB, name string, version int, v any, drop bool) (bool, error) {
 	if db == nil {
 		return false, nil

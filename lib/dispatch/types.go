@@ -97,11 +97,11 @@ type Response struct {
 // Host is a machine whose launcher reports to the hub.
 type Host struct {
 	hostapi.HostInfo
-	// Token is what the hub calls the launcher with: kept in
-	// dispatch.json (storedHost), never sent.
+	// Token is what the hub calls the launcher with: kept in the hub's
+	// database (storedHost), never sent.
 	Token string `json:"-"`
 	// InstanceToken is what the hub calls the jobs' AgentAPIs with, as
-	// the launcher's events say: kept in dispatch.json, never sent.
+	// the launcher's events say: kept in the hub's database, never sent.
 	InstanceToken    string    `json:"-"`
 	HeartbeatSeconds int       `json:"heartbeat_seconds"`
 	LastSeen         time.Time `json:"last_seen"`

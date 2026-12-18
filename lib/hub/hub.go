@@ -50,8 +50,8 @@ type Config struct {
 	Port int
 	// Storage is the hub's database (OpenStorage), which the caller closes
 	// after the hub. Without it, StatePath names where the hub opens one of
-	// its own (DatabasePath: next to it, importing the files a hub before it kept
-	// there); empty keeps nothing across restarts.
+	// its own (DatabasePath: next to it; the JSON files of a hub before 5.17
+	// there make it refuse to start); empty keeps nothing across restarts.
 	Storage   *Storage
 	StatePath string
 	// ChatBasePath is where the hub serves the chat UI, by default /chat.
