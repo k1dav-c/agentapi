@@ -493,7 +493,7 @@ so builds need no cgo).
 
 The hub keeps its state in one SQLite database next to `--state`, named after it (`hub.db` for the
 default `instances.json`), through [`lib/hubdb`](../lib/hubdb/). Each part of the hub (instances,
-work spans, activity, usage history, usage limits, webhook delivery IDs, settings, push, providers, the dispatch) keeps its
+work spans, usage history, dispatch counts, usage limits, webhook delivery IDs, settings, push, providers, the dispatch) keeps its
 state in memory and marks what changed. One background flusher writes every marked part in one
 transaction within a second, so changes made together commit together. A change that must be kept
 before it is answered (the providers, a new push key, the GitHub App) writes at once. Documents
@@ -509,16 +509,21 @@ agent's own session logs also keep.
 - Push's VAPID key is made on the first start, so subscriptions outlive a restart. A device
   ends with the session that renewed it, or when the hub's token changes. A device removed in the
   settings is refused until its page turns push on again. At most 50 devices are kept.
-- The activity keeps up to a year of hours of work and spend, each span added once, with a
-  breakdown by UTC day per agent type, project and the dispatch's counts.
-- The usage history ([`lib/hub/usage`](../lib/hub/usage/)) keeps each spend scope's spend by
-  model provider and model and each instance's work: hours for two weeks, then UTC days for two
-  years (`usage_*` tables, schema 2). Each scope is backfilled once from an instance's
-  `GET /spend/history`, for the days before the hub's own hours. Rows carry a `source`
-  (`instance`, `backfill` or `launcher`) and the scopes their machine: a machine's launcher reports
+- The usage history ([`lib/hub/usage`](../lib/hub/usage/)) is the one record of what the agents
+  spent and worked: each spend scope's spend by model provider and model and each instance's work,
+  hours for a year and a day, then UTC days for two years (`usage_*` tables, schema 2). The
+  Activity card, the year in review ([`lib/hub/activity`](../lib/hub/activity/)) and Trends read
+  it. Each scope is backfilled once from an instance's `GET /spend/history`, for the days before
+  the hub's own hours, and each gap longer than the hours a report lists is filled from the same
+  route with `from` and `before` (`usage_scopes.heard` and `gaps`). Rows carry a `source`
+  (`instance`, `backfill`, `gap`, `launcher`, or `activity-import`: the activity ledger of hubs
+  before 6.2, moved in by schema 5, counted only for what the history's own rows of an hour or UTC day lack)
+  and the scopes their machine: a machine's launcher reports
   every scope of its machine (`POST /api/usage/report`), the same scope hash an instance in the
   directory has (`sessions.Store.SpendScope`), so a scope's hour is one row whoever reports it.
   `usage_machines` (schema 4) keeps when each machine's launcher last reported.
+- The dispatch's counts for the year in review (`dispatch_counts`, `dispatch_jobs`) keep a year
+  and a day of the rounds that started, opened a pull request and ended done, each counted once.
 - The usage limits keep each subscription account's windows as the summaries last reported them,
   the instances that use it, and 30 days of samples, at most one per window every 10 minutes.
 

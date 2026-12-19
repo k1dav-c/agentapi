@@ -132,10 +132,11 @@ func SummaryTokens(t pricing.Tokens) *instanceapi.SummaryTokens {
 }
 
 // SpendHistoryOf adds up cost's hours by UTC day and by provider and
-// model: the days days up to now's, and with before, the hours before it.
-func SpendHistoryOf(cost SessionCost, days int, before, now time.Time) []instanceapi.SpendHistoryDay {
+// model: the days days up to now's, and with from, the hours from it on,
+// with before, those before it.
+func SpendHistoryOf(cost SessionCost, days int, from, before, now time.Time) []instanceapi.SpendHistoryDay {
 	today := now.UTC().Truncate(24 * time.Hour)
-	from := today.AddDate(0, 0, -(days - 1))
+	first := today.AddDate(0, 0, -(days - 1))
 	type split struct {
 		day             int64
 		provider, model string
@@ -148,7 +149,7 @@ func SpendHistoryOf(cost SessionCost, days int, before, now time.Time) []instanc
 	bySplit := map[split]*sum{}
 	for _, p := range cost.Providers {
 		for _, h := range p.ModelHourly() {
-			if h.Hour.Before(from) || (!before.IsZero() && !h.Hour.Before(before)) {
+			if h.Hour.Before(first) || (!from.IsZero() && h.Hour.Before(from)) || (!before.IsZero() && !h.Hour.Before(before)) {
 				continue
 			}
 			day := h.Hour.UTC().Truncate(24 * time.Hour).Unix()

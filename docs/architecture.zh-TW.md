@@ -422,7 +422,7 @@ agent 的每一次替換，不論是誰發起的，也看得到更新模組登�
   `<checksum>/<name>`。每小時，以及對話清空之後，伺服器移除對話中沒有任何地方參照、且超過 7 天的上傳。
 
 hub 把狀態存在 `--state` 旁的一個 SQLite 資料庫，依它命名（預設的 `instances.json` 對應 `hub.db`），
-透過 [`lib/hubdb`](../lib/hubdb/) 存取。hub 的每個部分（實例、工作區段、活動、用量紀錄、用量上限、webhook 傳送 ID、設定、
+透過 [`lib/hubdb`](../lib/hubdb/) 存取。hub 的每個部分（實例、工作區段、用量紀錄、派工數字、用量上限、webhook 傳送 ID、設定、
 推播、供應商、派工）把狀態放在記憶體並標記變更。一個背景寫入器在一秒內把所有標記的部分寫進同一個交易，
 一起做的變更會一起提交。必須先保存才能回應的變更（供應商、新的推播金鑰、GitHub App）會立即寫入。文件
 帶有版本；版本不同或解析失敗的文件會讓 hub 停止，快取除外。同一時間只有一個 hub 能開啟資料庫。還沒有
@@ -433,15 +433,18 @@ API 把快照複製回去。實例的 `--state-db` 沒有備份：它只存一�
 
 - 推播的 VAPID 金鑰在第一次啟動時產生，所以訂閱在重新啟動後仍然有效。裝置隨續期它的 session 結束，或在
   hub 的 token 改變時失效。在設定中移除的裝置會被拒絕，直到它的頁面再次開啟推播。最多保留 50 個裝置。
-- 活動保留最多一年、以小時計的工作時間和花費，每個區段只加一次，另有依 UTC 日期、agent 類型、專案和派工
-  計數分開的明細。
-- 用量紀錄（[`lib/hub/usage`](../lib/hub/usage/)）保存每個花費 scope 依模型供應商和模型分開的花費，以及
-  每個實例的工作時間：兩週內逐小時，之後兩年內逐 UTC 日期（`usage_*` 資料表，schema 2）。每個 scope
-  會從實例的 `GET /spend/history` 補一次 hub 自己記錄之前的日子。每一列都有 `source`（`instance`、
-  `backfill` 或 `launcher`），scope 也記下它的主機：主機的 launcher 會回報這台主機的每個 scope
+- 用量紀錄（[`lib/hub/usage`](../lib/hub/usage/)）是 agent 花費和工作時間唯一的一份紀錄：每個花費 scope
+  依模型供應商和模型分開的花費，以及每個實例的工作時間，一年又一天內逐小時，之後兩年內逐 UTC 日期
+  （`usage_*` 資料表，schema 2）。活動卡片、年度回顧（[`lib/hub/activity`](../lib/hub/activity/)）和趨勢
+  都讀它。每個 scope 會從實例的 `GET /spend/history` 補一次 hub 自己記錄之前的日子，比一次回報列出的
+  小時更長的空檔，也會用同一個端點帶 `from` 和 `before` 補上（`usage_scopes.heard` 和 `gaps`）。每一列都有
+  `source`（`instance`、`backfill`、`gap`、`launcher`，或 `activity-import`：6.2 之前的 hub 的活動帳，
+  由 schema 5 併入，只計入用量紀錄本身在同一小時或同一個 UTC 日期沒有的部分），scope 也記下它的主機：主機的 launcher 會回報這台主機的每個 scope
   （`POST /api/usage/report`），雜湊和在該目錄執行的實例相同（`sessions.Store.SpendScope`），所以不論
   誰回報，一個 scope 的一個小時只有一列。`usage_machines`（schema 4）記錄每台主機的 launcher 最後一次
   回報的時間。
+- 年度回顧用的派工數字（`dispatch_counts`、`dispatch_jobs`）保留一年又一天內開始、開出 pull request 和
+  結束為 done 的每一輪，每輪只算一次。
 - 用量上限保留每個訂閱帳號最近一次由摘要回報的各個時段、使用它的實例，以及 30 天的取樣，每個時段每 10
   分鐘最多一筆。
 

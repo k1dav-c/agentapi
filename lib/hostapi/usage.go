@@ -40,9 +40,12 @@ type UsageScope struct {
 	// Hours are the last UsageHours hours with calls, each split by
 	// provider and model.
 	Hours []instanceapi.SummaryHour `json:"hours,omitempty" doc:"The last 48 hours with calls, the one under way included, each split by provider and model."`
-	// Days answer UsageReportResponse.Backfill: the UTC days before its
-	// Before, as GET /spend/history counts them.
+	// Days answer UsageReportResponse.Backfill: the UTC days from its From
+	// and before its Before, as GET /spend/history counts them.
 	Days []instanceapi.SpendHistoryDay `json:"days,omitempty" doc:"The UTC days with calls before the hub's backfill time for the scope, when the hub asked for them."`
+	// DaysFrom is the From the days count from, said back: a launcher
+	// before 6.2 doesn't take From and leaves it out.
+	DaysFrom *time.Time `json:"days_from,omitempty" doc:"The from the days count the calls from, when the hub asked for one."`
 }
 
 // UsageReportResponse is the hub's answer: the scopes whose earlier days
@@ -52,8 +55,10 @@ type UsageReportResponse struct {
 	Refused  []string        `json:"refused" nullable:"false" doc:"The scopes the hub refused: another machine's."`
 }
 
-// UsageBackfill asks for a scope's days before Before.
+// UsageBackfill asks for a scope's days before Before, and with From,
+// those of the hours from it: hours the hub missed.
 type UsageBackfill struct {
-	Scope  string    `json:"scope" doc:"The scope."`
-	Before time.Time `json:"before" doc:"Count the calls made before this hour only: the hub has the hours from it on."`
+	Scope  string     `json:"scope" doc:"The scope."`
+	From   *time.Time `json:"from,omitempty" doc:"Count the calls made from this hour on only: the first hour the hub missed."`
+	Before time.Time  `json:"before" doc:"Count the calls made before this hour only: the hub has the hours from it on."`
 }

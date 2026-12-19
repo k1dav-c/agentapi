@@ -311,7 +311,7 @@ export function SpendCard({instances, onOpen, fold, machineUsage}: {instances: H
       fold={fold}
       counted={
         <>
-          {totals.counted} of {instances.length} agents report it
+          {totals.counted} of {instances.length} agents report spend; {totals.spent} spent this week
         </>
       }
     >
@@ -360,7 +360,7 @@ export function TokensCard({instances, onOpen, fold, machineUsage}: {instances: 
       fold={fold}
       counted={
         <>
-          {totals.counted} of {instances.length} agents report it
+          {totals.counted} of {instances.length} agents report tokens; {totals.used} used some this week
         </>
       }
     >

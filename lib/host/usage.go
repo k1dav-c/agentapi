@@ -203,7 +203,12 @@ func (r *usageReporter) report(ctx context.Context) error {
 			continue
 		}
 		withDays := s.report
-		withDays.Days = sessions.SpendHistoryOf(s.cost, usageDays, b.Before.UTC().Truncate(time.Hour), now)
+		var from time.Time
+		if b.From != nil {
+			from = b.From.UTC().Truncate(time.Hour)
+			withDays.DaysFrom = &from
+		}
+		withDays.Days = sessions.SpendHistoryOf(s.cost, usageDays, from, b.Before.UTC().Truncate(time.Hour), now)
 		days = append(days, withDays)
 	}
 	for batch := range chunks(days, usageDaysBatch) {

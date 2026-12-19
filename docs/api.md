@@ -205,8 +205,8 @@ instance:
   `week_tokens`: `input`, `output`, `cache_write`, `cache_read` and their `total`), when the amounts
   last changed (`updated_at`), a `scope`, and the hours behind them (`hours`: each of the
   last 25 hours with calls, its start in UTC, `usd`, `tokens` and `models`, the same split by
-  model provider and model; the hub's [activity](hub.md#activity) keeps them for a year, its
-  [usage history](hub.md#trends) for two). Tendyard instances of one agent in one directory
+  model provider and model; the hub's [usage history](hub.md#trends) keeps them for two
+  years, behind its [Activity](hub.md#activity) and Trends cards). Tendyard instances of one agent in one directory
   of a machine report the same sessions, with the same `scope`: a client that adds up many counts each scope
   once. Its `update` says whether a client can [update the instance](#updating-through-the-api), and
   how far an update is; `agent_cli` has the agent CLI's version and how far
@@ -309,7 +309,7 @@ one to open it in the chat. On a phone the list and the chat take turns.
   tokens or spend, as GitHub draws contributions. Its [Trends](hub.md#trends) card has the cost or
   tokens of each day of up to a year, split by agent, machine, provider, model or group, from a
   usage history the hub keeps for two years. Each card folds to its headline.
-- It keeps the instances, the favorites, the activity of the last year and the rest of its state
+- It keeps the instances, the favorites, the usage history and the rest of its state
   in one SQLite database next to `--state`, `~/.agentapi/hub/hub.db` by default (`<name>.db` for `--state <name>.json`; readable by its owner only),
   so it knows them after a restart ([Storage, backup and downgrade](hub.md#storage-backup-and-downgrade)).
 - `--port` (default 3290) and `--bind` (such as the VPN address) set where it listens. Serve it
@@ -650,7 +650,7 @@ default.
 | `POST /retry`, `DELETE /retry` | Try a turn that failed on a transient API error again now; cancel the retry, so the queued messages go out |
 | `GET /sessions` | The agent's sessions in its working directory (Claude Code, Codex, Pi), with what each cost and the total, by model, hour and [model provider](agents.md#session-costs) (named) |
 | `GET /cost` | What the open session cost, and its model calls (Claude Code, Codex, Pi) |
-| `GET /spend/history?days=&before=` | What the sessions in the working directory spent each UTC day with calls, by model provider and model, as far back as the logs go and `days` asks (731 by default, at most 3660), with the summary's `scope`; with `before`, the calls of the hours before it only. The hub reads it once per scope for its [usage history](hub.md#trends) (Claude Code, Codex, Pi) |
+| `GET /spend/history?days=&from=&before=` | What the sessions in the working directory spent each UTC day with calls, by model provider and model, as far back as the logs go and `days` asks (731 by default, at most 3660), with the summary's `scope`; with `from`, the calls from the start of its hour on only (said back as `from`), with `before`, those of the hours before it only. The hub reads it once per scope for its [usage history](hub.md#trends), and for the hours it missed (Claude Code, Codex, Pi) |
 | `GET /subagents`, `GET /subagents/{id}` | The subagents the agent ran in its session, and one's task and messages (Claude Code, Codex) |
 | `POST /sessions/{id}/resume` | Open one of them, or a copy of it (`{"fork": true}`), in place of the conversation |
 | `POST /agent/update`, `DELETE /agent/update` | [Update the agent's CLI](#updating-the-agent-cli) and restart the agent on its session, once it is idle or now (`--allow-update`); cancel an update that waits |

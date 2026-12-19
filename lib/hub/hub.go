@@ -15,6 +15,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/coder/agentapi/lib/dispatch"
+	"github.com/coder/agentapi/lib/hostapi"
 	"github.com/coder/agentapi/lib/httpmw"
 	"github.com/coder/agentapi/lib/hub/activity"
 	"github.com/coder/agentapi/lib/hub/limits"
@@ -22,7 +23,6 @@ import (
 	"github.com/coder/agentapi/lib/hub/providers"
 	"github.com/coder/agentapi/lib/hub/usage"
 	"github.com/coder/agentapi/lib/hubdb"
-	"github.com/coder/agentapi/lib/hostapi"
 	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/jsonapi"
 	"github.com/coder/agentapi/lib/netaddr"
@@ -126,7 +126,7 @@ type Hub struct {
 	badSignatures logLimiter
 	// usageReplays refuses copies of launchers' usage reports.
 	usageReplays usageReplays
-	clock         quartz.Clock
+	clock        quartz.Clock
 	// interfaces lists the machine's network interfaces, for the join URLs.
 	interfaces func() ([]netaddr.Interface, error)
 	// streamWriteTimeout is how long a write to a browser's stream may
@@ -197,11 +197,11 @@ func newHub(config Config, storage *Storage, client *http.Client) (*Hub, error) 
 	if err != nil {
 		return nil, err
 	}
-	act, err := activity.New(db, config.Clock.Now())
+	usageHistory, err := usage.New(db, config.Logger, config.Clock.Now())
 	if err != nil {
 		return nil, err
 	}
-	usageHistory, err := usage.New(db, config.Logger, config.Clock.Now())
+	act, err := activity.New(db, usageHistory)
 	if err != nil {
 		return nil, err
 	}
@@ -246,7 +246,6 @@ func newHub(config Config, storage *Storage, client *http.Client) (*Hub, error) 
 		streamWriteTimeout: streamWriteTimeout,
 	}
 	// What the store's changes set off elsewhere.
-	followActivity(h.activity, st)
 	followUsage(h.usage, st)
 	followLimits(h.limits, st)
 	h.sightings = newSightings()
@@ -287,7 +286,7 @@ func (h *Hub) Run(ctx context.Context) {
 	if d := h.config.Dispatch; d != nil {
 		h.watchWG.Go(func() { h.sightings.run(ctx, d.Saw) })
 		h.watchWG.Go(func() { h.notifyIssues(ctx, d) })
-		h.watchWG.Go(func() { h.activity.CountIssues(ctx, d, h.clock) })
+		h.watchWG.Go(func() { h.activity.Counts.CountIssues(ctx, d, h.clock) })
 	}
 	<-ctx.Done()
 	h.watchWG.Wait()
@@ -323,7 +322,7 @@ func (h *Hub) maintain(ctx context.Context) {
 // change within a second, and on Close), and closes the database if New
 // opened it. Call it once the hub stops, after Run returned.
 func (h *Hub) Close() error {
-	// The store first: the spans of work it ends go to the activity.
+	// The store first: the spans of work it ends go to the usage history.
 	err := errors.Join(h.store.close(), h.activity.Close(), h.usage.Close(), h.limits.Close(), h.deliveries.close(), h.push.devices.close())
 	if h.ownStorage != nil {
 		err = errors.Join(err, h.ownStorage.Close())
@@ -412,7 +411,7 @@ func (h *Hub) routes(r chi.Router) {
 		r.Get("/api/machines", h.listMachines)
 		r.Post("/api/machines/join-codes", h.newJoinCode)
 		r.Post("/api/machines/{name}/revoke", h.revokeMachine)
-		h.activity.Mount(r, h.store.ongoingWork)
+		h.activity.Mount(r, h.store.workingNow)
 		h.usage.Mount(r, h.store.workingNow)
 		h.limits.Mount(r, func() time.Time { return h.clock.Now() })
 		r.Get("/api/push", h.getPush)
