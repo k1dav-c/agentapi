@@ -30,6 +30,9 @@
   ("5 of 9 agents report spend; 3 spent this week").
 - Hub: an instance older than 6.1 that can't fill in earlier usage logs it once at Debug, with one
   Info line counting them, and is asked again only after it restarts or updates.
+- An adapter's `RunOnLoop` returns only once the loop set its wake for what it ran, so a
+  snapshot held back or an interrupt deadline started from outside the loop is never missed
+  (`TestSessionInterruptWake` failed now and then).
 
 ### Internal
 

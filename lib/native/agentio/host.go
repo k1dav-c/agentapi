@@ -274,8 +274,9 @@ func (h *Host) Post(ctx context.Context, f func()) error {
 	}
 }
 
-// RunOnLoop runs f on the loop and waits for it. It reports false if the
-// loop ended without running it.
+// RunOnLoop runs f on the loop and waits for it, and for the loop to set
+// its wake after it, so the caller sees the timer f's changes call for. It
+// reports false if the loop ended without running f.
 func (h *Host) RunOnLoop(f func()) bool {
 	done := make(chan struct{})
 	if h.Post(context.Background(), func() {
@@ -285,6 +286,9 @@ func (h *Host) RunOnLoop(f func()) bool {
 		return false
 	}
 	<-done
+	// The loop takes the next posted function only after it set its wake
+	// for f. Ended since, it has no wake to set.
+	_ = h.Post(context.Background(), func() {})
 	return true
 }
 
