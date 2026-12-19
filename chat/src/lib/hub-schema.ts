@@ -141,7 +141,7 @@ export interface components {
             tokens: components["schemas"]["SummaryTokens"];
             /**
              * Format: double
-             * @description What the agents' sessions spent that day, API-equivalent at list prices; each scope once. AgentAPIs before 4.2 don't count.
+             * @description What the agents' sessions spent that day, API-equivalent at list prices; each scope once, the sessions machines' launchers report outside Tendyard included. AgentAPIs before 4.2 don't count.
              */
             usd: number;
             /**

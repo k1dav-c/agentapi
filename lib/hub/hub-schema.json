@@ -300,7 +300,7 @@
             "description": "The tokens of the calls usd adds up."
           },
           "usd": {
-            "description": "What the agents' sessions spent that day, API-equivalent at list prices; each scope once. AgentAPIs before 4.2 don't count.",
+            "description": "What the agents' sessions spent that day, API-equivalent at list prices; each scope once, the sessions machines' launchers report outside Tendyard included. AgentAPIs before 4.2 don't count.",
             "format": "double",
             "type": "number"
           },

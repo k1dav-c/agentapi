@@ -40,7 +40,7 @@ func spendSummary(status instanceapi.AgentStatus, scope string, hours ...instanc
 // span going on counts up to the request.
 func TestActivityWork(t *testing.T) {
 	clock := workClock(t) // 09:00 UTC
-	s, err := newTrackedStore("", slog.New(slog.DiscardHandler), clock)
+	s, err := newTrackedStore(filepath.Join(t.TempDir(), "instances.json"), slog.New(slog.DiscardHandler), clock)
 	require.NoError(t, err)
 	_, _ = s.update("dev:1", true, func(i *Instance) { i.URL = "http://dev:1" })
 	clock.Advance(50 * time.Minute)
@@ -104,7 +104,7 @@ func TestActivityWorkRestart(t *testing.T) {
 // nothing from a summary without hours.
 func TestActivitySpend(t *testing.T) {
 	clock := workClock(t) // 09:00 UTC
-	s, err := newTrackedStore("", slog.New(slog.DiscardHandler), clock)
+	s, err := newTrackedStore(filepath.Join(t.TempDir(), "instances.json"), slog.New(slog.DiscardHandler), clock)
 	require.NoError(t, err)
 	for _, id := range []string{"a", "b", "c", "old"} {
 		_, _ = s.update(id, true, func(i *Instance) { i.URL = "http://" + id })
@@ -140,7 +140,7 @@ func TestActivitySpend(t *testing.T) {
 // the breakdown splits it by UTC day: lib/hub/activity's tests.)
 func TestActivityByWork(t *testing.T) {
 	clock := workClock(t) // 2026-11-03 09:00 UTC
-	s, err := newTrackedStore("", slog.New(slog.DiscardHandler), clock)
+	s, err := newTrackedStore(filepath.Join(t.TempDir(), "instances.json"), slog.New(slog.DiscardHandler), clock)
 	require.NoError(t, err)
 	_, _ = s.update("dev:1", true, func(i *Instance) {
 		i.URL, i.AgentType, i.Name = "http://dev:1", instanceapi.AgentTypeClaude, "checkout-api"
@@ -158,11 +158,36 @@ func TestActivityByWork(t *testing.T) {
 	year := s.wrapped(2026)
 	assert.Equal(t, map[string]int64{"claude": 15*3600 + 1800, "other": 15*3600 + 1800}, year.agents())
 	assert.Equal(t, map[string]int64{"checkout-api": 15*3600 + 1800, "dev:2": 15*3600 + 1800}, year.projects())
-	assert.Equal(t, "2026-11-04", year.BreakdownSince, "since the first row")
+	assert.Equal(t, "2026-11-03", year.BreakdownSince, "since the first hour of work")
 
 	// Forgetting one at work counts its work too.
 	summarize(t, s.store, "dev:1", workingSummary)
 	clock.Advance(time.Minute)
 	require.True(t, s.remove("dev:1"))
 	assert.Equal(t, int64(15*3600+1860), s.wrapped(2026).agents()["claude"])
+}
+
+// A summary whose spend didn't change reaches the usage history once an
+// hour anyway: it notes the hours each scope's summaries came in, to find
+// those they didn't.
+func TestSpendHeardHourly(t *testing.T) {
+	clock := workClock(t) // 09:00 UTC
+	s, err := newTrackedStore(filepath.Join(t.TempDir(), "instances.json"), slog.New(slog.DiscardHandler), clock)
+	require.NoError(t, err)
+	var heard []time.Time
+	s.onChange(func(c change) {
+		if c.kind == changeSpend {
+			heard = append(heard, c.at)
+		}
+	})
+	_, _ = s.update("a", true, func(i *Instance) { i.URL = "http://a" })
+	nine := time.Date(2026, 11, 3, 9, 0, 0, 0, time.UTC)
+	same := spendSummary(instanceapi.AgentStatusStable, "s1", spendHour(nine, 1, 100))
+	summarize(t, s.store, "a", same)
+	clock.Advance(10 * time.Minute)
+	summarize(t, s.store, "a", same)
+	assert.Len(t, heard, 1, "unchanged within the hour")
+	clock.Advance(time.Hour)
+	summarize(t, s.store, "a", same)
+	assert.Len(t, heard, 2, "unchanged, in another hour")
 }

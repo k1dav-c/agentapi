@@ -2,9 +2,9 @@ package hubdb
 
 import "database/sql"
 
-// Each calls row with the scan of each row query returns.
-func Each(db *sql.DB, query string, row func(scan func(...any) error) error) error {
-	rows, err := db.Query(query)
+// Each calls row with the scan of each row query returns, with args.
+func Each(db *sql.DB, query string, row func(scan func(...any) error) error, args ...any) error {
+	rows, err := db.Query(query, args...)
 	if err != nil {
 		return err
 	}

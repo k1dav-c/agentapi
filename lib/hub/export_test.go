@@ -14,6 +14,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/coder/agentapi/lib/hub/activity"
+	"github.com/coder/agentapi/lib/hub/usage"
 	"github.com/coder/agentapi/lib/hubdb"
 	"github.com/coder/agentapi/lib/instanceapi"
 )
@@ -36,11 +37,13 @@ func (h *Hub) Kill() error {
 	return h.ownStorage.db.Kill()
 }
 
-// trackedStore is a store with its activity following it, as New wires
-// them, on the database next to path (none for an empty path), for the
-// tests of the store and the activity.
+// trackedStore is a store with the usage history following it and the
+// activity reading it, as New wires them, on the database next to path
+// (none for an empty path: then nothing is recorded), for the tests of the
+// store and the activity.
 type trackedStore struct {
 	*store
+	usage    *usage.Usage
 	activity *activity.Activity
 	storage  *Storage
 }
@@ -67,12 +70,16 @@ func newTrackedStore(path string, logger *slog.Logger, clock quartz.Clock) (*tra
 	if err != nil {
 		return fail(err)
 	}
-	a, err := activity.New(db, clock.Now())
+	u, err := usage.New(db, logger, clock.Now())
 	if err != nil {
 		return fail(err)
 	}
-	followActivity(a, s)
-	return &trackedStore{store: s, activity: a, storage: storage}, nil
+	a, err := activity.New(db, u)
+	if err != nil {
+		return fail(err)
+	}
+	followUsage(u, s)
+	return &trackedStore{store: s, usage: u, activity: a, storage: storage}, nil
 }
 
 // activityDays is GET /api/activity, as the activity answers it.
@@ -91,7 +98,7 @@ type activityDay struct {
 // activityGet is the activity's answer to GET path, through its routes.
 func (s *trackedStore) activityGet(path string, out any) {
 	router := chi.NewRouter()
-	s.activity.Mount(router, s.ongoingWork)
+	s.activity.Mount(router, s.workingNow)
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
 	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), out) != nil {
@@ -145,7 +152,7 @@ func (s *trackedStore) wrapped(year int) wrappedYear {
 // close closes the store and the activity, as the hub does, and their
 // database.
 func (s *trackedStore) close() error {
-	err := errors.Join(s.store.close(), s.activity.Close())
+	err := errors.Join(s.store.close(), s.activity.Close(), s.usage.Close())
 	if s.storage != nil {
 		err = errors.Join(err, s.storage.Close())
 	}

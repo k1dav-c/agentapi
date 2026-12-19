@@ -1,28 +1,26 @@
-// Package activity is the hub's record of what the agents did, hour by
-// hour, over the last year (a year and a day), with a breakdown by UTC day
-// and the year in review. It serves GET /api/activity and GET /api/wrapped.
+// Package activity answers the hub's Activity card and year in review (GET
+// /api/activity, GET /api/wrapped) from the usage history (lib/hub/usage),
+// the one record of what the agents spent and worked, and keeps the issue
+// dispatch's counts the year in review adds.
 //
-// [Activity] keeps the totals of each hour: the seconds of work and the
-// spend from the summaries' spend.hours. Work goes in as each span ends,
-// split across the hours it covers ([Activity.AddWork]); the activity keeps
-// where it counted each instance up to, so a span never counts twice. A
-// scope's spend stays apart and is set, not added ([Activity.SetSpend]),
-// while summaries may still list its hours (48 hours); past that it folds
-// into the totals. The breakdown (activity_by.go) keeps rows under
-// agent/<type>, project/<name> and the dispatch's counts
-// (dispatch/issues, dispatch/pull_requests, dispatch/merged), at most 500
-// keys; the agents' and the dispatch's are always kept.
-// [Activity.CountIssues] follows the dispatch's board and counts each job
-// round once: the count and the mark that it counted commit in one
-// transaction. summarizeYear (wrapped.go) is a pure function over the
-// year's totals and breakdown.
+// [Activity] holds no figures of its own: each request reads the days of
+// the time zone it asks for ([usage.Usage.Days]) and, for the year in
+// review, each agent type's and project's work and spend
+// ([usage.Usage.Breakdown]). summarizeYear (wrapped.go) is a pure function
+// over the year's days and breakdown.
 //
-// The rows live in the hub's database (lib/hubdb): [Activity] is a
-// hubdb.Part, written about a second after a change, only the rows that
-// changed. Its lock guards all of its state.
+// [Counts] (dispatch.go) follows the dispatch's board ([Counts.CountIssues])
+// and counts, by UTC day, the rounds of its jobs that started, opened a
+// pull request and ended done with one, a year and a day of them. Each
+// round counts once: the count and the mark that it counted commit in one
+// transaction. It is a hubdb.Part (tables dispatch_counts and
+// dispatch_jobs); its lock guards all of its state.
 //
-// lib/hub creates it with [New] and feeds it the store's changes
-// (lib/hub/activity_follow.go: spans of work, spend hours) and the work
-// going on ([Ongoing]). It never sees the hub itself. [WireTypes] lists
+// Until 6.2 the activity kept a ledger of its own, hour by hour; a lib/hubdb
+// migration moved it into the usage history, which counts it only where
+// its own rows don't have the day.
+//
+// lib/hub creates it with [New], runs its counts' CountIssues and mounts
+// its routes with the work going on ([usage.Ongoing]). [WireTypes] lists
 // its answers for the hub's schema.
 package activity

@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/coder/agentapi/lib/hub/usage"
 	"github.com/coder/agentapi/lib/instanceapi"
 )
 
@@ -156,19 +157,27 @@ func TestSummarizeYear(t *testing.T) {
 }
 
 // The year in review counts the days of /api/activity: from the first the
-// hub kept or January 1st, to today or December 31st, in the time zone.
+// hub kept or January 1st, to today or December 31st, in the time zone;
+// its agents and projects count each hour in its day too.
 func TestActivityWrapped(t *testing.T) {
 	started := time.Date(2026, 11, 3, 9, 0, 0, 0, time.UTC)
-	a := emptyActivity(started)
-	who := Who{id: "dev:1", agent: "agent/claude", project: "project/api"}
+	a, u, _, closeAll := openActivity(t, t.TempDir(), started)
+	defer func() { require.NoError(t, closeAll()) }()
+	dev1 := usage.Subject{ID: "dev:1", Name: "api", Agent: instanceapi.AgentTypeClaude}
+	dev2 := usage.Subject{ID: "dev:2", Name: "web", Agent: instanceapi.AgentTypeCodex}
 	// 16:00 UTC on Dec 31 is midnight Jan 1 in Taipei.
-	a.AddWork(who, started, started.Add(time.Hour), started)
+	u.AddWork(dev1, started, started.Add(time.Hour), started.Add(time.Hour))
 	newYear := time.Date(2026, 12, 31, 16, 0, 0, 0, time.UTC)
-	a.AddWork(who, newYear.Add(-30*time.Minute), newYear.Add(30*time.Minute), newYear)
+	u.AddWork(dev1, newYear.Add(-30*time.Minute), newYear.Add(30*time.Minute), newYear.Add(30*time.Minute))
 	now := time.Date(2027, 1, 1, 2, 0, 0, 0, time.UTC)
-	ongoing := map[string]time.Time{"dev:2": now.Add(-time.Hour)}
+	working := map[string]usage.Working{"dev:2": {Since: now.Add(-time.Hour), Subject: dev2}}
+	wrapped := func(loc *time.Location, year int, working map[string]usage.Working) wrappedBody {
+		body, err := a.wrapped(loc, year, now, working)
+		require.NoError(t, err)
+		return body
+	}
 
-	body := a.wrapped(time.UTC, 2026, now, ongoing)
+	body := wrapped(time.UTC, 2026, working)
 	assert.Equal(t, "2026-11-03", body.From)
 	assert.Equal(t, "2026-12-31", body.To)
 	assert.Equal(t, "2026-11-03", body.Since)
@@ -177,33 +186,35 @@ func TestActivityWrapped(t *testing.T) {
 	assert.Equal(t, int64(3600+3600), body.WorkSeconds)
 	assert.Zero(t, body.CurrentStreak, "a year past")
 	assert.Equal(t, []wrappedAgent{{Agent: "claude", WorkSeconds: 7200}}, body.Agents)
+	assert.Equal(t, []wrappedProject{{Name: "api", WorkSeconds: 7200}}, body.Projects)
 
 	taipei, err := time.LoadLocation("Asia/Taipei")
 	require.NoError(t, err)
-	body = a.wrapped(taipei, 2026, now, ongoing)
+	body = wrapped(taipei, 2026, working)
 	assert.Equal(t, "2026-12-31", body.To)
 	assert.Equal(t, int64(3600+1800), body.WorkSeconds, "the half hour after midnight is 2027's")
-	assert.Equal(t, int64(7200), body.Agents[0].WorkSeconds, "the breakdown's UTC day of Dec 31 is Taipei's Dec 31")
+	assert.Equal(t, int64(3600+1800), body.Agents[0].WorkSeconds, "and its agent's 2027's")
 
-	body = a.wrapped(taipei, 2027, now, ongoing)
+	body = wrapped(taipei, 2027, working)
 	assert.Equal(t, "2027-01-01", body.From)
 	assert.Equal(t, "2027-01-01", body.To)
 	assert.Equal(t, int64(1800+3600), body.WorkSeconds, "with the work going on")
 	assert.Equal(t, 1, body.CurrentStreak)
-	assert.Empty(t, body.Agents)
+	assert.Equal(t, []wrappedAgent{{Agent: "codex", WorkSeconds: 3600}, {Agent: "claude", WorkSeconds: 1800}}, body.Agents)
 
 	// Its days are those of /api/activity.
-	activity := a.days(taipei, 60, now, ongoing)
-	assert.Equal(t, activity.Since, a.wrapped(taipei, 2026, now, ongoing).Since)
+	activity, err := a.days(taipei, 60, now, working)
+	require.NoError(t, err)
+	assert.Equal(t, activity.Since, wrapped(taipei, 2026, working).Since)
 	var total int64
 	for _, day := range activity.Days {
 		if day.Date >= "2026-01-01" && day.Date <= "2026-12-31" {
 			total += day.WorkSeconds
 		}
 	}
-	assert.Equal(t, total, a.wrapped(taipei, 2026, now, ongoing).WorkSeconds)
+	assert.Equal(t, total, wrapped(taipei, 2026, working).WorkSeconds)
 
-	body = a.wrapped(time.UTC, 2025, now, nil)
+	body = wrapped(time.UTC, 2025, nil)
 	assert.Empty(t, body.From)
 	assert.Empty(t, body.Days)
 	assert.Equal(t, "2026-11-03", body.BreakdownSince)
@@ -211,14 +222,18 @@ func TestActivityWrapped(t *testing.T) {
 
 // A whole year has every day, and a leap year's February 29th.
 func TestActivityWrappedWholeYear(t *testing.T) {
-	a := emptyActivity(time.Date(2023, 6, 1, 0, 0, 0, 0, time.UTC))
-	a.hourLocked(time.Date(2023, 12, 31, 12, 0, 0, 0, time.UTC).Unix()).work = 60
+	a, u, _, closeAll := openActivity(t, t.TempDir(), time.Date(2023, 6, 1, 0, 0, 0, 0, time.UTC))
+	defer func() { require.NoError(t, closeAll()) }()
+	at := time.Date(2023, 12, 31, 12, 0, 0, 0, time.UTC)
+	u.AddWork(usage.Subject{ID: "dev:1"}, at, at.Add(time.Minute), at.Add(time.Minute))
 	now := time.Date(2024, 3, 1, 0, 0, 0, 0, time.UTC)
-	body := a.wrapped(time.UTC, 2024, now, nil)
+	body, err := a.wrapped(time.UTC, 2024, now, nil)
+	require.NoError(t, err)
 	assert.Equal(t, "2024-01-01", body.From)
 	assert.Equal(t, "2024-03-01", body.To)
 	assert.Len(t, body.Days, 31+29+1)
-	body = a.wrapped(time.UTC, 2023, now, nil)
+	body, err = a.wrapped(time.UTC, 2023, now, nil)
+	require.NoError(t, err)
 	assert.Equal(t, "2023-06-01", body.From)
 	assert.Equal(t, "2023-12-31", body.To)
 	assert.Equal(t, int64(60), body.WorkSeconds)

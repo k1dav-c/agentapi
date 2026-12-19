@@ -1,6 +1,7 @@
 // Package hubdb is the hub's database: one SQLite file that keeps
 // everything the hub keeps across restarts. That is the instances and
-// their spans of work, the activity, the usage history, the accounts'
+// their spans of work, the usage history (with the activity ledger of
+// hubs before 6.2 moved into it), the dispatch's counts, the accounts'
 // usage limits, the webhook delivery IDs, the push
 // devices, the model providers and their prices, the dispatch's machines
 // and jobs, and the GitHub App. lib/hub names the file ([FileName], or

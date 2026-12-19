@@ -158,8 +158,8 @@ func TestAddWork(t *testing.T) {
 	assert.Empty(t, byModel.Series, "work isn't split by model")
 }
 
-// Hours fold into UTC days past two weeks, and the history stays the same;
-// days past two years go.
+// Hours fold into UTC days past a year and a day, and the history stays
+// the same; days past two years go.
 func TestFold(t *testing.T) {
 	dir := t.TempDir()
 	start := time.Date(2026, 1, 10, 12, 0, 0, 0, time.UTC)
@@ -170,9 +170,9 @@ func TestFold(t *testing.T) {
 	u.AddWork(alpha, start.Add(-time.Hour), start, start)
 	require.NoError(t, db.Close())
 
-	later := start.AddDate(0, 0, 20)
+	later := start.AddDate(0, 0, hourlyDays+2)
 	u, db = open(t, dir, later)
-	before, err := u.history("30d", "model", time.UTC, later, nil)
+	before, err := u.history("year", "model", time.UTC, start, nil)
 	require.NoError(t, err)
 	var hours, days int
 	require.NoError(t, db.SQL().QueryRow("SELECT (SELECT count(*) FROM usage_hours), (SELECT count(*) FROM usage_days)").Scan(&hours, &days))
@@ -204,7 +204,8 @@ func TestBackfill(t *testing.T) {
 
 	var asked []time.Time
 	failing := true
-	fetch := func(_ context.Context, id string, before time.Time) (instanceapi.SpendHistory, error) {
+	fetch := func(_ context.Context, id string, from, before time.Time) (instanceapi.SpendHistory, error) {
+		assert.True(t, from.IsZero())
 		assert.Equal(t, "a1", id)
 		asked = append(asked, before)
 		if failing {
@@ -248,7 +249,7 @@ func TestBackfill(t *testing.T) {
 
 	// Another scope's answer is refused.
 	u.SetSpend("s2", beta, nil, now)
-	u.backfill(context.Background(), "s2", func(context.Context, string, time.Time) (instanceapi.SpendHistory, error) {
+	u.backfill(context.Background(), "s2", func(context.Context, string, time.Time, time.Time) (instanceapi.SpendHistory, error) {
 		return instanceapi.SpendHistory{Scope: "s1", Days: []instanceapi.SpendHistoryDay{{Date: "2026-12-01", USD: 9}}}, nil
 	}, now)
 	body, err = u.history("year", "", time.UTC, now, nil)
@@ -270,7 +271,7 @@ func TestRun(t *testing.T) {
 	called := make(chan string, 4)
 	go func() {
 		defer close(done)
-		u.Run(ctx, func(_ context.Context, id string, _ time.Time) (instanceapi.SpendHistory, error) {
+		u.Run(ctx, func(_ context.Context, id string, _, _ time.Time) (instanceapi.SpendHistory, error) {
 			called <- id
 			return instanceapi.SpendHistory{Scope: "s1"}, nil
 		}, quartz.NewReal())

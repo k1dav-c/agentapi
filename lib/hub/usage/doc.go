@@ -1,7 +1,9 @@
 // Package usage is the hub's usage history: what each spend scope spent,
 // by model provider and model, and how long each instance worked, kept in
-// the hub's database for two years (731 days). It serves GET
-// /api/usage/history, as JSON or CSV, for the overview's Trends card.
+// the hub's database for two years (731 days). It is the hub's one record
+// of them: it serves GET /api/usage/history, as JSON or CSV, for the
+// overview's Trends card, and lib/hub/activity reads it ([Usage.Days],
+// [Usage.Breakdown]) for the Activity card and the year in review.
 //
 // # Recording
 //
@@ -11,15 +13,31 @@
 // (lib/hub/activity): an hour still under way grows, and instances of one
 // scope set the same rows. Hours older than 48 hours, or more than 2 hours
 // ahead, are left as they are. The first summary of a scope records from
-// the start of its 25 hours (recorded_from).
+// the start of its 25 hours (recorded_from). Each report notes the hour
+// it came in (heard).
 //
 // [Usage.AddWork] adds a span of an instance's work, split by hour, from
 // where it last counted the instance (counted): a span never counts twice,
 // and lib/hub replays the store's 7 days of spans at start.
 //
 // Hours (usage_hours, usage_work_hours) fold into UTC days (usage_days,
-// usage_work_days) once a whole UTC day is older than 14 days; days older
-// than 731 days go.
+// usage_work_days) once a whole UTC day is older than 367 days, so a year
+// of hours counts in its days in any time zone; days older than 731 days
+// go.
+//
+// # Reading
+//
+// read.go has every reader: [Usage.scan] calls a visitor with each row that
+// counts in a range of local days, an hour in the day it starts in, a UTC
+// day in the day its noon falls in, and the spans going on. The rows of
+// the activity ledger that hubs before 6.2 kept, which a lib/hubdb
+// migration moved in (source activity-import, scope ” and instance ”),
+// count only for what the history's own rows lack: of the same hour
+// first, then of the same UTC day's day rows, each figure apart; so an
+// hour or day the history has is never counted twice, and one it lacks
+// keeps the ledger's figure. The ledger's breakdown by agent and project
+// (usage_import_by) counts the same way, by key and UTC day, in
+// [Usage.Breakdown].
 //
 // # Backfill
 //
@@ -29,13 +47,30 @@
 // backfill. Those rows only cover the calls before the hub's own hours, so
 // they never overlap or replace them; a backfill that runs again replaces
 // the scope's earlier backfill. A failed one is tried again after an hour,
-// or at once with another run of the instance.
+// or at once with another run of the instance. An instance too old to
+// answer (404, [ErrNoHistory]) is asked again only once its run or version
+// changes, logged at Debug, with one Info line of how many there are.
+//
+// # Gaps
+//
+// A report that comes more than the hours it lists after the last one
+// (25 for a summary, 48 for a launcher's) leaves a gap: the hours from the
+// one last heard of to the first the report lists, kept in the scope
+// (usage_scopes.gaps). Run asks an instance of the scope for its days
+// (GET /spend/history?from=&before=); a launcher is asked in its report's
+// answer. The days are kept with source gap. An answer that says from back
+// counts only the gap's hours: it replaces the scope's hour last heard of,
+// which the hub recorded only up to then. One that doesn't (an instance or
+// launcher before 6.2 counts every call of the day) keeps only the days
+// wholly in the gap.
 //
 // # Sources
 //
 // A row's source says who reported it: instance (a summary), backfill (an
-// instance's or a launcher's logs, before the hub's own hours), launcher
-// (a machine's launcher, which reports every session on its machine).
+// instance's or a launcher's logs, before the hub's own hours), gap (the
+// same logs, of hours the hub missed), launcher (a machine's launcher,
+// which reports every session on its machine), activity-import (the
+// ledger of hubs before 6.2).
 //
 // # Launchers
 //

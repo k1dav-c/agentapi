@@ -2,6 +2,7 @@ package usage
 
 import (
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"maps"
 	"time"
@@ -19,12 +20,18 @@ import (
 // read takes the scopes and instances the database keeps.
 func (u *Usage) read(db *hubdb.DB) error {
 	q := db.SQL()
-	if err := hubdb.Each(q, "SELECT scope, source, instance_id, machine, agent, name, grp, recorded_from, backfilled, updated FROM usage_scopes", func(scan func(...any) error) error {
-		var scope string
+	if err := hubdb.Each(q, "SELECT scope, source, instance_id, machine, agent, name, grp, recorded_from, backfilled, updated, heard, gaps FROM usage_scopes", func(scan func(...any) error) error {
+		var scope, gaps string
 		var sc scopeInfo
-		err := scan(&scope, &sc.source, &sc.instanceID, &sc.machine, &sc.agent, &sc.name, &sc.group, &sc.recordedFrom, &sc.backfilled, &sc.updated)
+		if err := scan(&scope, &sc.source, &sc.instanceID, &sc.machine, &sc.agent, &sc.name, &sc.group, &sc.recordedFrom, &sc.backfilled, &sc.updated, &sc.heard, &gaps); err != nil {
+			return err
+		}
+		if gaps != "" {
+			// Windows that don't parse are only not filled.
+			_ = json.Unmarshal([]byte(gaps), &sc.gaps)
+		}
 		u.scopes[scope] = &sc
-		return err
+		return nil
 	}); err != nil {
 		return fmt.Errorf("the hub's database %s: read the usage history: %w", db.Path(), err)
 	}
@@ -49,12 +56,37 @@ func (u *Usage) read(db *hubdb.DB) error {
 	return nil
 }
 
+// readStarted takes when the hub began keeping its activity, and keeps now
+// as that on a database without it.
+func (u *Usage) readStarted(db *hubdb.DB, now time.Time) error {
+	read := func(key string) (time.Time, error) {
+		value, err := hubdb.GetMeta(db.SQL(), key)
+		if err != nil || value == "" {
+			return time.Time{}, err
+		}
+		return time.Parse(time.RFC3339, value)
+	}
+	started, err := read(metaStarted)
+	if err != nil {
+		return fmt.Errorf("the hub's database %s: read the usage history: %w", db.Path(), err)
+	}
+	if u.bySince, err = read(metaBySince); err != nil {
+		return fmt.Errorf("the hub's database %s: read the usage history: %w", db.Path(), err)
+	}
+	if !started.IsZero() {
+		u.started = started
+		return nil
+	}
+	return db.Update(func(tx *sql.Tx) error { return hubdb.PutMeta(tx, metaStarted, u.started.Format(time.RFC3339)) })
+}
+
 // pending is what a write takes from the usage: what it writes, given
 // back if it doesn't commit.
 type pending struct {
 	hours          map[scopeHour]hourRows
 	work           map[instanceHour]int64
 	backfills      map[string][]instanceapi.SpendHistoryDay
+	gapFills       map[string][]gapFill
 	scopes         map[string]scopeInfo
 	instances      map[string]instanceInfo
 	fold           bool
@@ -70,7 +102,7 @@ type pending struct {
 // Caller holds u.mu.
 func (u *Usage) takeLocked() pending {
 	p := pending{
-		hours: u.hours, work: u.work, backfills: u.backfills, fold: u.fold, foldNow: u.foldNow, now: u.now,
+		hours: u.hours, work: u.work, backfills: u.backfills, gapFills: u.gapFills, fold: u.fold, foldNow: u.foldNow, now: u.now,
 		dirtyScopes: u.dirtyScopes, dirtyInstances: u.dirtyInstances,
 		scopes: map[string]scopeInfo{}, instances: map[string]instanceInfo{},
 		machines: map[string]int64{}, dirtyMachines: u.dirtyMachines,
@@ -91,6 +123,7 @@ func (u *Usage) takeLocked() pending {
 		}
 	}
 	u.hours, u.work, u.backfills = map[scopeHour]hourRows{}, map[instanceHour]int64{}, map[string][]instanceapi.SpendHistoryDay{}
+	u.gapFills = map[string][]gapFill{}
 	u.dirtyScopes, u.dirtyInstances, u.dirtyMachines = map[string]struct{}{}, map[string]struct{}{}, map[string]struct{}{}
 	u.fold = false
 	return p
@@ -111,6 +144,9 @@ func (u *Usage) giveBackLocked(p pending) {
 		if _, ok := u.backfills[k]; !ok {
 			u.backfills[k] = v
 		}
+	}
+	for k, v := range p.gapFills {
+		u.gapFills[k] = append(v, u.gapFills[k]...)
 	}
 	maps.Copy(u.dirtyScopes, p.dirtyScopes)
 	maps.Copy(u.dirtyInstances, p.dirtyInstances)
@@ -154,10 +190,16 @@ func (p pending) write(tx *sql.Tx) error {
 			}
 			continue
 		}
-		if err := exec(`INSERT INTO usage_scopes (scope, source, instance_id, machine, agent, name, grp, recorded_from, backfilled, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		gaps := ""
+		if len(sc.gaps) > 0 {
+			data, _ := json.Marshal(sc.gaps)
+			gaps = string(data)
+		}
+		if err := exec(`INSERT INTO usage_scopes (scope, source, instance_id, machine, agent, name, grp, recorded_from, backfilled, updated, heard, gaps) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (scope) DO UPDATE SET source = excluded.source, instance_id = excluded.instance_id, machine = excluded.machine, agent = excluded.agent,
-name = excluded.name, grp = excluded.grp, recorded_from = excluded.recorded_from, backfilled = excluded.backfilled, updated = excluded.updated`,
-			scope, sc.source, sc.instanceID, sc.machine, sc.agent, sc.name, sc.group, sc.recordedFrom, sc.backfilled, sc.updated); err != nil {
+name = excluded.name, grp = excluded.grp, recorded_from = excluded.recorded_from, backfilled = excluded.backfilled, updated = excluded.updated,
+heard = excluded.heard, gaps = excluded.gaps`,
+			scope, sc.source, sc.instanceID, sc.machine, sc.agent, sc.name, sc.group, sc.recordedFrom, sc.backfilled, sc.updated, sc.heard, gaps); err != nil {
 			return err
 		}
 	}
@@ -204,8 +246,74 @@ ON CONFLICT (instance_id, at) DO UPDATE SET seconds = seconds + excluded.seconds
 			return err
 		}
 	}
+	for scope, fills := range p.gapFills {
+		for _, g := range fills {
+			if err := writeGap(exec, scope, g, p.now); err != nil {
+				return err
+			}
+		}
+	}
 	if p.fold {
 		return fold(exec, p.foldNow)
+	}
+	return nil
+}
+
+// gapFill is what the logs say of a gap: the days with calls, and whether
+// they count only the window's hours (exact), as instances since 6.2
+// count them. The days of an older one count every call of the day, so
+// only the days wholly in the window are kept.
+type gapFill struct {
+	gap
+	days  []instanceapi.SpendHistoryDay
+	exact bool
+}
+
+// writeGap keeps the days of g, with source gap. Exact days replace the
+// scope's hours of the window: the hour the hub last heard of, which it
+// recorded only up to then.
+func writeGap(exec func(string, ...any) error, scope string, g gapFill, now time.Time) error {
+	if g.exact {
+		if err := exec("DELETE FROM usage_hours WHERE scope = ? AND at >= ? AND at < ?", scope, g.From, g.Before); err != nil {
+			return err
+		}
+	}
+	for _, d := range g.days {
+		day, err := time.Parse(time.DateOnly, d.Date)
+		if err != nil {
+			continue
+		}
+		if !g.exact && (day.Unix() < g.From || day.Unix()+86400 > g.Before) {
+			continue
+		}
+		if !now.IsZero() && day.Unix() < utcDay(now)-keepDays*86400 {
+			continue
+		}
+		if err := writeDay(exec, scope, day.Unix(), sourceGap, d); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// writeDay adds d's figures to scope's rows of day with source.
+func writeDay(exec func(string, ...any) error, scope string, day int64, source string, d instanceapi.SpendHistoryDay) error {
+	splits := map[split]figures{}
+	for _, m := range d.Models {
+		f := splits[split{m.Provider, m.Model}]
+		f.add(figuresOf(m.USD, m.Tokens))
+		splits[split{m.Provider, m.Model}] = f
+	}
+	if len(splits) == 0 {
+		splits[split{}] = figuresOf(d.USD, d.Tokens)
+	}
+	for s, f := range splits {
+		if err := exec(`INSERT INTO usage_days (scope, day, provider, model, source, usd, input, output, cache_write, cache_read) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT (scope, day, provider, model, source) DO UPDATE SET usd = usd + excluded.usd, input = input + excluded.input, output = output + excluded.output,
+cache_write = cache_write + excluded.cache_write, cache_read = cache_read + excluded.cache_read`,
+			append([]any{scope, day, s.provider, s.model, source}, spendArgs(f)...)...); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -224,22 +332,8 @@ func writeBackfill(exec func(string, ...any) error, scope string, days []instanc
 		if !now.IsZero() && day.Unix() < utcDay(now)-keepDays*86400 {
 			continue
 		}
-		splits := map[split]figures{}
-		for _, m := range d.Models {
-			f := splits[split{m.Provider, m.Model}]
-			f.add(figuresOf(m.USD, m.Tokens))
-			splits[split{m.Provider, m.Model}] = f
-		}
-		if len(splits) == 0 {
-			splits[split{}] = figuresOf(d.USD, d.Tokens)
-		}
-		for s, f := range splits {
-			if err := exec(`INSERT INTO usage_days (scope, day, provider, model, source, usd, input, output, cache_write, cache_read) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-ON CONFLICT (scope, day, provider, model, source) DO UPDATE SET usd = usd + excluded.usd, input = input + excluded.input, output = output + excluded.output,
-cache_write = cache_write + excluded.cache_write, cache_read = cache_read + excluded.cache_read`,
-				append([]any{scope, day.Unix(), s.provider, s.model, sourceBackfill}, spendArgs(f)...)...); err != nil {
-				return err
-			}
+		if err := writeDay(exec, scope, day.Unix(), sourceBackfill, d); err != nil {
+			return err
 		}
 	}
 	return nil

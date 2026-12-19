@@ -103,6 +103,40 @@ CREATE INDEX limit_samples_observed ON limit_samples (observed_at);`,
 	// The machines whose launcher reports their usage (lib/hub/usage):
 	// when each last did.
 	`CREATE TABLE usage_machines (machine TEXT PRIMARY KEY, reported INTEGER NOT NULL);`,
+	// The usage history replaces the activity ledger (lib/hub/activity
+	// reads it). The ledger's hours, which have no scope, provider or
+	// model, go in once under the scope '' (source activity-import) and the
+	// instance ''; the history counts each UTC day of them only for what its
+	// own rows of the day don't have, so nothing counts twice. Its breakdown
+	// by agent and project goes in usage_import_by, for the year in review
+	// alone; the dispatch's counts and where its counter stands move to
+	// dispatch_counts and dispatch_jobs. Each scope keeps the hour the hub
+	// last heard of it (heard) and the windows it missed (gaps, JSON), to
+	// fill them from the logs.
+	`INSERT INTO usage_hours (scope, at, provider, model, source, usd, input, output, cache_write, cache_read)
+SELECT '', at, '', '', 'activity-import', sum(usd), sum(input), sum(output), sum(cache_write), sum(cache_read)
+FROM (SELECT at, usd, input, output, cache_write, cache_read FROM activity_hours
+	UNION ALL SELECT at, usd, input, output, cache_write, cache_read FROM activity_recent)
+GROUP BY at HAVING sum(usd) > 0 OR sum(input) + sum(output) + sum(cache_write) + sum(cache_read) > 0;
+INSERT INTO usage_work_hours (instance_id, at, seconds) SELECT '', at, work FROM activity_hours WHERE work > 0;
+CREATE TABLE usage_import_by (
+	key TEXT NOT NULL, day INTEGER NOT NULL, work INTEGER NOT NULL, usd REAL NOT NULL,
+	PRIMARY KEY (key, day)
+) WITHOUT ROWID;
+INSERT INTO usage_import_by (key, day, work, usd)
+SELECT key, day, work, usd FROM activity_by WHERE (key LIKE 'agent/%' OR key LIKE 'project/%') AND (work > 0 OR usd > 0);
+CREATE TABLE dispatch_counts (key TEXT NOT NULL, day INTEGER NOT NULL, count INTEGER NOT NULL, PRIMARY KEY (key, day)) WITHOUT ROWID;
+INSERT INTO dispatch_counts (key, day, count) SELECT key, day, count FROM activity_by WHERE key LIKE 'dispatch/%' AND count > 0;
+ALTER TABLE activity_jobs RENAME TO dispatch_jobs;
+UPDATE meta SET key = 'dispatch_jobs_tracked' WHERE key = 'activity_jobs_tracked';
+DROP TABLE activity_hours;
+DROP TABLE activity_recent;
+DROP TABLE activity_counted;
+DROP TABLE activity_by;
+DROP TABLE activity_scopes;
+ALTER TABLE usage_scopes ADD COLUMN heard INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE usage_scopes ADD COLUMN gaps TEXT NOT NULL DEFAULT '';
+UPDATE usage_scopes SET heard = coalesce((SELECT max(at) FROM usage_hours h WHERE h.scope = usage_scopes.scope), 0);`,
 }
 
 // Schema is the newest schema this hub knows.
