@@ -49,7 +49,7 @@ func TestUpdateThroughTheAPI(t *testing.T) {
 	require.NoError(t, err)
 	release := selfupdatetest.NewRelease(t, "2.2.0", binary)
 	bin := filepath.Join(scratch, "bin", "agentapi")
-	build(ctx, t, root, bin, "2.1.0", "-X github.com/coder/agentapi/lib/selfupdate.githubAPI="+release.URL)
+	build(ctx, t, root, bin, "2.1.0", "-X github.com/coder/agentapi/lib/selfupdate.githubWeb="+release.URL)
 	home := filepath.Join(scratch, "home")
 	require.NoError(t, os.MkdirAll(home, 0o700))
 	reg := filepath.Join(scratch, "instances")
@@ -152,7 +152,7 @@ func TestUpdateRestartsWhenUpToDate(t *testing.T) {
 	scratch := t.TempDir()
 	release := selfupdatetest.NewRelease(t, "2.2.0", selfupdatetest.Script("2.2.0"))
 	bin := filepath.Join(scratch, "bin", "agentapi")
-	build(ctx, t, root, bin, "2.2.0", "-X github.com/coder/agentapi/lib/selfupdate.githubAPI="+release.URL)
+	build(ctx, t, root, bin, "2.2.0", "-X github.com/coder/agentapi/lib/selfupdate.githubWeb="+release.URL)
 	home := filepath.Join(scratch, "home")
 	require.NoError(t, os.MkdirAll(home, 0o700))
 	// agentapi update --restart reads the default registry, in the

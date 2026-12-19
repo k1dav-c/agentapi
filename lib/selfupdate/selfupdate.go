@@ -4,11 +4,12 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
+	"path"
 	"runtime"
 	"strings"
 
@@ -27,13 +28,22 @@ const (
 	userAgent               = "agentapi-update"
 )
 
-// githubAPI is GitHub's API. Tests that build AgentAPI stamp a fake's
-// with -ldflags -X; nothing changes it at run time.
-var githubAPI = "https://api.github.com"
+// githubWeb is GitHub's website, where releases are looked up and
+// downloaded: not its API, whose limit for requests without a token is 60
+// an hour per address, which the machines of a fleet behind one address
+// reach at once. Tests that build AgentAPI stamp a fake's with -ldflags
+// -X; nothing changes it at run time.
+var githubWeb = "https://github.com"
+
+// releasePlatforms are the OS and architecture of each binary a release
+// has, besides the running one's.
+var releasePlatforms = [][2]string{
+	{"linux", "amd64"}, {"linux", "arm64"}, {"darwin", "amd64"}, {"darwin", "arm64"}, {"windows", "amd64"},
+}
 
 // Source is where releases are looked up and downloaded from.
 type Source struct {
-	// BaseURL is GitHub's API, empty for api.github.com; tests point it at
+	// BaseURL is GitHub's website, empty for github.com; tests point it at
 	// a fake.
 	BaseURL string
 	// Check, if set, is asked of a downloaded binary before Install puts
@@ -56,36 +66,55 @@ type Release struct {
 	Assets []Asset `json:"assets"`
 }
 
-// Latest looks up the latest release.
+// noRedirect has a client stop at a redirect and return it.
+var noRedirect = &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error {
+	return http.ErrUseLastResponse
+}}
+
+// Latest looks up the latest release: GitHub's /releases/latest redirects
+// to the latest release's page, /releases/tag/<tag>, whose files are at
+// /releases/download/<tag>/<name>.
 func (s Source) Latest(ctx context.Context) (*Release, error) {
 	base := s.BaseURL
 	if base == "" {
-		base = githubAPI
+		base = githubWeb
 	}
-	url := fmt.Sprintf("%s/repos/%s/%s/releases/latest", strings.TrimRight(base, "/"), Owner, Repo)
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	repo := fmt.Sprintf("%s/%s/%s/releases", strings.TrimRight(base, "/"), Owner, Repo)
+	req, err := http.NewRequestWithContext(ctx, http.MethodHead, repo+"/latest", nil)
 	if err != nil {
 		return nil, fmt.Errorf("create request: %w", err)
 	}
 	req.Header.Set("User-Agent", userAgent)
-	req.Header.Set("Accept", "application/vnd.github+json")
-
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := noRedirect.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("request GitHub API: %w", err)
+		return nil, fmt.Errorf("request GitHub: %w", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
-
-	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
-		return nil, fmt.Errorf("GitHub API returned %d: %s", resp.StatusCode, string(body))
+	if resp.StatusCode < 300 || resp.StatusCode >= 400 {
+		return nil, fmt.Errorf("GitHub answered %s for the latest release", resp.Status)
 	}
-
-	var release Release
-	if err := json.NewDecoder(resp.Body).Decode(&release); err != nil {
-		return nil, fmt.Errorf("decode release info: %w", err)
+	location, err := resp.Location()
+	if err != nil {
+		return nil, fmt.Errorf("GitHub's latest release redirects nowhere: %w", err)
 	}
-	return &release, nil
+	dir, tag := path.Split(location.Path)
+	if !strings.HasSuffix(dir, "/releases/tag/") || tag == "" {
+		return nil, fmt.Errorf("GitHub's latest release redirects to %s, not to a release", location.Redacted())
+	}
+	if _, err := ParseVersion(tag); err != nil {
+		return nil, err
+	}
+	release := &Release{Tag: tag}
+	names := []string{PlatformAsset(), ChecksumAsset}
+	for _, p := range releasePlatforms {
+		if name := AssetName(p[0], p[1]); name != names[0] {
+			names = append(names, name)
+		}
+	}
+	for _, name := range names {
+		release.Assets = append(release.Assets, Asset{Name: name, URL: repo + "/download/" + url.PathEscape(tag) + "/" + name})
+	}
+	return release, nil
 }
 
 // ParseVersion parses a version or a release tag (v1.2.3).
