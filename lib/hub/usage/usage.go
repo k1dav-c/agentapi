@@ -150,6 +150,8 @@ type Usage struct {
 	db     *hubdb.DB
 	marker *hubdb.Marker
 	logger *slog.Logger
+	// notify is told of a change the answers show (Notify).
+	notify func()
 }
 
 // New returns the usage history kept in db (nil keeps none), at now.
@@ -175,12 +177,22 @@ func New(db *hubdb.DB, logger *slog.Logger, now time.Time) (*Usage, error) {
 	return u, nil
 }
 
-// changedLocked has the database write what changed soon. Caller holds
-// u.mu.
+// changedLocked has the database write what changed soon, and tells of
+// the change. Caller holds u.mu.
 func (u *Usage) changedLocked() {
-	if u.marker != nil {
-		u.marker.Mark()
+	u.marker.Mark()
+	if u.notify != nil {
+		u.notify()
 	}
+}
+
+// Notify has the usage call f after a change its answers show (not the
+// hourly fold), under its lock: f must not block or call into the usage.
+// Set it before the usage is used.
+func (u *Usage) Notify(f func()) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.notify = f
 }
 
 // wakeBackfill has Run look for scopes to backfill.
@@ -206,7 +218,8 @@ func (u *Usage) maintainLocked(now time.Time) {
 	hour := now.Unix() - now.Unix()%3600
 	if hour != u.foldedAt && u.db != nil {
 		u.foldedAt, u.fold, u.foldNow = hour, true, now
-		u.changedLocked()
+		// The same figures, folded: nothing the answers show.
+		u.marker.Mark()
 	}
 }
 

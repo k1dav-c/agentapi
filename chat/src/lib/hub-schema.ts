@@ -161,6 +161,10 @@ export interface components {
             /** Format: date-time */
             last?: string;
         };
+        ChangedEvent: {
+            /** Format: date-time */
+            time: string;
+        };
         /**
          * Connection
          * @example connecting
@@ -386,6 +390,12 @@ export interface components {
             /** Format: int64 */
             output: number;
         };
+        /**
+         * DriftKind
+         * @example unknown
+         * @enum {string}
+         */
+        DriftKind: "unknown" | "changed" | "undecodable" | "unexpected" | "log_unknown" | "log_undecodable" | "log_call";
         ErrorBody: {
             code: string;
             error: string;
@@ -398,6 +408,37 @@ export interface components {
         };
         FavoritesBody: {
             favorites: components["schemas"]["Favorite"][];
+        };
+        FleetDrift: {
+            /** @description Each instance's protocol drift of the last 30 days, its runs added up, by instance, agent, version, kind and key. */
+            entries: components["schemas"]["FleetDriftEntry"][];
+        };
+        FleetDriftEntry: {
+            /** @description The agent type whose CLI sent it or wrote the log. */
+            agent: string;
+            /**
+             * Format: int64
+             * @description How often the instance saw it in the last 30 days, its runs added up.
+             */
+            count: number;
+            /**
+             * Format: date-time
+             * @description When it was first seen, of the runs kept.
+             */
+            first_seen: string;
+            /** @description The instance that reported it. */
+            instance_id: string;
+            /** @description What wasn't understood, short. */
+            key: string;
+            /** @description What wasn't understood, as the summary's drift has it. */
+            kind: components["schemas"]["DriftKind"];
+            /**
+             * Format: date-time
+             * @description When it was last seen.
+             */
+            last_seen: string;
+            /** @description The agent CLI's version; missing when it didn't say. */
+            version?: string;
         };
         ForgetBody: {
             ids: string[];
@@ -437,13 +478,17 @@ export interface components {
             time: string;
         };
         HubEvents: {
+            activity: components["schemas"]["ChangedEvent"];
             backup: components["schemas"]["BackupStatus"];
             dispatch: components["schemas"]["DispatchBoard"];
+            drift: components["schemas"]["FleetDrift"];
             favorites: components["schemas"]["FavoritesBody"];
             heartbeat: components["schemas"]["HeartbeatEvent"];
             instance: components["schemas"]["Instance"];
             instances: components["schemas"]["InstanceList"];
+            limits: components["schemas"]["ChangedEvent"];
             removed: components["schemas"]["RemovedEvent"];
+            usage: components["schemas"]["ChangedEvent"];
         };
         /** @description The limits of what the hub takes; the page's generated types have their values (hubLimits). */
         HubLimits: {

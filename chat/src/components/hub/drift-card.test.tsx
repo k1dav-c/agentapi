@@ -52,6 +52,16 @@ describe("DriftCard", () => {
     expect(text(renderToStaticMarkup(<DriftCard instances={instances} onOpen={() => {}} />))).toContain("agent-a , agent-b , agent-c and 2 more");
   });
 
+  test("shows the drift the hub kept, over the instances' summaries", () => {
+    // The instance restarted and forgot its drift; the hub kept it.
+    const instances = [agent("a", "api"), agent("b", "web", [entry({key: "live only"})])];
+    const kept = [{instance_id: "a", ...entry({count: 7})}, {instance_id: "gone", ...entry({count: 1})}];
+    const shown = text(renderToStaticMarkup(<DriftCard instances={instances} kept={kept} onOpen={() => {}} />));
+    expect(shown).toContain("Unknown type rate_limit_event_v2 api , gone ×8");
+    expect(shown).not.toContain("live only");
+    expect(renderToStaticMarkup(<DriftCard instances={instances} kept={[]} onOpen={() => {}} />)).toBe("");
+  });
+
   test("folded, only the number of keys", () => {
     const html = renderToStaticMarkup(<DriftCard instances={[agent("a", "api", [entry()])]} onOpen={() => {}} fold={{folded: true, onToggle() {}}} />);
     expect(text(html)).toContain("1 key");

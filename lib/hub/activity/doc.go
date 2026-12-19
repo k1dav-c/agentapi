@@ -23,6 +23,8 @@
 //
 // lib/hub creates it with [New] and feeds it the store's changes
 // (lib/hub/activity_follow.go: spans of work, spend hours) and the work
-// going on ([Ongoing]). It never sees the hub itself. [WireTypes] lists
+// going on ([Ongoing]). [Activity.Notify] tells lib/hub of a change its
+// answers show, for the browsers' activity event; the function runs under
+// the activity's lock and must not block. It never sees the hub itself. [WireTypes] lists
 // its answers for the hub's schema.
 package activity

@@ -108,6 +108,8 @@ type Activity struct {
 	// nil keeps none.
 	dirty  activityDirty
 	marker *hubdb.Marker
+	// notify is told of a change the answers show (Notify).
+	notify func()
 }
 
 // emptyActivity is an activity with nothing in it, begun at now.
@@ -120,12 +122,22 @@ func emptyActivity(now time.Time) *Activity {
 	}
 }
 
-// changedLocked has the database write what it is behind on soon.
-// Caller holds a.mu.
+// changedLocked has the database write what it is behind on soon, and
+// tells of the change. Caller holds a.mu.
 func (a *Activity) changedLocked() {
-	if a.marker != nil {
-		a.marker.Mark()
+	a.marker.Mark()
+	if a.notify != nil {
+		a.notify()
 	}
+}
+
+// Notify has the activity call f after a change its answers show (not the
+// fold of final hours), under its lock: f must not block or call into the
+// activity. Set it before the activity is used.
+func (a *Activity) Notify(f func()) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.notify = f
 }
 
 // hourLocked is the totals of the hour at, made when missing. Caller holds
@@ -257,7 +269,8 @@ func (a *Activity) foldLocked(now time.Time) {
 		}
 	}
 	if changed {
-		a.changedLocked()
+		// The same figures, folded: nothing the answers show.
+		a.marker.Mark()
 	}
 }
 

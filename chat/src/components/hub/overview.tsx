@@ -3,7 +3,7 @@
 import {useMemo} from "react";
 import {ArrowRight, CircleCheck, ClipboardList, Gauge, KeyRound, MessageCircleQuestion, ShieldQuestion, TriangleAlert} from "lucide-react";
 import {AgentMark} from "@/components/agent-mark";
-import {displayName, instanceState, type HubBackup, type HubInstance, type InstanceState} from "@/lib/hub";
+import {displayName, instanceState, type HubBackup, type HubDriftEntry, type HubInstance, type InstanceState} from "@/lib/hub";
 import type {HubFilter} from "@/lib/hub-filter";
 import {formatAge} from "@/lib/format";
 import {activity, formatElapsed} from "@/lib/hub-format";
@@ -222,6 +222,7 @@ export function Overview({
   instances,
   hubVersion,
   backup,
+  drift,
   counts,
   stopped,
   onOpen,
@@ -235,6 +236,9 @@ export function Overview({
   // backup is how the hub's snapshots of its database go, shown when they
   // fail.
   backup?: HubBackup;
+  // drift is the protocol drift the hub kept; undefined from a hub before
+  // 6.2.
+  drift?: readonly HubDriftEntry[];
   counts: Record<HubFilter, number>;
   // stopped counts the offline ones that stopped, which Forget forgets.
   stopped: number;
@@ -339,7 +343,7 @@ export function Overview({
         <WorkCard instances={instances} onOpen={onOpen} fold={fold("work")} />
         <ActivityCard root={root} fold={fold("activity")} />
         <TrendsCard root={root} fold={fold("trends")} providerNames={providerNames} />
-        <DriftCard instances={instances} onOpen={onOpen} fold={fold("drift")} />
+        <DriftCard instances={instances} kept={drift} onOpen={onOpen} fold={fold("drift")} />
 
         {needs.length > 0 && (
           <Section title="Needs you" count={needs.length}>

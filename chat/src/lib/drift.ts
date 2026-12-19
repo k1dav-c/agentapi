@@ -6,7 +6,7 @@
 
 import type {components} from "./api-schema";
 import {knownAgentName} from "./agents";
-import type {HubInstance} from "./hub";
+import type {HubDriftEntry, HubInstance} from "./hub";
 
 // DriftEntry's kind stays a string: a newer AgentAPI may add kinds.
 export type DriftEntry = Omit<components["schemas"]["DriftEntry"], "kind"> & {kind: string};
@@ -100,6 +100,17 @@ export function fleetDrift(instances: readonly HubInstance[]): DriftGroup[] {
       return drift?.length ? [{id: instance.id, drift}] : [];
     }),
   );
+}
+
+// keptDrift is the drift the hub kept (its drift event), grouped.
+export function keptDrift(entries: readonly HubDriftEntry[]): DriftGroup[] {
+  const byInstance = new Map<string, DriftEntry[]>();
+  for (const {instance_id: id, ...entry} of entries) {
+    const list = byInstance.get(id) ?? [];
+    list.push(entry);
+    byInstance.set(id, list);
+  }
+  return groupDrift([...byInstance].map(([id, drift]) => ({id, drift})));
 }
 
 // instanceDriftKeys is how many keys an instance's summary has: its row's

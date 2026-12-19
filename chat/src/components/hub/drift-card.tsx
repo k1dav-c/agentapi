@@ -3,8 +3,8 @@
 import {Fragment} from "react";
 import {Unplug} from "lucide-react";
 import {AgentMark} from "@/components/agent-mark";
-import {displayName, type HubInstance} from "@/lib/hub";
-import {agentLabel, driftKindLabel, fleetDrift, isLogKind} from "@/lib/drift";
+import {displayName, type HubDriftEntry, type HubInstance} from "@/lib/hub";
+import {agentLabel, driftKindLabel, fleetDrift, keptDrift, isLogKind} from "@/lib/drift";
 import {FoldHeading, type Fold} from "./overview-cards";
 
 // How many instances a key names before "and n more".
@@ -13,9 +13,21 @@ const NAMED = 3;
 // DriftCard is the protocol drift of every agent the hub follows: by agent
 // and CLI version, what their CLIs sent or their session logs held that
 // this Tendyard doesn't understand, and which agents see each, which open
-// them. Nothing without any.
-export function DriftCard({instances, onOpen, fold}: {instances: HubInstance[]; onOpen: (id: string) => void; fold?: Fold}) {
-  const groups = fleetDrift(instances);
+// them. kept is the drift the hub kept for 30 days, across restarts (the
+// stream's drift event); a hub before 6.2 sends none, and the card shows the
+// instances' summaries'. Nothing without any.
+export function DriftCard({
+  instances,
+  kept,
+  onOpen,
+  fold,
+}: {
+  instances: HubInstance[];
+  kept?: readonly HubDriftEntry[];
+  onOpen: (id: string) => void;
+  fold?: Fold;
+}) {
+  const groups = kept ? keptDrift(kept) : fleetDrift(instances);
   if (groups.length === 0) return null;
   const byID = new Map(instances.map((instance) => [instance.id, instance]));
   const keys = groups.reduce((n, group) => n + group.keys.length, 0);
