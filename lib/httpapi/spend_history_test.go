@@ -40,7 +40,8 @@ func TestSpendOfModels(t *testing.T) {
 }
 
 // The history adds up each UTC day by provider and model, as far back as
-// days goes, and with before, only the hours before it.
+// days goes, with from, only the hours from its hour on, and with before,
+// only the hours before it.
 func TestSpendHistoryOf(t *testing.T) {
 	now := time.Date(2026, 10, 27, 12, 30, 0, 0, time.UTC)
 	at := func(day, hour int) time.Time { return time.Date(2026, 10, day, hour, 10, 0, 0, time.UTC) }
@@ -56,7 +57,7 @@ func TestSpendHistoryOf(t *testing.T) {
 		call(at(27, 11), "m", "", 16, 16), // the hour before is the last before before
 		call(at(27, 12), "m", "", 32, 32), // at before: not counted
 	})
-	days := spendHistoryOf(cost, 3, time.Date(2026, 10, 27, 12, 0, 0, 0, time.UTC), now)
+	days := spendHistoryOf(cost, 3, time.Time{}, time.Date(2026, 10, 27, 12, 0, 0, 0, time.UTC), now)
 	assert.Equal(t, []instanceapi.SpendHistoryDay{
 		{Date: "2026-10-25", USD: 7, Tokens: instanceapi.SummaryTokens{Input: 7, Total: 7}, Models: []instanceapi.SummaryModelSpend{
 			{Provider: "default", Model: "m", USD: 1, Tokens: instanceapi.SummaryTokens{Input: 1, Total: 1}},
@@ -67,9 +68,15 @@ func TestSpendHistoryOf(t *testing.T) {
 			{Provider: "default", Model: "m", USD: 24, Tokens: instanceapi.SummaryTokens{Input: 24, Total: 24}},
 		}},
 	}, days)
-	all := spendHistoryOf(cost, 365, time.Time{}, now)
+	all := spendHistoryOf(cost, 365, time.Time{}, time.Time{}, now)
 	require.Len(t, all, 3)
 	assert.Equal(t, "2026-10-01", all[0].Date)
 	assert.Equal(t, float64(56), all[2].USD)
-	assert.Empty(t, spendHistoryOf(sessions.SessionCost{}, 10, time.Time{}, now))
+	assert.Empty(t, spendHistoryOf(sessions.SessionCost{}, 10, time.Time{}, time.Time{}, now))
+	// A window: from 25 Oct 23:30 (its hour on) to 27 Oct 11:00.
+	window := spendHistoryOf(cost, 365, time.Date(2026, 10, 25, 23, 30, 0, 0, time.UTC).Truncate(time.Hour), time.Date(2026, 10, 27, 11, 0, 0, 0, time.UTC), now)
+	require.Len(t, window, 2)
+	assert.Equal(t, "2026-10-25", window[0].Date)
+	assert.Equal(t, float64(6), window[0].USD, "the call at 01:10 is before from")
+	assert.Equal(t, float64(8), window[1].USD, "the call at 11:10 is at before")
 }

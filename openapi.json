@@ -2904,6 +2904,11 @@
             },
             "type": "array"
           },
+          "from": {
+            "description": "With from: the start of its hour, from which the days count the calls. AgentAPIs before 6.2 don't take from and leave it out.",
+            "format": "date-time",
+            "type": "string"
+          },
           "scope": {
             "description": "The scope of the sessions, as the summary's spend has it: AgentAPIs with one scope add up the same sessions.",
             "type": "string"
@@ -7216,6 +7221,17 @@
         "description": "Returns what the agent's sessions in the working directory spent each UTC day with calls, as far back as their logs go (Claude Code prunes its logs after 30 days by default) and `days` asks, by AgentAPI model provider and model: the API-equivalent cost at list prices and the tokens, as the summary's spend counts them, with the same `scope`. With `before`, only the calls made in the hours before it: a hub reads the days before the first hour it recorded from the summary. Claude Code, Codex and Pi only.",
         "operationId": "get-spend-history",
         "parameters": [
+          {
+            "description": "Count only the calls made from the start of this time's hour on (RFC 3339): a hub passes the first hour it missed. The answer says it back in from.",
+            "explode": false,
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "description": "Count only the calls made from the start of this time's hour on (RFC 3339): a hub passes the first hour it missed. The answer says it back in from.",
+              "format": "date-time",
+              "type": "string"
+            }
+          },
           {
             "description": "Count only the calls made in the hours before this time (RFC 3339; it counts from the start of its hour): a hub passes the first hour it recorded itself. Missing counts every call.",
             "explode": false,
