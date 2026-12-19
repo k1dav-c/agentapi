@@ -55,6 +55,54 @@ CREATE TABLE activity_jobs (job TEXT PRIMARY KEY, round INTEGER NOT NULL, state 
 -- The webhook deliveries the hub took, until their signature expires.
 CREATE TABLE deliveries (id TEXT PRIMARY KEY, expires INTEGER NOT NULL);
 CREATE INDEX deliveries_expires ON deliveries (expires);`,
+	// The usage history (lib/hub/usage): what each spend scope spent, by
+	// model provider and model, hour by hour (UTC) for two weeks and day by
+	// day after, and each instance's work time the same way. source says
+	// who reported a row: instance (a Tendyard instance's summary) or
+	// backfill (its session logs, read once); the scopes' machine and
+	// source leave room for another reporter, such as a machine's
+	// launcher.
+	`CREATE TABLE usage_scopes (
+	scope TEXT PRIMARY KEY, source TEXT NOT NULL, instance_id TEXT NOT NULL,
+	machine TEXT NOT NULL, agent TEXT NOT NULL, name TEXT NOT NULL, grp TEXT NOT NULL,
+	recorded_from INTEGER NOT NULL, backfilled INTEGER NOT NULL, updated INTEGER NOT NULL
+);
+CREATE TABLE usage_hours (
+	scope TEXT NOT NULL, at INTEGER NOT NULL, provider TEXT NOT NULL, model TEXT NOT NULL, source TEXT NOT NULL,
+	usd REAL NOT NULL, input INTEGER NOT NULL, output INTEGER NOT NULL, cache_write INTEGER NOT NULL, cache_read INTEGER NOT NULL,
+	PRIMARY KEY (scope, at, provider, model)
+) WITHOUT ROWID;
+CREATE TABLE usage_days (
+	scope TEXT NOT NULL, day INTEGER NOT NULL, provider TEXT NOT NULL, model TEXT NOT NULL, source TEXT NOT NULL,
+	usd REAL NOT NULL, input INTEGER NOT NULL, output INTEGER NOT NULL, cache_write INTEGER NOT NULL, cache_read INTEGER NOT NULL,
+	PRIMARY KEY (scope, day, provider, model, source)
+) WITHOUT ROWID;
+CREATE INDEX usage_hours_at ON usage_hours (at);
+CREATE INDEX usage_days_day ON usage_days (day);
+CREATE TABLE usage_instances (
+	instance_id TEXT PRIMARY KEY, machine TEXT NOT NULL, agent TEXT NOT NULL, name TEXT NOT NULL, grp TEXT NOT NULL,
+	counted INTEGER NOT NULL, updated INTEGER NOT NULL
+);
+CREATE TABLE usage_work_hours (instance_id TEXT NOT NULL, at INTEGER NOT NULL, seconds INTEGER NOT NULL, PRIMARY KEY (instance_id, at)) WITHOUT ROWID;
+CREATE TABLE usage_work_days (instance_id TEXT NOT NULL, day INTEGER NOT NULL, seconds INTEGER NOT NULL, PRIMARY KEY (instance_id, day)) WITHOUT ROWID;`,
+	// The subscription accounts' usage limits (lib/hub/limits): each
+	// account's identity, the instances that use it and its windows now, as
+	// JSON, and the windows' samples of the last 30 days, at most one per
+	// window every 10 minutes.
+	`CREATE TABLE limit_accounts (id TEXT PRIMARY KEY, record TEXT NOT NULL);
+CREATE TABLE limit_samples (
+	account_id TEXT NOT NULL,
+	limit_id TEXT NOT NULL,
+	observed_at INTEGER NOT NULL,
+	used_percent REAL,
+	resets_at INTEGER,
+	status TEXT NOT NULL DEFAULT '',
+	PRIMARY KEY (account_id, limit_id, observed_at)
+) WITHOUT ROWID;
+CREATE INDEX limit_samples_observed ON limit_samples (observed_at);`,
+	// The machines whose launcher reports their usage (lib/hub/usage):
+	// when each last did.
+	`CREATE TABLE usage_machines (machine TEXT PRIMARY KEY, reported INTEGER NOT NULL);`,
 }
 
 // Schema is the newest schema this hub knows.

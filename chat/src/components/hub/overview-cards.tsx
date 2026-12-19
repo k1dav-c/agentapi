@@ -10,6 +10,7 @@ import {AgentMark} from "@/components/agent-mark";
 import {displayName, type HubInstance} from "@/lib/hub";
 import {groupSubtotals, type GroupSubtotal} from "@/lib/hub-groups";
 import {machineOf, machineSubtotals, type MachineSubtotal} from "@/lib/hub-machines";
+import {extraByMachine, type MachineUsage} from "@/lib/hub-machine-usage";
 import {formatTokens, formatUSDShort} from "@/lib/format";
 import {
   countedSpends,
@@ -237,38 +238,54 @@ function GroupTable({groups}: {groups: GroupRow[]}) {
 // A row of the By machine table, its figures formatted.
 interface MachineRow extends GroupRow {
   others?: number;
+  whole?: boolean;
 }
 
 function machineRows(machines: MachineSubtotal[], format: (n: number) => string, title: (day: number, week: number) => string): MachineRow[] {
-  return machines.map((machine) => ({...groupRows([machine], format, title)[0], others: machine.others}));
+  return machines.map((machine) => ({...groupRows([machine], format, title)[0], others: machine.others, whole: machine.whole}));
 }
 
 // MachineTable is the By machine table, the most this week first; none
-// while the agents run on one machine.
+// while the agents run on one machine. A machine whose launcher reports
+// its usage counts every session on it, outside Tendyard too (whole).
 function MachineTable({machines}: {machines: MachineRow[]}) {
   if (machines.length === 0) return null;
+  const whole = machines.some((machine) => machine.whole);
   return (
-    <PeriodTable first="By machine">
-      {machines.map((machine) => (
-        <PeriodRow
-          key={machine.others ? " others" : machine.name}
-          cell={
-            <td className={cn("max-w-0 truncate py-2 pr-3", machine.name ? "font-medium" : "text-muted-foreground")}>
-              {machine.others ? `Other ${machine.others} machines` : machine.name ? <span data-hub-host>{machine.name}</span> : "Not reported"}
-            </td>
-          }
-          day={machine.day}
-          week={machine.week}
-          title={machine.title}
-        />
-      ))}
-    </PeriodTable>
+    <div>
+      <PeriodTable first="By machine">
+        {machines.map((machine) => (
+          <PeriodRow
+            key={machine.others ? " others" : machine.name}
+            cell={
+              <td className={cn("max-w-0 truncate py-2 pr-3", machine.name ? "font-medium" : "text-muted-foreground")}>
+                {machine.others ? `Other ${machine.others} machines` : machine.name ? <span data-hub-host>{machine.name}</span> : "Not reported"}
+                {machine.whole && !machine.others && (
+                  <span className="ml-1.5 text-xs font-normal text-muted-foreground" data-hub-whole-machine>
+                    all sessions
+                  </span>
+                )}
+              </td>
+            }
+            day={machine.day}
+            week={machine.week}
+            title={machine.title}
+          />
+        ))}
+      </PeriodTable>
+      {whole && (
+        <p className="mt-2 text-xs text-muted-foreground">
+          A machine with <span className="font-medium">all sessions</span> counts every session its launcher reports, those run outside Tendyard too, so the
+          machines can add up to more than the total.
+        </p>
+      )}
+    </div>
   );
 }
 
 // SpendCard is what the instances spent in the last 24 hours and 7 days,
 // all of them, the ones that spent the most this week, and each machine.
-export function SpendCard({instances, onOpen, fold}: {instances: HubInstance[]; onOpen: (id: string) => void; fold?: Fold}) {
+export function SpendCard({instances, onOpen, fold, machineUsage}: {instances: HubInstance[]; onOpen: (id: string) => void; fold?: Fold; machineUsage?: MachineUsage[]}) {
   const totals = spendTotals(instances);
   if (totals.week <= 0) return null;
   // Each scope once, as the totals count them; a scope is of one machine.
@@ -277,7 +294,12 @@ export function SpendCard({instances, onOpen, fold}: {instances: HubInstance[]; 
     .filter(({spend}) => spend.week_usd > 0)
     .sort((a, b) => b.spend.week_usd - a.spend.week_usd)
     .slice(0, 5);
-  const machines = machineSubtotals(counted.map(({instance, spend}) => ({instance, day: spend.day_usd, week: spend.week_usd})));
+  const scopes = new Set(counted.flatMap(({spend}) => (spend.scope ? [spend.scope] : [])));
+  const machines = machineSubtotals(
+    counted.map(({instance, spend}) => ({instance, day: spend.day_usd, week: spend.week_usd})),
+    8,
+    extraByMachine(machineUsage, scopes, (scope) => ({day: scope.day_usd, week: scope.week_usd})),
+  );
   return (
     <PeriodCard
       id="hub-spend"
@@ -314,7 +336,7 @@ export function SpendCard({instances, onOpen, fold}: {instances: HubInstance[]; 
 // TokensCard is the tokens the instances used in the last 24 hours and 7
 // days, the calls their spend adds up: all of them by kind, the ones that
 // used the most this week, each group and each machine.
-export function TokensCard({instances, onOpen, fold}: {instances: HubInstance[]; onOpen: (id: string) => void; fold?: Fold}) {
+export function TokensCard({instances, onOpen, fold, machineUsage}: {instances: HubInstance[]; onOpen: (id: string) => void; fold?: Fold; machineUsage?: MachineUsage[]}) {
   const totals = tokenTotals(instances);
   if (totals.week.total <= 0) return null;
   // Each scope once, as the totals count them.
@@ -325,7 +347,8 @@ export function TokensCard({instances, onOpen, fold}: {instances: HubInstance[];
     .slice(0, 5);
   const totalsOf = counted.map(({instance, day, week}) => ({instance, day: day.total, week: week.total}));
   const groups = groupSubtotals(totalsOf);
-  const machines = machineSubtotals(totalsOf);
+  const scopes = new Set(counted.flatMap(({spend}) => (spend.scope ? [spend.scope] : [])));
+  const machines = machineSubtotals(totalsOf, 8, extraByMachine(machineUsage, scopes, (scope) => ({day: scope.day_tokens.total, week: scope.week_tokens.total})));
   return (
     <PeriodCard
       id="hub-tokens"

@@ -132,7 +132,11 @@ func TestSwitchAccountRelaunchesOnTheSession(t *testing.T) {
 	c, factory, rec := startOnAccounts(t, threeAccounts(), native.Config{ResumeRef: "session-1", InitialMessages: messages})
 	ctx := context.Background()
 	full := 100.0
-	native.ReportUsage(factory.Last().Sink(), agentstate.AgentUsage{RateLimits: []agentstate.RateLimit{{ID: "five_hour", UsedPercent: &full}}})
+	identity := agentstate.NewAccountIdentity("claude", "id-1", "dev@example.com", "", "max")
+	native.ReportUsage(factory.Last().Sink(), agentstate.AgentUsage{RateLimits: []agentstate.RateLimit{{ID: "five_hour", UsedPercent: &full}}, Account: identity})
+	require.Eventually(t, func() bool { return c.Usage().Account != nil }, 5*time.Second, time.Millisecond)
+	assert.Equal(t, "default", c.Usage().Account.Name, "the conversation names the account it runs on")
+	assert.Empty(t, identity.Name, "the agent's copy is its own")
 
 	assert.ErrorIs(t, c.ApplySettings(ctx, agentstate.Settings{Account: "nope"}), native.ErrInvalidSetting)
 	assert.ErrorIs(t, c.ApplySettings(ctx, agentstate.Settings{Account: "work", Provider: "kimi"}), native.ErrInvalidSetting, "one at a time")
@@ -153,6 +157,7 @@ func TestSwitchAccountRelaunchesOnTheSession(t *testing.T) {
 	chosen := rec.get().chosen
 	assert.Equal(t, "work", chosen[len(chosen)-1].Account, "stored")
 	assert.Nil(t, c.Usage().RateLimits, "the rate limits were the other account's")
+	assert.Nil(t, c.Usage().Account, "and so was the account")
 
 	// A restart stays on the account.
 	require.NoError(t, c.Restart(ctx))

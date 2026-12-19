@@ -4,13 +4,16 @@
 //
 //   - [Capabilities] (which optional operations the agent supports; clients
 //     decide from these, never from the agent type), [LoginRequired],
-//     [Settings] and [AgentUsage];
+//     [Settings] and [AgentUsage], with the [AccountIdentity] whose rate
+//     limits it reports ([AccountID] hashes the CLI's IDs for it);
 //   - [Request] and [RequestState], the approvals, questions and plans the
 //     agent waits on, with their status and response capability;
 //   - [LimitStop] and [RetryWait], the usage limit stop or failed turn
 //     that holds the queue;
 //   - [ProviderHealth], how a model provider answered through the
 //     provider proxy over the last hour;
+//   - [DriftEntry], something the agent's CLI sent or its session log held
+//     that Tendyard doesn't understand (lib/drift collects them);
 //   - [ConversationState], the conversation's state that native.Observer
 //     gets whole (StateChanged), with the [StoredState] that survives a
 //     Tendyard restart.

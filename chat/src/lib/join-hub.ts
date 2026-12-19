@@ -31,14 +31,10 @@ export type JoinCommands = {serve: string; join: string; open: string};
 export function joinCommands(hub: string): JoinCommands {
   const base = hub || HUB_PLACEHOLDER;
   return {
-    serve: [
-      "export HUB_SECRET=$(openssl rand -hex 24) HUB_TOKEN=$(openssl rand -hex 16)",
-      'echo "HUB_SECRET=$HUB_SECRET HUB_TOKEN=$HUB_TOKEN"',
-      'agentapi hub serve --secret "$HUB_SECRET" --token "$HUB_TOKEN"',
-    ].join("\n"),
+    serve: ["export HUB_TOKEN=$(openssl rand -hex 16)", 'echo "HUB_TOKEN=$HUB_TOKEN"', 'agentapi hub serve --token "$HUB_TOKEN"'].join("\n"),
     join: [
-      "export HUB_SECRET=<the HUB_SECRET step 1 printed>",
-      `agentapi hub join ${base}/hooks --secret "$HUB_SECRET" --public-url 'http://{hostname}:{port}'`,
+      "export AGENTAPI_HUB_JOIN_CODE=<a join code from the hub's page: Hub settings → Machines>",
+      `agentapi hub join ${base}/hooks --public-url 'http://{hostname}:{port}'`,
     ].join("\n"),
     open: `${base}/chat/hub/`,
   };

@@ -7,6 +7,126 @@ export type paths = Record<string, never>;
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AccountLimitHistory: {
+            /**
+             * Format: int64
+             * @description How many days back the samples go.
+             */
+            days: number;
+            /** @description The account's ID. */
+            id: string;
+            /** @description Each window's samples, in the order GET /api/accounts/limits has the windows. */
+            windows: components["schemas"]["AccountLimitWindowHistory"][];
+        };
+        AccountLimitPoint: {
+            /**
+             * Format: date-time
+             * @description When the hub took it.
+             */
+            observed_at: string;
+            /**
+             * Format: date-time
+             * @description When that window reset: after it, until the next sample, nothing was used.
+             */
+            resets_at?: string;
+            /** @description allowed, allowed_warning or rejected. */
+            status?: string;
+            /**
+             * Format: double
+             * @description How much was used, from 0 to 100.
+             */
+            used_percent?: number;
+        };
+        AccountLimitUser: {
+            /** @description The Tendyard account it runs as there. */
+            account?: string;
+            /** @description The hub follows it now. */
+            connected: boolean;
+            /** @description The machine it runs on. */
+            hostname?: string;
+            /** @description The instance's ID. */
+            id: string;
+            /**
+             * Format: date-time
+             * @description When the hub last heard from it on this account.
+             */
+            last_seen: string;
+            /** @description The instance's name. */
+            name?: string;
+        };
+        AccountLimitWindow: {
+            /** @description Which limit, as the agent names it (RateLimit.id of the instances' summaries). */
+            id: string;
+            /** @description Name to show, e.g. 5-hour limit. */
+            label: string;
+            /**
+             * Format: date-time
+             * @description When an instance last reported it.
+             */
+            observed_at: string;
+            /** @description It reset since it was reported (resets_at passed): nothing of the new window is used yet, as far as the hub knows. */
+            reset: boolean;
+            /**
+             * Format: date-time
+             * @description When it resets.
+             */
+            resets_at?: string;
+            /** @description allowed, allowed_warning or rejected, for agents that say (Claude Code, Antigravity CLI). */
+            status?: string;
+            /**
+             * Format: double
+             * @description How much of it is used, from 0 to 100, as last reported; missing when the agent doesn't say.
+             */
+            used_percent?: number;
+        };
+        AccountLimitWindowHistory: {
+            /** @description Which limit. */
+            id: string;
+            /** @description Name to show. */
+            label: string;
+            /** @description Its samples, the oldest first: one when its value changed, at most one every 10 minutes (the latest of them), and the last before the days asked for, where the line starts. */
+            samples: components["schemas"]["AccountLimitPoint"][];
+        };
+        AccountLimits: {
+            /** @description The agent whose account it is: claude, codex, or for an inferred account the instances' agent type. */
+            agent: string;
+            /** @description The account's email address. */
+            email?: string;
+            /** @description The account's ID, as the instances' summaries have it (usage.account.id): the same on every machine. */
+            id: string;
+            /** @description The agent doesn't say which account it runs on (Antigravity CLI): the hub takes its instances on one machine for one account. */
+            inferred?: boolean;
+            /** @description The instances that last reported it, by machine and name. */
+            instances: components["schemas"]["AccountLimitUser"][];
+            /** @description What to call the account: its email address, else its organization; for an inferred one, the agent and the machine. */
+            label: string;
+            /**
+             * Format: date-time
+             * @description When a connected instance last reported the account.
+             */
+            last_seen?: string;
+            /** @description The machines those instances run on, by name. */
+            machines: string[];
+            /** @description The Tendyard accounts (agentapi account) it runs as on the machines, such as default or work; empty for an agent without accounts. */
+            names: string[];
+            /**
+             * Format: date-time
+             * @description When an instance last reported any of its windows: its latest sample.
+             */
+            observed_at?: string;
+            /** @description Its organization or workspace, when the agent names one. */
+            organization?: string;
+            /** @description Its plan as the agent names it (max, pro, plus, team, ...). */
+            plan?: string;
+            /** @description No instance reported its windows for a day: they may be out of date. */
+            stale: boolean;
+            /** @description Its usage limits now, the fullest first. */
+            windows: components["schemas"]["AccountLimitWindow"][];
+        };
+        AccountLimitsBody: {
+            /** @description The subscription accounts the instances run on, closest to a limit first; those without a sample for a day (stale) last. */
+            accounts: components["schemas"]["AccountLimits"][];
+        };
         ActivityBody: {
             days: components["schemas"]["ActivityDay"][];
             /** @description The first day the hub kept its activity, as YYYY-MM-DD in the time zone asked for: the days before it aren't counted. */
@@ -33,6 +153,13 @@ export interface components {
         AddInstanceBody: {
             token?: string;
             url: string;
+        };
+        BackupStatus: {
+            error?: string;
+            /** Format: date-time */
+            failing_since?: string;
+            /** Format: date-time */
+            last?: string;
         };
         /**
          * Connection
@@ -310,6 +437,7 @@ export interface components {
             time: string;
         };
         HubEvents: {
+            backup: components["schemas"]["BackupStatus"];
             dispatch: components["schemas"]["DispatchBoard"];
             favorites: components["schemas"]["FavoritesBody"];
             heartbeat: components["schemas"]["HeartbeatEvent"];
@@ -399,6 +527,15 @@ export interface components {
             hub_version: string;
             instances: components["schemas"]["Instance"][];
         };
+        JoinCodeBody: {
+            code: string;
+            /** Format: date-time */
+            expires_at: string;
+            machine?: string;
+        };
+        JoinCodeRequest: {
+            machine?: string;
+        };
         JoinInfo: {
             secret?: string;
             secret_shown: boolean;
@@ -434,6 +571,64 @@ export interface components {
          * @enum {string}
          */
         LauncherJobState: "starting" | "running" | "restarting" | "failed" | "stopping";
+        MachineStatus: {
+            fingerprint?: string;
+            /** Format: date-time */
+            issued_at?: string;
+            /** Format: date-time */
+            last_used?: string;
+            name: string;
+            /** Format: date-time */
+            revoked_at?: string;
+            /** @enum {string} */
+            state: "own_key" | "shared_secret" | "revoked";
+            /** Format: date-time */
+            usage_reported_at?: string;
+        };
+        MachineUsage: {
+            /** @description The machine. */
+            machine: string;
+            /**
+             * Format: date-time
+             * @description When its launcher last reported.
+             */
+            reported_at: string;
+            /** @description Its scopes with spend or tokens in the last 7 days, from the launcher's reports of the last 15 minutes. */
+            scopes: components["schemas"]["MachineUsageScope"][];
+        };
+        MachineUsageBody: {
+            /** @description The machines whose launcher reports their usage, by name. */
+            machines: components["schemas"]["MachineUsage"][];
+        };
+        MachineUsageScope: {
+            /** @description The agent: claude, codex or pi. */
+            agent: string;
+            /** @description The tokens of the last 24 hours. */
+            day_tokens: components["schemas"]["SummaryTokens"];
+            /**
+             * Format: double
+             * @description API-equivalent cost in USD of the last 24 hours.
+             */
+            day_usd: number;
+            /** @description The working directory's name. */
+            directory: string;
+            /** @description No Tendyard instance ever reported the scope: sessions run outside Tendyard. */
+            outside: boolean;
+            /** @description The scope, as the summaries' spend has it. */
+            scope: string;
+            /** @description The tokens of the last 7 days. */
+            week_tokens: components["schemas"]["SummaryTokens"];
+            /**
+             * Format: double
+             * @description API-equivalent cost in USD of the last 7 days.
+             */
+            week_usd: number;
+        };
+        MachinesBody: {
+            machines: components["schemas"]["MachineStatus"][];
+            /** @enum {string} */
+            shared_secret: "accepted" | "refused" | "none";
+        };
         Model: {
             /** @description Model ID the provider's API takes. */
             id: string;
@@ -742,6 +937,96 @@ export interface components {
          * @enum {string}
          */
         Transport: "native";
+        UsageDay: {
+            /** @description The day, YYYY-MM-DD. */
+            date: string;
+            /** @description The day's figures of each series with any, by key. */
+            series?: components["schemas"]["UsagePoint"][] | null;
+            /** @description The tokens of the calls usd adds up. */
+            tokens: components["schemas"]["SummaryTokens"];
+            /**
+             * Format: double
+             * @description API-equivalent cost in USD at list prices; each scope once.
+             */
+            usd: number;
+            /**
+             * Format: int64
+             * @description How long the agents worked, as the hub saw it, each one's time added up. Not split by provider or model.
+             */
+            work_seconds: number;
+        };
+        UsageFigures: {
+            /** @description The tokens of the calls usd adds up. */
+            tokens: components["schemas"]["SummaryTokens"];
+            /**
+             * Format: double
+             * @description API-equivalent cost in USD at list prices; each scope once.
+             */
+            usd: number;
+            /**
+             * Format: int64
+             * @description How long the agents worked, as the hub saw it, each one's time added up. Not split by provider or model.
+             */
+            work_seconds: number;
+        };
+        UsageHistory: {
+            /** @description What series split the days: agent, type, machine, provider, model or group; missing for none. */
+            by?: string;
+            /** @description Each day of the range, the earliest first. */
+            days: components["schemas"]["UsageDay"][];
+            /** @description The first day, YYYY-MM-DD. */
+            from: string;
+            /** @description The range: 7d, 30d, 90d or 365d (the last days, today included), month (this month) or year (this year). */
+            range: string;
+            /** @description The series of by, the most spent first, then the most tokens, then the most work; none without by. */
+            series: components["schemas"]["UsageSeries"][];
+            /** @description The first day the hub has any usage of, YYYY-MM-DD in the time zone; empty when it has none. */
+            since: string;
+            /** @description The time zone of the days. */
+            time_zone: string;
+            /** @description The last day, today, YYYY-MM-DD. */
+            to: string;
+            /** @description The figures of the whole range. */
+            totals: components["schemas"]["UsageFigures"];
+        };
+        UsagePoint: {
+            /** @description The series' key. */
+            key: string;
+            /** @description The tokens of the calls usd adds up. */
+            tokens: components["schemas"]["SummaryTokens"];
+            /**
+             * Format: double
+             * @description API-equivalent cost in USD at list prices; each scope once.
+             */
+            usd: number;
+            /**
+             * Format: int64
+             * @description How long the agents worked, as the hub saw it, each one's time added up. Not split by provider or model.
+             */
+            work_seconds: number;
+        };
+        UsageSeries: {
+            /** @description What identifies the series: the agent's machine and name (machine/name), the agent type, the machine, the provider's ID (default for the agent's own), the model or the group; empty when not reported (no group, a model an older instance didn't say). */
+            key: string;
+            /** @description The series' name: the agent's name, the agent type's display name, else the key. */
+            label: string;
+            /** @description The agent's machine, for by=agent. */
+            machine?: string;
+            /** @description For by=agent: sessions run outside Tendyard in a directory of the machine, which its launcher reported (the key is machine/outside/agent/directory). */
+            outside?: boolean;
+            /** @description The tokens of the calls usd adds up. */
+            tokens: components["schemas"]["SummaryTokens"];
+            /**
+             * Format: double
+             * @description API-equivalent cost in USD at list prices; each scope once.
+             */
+            usd: number;
+            /**
+             * Format: int64
+             * @description How long the agents worked, as the hub saw it, each one's time added up. Not split by provider or model.
+             */
+            work_seconds: number;
+        };
         WebPushKeys: {
             /** @description The browser's 16-byte authentication secret, base64url. */
             auth: string;

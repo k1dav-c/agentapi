@@ -22,6 +22,7 @@ import (
 
 	"github.com/coder/agentapi/internal/version"
 	"github.com/coder/agentapi/lib/convstate"
+	"github.com/coder/agentapi/lib/drift"
 	"github.com/coder/agentapi/lib/gitdraft"
 	"github.com/coder/agentapi/lib/httpmw"
 	"github.com/coder/agentapi/lib/instanceapi"
@@ -99,6 +100,7 @@ type Server struct {
 	agentCLI    *agentCLI
 	handoff     handoffState
 	terminal    *shellterm.Terminal // nil without a terminal
+	drift       *driftReporter      // its collector is nil without one
 }
 
 type ServerConfig struct {
@@ -200,6 +202,10 @@ type NativeConfig struct {
 	// between and the user can add to (Claude Code, Codex: lib/accounts);
 	// nil offers none.
 	Accounts Accounts
+	// Drift collects what the agent's CLI sends and its session logs hold
+	// that AgentAPI doesn't understand (the summary's drift, GET /drift);
+	// the adapter reports to it too. Nil collects nothing.
+	Drift *drift.Collector
 	// Policy is the conversation's: whether it continues a turn a usage
 	// limit stopped, and how long it waits before it tries a failed turn
 	// again or starts an agent that exited again.
@@ -294,6 +300,7 @@ func NewServer(ctx context.Context, config ServerConfig) (*Server, error) {
 			Providers:    config.Native.ProviderLedger,
 			// The providers' prices of their models price the calls to them.
 			ProviderPrices: config.Native.Providers.Prices,
+			Drift:          config.Native.Drift,
 		})
 		if err != nil {
 			return nil, err
@@ -322,6 +329,7 @@ func NewServer(ctx context.Context, config ServerConfig) (*Server, error) {
 		stateDB:     stateDB,
 		queueStore:  queueStore{db: stateDB},
 		sessions:    history,
+		drift:       &driftReporter{collector: config.Native.Drift, emitter: emitter, clock: config.Clock},
 		providers: &modelProviders{
 			source: config.Native.Providers, proxy: config.Native.ProviderProxy, ledger: ledger,
 			emitter: emitter, logger: logger,
@@ -346,6 +354,7 @@ func NewServer(ctx context.Context, config ServerConfig) (*Server, error) {
 	s.registry = newInstanceRegistry(config.RegistryDir, bind, config.RestartsInPlace, auth != nil, dispatcher, config.Clock, logger)
 	(&spendReporter{store: history, emitter: emitter, logger: logger}).start(s.shutdownCtx)
 	s.providers.startHealth(s.shutdownCtx)
+	s.drift.start(s.shutdownCtx)
 	s.sup = s.native.Supervisor()
 	// The updates wait for the agent the same way, and hold its turns.
 	idle := &idleWaiter{emitter: emitter, changes: s.sup.Changes, clock: config.Clock, stopping: shutdownCtx}

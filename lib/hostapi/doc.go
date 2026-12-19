@@ -11,10 +11,13 @@
 //     git, then the job's instance;
 //   - the launcher's signed host.* events ([HostEventData]) and its
 //     request for a job's GitHub token ([HubTokenPath], [HubTokenRequest],
-//     [Token]).
+//     [Token]);
+//   - the launcher's usage report of its machine ([UsageReportPath],
+//     [UsageReport], [UsageScope], [UsageReportResponse]), which lib/hub
+//     and lib/hub/usage take.
 //
 // It holds types and small pure functions only, and imports only lib/util
-// of this repository, so the hub depends on it rather than on the
-// launcher. The hub's schema names its types Launcher* (lib/hub's
+// and lib/instanceapi (the spend's types) of this repository, so the hub
+// depends on it rather than on the launcher. The hub's schema names its types Launcher* (lib/hub's
 // schemaNamer).
 package hostapi

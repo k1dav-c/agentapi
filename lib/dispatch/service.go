@@ -9,6 +9,7 @@ import (
 
 	"github.com/coder/agentapi/lib/github"
 	"github.com/coder/agentapi/lib/hostapi"
+	"github.com/coder/agentapi/lib/hub/machinekeys"
 )
 
 // Config is how the dispatch runs.
@@ -16,9 +17,11 @@ type Config struct {
 	// Store keeps the machines and jobs and the GitHub App: the hub's
 	// database. Without it, they are kept in memory only.
 	Store Store
-	// Secret is the hub's: the launchers sign their events and token
-	// requests with it.
-	Secret string
+	// Machines are the machines' keys, which a launcher signs its token
+	// requests with: the hub's (hub.Config.Machines). Without them, the
+	// dispatch checks with Secret alone, the hub's shared secret.
+	Machines *machinekeys.Keys
+	Secret   string
 	// DispatchToken lets a client (the GitHub workflow's runner) call
 	// POST /api/dispatch alone.
 	DispatchToken string
@@ -120,6 +123,12 @@ func New(config Config) (*Service, error) {
 	}
 	if config.GitHub == nil {
 		config.GitHub = github.NewClient()
+	}
+	if config.Machines == nil {
+		var err error
+		if config.Machines, err = machinekeys.Open(machinekeys.Config{Shared: config.Secret, Logger: config.Logger, Now: config.Now}); err != nil {
+			return nil, err
+		}
 	}
 	if config.HTTP == nil {
 		// Each call has its deadline (callLauncher): a start takes longer

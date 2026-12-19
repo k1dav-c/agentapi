@@ -3,13 +3,16 @@ package demo
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/coder/agentapi/lib/agentstate"
+	"github.com/coder/agentapi/lib/drift"
 	"github.com/coder/agentapi/lib/native"
+	"github.com/coder/agentapi/lib/native/agentio"
 	"github.com/coder/agentapi/lib/transcript"
 )
 
@@ -25,7 +28,17 @@ type Options struct {
 	Step time.Duration
 	// Now returns the current time; nil means time.Now.
 	Now func() time.Time
+	// Drift collects the protocol drift the demo simulates ("drift"), as
+	// the agent Agent ("claude"; empty is "native-demo"); nil collects
+	// nothing.
+	Drift *drift.Collector
+	Agent string
+	// Logger logs the simulated drift; nil is slog's default.
+	Logger *slog.Logger
 }
+
+// DriftVersion is the CLI version the demo's simulated drift names.
+const DriftVersion = "0.0.0-demo"
 
 // LoginHint is what the demo reports when it simulates a missing login.
 var LoginHint = agentstate.LoginRequired{
@@ -90,6 +103,8 @@ type Adapter struct {
 	// requests, so they don't repeat those of an earlier adapter in the
 	// same conversation.
 	prefix string
+	// drift reports the protocol drift a "drift" turn simulates.
+	drift *agentio.Drift
 	// limited and cold are set by a turn whose usage reports a reached
 	// limit or an expired prompt cache.
 	limited, cold atomic.Bool
@@ -140,6 +155,12 @@ func Factory(opts Options) native.Factory {
 	if opts.Now == nil {
 		opts.Now = time.Now
 	}
+	if opts.Agent == "" {
+		opts.Agent = Program
+	}
+	if opts.Logger == nil {
+		opts.Logger = slog.Default()
+	}
 	login := &loginState{}
 	broken := &brokenSessions{refs: map[string]bool{}}
 	return func(resume native.Resume) (native.Adapter, error) {
@@ -159,6 +180,7 @@ func newAdapter(resumeRef string, opts Options, login *loginState, broken *broke
 		prefix:    native.IDPrefix("demo"),
 		settings:  defaultSettings,
 		done:      make(chan struct{}),
+		drift:     agentio.NewDrift("The demo agent", opts.Agent, opts.Logger, opts.Drift),
 	}
 }
 
@@ -398,5 +420,10 @@ func demoUsage(n int, now time.Time) agentstate.AgentUsage {
 			{ID: "five_hour", Label: "5-hour limit", UsedPercent: &fiveHour, ResetsAt: &fiveHourReset, Status: status},
 			{ID: "seven_day", Label: "Weekly limit", UsedPercent: &weekly, ResetsAt: &weeklyReset},
 		},
+		Account: demoAccount,
 	}
 }
+
+// demoAccount is the made-up subscription account whose limits demoUsage
+// simulates.
+var demoAccount = agentstate.NewAccountIdentity("custom", agentstate.AccountID("custom", "demo"), "demo@example.com", "", "max")

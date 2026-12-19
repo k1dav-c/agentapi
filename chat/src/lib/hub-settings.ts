@@ -1,5 +1,6 @@
 // What the hub page keeps in the browser, one key each: which sections are
 // folded, which overview cards are folded, the Activity card's measure,
+// what the Trends card shows,
 // whether to notify, the agents the list is filtered by, the tab
 // picked on each machine's card, the list's order, By machine, and the
 // list's width. Each setting reads what the page stored before it (a value
@@ -12,6 +13,7 @@ import {parseAgents, type HubAgent} from "./hub-filter";
 import {parseActivityMetric, type ActivityMetric} from "./hub-activity";
 import {parseListWidth} from "./hub-list-width";
 import {parseListOrder, type ListOrder} from "./hub-order";
+import {parseTrendsView, type TrendsView} from "./hub-usage";
 
 // A tab picked on a machine's card: the agent, and when (milliseconds
 // since the epoch); a pick from before the page kept when has none.
@@ -65,6 +67,7 @@ export type HubSettings = {
   collapsed: ReadonlySet<string>;
   overviewFolded: ReadonlySet<string>;
   activityMetric: ActivityMetric;
+  trends: TrendsView;
   notify: boolean;
   push: boolean;
   agents: ReadonlySet<HubAgent>;
@@ -81,10 +84,12 @@ export const hubSettings: {readonly [N in HubSettingName]: Setting<HubSettings[N
   // The keys of the folded sections (ListSection.key), as JSON.
   collapsed: {key: "agentapi.hub.collapsed", parse: fromJSON(stringSet), serialize: (value) => JSON.stringify([...value])},
   // The keys of the overview's folded cards (spend, tokens, work,
-  // activity), as JSON.
+  // activity, trends), as JSON.
   overviewFolded: {key: "agentapi.hub.overview-folded", parse: fromJSON(stringSet), serialize: (value) => JSON.stringify([...value])},
   // What the Activity card's heatmap shows, as its name.
   activityMetric: {key: "agentapi.hub.activity-metric", parse: parseActivityMetric, serialize: (value) => value},
+  // The Trends card's range, split and measure, as JSON.
+  trends: {key: "agentapi.hub.trends", parse: fromJSON(parseTrendsView), serialize: (value) => JSON.stringify(value)},
   // Whether to notify, as JSON.
   notify: {key: "agentapi.hub.notify", parse: fromJSON((value) => value === true), serialize: (value) => JSON.stringify(value)},
   // Whether the hub pushes to this browser, as JSON.

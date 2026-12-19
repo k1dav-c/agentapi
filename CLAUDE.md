@@ -84,6 +84,7 @@ Each package links to its `doc.go`.
 | [`lib/native/*`](lib/native/agentio/doc.go) | One adapter per agent (`claude`, `codex`, `pi`, `agy`, `demo`) and their shared `agentio`, `jsonrpc`, `procutil`, `nativetest` |
 | [`lib/agentlog`](lib/agentlog/doc.go) | Session-log formats, one subpackage per agent |
 | [`lib/sessions`](lib/sessions/doc.go) | Earlier sessions, subagents and costs, read from the logs |
+| [`lib/drift`](lib/drift/doc.go) | Protocol drift: what the agent and its logs sent that Tendyard doesn't understand |
 | [`lib/pricing`](lib/pricing/doc.go) | Model prices and the cost of a call |
 | [`lib/provider`](lib/provider/doc.go) | Model providers: the config file's and the hub's, with prices |
 | [`lib/providerproxy`](lib/providerproxy/doc.go) | The local proxy that keeps provider keys away from agents |
@@ -99,7 +100,7 @@ Each package links to its `doc.go`.
 | [`lib/htmlpreview`](lib/htmlpreview/doc.go) | An HTML file as a self-contained page, for the preview |
 | [`lib/handoff`](lib/handoff/doc.go) | The human reply protocol's types |
 | [`lib/instanceapi`](lib/instanceapi/doc.go) | The instance ↔ hub contract: summary, webhook envelope and signature, agent types |
-| [`lib/hub`](lib/hub/doc.go) | `agentapi hub serve`, with the subpackages `activity` and `providers` |
+| [`lib/hub`](lib/hub/doc.go) | `agentapi hub serve`, with the subpackages `activity`, `usage`, `limits`, `providers` and `machinekeys` |
 | [`lib/hubdb`](lib/hubdb/doc.go) | The hub's SQLite database |
 | [`lib/dispatch`](lib/dispatch/doc.go) | The hub's GitHub issue dispatch |
 | [`lib/github`](lib/github/doc.go) | The hub's GitHub App |
@@ -146,9 +147,10 @@ users of Tendyard, not for working on this repository.
     a WebSocket upgrade included, passes cross-origin protection (`--allowed-origins`). Both are
     in `lib/httpmw`, for the server and the hub;
   - `--api-token` is compared in constant time; browsers trade it for a cookie;
-  - the hub trusts only events and requests signed with its secret (`instanceapi.Verify`). It
-    sends an instance's token only to a URL from a signed event or one a signed-in user added, and
-    connects to URLs others name only through `lib/netguard`;
+  - the hub trusts only events and requests signed with the key of the machine they claim
+    (`lib/hub/machinekeys`; the shared `--secret` only for a machine without one, until
+    `--refuse-shared-secret`). It sends an instance's token only to a URL from a signed event or
+    one a signed-in user added, and connects to URLs others name only through `lib/netguard`;
   - agents never get a provider key (`lib/providerproxy`) or Tendyard's secrets (`lib/procenv`).
 
 ### The native transport

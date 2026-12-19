@@ -8,7 +8,8 @@
 // elicitations arrive as server requests; the plan mode is a
 // collaboration mode. model/list gives the setting options. Before the
 // thread opens, account/read checks the login when the model provider
-// needs an OpenAI one. The user's codex arguments are split into
+// needs an OpenAI one, and names the ChatGPT account the rate limits
+// report. The user's codex arguments are split into
 // app-server flags and thread settings; flags app-server can't honor are
 // refused by [NewFactory].
 //

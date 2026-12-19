@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/coder/agentapi/lib/accounts"
+	"github.com/coder/agentapi/lib/drift"
 	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/native"
 	"github.com/coder/agentapi/lib/native/agy"
@@ -49,6 +50,7 @@ var agentSpecs = map[instanceapi.AgentType]agentSpec{
 				Args:          cfg.Args,
 				CWD:           cfg.CWD,
 				Logger:        cfg.Logger,
+				Drift:         cfg.Drift,
 				ProviderProxy: cfg.ProviderProxy,
 			})
 		},
@@ -66,6 +68,7 @@ var agentSpecs = map[instanceapi.AgentType]agentSpec{
 				Args:          cfg.Args,
 				CWD:           cfg.CWD,
 				Logger:        cfg.Logger,
+				Drift:         cfg.Drift,
 				ProviderProxy: cfg.ProviderProxy,
 			})
 		},
@@ -84,6 +87,7 @@ var agentSpecs = map[instanceapi.AgentType]agentSpec{
 				Args:    cfg.Args,
 				CWD:     cfg.CWD,
 				Logger:  cfg.Logger,
+				Drift:   cfg.Drift,
 			})
 		},
 		// Like Codex.
@@ -97,6 +101,7 @@ var agentSpecs = map[instanceapi.AgentType]agentSpec{
 				Args:    cfg.Args,
 				CWD:     cfg.CWD,
 				Logger:  cfg.Logger,
+				Drift:   cfg.Drift,
 			})
 		},
 		// agy updates only when asked; `agy update` prints plain lines
@@ -125,6 +130,9 @@ type nativeAdapterConfig struct {
 	// ProviderProxy is where an agent with providers calls a model
 	// provider.
 	ProviderProxy native.ProviderProxy
+	// Drift collects what the agent sends that its adapter doesn't
+	// understand.
+	Drift *drift.Collector
 }
 
 // nativeFactory returns the factory of the agent's adapter. native-demo, a
@@ -134,7 +142,7 @@ type nativeAdapterConfig struct {
 // read.
 func nativeFactory(agentType instanceapi.AgentType, cfg nativeAdapterConfig) (native.Factory, error) {
 	if cfg.Program == demo.Program {
-		return demo.Factory(demo.Options{}), nil
+		return demo.Factory(demo.Options{Drift: cfg.Drift, Agent: string(agentType), Logger: cfg.Logger}), nil
 	}
 	if spec := agentSpecs[agentType]; spec.factory != nil {
 		return spec.factory(cfg)

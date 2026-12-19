@@ -216,6 +216,23 @@ describe("SpendCard", () => {
     expect(shown).toContain("Spent the most this week 24 hours 7 days home dev-2 $5.00 $50 home dev-1 $4.00 $40 home dev-1 $2.00 $20 dev-3 $0.50 $5.00");
     expect(shown).toContain("By machine 24 hours 7 days dev-1 $6.00 $60 dev-2 $5.00 $50 dev-3 $0.50 $5.00");
   });
+
+  test("a machine whose launcher reports counts the sessions outside Tendyard too, each scope once", () => {
+    const tokens = {input: 0, output: 0, cache_write: 0, cache_read: 0, total: 0};
+    const scope = (id: string, week: number, outside: boolean) => ({scope: id, agent: "claude", directory: id, outside, day_usd: week / 10, week_usd: week, day_tokens: tokens, week_tokens: tokens});
+    const shown = text(
+      renderToStaticMarkup(
+        <SpendCard
+          instances={[spending("a", "dev-1", 40, "s1"), spending("c", "dev-2", 50, "s3")]}
+          onOpen={() => {}}
+          machineUsage={[{machine: "dev-1", reported_at: "2026-11-03T11:00:00Z", scopes: [scope("s1", 40, false), scope("x", 30, true)]}]}
+        />,
+      ),
+    );
+    expect(shown).toContain("Last 7 days $90");
+    expect(shown).toContain("By machine 24 hours 7 days dev-1 all sessions $7.00 $70 dev-2 $5.00 $50");
+    expect(shown).toContain("counts every session its launcher reports");
+  });
 });
 
 describe("ProvidersCard", () => {

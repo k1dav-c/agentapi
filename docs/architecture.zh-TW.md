@@ -80,12 +80,12 @@ flowchart TB
 | 伺服器與 HTTP | [`lib/httpapi`](../lib/httpapi/)（路由、佇列、模組）、[`lib/httpmw`](../lib/httpmw/)（server 和 hub 共用的部分：Host 與來源檢查、壓縮、內嵌的聊天介面和它的 CSP） |
 | 對話狀態 | [`lib/convstate`](../lib/convstate/)（emitter）、[`lib/conversation`](../lib/conversation/)、[`lib/transcript`](../lib/transcript/)、[`lib/agentstate`](../lib/agentstate/)（native agent 回報的值；末端套件） |
 | Agent | [`lib/native`](../lib/native/) 和每個 adapter 各一個套件（`claude`、`codex`、`pi`、`agy`、`demo`），以及 [`agentio`](../lib/native/agentio/)、[`jsonrpc`](../lib/native/jsonrpc/)、[`procutil`](../lib/native/procutil/)、[`nativetest`](../lib/native/nativetest/) |
-| 工作階段與花費 | [`lib/agentlog`](../lib/agentlog/)（每個 agent 一種紀錄格式）、[`lib/sessions`](../lib/sessions/)、[`lib/pricing`](../lib/pricing/) |
+| 工作階段與花費 | [`lib/agentlog`](../lib/agentlog/)（每個 agent 一種紀錄格式）、[`lib/sessions`](../lib/sessions/)、[`lib/pricing`](../lib/pricing/)、[`lib/drift`](../lib/drift/)（協定漂移） |
 | 供應商與帳號 | [`lib/provider`](../lib/provider/)、[`lib/providerproxy`](../lib/providerproxy/)、[`lib/providerlog`](../lib/providerlog/)、[`lib/accounts`](../lib/accounts/)、[`lib/agenthome`](../lib/agenthome/)、[`lib/procenv`](../lib/procenv/) |
 | 持久保存 | [`lib/statedb`](../lib/statedb/)（對話）、[`lib/hubdb`](../lib/hubdb/)（hub）、[`lib/writeretry`](../lib/writeretry/)、[`lib/atomicfile`](../lib/atomicfile/)、[`lib/filelock`](../lib/filelock/) |
 | 工作目錄 | [`lib/workspacefs`](../lib/workspacefs/)、[`lib/gitdraft`](../lib/gitdraft/)、[`lib/htmlpreview`](../lib/htmlpreview/)、[`lib/shellterm`](../lib/shellterm/) |
 | Webhook 與介面約定 | [`lib/webhook`](../lib/webhook/)、[`lib/instanceapi`](../lib/instanceapi/)（實例 ↔ hub）、[`lib/hostapi`](../lib/hostapi/)（launcher ↔ hub）、[`lib/handoff`](../lib/handoff/) |
-| Hub | [`lib/hub`](../lib/hub/) 與 [`activity`](../lib/hub/activity/)、[`providers`](../lib/hub/providers/)，[`lib/dispatch`](../lib/dispatch/)、[`lib/github`](../lib/github/)、[`lib/webpush`](../lib/webpush/)、[`lib/jsonapi`](../lib/jsonapi/)、[`lib/sse`](../lib/sse/)、[`lib/netguard`](../lib/netguard/)、[`lib/netaddr`](../lib/netaddr/) |
+| Hub | [`lib/hub`](../lib/hub/) 與 [`activity`](../lib/hub/activity/)、[`usage`](../lib/hub/usage/)、[`limits`](../lib/hub/limits/)、[`providers`](../lib/hub/providers/)、[`machinekeys`](../lib/hub/machinekeys/)，[`lib/dispatch`](../lib/dispatch/)、[`lib/github`](../lib/github/)、[`lib/webpush`](../lib/webpush/)、[`lib/jsonapi`](../lib/jsonapi/)、[`lib/sse`](../lib/sse/)、[`lib/netguard`](../lib/netguard/)、[`lib/netaddr`](../lib/netaddr/) |
 | Launcher | [`lib/host`](../lib/host/) |
 | 主機 | [`lib/userconfig`](../lib/userconfig/)、[`lib/registry`](../lib/registry/)、[`lib/selfupdate`](../lib/selfupdate/)、[`lib/logctx`](../lib/logctx/)、[`lib/util`](../lib/util/) |
 | 內部 | [`internal/version`](../internal/version/)、[`internal/protorecord`](../internal/protorecord/)（錄製的協定 fixture）、[`internal/docscheck`](../internal/docscheck/)、[`internal/changelog`](../internal/changelog/) |
@@ -101,8 +101,8 @@ flowchart TB
 - `cmd/hub`、`lib/hub` → `lib/instanceapi`、`lib/httpmw`：hub 不會連伺服器一起建置。
 - `lib/hub` → `lib/dispatch` → `lib/hostapi`、`lib/github`、`lib/jsonapi`：hub 不會連 launcher
   一起建置。
-- `cmd/host` → `lib/host` → `lib/hostapi`、`lib/instanceapi`、`lib/jsonapi`：launcher 不會連伺服器
-  或 hub 一起建置。
+- `cmd/host` → `lib/host` → `lib/hostapi`、`lib/instanceapi`、`lib/jsonapi`，以及為了主機用量的
+  `lib/sessions` 和 `lib/accounts`：launcher 不會連伺服器或 hub 一起建置。
 
 <a id="啟動與關閉"></a>
 
@@ -245,7 +245,10 @@ type Factory func(resume Resume) (Adapter, error)
   不能回頭呼叫對話。
 - **格式漂移。**每種紀錄格式只在一個地方解碼（[`lib/agentlog`](../lib/agentlog/)），adapter、歷史和
   花費共用。adapter 寬鬆地解碼協定：型別變了的欄位會略過，而不是丟掉整筆紀錄，因為弄丟回合結束會讓回合
-  永遠停在進行中。不認得的紀錄、變了的欄位和異常行為，各以 Warn 記錄一次，附上 CLI 版本。
+  永遠停在進行中。不認得的紀錄、變了的欄位、異常行為，以及工作階段紀錄檔中不認得的紀錄，都會交給
+  伺服器唯一的收集器（[`lib/drift`](../lib/drift/)），附上 agent、CLI 版本和簡短的 key。它保留 64 個
+  key 和各自的次數與時間，提供摘要的 `drift` 和 `GET /drift`，hub 再彙整整個機群；每個 key 第一次出現時
+  以 Warn 記錄，之後每小時最多一次。
 - **行程。**[`procutil`](../lib/native/procutil/) 在獨立的行程群組中啟動 agent，使用
   [`lib/procenv`](../lib/procenv/) 的環境。每個 agent 有一個迴圈 goroutine 讀取輸出並呼叫 Sink。停止
   agent 前，adapter 會中斷進行中的回合並最多等 3 秒，免得工作階段紀錄停在沒有結果的工具呼叫上。停止時
@@ -288,9 +291,10 @@ flowchart LR
 
 - **來源。**[`lib/provider`](../lib/provider/) 的 `Source` 先列出設定檔的供應商，再列出 hub 上 ID 不在
   設定檔裡的供應商。伺服器在 agent 啟動前先同步一次 hub 的供應商，之後每分鐘一次，對象是它加入的 hub
-  （啟動時的 webhook，或之後 `agentapi hub join` 寫入的；絕不是 `PUT /webhook` 設定的）。請求以 hub 的
-  secret 簽章；回應用從 secret 衍生的金鑰加密，並綁定請求的 nonce，無法重播。加入的 hub 改變時，它的
-  供應商會被移除，用著其中之一的 agent 會換回自己的供應商。
+  （啟動時的 webhook，或之後 `agentapi hub join` 寫入的；絕不是 `PUT /webhook` 設定的）。請求寫明主機，
+  以主機自己的金鑰簽章（還沒改用金鑰的主機用 hub 的共用 secret）；回應用從它衍生的金鑰加密，並綁定請求的
+  nonce，無法重播，別台主機的金鑰也打不開。加入的 hub 網址改變時，它的供應商會被移除，用著其中之一的 agent
+  會換回自己的供應商；同一個網址換了新金鑰則保留。
 - **代理。**agent 透過 [`lib/providerproxy`](../lib/providerproxy/) 呼叫供應商，永遠拿不到金鑰。代理在
   `127.0.0.1` 上監聽，每個行程有一個隨機 token；沒帶 token 的呼叫得到 401，不會送到任何供應商。它把
   `/<id>/anthropic/…` 和 `/<id>/openai/…` 轉送到供應商的 base URL 並加上金鑰，雙向串流，不跟隨重新導向。
@@ -348,7 +352,7 @@ Claude Code 和 Codex 把登入和狀態放在一個目錄中，可以用變數�
 - 使用者訊息開始一個任務；任務期間加入的訊息會 steer 它。agent 閒置且沒有開著的請求時，任務在 3 秒的
   寬限後結束，讓工作有機會繼續。結構化訊息送達時取得進行中任務的 `task_id`。
 - emitter 為同時監看多個實例的用戶端維護摘要：狀態、`attention`（agent 為什麼需要使用者）、標題、最新
-  任務、請求、佇列、用量、`spend` 和 `unread`。每次變更重算一次，只有內容不同時才把 `summary_update` 送到
+  任務、請求、佇列、用量、`spend`、`drift` 和 `unread`。每次變更重算一次，只有內容不同時才把 `summary_update` 送到
   `/events?only=summary`。伺服器每分鐘從工作階段紀錄算一次 `spend`，也依供應商分開；它的 `scope` 讓 hub
   把讀同一批紀錄的兩個實例只算一次。`POST /tasks/seen` 記錄用戶端最後一次顯示對話的時間。
 - [`lib/webhook`](../lib/webhook/) 像 `/events` 用戶端一樣訂閱 emitter，把它的事件轉成 `task.*`、
@@ -418,16 +422,28 @@ agent 的每一次替換，不論是誰發起的，也看得到更新模組登�
   `<checksum>/<name>`。每小時，以及對話清空之後，伺服器移除對話中沒有任何地方參照、且超過 7 天的上傳。
 
 hub 把狀態存在 `--state` 旁的一個 SQLite 資料庫，依它命名（預設的 `instances.json` 對應 `hub.db`），
-透過 [`lib/hubdb`](../lib/hubdb/) 存取。hub 的每個部分（實例、工作區段、活動、webhook 傳送 ID、設定、
+透過 [`lib/hubdb`](../lib/hubdb/) 存取。hub 的每個部分（實例、工作區段、活動、用量紀錄、用量上限、webhook 傳送 ID、設定、
 推播、供應商、派工）把狀態放在記憶體並標記變更。一個背景寫入器在一秒內把所有標記的部分寫進同一個交易，
 一起做的變更會一起提交。必須先保存才能回應的變更（供應商、新的推播金鑰、GitHub App）會立即寫入。文件
 帶有版本；版本不同或解析失敗的文件會讓 hub 停止，快取除外。同一時間只有一個 hub 能開啟資料庫。還沒有
 資料庫的 hub，旁邊有 5.17 之前的 hub 留下的 JSON 檔時會拒絕啟動（[儲存、備份與降版](hub.zh-TW.md#儲存備份與降版)）。
+hub 啟動時和每天會用 `VACUUM INTO` 把資料庫快照到旁邊的 `backups`，保留最近 7 天和 4 週各自最新的一份，
+每次快照後送給瀏覽器 `backup` 事件；`agentapi hub restore` 在持有資料庫鎖的情況下，用 SQLite 的 backup
+API 把快照複製回去。實例的 `--state-db` 沒有備份：它只存一段對話，agent 自己的工作階段紀錄也有保存。
 
 - 推播的 VAPID 金鑰在第一次啟動時產生，所以訂閱在重新啟動後仍然有效。裝置隨續期它的 session 結束，或在
   hub 的 token 改變時失效。在設定中移除的裝置會被拒絕，直到它的頁面再次開啟推播。最多保留 50 個裝置。
 - 活動保留最多一年、以小時計的工作時間和花費，每個區段只加一次，另有依 UTC 日期、agent 類型、專案和派工
   計數分開的明細。
+- 用量紀錄（[`lib/hub/usage`](../lib/hub/usage/)）保存每個花費 scope 依模型供應商和模型分開的花費，以及
+  每個實例的工作時間：兩週內逐小時，之後兩年內逐 UTC 日期（`usage_*` 資料表，schema 2）。每個 scope
+  會從實例的 `GET /spend/history` 補一次 hub 自己記錄之前的日子。每一列都有 `source`（`instance`、
+  `backfill` 或 `launcher`），scope 也記下它的主機：主機的 launcher 會回報這台主機的每個 scope
+  （`POST /api/usage/report`），雜湊和在該目錄執行的實例相同（`sessions.Store.SpendScope`），所以不論
+  誰回報，一個 scope 的一個小時只有一列。`usage_machines`（schema 4）記錄每台主機的 launcher 最後一次
+  回報的時間。
+- 用量上限保留每個訂閱帳號最近一次由摘要回報的各個時段、使用它的實例，以及 30 天的取樣，每個時段每 10
+  分鐘最多一筆。
 
 launcher 把 job 存在 `~/.agentapi/jobs.json`，透過 `lib/atomicfile` 整份寫入；檔案損壞或版本不同時
 launcher 會停止。
@@ -517,16 +533,21 @@ diff 和「變更」分頁（[`lib/gitdraft`](../lib/gitdraft/)）從不執行 r
   送出會造成改動的請求時，除非那個來源列在清單上，否則一律拒絕；server 和 hub 都以同樣方式檢查 WebSocket
   升級請求。這些檢查在 [`lib/httpmw`](../lib/httpmw/)。
 - server、hub 和 launcher 給用戶端 10 秒送完請求標頭，閒置 2 分鐘的 keep-alive 連線會關閉。hub 以
-  secret 簽章、不需要 session 的路由也只給 10 秒送完 body。
+  主機金鑰簽章、不需要 session 的路由也只給 10 秒送完 body。
 - 上傳的檔案存放在私有目錄，只回傳圖片。工作目錄和暫存目錄以外的檔案無法開啟。
 - webhook 會把設定要送的事件（包括對話）送到它的網址，而 `PUT /webhook` 可以修改網址；它的 HMAC
   secret 只能寫入、無法讀回。
 - 透過 API 更新預設關閉，要用 `--allow-update` 開啟。它只安裝這個平台最新的正式發行版，並以發行版的
   `checksums.txt` 檢查，請求無法指定版本或網址。Tendyard 從不執行 `sudo`。
-- hub 持有實例的 API token，只會送到以它的 secret 簽章的事件（timestamp 和 body 的 HMAC，不超過 10 分鐘，
+- 每台主機用自己的金鑰簽章（[`lib/hub/machinekeys`](../lib/hub/machinekeys/)，
+  [規格](specs/machine-credentials.md)），金鑰由 `agentapi hub join --code` 以加入碼取得，`rotate` 更換；
+  hub 只用請求所聲稱主機的金鑰檢查事件、供應商同步和 token 請求，拒絕已撤銷的主機，並在
+  `--refuse-shared-secret` 之前接受沒有金鑰的主機用共用的 `--secret`。hub 把金鑰（HMAC 需要原值）存在
+  資料庫，加入碼則只存雜湊。
+- hub 持有實例的 API token，只會送到有簽章的事件（timestamp 和 body 的 HMAC，不超過 10 分鐘，
   每次傳送只處理一次）或已登入者加入的實例網址。代理只轉送到已連上的實例。事件只能搬動 hub 確定網址已
-  失效的實例。每台加入的主機都有同一個 secret，所以任何一台仍然可以把新的實例 ID 指向自己的位址，拿到
-  `--instance-token`；每台主機各用一把金鑰才能根除。job 的 Tendyard 改用它的 launcher 的 token，只會送給
+  失效、而且屬於簽章主機的實例。一台主機的金鑰仍然可以把這台主機的新實例 ID 指向自己的位址，拿到
+  `--instance-token`。job 的 Tendyard 改用它的 launcher 的 token，只會送給
   位在那個 job 所在主機位址上的實例。
 - 派工只採計 job 目前這次執行送來的 `task.*` 事件，而且 hub 要在那次執行所在主機的位址上讀到它。hub 只
   呼叫 http 或 https、不含帳密的實例、launcher 和推播服務網址，絕不連 link-local 或未指定位址，loopback
@@ -537,11 +558,11 @@ diff 和「變更」分頁（[`lib/gitdraft`](../lib/gitdraft/)）從不執行 r
   30 天有效。`POST /api/session/revoke-all` 把 epoch 往前推，不必換 token 就結束所有 session。同一個位址
   10 分鐘內送錯 10 次 token 會得到 429。代理會移除瀏覽器的 cookie 以及 `Authorization`、`Origin`、
   `Referer`、`Sec-Fetch-*` 標頭，也會移除實例的 `Set-Cookie`，在每個回應加上
-  `Content-Security-Policy: sandbox`，並拒絕修改實例的 webhook。已登入的瀏覽器只能從設了 token 的 hub
-  取得 hub 的 secret（`GET /api/join`）。
+  `Content-Security-Policy: sandbox`，並拒絕修改實例的 webhook。已登入的瀏覽器可以產生加入碼，只能從設了
+  token、而且仍接受共用 secret 的 hub 取得它（`GET /api/join`）。
 - 模型供應商的金鑰放在設定檔（其他人讀得到時 Tendyard 會警告）和 hub 的資料庫（0600）。hub 的 API 從不
-  回傳金鑰；同步只回應以 hub secret 簽章的請求，並以從 secret 衍生的金鑰用 AES-256-GCM 加密。持有 secret
-  的每台主機都拿得到每一把金鑰。agent 永遠拿不到金鑰：它帶著這個行程的 token，透過供應商代理呼叫供應商。
+  回傳金鑰；同步只回應以主機金鑰（或共用 secret）簽章的請求，並以從它衍生的金鑰用 AES-256-GCM 加密。
+  每台加入的主機都拿得到每一把金鑰。agent 永遠拿不到金鑰：它帶著這個行程的 token，透過供應商代理呼叫供應商。
   同一個使用者底下的行程可以讀到這個 token，在 Tendyard 執行期間使用代理，但看不到金鑰。
 - 上層 agent 工作階段會為它執行的指令設定環境變數（包含機密資訊）；agent 不會繼承這些變數，也不會拿到
   Tendyard 的機密：API token、webhook 與 hub 的 secret 和 token（[`lib/procenv`](../lib/procenv/)）。
@@ -592,7 +613,7 @@ Tendyard 從另一個 agent 工作階段中啟動時，會先清除繼承的工�
 | --- |
 | `PI_CODING_AGENT` |
 | `AI_AGENT` |
-| Tendyard 的機密：`AGENTAPI_*_TOKEN` 與 `AGENTAPI_*_SECRET`（`AGENTAPI_API_TOKEN`、`AGENTAPI_WEBHOOK_SECRET`、`AGENTAPI_HUB_SECRET`、`AGENTAPI_HUB_TOKEN`、`AGENTAPI_HUB_INSTANCE_TOKEN`、`AGENTAPI_GENERATED_API_TOKEN`） |
+| Tendyard 的機密：`AGENTAPI_*_TOKEN` 與 `AGENTAPI_*_SECRET`（`AGENTAPI_API_TOKEN`、`AGENTAPI_WEBHOOK_SECRET`、`AGENTAPI_HUB_SECRET`、`AGENTAPI_HUB_TOKEN`、`AGENTAPI_HUB_INSTANCE_TOKEN`、`AGENTAPI_GENERATED_API_TOKEN`），以及 `AGENTAPI_HUB_JOIN_CODE` |
 
 `CLAUDE_CONFIG_DIR`、`CODEX_HOME`、`PI_CODING_AGENT_DIR` 與 `ANTHROPIC_*` 等設定會保留。
 清除之後，Claude Code adapter 會再設定它的協定需要的 `CLAUDE_CODE_ENTRYPOINT=sdk-cli`

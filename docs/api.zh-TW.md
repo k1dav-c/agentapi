@@ -164,13 +164,14 @@ Tendyard，用[Handoff 把待處理請求交給其他用戶端回覆](#人工回
   `server_id`、主機、port、目錄、agent 與 `url`）、`status`、`lifecycle`，以及取自工作階段名稱
   或最新提示開頭的 `title`。另外包含最新[任務把每個提示與它啟動的工作放在一起](#任務)、任務數、`pending_requests`、最早的待處理
   `request`（類型、標題和 agent 提出的時間）、`queued_messages`、
-  `login_required`、`limit_stop`、`retry_wait`、`usage`（context window 與帳號用量限制）。
+  `login_required`、`limit_stop`、`retry_wait`、`usage`（context window、帳號用量限制，以及使用訂閱的
+  [Claude Code 和 Codex](agents.zh-TW.md#context-與用量限制) 所用的 `account`）。
   Claude Code、Codex 和 Pi 另有 `spend`：agent 在工作目錄裡所有工作階段最近 24 小時（`day_usd`）
   和 7 天（`week_usd`）換算成 API 價格的金額，每分鐘從紀錄檔重新計算一次，並附上同一批呼叫的 token
   （`day_tokens` 和 `week_tokens`：`input`、`output`、`cache_write`、`cache_read` 和合計 `total`）、
   金額最後變動的時間（`updated_at`）、`scope`，以及這些金額的每小時明細（`hours`：最近
-  25 小時中有呼叫的每一小時，含 UTC 的開始時間、`usd` 和 `tokens`；hub 的[活動](hub.zh-TW.md#活動)
-  會保留一年）。同一台主機上，同一個 agent 在同一個目錄的 Tendyard 回報的是同一批
+  25 小時中有呼叫的每一小時，含 UTC 的開始時間、`usd`、`tokens`，以及依模型供應商和模型分開的
+  `models`；hub 的[活動](hub.zh-TW.md#活動)會保留一年，[用量紀錄](hub.zh-TW.md#趨勢)保留兩年）。同一台主機上，同一個 agent 在同一個目錄的 Tendyard 回報的是同一批
   工作階段，`scope` 也相同：加總多個實例的用戶端每個 scope 只算一次。`update` 則說明用戶端
   能不能[更新這個實例](#透過-api-更新)，以及更新進行到哪裡；`agent_cli` 則有 agent CLI 的版本，以及
   [它的更新](#更新-agent-cli)進行到哪裡。Claude Code 和 Codex 的摘要還有
@@ -178,7 +179,11 @@ Tendyard，用[Handoff 把待處理請求交給其他用戶端回覆](#人工回
   代理回應得如何：`provider`、`requests`、`failures`（沒有回應、5xx、429、回應中途斷掉）、
   `client_errors`（其他 4xx）、`first_byte_p50_ms` 與 `first_byte_p95_ms`（最近 100 次非失敗的回應）、
   `last_success_at` 和 `last_failure`（`at`、`kind`、`status`、`message`），每 30 秒計算一次；
-  `GET /settings` 在每個供應商的 `health` 也有相同的內容。
+  `GET /settings` 在每個供應商的 `health` 也有相同的內容。`drift` 列出
+  [協定漂移](agents.zh-TW.md#協定漂移)：Tendyard 啟動以來，agent CLI 送出或工作階段紀錄檔中
+  這個 Tendyard 看不懂的內容，每筆有 `kind`、`agent`、`version`、`key`、`count`、`first_seen` 和
+  `last_seen`。沒有漂移時省略；新的 key 會立刻出現，同一個 key 再次出現最多每 30 秒更新一次。
+  `GET /drift` 為實例自己的用戶端回傳同樣的清單（`drift`，沒有時是空陣列）。
 - `attention` 依優先順序標示需要使用者處理的原因：`login`、`request`（核准、提問或計畫）、
   `limit`（用量限制使回合停止）、`exited`，或 `none`。
 - `GET /events?only=summary` 在連線時及摘要變動時送出 `summary_update`，另有心跳。
@@ -215,7 +220,7 @@ workspace），並透過私有網路（例如你自己的 VPN）連到它和各�
 狀態、各個 token、疑難排解和 hub 的 API，見 [hub 指南](hub.zh-TW.md)。
 
 ```bash
-agentapi hub serve --token "$HUB_TOKEN" --secret "$HUB_SECRET" --instance-token "$AGENTAPI_TOKEN"
+agentapi hub serve --token "$HUB_TOKEN" --instance-token "$AGENTAPI_TOKEN"
 ```
 
 ![hub：左側是所有 agent，右側是需要你處理的總覽，每個請求一張卡片](screenshots/hub-desktop.png)
@@ -229,7 +234,7 @@ agentapi hub serve --token "$HUB_TOKEN" --secret "$HUB_SECRET" --instance-token 
 
 - Tendyard 用 [`agentapi hub join`](#加入-hub) 加入：hub 收到它們有簽章的 `instance.*` 事件就會新增實例，
   hub 再以一條連線追蹤每個實例的[摘要串流](#監看多個實例)。`+` 備有讓主機加入的指令，已填好 hub 的位址
-  和 secret，另附給那台主機上 agent 的提示；也可以在那裡輸入網址（和 token）手動加入。每一列的 `⋯`
+  和加入碼，另附給那台主機上 agent 的提示；也可以在那裡輸入網址（和 token）手動加入。每一列的 `⋯`
   選單可以把實例釘選在最上方、放進自己建立的群組、把它正在等的事
   靜音到改變為止（例如不打算處理的登入），或移除已停止、連不到的實例。Offline 狀態格和篩選可以一次
   移除所有已停止的實例。
@@ -242,13 +247,16 @@ agentapi hub serve --token "$HUB_TOKEN" --secret "$HUB_SECRET" --instance-token 
   [`agentapi host`](cli.zh-TW.md#agentapi-host) 才能接 issue。
 - hub 透過自己開啟實例（`/i/<id>/...`），以實例的 API token（`--instance-token`，或加入時給的）
   取代你的憑證。瀏覽器不會拿到實例的 token，也不會直接連到實例，所以實例不必為它設定 CORS。
-- 只接受以 `--secret` 簽章、不超過 10 分鐘而且帶有 delivery ID 的事件，已處理過的傳送一律忽略：
+- 只接受以事件所寫主機的金鑰簽章（每台主機加入時取得自己的金鑰；6.1 之前架設的 hub 在
+  `--refuse-shared-secret` 之前也接受共用的 `--secret`）、不超過 10 分鐘而且帶有 delivery ID 的事件，已處理過的傳送一律忽略：
   事件裡的網址就是 hub 送出實例 token 的地方。hub 正在追蹤的實例和手動加入的實例，事件都改不了
   它們的網址；事件能做什麼，見 [hub 指南](hub.zh-TW.md#token-與安全性)。
 - hub 連不到、又錯過三次 heartbeat（預設 3 分鐘）的實例，例如 workspace 被強制關掉的，視為已停止；
   它下一次送 heartbeat 時就會回來。
 - 總覽加總所有 agent 最近 24 小時和 7 天的花費、token 和工作時間；[活動](hub.zh-TW.md#活動)卡片
-  像 GitHub 的貢獻圖一樣，依工作時間、token 或花費替最近一年的每一天上色。每張卡片都能收合成一行。
+  像 GitHub 的貢獻圖一樣，依工作時間、token 或花費替最近一年的每一天上色。[趨勢](hub.zh-TW.md#趨勢)卡片
+  顯示最多一年內每天的花費或 token，可依 agent、主機、供應商、模型或群組分開，資料來自 hub 保留兩年的
+  用量紀錄。每張卡片都能收合成一行。
 - 實例、我的最愛、最近一年的活動和其他狀態都保存在 `--state` 旁的一個 SQLite 資料庫，預設是
   `~/.agentapi/hub/hub.db`（`--state <name>.json` 則是 `<name>.db`；只有擁有者能讀取），重新啟動後仍記得（見[儲存、備份與降版](hub.zh-TW.md#儲存備份與降版)）。
 - `--port`（預設 3290）和 `--bind`（例如 VPN 位址）設定監聽位置。請用 HTTPS 提供，或只開在私有
@@ -268,10 +276,12 @@ agentapi hub serve --token "$HUB_TOKEN" --secret "$HUB_SECRET" --instance-token 
 
 ```bash
 sudo agentapi update   # 最新版才會讀設定檔
-agentapi hub join http://hub.vpn:3290/hooks --secret "$HUB_SECRET" --public-url 'http://{ip}:{port}'
+read -rs AGENTAPI_HUB_JOIN_CODE && export AGENTAPI_HUB_JOIN_CODE   # hub 頁面上的加入碼
+agentapi hub join http://hub.vpn:3290/hooks --public-url 'http://{ip}:{port}'
 ```
 
-`join` 會把 hub 的 webhook（`webhook-url`、`webhook-secret`、`webhook-events`、`public-url`）寫進
+`join` 用加入碼換取這台主機自己的金鑰（兩端各自推導，不在網路上傳送），再把 hub 的 webhook
+（`webhook-url`、存放這把金鑰的 `webhook-secret`、`webhook-events`、`public-url`）寫進
 `~/.agentapi/config.yaml`，這個使用者的每個 `agentapi server` 啟動時都會讀取；同時套用到正在執行、
 已登記的 Tendyard：它們會立刻送 `instance.heartbeat` 給 hub。重新啟動（例如 workspace 重開）後，
 Tendyard 會依設定檔送出 `instance.started`。`--public-url` 是 hub 連回它們的網址，`{port}` 和
@@ -279,10 +289,11 @@ Tendyard 會依設定檔送出 `instance.started`。`--public-url` 是 hub 連�
 執行期間會重新查詢：DHCP 給了主機新位址時，下一次 heartbeat 就會帶著它，hub 也會跟著改用。
 `agentapi hub status` 顯示 hub 以及每個執行中的實例回報到哪裡；`agentapi hub leave` 會移除 hub。
 加上 `--allow-update` 時，hub 也能[更新它們](#透過-api-更新)。
-`join` 會先送給 hub 一個有簽章的測試事件，hub 沒收下就停止（連不到、被登入頁擋住，或 secret 不同）；
+`join` 會先送給 hub 一個有簽章的測試事件，hub 沒收下就停止（連不到、被登入頁擋住，或加入碼被拒絕）；
 hub 還沒啟動時，可以用 `--no-check` 略過。
-hub 的頁面已經備好這行指令：`+` 會填好 hub 的位址，設了 token 的 hub 也會填好 secret，旁邊還有一段
-提示，讓那台主機上的 agent 替你加入。hub 啟動時也會在 log 裡為它的每個位址寫下這行指令，但不含 secret。
+hub 的頁面已經備好這行指令：`+` 會填好 hub 的位址和新的加入碼，旁邊還有一段
+提示，讓那台主機上的 agent 替你加入。hub 啟動時也會在 log 裡為它的每個位址寫下這行指令，但不含加入碼。
+`agentapi hub rotate` 會替主機換一把新金鑰。
 也可以用 [agentapi-hub-join skill](../skills/agentapi-hub-join/SKILL.md) 交給 agent 處理，安裝方式見
 [hub 指南](hub.zh-TW.md#3-讓每台主機的-agentapi-加入)。
 
@@ -529,6 +540,7 @@ hub，或 `agentapi hub join` 寫入的 hub。
 | `GET /title` | 工作階段的可讀標題 |
 | `GET /events` | Server-sent events；`?sync=1` 會在重新連線時增量重播，並送出任務與佇列的更新；`?only=summary` 只送摘要 |
 | `GET /summary` | 監看多個實例的用戶端要顯示的內容：instance、狀態、attention、標題、最新任務、請求、佇列、用量；見[每個實例一條摘要串流即可集中監看](#監看多個實例) |
+| `GET /drift` | [協定漂移](agents.zh-TW.md#協定漂移)：agent CLI 送出或工作階段紀錄檔中這個 Tendyard 看不懂的內容，依 agent、版本、類型和 key 列出 |
 | `GET /tasks` | 對話的[任務把每個提示與它啟動的工作放在一起](#任務)，預設是最近 20 個：你的每則訊息和 agent 處理它的回合 |
 | `POST /tasks/seen` | 替所有用戶端把任務標為已讀：摘要的 `unread` 會是 false，直到下一個任務結束 |
 | `GET /workspace` | Tendyard 在 Coder workspace 中執行時，該 workspace 的網址 |
@@ -558,6 +570,7 @@ hub，或 `agentapi hub join` 寫入的 hub。
 | `POST /retry`、`DELETE /retry` | 立刻再試因暫時性 API 錯誤失敗的回合；取消重試，讓排隊中的訊息送出 |
 | `GET /sessions` | agent 在工作目錄中的工作階段（Claude Code、Codex、Pi），以及各自的花費和總額，依模型、小時和[模型供應商](agents.zh-TW.md#工作階段花費)（附名稱）分開 |
 | `GET /cost` | 目前開啟的工作階段的花費和它的模型呼叫（Claude Code、Codex、Pi） |
+| `GET /spend/history?days=&before=` | 工作目錄裡的工作階段每個有呼叫的 UTC 日期的花費，依模型供應商和模型分開，回溯到紀錄檔所及且不超過 `days`（預設 731，最多 3660），附上和摘要相同的 `scope`；有 `before` 時只算它之前那些小時的呼叫。hub 為它的[用量紀錄](hub.zh-TW.md#趨勢)對每個 scope 讀一次（Claude Code、Codex、Pi） |
 | `GET /subagents`、`GET /subagents/{id}` | agent 在工作階段中執行過的 sub agent，以及其中一個的任務和訊息（Claude Code、Codex） |
 | `POST /sessions/{id}/resume` | 開啟其中一個，或它的副本（`{"fork": true}`），取代目前的對話 |
 | `POST /agent/update`、`DELETE /agent/update` | [更新 agent 的 CLI](#更新-agent-cli)，並在 agent 閒置時或立刻在原本的工作階段上重新啟動它（需要 `--allow-update`）；取消正在等待的更新 |

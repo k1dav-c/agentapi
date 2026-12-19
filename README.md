@@ -85,6 +85,8 @@ has the complete commit history.
   [restarts in place](docs/cli.md#agentapi-restart). Opted-in machines also accept
   [updates through the API](docs/api.md#updating-through-the-api), including from the hub, and
   [update the agent's CLI](docs/agents.md#updating-the-agent-cli) without losing the conversation.
+  The hub shows [protocol drift](docs/hub.md#protocol-drift): what a new CLI version sends that
+  Tendyard doesn't understand yet.
 
 **The chat keeps agent interaction in one place**
 

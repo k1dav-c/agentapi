@@ -1,5 +1,80 @@
 # Changelog
 
+## Unreleased
+
+### Upgrading
+
+- Machines now join a hub with a join code and get a key of their own; the shared `--secret` is
+  deprecated. A hub keeps accepting it from machines without a key, and logs which ones, until it
+  runs with `--refuse-shared-secret`. Update the hub, then every machine's Tendyard and launcher,
+  then run `agentapi hub join --code` on each machine (see "Moving machines to their own keys" in
+  docs/hub.md) before refusing the secret.
+- The hub database moves to schema 4 (usage history, usage limits, launcher reports); the hub copies
+  it first as `hub-<UTC time>-before-v4.db`. A hub before 6.1 refuses the new schema: to go back,
+  restore that copy.
+- The hub's emails of the subscription accounts are kept in hub.db and shown to signed-in users.
+
+### Features
+
+- Hub: Hub settings → Machines lists each machine's key, when it last signed, and the machines
+  still on the shared secret, with Revoke and a join code per machine. The Add dialog makes a join
+  code instead of showing the secret.
+- `agentapi hub join --code` (or `AGENTAPI_HUB_JOIN_CODE`) and `agentapi hub rotate`; the launcher
+  picks up a new key without a restart. `agentapi hub serve --refuse-shared-secret`; `--secret` is
+  no longer required.
+- The hub backs up its database: a snapshot when it starts and every day, in
+  `~/.agentapi/hub/backups/hub-<UTC time>.db` (0600, in a 0700 directory), keeping the newest of
+  each of the last 7 days and 4 weeks (`--backup-interval`, `0` turns it off, `--backup-dir`,
+  `--backup-keep-days`, `--backup-keep-weeks`). A failing backup is retried within the hour and
+  shows on the overview.
+- Before a new version changes the hub database's schema, the hub copies it as
+  `hub-<UTC time>-before-v<N>.db` in its backups directory, and doesn't start if that copy fails
+  unless backups are off. Rotation never removes these copies.
+- `agentapi hub restore <snapshot>` puts a snapshot back while the hub is stopped. It refuses while
+  the hub runs or for a snapshot of a newer hub, and keeps the replaced database as
+  `hub.db.before-restore-<UTC time>`.
+- Protocol drift reaches the hub: instances collect what the agent CLI sends, or its session logs
+  hold, that Tendyard doesn't understand, and report it as the summary's `drift` and in
+  `GET /drift`. The hub's overview has a Protocol drift card grouped by agent and CLI version, rows
+  whose agent has drift get a mark, and the chat's Session tab notes it. Warn logs are
+  rate-limited per key. native-demo simulates drift for a message with the word `drift`.
+- Hub: a Trends card with up to a year of spend and tokens, day by day, split by agent, machine,
+  provider, model or group, with a calendar heatmap, the cache hit rate, work time and CSV export
+  (`GET /api/usage/history`). The hub keeps each scope's usage by provider and model in its
+  database (hours for two weeks, then days for two years), and fills in the days before it started
+  from each instance's new `GET /spend/history`, so usage outlives the agents' pruned session logs.
+  The summary's spend hours list their models (`models`).
+- Hub: a Limits card with each subscription account's usage limits side by side (5-hour, weekly and
+  per-model windows), when each resets, who uses the account, and 14 days of history per window
+  (`GET /api/accounts/limits`). Instances report which account their agent runs on as
+  `usage.account` (Claude Code and Codex; Antigravity CLI counts one account per machine).
+- The launcher (`agentapi host`) reports the usage of every Claude Code, Codex and Pi session on its
+  machine, including those run outside Tendyard and each `agentapi account`'s, every 5 minutes,
+  signed with the machine's key (`POST /api/usage/report`): per directory its name, cost and
+  tokens, never prompts or paths. Trends shows directories without an instance as outside Tendyard,
+  the Spend and Tokens cards' By machine rows add them (all sessions), and Machines shows when each
+  machine last reported. `agentapi host serve --no-usage-report` turns it off.
+
+### Bug fixes
+
+- Codex's CLI version reads `0.177.4` instead of its whole user-agent string.
+
+### Security
+
+- The hub checks every event, provider sync and launcher token request with the key of the machine
+  it claims: one machine can no longer add, move or stop another's instances, take a token for
+  another's job, or open the model providers sealed for another. Revoked machines are refused.
+- `AGENTAPI_HUB_JOIN_CODE` is kept out of the agents' environment.
+
+### Internal
+
+- New packages `lib/drift`, `lib/hub/machinekeys`, `lib/hub/usage` and `lib/hub/limits`; the spend
+  scope and sums moved into `lib/sessions` so instances and the launcher share them; spec in `docs/specs/machine-credentials.md`.
+- A test checks that each agent's adapter factory only builds its adapter, since the conversation
+  calls it with its lock held.
+- A test runs the hub page's parsers over summaries and events captured from 5.20.0 and current
+  instances, so a renamed or newly required field fails CI.
+
 ## v6.0.0
 
 ### Upgrading

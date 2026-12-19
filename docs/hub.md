@@ -39,8 +39,8 @@ The [HTTP API guide](api.md#running-a-hub) has the short version.
 The hub and the Tendyard instances reach each other over a network you control, such as your own VPN. The
 hub never has to be on the public internet.
 
-1. A Tendyard instance joins with its webhook. `agentapi hub join` writes the hub's address and secret into
-   `~/.agentapi/config.yaml`, which every `agentapi server` of that user reads when it starts. Each
+1. A Tendyard instance joins with its webhook. `agentapi hub join` writes the hub's address and the
+   machine's own key into `~/.agentapi/config.yaml`, which every `agentapi server` of that user reads when it starts. Each
    Tendyard then sends signed `instance.started`, `instance.heartbeat` (every minute) and
    `instance.stopped` events, and the hub adds, updates or stops the instance (`instance.stopped`
    doesn't stop one added by hand: the hub keeps trying it). An instance the hub can't reach that also
@@ -81,16 +81,20 @@ The example uses three made-up names: the hub runs on `hub.vpn`, the Tendyard in
 
 ### 1. Separate credentials protect sign-in, events and instance access
 
-You need up to three values. Keep them out of shell history and repositories, for example in your
+You need up to two values. Keep them out of shell history and repositories, for example in your
 password manager:
 
 ```bash
 openssl rand -hex 32   # HUB_TOKEN: what you sign in with
-openssl rand -hex 32   # HUB_SECRET: what the instances sign their events with
 ```
 
-The third is the Tendyard instances' own API token (`--api-token`), if they run with one. The hub sends it
-to them. All instances can share one, or an instance added by hand can have its own.
+The second is the Tendyard instances' own API token (`--api-token`), if they run with one. The hub
+sends it to them. All instances can share one, or an instance added by hand can have its own.
+
+Each machine gets a key of its own when it joins, with a join code from the hub's page (step 3), so
+the hub needs no secret of its own. A hub set up before 6.1 has a shared secret (`HUB_SECRET`,
+`--secret`) on every machine; [Moving machines to their own keys](#moving-machines-to-their-own-keys)
+says how to retire it.
 
 <a id="2-run-the-hub"></a>
 
@@ -99,24 +103,23 @@ to them. All instances can share one, or an instance added by hand can have its 
 Pick a machine that stays up and that both the Tendyard instances and your phone can reach over the VPN:
 
 ```bash
-agentapi hub serve --bind hub.vpn --token "$HUB_TOKEN" --secret "$HUB_SECRET" \
-  --instance-token "$AGENTAPI_TOKEN"
+agentapi hub serve --bind hub.vpn --token "$HUB_TOKEN" --instance-token "$AGENTAPI_TOKEN"
 ```
 
 It listens on port 3290 and keeps the instances, and the rest of its state, in one SQLite database,
 `~/.agentapi/hub/hub.db`, so it still knows them after a restart. It writes a change within a second,
-and when it stops ([Storage, backup and downgrade](#storage-backup-and-downgrade)).
+and when it stops, and snapshots the database daily into `~/.agentapi/hub/backups`
+([Storage, backup and downgrade](#storage-backup-and-downgrade)).
 `--bind` limits it to the VPN interface; leave it out to listen everywhere. The values can come
-from `AGENTAPI_HUB_TOKEN`, `AGENTAPI_HUB_SECRET` and `AGENTAPI_HUB_INSTANCE_TOKEN` instead of
-flags.
+from `AGENTAPI_HUB_TOKEN` and `AGENTAPI_HUB_INSTANCE_TOKEN` instead of flags.
 
 Once it listens, the hub logs the `agentapi hub join` command for each address machines may reach
 it at: the `--bind` address, or else each address of the machine, private networks first, then
-CGNAT ones such as Tailscale's. Containers' and bridges' interfaces don't count. The log leaves out
-the secret: `join` takes it from `AGENTAPI_HUB_SECRET`.
+CGNAT ones such as Tailscale's. Containers' and bridges' interfaces don't count. The command needs
+a join code from the hub's page, which `join` takes from `AGENTAPI_HUB_JOIN_CODE`.
 
 ```text
-level=INFO msg="To join a machine, run this on it with AGENTAPI_HUB_SECRET set to the hub's secret" interface=eth0 command="agentapi hub join http://192.168.1.20:3290/hooks --public-url 'http://{ip}:{port}'"
+level=INFO msg="To join a machine, run this on it with AGENTAPI_HUB_JOIN_CODE set to a join code from the hub's page" interface=eth0 command="agentapi hub join http://192.168.1.20:3290/hooks --public-url 'http://{ip}:{port}'"
 ```
 
 To keep it running, start it the way the machine starts its other services. A systemd user unit,
@@ -133,7 +136,7 @@ Restart=on-failure
 WantedBy=default.target
 ```
 
-`agentapi-hub.env` holds the three `AGENTAPI_HUB_*` variables; make it readable by its owner only.
+`agentapi-hub.env` holds the `AGENTAPI_HUB_*` variables; make it readable by its owner only.
 
 After an update, restart the hub this way too (`systemctl --user restart agentapi-hub`). The
 Tendyard instances restart in place with `agentapi update --restart` or
@@ -147,19 +150,23 @@ machine allows it.
 
 ### 3. Join each machine once to register its instances
 
-On every machine whose Tendyard instances the hub should watch, once:
+On every machine whose Tendyard instances the hub should watch, once, with a join code from the
+hub's page:
 
 ```bash
 sudo agentapi update
-agentapi hub join http://hub.vpn:3290/hooks --secret "$HUB_SECRET" \
-  --public-url 'http://{ip}:{port}'
+read -rs AGENTAPI_HUB_JOIN_CODE && export AGENTAPI_HUB_JOIN_CODE
+agentapi hub join http://hub.vpn:3290/hooks --public-url 'http://{ip}:{port}'
 ```
 
-The hub's page has this command ready, with the hub's address and secret filled in, and a prompt
-for an agent on the machine: [The Add dialog prepares commands for joining a machine](#joining-a-machine-from-the-page).
+The hub's page has this command ready, with the hub's address and a new join code filled in, and a
+prompt for an agent on the machine: [The Add dialog prepares commands for joining a machine](#joining-a-machine-from-the-page).
 
-- `join` first sends the hub a signed test event and stops if the hub doesn't take it (unreachable, a
-  sign-in page in the way, or another secret); see the [reference](#agentapi-hub-join-leave-status).
+- `join` trades the code for a key of this machine's own, which its instances and launcher sign
+  with. A code works once, within an hour; the key never crosses the network: both sides derive it.
+- `join` then sends the hub a signed test event and stops if the hub doesn't take it (unreachable, a
+  sign-in page in the way, or a code the hub refused); see the
+  [reference](#agentapi-hub-join-leave-status).
 - `join` writes the hub into `~/.agentapi/config.yaml`. Every `agentapi server` of this user reads
   that file when it starts, so Tendyard instances started by a script with fixed flags, such as a Coder
   workspace's start script, join without a change to the script. Flags and `AGENTAPI_*` variables
@@ -195,11 +202,10 @@ agentapi list         # the instances running here and what each one's summary s
 
 An agent on the machine can do this step for you. The
 [agentapi-hub-join skill](../skills/agentapi-hub-join/SKILL.md) has Claude Code check that the hub
-answers, and ask you for the hub's URL, its secret, this machine's address and
-whether the hub may update this machine's Tendyard instances. It then joins and checks where each instance
-reports. It never
-restarts a Tendyard instance or prints the secret, and asks before it runs anything with `sudo`. Install it
-on that machine:
+answers, and ask you for the hub's URL, a join code, this machine's address and whether the hub may
+update this machine's Tendyard instances. It then joins and checks where each instance reports. It
+never restarts a Tendyard instance or prints the code or the key, and asks before it runs anything
+with `sudo`. Install it on that machine:
 
 ```bash
 mkdir -p ~/.claude/skills/agentapi-hub-join
@@ -257,24 +263,54 @@ the token.
 
 ### The overview shows what needs attention and where work runs
 
-![The overview: how many need you, a tile per state, and a card for each request](screenshots/hub-desktop.png)
+![The overview: how many need you, a tile per state, then the Limits card with three accounts and the Spend card](screenshots/hub-desktop.png)
 
 With no agent open, the right side says how many agents need you and why. A tile per state (need
 you, working, finished unseen, offline) counts them; pick one to filter the list by that state,
 keeping the agents picked ([below](#the-list)). Below, a card per
 agent that needs you names what it waits for (the approval's command, the question, the login, the
-usage limit) and since when, with **Answer** or **Open**. Running agents show their prompt and how
+usage limit) and since when, with **Answer** or **Open**. While the hub's
+[backups](#storage-backup-and-downgrade) fail, an amber line under the heading says so, and why. Running agents show their prompt and how
 long they've run; finished ones you haven't seen show their title. Between the tiles and these cards
-are the [Spend](#spend), [Tokens](#token-usage), [Providers](#provider-usage), [Work time](#work-time)
-and [Activity](#activity) cards; at the bottom, the [Versions](#versions) card counts the Tendyard versions the agents run.
+are the [Limits](#usage-limits), [Spend](#spend), [Tokens](#token-usage), [Providers](#provider-usage), [Work time](#work-time),
+[Activity](#activity) and [Trends](#trends) cards; at the bottom, the [Versions](#versions) card counts the Tendyard versions the agents run.
 The chevron before a card's title folds the card to its title and its 7 days' figure (Activity's:
-the year's); the browser remembers which cards you folded.
+the year's; Trends': its range's); the browser remembers which cards you folded.
 
 ![The overview in the dark theme](screenshots/hub-desktop-dark.png)
 
+### Usage limits
+
+![The Limits card: three subscription accounts, the closest to a limit first; team@example.com opened to its 5-hour and weekly limits over the last 14 days, and an account last seen two days ago, dimmed](screenshots/hub-limits.png)
+
+The **Limits** card, right below the tiles, puts every subscription account the agents run on side
+by side: one row per account, named by its email address (else its organization), with its agent,
+its plan, which agents use it (`3 agents on 2 machines`, and the [Tendyard accounts](agents.md#accounts)
+it runs as), and each of its usage limits as a bar with how much is used and when it resets
+(`resets in 2h 10m`). The bars take the colors of the chat's usage meter: amber from 80% or once
+the agent says the limit is close, red from 95% or once it is reached. A limit whose reset time
+passed shows `reset`. The account closest to a limit comes first, and within it the fullest limit.
+Pick an account for each limit's line over the last 14 days; hover a line for the share at that
+time. An account no agent reported for a day is dimmed, last, with when it was last seen. Folded,
+the card shows the fullest limit of the accounts that aren't stale.
+
+The accounts come from the instances' summaries: Claude Code and Codex name the account they run on
+(`usage.account`, see [Usage reports](agents.md#context-and-rate-limits)), with an ID that is the
+same on every machine, so agents on several machines that share an account show as one row, and
+two accounts of one machine (`agentapi account`) as two. Antigravity CLI doesn't name its account:
+its agents on one machine count as one account, `Antigravity CLI on <machine>`. Claude Code and
+Codex instances before Tendyard 6.1 don't count, since they may run on any of their machine's
+accounts. Pi reports no limits.
+
+Several agents report the same limit, some of them what they last heard hours ago, so the hub takes
+a value only when an agent's report changed, and only when it is the best it has: a window that
+resets later, or more of the same window used (use only grows within a window), or the agent's own
+update of what it said before. It keeps each limit's value now and a sample of it on each change,
+at most one per limit every 10 minutes, for 30 days.
+
 ### Spend
 
-![What the agents spent: the last 24 hours and 7 days, the agents that spent the most, and each machine](screenshots/hub-spend.png)
+![What the agents spent: the last 24 hours and 7 days, the agents that spent the most, and each machine, one with all its sessions](screenshots/hub-spend.png)
 
 Once a minute, each instance works out from its agent's session logs what the agent's sessions in
 its working directory cost over the last 24 hours and the last 7 days, and puts it in its summary
@@ -294,6 +330,13 @@ the hub doesn't follow right now (stopped, unreachable, connecting) shows its la
 as last known, and the totals leave it out. A scope belongs to one machine, so the machines add up
 to the totals.
 
+A machine whose [launcher](#agentapi-host) reports its usage counts more in **By machine**: the
+launcher reads every session log of Claude Code, Codex and Pi on the machine, those run in a
+terminal or in a directory without a Tendyard instance too, and the hub adds the scopes no counted
+agent reports to that machine's row, marked **all sessions**. A scope an agent reports still counts
+once, with the agent's figure. The card's totals and its other tables stay the agents', so with
+such a machine the rows can add up to more than the totals; the card says so under the table.
+
 The overview's tables name each agent's machine after its name, since agents on different machines
 often share a name (their home directory's). **By machine** puts the most this week first and leaves
 out the machines with none. With more than eight, the seven with the most show and the rest add up
@@ -302,7 +345,7 @@ in one row (**Other 9 machines**). Agents that don't report their machine add up
 
 ### Token usage
 
-![The tokens the agents used: the last 24 hours and 7 days, by kind, the agents that used the most, each group and each machine](screenshots/hub-tokens.png)
+![The tokens the agents used: the last 24 hours and 7 days, by kind, the agents that used the most, each group and each machine, one with all its sessions](screenshots/hub-tokens.png)
 
 The pass that works out the spend also counts the tokens of the same calls: `spend` has them for the last 24 hours
 (`day_tokens`) and 7 days (`week_tokens`), as `input`, `output`, `cache_write` (Anthropic's
@@ -404,6 +447,66 @@ just ended; a switch shows the year before when it has any work.
 The card counts what the hub kept: a hub that kept its activity from later than January 1 says
 **Since** that day, and the agents and projects, which the hub records apart, say since when when
 that started later. A hub without work in the year says so instead of a card of zeros.
+
+### Trends
+
+![The Trends card: what the agents spent each day of the last 30 days, stacked by agent with two series of sessions outside Tendyard, a day's tooltip, the legend and the last year as a heatmap](screenshots/hub-trends.png)
+
+Below Activity, the overview's **Trends** card shows what the agents spent, or the tokens they used,
+each day of a range: the last **7 d**, **30 d** or **90 d**, this **Month** or this **Year**, with
+**Cost** or **Tokens** picked beside it. Each day is a bar, stacked by **Agent**, **Machine**,
+**Provider**, **Model** or **Group** (the browser remembers the three picks). The seven series with
+the most spent in the range get a color each, in the same order whatever the measure; the rest add up
+in a gray **Other**. Hover a bar, or focus the bars and move with the arrow keys, for the day's
+figure and each series'. Above the bars are the range's spend, its tokens, its **Cache hit rate**
+(the share of the input tokens read from the prompt cache: `cache_read` over `input`, `cache_read`
+and `cache_write`) and its work time; below them, the legend with each series' figure, and the last
+year as a heatmap, shaded as the [Activity](#activity) card shades. **Export CSV** downloads the
+range: a row for each series of each day, with the cost, each kind of tokens and the work time.
+
+Unlike the other cards, Trends reaches back two years. The hub keeps a usage history in its
+database: for each scope, what it spent each hour, by [model provider](#model-providers) and model,
+from the summaries' `spend.hours`, set to the latest figure as the activity sets it; and each
+agent's work, from the spans the [Work time](#work-time) card counts. A Tendyard instance before
+6.1 doesn't split its hours by model: they count under **Not reported**. Hours stay apart for two
+weeks, then add up into UTC days, which the hub keeps for two years (731 days).
+
+The first time the hub records a scope, it also asks one of its Tendyard instances for what the
+scope spent each day before (`GET /spend/history`), as far back as the agent's logs go, and keeps
+those days. They end where the hub's own hours begin, so nothing counts twice. Claude Code removes
+its session logs after 30 days by default: the days the hub read stay after the logs are gone. An
+instance before 6.1 can't answer; the hub tries again an hour later, or when the instance restarts.
+
+A machine's [launcher](#agentapi-host) adds the sessions no Tendyard instance reads. Every five
+minutes it reports each scope of the machine, the same scope a Tendyard instance in the directory
+reports, with its last 48 hours by provider and model. For a scope a connected Tendyard instance
+reports, the instance's hours stand; otherwise the launcher's replace the same rows, so a scope's
+hour is one row whoever reported it. A scope no instance ever reported shows by agent as
+**<directory> (<agent>, outside Tendyard)**, and by machine under its machine. The first time the
+hub hears of a scope from a launcher and has no days of it, it asks the launcher for them, as it
+asks an instance: they end where the hub's own hours begin.
+
+The days are your browser's time zone's: an hour counts in the day it starts in there, and a UTC
+day of the folded days in the day its noon falls in. Spend counts each scope once, as everywhere;
+work time adds up each agent's. Work time has no provider or model: split by them, it counts in the
+days and the totals only. A series by agent is the scope's agent's name on its machine; by group,
+the group its agent is in now.
+
+### Protocol drift
+
+![The Protocol drift card: by agent and CLI version, the keys the CLIs sent that this Tendyard doesn't understand, the agents that see each and how often](screenshots/hub-drift.png)
+
+When an agent's CLI sends something its Tendyard doesn't understand, or its session logs hold it
+([protocol drift](agents.md#protocol-drift)), the overview shows a **Protocol drift** card below
+Activity. It groups what the instances' summaries report by agent and CLI version, newest first.
+Each key has its kind (**Unknown type**, **Changed field**, **Log record**, ...), the agents that
+see it (the first three open them) and how often they saw it in all. A row whose agent has drift
+has a small plug mark after its CLI version, which says how many keys it has. The card folds like
+the others and is gone while no agent has drift; on a phone, where the overview doesn't show,
+the rows' marks still do.
+
+Drift that shows on many agents right after a CLI update is the first sign that the CLI changed its
+protocol: check for a newer Tendyard, or report it. An instance forgets its drift when it restarts.
 
 ### Versions
 
@@ -762,9 +865,9 @@ the hub can't reach). A result applies only to the fields it checked, not to edi
 Tap the models to offer only those; none picked offers all of them.
 
 Each Tendyard that reports to the hub asks it for the providers when it starts and every minute
-after, in a request signed with the hub's secret. The answer has their keys, encrypted with a key
-derived from the secret (AES-256-GCM), so they don't cross the network in the clear over plain
-HTTP. A separate proof binds that answer to the request's nonce, so an observer can't replay an old
+after, in a request signed with its machine's key. The answer has their keys, encrypted with a key
+derived from that machine's key (AES-256-GCM), so they don't cross the network in the clear over
+plain HTTP, and another machine's key can't open them. A separate proof binds that answer to the request's nonce, so an observer can't replay an old
 provider list. A change reaches the chats within a minute. On a machine, a provider of its own
 config file wins over the hub's with the same ID.
 
@@ -789,8 +892,34 @@ model's name, with **No price** and **Automatic** (back to the match by name). A
 as the editor does, with its revision. A line under the list says how old the prices are, and why the
 last refresh failed, if it did; the hub then keeps the prices it had.
 
-Every machine that joined the hub gets the keys: anyone with the hub's secret can. Give the hub only
+Every machine that joined the hub gets the keys: anyone with a machine's key can. Give the hub only
 keys you would give each of those machines, and each agent that runs on the provider.
+
+<a id="machines"></a>
+
+### Machines
+
+![Hub settings at its Machines tab: the hub still accepts its shared secret, used by one machine; two machines with their own keys, one of them reporting its usage, one on the shared secret and one revoked, each with Join code and Revoke](screenshots/hub-settings-machines.png)
+
+**Machines** in the hub's settings lists each machine that joined: **Own key** (with the key's
+fingerprint, when it was issued and when the machine last signed with it), **Shared secret** (a
+machine the hub heard from with the shared secret of a hub set up before 6.1, in the last day) or
+**Revoked**. A line on top says whether the hub still accepts its shared secret, and how many
+machines use it.
+
+- **New join code** makes a code for a machine that hasn't joined, or one on the shared secret. It
+  works once, within an hour. **Join code** on a machine makes one for that machine alone, such as
+  to give it a new key after it was set up again.
+- **Revoke…** asks again, then refuses the machine's key at once: its events, provider sync and
+  launcher requests. The hub keeps following the instances it already reads; forget them to stop.
+  A join code for the machine admits it again, with a new key.
+
+On the machine, `agentapi hub rotate` trades its key for a new one, signed with the old one, which
+stops working at once. It applies the new key to the running Tendyard instances, as `join` does,
+and the launcher reads it from the config file.
+
+A machine whose launcher reports its usage says when it last did (**usage reported**). The hub
+takes the report only signed with the machine's own key, not the shared secret.
 
 ### GitHub settings
 
@@ -926,8 +1055,8 @@ as just after it started, is dropped. An
 event for an instance the hub reads on another machine changes nothing; the hub logs "Refused a task
 event of an instance the hub doesn't reach on its job's machine". A launcher and its Tendyard instances that
 name the machine differently in their `public-url` (an address and a name with another address) hit
-this too. The events are still signed with the secret every machine has, so this doesn't stop a
-machine that copies the whole identity of the job's Tendyard ([Tokens grant shared access across trusted machines](#tokens-and-security)).
+this too. The events are signed with the key of the machine they claim, so another machine can't
+send them in the job's Tendyard's name; an agent on the job's machine that reads its key still can ([Tokens grant shared access across trusted machines](#tokens-and-security)).
 
 A run's spend and agent time don't depend on those events. The hub takes them from what it reads of
 the run's Tendyard, under the same checks: the spend of each hour in its summary (the agent's sessions
@@ -1108,7 +1237,7 @@ status in its header ([Session details](chat-ui.md#session-details-and-alerts)).
 
 ### The Add dialog prepares commands for joining a machine
 
-![The Add dialog: the hub's address, the join command and a prompt for an agent, the secret masked](screenshots/hub-add.png)
+![The Add dialog: the hub's address, the join command and a prompt for an agent, the join code masked](screenshots/hub-add.png)
 
 **+** opens the Add dialog. Its **Join a machine** section has
 [step 3](#3-join-each-machines-agentapis) ready to copy:
@@ -1118,21 +1247,20 @@ status in its header ([Session details](chat-ui.md#session-details-and-alerts)).
   machine shares with the hub. A hub that found none offers the page's own address, which works only
   without a sign-in page in front of it, unlike a Coder port URL.
 - **Allow updates from the hub** adds `--allow-update` ([Updating from the hub](#updating-from-the-hub)).
-- **Run on the machine** is the `agentapi hub join` command, with the secret in
-  `AGENTAPI_HUB_SECRET` and `--public-url 'http://{ip}:{port}'`: `{ip}` follows the machine's
+- **Run on the machine** is the `agentapi hub join` command, with a new join code in
+  `AGENTAPI_HUB_JOIN_CODE` and `--public-url 'http://{ip}:{port}'`: `{ip}` follows the machine's
   address, so there is nothing to fill in.
 - **Prompt for an agent on that machine** has an agent there join it: the hub's URL and the others
-  to try, the secret, `--public-url` with `{ip}` as it is, and the steps: a check that the hub
+  to try, the join code, `--public-url` with `{ip}` as it is, and the steps: a check that the hub
   answers, `join` and `agentapi hub status`. The agent restarts no Tendyard and never shows
-  the secret. With updates allowed, it explains the one-time setup `join` may print, asking you
+  the code or the key. With updates allowed, it explains the one-time setup `join` may print, asking you
   before it runs it. An agent with the
   [agentapi-hub-join skill](../skills/agentapi-hub-join/SKILL.md) follows the skill; one without
   follows the steps.
 
-The secret shows masked until **Show the secret**; the copy buttons copy it as it is. Only a hub with
-a token shows its secret, to whoever signs in. A hub with `--no-token` never does, since everyone
-who reaches it would see it: the command has `<hub secret>` in its place, and the prompt has the
-agent ask you for it.
+Each time it opens, the dialog asks the hub for a join code, good once within an hour
+([Machines](#machines)). The code shows masked until **Show the code**; the copy buttons copy it as
+it is. A machine that joins with it gets a key of its own, which only it and the hub know.
 
 <a id="adding-and-forgetting-instances"></a>
 
@@ -1161,7 +1289,8 @@ right is forgotten, it closes.
 | Value | Who holds it | What it does |
 | --- | --- | --- |
 | Hub token (`--token`) | You, and the hub | Signs a browser in to the hub |
-| Hub secret (`--secret`) | The hub, and each machine's config file | Signs the Tendyard instances' events, so only your machines can add instances; gets the [model providers](#model-providers) and their keys |
+| Machine key (`agentapi hub join --code`) | The hub, and that machine's config file | Signs the machine's events, provider sync and launcher requests, so only your machines add instances, each in its own name; gets the [model providers](#model-providers) and their keys |
+| Shared secret (`--secret`, deprecated) | The hub, and the config file of each machine that joined a hub set up before 6.1 | Signs for a machine without a key of its own, until the hub runs with `--refuse-shared-secret` ([Moving machines to their own keys](#moving-machines-to-their-own-keys)) |
 | Instance token (`--instance-token`, or one per added instance) | The hub, and the Tendyard instances | Lets the hub call the Tendyard instances; browsers never get it |
 
 - The hub takes an event only with a valid `X-AgentAPI-Signature-256` (HMAC-SHA256 of
@@ -1170,7 +1299,7 @@ right is forgotten, it closes.
   work again for those 10 minutes. This matters because an event names the URL the hub sends an
   instance token to. The hub keeps the IDs for as long as their event's signature holds, in
   its database, so a copy is refused after a restart too. It reads an event for at
-  most 10 seconds, and 1 MiB. The other requests signed with the secret instead of a session, a
+  most 10 seconds, and 1 MiB. The other requests signed with a machine's key instead of a session, a
   Tendyard's provider sync and a launcher's token request, get the same 10 seconds to send their
   body.
 - A signed event can add an instance the hub doesn't have, and move one whose URL is dead to the
@@ -1179,24 +1308,33 @@ right is forgotten, it closes.
   to, whatever run it names, or one added by hand. An `instance.stopped` is no sign the URL is
   dead: the hub tries the old URL first. An `instance.*` event must name its run (`server_id`). An instance that moves leaves the token given for its old URL
   behind; `--instance-token` still applies.
-- Every joined machine has the same secret, in a file any agent there can read (one in the bypass
-  permission mode reads files without asking). Such an agent, steered by something it read, can
-  still announce, at an address of its own, a new instance ID, or one whose address stopped
-  answering (such as while its machine restarts). The hub then sends that address
-  `--instance-token`, and once it answers as that instance, the messages and approvals you send
-  it. Join only machines you would give the instance token, and add an instance by hand if
-  it must never move. A key per machine would close this; the hub doesn't have one yet.
+- Each machine signs with a key of its own, and the hub takes a request only with the key of the
+  machine it claims: an event for an instance names its machine (`hostname`, or the `host~<name>`
+  ID of a launcher), a provider sync and a launcher's token request name theirs, and the hub pins
+  each instance it knows to its machine. A machine's key can't add, move or stop another machine's
+  instances, take a token for another machine's job, or open the providers sealed for another
+  machine. The key is in a file any agent on its machine can read (one in the bypass permission
+  mode reads files without asking), though: such an agent, steered by something it read, can still
+  announce, at an address of its own, a new instance ID of its machine, or one of its machine whose
+  address stopped answering (such as while its machine restarts). The hub then sends that address
+  `--instance-token`, and once it answers as that instance, the messages and approvals you send it.
+  Join only machines you would give the instance token, and add an instance by hand if it must
+  never move. A key someone took can be revoked ([Machines](#machines)); run the agents as a user
+  of their own, or in a sandbox, to keep it from them
+  ([the design's limits](specs/machine-credentials.md#6-limits)).
+- While the hub accepts its shared secret, a machine without a key of its own can still sign as
+  any machine that has no key either. Move every machine to its own key, then refuse the secret.
 - A job's task events move its state and add to its cost. The hub takes them only from the job's
   Tendyard as it reads it on the job's machine ([An issue's detail](#an-issues-detail)), so a
   machine that announces a job's instance ID at its own address can't move or charge the job. One that
   sends events with the instance ID and run (`server_id`) of the job's instance, both in its
-  summary, still can: there too the secret is the boundary.
+  summary, still can only with the job's machine's key: there too that key is the boundary.
 - A launcher's events name the URL the hub calls it at with that launcher's token, and the hub
   calls it by itself to stop a job no start asked for. So the hub calls only another machine's
   address there, checked at every connection, directly and without following redirects: never its
   own loopback (unless `--allow-loopback-launchers`), a link-local address such as a cloud's
   metadata, or `0.0.0.0` ([`agentapi host`](#agentapi-host)). Any LAN address stays reachable, so
-  a machine with the secret can still have the hub send requests (`POST /jobs`, `DELETE
+  a machine with a key can still have the hub send requests (`POST /jobs`, `DELETE
   /jobs/<key>`) to another machine on the network.
 - An instance's events name the URL the hub sends its token to, and so does a URL a signed-in user
   adds. So the hub reaches an instance only at another machine's address, checked before every
@@ -1225,16 +1363,18 @@ right is forgotten, it closes.
   an instance's webhook can be read but not changed: it names where the hub sends the token.
 - Adding a URL never moves an instance the hub has; forget it first.
 - `~/.agentapi/hub/hub.db` holds the tokens of instances added by hand, the launchers' tokens, the
-  providers' keys and the GitHub App's private key; it and its directory are created readable by
-  their owner only. `~/.agentapi/config.yaml` holds the hub secret;
+  providers' keys, the machines' keys and the GitHub App's private key; it and its directory are created readable by
+  their owner only, as are its snapshots in `~/.agentapi/hub/backups`
+  ([Security](security.md#the-hubs-database-and-its-backups-hold-secrets)). `~/.agentapi/config.yaml` holds the machine's key;
   `agentapi hub join` writes it the same way.
 - Signing in sends the hub token. Serve the hub only on the VPN, or behind HTTPS.
 - Anyone signed in to the hub can do what the Tendyard instances allow: send tasks, answer approvals, use
   their terminals, update those whose machine allows it. Give the hub token only to people you
   would give the instance token.
-- Anyone signed in also gets the hub secret, which joins a machine (`GET /api/join`, for the
-  [Add dialog](#joining-a-machine-from-the-page)). A hub with `--no-token` never sends it, since
-  everyone who reaches it would get it.
+- Anyone signed in can make join codes, which join a machine ([Machines](#machines), and the
+  [Add dialog](#joining-a-machine-from-the-page)), and revoke a machine. With `--no-token`, so can
+  everyone who reaches the hub. A hub that still accepts its shared secret also sends it to whoever
+  signs in (`GET /api/join`), except with `--no-token`.
 - A Tendyard instance the hub asks to update installs only the latest official release, checked against the
   release's `checksums.txt`: the hub can't choose a version or a URL. It never runs `sudo`, and
   does nothing unless its machine allows it (`allow-update: true`).
@@ -1245,9 +1385,37 @@ right is forgotten, it closes.
   always work.
 
   ```bash
-  agentapi hub serve --no-token --secret "$AGENTAPI_HUB_SECRET" \
+  agentapi hub serve --no-token \
     --allowed-hosts 3290--app--dev--me.coder.example.com
   ```
+
+<a id="moving-machines-to-their-own-keys"></a>
+
+### Moving machines to their own keys
+
+A hub set up before 6.1 has one secret (`--secret`) that every machine signs with. It still accepts
+it from a machine without a key of its own, and logs "A machine signs with the hub's shared
+secret" for each, at most once an hour; nothing stops working. To move the machines to their own
+keys:
+
+1. Update the hub, then each machine's Tendyard (`agentapi update`, or
+   [Updating from the hub](#updating-from-the-hub)) and launcher (`agentapi host install --now`).
+   A Tendyard before 6.1 drops the hub's providers until it restarts when its machine's key
+   changes, and a launcher before 6.1 reads the key only when it starts.
+2. On each machine, run `agentapi hub join` again with the flags it joined with and a join code
+   instead of `--secret` ([Machines](#machines)):
+
+   ```bash
+   read -rs AGENTAPI_HUB_JOIN_CODE && export AGENTAPI_HUB_JOIN_CODE
+   agentapi hub join http://<hub>:3290/hooks --public-url 'http://{ip}:{port}'
+   ```
+
+   `join` applies the key to the running Tendyard instances. One it couldn't change keeps the
+   shared secret until it restarts; `agentapi hub status` lists those.
+3. Watch **Machines** for a day: each machine shows **Own key**, and none **Shared secret**.
+4. Start the hub with `--refuse-shared-secret` (or `AGENTAPI_HUB_REFUSE_SHARED_SECRET=1`), and
+   take `AGENTAPI_HUB_SECRET` out of its environment. A machine still on the secret then stops
+   reporting until it joins with a join code.
 
 <a id="troubleshooting"></a>
 
@@ -1259,9 +1427,12 @@ right is forgotten, it closes.
 | A job's push fails with "refusing to allow a GitHub App to create or update workflow … without `workflows` permission" | The hub's GitHub App lacks the Workflows permission | Add Workflows (read and write) to the app on GitHub and accept it on the installation ([GitHub settings](#github-settings)) |
 | `join` says a sign-in page is in front of the hub | The hub's URL is a Coder port URL (or another behind a login) | Join with the hub's address on your network or VPN; the Tendyard instances send events themselves |
 | `join` says the hub is on another machine | `--public-url` names `localhost` | Give the address the hub reaches this machine at |
-| The Add dialog's command has `<hub secret>` | The hub runs with `--no-token`, so its page never shows the secret | Put in the hub's `--secret` |
+| `join` says the join code is unknown, used or expired | A code works once, within an hour, and a code made for one machine works only there | Make a new one: the Add dialog, or **New join code** in [Machines](#machines) |
+| A machine stops reporting; the hub logs "Refused a request with an invalid or missing signature …" with the reason `the machine <name> is revoked on the hub` | Its key was revoked | Join it again with a join code made for it |
+| An instance never appears; the hub logs "Refused a request with an invalid or missing signature …" with the reason `… which refuses its shared secret` | The machine still signs with the shared secret, and the hub runs with `--refuse-shared-secret` | Join it with a join code ([Moving machines to their own keys](#moving-machines-to-their-own-keys)) |
+| The hub logs "Refused a request with an invalid or missing signature …" with the reason `an event for the instance … of the machine … came from the machine …` | An event names an instance the hub knows on another machine, such as after an instance moved to a machine with another name | Forget the instance, and let its next heartbeat add it again |
 | The Add dialog lists no address of the network the machine is on | The hub binds one address (`--bind`), or machines reach it at an address its machine doesn't have (NAT, a port forward) | Use the address the machine reaches the hub at, plus `/hooks` |
-| An instance never appears; the hub logs "Refused an event" (at most once a minute for a bad signature, with `refused_since_last_logged`, the events refused in between) | `--secret` of `join` and of the hub differ, or the clocks are more than 10 minutes apart | Run `agentapi hub join` again with the hub's secret; check the clocks |
+| An instance never appears; the hub logs "Refused a request with an invalid or missing signature …" (at most once a minute, with the `reason` and `refused_since_last_logged`, the requests refused in between) | The machine's key isn't the one the hub has for it (another hub's, or one rotated since its Tendyard started), the shared secret differs, or the clocks are more than 10 minutes apart | Run `agentapi hub join` again with a join code; check the clocks |
 | An instance never appears; `agentapi hub status` shows no hub | `join` wrote to another config file than the one the instance reads | Use the same user, or pass the same `--config` to both |
 | Unreachable: `400 Bad Request` | The Tendyard refuses the VPN name as `Host` | Allow it in `--allowed-hosts` (step 3) |
 | Unreachable: `needs an API token` | The Tendyard runs with `--api-token` and the hub has another | Give the hub `--instance-token`, or the token when adding |
@@ -1274,7 +1445,7 @@ right is forgotten, it closes.
 | The hub logs "A stopped instance's event names another URL" | An instance that sent `instance.stopped` started at another URL | Nothing: the hub tries the old URL first, and moves it with the next heartbeat once that fails |
 | Opening an instance answers `the hub isn't connected to the instance yet` (503) | The hub hasn't read its summary at its URL since the hub started, the stream dropped, or the instance moved | Wait until its row shows it connected |
 | The hub logs "An instance added by hand keeps its URL" | It was added by one URL, and its webhook names another | Make `--public-url` the URL it was added by, or forget it and let its webhook add it |
-| The hub logs "Refused an instance event that names no server ID" | Something that isn't Tendyard sent it, signed with the hub's secret | Find which machine with the secret sends it |
+| The hub logs "Refused an instance event that names no server ID" | Something that isn't Tendyard sent it, signed with a machine's key | Find what on that machine sends it, or revoke its key ([Machines](#machines)) |
 | Unreachable: `127.0.0.1 is the hub's own machine (loopback): start the hub with --allow-loopback-instances to reach it`; the hub logs "The hub doesn't reach instances on its own machine" at startup | The instance is on the hub's machine and joined it by `localhost` ([Instance addresses](#instance-addresses)) | Start the hub with `--allow-loopback-instances` (or `AGENTAPI_HUB_ALLOW_LOOPBACK_INSTANCES=1`), or join the machine with the hub's LAN address |
 | An instance never appears; the hub logs "Refused an instance event with a URL the hub doesn't reach" | Its `--public-url` is link-local, `0.0.0.0`, not http or https, or has a user and password, a query or a fragment | Fix `--public-url` and run `agentapi hub join` again |
 | Unreachable, and the hub's VPN client runs in userspace | The hub's connections don't go through the VPN | Set `HTTP_PROXY` (and `HTTPS_PROXY` for `https://` instances) to the VPN client's SOCKS5 proxy for the hub, such as `socks5://127.0.0.1:1055` |
@@ -1287,8 +1458,11 @@ right is forgotten, it closes.
 | A row says **Update failed** | Checking or downloading the release failed, or the new version wouldn't start with this instance's settings | Hover it, or open **Update Tendyard…**, for the error; then try again. The instance keeps its program meanwhile ([Updating from the hub](#updating-from-the-hub)) |
 | The hub doesn't start: `instances.json was written by Tendyard 5.16 or older` (or another of its files, or `hub.db … written by Tendyard 5.17`) | The directory has a hub's files from before its database, which this hub doesn't import | Start Tendyard 5.24 on it once, which imports them, then this one ([Storage, backup and downgrade](#storage-backup-and-downgrade)); or move the file aside to start empty |
 | The hub doesn't start: `hub.db … of a newer hub` | A newer hub wrote the database | Run the newer hub ([Storage, backup and downgrade](#storage-backup-and-downgrade)) |
+| The overview says the hub's database isn't backed up | The snapshots fail: the error says why, such as a full disk or a `--backup-dir` the hub can't write | Free space or fix the directory; the hub tries again within the hour, and the line goes once a snapshot succeeds |
+| The hub doesn't start: `needs a migration from schema … its copy before it failed, so it isn't migrated` | A new version changes the schema, and the copy of the database before it couldn't be written to the backups' directory | Fix the directory (space, permissions, `--backup-dir`) and start again; `--backup-interval 0` migrates without a copy |
+| `agentapi hub restore` says the database `is in use by another hub: stop the hub first` | The hub runs | Stop it (`systemctl --user stop agentapi-hub`), restore, start it again |
 | The hub doesn't start: `hub.db is in use by another hub` (or `<name>.db`) | Another hub runs with the same `--state` | Stop the other hub, or give this one a `--state` of its own, such as `--state ~/.agentapi/hub/test.json` |
-| A machine stays offline in Issues; the hub logs "Refused a host event with another launcher's token than the machine's" | The hub pins a machine's name to the launcher token it first came with. The launcher has a new token (its `~/.agentapi/host.token` was deleted, or the machine was set up again), or another machine with the hub's secret uses the name | If it is your machine: stop its jobs, and once it shows offline, forget it with its **×** in Issues ([Issues](#issues)); it joins with its next heartbeat. If it isn't, change the hub's `--secret` and join your machines again |
+| A machine stays offline in Issues; the hub logs "Refused a host event with another launcher's token than the machine's" | The hub pins a machine's name to the launcher token it first came with. The launcher has a new token (its `~/.agentapi/host.token` was deleted, or the machine was set up again), or something else on the machine signs with its key | If it is your launcher: stop its jobs, and once it shows offline, forget it with its **×** in Issues ([Issues](#issues)); it joins with its next heartbeat. If it isn't, revoke the machine's key ([Machines](#machines)) and join it again |
 | A machine doesn't show in Issues, or stays offline; the hub logs "Refused a host event with a URL the hub doesn't call" | The launcher reports a URL the hub doesn't call a launcher at: on loopback (it joined the hub by `localhost` on the hub's machine), link-local, or with a user and password in it ([`agentapi host`](#agentapi-host)) | Join the machine with the hub's LAN address (`agentapi hub join http://<hub's LAN address>:3290/hooks …`) and restart the launcher, or set the `host` section's `public-url`; for a launcher on the hub's machine, starting the hub with `--allow-loopback-launchers` also works |
 | An issue stays **Starting** for minutes | The machine clones or fetches a big repository (up to 10 minutes), then waits up to a minute for the agent | Wait; `~/.agentapi/jobs/<owner>~<repo>~<issue>/agentapi.log` on the machine has the agent's side. A start the hub lost the answer of works or fails with the machine's next heartbeat |
 
@@ -1305,7 +1479,8 @@ failed.
 | --- | --- | --- |
 | `--token` | `AGENTAPI_HUB_TOKEN` | Token browsers sign in with; required, unless `--no-token` |
 | `--no-token` | `false` | No sign-in: everyone who reaches the hub is in (only behind a sign-in of its own) |
-| `--secret` | `AGENTAPI_HUB_SECRET` | Secret the Tendyard instances sign their events with; required |
+| `--secret` | `AGENTAPI_HUB_SECRET` | Deprecated: the shared secret machines without a key of their own sign with, from a hub set up before 6.1; machines now join with a join code ([Moving machines to their own keys](#moving-machines-to-their-own-keys)) |
+| `--refuse-shared-secret` | `AGENTAPI_HUB_REFUSE_SHARED_SECRET`, else `false` | Refuses the shared secret from every machine: only machines with a key of their own report |
 | `--instance-token` | `AGENTAPI_HUB_INSTANCE_TOKEN`, else `AGENTAPI_API_TOKEN` | API token sent to the Tendyard instances |
 | `--state` | `~/.agentapi/hub/instances.json` | The hub's state: its database is next to it, named after it (`hub.db` for `instances.json`, `<name>.db` for `<name>.json`) ([Storage, backup and downgrade](#storage-backup-and-downgrade)) |
 | `--port` | `3290` | Port to listen on |
@@ -1316,6 +1491,10 @@ failed.
 | `--github-app-file` | `github-app.json` next to `--state` | Deprecated: the GitHub App file of a hub before 5.17, which a hub without a database refuses to start next to; the database keeps the app `/github/connect` registers |
 | `--push-service-hosts` | the browsers' push services | Hosts the hub sends [push](#push) to besides Google's, Apple's, Mozilla's and Microsoft's push services: a name, or `.domain` for its subdomains (comma-separated) |
 | `--allow-loopback-launchers` | `false` | Calls a launcher at a loopback address, such as one on the hub's machine that joined it by `localhost` ([`agentapi host`](#agentapi-host)) |
+| `--backup-interval` | `24h` | How often the hub snapshots its database, besides when it starts and before a schema migration; `0` takes no snapshots ([Storage, backup and downgrade](#storage-backup-and-downgrade)) |
+| `--backup-dir` | `backups` next to the database | Where the snapshots go |
+| `--backup-keep-days` | `7` | Snapshots kept: the newest of each of this many days (UTC) |
+| `--backup-keep-weeks` | `4` | Snapshots kept besides: the newest of each of this many ISO weeks; `0` keeps none for the weeks |
 | `--allow-loopback-instances` | `AGENTAPI_HUB_ALLOW_LOOPBACK_INSTANCES`, else `false` | Reaches a Tendyard instance at a loopback address, such as one on the hub's machine at `http://127.0.0.1:3284` that joined it by `localhost`; without it such an instance shows unreachable ([Instance addresses](#instance-addresses)) |
 
 The hub reaches the instances, and the browsers' push services, through the proxy of the environment: `HTTP_PROXY` for
@@ -1364,7 +1543,7 @@ to the hub with the machine's webhook settings (`agentapi hub join`) and starts 
 issue the hub dispatches there. On each machine:
 
 ```sh
-agentapi hub join http://<hub>:3290/hooks --secret "$HUB_SECRET" --public-url 'http://{ip}:{port}'
+agentapi hub join http://<hub>:3290/hooks --code "$JOIN_CODE" --public-url 'http://{ip}:{port}'
 agentapi host install --now  # a systemd user service; agentapi host serve runs it in the foreground
 agentapi host status
 ```
@@ -1372,7 +1551,9 @@ agentapi host status
 The launcher's settings (the `host` section of `~/.agentapi/config.yaml`), its files and
 `agentapi host uninstall` are in the [CLI reference](cli.md#agentapi-host);
 [examples/issue-dispatch](../examples/issue-dispatch/README.md) sets up the hub's dispatch token,
-GitHub App and workflow too. The hub pins each machine's name to the launcher token
+GitHub App and workflow too. The launcher signs with the machine's key, which it reads again from
+the config file when `join` or `rotate` changes it; the hub takes a launcher's events and token
+requests only for the machine whose key signed them. The hub pins each machine's name to the launcher token
 (`~/.agentapi/host.token`) it first came with: a machine set up again, or whose token file was
 deleted, joins under its name only after the hub forgets it: **×** on the machine in [Issues](#issues),
 or `DELETE /api/hosts/{name}` ([Match the visible failure to its cause before changing setup](#troubleshooting)).
@@ -1386,11 +1567,23 @@ to at every connection. A launcher on the hub's machine joins with the hub's LAN
 startup log has it, and then reports that address. One that joined by `localhost` reports
 `127.0.0.1`, which the hub refuses unless it was started with `--allow-loopback-launchers`.
 
+The launcher also reports the machine's usage every five minutes, unless `--no-usage-report`,
+`usage-report: false` in the `host` section or `AGENTAPI_HOST_NO_USAGE_REPORT=1` turns it off: what
+every session of Claude Code, Codex and Pi on the machine spent, in each agent's own directory
+(`~/.claude`, `~/.codex`, `~/.pi/agent`, or the variables that move them) and each
+[account](cli.md#agentapi-account)'s, by scope ([Trends](#trends), [Spend](#spend)). It sends
+figures and each directory's name, never a prompt, a title, a file or a path
+([security](security.md#the-hub-limits-where-it-sends-tokens-and-who-stays-signed-in)). The first
+report reads every log, which takes a while on a machine with a long history; later ones read
+only what was appended. Pi's logs kept elsewhere (`--session-dir`, its `sessionDir` setting) aren't
+found.
+
 ### `agentapi hub join`, `leave`, `status`
 
 | Flag | Default | Description |
 | --- | --- | --- |
-| `--secret` | `AGENTAPI_HUB_SECRET` | Secret that signs the events; without it the hub refuses them |
+| `--code` | `AGENTAPI_HUB_JOIN_CODE` | Join code from the hub's page, which `join` trades for this machine's own key ([Machines](#machines)) |
+| `--secret` | `AGENTAPI_HUB_SECRET` | Deprecated: the shared secret of a hub set up before 6.1, instead of `--code` |
 | `--public-url` | | Where the hub reaches the Tendyard instances, such as `http://{ip}:{port}`; `{port}` and `{hostname}` are filled in, and `{ip}` with the machine's IPv4 address on the route to the hub, which each instance looks up again while it runs |
 | `--events` | `instance.*` | Events sent to the hub; it needs only these |
 | `--api-token` | `AGENTAPI_API_TOKEN` | Token for running Tendyard instances that need one |
@@ -1399,14 +1592,18 @@ startup log has it, and then reports that address. One that joined by `localhost
 | `--no-check` | `false` | Join without checking that the hub takes the events (for a hub that doesn't run yet) |
 | `--allow-update` | `false` | Let the hub update this machine's Tendyard instances (`allow-update: true` in the config file); see [Updating from the hub](#updating-from-the-hub) |
 
-Before it writes anything, `join` checks that the hub takes this machine's events: it sends the hub
-a signed `webhook.test` event and stops, saying why, when the hub isn't reached, a sign-in page is
-in front of it (a Coder port URL redirects to Coder's login), or the secret differs. It also stops
+With `--code`, `join` first agrees on a key with the hub (X25519): each side derives it from its own
+private key and the other's public one, so the key never crosses the network, and the hub admits
+the machine under its name (`hostname`). Before it writes anything, `join` checks that the hub takes
+this machine's events: it sends the hub a signed `webhook.test` event and stops, saying why, when
+the hub isn't reached, a sign-in page is in front of it (a Coder port URL redirects to Coder's
+login), or it refuses the key or the secret. `--code` needs that check, so it can't go with
+`--no-check`. It also stops
 when the hub is on another machine and `--public-url` names `localhost`, which the hub can't reach.
 For these checks it fills in `{ip}` toward the hub, and prints the address.
 
-`join` writes `webhook-url`, `webhook-secret`, `webhook-events` and `public-url` into the config
-file and applies them to the running Tendyard instances with `PUT /webhook`, keeping their timeout and
+`join` writes `webhook-url`, `webhook-secret` (the machine's key), `hub-machine`, `webhook-events`
+and `public-url` into the config file and applies them to the running Tendyard instances with `PUT /webhook`, keeping their timeout and
 attempts. The file keeps `{ip}`, and so do the running Tendyard instances, which fill it in
 themselves. `join` reaches each one at its registry URL, or else at its port on localhost.
 `leave` removes them and turns the running Tendyard instances' webhook off. A Tendyard instance that can't be changed
@@ -1421,11 +1618,21 @@ A machine that joined with an earlier version still sends `task.*`, `request.*`,
 Run the same `agentapi hub join` again to send only `instance.*`: it rewrites the file and the
 running Tendyard instances, which then no longer follow their conversation for the webhook.
 
+`agentapi hub rotate` gives the machine a new key: it asks the hub in the config file, in a request
+signed with the current key, writes the new one and applies it to the running Tendyard instances as
+`join` does. The old key stops working at once. `agentapi hub status` says whether the machine signs
+with a key of its own or the shared secret.
+
 ### The hub's HTTP API
 
 | Endpoint | Description |
 | --- | --- |
-| `POST /hooks` | Tendyard webhook events; signed with `--secret`, no session needed |
+| `POST /hooks` | Tendyard webhook events; signed with the machine's key (or, while the hub accepts it, the shared secret), no session needed |
+| `POST /api/machines/enroll` | `{"code", "machine", "public_key"}` trades a join code for a machine key: the hub answers its own `public_key` and the key's `fingerprint`, and both sides derive the key (`agentapi hub join --code`). No session needed; 403 for a code that is unknown, used, expired or for another machine |
+| `POST /api/machines/rotate` | `{"machine", "public_key"}`, signed with the machine's current key, gives it a new one, as `enroll` answers (`agentapi hub rotate`) |
+| `GET /api/machines` | The [machines](#machines): `{"machines": [{"name", "state", "fingerprint", "issued_at", "revoked_at", "last_used", "usage_reported_at"}], "shared_secret"}`, `state` `own_key`, `shared_secret` or `revoked`; `shared_secret` is `accepted`, `refused` or `none` (a hub without `--secret`) |
+| `POST /api/machines/join-codes` | `{"machine"}` (or `{}` for any new machine) makes a join code: `{"code", "machine", "expires_at"}`, 201. At most 100 wait to be used |
+| `POST /api/machines/{name}/revoke` | Refuses the machine's key from now on; 204, 404 for a machine the hub doesn't have |
 | `GET /api/session` | `{"authenticated": true}` when the request carries the session or the hub token |
 | `POST /api/session` | `{"token": …}` signs in and sets the session cookie |
 | `DELETE /api/session` | Signs out; with `{"endpoint"}`, the browser's push endpoint, the hub stops [pushing](#push) to it too |
@@ -1443,8 +1650,8 @@ running Tendyard instances, which then no longer follow their conversation for t
 | `POST /api/providers/check` | `{"id", "base_url", "anthropic_base_url", "api_key"}` asks the provider at `base_url` for its models (`GET <base_url>/models`) from the hub: `{"models": [{"id", "name"}], "latency_ms"}`. Without `api_key`, with the key the provider with `id` has, if its URLs are unchanged; 400 without asking when they changed. 502 with the reason when the provider doesn't answer with its models |
 | `POST /api/providers/prices` | Gets OpenRouter's list again and has the providers without models list theirs, then answers as `GET /api/providers`; OpenRouter failing is in `prices.error`. 409 for a hub that doesn't look prices up |
 | `GET /api/providers/openrouter?q=` | The OpenRouter models of the hub's copy whose ID or name has every word of `q`, at most 50: `{"models": [{"id", "name", "price"}], "fetched_at"}` |
-| `POST /api/providers/sync` | A Tendyard instance gets the providers with their keys and their models' prices, sealed with the hub's secret: `{"sealed", "nonce", "proof"}`, `proof` binding `sealed` to the request's `nonce`. Signed with `--secret` as events are, no session needed |
-| `GET /api/events` | Server-sent events: `instances` (all of them and `hub_version`, as `GET /api/instances` has them) and `favorites` (as `GET /api/favorites` has them), then `instance` (one changed what the page shows, or its work time moved by a minute; when it was last heard of counts only while it is offline), `removed` (`{"id"}`), `favorites` (all of them, after a change), `dispatch` (the [issue dispatch's](#issues) machines and jobs, as `GET /api/hosts` and `GET /api/jobs` have them, at first and after each change) and a `heartbeat` every 15 s. A browser that stops reading the stream for 30 s loses it |
+| `POST /api/providers/sync` | A Tendyard instance gets the providers with their keys and their models' prices, sealed with its machine's key: `{"sealed", "nonce", "proof"}`, `proof` binding `sealed` to the request's `nonce`. The request names its `machine`, and is signed with that machine's key as events are, no session needed |
+| `GET /api/events` | Server-sent events: `instances` (all of them and `hub_version`, as `GET /api/instances` has them) and `favorites` (as `GET /api/favorites` has them), then `instance` (one changed what the page shows, or its work time moved by a minute; when it was last heard of counts only while it is offline), `removed` (`{"id"}`), `favorites` (all of them, after a change), `dispatch` (the [issue dispatch's](#issues) machines and jobs, as `GET /api/hosts` and `GET /api/jobs` have them, at first and after each change), `backup` (how the [snapshots of the database](#storage-backup-and-downgrade) go: `last`, and `failing_since` and `error` while they fail, at first and after each snapshot; none with `--backup-interval 0`) and a `heartbeat` every 15 s. A browser that stops reading the stream for 30 s loses it |
 | `GET /api/hosts` | The machines whose launchers report: their agents, repositories, jobs and room, and whether each is `online` |
 | `DELETE /api/hosts/{name}` | Forgets a machine and the launcher token the hub pinned its name to, so a launcher with a new token can join under the name. 409 while the machine is online (`host_online`) or has a job that works (`host_busy`): stop its jobs first; 404 for a machine the hub doesn't have |
 | `POST /api/jobs/clear` | Forgets the ended jobs of `{"keys": [...]}` (at most 1,000): done, or stopped and no longer on their machine; the others stay. Answers `{"cleared": [...]}`, the keys it forgot |
@@ -1454,7 +1661,12 @@ running Tendyard instances, which then no longer follow their conversation for t
 | `GET /api/github/issues?repo=` | A repository's open issues; `POST` opens one, and with `assign`, starts work on it |
 | `POST /api/dispatch` | Starts, messages, links and stops the work on an issue (`action`: `start`, `send`, `link_pr`, `stop`; `link_pr`'s `pr_url` must be `https://github.com/<owner>/<repo>/pull/<n>` for the issue's repository, else 400); also takes `--dispatch-token`. A start answers once its job is `starting` on a machine; the job's state then follows on the stream and in `GET /api/jobs` |
 | `GET /api/activity?tz=&days=` | The [activity](#activity) of each of the last `days` days (1 to 371, 371 by default: 53 weeks), the earliest first, in the time zone `tz` names (an IANA name such as `Asia/Taipei`; UTC by default): `{"days": [{"date": "2026-11-10", "work_seconds", "usd", "tokens": {"input", "output", "cache_write", "cache_read", "total"}}, …], "since", "time_zone"}`. `since` is the first day the hub kept, in that zone; an hour counts in the day it starts in there. 400 for a time zone or a count it doesn't take |
+| `GET /api/accounts/limits` | The subscription accounts' [usage limits](#usage-limits): `{"accounts": [{"id", "agent", "label", "email", "organization", "plan", "inferred", "names", "instances": [{"id", "name", "hostname", "account", "connected", "last_seen"}], "machines", "last_seen", "observed_at", "stale", "windows": [{"id", "label", "used_percent", "resets_at", "status", "reset", "observed_at"}]}]}`, the closest to a limit first and the stale ones (no sample for a day) last; each account's windows the fullest first. `id` is the account's as the summaries have it (`usage.account.id`); `names` are the Tendyard accounts it runs as; `reset` says the window's reset time passed; `inferred` marks an agent that doesn't name its account (Antigravity CLI), one per machine |
+| `GET /api/accounts/limits/{id}?days=` | An account's samples over the last `days` days (1 to 30, 14 by default): `{"id", "days", "windows": [{"id", "label", "samples": [{"observed_at", "used_percent", "resets_at", "status"}]}]}`, the oldest first, starting with the last sample before those days. A window's value holds until its next sample, or until its `resets_at` when that comes first. 400 for a count it doesn't take, 404 for an account the hub doesn't have |
 | `GET /api/wrapped?year=&tz=` | The year in review: the [activity](#activity) of `year` (the current one in `tz` by default; 1970 to the current one) in the time zone `tz` names, as `GET /api/activity` counts it, from January 1st or `since`, whichever is later (`from`), to December 31st or today (`to`; both empty for a year before `since`): `{"year", "time_zone", "from", "to", "since", "breakdown_since", "work_seconds", "usd", "tokens", "active_days", "longest_streak": {"days", "from", "to"}, "current_streak", "best_month": {"month", "work_seconds"}, "best_weekday": {"weekday", "work_seconds"}, "busiest_day": {"date", "work_seconds"}, "months": [{"work_seconds", "usd"}, …12], "weekdays": [{"work_seconds"}, …7, Sunday first], "days": [{"date", "work_seconds"}, …], "agents": [{"agent", "work_seconds", "usd"}, …], "projects": [{"name", "work_seconds", "usd"}, …5], "instances", "dispatch": {"issues", "pull_requests", "merged"}}`. A day with work is active; `current_streak` runs up to today, or yesterday while today has none (0 for a year past); ties go to the earliest; `best_month`, `best_weekday` and `busiest_day` are `null` without work. `agents`, `projects` (the five with the most work), `instances` (the projects with work) and `dispatch` come from the breakdown, which starts on `breakdown_since` (empty before it); its UTC days count in the local day of their noon. `merged` counts the jobs that ended done with a pull request: the hub can't tell a merged pull request from a closed one. 400 for a year or time zone it doesn't take |
+| `GET /api/usage/history?range=&by=&tz=&format=` | The [usage history](#trends) of each day of `range` (`7d`, `30d`, `90d` or `365d`, the last days with today; `month` or `year`, this one; `30d` by default) in the time zone `tz` names (UTC by default), split by `by` (`agent`, `type`, `machine`, `provider`, `model` or `group`; none by default): `{"range", "by", "time_zone", "from", "to", "since", "totals", "series": [{"key", "label", "machine", "usd", "tokens", "work_seconds"}, …], "days": [{"date", "usd", "tokens", "work_seconds", "series": [{"key", "usd", "tokens", "work_seconds"}, …]}, …]}`, `tokens` as in `GET /api/activity`. `series` has the most spent first; `since` is the first day the hub has any usage of. `work_seconds` isn't split by `provider` or `model`. `format=csv` answers the same as CSV (`text/csv`, an attachment): `date`, the `by` key and its `label`, `usd`, `input_tokens`, `output_tokens`, `cache_write_tokens`, `cache_read_tokens`, `total_tokens`, `work_seconds`, a row for each series of each day with any (each day without `by`). 400 for a range, split, time zone or format it doesn't take; 404 on a hub without a database |
+| `GET /api/usage/machines` | What each machine's launcher last reported ([Spend](#spend)): `{"machines": [{"machine", "reported_at", "scopes": [{"scope", "agent", "directory", "outside", "day_usd", "week_usd", "day_tokens", "week_tokens"}, …]}, …]}`, the scopes with spend or tokens in the last 7 days from reports of the last 15 minutes; `outside` is a scope no Tendyard instance ever reported |
+| `POST /api/usage/report` | A launcher's usage report, signed with its machine's own key (not the shared secret), no session needed: `{"machine", "scopes": [{"scope", "agent", "directory", "day_usd", "week_usd", "day_tokens", "week_tokens", "hours", "days"}, …]}`, `hours` as the summaries' `spend.hours` (48 of them), `days` as `GET /spend/history`'s. Answers `{"backfill": [{"scope", "before"}, …], "refused": [scope, …]}`: the scopes whose days before `before` the hub wants, and those it has of another machine. 401 for a signature not of the machine named, 403 for the shared secret, 409 for a copy |
 | `GET /api/push` | The hub's [push](#push) key, which a browser subscribes with: `{"public_key"}` (VAPID, base64url) |
 | `PUT /api/push/subscription` | `{"endpoint", "keys": {"p256dh", "auth"}, "label", "enable"}` (a browser's `PushSubscription.toJSON()`, what the device is, and `enable` when push is being turned on there) adds the browser to the devices the hub pushes to, or renews it, keeping its settings, and answers the device as `GET /api/push/devices` lists it. The endpoint is https, at a browser's push service (or `--push-service-hosts`), else 400. A device removed with `DELETE /api/push/devices/{id}` is 410 unless `enable` is true. With the session cookie, the device stays until that session ends; the page sends it again on each load. At most 50: a new one past them replaces the oldest |
 | `GET /api/push/devices` | The devices the hub pushes to, without their endpoints and keys: `{"devices": [{"id", "label", "created_at", "renewed_at", "expires_at", "last_sent_at", "last_error", "last_error_at", "finished", "issues", "groups", "pinned", "quiet_hours"}]}`. `id` is the start of the endpoint's SHA-256 in hex; `quiet_hours` is `{"start", "end", "time_zone"}` (`HH:MM`, an IANA zone), missing for none |
@@ -1462,14 +1674,15 @@ running Tendyard instances, which then no longer follow their conversation for t
 | `DELETE /api/push/devices/{id}` | Stops pushing to a device, and refuses its page's renewals until push is turned on there again (`enable`); 204, 404 for a device it doesn't have |
 | `DELETE /api/push/subscription` | `{"endpoint"}` stops pushing to that browser; 204 |
 | `POST /api/push/test` | `{"endpoint"}` pushes a test notification to that browser, and answers 204 once its push service took it; 404 for a browser the hub doesn't push to, 410 when the push service ended the subscription (the hub forgets it), 502 for another refusal |
-| `GET /api/join` | Where machines join the hub: `urls`, each a webhook URL (`url`) with the interface of its address (`interface`; none for `--bind`'s), in the order the startup log has them; and the secret (`secret`, with `secret_shown: true`) only on a hub with a token |
+| `GET /api/join` | Where machines join the hub: `urls`, each a webhook URL (`url`) with the interface of its address (`interface`; none for `--bind`'s), in the order the startup log has them; and the shared secret (`secret`, with `secret_shown: true`) only on a hub with a token that still accepts it |
 | `/i/{id}/…` | The instance's own API and chat, through the hub; the page updates an instance with `POST /i/{id}/update` and cancels with `DELETE`, and updates its agent CLI with `POST /i/{id}/agent/update` and cancels with `DELETE` ([the agent CLI](api.md#updating-the-agent-cli)). The summary in `GET /api/instances` has each one's `agent_cli`: the CLI's version, whether it is updatable, and how far an update is |
 
 Browser API routes need the session cookie or `Authorization: Bearer <hub token>`;
 `/api/session` handles sign-in. After 10 wrong tokens from one address in 10 minutes, a sign-in or
 a request with a bearer token from it is 429, with `Retry-After`, whatever token it sends; a wrong
-bearer token on `/api/dispatch` (neither the dispatch token nor the hub token) counts too. Machine requests to `/hooks`, `/api/providers/sync` and
-`/api/github/token` use signatures instead; the token request also needs the launcher’s host token.
+bearer token on `/api/dispatch` (neither the dispatch token nor the hub token) counts too. Machine requests to `/hooks`, `/api/providers/sync`,
+`/api/machines/rotate` and `/api/github/token` use the machine's signature instead; the token request also needs the launcher’s host token.
+`/api/machines/enroll` needs a join code.
 `/api/dispatch` also accepts the dispatch token. Instance tokens never appear in any response.
 A refused or failed request answers `{"code": …, "message": …, "error": …}`: `code` is the route's own (such as
 `host_online`) or the HTTP status in snake case (such as `not_found`), and `error` repeats
@@ -1479,10 +1692,11 @@ A refused or failed request answers `{"code": …, "message": …, "error": …}
 
 | File | Written by | Holds |
 | --- | --- | --- |
-| `~/.agentapi/config.yaml` | `agentapi hub join` | The hub's webhook and `allow-update`, read by every `agentapi server` |
+| `~/.agentapi/config.yaml` | `agentapi hub join` | The hub's webhook, the machine's key (`webhook-secret`) and name (`hub-machine`) and `allow-update`, read by every `agentapi server` and the launcher |
 | `~/.agentapi/instances/` | `agentapi server` | The Tendyard instances running on this machine, for `join` and `agentapi list` |
-| `~/.agentapi/hub/hub.db` | `agentapi hub serve` | The hub's SQLite database (0600, with `hub.db-wal` beside it while the hub runs; `<name>.db` for `--state <name>.json`): the instances the hub knows, their groups and pins, when each last changed, the spans each worked in the last 7 days, the URL where the hub last read each one's summary, and tokens of the ones added by hand; the [favorites](#favorites); the [activity](#activity) of the last 366 days, hour by hour (UTC), with its breakdown by UTC day and the dispatch's counts; the delivery IDs of the events whose signature still holds; the [issue dispatch's](#issues) machines with their launchers' tokens and its jobs; the GitHub App and its private key; the [model providers](#model-providers) and their keys; the [push](#push) key (VAPID) and devices; and the copy of OpenRouter's prices |
-| `~/.agentapi/hub-providers.json` | `agentapi server` | On each machine, beside its config file: the providers the hub last answered, sealed with the hub's secret, which stand in at the next start until the hub answers |
+| `~/.agentapi/hub/hub.db` | `agentapi hub serve` | The hub's SQLite database (0600, with `hub.db-wal` beside it while the hub runs; `<name>.db` for `--state <name>.json`): the instances the hub knows, their groups and pins, when each last changed, the spans each worked in the last 7 days, the URL where the hub last read each one's summary, and tokens of the ones added by hand; the [favorites](#favorites); the [activity](#activity) of the last 366 days, hour by hour (UTC), with its breakdown by UTC day and the dispatch's counts; the [usage history](#trends): each scope's spend by provider and model and each instance's work, hour by hour (UTC) for two weeks and by UTC day for two years; the subscription accounts' [usage limits](#usage-limits), with their email addresses and 30 days of samples; the delivery IDs of the events whose signature still holds; the [issue dispatch's](#issues) machines with their launchers' tokens and its jobs; the GitHub App and its private key; the [model providers](#model-providers) and their keys; the [machines'](#machines) keys and the join codes' hashes; the [push](#push) key (VAPID) and devices; and the copy of OpenRouter's prices |
+| `~/.agentapi/hub/backups/` | `agentapi hub serve` | Snapshots of the hub's database, `hub-<UTC time>.db`, and the copies before a schema migration, `hub-<UTC time>-before-v<N>.db` (0600, in a 0700 directory), with the same secrets ([Storage, backup and downgrade](#storage-backup-and-downgrade)) |
+| `~/.agentapi/hub-providers.json` | `agentapi server` | On each machine, beside its config file: the providers the hub last answered, sealed with the machine's key, which stand in at the next start until the hub answers |
 
 ### Storage, backup and downgrade
 
@@ -1503,13 +1717,41 @@ them is next to `--state`, and says which. Start Tendyard 5.24 on that directory
 them into the database, then this one. The same goes for the `hub.db` a 5.17 hub with another
 `--state` left next to a `<name>.json.pre-sqlite`: 5.18 to 5.24 rename it to `<name>.db` once.
 
-**Back up** by stopping the hub and copying `hub.db`; a stopped hub leaves no `hub.db-wal`. On a
-running hub, `sqlite3 ~/.agentapi/hub/hub.db ".backup /path/to/hub-backup.db"` takes a consistent
-copy instead. Restore by stopping the hub and putting the copy in place of `hub.db`, removing any
-`hub.db-wal` and `hub.db-shm`.
+**Backups.** The hub snapshots its database when it starts and once a day while it runs, into
+`backups` next to it: `~/.agentapi/hub/backups/hub-<UTC time>.db` (`<name>-<UTC time>.db` for
+`<name>.db`). Each snapshot is a consistent copy taken while the hub writes (SQLite's `VACUUM INTO`),
+complete or absent, never half-written. It keeps the newest snapshot of each of the last 7 days and
+of each of the last 4 weeks, about a month in 9 to 11 files, and removes the older ones of that name;
+a restart replaces that day's earlier snapshot. The snapshots hold the database's secrets, so they
+are 0600 in a 0700 directory ([Security](security.md#the-hubs-database-and-its-backups-hold-secrets)).
+`--backup-interval`, `--backup-dir`, `--backup-keep-days` and `--backup-keep-weeks` change this, and
+`--backup-interval 0` turns it off ([Reference](#agentapi-hub-serve)). Before a new version
+changes the database's schema, the hub also copies it as it was, `hub-<UTC time>-before-v<N>.db`
+(`N` the new schema), and doesn't start if that copy fails, unless backups are off. Rotation never
+removes these copies, one per upgrade that changes the schema; delete old ones by hand. A snapshot that fails (a
+full disk, a directory the hub can't write) is logged and tried again after a minute, doubling up to
+an hour; until one succeeds, the overview says the database isn't backed up, and why. Copy the
+`backups` directory off the machine to survive a lost disk.
 
-**Downgrade** by stopping the hub and starting the older binary on the same database: every hub
-from 5.17 on reads it, and a newer hub's database refuses an older one.
+**Restore** a snapshot with the hub stopped:
+
+```sh
+systemctl --user stop agentapi-hub
+agentapi hub restore ~/.agentapi/hub/backups/hub-20261218T030000Z.db
+systemctl --user start agentapi-hub
+```
+
+`agentapi hub restore <snapshot>` refuses while a hub has the database open, and refuses a file that
+isn't a whole hub database or one of a newer hub (its schema is newer than this binary's). It keeps
+the database it replaces beside it as `hub.db.before-restore-<UTC time>`, then copies the snapshot
+in. Pass the hub's `--state` when it has one. Delete the kept database once the hub runs as it
+should. A stopped hub's `hub.db` is a backup too: a stopped hub leaves no `hub.db-wal`.
+
+**Downgrade** by stopping the hub and starting the older binary on the same database, as long as
+that binary knows the database's schema: a newer hub's database refuses an older one. Hubs from 5.17
+to 6.0 share one schema. Tendyard 6.1 adds tables for the [usage limits](#usage-limits), so a hub
+before 6.1 refuses its database: to go back, [restore](#storage-backup-and-downgrade) the copy the
+upgrade made (`hub-<UTC time>-before-v<N>.db`), which loses what changed since.
 
 <a id="limits"></a>
 

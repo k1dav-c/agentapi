@@ -14,6 +14,7 @@ import (
 	"github.com/coder/quartz"
 
 	"github.com/coder/agentapi/lib/agentstate"
+	"github.com/coder/agentapi/lib/drift"
 	"github.com/coder/agentapi/lib/native"
 	"github.com/coder/agentapi/lib/native/agentio"
 	"github.com/coder/agentapi/lib/native/procutil"
@@ -33,6 +34,9 @@ type Config struct {
 	// leaked from a parent agent session are removed either way.
 	Env    []string
 	Logger *slog.Logger
+	// Drift collects what the CLI sends that the adapter doesn't
+	// understand, for the summary; nil collects nothing.
+	Drift *drift.Collector
 	// StartProcess starts Pi; nil runs Program with procutil.Start.
 	StartProcess procutil.StartFunc
 	// Clock is the real clock when nil.
@@ -190,7 +194,7 @@ func newAdapter(cfg Config, args []string, resumeRef string) *Adapter {
 		cfg:         cfg,
 		args:        args,
 		log:         log,
-		drift:       agentio.NewDrift("Pi", log),
+		drift:       agentio.NewDrift("Pi", "pi", log, cfg.Drift),
 		resumeRef:   resumeRef,
 		settleGrace: settleGrace,
 		clock:       cfg.Clock,

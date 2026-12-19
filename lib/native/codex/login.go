@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"github.com/coder/agentapi/lib/agentstate"
+	"github.com/coder/agentapi/lib/native/agentio"
 	"github.com/coder/agentapi/lib/native"
 )
 
@@ -49,7 +51,38 @@ func (a *Adapter) checkLogin(ctx context.Context) error {
 	if !loggedIn && resp.RequiresOpenaiAuth {
 		return &native.LoginRequiredError{Login: a.loginHint()}
 	}
+	if identity := accountIdentity(resp, a.drift); identity != nil {
+		_ = a.inLoop(ctx, func() { a.loop.setIdentity(identity) })
+	}
 	return nil
+}
+
+// accountIdentity is the ChatGPT account of an account/read result, nil
+// for an API key or none. Its ID hashes the ChatGPT account's and the
+// user's IDs, else the email address.
+func accountIdentity(resp getAccountResponse, drift *agentio.Drift) *agentstate.AccountIdentity {
+	if len(resp.Account) == 0 || string(resp.Account) == "null" {
+		return nil
+	}
+	var account accountInfo
+	if drift.Decode("account/read account", resp.Account, &account) != nil || account.Type != "chatgpt" {
+		return nil
+	}
+	const agent = "codex"
+	workspace := ""
+	if resp.WorkspaceRouting != nil {
+		workspace = resp.WorkspaceRouting.ChatGPTAccountID
+	}
+	var id string
+	switch {
+	case resp.UserID != "" || workspace != "":
+		id = agentstate.AccountID(agent, workspace, resp.UserID)
+	case account.Email != "":
+		id = agentstate.AccountID(agent, "email", strings.ToLower(account.Email))
+	default:
+		return nil
+	}
+	return agentstate.NewAccountIdentity(agent, id, account.Email, account.WorkspaceName, account.PlanType)
 }
 
 // isLimitError reports whether a turn error says that the account reached

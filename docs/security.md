@@ -265,8 +265,26 @@ credentials, a query or a fragment, never follows an instance's redirect, and ch
 before every request and at every connection: never a link-local address such as a cloud's metadata
 at `169.254.169.254`, `0.0.0.0`, or its own machine's loopback unless it runs with
 `--allow-loopback-instances` ([Instance addresses](hub.md#instance-addresses)). Private LAN and VPN
-addresses stay allowed, so the hub secret is still the boundary between the hub and the machines
-on its network ([Tokens grant shared access across trusted machines](hub.md#tokens-and-security)).
+addresses stay allowed, so the machines' keys are still the boundary between the hub and the
+machines on its network ([Tokens grant shared access across trusted machines](hub.md#tokens-and-security)).
+
+Each machine signs its events, its provider sync and its launcher's token requests with a key of
+its own, which `agentapi hub join` gets for a join code from the hub's page; the key never crosses
+the network. The hub takes a request only with the key of the machine it claims, so one machine
+can't add, move or stop another's instances, take a token for another's job, or open the providers
+sealed for another. A key is still a file any agent on its machine can read: revoke it in the hub's
+[Machines](hub.md#machines) settings when it may have leaked, and run agents as a user of their own
+or in a sandbox to keep it from them. A hub set up before 6.1 also accepts its shared `--secret`
+from machines without a key until it runs with `--refuse-shared-secret`
+([Moving machines to their own keys](hub.md#moving-machines-to-their-own-keys)).
+
+A machine's launcher reports the machine's usage to the hub, signed with its own key
+([`agentapi host`](hub.md#agentapi-host)): for each agent and working directory with session logs,
+the cost and tokens of each of the last 48 hours by model provider and model, of the last 24 hours
+and 7 days, and once of each earlier day, with the agent and the directory's name, not its path. It
+reads the logs of sessions run outside Tendyard too, but sends no prompt, title, file or path. The
+hub refuses a scope it has of another machine, a report signed with the shared secret, and a copy
+of one it took. `--no-usage-report` turns the report off.
 
 The hub's sign-in has limits of its own. After 10 wrong tokens from one address in 10 minutes, at
 sign-in, as a bearer token or as the dispatch token on `POST /api/dispatch`, the hub refuses that
@@ -274,3 +292,17 @@ address (429), the right token too, until the oldest is 10 minutes old; only a s
 count; behind a reverse proxy every browser shares the proxy's address. **Sign out everywhere…** in
 the hub's settings ends every browser's session without changing the token
 ([Sign out everywhere](hub.md#sign-out-everywhere)); a bearer token with the hub token still works.
+
+## The hub's database and its backups hold secrets
+
+The hub's database, `~/.agentapi/hub/hub.db`, keeps the tokens of instances added by hand, the
+launchers' tokens, the GitHub App's private key, the model providers' API keys and the push key
+([Files](hub.md#files)), and the email addresses of the agents' subscription accounts
+([Usage limits](hub.md#usage-limits)), which it shows signed-in browsers and never logs. The hub creates it 0600 in a 0700 directory. Its daily snapshots in
+`~/.agentapi/hub/backups/` hold the same secrets, so the hub writes them 0600 too and creates their
+directory 0700; a `--backup-dir` that exists already keeps its mode
+([Storage, backup and downgrade](hub.md#storage-backup-and-downgrade)). The database a restore
+replaces, `hub.db.before-restore-<UTC time>`, is 0600 as well. Treat a copy of these files as you
+treat the hub secret: keep it encrypted off the machine, and delete the old ones. Someone with a
+snapshot can reach the instances and launchers with their tokens, call the providers and act as
+the GitHub App until you rotate those keys.

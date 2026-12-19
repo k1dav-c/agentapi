@@ -653,6 +653,14 @@ and the agent runs it from its next start), and a failure with the installer's e
 must allow updates from clients (`--allow-update`, the same opt-in that lets the hub update
 Tendyard); otherwise the tab says so.
 
+![The Session tab's note under the version: Claude Code sent 2 things this Tendyard doesn't understand, opened to its keys](screenshots/session-drift.png)
+
+When the agent's CLI sent something this Tendyard doesn't understand, or its session logs hold it
+([protocol drift](agents.md#protocol-drift)), a quiet note under the version says so for each CLI
+version (**Claude Code 2.1.346 sent 2 things this Tendyard doesn't understand**). It opens to list
+the keys, each with its kind and how often it was seen. The tab reads it while it shows, and again
+every minute.
+
 **Restart agent** stops the agent, clears the conversation and starts it again in a new session; it
 asks for a second click. When Tendyard has given up on an agent that kept exiting, this starts it
 again. An agent whose CLI Tendyard can update is updated to its latest release first.

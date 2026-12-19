@@ -36,6 +36,8 @@ type initializeInfo struct {
 	Version        string        `json:"claude_code_version"`
 	PermissionMode string        `json:"current_permission_mode"`
 	Models         []claudeModel `json:"models"`
+	// Account is who the CLI is signed in as (account.go).
+	Account *initializeAccount `json:"account"`
 }
 
 // permissionMode maps Claude Code's permission mode to AgentAPI's, "" for

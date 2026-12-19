@@ -56,11 +56,16 @@ type Launcher struct {
 	// the ones it was started with (Job.Credentials).
 	files         Credentials
 	hub           *HubCredentials
+	// secret is what the launcher signs with for the hub: the config
+	// file's webhook-secret, read again when the file changes.
+	secret *hubSecret
 	runID         string
 	hostToken     string
 	instanceToken string
 	hostname      string
 	client        *http.Client
+	// usageClient sends the usage reports, which take longer.
+	usageClient *http.Client
 	resolver      *netaddr.Resolver
 	// locks serialize what changes a job ("job:<key>") and what changes a
 	// clone ("repo:<owner/name>"): a slow clone holds up its repository's
@@ -109,16 +114,22 @@ func New(config Config, logger *slog.Logger) (*Launcher, error) {
 		return nil, err
 	}
 	hostname, _ := os.Hostname()
+	secret := &hubSecret{path: config.Path, value: config.HubSecret}
+	if info, err := os.Stat(config.Path); err == nil {
+		secret.modTime, secret.size = info.ModTime(), info.Size()
+	}
 	return &Launcher{
 		config:        config,
 		logger:        logger,
 		files:         FileCredentials{Path: config.GitHubTokenFile},
-		hub:           &HubCredentials{URL: config.HubURL, Secret: config.HubSecret, Hostname: hostname, HostToken: hostToken, Client: &http.Client{Timeout: 30 * time.Second}},
+		secret:        secret,
+		hub:           &HubCredentials{URL: config.HubURL, Secret: config.HubSecret, SecretOf: secret.get, Hostname: hostname, HostToken: hostToken, Client: &http.Client{Timeout: 30 * time.Second}},
 		runID:         randomID(),
 		hostToken:     hostToken,
 		instanceToken: instanceToken,
 		hostname:      hostname,
 		client:        &http.Client{Timeout: 10 * time.Second},
+		usageClient:   &http.Client{Timeout: 2 * time.Minute},
 		resolver:      &netaddr.Resolver{Logger: logger},
 		store:         s,
 		repos:         map[string]string{},
@@ -178,6 +189,9 @@ func (l *Launcher) Run(ctx context.Context) {
 	l.rescan(ctx)
 	l.takeOver()
 	go l.reportLoop(ctx)
+	if l.config.ReportsUsage() {
+		go l.newUsageReporter().run(ctx)
+	}
 	check := time.NewTicker(checkInterval)
 	defer check.Stop()
 	scan := time.NewTicker(scanInterval)

@@ -12,7 +12,7 @@ import {execFileSync} from 'node:child_process';
 import crypto from 'node:crypto';
 import {
   chromium, requireBeside, repo, binary, notes, createProject, portFree, servers, startServer, startProcess, poll, client,
-  pointerScript, tap, typeSlowly, contextOptions, hubToken, hubSecret, startDemoHub, hubMachines, machinesScript,
+  pointerScript, tap, typeSlowly, contextOptions, hubToken, startDemoHub, hubMachines, machinesScript, machinesRoute,
 } from './capture-common.mjs';
 
 // gifenc and pngjs, installed next to playwright-core, write the GIFs.
@@ -290,6 +290,10 @@ try {
   await page.getByRole('dialog').waitFor();
   await elementShot(page, page.getByRole('dialog'), 'task-preview.png');
   await page.keyboard.press('Escape');
+  // The tool call opened and closed above can leave the transcript short of its end, which the
+  // menus below show behind them.
+  await page.getByRole('dialog').waitFor({state: 'detached'});
+  await toLatest(page);
 
   await page.getByRole('button', {name: /Open session details/}).click();
   await page.getByRole('menuitem', {name: 'Keyboard shortcuts'}).waitFor();
@@ -663,6 +667,8 @@ try {
     await gif.waitForTimeout(700);
     await tap(gif, gifBox);
     await typeSlowly(gif, 'Keep the header sticky.');
+    // The toast that says the task was queued covers the send buttons until it closes.
+    await gif.locator('[data-sonner-toast]').first().waitFor({state: 'detached', timeout: 10_000});
     await tap(gif, gif.getByRole('button', {name: 'More ways to send'}));
     await tap(gif, gif.getByRole('menuitem', {name: /^Steer/}));
     await gif.waitForTimeout(2500);
@@ -822,12 +828,12 @@ try {
   const hub = await startDemoHub({root, env, hubPort: port + 2, instancePort: port + 3});
   const hubAPI = hub.api;
 
-  // An empty hub, for the guide that connects the first agents.
+  // An empty hub, for the guide that connects the first agents: a new hub, without a shared secret.
   // Its own directory, so it shares no file with the demo hub's.
   const emptyPort = port + 12;
   await mkdir(path.join(hub.home, 'empty'), {recursive: true});
   startProcess('empty hub', root, hub.env, ['hub', 'serve', '--bind', '127.0.0.1', '--port', String(emptyPort),
-    '--token', hubToken, '--secret', hubSecret, '--state', path.join(hub.home, 'empty', 'instances.json')]);
+    '--token', hubToken, '--state', path.join(hub.home, 'empty', 'instances.json')]);
   await poll(async () => (await fetch(`http://127.0.0.1:${emptyPort}/api/session`)).ok, 'the empty hub');
 
   const openHub = async (options, {signIn = true, pointer = false, theme = 'light', url = hubAPI, init} = {}) => {
@@ -837,6 +843,7 @@ try {
     if (pointer) await context.addInitScript(pointerScript);
     if (init) await context.addInitScript(...init);
     await context.addInitScript(machinesScript, hubMachines);
+    await machinesRoute(context);
     const page = await context.newPage();
     page.setDefaultTimeout(20_000);
     await page.goto(`${url}/`);
@@ -908,10 +915,42 @@ try {
     await page.getByText('Working', {exact: true}).first().waitFor();
     await page.waitForTimeout(800);
     await shot(page, theme === 'light' ? 'hub-desktop.png' : 'hub-desktop-dark.png');
+    // The Trends card: 30 days of cost by agent, the weeks before the hub ran backfilled from the
+    // agents' logs and dev-2's launcher, with a day's tooltip.
+    const trends = page.locator('section[aria-labelledby="hub-trends"]');
+    await trends.getByRole('radiogroup', {name: 'Range'}).getByRole('radio', {name: '30 d'}).click();
+    await trends.getByRole('radiogroup', {name: 'Measure'}).getByRole('radio', {name: 'Cost'}).click();
+    await trends.getByRole('radiogroup', {name: 'Split by'}).getByRole('radio', {name: 'Agent'}).click();
+    await trends.getByRole('list', {name: 'Series'}).getByText(/outside Tendyard/).first().waitFor();
+    await trends.locator('[data-level]').first().waitFor();
+    await trends.scrollIntoViewIfNeeded();
+    // The busiest of the last week's days but the last two, so the tooltip sits beside it.
+    const bars = trends.locator('[data-bar]');
+    const heights = await bars.evaluateAll(list => list.map(bar => bar.firstElementChild?.getBoundingClientRect().height ?? 0));
+    const busiest = heights.slice(-9, -2).reduce((best, height, i) => (height > heights[best] ? heights.length - 9 + i : best), heights.length - 9);
+    await bars.nth(busiest).hover();
+    await trends.getByRole('tooltip').waitFor();
+    await page.waitForTimeout(300);
+    // Not elementShot, which moves the pointer away and with it the tooltip.
+    await save(trends, theme === 'light' ? 'hub-trends.png' : 'hub-trends-dark.png');
+    await page.mouse.move(0, 0);
     if (theme === 'light') {
+      // The Limits card, the Claude Code account close to its limit opened to its 14 days.
+      const limits = page.locator('section[aria-labelledby="hub-limits"]');
+      await limits.locator('[data-stale]').waitFor();
+      await limits.getByRole('button', {name: /team@example\.com/}).click();
+      await limits.locator('[data-limits-sparkline]').first().waitFor();
+      await limits.scrollIntoViewIfNeeded();
+      await page.waitForTimeout(300);
+      await elementShot(page, limits, 'hub-limits.png');
+      await limits.getByRole('button', {name: /team@example\.com/}).click();
       await elementShot(page, page.locator('aside'), 'hub-list.png');
       // The AgentAPI versions they run: the overview's last card.
       await elementShot(page, page.locator('section[aria-labelledby="hub-versions"]'), 'hub-versions.png');
+      // The protocol drift two of them acted out: the card below Activity.
+      // Both keys of each, as the summaries bring them.
+      await page.locator('[data-drift-key]').nth(3).waitFor();
+      await elementShot(page, page.locator('section[aria-labelledby="hub-drift"]'), 'hub-drift.png');
       // The list by the agents' latest changes, without groups; then the groups again.
       const order = page.getByRole('group', {name: 'Order the agents'});
       const groupHeader = page.locator('aside button[aria-expanded]', {hasText: 'Client work'});
@@ -931,7 +970,7 @@ try {
       await page.getByRole('group', {name: 'Filter the agents'}).getByRole('button', {name: /^All/}).click();
       await byAgent.getByRole('button', {name: /^Any agent/}).click();
       await groupHeader.waitFor();
-      // The Add dialog: joining a machine, the secret masked, and adding an instance by its URL.
+      // The Add dialog: joining a machine, the join code masked, and adding an instance by its URL.
       await page.getByRole('button', {name: 'Add agents'}).click();
       const addDialog = page.getByRole('dialog');
       await addDialog.getByText(/agentapi hub join http/).first().waitFor();
@@ -945,6 +984,13 @@ try {
       const settingsDialog = page.getByRole('dialog', {name: 'Hub settings'});
       await settingsDialog.getByRole('list', {name: 'Favorites'}).waitFor();
       await elementShot(page, settingsDialog, 'hub-settings-favorites.png');
+      // The machines' keys: dev-1 (this machine) and dev-2 with their own, dev-3 on the shared
+      // secret, old-laptop revoked.
+      await settingsDialog.getByRole('tab', {name: 'Machines'}).click();
+      await settingsDialog.locator('li', {hasText: 'old-laptop'}).waitFor();
+      await settingsDialog.locator('li', {hasText: 'dev-1'}).waitFor();
+      await page.waitForTimeout(300);
+      await elementShot(page, settingsDialog, 'hub-settings-machines.png');
       await page.keyboard.press('Escape');
       await settingsDialog.waitFor({state: 'detached'});
       // An instance that waits for an approval, open in the chat.
@@ -990,7 +1036,22 @@ try {
   await elementShot(byMachine, byMachine.locator('section[aria-labelledby="hub-work"]'), 'hub-work.png');
   await byMachine.context().close();
 
-  // A hub no agent has joined yet: how to join a machine, the secret masked.
+  // The protocol drift of data-pipeline (the demo posing as Claude Code) in its Session tab, the
+  // note opened to its keys.
+  const drifted = await openPage(browser, hub.instances['data-pipeline'].base);
+  await drifted.getByRole('button', {name: 'Open explorer'}).click();
+  await drifted.getByRole('tab', {name: 'Session', exact: true}).click();
+  const driftNotice = drifted.locator('[data-drift-notice]');
+  await driftNotice.locator('summary').first().click();
+  await driftNotice.locator('[data-drift-key]').first().waitFor();
+  await drifted.waitForTimeout(300);
+  // From the tabs down to the note, below the earlier sessions and the version.
+  const noticeBox = await driftNotice.boundingBox();
+  const explorerBox = await drifted.getByRole('dialog').boundingBox();
+  await topShot(drifted, drifted.getByRole('dialog'), 'session-drift.png', noticeBox.y + noticeBox.height + 20 - explorerBox.y);
+  await drifted.context().close();
+
+  // A hub no agent has joined yet: how to join a machine, the join code masked.
   const empty = await openHub(desktop, {url: `http://127.0.0.1:${emptyPort}`});
   await empty.getByText(/agentapi hub join http/).filter({visible: true}).first().waitFor();
   await empty.waitForTimeout(500);
@@ -1037,6 +1098,7 @@ try {
     await hubGif.waitForTimeout(1200);
   });
   await hubGif.context().close();
+  hub.stopUsage();
 
   if (errors.length) throw new Error(errors.join('\n'));
   await writeFile(path.join(output, 'capture.json'), JSON.stringify({

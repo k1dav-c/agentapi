@@ -129,3 +129,13 @@ describe("agentName", () => {
     expect(agentName({...finished, agent_type: ""})).toBe("");
   });
 });
+
+describe("InstanceRow's drift mark", () => {
+  test("marks a row whose agent has protocol drift, and says so", () => {
+    const drift = [{kind: "unknown", agent: "claude", version: "2.1.346", key: "rate_limit_event_v2", count: 1, first_seen: "t", last_seen: "t"}];
+    const html = row("groups", {...finished, summary: {...finished.summary!, drift} as Summary});
+    expect(html).toContain('data-drift-mark="1"');
+    expect(html).toContain("Protocol drift: its agent sent 1 thing this Tendyard doesn&#x27;t understand");
+    expect(row("groups")).not.toContain("data-drift-mark");
+  });
+});

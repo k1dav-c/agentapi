@@ -6,9 +6,11 @@
 // reaches the instance itself.
 //
 // The hub builds on lib/instanceapi and lib/httpmw, never on the server
-// (lib/httpapi, lib/native). The activity (lib/hub/activity) and the model
-// providers (lib/hub/providers) are subpackages that take the hub's
-// database, a clock and what they need of the store, not the [Hub]. The
+// (lib/httpapi, lib/native). The activity (lib/hub/activity), the usage
+// history (lib/hub/usage), the accounts' usage limits (lib/hub/limits), the
+// model providers (lib/hub/providers) and the machines' keys
+// (lib/hub/machinekeys) are subpackages that take the hub's database, a
+// clock and what they need of the store, not the [Hub]. The
 // issue dispatch (lib/dispatch) is mounted when [Config].Dispatch is set,
 // which agentapi hub serve always does. The page is
 // chat/src/components/hub-view.tsx, with its logic in chat/src/lib/hub*.ts.
@@ -27,10 +29,15 @@
 // the spans of the last 7 days). It is a state machine: a change records
 // typed changes under the store's lock and hands them to the subscribers
 // after it unlocks, in order (changes.go). The subscribers are the activity
-// (activity_follow.go), the dispatch's sightings (sightings.go), the push
+// (activity_follow.go), the usage history (usage_follow.go, which also
+// backfills a scope from its instance's GET /spend/history), the usage
+// limits (limits_follow.go), the dispatch's sightings (sightings.go), the push
 // notifier (push_notify.go) and the browsers' streams (events.go). A
 // subscriber may call back into the store. One upkeep ticker in [Hub.Run]
 // (maintain) refreshes the work times and the machines that went offline.
+// The usage history also takes each launcher's report of its machine
+// (usage_report.go, POST /api/usage/report), signed with the machine's own
+// key, with the scopes the connected instances report (liveScopes).
 //
 // # Persistence
 //
@@ -39,8 +46,17 @@
 // instances.json, <name>.db for <name>.json). [OpenStorage] refuses to start
 // a new database next to the JSON files of a hub before 5.17, or next to
 // the hub.db of a 5.17 hub with another --state (checkLegacyFiles). Each
-// part (the store, the activity, the delivery IDs, push, the dispatch)
+// part (the store, the activity, the usage history, the usage limits, the
+// delivery IDs, push,
+// the dispatch)
 // marks what changed and lib/hubdb writes them together.
+//
+// With [StorageOptions].Backup (agentapi hub serve sets it unless
+// --backup-interval is 0), [Hub.Run] snapshots the database when it starts
+// and every interval, into backups next to it by default (hubdb.Backups).
+// The browsers' stream sends how that goes (the backup event, backup.go)
+// at first and after each snapshot; the overview warns while it fails.
+// agentapi hub restore (cmd/hub) puts a snapshot back with hubdb.Restore.
 //
 // # Locking
 //
@@ -50,11 +66,20 @@
 //
 // # Trust
 //
-// Requests signed with the hub's secret instead of a session (/hooks,
-// POST /api/providers/sync, a launcher's token request) are checked with
-// instanceapi.Verify. Each webhook delivery ID is taken once while its
-// signature holds, and the IDs survive a restart. These routes get 10
-// seconds to send their body (boundBodyRead).
+// Requests signed instead of sent with a session (/hooks, POST
+// /api/providers/sync, a launcher's token request, a key's rotation) are
+// checked with the key of the machine they claim (lib/hub/machinekeys,
+// [Config].Machines): an event's instance (instanceapi.ClaimedMachine),
+// the sync's machine, the token request's hostname. A machine without a
+// key of its own may sign with the shared secret ([Config].Secret) unless
+// [Config].RefuseSharedSecret. An event for an instance the hub knows on
+// another machine is refused (receiveWebhook), and so is a launcher's
+// event that describes another machine. The sync's answer is sealed with
+// the key that signed it. machines_api.go has the machines' routes:
+// enroll (a join code), rotate, and the signed-in list, join codes and
+// revoke. Each webhook delivery ID is taken once while its signature
+// holds, and the IDs survive a restart. These routes get 10 seconds to
+// send their body (boundBodyRead).
 //
 // The hub sends an instance's token only to a URL from a signed event or
 // one a signed-in user added (tokenFor: the instance's own token, its

@@ -1,6 +1,7 @@
 // Package hubdb is the hub's database: one SQLite file that keeps
 // everything the hub keeps across restarts. That is the instances and
-// their spans of work, the activity, the webhook delivery IDs, the push
+// their spans of work, the activity, the usage history, the accounts'
+// usage limits, the webhook delivery IDs, the push
 // devices, the model providers and their prices, the dispatch's machines
 // and jobs, and the GitHub App. lib/hub names the file ([FileName], or
 // <name>.db for --state <name>.json).
@@ -28,6 +29,33 @@
 // write one at once. A document of another version, or one that doesn't
 // parse, is an error, unless the caller drops it (a cache). [Each] and
 // [CloseRows] read rows; lib/statedb uses CloseRows too.
+//
+// # Backups
+//
+// [DB.Snapshot] writes a consistent copy of the database (VACUUM INTO on
+// its one connection, so it waits for a write in progress) into a file
+// and a directory only their owner can read, through a temporary file
+// renamed into place. [DB.Backups] is the schedule lib/hub runs
+// ([Backups.Run]): a snapshot when the hub starts and every interval
+// (a day by default), named <name>-<UTC time>.db; it keeps the newest
+// snapshot of each of the last 7 UTC days and of each of the last 4 ISO
+// weeks, and removes the others of that name. A failed snapshot is logged
+// and taken again after a minute, doubling up to an hour; [Backups.Status]
+// and [Backups.Subscribe] tell the hub's page.
+//
+// [OpenWith] with [Options].BackupDir (lib/hub sets it unless backups are
+// off) copies a database of an older schema into that directory before
+// it migrates it: <name>-<UTC time>-before-v<N>.db, N the schema migrated
+// to, at the old schema. If the copy fails, the database isn't migrated
+// and OpenWith fails. The schedule never removes these copies (their names
+// aren't its snapshots'); there is one per upgrade that changes the schema.
+//
+// [Restore] puts a snapshot in place of a database no hub has open
+// ([ErrInUse] otherwise). It checks the snapshot first ([CheckSnapshot]:
+// it opens, passes quick_check, has the hub's tables and a schema no newer
+// than this hub's, else [ErrNewerSnapshot]), keeps the database it replaces
+// as <path>.before-restore-<UTC time>, and copies the snapshot in with
+// SQLite's backup API while it holds the database's lock.
 //
 // # Locking
 //

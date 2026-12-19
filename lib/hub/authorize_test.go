@@ -18,6 +18,7 @@ import (
 
 	"github.com/coder/agentapi/lib/dispatch"
 	"github.com/coder/agentapi/lib/hostapi"
+	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/provider"
 )
 
@@ -82,14 +83,17 @@ func TestAuthorizeRules(t *testing.T) {
 // (which answers the same either way) and the page.
 func notBearerRoutes(chatBasePath string) map[string]bool {
 	return map[string]bool{
-		"POST /hooks":                  true,
-		"POST " + provider.SyncPath:    true,
-		"POST " + hostapi.HubTokenPath: true,
-		"POST /api/session":            true,
-		"DELETE /api/session":          true,
-		"GET /":                        true,
-		chatBasePath:                   true,
-		chatBasePath + "/*":            true,
+		"POST /hooks":                     true,
+		"POST " + provider.SyncPath:       true,
+		"POST " + hostapi.HubTokenPath:    true,
+		"POST " + hostapi.UsageReportPath: true,
+		"POST " + instanceapi.EnrollPath:  true,
+		"POST " + instanceapi.RotatePath:  true,
+		"POST /api/session":               true,
+		"DELETE /api/session":             true,
+		"GET /":                           true,
+		chatBasePath:                      true,
+		chatBasePath + "/*":               true,
 	}
 }
 

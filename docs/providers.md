@@ -39,8 +39,9 @@ The providers come from the hub the Tendyard instance started with (`--webhook-u
 `PUT /webhook` changes where events go, never where providers come from: a client of the API
 can't point the agent at a hub of its own. Machines joined with an earlier version keep syncing
 after the upgrade with no change, since `agentapi hub join` has always written the hub's URL and
-secret to the config file. When the hub changes (another URL or secret, or none), the previous
-hub's providers are dropped at once, also from `hub-providers.json`; a session on one of them
+secret to the config file. The sync is signed with the machine's key, and the hub seals its answer
+for that machine alone; a new key (`agentapi hub join --code`, `rotate`) keeps the hub's providers.
+When the hub changes (another URL, or none), the previous hub's providers are dropped at once, also from `hub-providers.json`; a session on one of them
 goes back to the agent's own provider, even if the new hub has a provider with the same `id`.
 
 ## Switch providers through settings while respecting each agent’s session rules
@@ -77,7 +78,7 @@ The two agents switch differently:
 The chosen provider applies to every agent that starts in the session, also after a Tendyard instance
 restart with `--state-db`. A provider that is no longer defined is dropped, with a warning: the
 agent starts on its own provider. The hub's providers are kept beside the config file
-(`hub-providers.json`, sealed with the hub's secret) for the next start, so a session on one of
+(`hub-providers.json`, sealed with the machine's key) for the next start, so a session on one of
 them starts on it again while the hub can't be reached. Until the hub answers, a chosen provider
 that may be one of the hub's stays chosen while the agent starts on its own provider; the agent goes
 back to it at its first start after the hub answered.

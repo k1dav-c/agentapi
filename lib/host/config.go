@@ -57,6 +57,10 @@ type Config struct {
 	Clone *bool `yaml:"clone"`
 	// AgentAPI is the program the jobs run, by default this one.
 	AgentAPI string `yaml:"agentapi"`
+	// UsageReport is whether the launcher reports the machine's usage to
+	// the hub (usage.go); on unless false. --no-usage-report and
+	// AGENTAPI_HOST_NO_USAGE_REPORT turn it off too.
+	UsageReport *bool `yaml:"usage-report"`
 
 	// Path is the config file; the jobs' AgentAPIs read it too (--config),
 	// so they report to the launcher's hub. Empty is the default file.
@@ -211,6 +215,12 @@ func (c *Config) setAgents() error {
 		return fmt.Errorf("agent %q isn't one of this machine's agents %v", c.Agent, c.Agents)
 	}
 	return nil
+}
+
+// ReportsUsage is whether the launcher reports the machine's usage: to a
+// hub, unless turned off.
+func (c Config) ReportsUsage() bool {
+	return c.reportsToHub() && (c.UsageReport == nil || *c.UsageReport)
 }
 
 // CloneMissing is whether the launcher clones a repository it doesn't have.

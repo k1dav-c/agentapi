@@ -318,6 +318,13 @@ func (c *Conversation) Usage() agentstate.AgentUsage {
 }
 
 func (c *Conversation) setUsageLocked(usage agentstate.AgentUsage) {
+	if usage.Account != nil && c.cfg.Accounts != nil {
+		// The agent knows who it is signed in as; the conversation, which
+		// of Tendyard's accounts that is.
+		account := *usage.Account
+		account.Name = c.accountLocked()
+		usage.Account = &account
+	}
 	c.usage = usage
 	c.usageReported = true
 	c.stateChangedLocked()

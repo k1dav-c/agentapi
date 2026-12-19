@@ -82,12 +82,12 @@ database is native → observer → emitter → `Persister`.
 | Server and HTTP | [`lib/httpapi`](../lib/httpapi/) (routes, queue, modules), [`lib/httpmw`](../lib/httpmw/) (what the server and the hub share: Host and origin checks, compression, the embedded chat and its CSP) |
 | Conversation state | [`lib/convstate`](../lib/convstate/) (the emitter), [`lib/conversation`](../lib/conversation/), [`lib/transcript`](../lib/transcript/), [`lib/agentstate`](../lib/agentstate/) (the values native agents report; a leaf package) |
 | Agents | [`lib/native`](../lib/native/) and one package per adapter (`claude`, `codex`, `pi`, `agy`, `demo`), with [`agentio`](../lib/native/agentio/), [`jsonrpc`](../lib/native/jsonrpc/), [`procutil`](../lib/native/procutil/) and [`nativetest`](../lib/native/nativetest/) |
-| Sessions and cost | [`lib/agentlog`](../lib/agentlog/) (one log format per agent), [`lib/sessions`](../lib/sessions/), [`lib/pricing`](../lib/pricing/) |
+| Sessions and cost | [`lib/agentlog`](../lib/agentlog/) (one log format per agent), [`lib/sessions`](../lib/sessions/), [`lib/pricing`](../lib/pricing/), [`lib/drift`](../lib/drift/) (protocol drift) |
 | Providers and accounts | [`lib/provider`](../lib/provider/), [`lib/providerproxy`](../lib/providerproxy/), [`lib/providerlog`](../lib/providerlog/), [`lib/accounts`](../lib/accounts/), [`lib/agenthome`](../lib/agenthome/), [`lib/procenv`](../lib/procenv/) |
 | Persistence | [`lib/statedb`](../lib/statedb/) (conversations), [`lib/hubdb`](../lib/hubdb/) (the hub), [`lib/writeretry`](../lib/writeretry/), [`lib/atomicfile`](../lib/atomicfile/), [`lib/filelock`](../lib/filelock/) |
 | Workspace | [`lib/workspacefs`](../lib/workspacefs/), [`lib/gitdraft`](../lib/gitdraft/), [`lib/htmlpreview`](../lib/htmlpreview/), [`lib/shellterm`](../lib/shellterm/) |
 | Webhooks and contracts | [`lib/webhook`](../lib/webhook/), [`lib/instanceapi`](../lib/instanceapi/) (instance ↔ hub), [`lib/hostapi`](../lib/hostapi/) (launcher ↔ hub), [`lib/handoff`](../lib/handoff/) |
-| Hub | [`lib/hub`](../lib/hub/) with [`activity`](../lib/hub/activity/) and [`providers`](../lib/hub/providers/), [`lib/dispatch`](../lib/dispatch/), [`lib/github`](../lib/github/), [`lib/webpush`](../lib/webpush/), [`lib/jsonapi`](../lib/jsonapi/), [`lib/sse`](../lib/sse/), [`lib/netguard`](../lib/netguard/), [`lib/netaddr`](../lib/netaddr/) |
+| Hub | [`lib/hub`](../lib/hub/) with [`activity`](../lib/hub/activity/), [`usage`](../lib/hub/usage/), [`limits`](../lib/hub/limits/), [`providers`](../lib/hub/providers/) and [`machinekeys`](../lib/hub/machinekeys/), [`lib/dispatch`](../lib/dispatch/), [`lib/github`](../lib/github/), [`lib/webpush`](../lib/webpush/), [`lib/jsonapi`](../lib/jsonapi/), [`lib/sse`](../lib/sse/), [`lib/netguard`](../lib/netguard/), [`lib/netaddr`](../lib/netaddr/) |
 | Launcher | [`lib/host`](../lib/host/) |
 | Machine | [`lib/userconfig`](../lib/userconfig/), [`lib/registry`](../lib/registry/), [`lib/selfupdate`](../lib/selfupdate/), [`lib/logctx`](../lib/logctx/), [`lib/util`](../lib/util/) |
 | Internal | [`internal/version`](../internal/version/), [`internal/protorecord`](../internal/protorecord/) (recorded protocol fixtures), [`internal/docscheck`](../internal/docscheck/), [`internal/changelog`](../internal/changelog/) |
@@ -104,8 +104,8 @@ The internal imports point one way, from the commands to the leaves:
 - `cmd/hub`, `lib/hub` → `lib/instanceapi`, `lib/httpmw`: the hub doesn't build the server.
 - `lib/hub` → `lib/dispatch` → `lib/hostapi`, `lib/github`, `lib/jsonapi`: the hub doesn't build
   the launcher.
-- `cmd/host` → `lib/host` → `lib/hostapi`, `lib/instanceapi`, `lib/jsonapi`: the launcher doesn't
-  build the server or the hub.
+- `cmd/host` → `lib/host` → `lib/hostapi`, `lib/instanceapi`, `lib/jsonapi`, and `lib/sessions`
+  and `lib/accounts` for the machine's usage: the launcher doesn't build the server or the hub.
 
 <a id="startup-and-shutdown"></a>
 
@@ -273,8 +273,11 @@ type Factory func(resume Resume) (Adapter, error)
 - **Drift.** Each log format is decoded in one place ([`lib/agentlog`](../lib/agentlog/)), for the
   adapters, the history and the costs alike. The adapters decode the protocol leniently: a field
   whose type changed is left out, not the record, since a lost turn end would leave a turn running
-  for good. Unknown records, changed fields and odd behavior are logged once each at Warn with the
-  CLI's version.
+  for good. Unknown records, changed fields and odd behavior, and the session logs' unknown records,
+  go to the server's one collector ([`lib/drift`](../lib/drift/)) with the agent, the CLI's version
+  and a short key. It keeps 64 keys with their counts and times for the summary's `drift` and
+  `GET /drift`, which the hub adds up across the fleet, and logs each key at Warn the first time,
+  then at most hourly.
 - **Processes.** [`procutil`](../lib/native/procutil/) starts the agent in its own process group,
   with the environment of [`lib/procenv`](../lib/procenv/). One loop goroutine per agent reads its
   output and calls the Sink. Before stopping the agent, the adapters interrupt a running turn and
@@ -321,10 +324,12 @@ flowchart LR
 - **Sources.** [`lib/provider`](../lib/provider/)'s `Source` lists the config file's providers,
   then the hub's whose ID the file doesn't have. The server syncs the hub's once before the agent
   starts, then every minute, from the hub it joined (the webhook it started with, or the one
-  `agentapi hub join` wrote since; never one `PUT /webhook` set). The request is signed with the
-  hub's secret; the answer is sealed with a key derived from it and bound to the request's nonce,
-  so it can't be replayed. When the joined hub changes, its providers are dropped and an agent on
-  one of them goes back to its own.
+  `agentapi hub join` wrote since; never one `PUT /webhook` set). The request names the machine and
+  is signed with the machine's own key (or the hub's shared secret, for a machine that hasn't moved
+  to a key); the answer is sealed with a key derived from it and bound to the request's nonce, so it
+  can't be replayed or opened with another machine's key. When the joined hub's URL changes, its
+  providers are dropped and an agent on one of them goes back to its own; a new key at the same
+  URL keeps them.
 - **The proxy.** The agent calls a provider through [`lib/providerproxy`](../lib/providerproxy/),
   never with its key. It listens on `127.0.0.1` with a random token per process; a call without
   the token gets 401 and reaches no provider. It forwards `/<id>/anthropic/…` and `/<id>/openai/…`
@@ -397,8 +402,8 @@ server ID, turn, session, capabilities, settings, usage, a limit stop, a retry w
   agent is idle with no open request, after a 3-second grace for work to resume. Rich messages get
   the running task's `task_id` on arrival.
 - The emitter keeps a summary for clients that watch many instances: status,
-  `attention` (why the agent needs the user), title, latest task, requests, queue, usage, `spend`
-  and `unread`. It is recalculated once per change, and `summary_update` goes to
+  `attention` (why the agent needs the user), title, latest task, requests, queue, usage, `spend`,
+  `drift` and `unread`. It is recalculated once per change, and `summary_update` goes to
   `/events?only=summary` only when it differs. The server works out `spend` once a minute from the
   session logs, also by provider; its `scope` lets a hub count two instances that read the same
   logs once. `POST /tasks/seen` records when a client last showed the conversation.
@@ -488,19 +493,34 @@ so builds need no cgo).
 
 The hub keeps its state in one SQLite database next to `--state`, named after it (`hub.db` for the
 default `instances.json`), through [`lib/hubdb`](../lib/hubdb/). Each part of the hub (instances,
-work spans, activity, webhook delivery IDs, settings, push, providers, the dispatch) keeps its
+work spans, activity, usage history, usage limits, webhook delivery IDs, settings, push, providers, the dispatch) keeps its
 state in memory and marks what changed. One background flusher writes every marked part in one
 transaction within a second, so changes made together commit together. A change that must be kept
 before it is answered (the providers, a new push key, the GitHub App) writes at once. Documents
 carry a version; one of another version, or one that doesn't parse, stops the hub, except caches.
 One hub opens the database at a time. A hub without a database refuses to start next to the JSON
 files of a hub before 5.17 ([Storage, backup and downgrade](hub.md#storage-backup-and-downgrade)).
+The hub snapshots the database with `VACUUM INTO` when it starts and daily into `backups` next to
+it, keeps the newest of each of the last 7 days and 4 weeks, and sends the browsers a `backup` event
+after each snapshot; `agentapi hub restore` copies one back with SQLite's backup API while it holds
+the database's lock. An instance's `--state-db` has no backups: it holds one conversation, which the
+agent's own session logs also keep.
 
 - Push's VAPID key is made on the first start, so subscriptions outlive a restart. A device
   ends with the session that renewed it, or when the hub's token changes. A device removed in the
   settings is refused until its page turns push on again. At most 50 devices are kept.
 - The activity keeps up to a year of hours of work and spend, each span added once, with a
   breakdown by UTC day per agent type, project and the dispatch's counts.
+- The usage history ([`lib/hub/usage`](../lib/hub/usage/)) keeps each spend scope's spend by
+  model provider and model and each instance's work: hours for two weeks, then UTC days for two
+  years (`usage_*` tables, schema 2). Each scope is backfilled once from an instance's
+  `GET /spend/history`, for the days before the hub's own hours. Rows carry a `source`
+  (`instance`, `backfill` or `launcher`) and the scopes their machine: a machine's launcher reports
+  every scope of its machine (`POST /api/usage/report`), the same scope hash an instance in the
+  directory has (`sessions.Store.SpendScope`), so a scope's hour is one row whoever reports it.
+  `usage_machines` (schema 4) keeps when each machine's launcher last reported.
+- The usage limits keep each subscription account's windows as the summaries last reported them,
+  the instances that use it, and 30 days of samples, at most one per window every 10 minutes.
 
 The launcher keeps its jobs in `~/.agentapi/jobs.json`, written whole through `lib/atomicfile`; a
 damaged file or one of another version stops it.
@@ -611,7 +631,7 @@ The user guide is [security.md](security.md).
   refused unless that origin is listed; a WebSocket upgrade is checked the same way, on the server
   and on the hub. The checks are in [`lib/httpmw`](../lib/httpmw/).
 - The server, the hub and the launcher give a client 10 seconds to send a request's headers and
-  close a keep-alive connection after 2 idle minutes. The hub's routes signed with its secret
+  close a keep-alive connection after 2 idle minutes. The hub's routes signed with a machine's key
   instead of a session also get 10 seconds for the body.
 - Uploads go to a private directory, and only images are served back. Files outside the working
   directory and the temporary directory can't be opened.
@@ -620,13 +640,19 @@ The user guide is [security.md](security.md).
 - Updates through the API are off unless `--allow-update` turns them on. They install only the
   latest official release for the platform, checked against the release's `checksums.txt`, and a
   request can't name a version or a URL. Tendyard never runs `sudo`.
+- Each machine signs with its own key ([`lib/hub/machinekeys`](../lib/hub/machinekeys/),
+  [the spec](specs/machine-credentials.md)), which `agentapi hub join --code` gets for a join code
+  and `rotate` replaces; the hub checks an event, a provider sync and a token request with the key
+  of the machine it claims only, refuses a revoked machine, and takes the shared `--secret` from a
+  machine without a key until `--refuse-shared-secret`. The hub keeps the keys (HMAC needs them)
+  in its database, and join codes hashed.
 - The hub holds the instances' API tokens and sends them only to instance
-  URLs from events signed with its secret (HMAC of the timestamp and body, at most 10 minutes old,
-  each delivery once) or added by someone signed in. Its proxy forwards only to an instance it is
-  connected to. An event moves only an instance whose URL is dead to the hub. Every joined machine
-  has the same secret, so any of them can still point a new instance ID at an address of its own and
-  get `--instance-token`; a key per machine would close that. A job's Tendyard gets its launcher's
-  token instead, sent only to an instance at the address of that job's machine.
+  URLs from signed events (HMAC of the timestamp and body, at most 10 minutes old, each delivery
+  once) or added by someone signed in. Its proxy forwards only to an instance it is connected to.
+  An event moves only an instance whose URL is dead to the hub, and only one of the machine that
+  signed it. A machine's key can still point a new instance ID of that machine at an address of its
+  own and get `--instance-token`. A job's Tendyard gets its launcher's token instead, sent only to
+  an instance at the address of that job's machine.
 - The dispatch counts a job's `task.*` events only from its current
   run, read by the hub at an address of the run's machine. The hub calls instances, launchers and
   push services only at http or https URLs without credentials, never at link-local or unspecified
@@ -640,11 +666,12 @@ The user guide is [security.md](security.md).
   Ten wrong tokens in 10 minutes from one address get 429. The proxy drops the browser's cookies and
   `Authorization`, `Origin`, `Referer` and `Sec-Fetch-*` headers and the instances' `Set-Cookie`,
   marks every answer `Content-Security-Policy: sandbox`, and refuses changes to an instance's
-  webhook. A signed-in browser gets the hub's secret (`GET /api/join`) only from a hub with a token.
+  webhook. A signed-in browser makes join codes, and gets the hub's shared secret
+  (`GET /api/join`) only from a hub with a token that still accepts it.
 - Model providers' keys are in the config file, which Tendyard warns about when others can read
   it, and in the hub's database (0600). The hub's API never answers a key; the sync answers them
-  only to a request signed with the hub's secret, sealed with AES-256-GCM under a key derived from
-  it. Every machine with the secret gets every key. An agent never gets one: it calls the providers
+  only to a request signed with a machine's key (or the shared secret), sealed with AES-256-GCM
+  under a key derived from it. Every joined machine gets every key. An agent never gets one: it calls the providers
   through the provider proxy with a token of the process. A process of the same user can read that
   token and use the proxy while Tendyard runs, but not see a key.
 - Agents don't inherit the variables (one of them a secret) that a parent agent session sets for
@@ -699,7 +726,7 @@ The filter is in [lib/procenv/procenv.go](../lib/procenv/procenv.go).
 | --- |
 | `PI_CODING_AGENT` |
 | `AI_AGENT` |
-| Tendyard's secrets: `AGENTAPI_*_TOKEN` and `AGENTAPI_*_SECRET` (`AGENTAPI_API_TOKEN`, `AGENTAPI_WEBHOOK_SECRET`, `AGENTAPI_HUB_SECRET`, `AGENTAPI_HUB_TOKEN`, `AGENTAPI_HUB_INSTANCE_TOKEN`, `AGENTAPI_GENERATED_API_TOKEN`) |
+| Tendyard's secrets: `AGENTAPI_*_TOKEN` and `AGENTAPI_*_SECRET` (`AGENTAPI_API_TOKEN`, `AGENTAPI_WEBHOOK_SECRET`, `AGENTAPI_HUB_SECRET`, `AGENTAPI_HUB_TOKEN`, `AGENTAPI_HUB_INSTANCE_TOKEN`, `AGENTAPI_GENERATED_API_TOKEN`), and `AGENTAPI_HUB_JOIN_CODE` |
 
 Configuration such as `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `PI_CODING_AGENT_DIR`,
 and `ANTHROPIC_*` is preserved. After filtering, the Claude Code adapter

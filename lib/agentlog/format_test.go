@@ -13,6 +13,7 @@ import (
 	"github.com/coder/agentapi/lib/agentlog/claudelog"
 	"github.com/coder/agentapi/lib/agentlog/codexlog"
 	"github.com/coder/agentapi/lib/agentlog/pilog"
+	"github.com/coder/agentapi/lib/agentstate"
 )
 
 func TestRecords(t *testing.T) {
@@ -97,4 +98,39 @@ func TestUnmarshalKeepsTheRest(t *testing.T) {
 	assert.Equal(t, 0, v.Input)
 	assert.Equal(t, 7, v.Output)
 	assert.Error(t, agentlog.Unmarshal([]byte(`{"input":`), &v))
+}
+
+// Flush hands out what was counted since the last Flush.
+func TestDriftFlush(t *testing.T) {
+	t.Parallel()
+	type got struct {
+		kind         agentstate.DriftKind
+		key, version string
+		n            int
+	}
+	flush := func(d *agentlog.Drift) []got {
+		var out []got
+		d.Flush(func(kind agentstate.DriftKind, key, version string, n int) {
+			out = append(out, got{kind, key, version, n})
+		})
+		return out
+	}
+	d := agentlog.NewDrift(claudelog.Format)
+	d.Line([]byte(`{"type":"user","message":{"role":"user","content":"hi"},"version":"2.1.302"}`))
+	assert.Empty(t, flush(d))
+	d.Line([]byte(`{"type":"x-new-record"}`))
+	d.Line([]byte(`{"type":"x-new-record"}`))
+	d.Line([]byte(`not json`))
+	d.Call(agentlog.NoTokens)
+	assert.Equal(t, []got{
+		{agentstate.DriftLogUnknown, "x-new-record", "2.1.302", 2},
+		{agentstate.DriftLogUndecodable, "a line that isn't a JSON object", "2.1.302", 1},
+		{agentstate.DriftLogCall, "model call whose usage reads as no tokens", "2.1.302", 1},
+	}, flush(d))
+	assert.Empty(t, flush(d), "nothing new")
+	d.Line([]byte(`{"type":"x-new-record"}`))
+	assert.Equal(t, []got{{agentstate.DriftLogUnknown, "x-new-record", "2.1.302", 1}}, flush(d))
+
+	var none *agentlog.Drift
+	assert.Empty(t, flush(none))
 }

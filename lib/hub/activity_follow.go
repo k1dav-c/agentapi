@@ -26,7 +26,7 @@ func recordActivity(a *activity.Activity, c change) {
 // work the instances' logs have that it didn't count.
 func followActivity(a *activity.Activity, s *store) {
 	now := s.clock.Now()
-	s.workLogs(func(who activity.Who, start, end time.Time) { a.AddWork(who, start, end, now) })
+	s.workLogs(func(i *Instance, start, end time.Time) { a.AddWork(whoOf(i), start, end, now) })
 	s.onChange(func(c change) { recordActivity(a, c) })
 }
 

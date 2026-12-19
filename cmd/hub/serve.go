@@ -20,6 +20,7 @@ import (
 	"github.com/coder/agentapi/lib/httpmw"
 	"github.com/coder/agentapi/lib/hub"
 	"github.com/coder/agentapi/lib/hub/providers"
+	"github.com/coder/agentapi/lib/hubdb"
 	"github.com/coder/agentapi/lib/logctx"
 )
 
@@ -36,6 +37,7 @@ func serveCmd() *cobra.Command {
 		token         string
 		noToken       bool
 		secret        string
+		refuseShared  bool
 		instanceToken string
 		statePath     string
 		allowedHosts  []string
@@ -45,6 +47,7 @@ func serveCmd() *cobra.Command {
 		loopback      bool
 		loopbackInst  bool
 		pushHosts     []string
+		backup        backupFlags
 	)
 	cmd := &cobra.Command{
 		Use:   "serve",
@@ -95,7 +98,12 @@ func serveCmd() *cobra.Command {
 			port = listener.Addr().(*net.TCPAddr).Port
 			// The hub's database, which refuses the files of a hub before
 			// it.
-			storage, err := hub.OpenStorage(statePath, hub.StorageOptions{Logger: logger, Dispatch: true, GitHubAppPath: githubApp})
+			backupConfig, err := backup.config()
+			if err != nil {
+				_ = listener.Close()
+				return err
+			}
+			storage, err := hub.OpenStorage(statePath, hub.StorageOptions{Logger: logger, Dispatch: true, GitHubAppPath: githubApp, Backup: backupConfig})
 			if err != nil {
 				_ = listener.Close()
 				return err
@@ -107,9 +115,29 @@ func serveCmd() *cobra.Command {
 					logger.Error("Failed to write the hub's database", "error", err)
 				}
 			}()
+			if !refuseShared {
+				if env := os.Getenv("AGENTAPI_HUB_REFUSE_SHARED_SECRET"); env != "" {
+					if refuseShared, err = strconv.ParseBool(env); err != nil {
+						_ = listener.Close()
+						return fmt.Errorf("AGENTAPI_HUB_REFUSE_SHARED_SECRET=%q: %w", env, err)
+					}
+				}
+			}
+			// The machines' keys, which the hub and the dispatch check.
+			machines, err := storage.MachineKeys(secret, refuseShared, logger)
+			if err != nil {
+				_ = listener.Close()
+				return err
+			}
+			switch {
+			case secret != "" && !refuseShared:
+				logger.Warn("The hub accepts its shared secret (--secret) from machines without a key of their own; join each machine again with a join code (Hub settings → Machines), then start the hub with --refuse-shared-secret")
+			case secret != "":
+				logger.Info("The hub refuses its shared secret (--refuse-shared-secret): only machines with a key of their own report to it")
+			}
 			d, err := dispatch.New(dispatch.Config{
-				Store:  storage.DispatchStore(),
-				Secret: secret, DispatchToken: dispatchToken, Logger: logger, AllowLoopback: loopback,
+				Store:    storage.DispatchStore(),
+				Machines: machines, DispatchToken: dispatchToken, Logger: logger, AllowLoopback: loopback,
 			})
 			if err != nil {
 				_ = listener.Close()
@@ -118,7 +146,7 @@ func serveCmd() *cobra.Command {
 			// Its last changes, on any way out.
 			defer d.Close()
 			h, err := hub.New(hub.Config{
-				Token: token, NoToken: noToken, Secret: secret, InstanceToken: instanceToken, Bind: bind, Port: port,
+				Token: token, NoToken: noToken, Secret: secret, RefuseSharedSecret: refuseShared, Machines: machines, InstanceToken: instanceToken, Bind: bind, Port: port,
 				Storage: storage, AllowedHosts: allowedHosts, Logger: logger, Dispatch: d,
 				OpenRouterURL: providers.OpenRouterModelsURL, PushServiceHosts: pushHosts, AllowLoopbackInstances: loopbackInst,
 			})
@@ -184,7 +212,8 @@ func serveCmd() *cobra.Command {
 	cmd.Flags().StringVar(&bind, "bind", "", "Address to listen on, such as this machine's VPN address (default all interfaces)")
 	cmd.Flags().StringVar(&token, "token", "", "Token browsers sign in with (default $AGENTAPI_HUB_TOKEN); required, unless --no-token")
 	cmd.Flags().BoolVar(&noToken, "no-token", false, "Let in everyone who reaches the hub, without signing in: only behind a sign-in of its own (a Coder workspace app, a private VPN)")
-	cmd.Flags().StringVar(&secret, "secret", "", "Secret the AgentAPIs sign their events with, as given to agentapi hub join (default $AGENTAPI_HUB_SECRET); required")
+	cmd.Flags().StringVar(&secret, "secret", "", "Shared secret machines without a key of their own sign their events with, as given to agentapi hub join --secret (default $AGENTAPI_HUB_SECRET); deprecated: machines join with a join code instead")
+	cmd.Flags().BoolVar(&refuseShared, "refuse-shared-secret", false, "Refuse the shared secret (--secret) from every machine: only machines with a key of their own report to the hub (default $AGENTAPI_HUB_REFUSE_SHARED_SECRET)")
 	cmd.Flags().StringVar(&instanceToken, "instance-token", "", "API token sent to the AgentAPIs (default $AGENTAPI_HUB_INSTANCE_TOKEN, else $AGENTAPI_API_TOKEN)")
 	cmd.Flags().StringVar(&statePath, "state", "", "The hub's state: its database is next to this path, named after it (hub.db for instances.json, <name>.db for <name>.json) (default ~/.agentapi/hub/instances.json)")
 	cmd.Flags().StringVar(&dispatchToken, "dispatch-token", "", "Token a client (a GitHub workflow's runner) calls POST /api/dispatch with, and nothing else (default $AGENTAPI_HUB_DISPATCH_TOKEN)")
@@ -195,12 +224,47 @@ func serveCmd() *cobra.Command {
 	cmd.Flags().StringVar(&logLevel, "log-level", "", "Least important level to log: "+logctx.LevelNames+" (default $AGENTAPI_HUB_LOG_LEVEL, else info)")
 	cmd.Flags().StringSliceVar(&pushHosts, "push-service-hosts", nil, "Hosts the hub sends Web Push to besides the browsers' push services (Google's, Apple's, Mozilla's, Microsoft's): a name, or .domain for its subdomains (comma-separated)")
 	cmd.Flags().StringSliceVar(&allowedHosts, "allowed-hosts", nil, "Names browsers open the hub by, besides IP addresses and localhost, which always work (hostnames only, comma-separated; '*' for any); without it the hub answers to any name")
+	backup.addFlags(cmd)
 	return cmd
 }
 
+// backupFlags are the flags of the database's snapshots.
+type backupFlags struct {
+	interval time.Duration
+	dir      string
+	days     int
+	weeks    int
+}
+
+func (b *backupFlags) addFlags(cmd *cobra.Command) {
+	cmd.Flags().DurationVar(&b.interval, "backup-interval", hubdb.DefaultBackupInterval, "How often the hub snapshots its database, besides when it starts and before a schema migration; 0 takes no snapshots")
+	cmd.Flags().StringVar(&b.dir, "backup-dir", "", "Where the snapshots go (default backups next to the database, e.g. ~/.agentapi/hub/backups)")
+	cmd.Flags().IntVar(&b.days, "backup-keep-days", hubdb.DefaultBackupDays, "Snapshots kept: the newest of each of this many days")
+	cmd.Flags().IntVar(&b.weeks, "backup-keep-weeks", hubdb.DefaultBackupWeeks, "Snapshots kept besides: the newest of each of this many weeks (0 keeps none for the weeks)")
+}
+
+// config is the snapshots' configuration; nil takes none.
+func (b *backupFlags) config() (*hubdb.BackupConfig, error) {
+	switch {
+	case b.interval < 0:
+		return nil, errors.New("--backup-interval must not be negative")
+	case b.interval == 0:
+		return nil, nil
+	case b.days < 1:
+		return nil, errors.New("--backup-keep-days must be at least 1, which keeps the newest snapshot")
+	case b.weeks < 0:
+		return nil, errors.New("--backup-keep-weeks must not be negative")
+	}
+	weeks := b.weeks
+	if weeks == 0 {
+		weeks = -1
+	}
+	return &hubdb.BackupConfig{Dir: b.dir, Interval: b.interval, Days: b.days, Weeks: weeks}, nil
+}
+
 // logJoin logs the command that joins a machine to the hub, for each URL
-// machines may reach it by. It leaves the secret out, since others may read
-// the log: join takes it from AGENTAPI_HUB_SECRET.
+// machines may reach it by. It leaves the join code out: the hub's page
+// makes one.
 func logJoin(logger *slog.Logger, urls []hub.JoinURL, port int) {
 	if len(urls) == 0 {
 		urls = []hub.JoinURL{{URL: fmt.Sprintf("http://<this machine>:%d/hooks", port)}}
@@ -211,7 +275,7 @@ func logJoin(logger *slog.Logger, urls []hub.JoinURL, port int) {
 			args = append(args, "interface", u.Interface)
 		}
 		args = append(args, "command", "agentapi hub join "+u.URL+" --public-url 'http://{ip}:{port}'")
-		logger.Info("To join a machine, run this on it with AGENTAPI_HUB_SECRET set to the hub's secret", args...)
+		logger.Info("To join a machine, run this on it with AGENTAPI_HUB_JOIN_CODE set to a join code from the hub's page", args...)
 	}
 	logger.Info("The Add dialog (+) of the hub's page has the command, and a prompt for an agent on the machine")
 }

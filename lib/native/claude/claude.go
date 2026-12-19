@@ -14,6 +14,7 @@ import (
 	"github.com/coder/quartz"
 
 	"github.com/coder/agentapi/lib/agentstate"
+	"github.com/coder/agentapi/lib/drift"
 	"github.com/coder/agentapi/lib/native"
 	"github.com/coder/agentapi/lib/native/agentio"
 	"github.com/coder/agentapi/lib/native/procutil"
@@ -29,6 +30,9 @@ type Config struct {
 	// CWD is the working directory; empty means the current one.
 	CWD    string
 	Logger *slog.Logger
+	// Drift collects what the CLI sends that the adapter doesn't
+	// understand, for the summary; nil collects nothing.
+	Drift *drift.Collector
 	// Env is the environment to start from; nil means os.Environ().
 	Env []string
 	// StartProcess starts the process; nil runs it with procutil.Start.
@@ -121,7 +125,7 @@ func newAdapter(cfg Config, args parsedArgs, resumeRef string) *Adapter {
 	a := &Adapter{
 		cfg:         cfg,
 		log:         log,
-		drift:       agentio.NewDrift("Claude Code", log),
+		drift:       agentio.NewDrift("Claude Code", "claude", log, cfg.Drift),
 		args:        args,
 		resumeRef:   resumeRef,
 		parser:      newStreamParser(cfg.Clock, cfg.SnapshotInterval),
@@ -215,6 +219,9 @@ type Adapter struct {
 	// usage is the usage the CLI last reported (see usage.go). Read loop
 	// only.
 	usage agentstate.AgentUsage
+	// identity is the subscription account the CLI runs on, nil without
+	// one (account.go); set once it started.
+	identity *agentstate.AccountIdentity
 }
 
 var (
@@ -327,8 +334,10 @@ func (a *Adapter) Start(ctx context.Context, sink native.Sink) error {
 	a.readSettings(ctx, info)
 	a.log.Info("Claude Code is ready", "version", info.Version, "permission_mode", info.PermissionMode)
 
+	identity := accountIdentity(info.Account, cmd.Env)
 	a.mu.Lock()
 	a.started = true
+	a.identity = identity
 	a.mu.Unlock()
 	go a.readRateLimits()
 	return nil

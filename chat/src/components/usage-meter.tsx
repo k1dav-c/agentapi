@@ -5,7 +5,7 @@ import {useChatSelector} from "./chat-provider";
 import { Button } from "./ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuTrigger } from "./ui/dropdown-menu";
 import type { RateLimit } from "@/lib/chat-api";
-import { contextPercent, formatResetIn, fullestLimit, usageTone, type UsageTone } from "@/lib/usage";
+import { contextPercent, formatResetIn, fullestLimit, usageTone, USAGE_TONE_FILL, type UsageTone } from "@/lib/usage";
 import { formatTokens } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -15,11 +15,7 @@ const TONE_STROKE: Record<UsageTone, string> = {
   danger: "stroke-destructive",
 };
 
-const TONE_FILL: Record<UsageTone, string> = {
-  ok: "bg-foreground/60",
-  warning: "bg-status-warning",
-  danger: "bg-destructive",
-};
+const TONE_FILL = USAGE_TONE_FILL;
 
 // A ring that fills with percent.
 function Ring({ percent, tone }: { percent: number; tone: UsageTone }) {

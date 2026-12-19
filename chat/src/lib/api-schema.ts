@@ -116,6 +116,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/drift": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the protocol drift
+         * @description Returns what the agent's CLI sent, or its session logs held, that AgentAPI doesn't understand since it started: record types, notifications and methods the adapter doesn't know, fields of another type, records it can't decode, and session log records its parser doesn't know. Each says the agent, the CLI's version, a short key, how often and when it was first and last seen. It is a sign that the CLI changed its protocol. The summary's drift has the same.
+         */
+        get: operations["get-drift"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/events": {
         parameters: {
             query?: never;
@@ -655,6 +675,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/spend/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the sessions spent each day
+         * @description Returns what the agent's sessions in the working directory spent each UTC day with calls, as far back as their logs go (Claude Code prunes its logs after 30 days by default) and `days` asks, by AgentAPI model provider and model: the API-equivalent cost at list prices and the tokens, as the summary's spend counts them, with the same `scope`. With `before`, only the calls made in the hours before it: a hub reads the days before the first hour it recorded from the summary. Claude Code, Codex and Pi only.
+         */
+        get: operations["get-spend-history"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/status": {
         parameters: {
             query?: never;
@@ -1027,6 +1067,22 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AccountIdentity: {
+            /** @description The agent whose account it is: claude, codex. */
+            agent: string;
+            /** @description The account's email address, as the CLI reports it. */
+            email?: string;
+            /** @description Identifies the account, the same on every machine: a SHA-256 (in hex, 32 digits) of the agent and the IDs its CLI has for the account (Claude Code's account and organization, Codex's ChatGPT account and user), else of the email address. */
+            id: string;
+            /** @description What to call the account: its email address, else its organization. */
+            label: string;
+            /** @description The Tendyard account the agent runs on, as GET /settings has it: default, or the name of one agentapi account add made. Missing for an agent without accounts. */
+            name?: string;
+            /** @description The account's organization or workspace, when the CLI names one. */
+            organization?: string;
+            /** @description The account's plan as the CLI names it, such as max or pro (Claude Code), plus or team (Codex). */
+            plan?: string;
+        };
         AccountLinkFailure: {
             /** @description Why it couldn't be linked. */
             error: string;
@@ -1104,6 +1160,8 @@ export interface components {
          */
         AgentUpdateWhen: "idle" | "now";
         AgentUsage: {
+            /** @description The subscription account the agent runs on, whose usage limits rate_limits are: Claude Code and Codex signed in with a subscription. Missing with an API key or a model provider, for other agents, and from earlier releases. */
+            account?: components["schemas"]["AccountIdentity"];
             /** @description How full the model's context window is, after the last turn. */
             context?: components["schemas"]["ContextUsage"];
             /** @description How long the model provider keeps the conversation's prompt cache, after the last turn. Claude Code only. */
@@ -1249,6 +1307,47 @@ export interface components {
          * @enum {string}
          */
         DispatchMode: "interrupt" | "queue" | "steer";
+        DriftBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/DriftBody.json
+             */
+            readonly $schema?: string;
+            /** @description What the agent's CLI sent, or its session logs held, that AgentAPI doesn't understand since it started, by agent, CLI version, kind and key; empty without any. It keeps the 64 keys seen last. */
+            drift: components["schemas"]["DriftEntry"][];
+        };
+        DriftEntry: {
+            /** @description The agent type whose CLI sent it or wrote the log: claude, codex, pi or agy. */
+            agent: string;
+            /**
+             * Format: int64
+             * @description How often it was seen since AgentAPI started. Session logs count each time AgentAPI reads them anew.
+             */
+            count: number;
+            /**
+             * Format: date-time
+             * @description When it was first seen since AgentAPI started.
+             */
+            first_seen: string;
+            /** @description What wasn't understood, short: the record type or method (unknown, undecodable, log_unknown), the record type and field (changed: "assistant message.usage"), what happened (unexpected, log_call). */
+            key: string;
+            /** @description unknown (a record, notification or update of a type the adapter doesn't know), changed (a field of another type than it expects, left out), undecodable (a record it can't decode), unexpected (behavior it works around), log_unknown (a session log record of a type its parser doesn't know), log_undecodable (a session log line that isn't JSON) or log_call (a session log's model call without a model or usage, which costs nothing). */
+            kind: components["schemas"]["DriftKind"];
+            /**
+             * Format: date-time
+             * @description When it was last seen.
+             */
+            last_seen: string;
+            /** @description The agent CLI's version, as its handshake or the log says; missing before the handshake told it. */
+            version?: string;
+        };
+        /**
+         * DriftKind
+         * @example unknown
+         * @enum {string}
+         */
+        DriftKind: "changed" | "log_call" | "log_undecodable" | "log_unknown" | "undecodable" | "unexpected" | "unknown";
         ErrorBody: {
             /** @description Error level */
             level: components["schemas"]["ErrorLevel"];
@@ -2384,6 +2483,31 @@ export interface components {
             /** @description Current settings; a setting the agent doesn't report is missing. */
             settings: components["schemas"]["Settings"];
         };
+        SpendHistory: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/SpendHistory.json
+             */
+            readonly $schema?: string;
+            /** @description Each UTC day with calls, the earliest first, as far back as the logs go and days asks; with before, the calls made before it only. */
+            days: components["schemas"]["SpendHistoryDay"][];
+            /** @description The scope of the sessions, as the summary's spend has it: AgentAPIs with one scope add up the same sessions. */
+            scope: string;
+        };
+        SpendHistoryDay: {
+            /** @description The day, in UTC, as YYYY-MM-DD. */
+            date: string;
+            /** @description The day's calls by AgentAPI model provider and model, the provider first, then the model, in order of their IDs. */
+            models: components["schemas"]["SummaryModelSpend"][];
+            /** @description The tokens of the day's calls, models without a known price included. */
+            tokens: components["schemas"]["SummaryTokens"];
+            /**
+             * Format: double
+             * @description API-equivalent cost in USD of the day's calls, at list prices.
+             */
+            usd: number;
+        };
         StatusChangeBody: {
             /** @description The agent's CLI: its version, whether POST /agent/update can update it, and how far an update is. Missing from earlier releases. */
             agent_cli?: components["schemas"]["AgentCLI"];
@@ -2545,6 +2669,8 @@ export interface components {
             agent_session_id?: string;
             /** @description Why the agent waits for the user: login, request (an approval, question or plan), limit (a usage limit stopped its turn), exited, or none. */
             attention: components["schemas"]["Attention"];
+            /** @description What the agent's CLI sent, or its session logs held, that AgentAPI doesn't understand since it started (protocol drift), as in GET /drift: a sign the CLI changed its protocol. Updated at most every 30 seconds. Missing without any, and from earlier releases. */
+            drift?: components["schemas"]["DriftEntry"][] | null;
             /** @description Who this AgentAPI is: its ID (--instance-id), name (--name), server ID, host, port, directory, agent and URL, as in webhook events. */
             instance: components["schemas"]["WebhookInstance"];
             /** @description The agent process's lifecycle state. */
@@ -2602,11 +2728,26 @@ export interface components {
              * @description The start of the hour, in UTC.
              */
             hour: string;
+            /** @description The hour's calls by AgentAPI model provider and model, the provider first, then the model, in order of their IDs: they add up to the hour's figures, but for rounding. Missing from earlier releases. */
+            models?: components["schemas"]["SummaryModelSpend"][] | null;
             /** @description The tokens of the hour's calls, models without a known price included. */
             tokens: components["schemas"]["SummaryTokens"];
             /**
              * Format: double
              * @description API-equivalent cost in USD of the hour's calls, at list prices.
+             */
+            usd: number;
+        };
+        SummaryModelSpend: {
+            /** @description The model, as the agent's log names it; empty when the log names none. */
+            model: string;
+            /** @description The AgentAPI model provider, by its ID; default for the agent's own. */
+            provider: string;
+            /** @description The tokens of the model's calls, a model without a known price included. */
+            tokens: components["schemas"]["SummaryTokens"];
+            /**
+             * Format: double
+             * @description API-equivalent cost in USD of the model's calls, at list prices.
              */
             usd: number;
         };
@@ -2738,6 +2879,8 @@ export interface components {
             agent_session_id?: string;
             /** @description Why the agent waits for the user: login, request (an approval, question or plan), limit (a usage limit stopped its turn), exited, or none. */
             attention: components["schemas"]["Attention"];
+            /** @description What the agent's CLI sent, or its session logs held, that AgentAPI doesn't understand since it started (protocol drift), as in GET /drift: a sign the CLI changed its protocol. Updated at most every 30 seconds. Missing without any, and from earlier releases. */
+            drift?: components["schemas"]["DriftEntry"][] | null;
             /** @description Who this AgentAPI is: its ID (--instance-id), name (--name), server ID, host, port, directory, agent and URL, as in webhook events. */
             instance: components["schemas"]["WebhookInstance"];
             /** @description The agent process's lifecycle state. */
@@ -3561,6 +3704,35 @@ export interface operations {
             };
             /** @description Internal Server Error */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-drift": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DriftBody"];
+                };
+            };
+            /** @description Error */
+            default: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5200,6 +5372,58 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-spend-history": {
+        parameters: {
+            query?: {
+                /** @description Count only the calls made in the hours before this time (RFC 3339; it counts from the start of its hour): a hub passes the first hour it recorded itself. Missing counts every call. */
+                before?: string;
+                /** @description How many UTC days to go back, today included. */
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpendHistory"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };

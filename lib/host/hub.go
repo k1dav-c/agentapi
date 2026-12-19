@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -18,6 +19,7 @@ import (
 	"github.com/coder/agentapi/lib/hostapi"
 	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/jsonapi"
+	"github.com/coder/agentapi/lib/userconfig"
 )
 
 // heartbeatInterval is how often the launcher tells the hub of the
@@ -63,7 +65,7 @@ func (l *Launcher) report(ctx context.Context, eventType string) error {
 	if err != nil {
 		return err
 	}
-	resp, err := signedPost(ctx, l.client, l.config.HubURL, l.config.HubSecret, eventType, instance.ID, body, "")
+	resp, err := signedPost(ctx, l.client, l.config.HubURL, l.secret.get(), eventType, instance.ID, body, "")
 	if err != nil {
 		return err
 	}
@@ -111,12 +113,47 @@ func (l *Launcher) reportLoop(ctx context.Context) {
 	}
 }
 
+// hubSecret is the config file's webhook-secret, read again whenever the
+// file's modification time or size changes: agentapi hub join and rotate
+// write the machine's key there while the launcher runs. A file that
+// can't be read keeps the secret it had.
+type hubSecret struct {
+	path    string
+	mu      sync.Mutex
+	modTime time.Time
+	size    int64
+	value   string
+}
+
+func (s *hubSecret) get() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.path == "" {
+		return s.value
+	}
+	info, err := os.Stat(s.path)
+	if err != nil || (info.ModTime().Equal(s.modTime) && info.Size() == s.size) {
+		return s.value
+	}
+	file, err := userconfig.Load(s.path)
+	if err != nil {
+		return s.value
+	}
+	s.modTime, s.size = info.ModTime(), info.Size()
+	s.value, _ = file["webhook-secret"].(string)
+	return s.value
+}
+
 // HubCredentials gets each job's GitHub token from the hub, which gives
 // out a token for the job's repository alone, kept here until five
 // minutes before it expires.
 type HubCredentials struct {
-	URL      string
-	Secret   string
+	URL    string
+	Secret string
+	// SecretOf, if set, is the secret now, in place of Secret: the
+	// machine's key, which agentapi hub join and rotate replace while the
+	// launcher runs.
+	SecretOf func() string
 	Hostname string
 	// HostToken is the launcher's token, which the hub has from its
 	// events: another machine that has the secret can't ask for this one's
@@ -138,7 +175,11 @@ func (h *HubCredentials) Token(ctx context.Context, key hostapi.Key) (hostapi.To
 	}
 	h.mu.Unlock()
 	body, _ := json.Marshal(hostapi.HubTokenRequest{Hostname: h.Hostname, Job: key.Slug()})
-	resp, err := signedPost(ctx, h.Client, hubBase(h.URL)+hostapi.HubTokenPath, h.Secret, "github.token", "host~"+h.Hostname, body, h.HostToken)
+	secret := h.Secret
+	if h.SecretOf != nil {
+		secret = h.SecretOf()
+	}
+	resp, err := signedPost(ctx, h.Client, hubBase(h.URL)+hostapi.HubTokenPath, secret, "github.token", "host~"+h.Hostname, body, h.HostToken)
 	if err != nil {
 		return hostapi.Token{}, fmt.Errorf("ask the hub for %s's token: %w", key, err)
 	}

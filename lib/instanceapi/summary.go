@@ -160,6 +160,8 @@ type SummaryBody struct {
 	Update *UpdateStatus `json:"update,omitempty" doc:"Whether a client can update this AgentAPI to the latest release through its API (POST /update), and how far an update is. Missing from AgentAPIs that can't update through their API: earlier releases."`
 	// AgentCLI is nil from earlier releases.
 	AgentCLI *AgentCLI `json:"agent_cli,omitempty" doc:"The agent's CLI: its version, whether POST /agent/update can update it, and how far an update is, as in GET /status. Missing from earlier releases."`
+	// Drift is nil without any, and from earlier releases.
+	Drift []agentstate.DriftEntry `json:"drift,omitempty" doc:"What the agent's CLI sent, or its session logs held, that AgentAPI doesn't understand since it started (protocol drift), as in GET /drift: a sign the CLI changed its protocol. Updated at most every 30 seconds. Missing without any, and from earlier releases."`
 }
 
 // UpdateState is where an update through the API (POST /update) is.
@@ -275,12 +277,27 @@ type SummaryHour struct {
 	Hour   time.Time     `json:"hour" doc:"The start of the hour, in UTC."`
 	USD    float64       `json:"usd" doc:"API-equivalent cost in USD of the hour's calls, at list prices."`
 	Tokens SummaryTokens `json:"tokens" doc:"The tokens of the hour's calls, models without a known price included."`
+	// Models split the hour by model provider and model; nil from earlier
+	// releases.
+	Models []SummaryModelSpend `json:"models,omitempty" doc:"The hour's calls by AgentAPI model provider and model, the provider first, then the model, in order of their IDs: they add up to the hour's figures, but for rounding. Missing from earlier releases."`
+}
+
+// SummaryModelSpend is what the agent's sessions spent on one model of
+// one model provider, in an hour or a day.
+type SummaryModelSpend struct {
+	Provider string        `json:"provider" doc:"The AgentAPI model provider, by its ID; default for the agent's own."`
+	Model    string        `json:"model" doc:"The model, as the agent's log names it; empty when the log names none."`
+	USD      float64       `json:"usd" doc:"API-equivalent cost in USD of the model's calls, at list prices."`
+	Tokens   SummaryTokens `json:"tokens" doc:"The tokens of the model's calls, a model without a known price included."`
 }
 
 // Clone returns a copy of s that shares none of its tokens or hours.
 func (s SummarySpend) Clone() SummarySpend {
 	s.DayTokens, s.WeekTokens = cloneTokens(s.DayTokens), cloneTokens(s.WeekTokens)
 	s.Hours = slices.Clone(s.Hours)
+	for i := range s.Hours {
+		s.Hours[i].Models = slices.Clone(s.Hours[i].Models)
+	}
 	s.Providers = slices.Clone(s.Providers)
 	return s
 }
@@ -289,7 +306,7 @@ func (s SummarySpend) Clone() SummarySpend {
 func (s SummarySpend) Equal(o SummarySpend) bool {
 	return s.DayUSD == o.DayUSD && s.WeekUSD == o.WeekUSD && s.Scope == o.Scope && s.UpdatedAt.Equal(o.UpdatedAt) &&
 		s.SameTokens(o) && slices.EqualFunc(s.Hours, o.Hours, func(a, b SummaryHour) bool {
-		return a.Hour.Equal(b.Hour) && a.USD == b.USD && a.Tokens == b.Tokens
+		return a.Hour.Equal(b.Hour) && a.USD == b.USD && a.Tokens == b.Tokens && slices.Equal(a.Models, b.Models)
 	}) && s.SameProviders(o)
 }
 

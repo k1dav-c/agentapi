@@ -9,6 +9,7 @@ import (
 
 	"github.com/coder/agentapi/lib/agentlog"
 	"github.com/coder/agentapi/lib/agentlog/codexlog"
+	"github.com/coder/agentapi/lib/agentstate"
 )
 
 // sessionLog reads a session's log, or a subagent's, as far as it was
@@ -279,10 +280,22 @@ type logRead struct {
 	subagent string
 }
 
-// reportDrift logs once what the log holds that its format doesn't know,
-// for a log that is the directory's.
+// reportDrift hands the store's drift collector what the log holds that
+// its format doesn't know, for a log that is the directory's, and logs it
+// once per log if the collector says one of its keys is due (without a
+// collector, whenever there is something new).
 func (l *sessionLog) reportDrift(path string) {
-	if l.session || l.subagent {
+	if !l.session && !l.subagent {
+		return
+	}
+	warn := false
+	agent := l.src.format.Agent()
+	l.drift.Flush(func(kind agentstate.DriftKind, key, version string, n int) {
+		if l.store.config.Drift.Record(kind, agent, version, key, n) {
+			warn = true
+		}
+	})
+	if warn {
 		l.drift.Report(l.store.logger, path)
 	}
 }

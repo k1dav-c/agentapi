@@ -41,5 +41,32 @@
 // prices; when it changes, every session is priced again though no log
 // changed. [SessionCost.WithProviderNames] fills in the providers' names.
 //
-// Users: lib/httpapi makes the Store and serves it.
+// # Spend
+//
+// [Store.SpendScope] hashes the machine's host name and ID with
+// [Store.Scope]: every Tendyard instance of the agent in the directory, and
+// the machine's launcher, find the same one. [SpendOf] and [SpendHistoryOf]
+// add a [SessionCost] up as a summary's spend and GET /spend/history do;
+// lib/httpapi and lib/host share them.
+//
+// # The whole machine
+//
+// [Config].Home reads another home of the agent's logs than lib/agenthome's
+// (an account's CLAUDE_CONFIG_DIR or CODEX_HOME). [Workdirs] finds the
+// working directories an agent's logs in one home record, from the start
+// of each log, read once, so lib/host's launcher makes a Store of each and
+// reports every session on the machine, those outside Tendyard too.
+// Stores of one Codex home share the first lines of its logs
+// ([Config].CodexMetas).
+//
+// # Drift
+//
+// Each log's agentlog.Drift counts what it holds that its format doesn't
+// know. After a reading, the Store hands what is new to [Config].Drift (a
+// lib/drift collector, for the summary) and logs the log's drift once at
+// Warn only if the collector says one of its keys is due, so one record
+// type in a thousand logs warns once.
+//
+// Users: lib/httpapi makes the Store and serves it; lib/host scans the
+// machine with Workdirs and Stores.
 package sessions

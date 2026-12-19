@@ -76,16 +76,16 @@ hub 不需要對外的網址：GitHub 從不呼叫它，GitHub App 的設定流�
 
 ```bash
 openssl rand -hex 32   # HUB_TOKEN：登入 hub 頁面用
-openssl rand -hex 32   # HUB_SECRET：實例與 launcher 用來簽署事件
 openssl rand -hex 32   # HUB_DISPATCH_TOKEN：runner 呼叫 POST /api/dispatch 用
 ```
 
 | 值 | 放在 | 能做什麼 |
 | --- | --- | --- |
 | `HUB_TOKEN` | hub（`AGENTAPI_HUB_TOKEN`）、你的瀏覽器 | hub 頁面能做的所有事 |
-| `HUB_SECRET` | hub（`AGENTAPI_HUB_SECRET`）、每台工作主機的 `agentapi hub join` | 向 hub 回報實例與主機 |
 | `HUB_DISPATCH_TOKEN` | hub（`AGENTAPI_HUB_DISPATCH_TOKEN`）、runner 的 `.env` | 只能呼叫 `POST /api/dispatch` |
 | 實例 API token（選用） | hub（`AGENTAPI_HUB_INSTANCE_TOKEN`）、你手動以 `--api-token` 啟動的實例 | 使用那些實例的 API |
+
+工作主機不需要共用的值：每台加入時會用 hub 頁面上的加入碼取得自己的金鑰（見[讓每台工作主機加入](#讓每台工作主機加入)）。
 
 launcher 啟動的 job 不用實例 token：每個 launcher 會自己產生一組（`~/.agentapi/instance.token`）並交給
 hub。各個值能存取什麼，見 [Token 讓受信任主機共用存取權](hub.zh-TW.md#token-與安全性)。
@@ -124,7 +124,6 @@ agentapi --version
 mkdir -p ~/.config
 cat > ~/.config/agentapi-hub.env <<'EOF'
 AGENTAPI_HUB_TOKEN=<HUB_TOKEN>
-AGENTAPI_HUB_SECRET=<HUB_SECRET>
 AGENTAPI_HUB_DISPATCH_TOKEN=<HUB_DISPATCH_TOKEN>
 EOF
 chmod 600 ~/.config/agentapi-hub.env
@@ -171,14 +170,16 @@ journalctl --user -u agentapi-hub | grep 'agentapi hub join'   # 每個位址各
 
 ## 讓每台工作主機加入
 
-在每台工作主機上執行一次。secret 放在環境變數裡，不要留在 shell 歷史紀錄：
+在每台工作主機上執行一次。加入碼放在環境變數裡，不要留在 shell 歷史紀錄。hub 頁面上的 **+**（新增對話框）
+和設定裡 Machines 分頁的 **New join code** 都能產生加入碼；一組只能用一次，一小時內有效：
 
 ```bash
-read -rs AGENTAPI_HUB_SECRET && export AGENTAPI_HUB_SECRET
+read -rs AGENTAPI_HUB_JOIN_CODE && export AGENTAPI_HUB_JOIN_CODE
 agentapi hub join http://<hub>:3290/hooks --public-url 'http://{ip}:{port}' --allow-update
 ```
 
-- `join` 會先送一個簽章過的測試事件，hub 不接受就停下。
+- `join` 用加入碼換取這台主機自己的金鑰，它的實例和 launcher 都用這把金鑰簽章；接著送一個簽章過的
+  測試事件，hub 不接受就停下。
 - 它把 hub 寫進 `~/.agentapi/config.yaml`，這個使用者的每個 `agentapi server` 啟動時都會讀。正在執行的
   實例會立即加入。
 - `{ip}` 會換成這台主機通往 hub 的位址，位址變了也會跟著更新。
@@ -323,7 +324,7 @@ GitHub 的 Settings → Actions → Runners 會顯示這台 runner 為 Idle。�
 
 | 狀況 | 原因 | 處理 |
 | --- | --- | --- |
-| `hub join` 說 hub 沒有接受測試事件 | secret 不對、連不到 hub，或回應的是登入頁 | 確認 `HUB_SECRET`；在工作主機上 `curl -s -o /dev/null -w '%{http_code}' http://<hub>:3290/` 應該立即印出狀態碼；改用能直接連到的位址 |
+| `hub join` 說 hub 沒有接受測試事件 | 加入碼已用過或已過期、連不到 hub，或回應的是登入頁 | 重新產生加入碼；在工作主機上 `curl -s -o /dev/null -w '%{http_code}' http://<hub>:3290/` 應該立即印出狀態碼；改用能直接連到的位址 |
 | 登出後服務就停了 | 這個使用者沒有啟用 lingering | `sudo loginctl enable-linger <user>`，或改用 system unit |
 | `agentapi host install` 說 `no systemd user instance` | 沒有 systemd 的容器 | 從工作區的啟動腳本執行 `agentapi host serve`（[`agentapi host`](cli.zh-TW.md#agentapi-host)） |
 | hub 的 Versions 卡片要求一次性設定 | 執行檔所在的目錄使用者無法寫入 | 移到 `~/.local/bin`（[從 hub 更新](hub.zh-TW.md#從-hub-更新)） |

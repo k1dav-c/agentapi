@@ -197,14 +197,16 @@ instance:
   `server_id`, host, port, directory, agent and `url`), `status`, `lifecycle` and a `title` from the
   session name or the start of the latest prompt. It also includes the latest [task](#tasks), task
   count, `pending_requests`, the oldest pending `request` (its kind, title and when the agent
-  asked), `queued_messages`, `login_required`, `limit_stop`, `retry_wait` and `usage` (context window and
-  account limits). For Claude Code, Codex and Pi it also has `spend`: the API-equivalent cost of the agent's
+  asked), `queued_messages`, `login_required`, `limit_stop`, `retry_wait` and `usage` (context window,
+  account limits and, for [Claude Code and Codex](agents.md#context-and-rate-limits) on a subscription,
+  the `account` they are). For Claude Code, Codex and Pi it also has `spend`: the API-equivalent cost of the agent's
   sessions in the working directory over the last 24 hours (`day_usd`) and 7 days (`week_usd`),
   worked out from its logs once a minute, the tokens of the same calls (`day_tokens` and
   `week_tokens`: `input`, `output`, `cache_write`, `cache_read` and their `total`), when the amounts
   last changed (`updated_at`), a `scope`, and the hours behind them (`hours`: each of the
-  last 25 hours with calls, its start in UTC, `usd` and `tokens`; the hub's
-  [activity](hub.md#activity) keeps them for a year). Tendyard instances of one agent in one directory
+  last 25 hours with calls, its start in UTC, `usd`, `tokens` and `models`, the same split by
+  model provider and model; the hub's [activity](hub.md#activity) keeps them for a year, its
+  [usage history](hub.md#trends) for two). Tendyard instances of one agent in one directory
   of a machine report the same sessions, with the same `scope`: a client that adds up many counts each scope
   once. Its `update` says whether a client can [update the instance](#updating-through-the-api), and
   how far an update is; `agent_cli` has the agent CLI's version and how far
@@ -213,7 +215,12 @@ instance:
   proxy: its `provider`, `requests`, `failures` (no answer, 5xx, 429, an answer that broke off),
   `client_errors` (another 4xx), `first_byte_p50_ms` and `first_byte_p95_ms` (of the latest 100
   answers that weren't failures), `last_success_at` and `last_failure` (`at`, `kind`, `status`, `message`), worked out every
-  30 seconds; `GET /settings` has the same in each provider's `health`.
+  30 seconds; `GET /settings` has the same in each provider's `health`. `drift` lists the
+  [protocol drift](agents.md#protocol-drift): what the agent CLI sent, or its session logs held,
+  that this Tendyard doesn't understand since it started, each with its `kind`, `agent`, `version`,
+  `key`, `count`, `first_seen` and `last_seen`. It is missing without any; a new key shows at once,
+  more sightings at most every 30 seconds. `GET /drift` returns the same list (`drift`, empty
+  without any) for the instance's own clients.
 - `attention` identifies why the agent needs you, in priority order: `login`, `request` (approval,
   question or plan), `limit` (a usage limit stopped the turn), `exited`, or `none`.
 - `GET /events?only=summary` sends `summary_update` on connection and when the summary changes,
@@ -256,7 +263,7 @@ The [hub guide](hub.md) covers setup step by step, every state, tokens, troubles
 hub's API.
 
 ```bash
-agentapi hub serve --token "$HUB_TOKEN" --secret "$HUB_SECRET" --instance-token "$AGENTAPI_TOKEN"
+agentapi hub serve --token "$HUB_TOKEN" --instance-token "$AGENTAPI_TOKEN"
 ```
 
 ![The hub: every agent on the left, and an overview of what needs you, with a card per request](screenshots/hub-desktop.png)
@@ -271,7 +278,7 @@ one to open it in the chat. On a phone the list and the chat take turns.
 
 - Tendyard instances join it with [`agentapi hub join`](#joining-a-hub): their signed `instance.*` events
   add them, and the hub follows each one's [summary stream](#watching-many-instances) from one
-  connection. `+` has the join command for a machine, with the hub's address and secret filled in,
+  connection. `+` has the join command for a machine, with the hub's address and a join code filled in,
   and a prompt for an agent there; it also adds an instance by its URL (and token). Each row's `⋯`
   menu pins the instance to the top, puts it in a group of your own, mutes what it waits for until
   that changes (a login you won't do), or forgets a stopped or unreachable one. The Offline tile
@@ -289,7 +296,9 @@ one to open it in the chat. On a phone the list and the chat take turns.
   (`--instance-token`, or the one given when it was added) in place of your credentials. The
   browser never holds the instances' tokens or reaches them itself, so no instance needs CORS for
   it.
-- It accepts only events signed with `--secret`, at most 10 minutes old and with a delivery ID, and
+- It accepts only events signed with the key of the machine they name (each machine gets its own
+  when it joins; a hub set up before 6.1 also takes its shared `--secret` until
+  `--refuse-shared-secret`), at most 10 minutes old and with a delivery ID, and
   ignores a delivery it already received, because an event names the URL the hub sends an instance
   token to. An event never moves an instance the hub follows, or one added by hand; see the
   [hub guide](hub.md#tokens-and-security) for what one can do.
@@ -297,7 +306,9 @@ one to open it in the chat. On a phone the list and the chat take turns.
   as one whose workspace was killed, counts as stopped; its next heartbeat brings it back.
 - The overview adds up the agents' spend, tokens and work time over the last 24 hours and 7 days,
   and its [Activity](hub.md#activity) card shades each day of the last year by work time,
-  tokens or spend, as GitHub draws contributions. Each card folds to its headline.
+  tokens or spend, as GitHub draws contributions. Its [Trends](hub.md#trends) card has the cost or
+  tokens of each day of up to a year, split by agent, machine, provider, model or group, from a
+  usage history the hub keeps for two years. Each card folds to its headline.
 - It keeps the instances, the favorites, the activity of the last year and the rest of its state
   in one SQLite database next to `--state`, `~/.agentapi/hub/hub.db` by default (`<name>.db` for `--state <name>.json`; readable by its owner only),
   so it knows them after a restart ([Storage, backup and downgrade](hub.md#storage-backup-and-downgrade)).
@@ -322,10 +333,13 @@ flags, such as a Coder workspace's:
 
 ```bash
 sudo agentapi update   # the latest release reads the config file
-agentapi hub join http://hub.vpn:3290/hooks --secret "$HUB_SECRET" --public-url 'http://{ip}:{port}'
+read -rs AGENTAPI_HUB_JOIN_CODE && export AGENTAPI_HUB_JOIN_CODE   # a join code from the hub's page
+agentapi hub join http://hub.vpn:3290/hooks --public-url 'http://{ip}:{port}'
 ```
 
-`join` writes the hub's webhook (`webhook-url`, `webhook-secret`, `webhook-events`, `public-url`)
+`join` trades the join code for a key of this machine's own, which both sides derive without
+sending it, and writes the hub's webhook (`webhook-url`, `webhook-secret` with that key,
+`webhook-events`, `public-url`)
 into `~/.agentapi/config.yaml`, which every `agentapi server` of the user reads when it starts, and
 applies it to the registered Tendyard instances running now: each sends `instance.heartbeat` to the hub at
 once. After a restart (of the workspace, for example), the Tendyard instances send `instance.started` from
@@ -335,10 +349,10 @@ up again while it runs: when DHCP gives the machine another address, the next he
 the hub follows. `agentapi hub status` shows the hub and where each running Tendyard reports;
 `agentapi hub leave` removes the hub. With `--allow-update`, the hub can also
 [update them](#updating-through-the-api). `join` first sends the hub a signed test event and stops
-if the hub doesn't take it (not reached, a sign-in page in front of it, or another secret); `--no-check` skips that for a hub that doesn't run yet. The
-hub's page has the command ready: `+` fills in the hub's address and, on a hub with a token, its
-secret, next to a prompt that has an agent on the machine join it. The hub also logs the command for
-each of its addresses when it starts, without the secret. An agent can do it for you with the
+if the hub doesn't take it (not reached, a sign-in page in front of it, or a refused code); `--no-check` skips that for a hub that doesn't run yet. The
+hub's page has the command ready: `+` fills in the hub's address and a new join code, next to a prompt
+that has an agent on the machine join it. The hub also logs the command for each of its addresses
+when it starts, without a code. `agentapi hub rotate` gives the machine a new key. An agent can do it for you with the
 [agentapi-hub-join skill](../skills/agentapi-hub-join/SKILL.md); see the
 [hub guide](hub.md#3-join-each-machines-agentapis) to install it.
 
@@ -606,6 +620,7 @@ default.
 | `GET /title` | The session's human-readable title |
 | `GET /events` | Server-sent events; `?sync=1` for incremental replay on reconnect, and task and queue updates; `?only=summary` for the summary alone |
 | `GET /summary` | What a client that watches many Tendyard instances shows of this one: instance, status, attention, title, latest task, requests, queue, usage; see [One summary stream per instance supports fleet monitoring](#watching-many-instances) |
+| `GET /drift` | The [protocol drift](agents.md#protocol-drift): what the agent CLI sent, or its session logs held, that this Tendyard doesn't understand, by agent, version, kind and key |
 | `GET /tasks` | The conversation's [tasks](#tasks), the latest 20 by default: each message of yours and the agent's turn on it |
 | `POST /tasks/seen` | Mark the tasks seen for every client: the summary's `unread` is false until a task ends again |
 | `GET /workspace` | The Coder workspace URL, when Tendyard runs in one |
@@ -635,6 +650,7 @@ default.
 | `POST /retry`, `DELETE /retry` | Try a turn that failed on a transient API error again now; cancel the retry, so the queued messages go out |
 | `GET /sessions` | The agent's sessions in its working directory (Claude Code, Codex, Pi), with what each cost and the total, by model, hour and [model provider](agents.md#session-costs) (named) |
 | `GET /cost` | What the open session cost, and its model calls (Claude Code, Codex, Pi) |
+| `GET /spend/history?days=&before=` | What the sessions in the working directory spent each UTC day with calls, by model provider and model, as far back as the logs go and `days` asks (731 by default, at most 3660), with the summary's `scope`; with `before`, the calls of the hours before it only. The hub reads it once per scope for its [usage history](hub.md#trends) (Claude Code, Codex, Pi) |
 | `GET /subagents`, `GET /subagents/{id}` | The subagents the agent ran in its session, and one's task and messages (Claude Code, Codex) |
 | `POST /sessions/{id}/resume` | Open one of them, or a copy of it (`{"fork": true}`), in place of the conversation |
 | `POST /agent/update`, `DELETE /agent/update` | [Update the agent's CLI](#updating-the-agent-cli) and restart the agent on its session, once it is idle or now (`--allow-update`); cancel an update that waits |

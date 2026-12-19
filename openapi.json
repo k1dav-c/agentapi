@@ -1,6 +1,45 @@
 {
   "components": {
     "schemas": {
+      "AccountIdentity": {
+        "additionalProperties": false,
+        "properties": {
+          "agent": {
+            "description": "The agent whose account it is: claude, codex.",
+            "type": "string"
+          },
+          "email": {
+            "description": "The account's email address, as the CLI reports it.",
+            "type": "string"
+          },
+          "id": {
+            "description": "Identifies the account, the same on every machine: a SHA-256 (in hex, 32 digits) of the agent and the IDs its CLI has for the account (Claude Code's account and organization, Codex's ChatGPT account and user), else of the email address.",
+            "type": "string"
+          },
+          "label": {
+            "description": "What to call the account: its email address, else its organization.",
+            "type": "string"
+          },
+          "name": {
+            "description": "The Tendyard account the agent runs on, as GET /settings has it: default, or the name of one agentapi account add made. Missing for an agent without accounts.",
+            "type": "string"
+          },
+          "organization": {
+            "description": "The account's organization or workspace, when the CLI names one.",
+            "type": "string"
+          },
+          "plan": {
+            "description": "The account's plan as the CLI names it, such as max or pro (Claude Code), plus or team (Codex).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "agent",
+          "id",
+          "label"
+        ],
+        "type": "object"
+      },
       "AccountLinkFailure": {
         "additionalProperties": false,
         "properties": {
@@ -160,6 +199,10 @@
       "AgentUsage": {
         "additionalProperties": false,
         "properties": {
+          "account": {
+            "$ref": "#/components/schemas/AccountIdentity",
+            "description": "The subscription account the agent runs on, whose usage limits rate_limits are: Claude Code and Codex signed in with a subscription. Missing with an API key or a model provider, for other agents, and from earlier releases."
+          },
           "context": {
             "$ref": "#/components/schemas/ContextUsage",
             "description": "How full the model's context window is, after the last turn."
@@ -461,6 +504,88 @@
         ],
         "example": "queue",
         "title": "DispatchMode",
+        "type": "string"
+      },
+      "DriftBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "example": "https://example.com/schemas/DriftBody.json",
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "drift": {
+            "description": "What the agent's CLI sent, or its session logs held, that AgentAPI doesn't understand since it started, by agent, CLI version, kind and key; empty without any. It keeps the 64 keys seen last.",
+            "items": {
+              "$ref": "#/components/schemas/DriftEntry"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "drift"
+        ],
+        "type": "object"
+      },
+      "DriftEntry": {
+        "additionalProperties": false,
+        "properties": {
+          "agent": {
+            "description": "The agent type whose CLI sent it or wrote the log: claude, codex, pi or agy.",
+            "type": "string"
+          },
+          "count": {
+            "description": "How often it was seen since AgentAPI started. Session logs count each time AgentAPI reads them anew.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "first_seen": {
+            "description": "When it was first seen since AgentAPI started.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "key": {
+            "description": "What wasn't understood, short: the record type or method (unknown, undecodable, log_unknown), the record type and field (changed: \"assistant message.usage\"), what happened (unexpected, log_call).",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/DriftKind",
+            "description": "unknown (a record, notification or update of a type the adapter doesn't know), changed (a field of another type than it expects, left out), undecodable (a record it can't decode), unexpected (behavior it works around), log_unknown (a session log record of a type its parser doesn't know), log_undecodable (a session log line that isn't JSON) or log_call (a session log's model call without a model or usage, which costs nothing)."
+          },
+          "last_seen": {
+            "description": "When it was last seen.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "description": "The agent CLI's version, as its handshake or the log says; missing before the handshake told it.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "agent",
+          "count",
+          "first_seen",
+          "key",
+          "kind",
+          "last_seen"
+        ],
+        "type": "object"
+      },
+      "DriftKind": {
+        "enum": [
+          "changed",
+          "log_call",
+          "log_undecodable",
+          "log_unknown",
+          "undecodable",
+          "unexpected",
+          "unknown"
+        ],
+        "example": "unknown",
+        "title": "DriftKind",
         "type": "string"
       },
       "ErrorBody": {
@@ -2762,6 +2887,66 @@
         ],
         "type": "object"
       },
+      "SpendHistory": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "example": "https://example.com/schemas/SpendHistory.json",
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "days": {
+            "description": "Each UTC day with calls, the earliest first, as far back as the logs go and days asks; with before, the calls made before it only.",
+            "items": {
+              "$ref": "#/components/schemas/SpendHistoryDay"
+            },
+            "type": "array"
+          },
+          "scope": {
+            "description": "The scope of the sessions, as the summary's spend has it: AgentAPIs with one scope add up the same sessions.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "days",
+          "scope"
+        ],
+        "type": "object"
+      },
+      "SpendHistoryDay": {
+        "additionalProperties": false,
+        "properties": {
+          "date": {
+            "description": "The day, in UTC, as YYYY-MM-DD.",
+            "type": "string"
+          },
+          "models": {
+            "description": "The day's calls by AgentAPI model provider and model, the provider first, then the model, in order of their IDs.",
+            "items": {
+              "$ref": "#/components/schemas/SummaryModelSpend"
+            },
+            "type": "array"
+          },
+          "tokens": {
+            "$ref": "#/components/schemas/SummaryTokens",
+            "description": "The tokens of the day's calls, models without a known price included."
+          },
+          "usd": {
+            "description": "API-equivalent cost in USD of the day's calls, at list prices.",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "date",
+          "models",
+          "tokens",
+          "usd"
+        ],
+        "type": "object"
+      },
       "StatusChangeBody": {
         "additionalProperties": false,
         "properties": {
@@ -3085,6 +3270,14 @@
             "$ref": "#/components/schemas/Attention",
             "description": "Why the agent waits for the user: login, request (an approval, question or plan), limit (a usage limit stopped its turn), exited, or none."
           },
+          "drift": {
+            "description": "What the agent's CLI sent, or its session logs held, that AgentAPI doesn't understand since it started (protocol drift), as in GET /drift: a sign the CLI changed its protocol. Updated at most every 30 seconds. Missing without any, and from earlier releases.",
+            "items": {
+              "$ref": "#/components/schemas/DriftEntry"
+            },
+            "nullable": true,
+            "type": "array"
+          },
           "instance": {
             "$ref": "#/components/schemas/WebhookInstance",
             "description": "Who this AgentAPI is: its ID (--instance-id), name (--name), server ID, host, port, directory, agent and URL, as in webhook events."
@@ -3192,6 +3385,14 @@
             "format": "date-time",
             "type": "string"
           },
+          "models": {
+            "description": "The hour's calls by AgentAPI model provider and model, the provider first, then the model, in order of their IDs: they add up to the hour's figures, but for rounding. Missing from earlier releases.",
+            "items": {
+              "$ref": "#/components/schemas/SummaryModelSpend"
+            },
+            "nullable": true,
+            "type": "array"
+          },
           "tokens": {
             "$ref": "#/components/schemas/SummaryTokens",
             "description": "The tokens of the hour's calls, models without a known price included."
@@ -3204,6 +3405,35 @@
         },
         "required": [
           "hour",
+          "tokens",
+          "usd"
+        ],
+        "type": "object"
+      },
+      "SummaryModelSpend": {
+        "additionalProperties": false,
+        "properties": {
+          "model": {
+            "description": "The model, as the agent's log names it; empty when the log names none.",
+            "type": "string"
+          },
+          "provider": {
+            "description": "The AgentAPI model provider, by its ID; default for the agent's own.",
+            "type": "string"
+          },
+          "tokens": {
+            "$ref": "#/components/schemas/SummaryTokens",
+            "description": "The tokens of the model's calls, a model without a known price included."
+          },
+          "usd": {
+            "description": "API-equivalent cost in USD of the model's calls, at list prices.",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "model",
+          "provider",
           "tokens",
           "usd"
         ],
@@ -3432,6 +3662,14 @@
           "attention": {
             "$ref": "#/components/schemas/Attention",
             "description": "Why the agent waits for the user: login, request (an approval, question or plan), limit (a usage limit stopped its turn), exited, or none."
+          },
+          "drift": {
+            "description": "What the agent's CLI sent, or its session logs held, that AgentAPI doesn't understand since it started (protocol drift), as in GET /drift: a sign the CLI changed its protocol. Updated at most every 30 seconds. Missing without any, and from earlier releases.",
+            "items": {
+              "$ref": "#/components/schemas/DriftEntry"
+            },
+            "nullable": true,
+            "type": "array"
           },
           "instance": {
             "$ref": "#/components/schemas/WebhookInstance",
@@ -4758,6 +4996,35 @@
         "tags": [
           "Sessions"
         ]
+      }
+    },
+    "/drift": {
+      "get": {
+        "description": "Returns what the agent's CLI sent, or its session logs held, that AgentAPI doesn't understand since it started: record types, notifications and methods the adapter doesn't know, fields of another type, records it can't decode, and session log records its parser doesn't know. Each says the agent, the CLI's version, a short key, how often and when it was first and last seen. It is a sign that the CLI changed its protocol. The summary's drift has the same.",
+        "operationId": "get-drift",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DriftBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Get the protocol drift"
       }
     },
     "/events": {
@@ -6942,6 +7209,85 @@
           }
         },
         "summary": "Change the agent's settings"
+      }
+    },
+    "/spend/history": {
+      "get": {
+        "description": "Returns what the agent's sessions in the working directory spent each UTC day with calls, as far back as their logs go (Claude Code prunes its logs after 30 days by default) and `days` asks, by AgentAPI model provider and model: the API-equivalent cost at list prices and the tokens, as the summary's spend counts them, with the same `scope`. With `before`, only the calls made in the hours before it: a hub reads the days before the first hour it recorded from the summary. Claude Code, Codex and Pi only.",
+        "operationId": "get-spend-history",
+        "parameters": [
+          {
+            "description": "Count only the calls made in the hours before this time (RFC 3339; it counts from the start of its hour): a hub passes the first hour it recorded itself. Missing counts every call.",
+            "explode": false,
+            "in": "query",
+            "name": "before",
+            "schema": {
+              "description": "Count only the calls made in the hours before this time (RFC 3339; it counts from the start of its hour): a hub passes the first hour it recorded itself. Missing counts every call.",
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "How many UTC days to go back, today included.",
+            "explode": false,
+            "in": "query",
+            "name": "days",
+            "schema": {
+              "default": 731,
+              "description": "How many UTC days to go back, today included.",
+              "format": "int64",
+              "maximum": 3660,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpendHistory"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "What the sessions spent each day",
+        "tags": [
+          "Sessions"
+        ]
       }
     },
     "/status": {

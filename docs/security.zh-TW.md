@@ -223,10 +223,34 @@ diff、fsmonitor、hook、簽章檢查或 lazy fetch），工作樹由 Tendyard 
 每次請求前和每次連線都檢查位址：絕不連到雲端 metadata `169.254.169.254` 這類 link-local 位址、
 `0.0.0.0`，也不連自己這台主機的 loopback，除非以 `--allow-loopback-instances` 執行（見
 [實例位址](hub.zh-TW.md#instance-addresses)）。內網和 VPN 位址仍然允許，所以 hub 和它網路上的主機
-之間，界線依然是 hub 的 secret（見[Token 讓受信任主機共用存取權](hub.zh-TW.md#token-讓受信任主機共用存取權)）。
+之間，界線依然是各主機的金鑰（見[Token 讓受信任主機共用存取權](hub.zh-TW.md#token-讓受信任主機共用存取權)）。
+
+每台主機用自己的金鑰為它的事件、供應商同步和 launcher 的 token 請求簽章，金鑰由 `agentapi hub join`
+以 hub 頁面上的加入碼取得，不會在網路上傳送。hub 只接受以請求所聲稱主機的金鑰簽章的請求，所以一台主機
+不能新增、搬動或停止別台的實例，不能替別台的 job 拿 token，也打不開替別台加密的供應商。金鑰仍然是那台
+主機上任何 agent 都讀得到的檔案：可能外洩時，到 hub 設定的[主機](hub.zh-TW.md#主機)撤銷它；讓 agent
+以獨立的使用者或在沙箱裡執行，就拿不到它。6.1 之前架設的 hub 也會接受沒有金鑰的主機用共用的
+`--secret`，直到以 `--refuse-shared-secret` 執行（見[讓主機改用自己的金鑰](hub.zh-TW.md#讓主機改用自己的金鑰)）。
+
+主機的 launcher 會用主機自己的金鑰簽章，向 hub 回報這台主機的用量（見 [`agentapi host`](hub.zh-TW.md#agentapi-host)）：
+每個有工作階段紀錄檔的 agent 和工作目錄，最近 48 小時每小時依模型供應商和模型分開的費用和 token、最近
+24 小時和 7 天的數字，以及更早每一天的數字（只送一次），再加上 agent 和目錄名稱，不含路徑。它也會讀在
+Tendyard 之外執行的工作階段紀錄檔，但不送任何提示、標題、檔案或路徑。hub 會拒絕它記在其他主機下的 scope、
+用共用密鑰簽章的回報，以及已收過的回報副本。`--no-usage-report` 會關掉回報。
 
 hub 的登入也有自己的限制。同一個位址 10 分鐘內送錯 10 次 token（登入、bearer token，或在
 `POST /api/dispatch` 送的 dispatch token 都算），hub 就會拒絕那個位址（429），連正確的 token 也一樣，直到
 最早的一次滿 10 分鐘；只有登入成功會清掉計數；在反向代理後面時，所有瀏覽器共用代理的位址。hub 設定裡的
 **Sign out everywhere…** 會結束所有瀏覽器的 session，不必更換 token（見
 [登出所有瀏覽器](hub.zh-TW.md#sign-out-everywhere)）；以 bearer token 帶 hub token 仍然有效。
+
+## hub 的資料庫和它的備份含有機密
+
+hub 的資料庫 `~/.agentapi/hub/hub.db` 保存手動加入的實例的 token、launcher 的 token、GitHub App 的私鑰、
+模型供應商的 API 金鑰和推播金鑰（見[檔案](hub.zh-TW.md#檔案)），以及 agent 訂閱帳號的電子郵件地址
+（見[用量上限](hub.zh-TW.md#用量上限)），hub 只顯示給已登入的瀏覽器，從不寫進記錄。hub 建立它時權限是 0600、目錄是 0700。
+`~/.agentapi/hub/backups/` 裡每天的快照含有相同的機密，所以 hub 也以 0600 寫入，並以 0700 建立目錄；
+已經存在的 `--backup-dir` 會維持原本的權限（見[儲存、備份與降版](hub.zh-TW.md#儲存備份與降版)）。
+還原時被取代的資料庫 `hub.db.before-restore-<UTC 時間>` 同樣是 0600。請像對待 hub secret 一樣對待這些
+檔案的副本：存到別台機器時要加密，舊的要刪掉。拿到快照的人，在你更換那些金鑰之前，可以用裡面的 token
+連到實例和 launcher、呼叫供應商，並以 GitHub App 的身分操作。

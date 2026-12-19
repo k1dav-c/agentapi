@@ -28,7 +28,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/coder/agentapi/lib/agentstate"
 	"github.com/coder/agentapi/lib/convstate"
+	"github.com/coder/agentapi/lib/drift"
 	"github.com/coder/agentapi/lib/httpapi"
 	"github.com/coder/agentapi/lib/hub"
 	"github.com/coder/agentapi/lib/instanceapi"
@@ -272,6 +274,42 @@ func TestHubAgentCLI(t *testing.T) {
 	assert.Equal(t, http.StatusConflict, request(t, http.MethodDelete, hubSrv.URL+"/i/"+joined.ID+"/agent/update", hubToken, nil, nil), "the instance's answer")
 }
 
+// The hub keeps each instance's protocol drift from its summary, as the
+// page's Protocol drift card reads it.
+func TestHubDrift(t *testing.T) {
+	collector := drift.New(nil)
+	instSrv, _ := startInstanceConfig(t, nil, "", func(config *httpapi.ServerConfig) {
+		config.Native.Drift = collector
+	})
+	hubSrv := startHubWith(t, following(filepath.Join(t.TempDir(), "instances.json")), true)
+	joined := joinInstance(t, hubSrv.URL, instSrv.URL)
+	driftOf := func() []agentstate.DriftEntry {
+		for _, instance := range instances(t, hubSrv.URL) {
+			if instance.ID == joined.ID && instance.Summary != nil {
+				return instance.Summary.Drift
+			}
+		}
+		return nil
+	}
+	require.Eventually(t, func() bool {
+		for _, instance := range instances(t, hubSrv.URL) {
+			if instance.ID == joined.ID && instance.Summary != nil {
+				return true
+			}
+		}
+		return false
+	}, 10*time.Second, 20*time.Millisecond)
+	assert.Empty(t, driftOf())
+
+	collector.Record(agentstate.DriftUnknown, "claude", "2.1.346", "rate_limit_event_v2", 1)
+	require.Eventually(t, func() bool { return len(driftOf()) == 1 }, 10*time.Second, 20*time.Millisecond)
+	got := driftOf()[0]
+	assert.Equal(t, agentstate.DriftUnknown, got.Kind)
+	assert.Equal(t, "claude", got.Agent)
+	assert.Equal(t, "2.1.346", got.Version)
+	assert.Equal(t, "rate_limit_event_v2", got.Key)
+}
+
 // The instances join with their webhook; the hub follows their summaries
 // and passes the browser's requests on with their token.
 func TestHub(t *testing.T) {
@@ -376,6 +414,14 @@ func sign(body []byte, secret string, at time.Time) (string, string) {
 
 func postEvent(t *testing.T, hubURL string, event map[string]any, secret string, at time.Time) int {
 	t.Helper()
+	// As an instance of this machine sends it: the hub takes an event for
+	// an instance it knows only from that instance's machine.
+	if instance, ok := event["instance"].(map[string]any); ok {
+		if id, _ := instance["id"].(string); !strings.HasPrefix(id, instanceapi.HostInstancePrefix) && instance["hostname"] == nil {
+			hostname, _ := os.Hostname()
+			instance["hostname"] = hostname
+		}
+	}
 	body, err := json.Marshal(event)
 	require.NoError(t, err)
 	req, err := http.NewRequest(http.MethodPost, hubURL+"/hooks", bytes.NewReader(body))
@@ -947,7 +993,7 @@ func TestNewRefusesWithoutSecrets(t *testing.T) {
 	_, err := hub.New(hub.Config{Secret: "s"})
 	assert.ErrorContains(t, err, "--token")
 	_, err = hub.New(hub.Config{Token: "t"})
-	assert.ErrorContains(t, err, "--secret")
+	assert.NoError(t, err, "without --secret, machines join with their own keys")
 	_, err = hub.New(hub.Config{Token: "t", NoToken: true, Secret: "s"})
 	assert.ErrorContains(t, err, "not both")
 }

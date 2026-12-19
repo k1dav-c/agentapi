@@ -35,7 +35,8 @@ hub 會把它的供應商設定共用給每台向它回報的主機（見[執行
 環境變數或設定檔），或之後 `agentapi hub join`、`leave` 寫進設定檔的 hub。用 `PUT /webhook` 修改
 webhook 只會改變事件送往哪裡，不會改變供應商從哪裡來：API 的用戶端無法讓 agent 改用它自己的 hub。
 `agentapi hub join` 一直都會把 hub 的網址和 secret 寫進設定檔，所以用舊版加入的主機升級後不需要任何
-調整就會繼續同步。hub 換了（網址或 secret 不同，或不再有 hub）時，前一個 hub 的供應商會立即移除，
+調整就會繼續同步。同步請求以主機的金鑰簽章，hub 的回應只替這台主機加密；換了新金鑰（`agentapi hub join --code`、
+`rotate`）時，hub 的供應商會保留。hub 換了（網址不同，或不再有 hub）時，前一個 hub 的供應商會立即移除，
 `hub-providers.json` 裡的也一樣；用其中某個供應商的工作階段會改回 agent 自己的供應商，即使新的 hub
 有相同 `id` 的供應商也一樣。
 
@@ -68,7 +69,7 @@ curl -X PUT localhost:3284/settings -d '{"provider": "default"}'
 
 選定的供應商適用於這個工作階段之後啟動的每個 agent；使用 `--state-db` 時，Tendyard 重新啟動後
 也一樣。選定的供應商若已不存在，Tendyard 會放棄這個選擇並發出警告，agent 改用自己的供應商啟動。
-hub 的供應商會存在設定檔旁邊（`hub-providers.json`，以 hub 的 secret 加密），留給下次啟動用；所以 hub
+hub 的供應商會存在設定檔旁邊（`hub-providers.json`，以主機的金鑰加密），留給下次啟動用；所以 hub
 暫時連不上時，使用 hub 供應商的工作階段仍會在原本的供應商上啟動。hub 還沒回應前，選定的供應商若可能是 hub 的，
 就仍保持選定，agent 這次先用自己的供應商啟動，等 hub 回應後下次啟動時就會換回去。
 

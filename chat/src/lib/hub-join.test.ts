@@ -1,8 +1,9 @@
 import {describe, expect, test} from "bun:test";
 import {
-  SECRET_MASK,
-  SECRET_PLACEHOLDER,
+  CODE_MASK,
+  CODE_PLACEHOLDER,
   fetchJoinInfo,
+  newJoinCode,
   joinChoices,
   joinCommand,
   joinPrompt,
@@ -10,26 +11,22 @@ import {
   type JoinOptions,
 } from "./hub-join";
 
-const SECRET = "9f3a51c0de7b44e2";
+const CODE = "ajc1_9F3A51C0DE7B44E2";
 const lan = {url: "http://192.168.9.210:3290/hooks", interface: "eth0"};
 const vpn = {url: "http://100.116.90.98:3290/hooks", interface: "tailscale0"};
-const options = (overrides: Partial<JoinOptions> = {}): JoinOptions => ({hub: lan, others: [vpn], secret: SECRET, allowUpdate: false, masked: false, ...overrides});
+const options = (overrides: Partial<JoinOptions> = {}): JoinOptions => ({hub: lan, others: [vpn], code: CODE, allowUpdate: false, masked: false, ...overrides});
 
 describe("fetchJoinInfo", () => {
   const answer = (status: number, body: unknown) => (async () => new Response(JSON.stringify(body), {status})) as unknown as typeof fetch;
 
-  test("the hub's URLs and its secret, when it shows it", async () => {
+  test("the hub's URLs, never its shared secret", async () => {
     let asked = "";
     const fetcher = (async (url: string) => {
       asked = url;
-      return new Response(JSON.stringify({urls: [lan, vpn], secret: SECRET, secret_shown: true}));
+      return new Response(JSON.stringify({urls: [lan, vpn], secret: "shared", secret_shown: true}));
     }) as unknown as typeof fetch;
-    expect(await fetchJoinInfo("http://hub:3290", fetcher)).toEqual({urls: [lan, vpn], secret: SECRET, secret_shown: true});
+    expect(await fetchJoinInfo("http://hub:3290", fetcher)).toEqual({urls: [lan, vpn]});
     expect(asked).toBe("http://hub:3290/api/join");
-  });
-
-  test("no secret from a hub without a token", async () => {
-    expect(await fetchJoinInfo("", answer(200, {urls: [lan], secret_shown: false}))).toEqual({urls: [lan], secret: undefined, secret_shown: false});
   });
 
   test("an error, when the hub refuses", async () => {
@@ -37,19 +34,37 @@ describe("fetchJoinInfo", () => {
   });
 });
 
+describe("newJoinCode", () => {
+  test("a code from the hub, for one machine when named", async () => {
+    let asked: RequestInit | undefined;
+    const fetcher = (async (_url: string, init: RequestInit) => {
+      asked = init;
+      return new Response(JSON.stringify({code: CODE, machine: "dev-1", expires_at: "2026-12-18T11:00:00Z"}), {status: 201});
+    }) as unknown as typeof fetch;
+    expect(await newJoinCode("", "dev-1", fetcher)).toEqual({code: CODE, machine: "dev-1", expires_at: "2026-12-18T11:00:00Z"});
+    expect(asked?.method).toBe("POST");
+    expect(asked?.body).toBe(JSON.stringify({machine: "dev-1"}));
+  });
+
+  test("an error, when the hub refuses", async () => {
+    const fetcher = (async () => new Response("{}", {status: 401})) as unknown as typeof fetch;
+    await expect(newJoinCode("", undefined, fetcher)).rejects.toThrow("401");
+  });
+});
+
 describe("joinChoices", () => {
   test("the hub's URLs, else the page's own address", () => {
-    const info: JoinInfo = {urls: [lan, vpn], secret_shown: false};
+    const info: JoinInfo = {urls: [lan, vpn]};
     expect(joinChoices(info, "https://hub.example.com")).toEqual([lan, vpn]);
-    expect(joinChoices({urls: [], secret_shown: false}, "https://hub.example.com")).toEqual([{url: "https://hub.example.com/hooks"}]);
+    expect(joinChoices({urls: []}, "https://hub.example.com")).toEqual([{url: "https://hub.example.com/hooks"}]);
     expect(joinChoices(undefined, "http://hub.vpn:3290")).toEqual([{url: "http://hub.vpn:3290/hooks"}]);
   });
 });
 
 describe("joinCommand", () => {
-  test("the URL picked, with the secret through the environment", () => {
+  test("the URL picked, with the code through the environment", () => {
     expect(joinCommand(options())).toBe(
-      `AGENTAPI_HUB_SECRET='${SECRET}' agentapi hub join http://192.168.9.210:3290/hooks --public-url 'http://{ip}:{port}'`,
+      `AGENTAPI_HUB_JOIN_CODE='${CODE}' agentapi hub join http://192.168.9.210:3290/hooks --public-url 'http://{ip}:{port}'`,
     );
     expect(joinCommand(options({hub: vpn, others: [lan]}))).toContain("agentapi hub join http://100.116.90.98:3290/hooks ");
   });
@@ -59,18 +74,18 @@ describe("joinCommand", () => {
     expect(joinCommand(options())).not.toContain("--allow-update");
   });
 
-  test("a placeholder for a secret the hub doesn't show", () => {
-    expect(joinCommand(options({secret: undefined}))).toStartWith(`AGENTAPI_HUB_SECRET='${SECRET_PLACEHOLDER}' agentapi hub join`);
+  test("a placeholder for a code the hub didn't make", () => {
+    expect(joinCommand(options({code: undefined}))).toStartWith(`AGENTAPI_HUB_JOIN_CODE='${CODE_PLACEHOLDER}' agentapi hub join`);
   });
 
-  test("a secret quoted for the shell", () => {
-    expect(joinCommand(options({secret: "it's $HOME"}))).toStartWith(`AGENTAPI_HUB_SECRET='it'\\''s $HOME' agentapi`);
+  test("a code quoted for the shell", () => {
+    expect(joinCommand(options({code: "it's $HOME"}))).toStartWith(`AGENTAPI_HUB_JOIN_CODE='it'\\''s $HOME' agentapi`);
   });
 
-  test("masked, the secret never shows", () => {
+  test("masked, the code never shows", () => {
     const masked = joinCommand(options({masked: true}));
-    expect(masked).not.toContain(SECRET);
-    expect(masked).toStartWith(`AGENTAPI_HUB_SECRET='${SECRET_MASK}' agentapi hub join`);
+    expect(masked).not.toContain(CODE);
+    expect(masked).toStartWith(`AGENTAPI_HUB_JOIN_CODE='${CODE_MASK}' agentapi hub join`);
   });
 });
 
@@ -81,20 +96,20 @@ describe("joinPrompt", () => {
     expect(prompt).toContain(
       "- The hub's webhook URL: http://192.168.9.210:3290/hooks (the hub's eth0). If this machine isn't on that network, use http://100.116.90.98:3290/hooks (tailscale0) instead",
     );
-    expect(prompt).toContain(`- The hub secret: \`${SECRET}\`. Pass it to agentapi hub join only through the environment`);
+    expect(prompt).toContain(`- The join code: \`${CODE}\`. It works once, within an hour. Pass it to agentapi hub join only through the environment`);
     expect(prompt).toContain("- Where the hub reaches this machine: --public-url 'http://{ip}:{port}', exactly as written. Don't look up the IP:");
     expect(prompt).toContain("follows it when the address changes");
     expect(prompt).not.toContain("hostname -I");
     expect(prompt).not.toContain("<IP>");
     expect(prompt).not.toContain("run sudo agentapi update first");
     expect(prompt).toContain("curl -s -o /dev/null -w '%{http_code}\\n' -X POST http://192.168.9.210:3290/hooks\n");
-    expect(prompt).toContain(`AGENTAPI_HUB_SECRET='${SECRET}' agentapi hub join http://192.168.9.210:3290/hooks --public-url 'http://{ip}:{port}'\n`);
+    expect(prompt).toContain(`AGENTAPI_HUB_JOIN_CODE='${CODE}' agentapi hub join http://192.168.9.210:3290/hooks --public-url 'http://{ip}:{port}'\n`);
     expect(prompt).toContain("It prints the address {ip} stands for now.");
     expect(prompt).toContain("3. agentapi hub status: each running instance should report to http://192.168.9.210:3290/hooks.");
     expect(prompt).not.toContain("allowed-hosts");
     expect(prompt).toContain("the address join printed for {ip}");
     expect(prompt).toContain("Rules: don't restart or stop any instance");
-    expect(prompt).toContain("Don't print, log or commit the secret.");
+    expect(prompt).toContain("Don't print, log or commit the join code");
   });
 
   test("one URL: nothing else to try", () => {
@@ -127,18 +142,18 @@ describe("joinPrompt", () => {
     expect(without).not.toContain(" --allow-update\n");
   });
 
-  test("a secret the hub doesn't show: the agent asks for it", () => {
-    const prompt = joinPrompt(options({secret: undefined}));
-    expect(prompt).toContain("- The hub secret: ask me for it (the one given to agentapi hub serve).");
-    expect(prompt).toContain(`AGENTAPI_HUB_SECRET='${SECRET_PLACEHOLDER}' agentapi hub join`);
+  test("no code: the agent asks for one", () => {
+    const prompt = joinPrompt(options({code: undefined}));
+    expect(prompt).toContain("- The join code: ask me for one (Hub settings → Machines → New join code).");
+    expect(prompt).toContain(`AGENTAPI_HUB_JOIN_CODE='${CODE_PLACEHOLDER}' agentapi hub join`);
   });
 
-  test("masked, the secret never shows", () => {
+  test("masked, the code never shows", () => {
     for (const allowUpdate of [false, true]) {
       const masked = joinPrompt(options({allowUpdate, masked: true}));
-      expect(masked).not.toContain(SECRET);
-      expect(masked).toContain(`- The hub secret: \`${SECRET_MASK}\`.`);
-      expect(masked).toContain(`AGENTAPI_HUB_SECRET='${SECRET_MASK}'`);
+      expect(masked).not.toContain(CODE);
+      expect(masked).toContain(`- The join code: \`${CODE_MASK}\`.`);
+      expect(masked).toContain(`AGENTAPI_HUB_JOIN_CODE='${CODE_MASK}'`);
     }
   });
 });

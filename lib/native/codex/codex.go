@@ -16,6 +16,7 @@ import (
 	"github.com/coder/agentapi/internal/version"
 	"github.com/coder/agentapi/lib/agentstate"
 	conv "github.com/coder/agentapi/lib/conversation"
+	"github.com/coder/agentapi/lib/drift"
 	"github.com/coder/agentapi/lib/native"
 	"github.com/coder/agentapi/lib/native/agentio"
 	"github.com/coder/agentapi/lib/native/jsonrpc"
@@ -36,6 +37,9 @@ type Config struct {
 	// Variables a parent agent session sets are removed either way.
 	Env    []string
 	Logger *slog.Logger
+	// Drift collects what the CLI sends that the adapter doesn't
+	// understand, for the summary; nil collects nothing.
+	Drift *drift.Collector
 
 	// StartProcess starts app-server; nil runs Program with procutil.Start.
 	// Tests inject pipes.
@@ -182,7 +186,7 @@ func newAdapter(cfg Config, opts launchOptions, resumeRef string) *Adapter {
 		opts:         opts,
 		resumeRef:    resumeRef,
 		log:          logger,
-		drift:        agentio.NewDrift("Codex app-server", logger),
+		drift:        agentio.NewDrift("Codex app-server", "codex", logger, cfg.Drift),
 		prefix:       native.IDPrefix("codex"),
 		writer:       writer,
 		rpc:          jsonrpc.NewClient(writer),
@@ -292,7 +296,7 @@ func (a *Adapter) handshake(ctx context.Context) error {
 	if a.drift.Decode("initialize response", result, &info) == nil && info.UserAgent != "" {
 		a.log.Debug("Connected to codex app-server", "userAgent", info.UserAgent)
 		// Until the thread says which version of the CLI runs.
-		a.drift.SetVersion(info.UserAgent)
+		a.drift.SetVersion(userAgentVersion(info.UserAgent))
 	}
 	if err := a.notify(ctx, "initialized", nil); err != nil {
 		return err
@@ -660,4 +664,14 @@ func (a *Adapter) handleResponse(msg rpcMessage) {
 		return
 	}
 	a.rpc.Resolve(id, jsonrpc.Reply{Result: msg.Result, Err: msg.Error})
+}
+
+// userAgentVersion is the CLI's version in app-server's user agent
+// ("agentapi/0.177.4 (Ubuntu 24.4.0; x86_64) ..."), else the user agent.
+func userAgentVersion(userAgent string) string {
+	product, _, _ := strings.Cut(userAgent, " ")
+	if _, version, ok := strings.Cut(product, "/"); ok && version != "" {
+		return version
+	}
+	return userAgent
 }

@@ -78,6 +78,9 @@ to try specific interactions:
 - `cold`: the turn leaves a large context whose prompt cache already expired,
   for the note that suggests compacting
 - `delegate`: the agent hands a task to a subagent with an Agent tool call
+- `drift`: the agent sends a notification of an unknown type and a field of
+  another type, as a changed CLI would: the Session tab's drift note and the
+  hub's Protocol drift card show them (CLI version `0.0.0-demo`)
 - `crash`: the agent's process exits mid-turn. Tendyard shows the error and
   starts it again on its session 2 seconds later
 - `crashloop`: the same, and the session can't be resumed: each start fails,
