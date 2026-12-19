@@ -815,7 +815,8 @@ where someone may be typing. The page itself offers a reload in a toast.
   [`protoreplay`](../internal/protorecord/protoreplay/) plays the CLI's side back without the CLI:
   the adapter's writes must match, and a drift warning fails the test. After a CLI update, record
   again and run the tests. `TestFixturesAreScrubbed` fails on a fixture with anything that looks
-  like a secret or a home directory.
+  like a secret or a home directory, or with a signed-in account's email, organization, workspace,
+  plan or IDs that aren't `REDACTED`.
 - `e2e/` runs the server binary against `e2e/fakeclaude`, a scripted Claude Code, through a restart
   in place.
 - CI runs `golangci-lint` (with the exhaustive check over enums), `paralleltestctx`, `make gen`

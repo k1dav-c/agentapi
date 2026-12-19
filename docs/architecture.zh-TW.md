@@ -683,7 +683,8 @@ hub 不同的框架會在下次顯示時重新載入：收在後面時不載入�
   幾個便宜的情境，記下每一行 stdin 和 stdout。寫入 `lib/native/<agent>/testdata/recorded/` 之前，去識別化
   工具會移除路徑、名稱、憑證、帳號欄位和 ID。[`protoreplay`](../internal/protorecord/protoreplay/) 不需要
   CLI 就能重播 CLI 那一端：adapter 寫出的內容必須相符，協定漂移的警告也會讓測試失敗。CLI 更新後重新錄製
-  並執行測試。`TestFixturesAreScrubbed` 在 fixture 含有疑似機密或家目錄時失敗。
+  並執行測試。fixture 含有疑似機密或家目錄，或已登入帳號的電子郵件、組織、工作區、方案或 ID 不是
+  `REDACTED` 時，`TestFixturesAreScrubbed` 會失敗。
 - `e2e/` 以腳本化的 Claude Code `e2e/fakeclaude` 測試伺服器執行檔，包括原地重新啟動。
 - CI 執行 `golangci-lint`（包含對列舉的 exhaustive 檢查）、`paralleltestctx`、`make gen`（產生的 schema
   和聊天介面的型別都必須和程式碼一致），以及聊天介面的 eslint、`bun test` 和 `tsc`。`lib/` 和 `cmd/` 的

@@ -30,6 +30,14 @@ var (
 	}
 )
 
+// accountKinds are the fields of an account object that say what kind of
+// account it is, not whose: Claude Code's apiProvider (firstParty,
+// bedrock, ...), Codex's type (chatgpt, apiKey).
+var accountKinds = []string{"apiProvider", "type"}
+
+// planKeys are the fields that hold the account's plan or tier.
+var planKeys = []string{"planType", "plan_type", "subscription_type", "subscriptionType", "planTier"}
+
 // emptyLists are the fields that list what the user installed; they are
 // emptied wherever they hold a list.
 var emptyLists = []string{"plugins", "skills", "slash_commands", "mcp_servers", "commands"}
@@ -120,14 +128,6 @@ func normalizeObject(o *oobject) bool {
 		if o.get("pid") != nil {
 			set("pid", &ovalue{num: "1"})
 		}
-		if m := o.get("account"); m != nil && m.obj != nil {
-			for _, am := range m.obj.members {
-				if am.key != "apiProvider" && am.value.isStr {
-					*am.value = *ostring(Redacted)
-					changed = true
-				}
-			}
-		}
 	}
 	// Claude Code's get_settings answer: the user's and the policy's
 	// settings; the adapter reads only what is applied.
@@ -158,9 +158,20 @@ func normalizeObject(o *oobject) bool {
 		}
 		set("availableCommands", &ovalue{arr: cmds})
 	}
+	// Who the CLI is signed in as: Claude Code's initialize account,
+	// Codex's account/read account. Every value but the kind of account
+	// is the user's, whatever new fields a CLI adds.
+	if m := o.get("account"); m != nil && m.obj != nil {
+		for _, am := range m.obj.members {
+			if !slices.Contains(accountKinds, am.key) && am.value.isStr && am.value.s != "" && am.value.s != Redacted {
+				*am.value = *ostring(Redacted)
+				changed = true
+			}
+		}
+	}
 	// The account's plan or tier: Codex's planType, agy's tier.
-	for _, key := range []string{"planType", "plan_type", "subscription_type", "subscriptionType", "planTier"} {
-		if m := o.get(key); m != nil && m.isStr && m.s != Redacted {
+	for _, key := range planKeys {
+		if m := o.get(key); m != nil && m.isStr && m.s != "" && m.s != Redacted {
 			set(key, ostring(Redacted))
 		}
 	}
@@ -341,9 +352,10 @@ func writeString(b *bytes.Buffer, s string) {
 	b.Truncate(b.Len() - 1)
 }
 
-// envFinding reports an environment part of a line that isn't normalized:
-// a list of installed things that isn't empty or generic, a synced plugin
-// path, or a plugin or connector known not to be generic.
+// envFindings reports the parts of a line that aren't normalized: a list
+// of installed things that isn't empty or generic, a synced plugin path, a
+// plugin or connector known not to be generic, or an account's value, plan
+// or tier that isn't REDACTED.
 func envFindings(line string) []string {
 	var out []string
 	for _, bad := range []string{"plugins/synced/", "cowork", "statusline", "behaviors"} {
@@ -363,7 +375,26 @@ func envFindings(line string) []string {
 				if slices.Contains(emptyLists, m.key) && m.value.arr != nil && len(m.value.arr) > 0 {
 					out = append(out, fmt.Sprintf("non-empty %s: %s", m.key, clipString(m.value.encode())))
 				}
+				if slices.Contains(planKeys, m.key) && m.value.isStr && m.value.s != "" && m.value.s != Redacted {
+					out = append(out, "account plan not redacted: "+m.key)
+				}
 				switch m.key {
+				case "account":
+					if m.value.obj != nil {
+						for _, am := range m.value.obj.members {
+							if !slices.Contains(accountKinds, am.key) && am.value.isStr && am.value.s != "" && am.value.s != Redacted {
+								out = append(out, "account field not redacted: "+am.key)
+							}
+						}
+					}
+				case "tier":
+					if m.value.obj != nil {
+						for _, tm := range m.value.obj.members {
+							if tm.value.isStr && tm.value.s != Redacted {
+								out = append(out, "account tier not redacted: "+tm.key)
+							}
+						}
+					}
 				case "agents":
 					for _, a := range m.value.arr {
 						name := a.s
