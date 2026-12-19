@@ -149,6 +149,8 @@ func TestReplayCatchesLostTurnEnd(t *testing.T) {
 		kept = append(kept, r)
 	}
 	f.Records = kept
-	// The adapter doesn't ask for the usage a turn's end makes it ask for.
-	assert.Contains(t, replayFails(t, f), `"subtype":"get_usage"`)
+	// The adapter doesn't ask for the usage a turn's end makes it ask
+	// for, or, where the recording closed the CLI before that request went
+	// out (it races the close), never reports the turn completed.
+	assert.Regexp(t, `"subtype":"get_usage"|TurnsCompleted:0`, replayFails(t, f))
 }

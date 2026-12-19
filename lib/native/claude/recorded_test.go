@@ -43,7 +43,14 @@ func checkRecorded(t *testing.T, r *protoreplay.Result) {
 		assert.Equal(t, state.Refs[0], ref)
 	}
 	require.NotEmpty(t, state.Usage)
-	assert.NotEmpty(t, state.Usage[len(state.Usage)-1].RateLimits)
+	last := state.Usage[len(state.Usage)-1]
+	assert.NotEmpty(t, last.RateLimits)
+	// The initialize answer's account, scrubbed; without a .claude.json
+	// its ID is that of the email address and organization.
+	assert.Equal(t, &agentstate.AccountIdentity{
+		ID: agentstate.AccountID("claude", "email", "redacted", protorecord.Redacted), Agent: "claude",
+		Label: protorecord.Redacted, Email: protorecord.Redacted, Organization: protorecord.Redacted, Plan: protorecord.Redacted,
+	}, last.Account)
 	for _, m := range r.Sink.Final() {
 		if m.Role == "assistant" {
 			require.NotNil(t, m.Usage, m.MessageID)

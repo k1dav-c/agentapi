@@ -52,6 +52,12 @@ func checkRecorded(t *testing.T, r *protoreplay.Result) {
 	require.NotEmpty(t, state.Usage)
 	last := state.Usage[len(state.Usage)-1]
 	assert.NotEmpty(t, last.RateLimits)
+	// account/read's ChatGPT account, scrubbed: its ID is that of the
+	// workspace's chatgptAccountId and the userId.
+	assert.Equal(t, &agentstate.AccountIdentity{
+		ID: agentstate.AccountID("codex", protorecord.Redacted, protorecord.Redacted), Agent: "codex",
+		Label: protorecord.Redacted, Email: protorecord.Redacted, Organization: protorecord.Redacted, Plan: protorecord.Redacted,
+	}, last.Account)
 	require.NotNil(t, last.Context)
 	assert.Positive(t, last.Context.Used)
 	for _, m := range r.Sink.Final() {
