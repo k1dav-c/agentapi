@@ -350,6 +350,19 @@
         },
         "type": "object"
       },
+      "ChangedEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "time": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "time"
+        ],
+        "type": "object"
+      },
       "Connection": {
         "enum": [
           "connecting",
@@ -1168,6 +1181,22 @@
         ],
         "type": "object"
       },
+      "DriftKind": {
+        "enum": [
+          "unknown",
+          "changed",
+          "undecodable",
+          "unexpected",
+          "log_unknown",
+          "log_undecodable",
+          "log_call"
+        ],
+        "examples": [
+          "unknown"
+        ],
+        "title": "DriftKind",
+        "type": "string"
+      },
       "ErrorBody": {
         "additionalProperties": false,
         "properties": {
@@ -1219,6 +1248,72 @@
         },
         "required": [
           "favorites"
+        ],
+        "type": "object"
+      },
+      "FleetDrift": {
+        "additionalProperties": false,
+        "properties": {
+          "entries": {
+            "description": "Each instance's protocol drift of the last 30 days, its runs added up, by instance, agent, version, kind and key.",
+            "items": {
+              "$ref": "#/components/schemas/FleetDriftEntry"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "entries"
+        ],
+        "type": "object"
+      },
+      "FleetDriftEntry": {
+        "additionalProperties": false,
+        "properties": {
+          "agent": {
+            "description": "The agent type whose CLI sent it or wrote the log.",
+            "type": "string"
+          },
+          "count": {
+            "description": "How often the instance saw it in the last 30 days, its runs added up.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "first_seen": {
+            "description": "When it was first seen, of the runs kept.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "instance_id": {
+            "description": "The instance that reported it.",
+            "type": "string"
+          },
+          "key": {
+            "description": "What wasn't understood, short.",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/DriftKind",
+            "description": "What wasn't understood, as the summary's drift has it."
+          },
+          "last_seen": {
+            "description": "When it was last seen.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "description": "The agent CLI's version; missing when it didn't say.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "instance_id",
+          "kind",
+          "agent",
+          "key",
+          "count",
+          "first_seen",
+          "last_seen"
         ],
         "type": "object"
       },
@@ -1364,11 +1459,17 @@
       "HubEvents": {
         "additionalProperties": false,
         "properties": {
+          "activity": {
+            "$ref": "#/components/schemas/ChangedEvent"
+          },
           "backup": {
             "$ref": "#/components/schemas/BackupStatus"
           },
           "dispatch": {
             "$ref": "#/components/schemas/DispatchBoard"
+          },
+          "drift": {
+            "$ref": "#/components/schemas/FleetDrift"
           },
           "favorites": {
             "$ref": "#/components/schemas/FavoritesBody"
@@ -1382,8 +1483,14 @@
           "instances": {
             "$ref": "#/components/schemas/InstanceList"
           },
+          "limits": {
+            "$ref": "#/components/schemas/ChangedEvent"
+          },
           "removed": {
             "$ref": "#/components/schemas/RemovedEvent"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/ChangedEvent"
           }
         },
         "required": [
@@ -1393,7 +1500,11 @@
           "favorites",
           "heartbeat",
           "dispatch",
-          "backup"
+          "backup",
+          "limits",
+          "usage",
+          "activity",
+          "drift"
         ],
         "type": "object"
       },

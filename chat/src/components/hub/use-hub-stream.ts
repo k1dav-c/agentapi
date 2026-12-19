@@ -1,11 +1,21 @@
 "use client";
 
 import {useEffect, useState} from "react";
-import {applyHubEvent, hubEventNames, parseHubEvent, type DispatchBoard, type HubBackup, type HubEventName, type HubInstance} from "@/lib/hub";
+import {
+  applyHubEvent,
+  hubEventNames,
+  parseHubEvent,
+  type DispatchBoard,
+  type HubBackup,
+  type HubDriftEntry,
+  type HubEventName,
+  type HubInstance,
+} from "@/lib/hub";
 import type {Favorite} from "@/lib/hub-favorites";
 import {checkHubSession, type HubSession} from "@/lib/hub-session";
 import {getReconnectDelay} from "@/lib/reconnect";
 import {useEventSource} from "../use-event-source";
+import {nextLive, type HubLive} from "./live";
 
 // The hub sends a heartbeat every 15 s.
 const STALE_STREAM_MS = 45_000;
@@ -26,6 +36,12 @@ export function useHubStream(root: string) {
   // How the snapshots of the hub's database go; undefined until the hub
   // says (a hub that takes none never does).
   const [backup, setBackup] = useState<HubBackup | undefined>(undefined);
+  // The counts of the overview's topics' events, which its cards read
+  // again on (HubLiveContext); empty from a hub before 6.2.
+  const [live, setLive] = useState<HubLive>({});
+  // The protocol drift the hub kept; undefined from a hub before 6.2,
+  // whose Protocol drift card reads the instances' summaries.
+  const [drift, setDrift] = useState<HubDriftEntry[] | undefined>(undefined);
   // The last session check after the stream failed found the hub
   // unreachable.
   const [unreachable, setUnreachable] = useState(false);
@@ -75,6 +91,15 @@ export function useHubStream(root: string) {
           setBackup(event.backup);
           return;
         }
+        if (event.type === "limits" || event.type === "usage" || event.type === "activity") {
+          const topic = event.type;
+          setLive((previous) => nextLive(previous, topic));
+          return;
+        }
+        if (event.type === "drift") {
+          setDrift(event.entries);
+          return;
+        }
         if (event.type === "instances") setHubVersion(event.hubVersion);
         setInstances((previous) => applyHubEvent(previous, event));
       };
@@ -105,6 +130,8 @@ export function useHubStream(root: string) {
     setFavorites,
     dispatch,
     backup,
+    live,
+    drift,
     unreachable,
     status: stream.status,
   };

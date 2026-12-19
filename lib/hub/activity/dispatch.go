@@ -63,6 +63,8 @@ type Counts struct {
 	dirtyJobs   map[string]struct{}
 	dirtyMeta   bool
 	marker      *hubdb.Marker
+	// notify is told of a change (Activity.Notify).
+	notify func()
 }
 
 func emptyCounts() *Counts {
@@ -104,11 +106,14 @@ func newCounts(db *hubdb.DB) (*Counts, error) {
 	return c, nil
 }
 
-// changedLocked has the database write what it is behind on soon. Caller
-// holds c.mu.
+// changedLocked has the database write what it is behind on soon, and
+// tells of the change. Caller holds c.mu.
 func (c *Counts) changedLocked() {
 	if c.marker != nil {
 		c.marker.Mark()
+	}
+	if c.notify != nil {
+		c.notify()
 	}
 }
 

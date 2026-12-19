@@ -144,21 +144,50 @@ export function needsYou(instances: Iterable<HubInstance>): number {
 // HubEventName is an event of the hub's stream (/api/events); the page
 // listens for these, not the heartbeat.
 export type HubEventName = Exclude<keyof HubWire["HubEvents"], "heartbeat">;
-export const hubEventNames = ["instances", "instance", "removed", "favorites", "dispatch", "backup"] as const satisfies readonly HubEventName[];
+export const hubEventNames = [
+  "instances",
+  "instance",
+  "removed",
+  "favorites",
+  "dispatch",
+  "backup",
+  "limits",
+  "usage",
+  "activity",
+  "drift",
+] as const satisfies readonly HubEventName[];
+
+// HubTopic is what of the overview's cards a hub's event says changed: the
+// accounts' limits, the usage history and the launchers' figures, or the
+// activity. The cards read it again (useLiveRefresh).
+export type HubTopic = "limits" | "usage" | "activity";
+export const hubTopics = ["limits", "usage", "activity"] as const satisfies readonly HubTopic[];
 
 // HubEvent is an event of the stream as the page reads it. The first,
 // instances, also has the hub's own version (hubVersion), which the page
 // compares the instances' with; favorites has all of them, on every change
 // (a hub before 3.5 sends none); dispatch, the issue dispatch's machines
 // and jobs, whole, on every change; backup, how the snapshots of the hub's
-// database go, after each one (a hub that takes none sends none).
+// database go, after each one (a hub that takes none sends none); limits,
+// usage and activity, that what those cards show changed, at first and as
+// it changes; drift, the protocol drift the hub kept, whole (a hub before
+// 6.2 sends none of these four).
 export type HubEvent =
   | {type: "instances"; instances: HubInstance[]; hubVersion: string}
   | {type: "instance"; instance: HubInstance}
   | {type: "removed"; id: string}
   | {type: "favorites"; favorites: Favorite[]}
   | {type: "dispatch"; board: DispatchBoard}
-  | {type: "backup"; backup: HubBackup};
+  | {type: "backup"; backup: HubBackup}
+  | {type: "limits"}
+  | {type: "usage"}
+  | {type: "activity"}
+  | {type: "drift"; entries: HubDriftEntry[]};
+
+// HubDriftEntry is an instance's protocol drift of one key that the hub
+// kept, its runs added up. Its kind stays a string: a newer AgentAPI may add
+// kinds.
+export type HubDriftEntry = Omit<HubWire["FleetDriftEntry"], "kind"> & {kind: string};
 
 // HubBackup is how the snapshots of the hub's database go.
 export type HubBackup = HubWire["BackupStatus"];
@@ -214,11 +243,20 @@ export function parseHubEvent(type: HubEventName, data: string): HubEvent | unde
       const text = (value: unknown) => (typeof value === "string" && value ? value : undefined);
       return {type, backup: {last: text(body.last), failing_since: text(body.failing_since), error: text(body.error)}};
     }
+    case "limits":
+    case "usage":
+    case "activity":
+      return {type};
+    case "drift": {
+      const {entries} = parsed as Partial<Record<keyof HubWire["FleetDrift"], unknown>>;
+      if (!Array.isArray(entries)) return undefined;
+      return {type, entries: objectsWith<HubDriftEntry>(entries, "instance_id").filter((e) => typeof e.key === "string" && typeof e.agent === "string" && typeof e.count === "number")};
+    }
   }
 }
 
 // applyHubEvent returns the instances by ID after event.
-export function applyHubEvent(instances: ReadonlyMap<string, HubInstance>, event: Exclude<HubEvent, {type: "favorites" | "dispatch" | "backup"}>): Map<string, HubInstance> {
+export function applyHubEvent(instances: ReadonlyMap<string, HubInstance>, event: Extract<HubEvent, {type: "instances" | "instance" | "removed"}>): Map<string, HubInstance> {
   switch (event.type) {
     case "instances":
       return new Map(event.instances.map((instance) => [instance.id, instance]));

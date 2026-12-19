@@ -53,6 +53,23 @@ func (u *Usage) read(db *hubdb.DB) error {
 	}); err != nil {
 		return fmt.Errorf("the hub's database %s: read the usage history: %w", db.Path(), err)
 	}
+	// The launchers' latest figures, which count for machineFresh after
+	// their report (Machines leaves out the older).
+	if err := hubdb.Each(q, `SELECT machine, scope, agent, name, reported,
+day_usd, day_input, day_output, day_cache_write, day_cache_read,
+week_usd, week_input, week_output, week_cache_write, week_cache_read FROM usage_machine_scopes`, func(scan func(...any) error) error {
+		var machine, scope string
+		var s machineScope
+		err := scan(&machine, &scope, &s.agent, &s.name, &s.reported,
+			&s.day.usd, &s.day.input, &s.day.output, &s.day.cacheWrite, &s.day.cacheRead,
+			&s.week.usd, &s.week.input, &s.week.output, &s.week.cacheWrite, &s.week.cacheRead)
+		if m, ok := u.machines[machine]; ok && err == nil {
+			m.scopes[scope] = s
+		}
+		return err
+	}); err != nil {
+		return fmt.Errorf("the hub's database %s: read the usage history: %w", db.Path(), err)
+	}
 	return nil
 }
 
@@ -95,7 +112,10 @@ type pending struct {
 	dirtyScopes    map[string]struct{}
 	dirtyInstances map[string]struct{}
 	machines       map[string]int64
-	dirtyMachines  map[string]struct{}
+	// machineScopes are the dirty machines' scopes, whose rows replace
+	// theirs.
+	machineScopes map[string]map[string]machineScope
+	dirtyMachines map[string]struct{}
 }
 
 // take is what to write now; it leaves the usage with nothing to write.
@@ -105,11 +125,12 @@ func (u *Usage) takeLocked() pending {
 		hours: u.hours, work: u.work, backfills: u.backfills, gapFills: u.gapFills, fold: u.fold, foldNow: u.foldNow, now: u.now,
 		dirtyScopes: u.dirtyScopes, dirtyInstances: u.dirtyInstances,
 		scopes: map[string]scopeInfo{}, instances: map[string]instanceInfo{},
-		machines: map[string]int64{}, dirtyMachines: u.dirtyMachines,
+		machines: map[string]int64{}, machineScopes: map[string]map[string]machineScope{}, dirtyMachines: u.dirtyMachines,
 	}
 	for name := range u.dirtyMachines {
 		if m, ok := u.machines[name]; ok {
 			p.machines[name] = m.reported
+			p.machineScopes[name] = maps.Clone(m.scopes)
 		}
 	}
 	for scope := range u.dirtyScopes {
@@ -221,6 +242,23 @@ counted = excluded.counted, updated = excluded.updated`, id, i.machine, i.agent,
 		}
 		if err := exec(`INSERT INTO usage_machines (machine, reported) VALUES (?, ?)
 ON CONFLICT (machine) DO UPDATE SET reported = excluded.reported`, name, reported); err != nil {
+			return err
+		}
+		if err := exec("DELETE FROM usage_machine_scopes WHERE machine = ?", name); err != nil {
+			return err
+		}
+		for scope, s := range p.machineScopes[name] {
+			if err := exec(`INSERT INTO usage_machine_scopes (machine, scope, agent, name, reported,
+day_usd, day_input, day_output, day_cache_write, day_cache_read,
+week_usd, week_input, week_output, week_cache_write, week_cache_read) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				append(append([]any{name, scope, s.agent, s.name, s.reported}, spendArgs(s.day)...), spendArgs(s.week)...)...); err != nil {
+				return err
+			}
+		}
+	}
+	if len(p.dirtyMachines) > 0 && !p.now.IsZero() {
+		// Figures no longer counted: a machine whose launcher stopped.
+		if err := exec("DELETE FROM usage_machine_scopes WHERE reported < ?", p.now.Unix()-int64(machineFresh/time.Second)); err != nil {
 			return err
 		}
 	}

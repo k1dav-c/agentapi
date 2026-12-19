@@ -18,6 +18,7 @@ import (
 	"github.com/coder/agentapi/lib/hostapi"
 	"github.com/coder/agentapi/lib/httpmw"
 	"github.com/coder/agentapi/lib/hub/activity"
+	"github.com/coder/agentapi/lib/hub/fleetdrift"
 	"github.com/coder/agentapi/lib/hub/limits"
 	"github.com/coder/agentapi/lib/hub/machinekeys"
 	"github.com/coder/agentapi/lib/hub/providers"
@@ -107,11 +108,15 @@ type Hub struct {
 	// ownStorage is the database New opened, which Close closes.
 	ownStorage *Storage
 	// backups snapshots the database while Run runs; nil takes none.
-	backups   *hubdb.Backups
-	store     *store
-	activity  *activity.Activity
-	usage     *usage.Usage
-	limits    *limits.Limits
+	backups  *hubdb.Backups
+	store    *store
+	activity *activity.Activity
+	usage    *usage.Usage
+	limits   *limits.Limits
+	drift    *fleetdrift.Drift
+	// live are the topics of the browsers' stream the overview's cards
+	// follow.
+	live      liveTopics
 	sightings *sightings
 	providers *providers.Service
 	machines  *machinekeys.Keys
@@ -209,6 +214,10 @@ func newHub(config Config, storage *Storage, client *http.Client) (*Hub, error) 
 	if err != nil {
 		return nil, err
 	}
+	drift, err := fleetdrift.New(db, config.Clock.Now())
+	if err != nil {
+		return nil, err
+	}
 	deliveries, err := newDeliveries(db, func() time.Time { return config.Clock.Now() })
 	if err != nil {
 		return nil, err
@@ -240,14 +249,21 @@ func newHub(config Config, storage *Storage, client *http.Client) (*Hub, error) 
 		pushClient = newPushClient()
 	}
 	h := &Hub{
-		config: config, logger: config.Logger, backups: backups, store: st, activity: act, usage: usageHistory, limits: lim, providers: providers, machines: machines, client: client,
+		config: config, logger: config.Logger, backups: backups, store: st, activity: act, usage: usageHistory, limits: lim, drift: drift, live: newLiveTopics(), providers: providers, machines: machines, client: client,
 		clock: config.Clock, deliveries: deliveries, sessions: sessions, signIns: newSignInLimiter(),
 		interfaces: netaddr.Interfaces, watchers: map[string]context.CancelFunc{},
 		streamWriteTimeout: streamWriteTimeout,
 	}
+	// What the browsers' streams tell of, besides the store's changes.
+	h.activity.Notify(h.live.activity.changed)
+	// The Activity card and the year in review read the usage history.
+	h.usage.Notify(func() { h.live.usage.changed(); h.live.activity.changed() })
+	h.limits.Notify(h.live.limits.changed)
+	h.drift.Notify(h.live.drift.changed)
 	// What the store's changes set off elsewhere.
 	followUsage(h.usage, st)
 	followLimits(h.limits, st)
+	followDrift(h.drift, st)
 	h.sightings = newSightings()
 	if config.Dispatch != nil {
 		st.onChange(h.sightings.see)
@@ -280,6 +296,7 @@ func (h *Hub) Run(ctx context.Context) {
 	h.watchWG.Go(func() { h.providers.Run(ctx) })
 	h.watchWG.Go(func() { h.usage.Run(ctx, h.fetchSpendHistory, h.clock) })
 	h.watchWG.Go(func() { h.notifyPush(ctx) })
+	h.live.run(ctx, &h.watchWG, h.clock)
 	if h.backups != nil {
 		h.watchWG.Go(func() { h.backups.Run(ctx) })
 	}
@@ -304,13 +321,21 @@ const maintenanceInterval = 15 * time.Second
 func (h *Hub) maintain(ctx context.Context) {
 	ticker := h.clock.NewTicker(maintenanceInterval, "hub", "maintenance")
 	defer ticker.Stop()
+	hour := h.clock.Now().Truncate(time.Hour)
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
+			now := h.clock.Now()
 			h.store.refreshWork()
-			h.usage.Maintain(h.clock.Now())
+			h.usage.Maintain(now)
+			h.drift.Maintain(now)
+			if next := now.Truncate(time.Hour); !next.Equal(hour) {
+				// A new hour, maybe a new day where the browser is.
+				hour = next
+				h.live.timeChanged()
+			}
 			if d := h.config.Dispatch; d != nil {
 				d.CheckOnline()
 			}
@@ -323,7 +348,7 @@ func (h *Hub) maintain(ctx context.Context) {
 // opened it. Call it once the hub stops, after Run returned.
 func (h *Hub) Close() error {
 	// The store first: the spans of work it ends go to the usage history.
-	err := errors.Join(h.store.close(), h.activity.Close(), h.usage.Close(), h.limits.Close(), h.deliveries.close(), h.push.devices.close())
+	err := errors.Join(h.store.close(), h.activity.Close(), h.usage.Close(), h.limits.Close(), h.drift.Close(), h.deliveries.close(), h.push.devices.close())
 	if h.ownStorage != nil {
 		err = errors.Join(err, h.ownStorage.Close())
 	}

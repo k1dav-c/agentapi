@@ -27,6 +27,8 @@
 // Email addresses are kept and served to signed-in browsers, never logged.
 //
 // lib/hub creates it with [New] and feeds it the store's changes
-// (lib/hub/limits_follow.go). [WireTypes] lists its answers for the hub's
+// (lib/hub/limits_follow.go). [Limits.Notify] tells lib/hub of a change
+// the answers show, for the browsers' limits event; the function runs under
+// the limits' lock and must not block. [WireTypes] lists its answers for the hub's
 // schema.
 package limits

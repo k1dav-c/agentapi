@@ -247,3 +247,21 @@ func TestRoutes(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, get("/api/accounts/limits/acct-dev?days=31").Code)
 	assert.Equal(t, http.StatusNotFound, get("/api/accounts/limits/nope").Code)
 }
+
+// The limits tell of a change their answers show, not of a report that says
+// what the last one did, nor of the last-seen time alone.
+func TestNotifyOnShownChanges(t *testing.T) {
+	l := empty()
+	n := 0
+	l.Notify(func() { n++ })
+	a := instance("a", "m1", instanceapi.AgentTypeClaude)
+	reset := t0.Add(3 * time.Hour)
+	l.Observe(a, true, summary(devAccount, limit("five_hour", 10, reset)), t0)
+	assert.Equal(t, 1, n)
+	l.Observe(a, true, summary(devAccount, limit("five_hour", 10, reset)), t0.Add(2*time.Minute))
+	assert.Equal(t, 1, n, "the same again, later")
+	l.Observe(a, true, summary(devAccount, limit("five_hour", 12, reset)), t0.Add(3*time.Minute))
+	assert.Equal(t, 2, n)
+	l.Forget("a")
+	assert.Equal(t, 3, n)
+}

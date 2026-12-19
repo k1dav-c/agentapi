@@ -96,3 +96,31 @@ describe("useHubStream when its stream fails", () => {
     expect(hook.result.current.session).toBe("signed-in");
   });
 });
+
+describe("useHubStream's overview events", () => {
+  test("counts each topic's events, and takes the drift the hub kept", async () => {
+    const {hook} = await mountSignedIn();
+    expect(hook.result.current.live).toEqual({});
+    expect(hook.result.current.drift).toBeUndefined();
+
+    await act(async () => {
+      sources[0].emit("limits", {time: "2026-12-19T00:00:00Z"});
+      sources[0].emit("usage", {time: "2026-12-19T00:00:00Z"});
+      sources[0].emit("drift", {
+        entries: [
+          {instance_id: "api", kind: "unknown", agent: "claude", version: "2.1.346", key: "k", count: 2, first_seen: "2026-12-18T00:00:00Z", last_seen: "2026-12-19T00:00:00Z"},
+          {kind: "unknown", agent: "claude", key: "no instance", count: 1},
+        ],
+      });
+    });
+    expect(hook.result.current.live).toEqual({limits: 0, usage: 0});
+    expect(hook.result.current.drift?.map((entry) => entry.key)).toEqual(["k"]);
+
+    await act(async () => {
+      sources[0].emit("limits", {});
+      sources[0].emit("limits", {});
+      sources[0].emit("activity", {});
+    });
+    expect(hook.result.current.live).toEqual({limits: 2, usage: 0, activity: 0});
+  });
+});

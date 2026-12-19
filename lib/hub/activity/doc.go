@@ -21,6 +21,8 @@
 // its own rows don't have the day.
 //
 // lib/hub creates it with [New], runs its counts' CountIssues and mounts
-// its routes with the work going on ([usage.Ongoing]). [WireTypes] lists
+// its routes with the work going on ([usage.Ongoing]). [Activity.Notify]
+// tells lib/hub of a change to the dispatch's counts, for the browsers'
+// activity event (the usage history tells of its own). [WireTypes] lists
 // its answers for the hub's schema.
 package activity

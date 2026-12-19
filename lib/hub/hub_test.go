@@ -33,6 +33,7 @@ import (
 	"github.com/coder/agentapi/lib/drift"
 	"github.com/coder/agentapi/lib/httpapi"
 	"github.com/coder/agentapi/lib/hub"
+	"github.com/coder/agentapi/lib/hub/fleetdrift"
 	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/logctx"
 	"github.com/coder/agentapi/lib/native/nativetest"
@@ -281,7 +282,8 @@ func TestHubDrift(t *testing.T) {
 	instSrv, _ := startInstanceConfig(t, nil, "", func(config *httpapi.ServerConfig) {
 		config.Native.Drift = collector
 	})
-	hubSrv := startHubWith(t, following(filepath.Join(t.TempDir(), "instances.json")), true)
+	statePath := filepath.Join(t.TempDir(), "instances.json")
+	hubSrv := startHubWith(t, following(statePath), true)
 	joined := joinInstance(t, hubSrv.URL, instSrv.URL)
 	driftOf := func() []agentstate.DriftEntry {
 		for _, instance := range instances(t, hubSrv.URL) {
@@ -308,6 +310,51 @@ func TestHubDrift(t *testing.T) {
 	assert.Equal(t, "claude", got.Agent)
 	assert.Equal(t, "2.1.346", got.Version)
 	assert.Equal(t, "rate_limit_event_v2", got.Key)
+
+	// The browsers get it as the drift event, which a hub that starts again
+	// still has without the instance.
+	driftEvent := func(hubURL string) []fleetdrift.FleetDriftEntry {
+		var body fleetdrift.FleetDrift
+		require.NoError(t, json.Unmarshal([]byte(firstEvent(t, hubURL, "drift")), &body))
+		return body.Entries
+	}
+	require.Eventually(t, func() bool { return len(driftEvent(hubSrv.URL)) == 1 }, 10*time.Second, 50*time.Millisecond)
+	stopHub(t, hubSrv.URL)
+	instSrv.Close()
+	again := startHubWith(t, following(statePath), false)
+	kept := driftEvent(again.URL)
+	require.Len(t, kept, 1)
+	assert.Equal(t, joined.ID, kept[0].InstanceID)
+	assert.Equal(t, "rate_limit_event_v2", kept[0].Key)
+	assert.Equal(t, 1, kept[0].Count)
+}
+
+// firstEvent is the data of the first event named event of the stream of
+// the hub at hubURL, which it then closes.
+func firstEvent(t *testing.T, hubURL, event string) string {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, hubURL+"/api/events", nil)
+	require.NoError(t, err)
+	req.Header.Set("Authorization", "Bearer "+hubToken)
+	resp, err := http.DefaultClient.Do(req)
+	require.NoError(t, err)
+	defer func() { _ = resp.Body.Close() }()
+	scanner := bufio.NewScanner(resp.Body)
+	scanner.Buffer(make([]byte, 1<<20), 1<<20)
+	name := ""
+	for scanner.Scan() {
+		line := scanner.Text()
+		switch {
+		case strings.HasPrefix(line, "event: "):
+			name = strings.TrimPrefix(line, "event: ")
+		case strings.HasPrefix(line, "data: ") && name == event:
+			return strings.TrimPrefix(line, "data: ")
+		}
+	}
+	t.Fatalf("no %s event", event)
+	return ""
 }
 
 // The instances join with their webhook; the hub follows their summaries
@@ -1021,6 +1068,10 @@ func TestHubNoToken(t *testing.T) {
 
 type sseEvent struct{ event, data string }
 
+// overviewEvents are the events of the overview's cards, which openEvents
+// leaves out.
+var overviewEvents = map[string]bool{"limits": true, "usage": true, "activity": true, "drift": true}
+
 func openEvents(t *testing.T, url string) <-chan sseEvent {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -1045,6 +1096,10 @@ func openEvents(t *testing.T, url string) <-chan sseEvent {
 				e.event = strings.TrimPrefix(line, "event: ")
 			case strings.HasPrefix(line, "data: "):
 				e.data = strings.TrimPrefix(line, "data: ")
+			case line == "" && overviewEvents[e.event]:
+				// Left out: they come at first and whenever the figures
+				// change (firstEvent reads them).
+				e = sseEvent{}
 			case line == "" && e.event != "":
 				events <- e
 				e = sseEvent{}

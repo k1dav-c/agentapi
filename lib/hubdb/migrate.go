@@ -137,6 +137,23 @@ DROP TABLE activity_scopes;
 ALTER TABLE usage_scopes ADD COLUMN heard INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE usage_scopes ADD COLUMN gaps TEXT NOT NULL DEFAULT '';
 UPDATE usage_scopes SET heard = coalesce((SELECT max(at) FROM usage_hours h WHERE h.scope = usage_scopes.scope), 0);`,
+	// What a restart lost before: each launcher's latest figures of its
+	// machine's scopes, the last 24 hours' and 7 days' (lib/hub/usage), kept
+	// while they count (15 minutes); and the protocol drift the instances'
+	// summaries reported (lib/hub/fleetdrift), by instance and by run of it
+	// (server_id), whose count restarts with the run, for 30 days.
+	`CREATE TABLE usage_machine_scopes (
+	machine TEXT NOT NULL, scope TEXT NOT NULL, agent TEXT NOT NULL, name TEXT NOT NULL, reported INTEGER NOT NULL,
+	day_usd REAL NOT NULL, day_input INTEGER NOT NULL, day_output INTEGER NOT NULL, day_cache_write INTEGER NOT NULL, day_cache_read INTEGER NOT NULL,
+	week_usd REAL NOT NULL, week_input INTEGER NOT NULL, week_output INTEGER NOT NULL, week_cache_write INTEGER NOT NULL, week_cache_read INTEGER NOT NULL,
+	PRIMARY KEY (machine, scope)
+) WITHOUT ROWID;
+CREATE TABLE drift_entries (
+	instance_id TEXT NOT NULL, server_id TEXT NOT NULL, kind TEXT NOT NULL, agent TEXT NOT NULL, version TEXT NOT NULL, key TEXT NOT NULL,
+	count INTEGER NOT NULL, first_seen INTEGER NOT NULL, last_seen INTEGER NOT NULL,
+	PRIMARY KEY (instance_id, server_id, kind, agent, version, key)
+) WITHOUT ROWID;
+CREATE INDEX drift_entries_last_seen ON drift_entries (last_seen);`,
 }
 
 // Schema is the newest schema this hub knows.

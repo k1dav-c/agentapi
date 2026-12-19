@@ -85,8 +85,18 @@
 // backfilled is asked for its days (UsageReportResponse.Backfill), which
 // the next report brings and which are kept once, as an instance's.
 // [Usage.Machines] (GET /api/usage/machines) has each machine's scopes'
-// day and week figures from the reports of the last 15 minutes, in memory;
-// usage_machines keeps when each machine last reported ([Usage.Reported]).
+// day and week figures from the reports of the last 15 minutes;
+// usage_machines keeps when each machine last reported ([Usage.Reported]),
+// and usage_machine_scopes each machine's latest figures, so a restarted
+// hub has them before the next report. Its rows past those 15 minutes go
+// with the next report's write.
+//
+// # Changes
+//
+// [Usage.Notify] gives a function the usage calls, under its lock, after
+// what its answers show changed: hours, work, a backfill, names or a
+// launcher's report (not the hourly fold). lib/hub turns it into the
+// browsers' usage event; it must not block or call back.
 //
 // # Locking and writes
 //

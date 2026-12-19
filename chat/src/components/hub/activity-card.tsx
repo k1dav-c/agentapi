@@ -4,7 +4,7 @@
 // of the last year, as the hub saw it (GET /api/activity), shaded by the
 // work time, the tokens or the spend. A cell's tooltip says all three.
 
-import {lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from "react";
+import {lazy, Suspense, useCallback, useLayoutEffect, useMemo, useRef, useState} from "react";
 import {Sparkles} from "lucide-react";
 import {
   activityGrid,
@@ -27,6 +27,7 @@ import {formatTokens, formatUSD} from "@/lib/format";
 import {formatWork} from "@/lib/hub-work";
 import {useHubSetting} from "@/lib/hub-settings";
 import {cn} from "@/lib/utils";
+import {useLiveRefresh} from "./live";
 import {FoldHeading, type Fold} from "./overview-cards";
 import {ApiError} from "@/lib/http";
 
@@ -34,15 +35,16 @@ import {ApiError} from "@/lib/http";
 // drawing of its picture, so neither adds to the hub's first load.
 const WrappedDialog = lazy(() => import("./wrapped-dialog").then((module) => ({default: module.WrappedDialog})));
 
-// How often the card reads the activity again while it shows.
+// How often the card reads the activity again from a hub before 6.2, which
+// doesn't say when it changes.
 const REFRESH_MS = 10 * 60 * 1000;
 
 // The shades of the levels 0 to 4, from the theme: the hue of finished
 // work, stronger by level, over a faint neutral for none.
 export const levelClass = ["bg-foreground/[0.07]", "bg-state-ready/30", "bg-state-ready/55", "bg-state-ready/80", "bg-state-ready"] as const;
 
-// useActivity reads the activity in the browser's time zone: now, every
-// REFRESH_MS, and when the page comes back into view. A time zone the hub
+// useActivity reads the activity in the browser's time zone: now and after
+// each of the hub's activity events (useLiveRefresh). A time zone the hub
 // doesn't know falls back to UTC.
 export function useActivity(root: string): {activity?: Activity; error?: string} {
   const [state, setState] = useState<{activity?: Activity; error?: string}>({});
@@ -61,20 +63,8 @@ export function useActivity(root: string): {activity?: Activity; error?: string}
       setState((last) => ({...last, error: error instanceof Error ? error.message : String(error)}));
     }
   }, [root]);
-  useEffect(() => {
-    void load();
-    const timer = setInterval(() => void load(), REFRESH_MS);
-    const onVisible = () => {
-      if (document.visibilityState === "visible") void load();
-    };
-    window.addEventListener("focus", onVisible);
-    document.addEventListener("visibilitychange", onVisible);
-    return () => {
-      clearInterval(timer);
-      window.removeEventListener("focus", onVisible);
-      document.removeEventListener("visibilitychange", onVisible);
-    };
-  }, [load]);
+  const refresh = useCallback(() => void load(), [load]);
+  useLiveRefresh("activity", refresh, REFRESH_MS);
   return state;
 }
 

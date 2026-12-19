@@ -277,6 +277,11 @@ are the [Limits](#usage-limits), [Spend](#spend), [Tokens](#token-usage), [Provi
 The chevron before a card's title folds the card to its title and its 7 days' figure (Activity's:
 the year's; Trends': its range's); the browser remembers which cards you folded.
 
+The cards follow the hub's stream rather than a timer: when the limits, the usage or the activity
+change, the hub tells the page (at most every 10 s, 30 s and a minute, and each hour, for a new day),
+and the cards that show them read them again. A page in a background tab reads them once you come
+back to it. With a hub before 6.2, which doesn't tell, the cards read on a timer as before.
+
 ![The overview in the dark theme](screenshots/hub-desktop-dark.png)
 
 ### Usage limits
@@ -306,7 +311,8 @@ Several agents report the same limit, some of them what they last heard hours ag
 a value only when an agent's report changed, and only when it is the best it has: a window that
 resets later, or more of the same window used (use only grows within a window), or the agent's own
 update of what it said before. It keeps each limit's value now and a sample of it on each change,
-at most one per limit every 10 minutes, for 30 days.
+at most one per limit every 10 minutes, for 30 days. The card reads the limits again within 10 s of a
+change.
 
 ### Spend
 
@@ -338,7 +344,9 @@ launcher reads every session log of Claude Code, Codex and Pi on the machine, th
 terminal or in a directory without a Tendyard instance too, and the hub adds the scopes no counted
 agent reports to that machine's row, marked **all sessions**. A scope an agent reports still counts
 once, with the agent's figure. The card's totals and its other tables stay the agents', so with
-such a machine the rows can add up to more than the totals; the card says so under the table.
+such a machine the rows can add up to more than the totals; the card says so under the table. The hub
+keeps each launcher's latest figures in its database while they count (15 minutes), so a hub that
+restarts shows the **all sessions** rows at once instead of after the next report.
 
 The overview's tables name each agent's machine after its name, since agents on different machines
 often share a name (their home directory's). **By machine** puts the most this week first and leaves
@@ -413,7 +421,8 @@ week it starts in. Each day's square is shaded by **Work time**, **Tokens** or *
 you pick above the card (the browser remembers it): five shades, none for a day without any, then
 four that each take a quarter of the days with any, so one busy day doesn't wash out the rest. Hover a square, or
 focus the grid and move with the arrow keys, for that day's three figures. The days are those of
-your browser's time zone; the page reads them again every 10 minutes and when you come back to it.
+your browser's time zone; the page reads them again when the hub says the activity changed, at most
+once a minute.
 
 The card reads the hub's [usage history](#trends), the one record of what the agents spent and
 worked, which Trends reads too: a day of the Activity card is the same day of Trends. Days before
@@ -521,13 +530,17 @@ When an agent's CLI sends something its Tendyard doesn't understand, or its sess
 ([protocol drift](agents.md#protocol-drift)), the overview shows a **Protocol drift** card below
 Activity. It groups what the instances' summaries report by agent and CLI version, newest first.
 Each key has its kind (**Unknown type**, **Changed field**, **Log record**, ...), the agents that
-see it (the first three open them) and how often they saw it in all. A row whose agent has drift
+see it (the first three open them) and how often they saw it in all, over the last 30 days. A row whose agent has drift
 has a small plug mark after its CLI version, which says how many keys it has. The card folds like
 the others and is gone while no agent has drift; on a phone, where the overview doesn't show,
 the rows' marks still do.
 
 Drift that shows on many agents right after a CLI update is the first sign that the CLI changed its
-protocol: check for a newer Tendyard, or report it. An instance forgets its drift when it restarts.
+protocol: check for a newer Tendyard, or report it. An instance forgets its drift when it restarts,
+but the hub keeps what each instance reported in its database: each run's counts, added up, and when
+it first and last saw each key, for 30 days after it was last seen. So the card survives a restart of
+the hub or of the agents, and an agent the hub forgets takes its drift with it. A hub before 6.2
+shows only what the instances report now.
 
 ### Versions
 
@@ -1672,7 +1685,7 @@ with a key of its own or the shared secret.
 | `POST /api/providers/prices` | Gets OpenRouter's list again and has the providers without models list theirs, then answers as `GET /api/providers`; OpenRouter failing is in `prices.error`. 409 for a hub that doesn't look prices up |
 | `GET /api/providers/openrouter?q=` | The OpenRouter models of the hub's copy whose ID or name has every word of `q`, at most 50: `{"models": [{"id", "name", "price"}], "fetched_at"}` |
 | `POST /api/providers/sync` | A Tendyard instance gets the providers with their keys and their models' prices, sealed with its machine's key: `{"sealed", "nonce", "proof"}`, `proof` binding `sealed` to the request's `nonce`. The request names its `machine`, and is signed with that machine's key as events are, no session needed |
-| `GET /api/events` | Server-sent events: `instances` (all of them and `hub_version`, as `GET /api/instances` has them) and `favorites` (as `GET /api/favorites` has them), then `instance` (one changed what the page shows, or its work time moved by a minute; when it was last heard of counts only while it is offline), `removed` (`{"id"}`), `favorites` (all of them, after a change), `dispatch` (the [issue dispatch's](#issues) machines and jobs, as `GET /api/hosts` and `GET /api/jobs` have them, at first and after each change), `backup` (how the [snapshots of the database](#storage-backup-and-downgrade) go: `last`, and `failing_since` and `error` while they fail, at first and after each snapshot; none with `--backup-interval 0`) and a `heartbeat` every 15 s. A browser that stops reading the stream for 30 s loses it |
+| `GET /api/events` | Server-sent events: `instances` (all of them and `hub_version`, as `GET /api/instances` has them) and `favorites` (as `GET /api/favorites` has them), then `instance` (one changed what the page shows, or its work time moved by a minute; when it was last heard of counts only while it is offline), `removed` (`{"id"}`), `favorites` (all of them, after a change), `dispatch` (the [issue dispatch's](#issues) machines and jobs, as `GET /api/hosts` and `GET /api/jobs` have them, at first and after each change), `backup` (how the [snapshots of the database](#storage-backup-and-downgrade) go: `last`, and `failing_since` and `error` while they fail, at first and after each snapshot; none with `--backup-interval 0`), `limits`, `usage` and `activity` (`{"time"}`: the [usage limits](#usage-limits), the usage history or the launchers' figures, and the [activity](#activity) changed; read them again. At first, then at most every 10 s, 30 s and a minute, and each hour), `drift` (the [protocol drift](#protocol-drift) the hub kept: `entries`, each with `instance_id`, `kind`, `agent`, `version`, `key`, `count`, `first_seen` and `last_seen`, at first and at most every 30 s after a change) and a `heartbeat` every 15 s. A browser that stops reading the stream for 30 s loses it |
 | `GET /api/hosts` | The machines whose launchers report: their agents, repositories, jobs and room, and whether each is `online` |
 | `DELETE /api/hosts/{name}` | Forgets a machine and the launcher token the hub pinned its name to, so a launcher with a new token can join under the name. 409 while the machine is online (`host_online`) or has a job that works (`host_busy`): stop its jobs first; 404 for a machine the hub doesn't have |
 | `POST /api/jobs/clear` | Forgets the ended jobs of `{"keys": [...]}` (at most 1,000): done, or stopped and no longer on their machine; the others stay. Answers `{"cleared": [...]}`, the keys it forgot |
@@ -1771,9 +1784,10 @@ should. A stopped hub's `hub.db` is a backup too: a stopped hub leaves no `hub.d
 **Downgrade** by stopping the hub and starting the older binary on the same database, as long as
 that binary knows the database's schema: a newer hub's database refuses an older one. Hubs from 5.17
 to 6.0 share one schema. Tendyard 6.1 adds tables for the [usage limits](#usage-limits), so a hub
-before 6.1 refuses its database, and 6.2 moves the [activity](#activity) into the usage history, so
-a 6.1 hub refuses a 6.2 database: to go back, [restore](#storage-backup-and-downgrade) the copy the
-upgrade made (`hub-<UTC time>-before-v<N>.db`), which loses what changed since.
+before 6.1 refuses its database, and 6.2 moves the [activity](#activity) into the usage history
+and adds tables for the launchers' figures and the protocol drift, so a hub before 6.2 refuses a
+6.2 database: to go back, [restore](#storage-backup-and-downgrade) the copy the upgrade made
+(`hub-<UTC time>-before-v<N>.db`), which loses what changed since.
 
 <a id="limits"></a>
 

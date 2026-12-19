@@ -24,6 +24,16 @@ type Activity struct {
 	Counts *Counts
 }
 
+// Notify has the activity call f after a change its answers show: one of
+// the dispatch's counts. The usage history it reads tells of its own
+// changes (usage.Usage.Notify). f runs under the counts' lock: it must not
+// block or call into the activity. Set it before the activity is used.
+func (a *Activity) Notify(f func()) {
+	a.Counts.mu.Lock()
+	defer a.Counts.mu.Unlock()
+	a.Counts.notify = f
+}
+
 // New returns the activity of u, with the dispatch's counts kept in db
 // (nil keeps none).
 func New(db *hubdb.DB, u *usage.Usage) (*Activity, error) {
