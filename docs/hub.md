@@ -452,7 +452,7 @@ job counts once in each.
 
 #### Year in review
 
-![The year in review: 862 hours of work with a bar per month, a 12-day streak, November and Thursdays, $1,939 and 2.5B tokens, each agent's share, the top projects, 115 issues to 87 pull requests, and the year's heatmap](screenshots/hub-wrapped.png)
+![The year in review: 883 hours of work with a bar per month, a 12-day streak, November and Thursdays, $1,985 and 2.5B tokens, each agent's share, the top projects, 117 issues to 88 pull requests, and the year's heatmap](screenshots/hub-wrapped.png)
 
 **Your <year>** beside the Activity card's measures opens the year as one card to share: a dark
 portrait card of colored blocks for every agent and machine the hub watches. It has the year's
