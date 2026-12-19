@@ -278,7 +278,7 @@ hub 沒有回應時（它停了，或它前面的 proxy 回了錯誤頁），頁
 
 ### 花費
 
-![agent 的花費：最近 24 小時和 7 天、花最多的 agent，以及各主機，其中一台計入它所有的工作階段](screenshots/hub-spend.png)
+![agent 的花費：最近 24 小時和 7 天、幾個 agent 回報花費、其中幾個這週有花費、花最多的 agent，以及各主機，其中一台計入它所有的工作階段](screenshots/hub-spend.png)
 
 每個實例每分鐘從 agent 的工作階段紀錄算出工作目錄裡所有工作階段在最近 24 小時和最近
 7 天花了多少，放進摘要（`spend`）。這是換算成 API 的金額：依模型供應商的牌價計算 token，訂閱方案
@@ -311,7 +311,7 @@ scope 仍只算一次，用 agent 的數字。卡片的合計和其他表格仍�
 
 ### Token 用量
 
-![agent 用掉的 token：最近 24 小時和 7 天、各類別、用最多的 agent、各群組和各主機，其中一台計入它所有的工作階段](screenshots/hub-tokens.png)
+![agent 用掉的 token：最近 24 小時和 7 天、幾個 agent 回報 token、其中幾個這週有用到、各類別、用最多的 agent、各群組和各主機，其中一台計入它所有的工作階段](screenshots/hub-tokens.png)
 
 算花費的同一輪也會算出同一批呼叫的 token：`spend` 裡有最近 24 小時（`day_tokens`）和 7 天
 （`week_tokens`）的 `input`、`output`、`cache_write`（Anthropic 五分鐘和一小時的快取合計）、

@@ -182,8 +182,8 @@ device scale factor of 1.
 | [hub-phone-menu.png](hub-phone-menu.png) | A row's menu on a phone: Pin to top, its group, a new one, and Forget |
 | [hub-muted.png](hub-muted.png) | The list on a phone with an agent's login wait muted |
 | [hub-limits.png](hub-limits.png) | The overview's Limits card: three subscription accounts, the closest to a limit first, one opened to its limits' lines over the last 14 days, and a stale one dimmed |
-| [hub-spend.png](hub-spend.png) | The overview's Spend card: the last 24 hours and 7 days, the agents that spent the most with their machines, and each machine, `dev-2` with all its sessions |
-| [hub-tokens.png](hub-tokens.png) | The overview's Tokens card: the last 24 hours and 7 days, by kind, the agents that used the most, each group and each machine, `dev-2` with all its sessions |
+| [hub-spend.png](hub-spend.png) | The overview's Spend card: the last 24 hours and 7 days, how many agents report spend and how many spent this week, the agents that spent the most with their machines, and each machine, `dev-2` with all its sessions |
+| [hub-tokens.png](hub-tokens.png) | The overview's Tokens card: the last 24 hours and 7 days, how many agents report tokens and how many used some this week, by kind, the agents that used the most, each group and each machine, `dev-2` with all its sessions |
 | [hub-work.png](hub-work.png) | The overview's Work time card: the last 24 hours and 7 days, the agents that worked the most, each group and each machine |
 | [hub-activity.png](hub-activity.png) | The overview's Activity card: each day of the last year shaded by work time, a day's tooltip with its work time, tokens and spend |
 | [hub-trends.png](hub-trends.png) | The overview's Trends card: each day's cost over 30 days stacked by agent, two directories outside Tendyard among them, a day's tooltip, the legend and the year's heatmap |

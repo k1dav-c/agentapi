@@ -316,7 +316,7 @@ change.
 
 ### Spend
 
-![What the agents spent: the last 24 hours and 7 days, the agents that spent the most, and each machine, one with all its sessions](screenshots/hub-spend.png)
+![What the agents spent: the last 24 hours and 7 days, how many agents report spend and how many spent this week, the agents that spent the most, and each machine, one with all its sessions](screenshots/hub-spend.png)
 
 Once a minute, each instance works out from its agent's session logs what the agent's sessions in
 its working directory cost over the last 24 hours and the last 7 days, and puts it in its summary
@@ -356,7 +356,7 @@ in one row (**Other 9 machines**). Agents that don't report their machine add up
 
 ### Token usage
 
-![The tokens the agents used: the last 24 hours and 7 days, by kind, the agents that used the most, each group and each machine, one with all its sessions](screenshots/hub-tokens.png)
+![The tokens the agents used: the last 24 hours and 7 days, how many agents report tokens and how many used some this week, by kind, the agents that used the most, each group and each machine, one with all its sessions](screenshots/hub-tokens.png)
 
 The pass that works out the spend also counts the tokens of the same calls: `spend` has them for the last 24 hours
 (`day_tokens`) and 7 days (`week_tokens`), as `input`, `output`, `cache_write` (Anthropic's
