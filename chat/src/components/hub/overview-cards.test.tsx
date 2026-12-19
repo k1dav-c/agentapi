@@ -166,7 +166,8 @@ describe("TokensCard", () => {
       running("e", "7.3.0", "dev-2", {name: "older"}),
     ]);
     expect(shown).toContain("Last 24 hours 1.5M Last 7 days 15M");
-    expect(shown).toContain("3 of 5 agents report it");
+    // b reports s1 too, and e nothing: two scopes used tokens.
+    expect(shown).toContain("3 of 5 agents report tokens; 2 used some this week");
     expect(shown).toContain("By kind 24 hours 7 days Input 150k 1.5M Output 300k 3M Cache write 450k 4.5M Cache read 600k 6M");
     expect(shown).toContain("Used the most this week 24 hours 7 days checkout-api dev-1 1.2M 12M billing dev-1 300k 3M");
     expect(shown).not.toContain("checkout-api again");
@@ -213,8 +214,26 @@ describe("SpendCard", () => {
       spending("d", "dev-3", 5, "s4", {name: "dev-3"}),
     ]);
     expect(shown).toContain("Last 24 hours $12 Last 7 days $115");
+    expect(shown).toContain("4 of 4 agents report spend; 4 spent this week");
     expect(shown).toContain("Spent the most this week 24 hours 7 days home dev-2 $5.00 $50 home dev-1 $4.00 $40 home dev-1 $2.00 $20 dev-3 $0.50 $5.00");
     expect(shown).toContain("By machine 24 hours 7 days dev-1 $6.00 $60 dev-2 $5.00 $50 dev-3 $0.50 $5.00");
+  });
+
+  // An agent that reports $0 this week, and two of one directory, count as
+  // reporting; the card says how many of them spent, as its table lists
+  // them (5 of 9 agents reporting while 3 spent read as a mistake).
+  test("says how many report spend and how many spent", () => {
+    const shown = card([
+      spending("a", "dev-1", 40, "s1", {name: "api"}),
+      spending("b", "dev-1", 40, "s1", {name: "api again"}),
+      spending("c", "dev-2", 50, "s2", {name: "web"}),
+      spending("d", "dev-2", 0, "s3", {name: "idle"}),
+      spending("e", "dev-3", 5, "s4", {name: "docs"}),
+      running("f", "7.4.0", "dev-3", {name: "agy", agent_type: "agy"}),
+      running("g", "7.4.0", "dev-3", {name: "stopped", connection: "stopped", state: "stopped"}),
+    ]);
+    expect(shown).toContain("5 of 7 agents report spend; 3 spent this week");
+    expect(shown).toContain("Spent the most this week 24 hours 7 days web dev-2 $5.00 $50 api dev-1 $4.00 $40 docs dev-3 $0.50 $5.00");
   });
 
   test("a machine whose launcher reports counts the sessions outside Tendyard too, each scope once", () => {
