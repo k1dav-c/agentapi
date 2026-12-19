@@ -909,8 +909,9 @@ try {
   }
 
   // The overview, light and dark, while one agent works.
-  await hub.startWork();
   for (const theme of ['light', 'dark']) {
+    // Again for the dark one if the light one's cards took longer than the work.
+    if ((await hub.instances['billing-service'].status()).status === 'stable') await hub.startWork();
     const page = await openHub(desktop, {theme});
     await page.getByText('Working', {exact: true}).first().waitFor();
     await page.waitForTimeout(800);
@@ -948,8 +949,9 @@ try {
       // The AgentAPI versions they run: the overview's last card.
       await elementShot(page, page.locator('section[aria-labelledby="hub-versions"]'), 'hub-versions.png');
       // The protocol drift two of them acted out: the card below Activity.
-      // Both keys of each, as the summaries bring them.
-      await page.locator('[data-drift-key]').nth(3).waitFor();
+      // Both keys of each, as the summaries bring them; the hub's drift event comes at most every
+      // 30 seconds, so a key that came after the last one waits for the next.
+      await page.locator('[data-drift-key]').nth(3).waitFor({timeout: 45_000});
       await elementShot(page, page.locator('section[aria-labelledby="hub-drift"]'), 'hub-drift.png');
       // The list by the agents' latest changes, without groups; then the groups again.
       const order = page.getByRole('group', {name: 'Order the agents'});
