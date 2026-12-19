@@ -417,7 +417,7 @@ func TestUpdate_Failures(t *testing.T) {
 		u.release.Fail()
 		code, _, detail := u.post("")
 		require.Equal(t, http.StatusBadGateway, code)
-		assert.Contains(t, detail, "rate limit")
+		assert.Contains(t, detail, "429 Too Many Requests")
 		assert.Equal(t, instanceapi.UpdateStateFailed, u.update().State)
 	})
 	t.Run("restart", func(t *testing.T) {

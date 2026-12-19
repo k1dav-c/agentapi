@@ -375,7 +375,9 @@ curl -X POST localhost:3284/update -H 'Content-Type: application/json' -d '{"whe
   does: the same PID, a new `server_id` and version. The download must match the release's
   `checksums.txt` and run as that version. The request can't choose a version or a URL. A release
   that wouldn't start with this instance's settings or state database fails the update before it
-  replaces the program, which stays as it was, and Tendyard goes on serving.
+  replaces the program, which stays as it was, and Tendyard goes on serving. Tendyard finds the
+  latest release on github.com, not through GitHub's API, whose limit of 60 requests an hour per
+  address machines behind one address would reach when the hub updates them together.
 - `"when": "idle"`, the default, installs at once and restarts once the agent is idle: no turn
   runs and no request (approval, question or plan) is open. An agent that exited and isn't started
   again counts as idle. Queued messages stay queued and go out after the restart, and so does a

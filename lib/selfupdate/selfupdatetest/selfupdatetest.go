@@ -3,7 +3,6 @@ package selfupdatetest
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -19,7 +18,7 @@ import (
 // Release is a fake GitHub that serves one release as the latest: its
 // binary for this platform and its checksums.txt.
 type Release struct {
-	// URL is the fake GitHub API's.
+	// URL is the fake GitHub's.
 	URL string
 
 	tag       string
@@ -60,22 +59,20 @@ func (r *Release) Downloads() int { return int(r.downloads.Load()) }
 
 func (r *Release) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	asset := selfupdate.PlatformAsset()
+	releases := fmt.Sprintf("/%s/%s/releases", selfupdate.Owner, selfupdate.Repo)
+	download := releases + "/download/" + r.tag + "/"
 	switch req.URL.Path {
-	case fmt.Sprintf("/repos/%s/%s/releases/latest", selfupdate.Owner, selfupdate.Repo):
+	case releases + "/latest":
 		r.lookups.Add(1)
 		if r.failing.Load() {
-			http.Error(w, `{"message":"API rate limit exceeded"}`, http.StatusForbidden)
+			http.Error(w, "Too many requests: rate limit", http.StatusTooManyRequests)
 			return
 		}
-		base := "http://" + req.Host
-		_ = json.NewEncoder(w).Encode(selfupdate.Release{Tag: r.tag, Assets: []selfupdate.Asset{
-			{Name: asset, URL: base + "/download/" + asset},
-			{Name: selfupdate.ChecksumAsset, URL: base + "/download/" + selfupdate.ChecksumAsset},
-		}})
-	case "/download/" + asset:
+		http.Redirect(w, req, "http://"+req.Host+releases+"/tag/"+r.tag, http.StatusFound)
+	case download + asset:
 		r.downloads.Add(1)
 		_, _ = w.Write(r.binary)
-	case "/download/" + selfupdate.ChecksumAsset:
+	case download + selfupdate.ChecksumAsset:
 		sum := sha256.Sum256(r.binary)
 		checksum := hex.EncodeToString(sum[:])
 		if r.tampered.Load() {

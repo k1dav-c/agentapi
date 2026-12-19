@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -123,27 +122,39 @@ func TestLatest(t *testing.T) {
 
 	t.Run("success", func(t *testing.T) {
 		t.Parallel()
-		release := Release{
-			Tag: "v0.13.0",
-			Assets: []Asset{
-				{Name: "agentapi-linux-amd64", URL: "https://example.com/dl"},
-			},
-		}
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			assert.Equal(t, "/repos/k1dav-c/agentapi/releases/latest", r.URL.Path)
+			assert.Equal(t, "/k1dav-c/agentapi/releases/latest", r.URL.Path)
 			assert.NotEmpty(t, r.Header.Get("User-Agent"))
-			w.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode(release)
+			http.Redirect(w, r, "/k1dav-c/agentapi/releases/tag/v0.13.0", http.StatusFound)
 		}))
 		defer srv.Close()
 
 		info, err := Source{BaseURL: srv.URL}.Latest(context.Background())
 		require.NoError(t, err)
 		assert.Equal(t, "v0.13.0", info.Tag)
-		assert.Len(t, info.Assets, 1)
 		version, err := info.Version()
 		require.NoError(t, err)
 		assert.Equal(t, "0.13.0", version.String())
+		binary, err := info.Asset(PlatformAsset())
+		require.NoError(t, err)
+		assert.Equal(t, srv.URL+"/k1dav-c/agentapi/releases/download/v0.13.0/"+PlatformAsset(), binary.URL)
+		sums, err := info.Asset(ChecksumAsset)
+		require.NoError(t, err)
+		assert.Equal(t, srv.URL+"/k1dav-c/agentapi/releases/download/v0.13.0/checksums.txt", sums.URL)
+		_, err = info.Asset("agentapi-windows-amd64.exe")
+		assert.NoError(t, err, "every platform's binary")
+	})
+
+	t.Run("redirect elsewhere", func(t *testing.T) {
+		t.Parallel()
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			http.Redirect(w, r, "/login?return_to=releases", http.StatusFound)
+		}))
+		defer srv.Close()
+
+		_, err := Source{BaseURL: srv.URL}.Latest(context.Background())
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "not to a release")
 	})
 
 	t.Run("non-200 response", func(t *testing.T) {

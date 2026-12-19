@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Bug fixes
+
+- Updates (`agentapi update`, `POST /update`, the hub's Update Tendyard) find the latest release on
+  github.com instead of GitHub's API, whose limit of 60 requests an hour per address failed most
+  updates when the hub updated a fleet behind one address together ("API rate limit exceeded").
+
 ## v6.2.0
 
 ### Upgrading
