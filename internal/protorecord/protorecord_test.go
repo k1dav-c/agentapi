@@ -2,6 +2,7 @@ package protorecord
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"io"
 	"os"
@@ -225,6 +226,16 @@ func TestNormalizeEnvironment(t *testing.T) {
 			`{"params":{"update":{"availableCommands":[{"name":"my-skill","description":"mine"}]}},"_meta":{"antigravity":{"tier":{"name":"Pro","id":"p"}}}}`,
 			`{"params":{"update":{"availableCommands":[{"name":"compact","description":"Compact the conversation."}]}},"_meta":{"antigravity":{"tier":{"name":"REDACTED","id":"REDACTED"}}}}`,
 		},
+		{
+			"claude initialize account, new field",
+			`{"response":{"account":{"email":"a@b.co","organization":"Acme's Organization","subscriptionType":"Claude Max","apiProvider":"firstParty","seat":"x"},"claude_code_version":"2","current_permission_mode":"default"}}`,
+			`{"response":{"account":{"email":"REDACTED","organization":"REDACTED","subscriptionType":"REDACTED","apiProvider":"firstParty","seat":"REDACTED"},"claude_code_version":"2","current_permission_mode":"default"}}`,
+		},
+		{
+			"codex account/read",
+			`{"id":2,"result":{"account":{"type":"chatgpt","email":"a@b.co","planType":"team","workspaceName":"Acme"},"requiresOpenaiAuth":true}}`,
+			`{"id":2,"result":{"account":{"type":"chatgpt","email":"REDACTED","planType":"REDACTED","workspaceName":"REDACTED"},"requiresOpenaiAuth":true}}`,
+		},
 		{"nothing to do", `{"b":1, "a":"x"}`, `{"b":1, "a":"x"}`},
 	} {
 		got := normalizeEnvironment(tc.in)
@@ -234,4 +245,39 @@ func TestNormalizeEnvironment(t *testing.T) {
 	assert.NotEmpty(t, envFindings(`{"plugins":[{"name":"x"}]}`))
 	assert.NotEmpty(t, envFindings(`{"path":"/home/user/.claude/plugins/synced/a/b"}`))
 	assert.NotEmpty(t, envFindings(`{"agents":["mine"]}`))
+}
+
+// TestCheckFixtureAccount fails a fixture that names the signed-in
+// account: its email, organization, workspace, plan or IDs.
+func TestCheckFixtureAccount(t *testing.T) {
+	t.Parallel()
+	fixture := func(line string) []byte {
+		data, err := json.Marshal(Record{Dir: DirOut, P: 1, Line: line})
+		require.NoError(t, err)
+		return data
+	}
+	for _, line := range []string{
+		`{"response":{"account":{"email":"REDACTED","organization":"Acme's Organization","apiProvider":"firstParty"}}}`,
+		`{"response":{"account":{"email":"REDACTED","subscriptionType":"Claude Max","apiProvider":"firstParty"}}}`,
+		`{"result":{"account":{"type":"chatgpt","email":"REDACTED","planType":"team"}}}`,
+		`{"result":{"account":{"type":"chatgpt","workspaceName":"Acme"}}}`,
+		`{"result":{"account":{"type":"chatgpt","seat":"x"}}}`,
+		`{"result":{"userId":"user-AbCdEf0123456789"}}`,
+		`{"result":{"workspaceRouting":{"chatgptAccountId":"00000000-0000-4000-8000-000000000003"}}}`,
+		`{"oauthAccount":{"accountUuid":"00000000-0000-4000-8000-000000000003"}}`,
+		`{"oauthAccount":{"organizationUuid":"00000000-0000-4000-8000-000000000004"}}`,
+		`{"oauthAccount":{"organizationName":"Acme"}}`,
+		`{"subscription_type":"max","rate_limits_available":true}`,
+		`{"_meta":{"tier":{"name":"Pro","id":"REDACTED"}}}`,
+	} {
+		assert.NotEmpty(t, CheckFixture(fixture(line)), line)
+	}
+	for _, line := range []string{
+		`{"response":{"account":{"email":"REDACTED","organization":"REDACTED","subscriptionType":"REDACTED","apiProvider":"firstParty"}}}`,
+		`{"result":{"account":{"type":"chatgpt","email":"REDACTED","planType":"REDACTED","workspaceName":"REDACTED"},"userId":"REDACTED",` +
+			`"workspaceRouting":{"chatgptAccountId":"REDACTED","backendOrigin":"https://chatgpt.com"}}}`,
+		`{"result":{"account":null,"requiresOpenaiAuth":true}}`,
+	} {
+		assert.Empty(t, CheckFixture(fixture(line)), line)
+	}
 }

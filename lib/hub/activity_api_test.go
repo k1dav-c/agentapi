@@ -3,6 +3,7 @@ package hub_test
 import (
 	"encoding/json"
 	"net/http"
+	"path/filepath"
 	"strconv"
 	"testing"
 	"time"
@@ -35,7 +36,7 @@ func TestHubActivity(t *testing.T) {
 		DayUSD: 1.5, WeekUSD: 1.5, Scope: "s1", UpdatedAt: now.Truncate(time.Second),
 		Hours: []instanceapi.SummaryHour{{Hour: now.Truncate(time.Hour), USD: 1.5, Tokens: instanceapi.SummaryTokens{Output: 7, Total: 7}}},
 	}
-	hubSrv := startHubWith(t, following(""), true)
+	hubSrv := startHubWith(t, following(filepath.Join(t.TempDir(), "instances.json")), true)
 	require.Equal(t, http.StatusOK, request(t, http.MethodPost, hubSrv.URL+"/api/instances", hubToken, map[string]string{"url": instance.URL}, nil))
 
 	var body activityAnswer
@@ -81,7 +82,7 @@ func TestHubWrapped(t *testing.T) {
 		DayUSD: 1.5, WeekUSD: 1.5, Scope: "s1", UpdatedAt: now.Truncate(time.Second),
 		Hours: []instanceapi.SummaryHour{{Hour: now.Truncate(time.Hour), USD: 1.5, Tokens: instanceapi.SummaryTokens{Output: 7, Total: 7}}},
 	}
-	hubSrv := startHubWith(t, following(""), true)
+	hubSrv := startHubWith(t, following(filepath.Join(t.TempDir(), "instances.json")), true)
 	require.Equal(t, http.StatusOK, request(t, http.MethodPost, hubSrv.URL+"/api/instances", hubToken, map[string]string{"url": instance.URL}, nil))
 
 	var body struct {

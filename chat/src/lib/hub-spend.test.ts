@@ -22,7 +22,7 @@ describe("spend", () => {
 
   test("spend: totals of the instances that report one", () => {
     const totals = spendTotals([instance("a", {summary: spending(1.5, 10, "s1")}), instance("b", {summary: spending(100, 300, "s2")}), instance("c")]);
-    expect(totals).toEqual({day: 101.5, week: 310, counted: 2});
+    expect(totals).toEqual({day: 101.5, week: 310, counted: 2, spent: 2});
   });
 
   test("spend: AgentAPIs that add up the same sessions count once, with the most recent figure", () => {
@@ -31,11 +31,11 @@ describe("spend", () => {
       instance("b", {summary: spending(11, 51, "same", "2026-10-26T10:01:00Z")}),
       instance("c", {summary: spending(1, 2, "other")}),
     ];
-    expect(spendTotals(rows)).toEqual({day: 12, week: 53, counted: 3});
+    expect(spendTotals(rows)).toEqual({day: 12, week: 53, counted: 3, spent: 2});
     expect(countedSpends(rows).map(({instance}) => instance.id)).toEqual(["b", "c"]);
     // Older AgentAPIs say no scope: each counts on its own.
     const older = summary({spend: {day_usd: 2, week_usd: 4} as Spend});
-    expect(spendTotals([instance("d", {summary: older}), instance("e", {summary: older})])).toEqual({day: 4, week: 8, counted: 2});
+    expect(spendTotals([instance("d", {summary: older}), instance("e", {summary: older})])).toEqual({day: 4, week: 8, counted: 2, spent: 2});
   });
 
   test("spend: an instance the hub doesn't follow now shows its last figure, which doesn't count", () => {
@@ -47,7 +47,7 @@ describe("spend", () => {
       // A stale figure doesn't stand in for a scope's current one either.
       instance("e", {state: "stopped", connection: "stopped", summary: spending(99, 99, "s1", "2026-10-27T00:00:00Z")}),
     ];
-    expect(spendTotals(rows)).toEqual({day: 10, week: 50, counted: 1});
+    expect(spendTotals(rows)).toEqual({day: 10, week: 50, counted: 1, spent: 1});
     expect(countedSpends(rows).map(({instance}) => instance.id)).toEqual(["a"]);
     expect(currentSpend(rows[1])).toBeUndefined();
     expect(spendTitle(20, 60, true)).toStartWith("Last known, not counted: $20 in the last 24 hours");
@@ -68,12 +68,12 @@ describe("spend", () => {
       instance("e", {state: "stopped", connection: "stopped", summary: using(100, "gone")}),
       instance("f"),
     ];
-    expect(tokenTotals(rows)).toEqual({day: tokens(7), week: tokens(70), counted: 3});
+    expect(tokenTotals(rows)).toEqual({day: tokens(7), week: tokens(70), counted: 3, used: 2});
     expect(countedTokens(rows).map(({instance}) => instance.id)).toEqual(["b", "c"]);
     // Of one scope, a figure without tokens doesn't stand in for one with them.
     const mixed = [instance("g", {summary: using(1, "s")}), instance("h", {summary: spending(9, 9, "s", "2026-10-27T00:00:00Z")})];
-    expect(tokenTotals(mixed)).toEqual({day: tokens(1), week: tokens(10), counted: 1});
-    expect(tokenTotals([])).toEqual({day: tokens(0), week: tokens(0), counted: 0});
+    expect(tokenTotals(mixed)).toEqual({day: tokens(1), week: tokens(10), counted: 1, used: 1});
+    expect(tokenTotals([])).toEqual({day: tokens(0), week: tokens(0), counted: 0, used: 0});
   });
 
   test("tokens: titles", () => {

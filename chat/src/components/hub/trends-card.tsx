@@ -34,13 +34,15 @@ import {
 import {ApiError} from "@/lib/http";
 import {cn} from "@/lib/utils";
 import {levelClass} from "./activity-card";
+import {useLiveRefresh} from "./live";
 import {FoldHeading, type Fold} from "./overview-cards";
 
-// How often the card reads the history again while it shows.
+// How often the card reads the history again from a hub before 6.2, which
+// doesn't say when it changes.
 const REFRESH_MS = 10 * 60 * 1000;
 
 // useUsage reads the history of range, split by by, in the browser's time
-// zone: now, every REFRESH_MS, and when the page comes back into view. A
+// zone: now and after each of the hub's usage events (useLiveRefresh). A
 // time zone the hub doesn't know falls back to UTC.
 function useUsage(root: string, range: UsageRange | "365d", by: UsageSplit | undefined): {history?: UsageHistory; error?: string; zone: string} {
   const [state, setState] = useState<{history?: UsageHistory; error?: string; zone: string}>({zone: "UTC"});
@@ -60,20 +62,8 @@ function useUsage(root: string, range: UsageRange | "365d", by: UsageSplit | und
       setState((last) => ({...last, error: error instanceof Error ? error.message : String(error)}));
     }
   }, [root, range, by]);
-  useEffect(() => {
-    void load();
-    const timer = setInterval(() => void load(), REFRESH_MS);
-    const onVisible = () => {
-      if (document.visibilityState === "visible") void load();
-    };
-    window.addEventListener("focus", onVisible);
-    document.addEventListener("visibilitychange", onVisible);
-    return () => {
-      clearInterval(timer);
-      window.removeEventListener("focus", onVisible);
-      document.removeEventListener("visibilitychange", onVisible);
-    };
-  }, [load]);
+  const refresh = useCallback(() => void load(), [load]);
+  useLiveRefresh("usage", refresh, REFRESH_MS);
   // The last answer stays until the next one comes.
   return {history: state.history, error: state.error, zone: state.zone};
 }

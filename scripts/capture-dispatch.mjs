@@ -8,8 +8,8 @@
  * browser in, keeps the favorites and the model providers (put through its API, priced from an
  * OpenRouter list the script writes as the hub's copy), reads its GitHub App from a
  * github-app.json the script writes (a key made here, installed on `acme` and on `dave`), answers
- * the overview's Activity card from a year of work the script writes as its activity.json, and at
- * the end forgets the app (Disconnect) to serve /github/connect as a hub without one. What would
+ * the overview's Activity card and the year in review from a year of work the script writes into
+ * its usage history (hub.db), and at the end forgets the app (Disconnect) to serve /github/connect as a hub without one. What would
  * need machines, agents and GitHub is fixed data, fed to the page:
  *
  * - the hub's stream: the page's EventSource gets the script's instances (the list's rows: job
@@ -357,76 +357,76 @@ const shiftTimes = (value, ms) => {
 };
 
 // ---------------------------------------------------------------------------------------------
-// The overview's Activity: a year of work as the hub keeps it in its database, hour by hour (the
-// hour's start in Unix seconds, the work seconds, then USD and the input, output, cache_write and
-// cache_read tokens). Weekdays mostly, more of it lately, two weeks off; each agent's time adds up,
-// so a busy hour has more than an hour of work.
-const activityFile = realNow => {
-  let seed = 20251205;
-  const random = () => {
+// The overview's Activity and the year in review: a year of work as the hub's usage history keeps
+// it (lib/hub/usage), which a demo can't run long enough to have. Weekdays mostly, from 09:00 UTC,
+// more of it lately, two weeks off; each agent's time adds up, so a busy hour has more than an hour
+// of work. Each hour is shared between the instances that worked it (usageInstances), an agent in
+// a project each, as their summaries would have reported their spend and the hub counted their
+// work; and the dispatch's jobs, pull requests and merges by UTC day (lib/hub/activity's counts).
+const usageInstances = [
+  {name: 'acme/web', agent: 'claude', share: 0.2}, {name: 'acme/web', agent: 'codex', share: 0.14},
+  {name: 'acme/api', agent: 'claude', share: 0.17}, {name: 'acme/api', agent: 'pi', share: 0.1},
+  {name: 'agentapi', agent: 'claude', share: 0.13}, {name: 'agentapi', agent: 'codex', share: 0.07},
+  {name: 'acme/infra', agent: 'agy', share: 0.09}, {name: 'acme/infra', agent: 'pi', share: 0.02},
+  {name: 'notes', agent: 'codex', share: 0.07}, {name: 'notes', agent: 'pi', share: 0.01},
+].map((instance, i) => ({...instance, id: `dev-1:${7001 + i}`, scope: `docs-scope-${i + 1}`}));
+const usageHistory = realNow => {
+  const seededRandom = seed => () => {
     seed = (seed + 0x6d2b79f5) | 0;
     let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
+  const random = seededRandom(20251205);
+  const split = seededRandom(20251206);
   const today = Date.UTC(realNow.getUTCFullYear(), realNow.getUTCMonth(), realNow.getUTCDate());
   const days = 346;
   const started = new Date(today - days * 86400_000 + 9 * 3600_000);
-  const hours = [];
+  // Each row: the scope or instance, the hour's start in Unix seconds, and its figures.
+  const spend = [];
+  const work = [];
+  const dayWork = new Map();
   for (let d = days; d >= 0; d--) {
     const day = today - d * 86400_000;
     const weekday = new Date(day).getUTCDay();
     const off = (d >= 318 && d <= 326) || (d >= 95 && d <= 103);
     const growth = 0.55 + 0.6 * (1 - d / days);
-    let work = 0;
-    if (!off && weekday >= 1 && weekday <= 5) work = (1.5 + random() * 6.5) * growth;
-    else if (!off && random() < 0.3) work = random() * 2.2;
-    if (random() < 0.06) work = 0;
-    if (work <= 0) continue;
+    let hours = 0;
+    if (!off && weekday >= 1 && weekday <= 5) hours = (1.5 + random() * 6.5) * growth;
+    else if (!off && random() < 0.3) hours = random() * 2.2;
+    if (random() < 0.06) hours = 0;
+    if (hours <= 0) continue;
     // From 09:00 UTC, an hour at a time, the busiest in the middle of the day.
     const spread = [0.6, 1, 1.2, 1.1, 0.5, 1, 1.2, 1, 0.8, 0.5];
     const total = spread.reduce((a, b) => a + b, 0);
     spread.forEach((share, i) => {
       const at = day / 1000 + (9 + i) * 3600;
       if (at * 1000 + 3600_000 > realNow.getTime()) return;
-      const seconds = Math.round(work * 3600 * share / total * (0.8 + random() * 0.4));
+      const seconds = Math.round(hours * 3600 * share / total * (0.8 + random() * 0.4));
       const tokens = seconds / 3600 * (2_400_000 + random() * 900_000);
-      hours.push([at, seconds, Math.round(tokens * 0.00000079 * 1e4) / 1e4,
-        Math.round(tokens * 0.008), Math.round(tokens * 0.02), Math.round(tokens * 0.05), Math.round(tokens * 0.922)]);
+      dayWork.set(day / 1000, (dayWork.get(day / 1000) ?? 0) + seconds);
+      const weights = usageInstances.map(instance => instance.share * (0.7 + split() * 0.6));
+      const sum = weights.reduce((a, b) => a + b, 0);
+      usageInstances.forEach((instance, n) => {
+        const part = weights[n] / sum;
+        const t = tokens * part;
+        work.push([instance.id, at, Math.round(seconds * part)]);
+        spend.push([instance.scope, at, Math.round(t * 0.00000079 * 1e4) / 1e4,
+          Math.round(t * 0.008), Math.round(t * 0.02), Math.round(t * 0.05), Math.round(t * 0.922)]);
+      });
     });
   }
-  // The breakdown the year in review reads, a row per UTC day (its start, the work seconds, USD
-  // and a count): the day's work and spend shared between the agents and the projects, and the
-  // dispatch's jobs, pull requests and merges.
-  const by = {};
-  const add = (key, day, work, usd, count = 0) => {
-    const rows = by[key] ??= [];
-    const row = rows.find(r => r[0] === day);
-    if (row) { row[1] += work; row[2] += usd; row[3] += count; } else rows.push([day, work, usd, count]);
-  };
-  const share = (shares, day, work, usd, prefix) => {
-    const weights = Object.entries(shares).map(([key, w]) => [key, w * (0.7 + random() * 0.6)]);
-    const total = weights.reduce((sum, [, w]) => sum + w, 0);
-    for (const [key, w] of weights) add(`${prefix}/${key}`, day, Math.round(work * w / total), Math.round(usd * w / total * 1e4) / 1e4);
-  };
-  const dayTotals = new Map();
-  for (const [at, seconds, usd] of hours) {
-    const day = at - at % 86400;
-    const total = dayTotals.get(day) ?? [0, 0];
-    dayTotals.set(day, [total[0] + seconds, total[1] + usd]);
-  }
-  for (const [day, [work, usd]] of dayTotals) {
-    share({claude: 0.5, codex: 0.28, pi: 0.13, agy: 0.09}, day, work, usd, 'agent');
-    share({'acme/web': 0.34, 'acme/api': 0.27, agentapi: 0.2, 'acme/infra': 0.11, notes: 0.08}, day, work, usd, 'project');
-    if (work > 3 * 3600) {
-      const issues = random() < 0.55 ? 1 + Math.floor(random() * 2) : 0;
-      const pulls = Math.min(issues, random() < 0.85 ? issues : issues - 1);
-      add('dispatch/issues', day, 0, 0, issues);
-      add('dispatch/pull_requests', day, 0, 0, pulls);
-      add('dispatch/merged', day, 0, 0, random() < 0.8 ? pulls : Math.max(0, pulls - 1));
+  const counts = [];
+  for (const [day, seconds] of dayWork) {
+    if (seconds <= 3 * 3600) continue;
+    const issues = random() < 0.55 ? 1 + Math.floor(random() * 2) : 0;
+    const pulls = Math.min(issues, random() < 0.85 ? issues : issues - 1);
+    const merged = random() < 0.8 ? pulls : Math.max(0, pulls - 1);
+    for (const [key, count] of [['dispatch/issues', issues], ['dispatch/pull_requests', pulls], ['dispatch/merged', merged]]) {
+      if (count > 0) counts.push([key, day, count]);
     }
   }
-  return {version: 1, started: started.toISOString(), hours, by, by_since: started.toISOString()};
+  return {started: started.toISOString(), spend, work, counts};
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -685,14 +685,25 @@ try {
     const doc = db.prepare('INSERT INTO documents (name, version, data) VALUES (?, 1, ?)');
     doc.run('github_app', JSON.stringify(githubApp(), null, 2));
     doc.run('openrouter', JSON.stringify({version: 1, fetched_at: pricesFetched(), models: openRouterModels}));
-    const activity = activityFile(new Date());
-    const meta = db.prepare('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)');
-    meta.run('activity_started', activity.started);
-    meta.run('activity_by_since', activity.by_since);
-    const hour = db.prepare('INSERT INTO activity_hours (at, work, usd, input, output, cache_write, cache_read) VALUES (?, ?, ?, ?, ?, ?, ?)');
-    for (const row of activity.hours) hour.run(...row);
-    const by = db.prepare('INSERT INTO activity_by (key, day, work, usd, count) VALUES (?, ?, ?, ?, ?)');
-    for (const [key, rows] of Object.entries(activity.by)) for (const row of rows) by.run(key, ...row);
+    const history = usageHistory(new Date());
+    db.prepare('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)').run('activity_started', history.started);
+    const first = Math.floor(Date.parse(history.started) / 1000);
+    const last = Math.max(...history.spend.map(row => row[1]));
+    const scope = db.prepare(`INSERT INTO usage_scopes (scope, source, instance_id, machine, agent, name, grp, recorded_from, backfilled, updated, heard, gaps)
+      VALUES (?, 'instance', ?, 'dev-1', ?, ?, '', ?, 1, ?, ?, '')`);
+    const instance = db.prepare(`INSERT INTO usage_instances (instance_id, machine, agent, name, grp, counted, updated)
+      VALUES (?, 'dev-1', ?, ?, '', ?, ?)`);
+    for (const each of usageInstances) {
+      scope.run(each.scope, each.id, each.agent, each.name, first, last, last);
+      instance.run(each.id, each.agent, each.name, last + 3600, last);
+    }
+    const hourRow = db.prepare(`INSERT INTO usage_hours (scope, at, provider, model, source, usd, input, output, cache_write, cache_read)
+      VALUES (?, ?, 'default', '', 'instance', ?, ?, ?, ?, ?)`);
+    for (const row of history.spend) hourRow.run(...row);
+    const workRow = db.prepare('INSERT INTO usage_work_hours (instance_id, at, seconds) VALUES (?, ?, ?)');
+    for (const row of history.work) if (row[2] > 0) workRow.run(...row);
+    const count = db.prepare('INSERT INTO dispatch_counts (key, day, count) VALUES (?, ?, ?)');
+    for (const row of history.counts) count.run(...row);
   });
   startProcess('hub', root, hubEnv, ['hub', 'serve', '--bind', '127.0.0.1', '--port', String(hubPort),
     '--token', hubToken, '--state', state,

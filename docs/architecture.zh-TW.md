@@ -85,7 +85,7 @@ flowchart TB
 | 持久保存 | [`lib/statedb`](../lib/statedb/)（對話）、[`lib/hubdb`](../lib/hubdb/)（hub）、[`lib/writeretry`](../lib/writeretry/)、[`lib/atomicfile`](../lib/atomicfile/)、[`lib/filelock`](../lib/filelock/) |
 | 工作目錄 | [`lib/workspacefs`](../lib/workspacefs/)、[`lib/gitdraft`](../lib/gitdraft/)、[`lib/htmlpreview`](../lib/htmlpreview/)、[`lib/shellterm`](../lib/shellterm/) |
 | Webhook 與介面約定 | [`lib/webhook`](../lib/webhook/)、[`lib/instanceapi`](../lib/instanceapi/)（實例 ↔ hub）、[`lib/hostapi`](../lib/hostapi/)（launcher ↔ hub）、[`lib/handoff`](../lib/handoff/) |
-| Hub | [`lib/hub`](../lib/hub/) 與 [`activity`](../lib/hub/activity/)、[`usage`](../lib/hub/usage/)、[`limits`](../lib/hub/limits/)、[`providers`](../lib/hub/providers/)、[`machinekeys`](../lib/hub/machinekeys/)，[`lib/dispatch`](../lib/dispatch/)、[`lib/github`](../lib/github/)、[`lib/webpush`](../lib/webpush/)、[`lib/jsonapi`](../lib/jsonapi/)、[`lib/sse`](../lib/sse/)、[`lib/netguard`](../lib/netguard/)、[`lib/netaddr`](../lib/netaddr/) |
+| Hub | [`lib/hub`](../lib/hub/) 與 [`activity`](../lib/hub/activity/)、[`usage`](../lib/hub/usage/)、[`limits`](../lib/hub/limits/)、[`fleetdrift`](../lib/hub/fleetdrift/)、[`providers`](../lib/hub/providers/)、[`machinekeys`](../lib/hub/machinekeys/)，[`lib/dispatch`](../lib/dispatch/)、[`lib/github`](../lib/github/)、[`lib/webpush`](../lib/webpush/)、[`lib/jsonapi`](../lib/jsonapi/)、[`lib/sse`](../lib/sse/)、[`lib/netguard`](../lib/netguard/)、[`lib/netaddr`](../lib/netaddr/) |
 | Launcher | [`lib/host`](../lib/host/) |
 | 主機 | [`lib/userconfig`](../lib/userconfig/)、[`lib/registry`](../lib/registry/)、[`lib/selfupdate`](../lib/selfupdate/)、[`lib/logctx`](../lib/logctx/)、[`lib/util`](../lib/util/) |
 | 內部 | [`internal/version`](../internal/version/)、[`internal/protorecord`](../internal/protorecord/)（錄製的協定 fixture）、[`internal/docscheck`](../internal/docscheck/)、[`internal/changelog`](../internal/changelog/) |
@@ -422,7 +422,7 @@ agent 的每一次替換，不論是誰發起的，也看得到更新模組登�
   `<checksum>/<name>`。每小時，以及對話清空之後，伺服器移除對話中沒有任何地方參照、且超過 7 天的上傳。
 
 hub 把狀態存在 `--state` 旁的一個 SQLite 資料庫，依它命名（預設的 `instances.json` 對應 `hub.db`），
-透過 [`lib/hubdb`](../lib/hubdb/) 存取。hub 的每個部分（實例、工作區段、活動、用量紀錄、用量上限、webhook 傳送 ID、設定、
+透過 [`lib/hubdb`](../lib/hubdb/) 存取。hub 的每個部分（實例、工作區段、用量紀錄、派工數字、用量上限、協定漂移、webhook 傳送 ID、設定、
 推播、供應商、派工）把狀態放在記憶體並標記變更。一個背景寫入器在一秒內把所有標記的部分寫進同一個交易，
 一起做的變更會一起提交。必須先保存才能回應的變更（供應商、新的推播金鑰、GitHub App）會立即寫入。文件
 帶有版本；版本不同或解析失敗的文件會讓 hub 停止，快取除外。同一時間只有一個 hub 能開啟資料庫。還沒有
@@ -433,17 +433,23 @@ API 把快照複製回去。實例的 `--state-db` 沒有備份：它只存一�
 
 - 推播的 VAPID 金鑰在第一次啟動時產生，所以訂閱在重新啟動後仍然有效。裝置隨續期它的 session 結束，或在
   hub 的 token 改變時失效。在設定中移除的裝置會被拒絕，直到它的頁面再次開啟推播。最多保留 50 個裝置。
-- 活動保留最多一年、以小時計的工作時間和花費，每個區段只加一次，另有依 UTC 日期、agent 類型、專案和派工
-  計數分開的明細。
-- 用量紀錄（[`lib/hub/usage`](../lib/hub/usage/)）保存每個花費 scope 依模型供應商和模型分開的花費，以及
-  每個實例的工作時間：兩週內逐小時，之後兩年內逐 UTC 日期（`usage_*` 資料表，schema 2）。每個 scope
-  會從實例的 `GET /spend/history` 補一次 hub 自己記錄之前的日子。每一列都有 `source`（`instance`、
-  `backfill` 或 `launcher`），scope 也記下它的主機：主機的 launcher 會回報這台主機的每個 scope
+- 用量紀錄（[`lib/hub/usage`](../lib/hub/usage/)）是 agent 花費和工作時間唯一的一份紀錄：每個花費 scope
+  依模型供應商和模型分開的花費，以及每個實例的工作時間，一年又一天內逐小時，之後兩年內逐 UTC 日期
+  （`usage_*` 資料表，schema 2）。活動卡片、年度回顧（[`lib/hub/activity`](../lib/hub/activity/)）和趨勢
+  都讀它。每個 scope 會從實例的 `GET /spend/history` 補一次 hub 自己記錄之前的日子，比一次回報列出的
+  小時更長的空檔，也會用同一個端點帶 `from` 和 `before` 補上（`usage_scopes.heard` 和 `gaps`）。每一列都有
+  `source`（`instance`、`backfill`、`gap`、`launcher`，或 `activity-import`：6.2 之前的 hub 的活動帳，
+  由 schema 5 併入，只計入用量紀錄本身在同一小時或同一個 UTC 日期沒有的部分），scope 也記下它的主機：主機的 launcher 會回報這台主機的每個 scope
   （`POST /api/usage/report`），雜湊和在該目錄執行的實例相同（`sessions.Store.SpendScope`），所以不論
   誰回報，一個 scope 的一個小時只有一列。`usage_machines`（schema 4）記錄每台主機的 launcher 最後一次
-  回報的時間。
+  回報的時間，`usage_machine_scopes`（schema 6）則在數字有效的期間（15 分鐘）保留它最新的每個 scope
+  一天和一週的數字，重新啟動後仍在。
+- 年度回顧用的派工數字（`dispatch_counts`、`dispatch_jobs`）保留一年又一天內開始、開出 pull request 和
+  結束為 done 的每一輪，每輪只算一次。
 - 用量上限保留每個訂閱帳號最近一次由摘要回報的各個時段、使用它的實例，以及 30 天的取樣，每個時段每 10
   分鐘最多一筆。
+- 協定漂移（[`lib/hub/fleetdrift`](../lib/hub/fleetdrift/)）依實例和每次執行，保留各實例摘要回報的漂移
+  （`drift_entries`，schema 6），每個 key 在最後一次出現後保留 30 天，最多 500 列。
 
 launcher 把 job 存在 `~/.agentapi/jobs.json`，透過 `lib/atomicfile` 整份寫入；檔案損壞或版本不同時
 launcher 會停止。
@@ -640,7 +646,9 @@ Tendyard 從另一個 agent 工作階段中啟動時，會先清除繼承的工�
 - `/chat/hub/` 是 hub 的頁面，由 `agentapi hub serve` 以同一份建置提供。它在框架裡開啟每個 agent 的
   聊天介面（`/chat/embed?hub=1`），並保留最近開過的 agent 的框架（4 個，手機上 2 個），隱藏起來。隱藏的
   聊天介面不會把任務標為已看，也不發出提醒，並在 3 秒後暫停串流（在背景分頁則是 30 秒），免得這些框架
-  用光瀏覽器連到 hub 的連線。hub 的清單、徽章和提醒來自它自己的 `/api/events`，不是來自框架。
+  用光瀏覽器連到 hub 的連線。hub 的清單、徽章和提醒來自它自己的 `/api/events`，不是來自框架。總覽的卡片也一樣：
+  hub 合併後送出的 `limits`、`usage` 和 `activity` 事件（`lib/hub/live.go`）讓卡片重新讀取數字，`drift`
+  則帶著 hub 保留的協定漂移；hub 不送這些事件時，卡片改為定時讀取。
 
 <a id="框架協定"></a>
 
@@ -683,7 +691,8 @@ hub 不同的框架會在下次顯示時重新載入：收在後面時不載入�
   幾個便宜的情境，記下每一行 stdin 和 stdout。寫入 `lib/native/<agent>/testdata/recorded/` 之前，去識別化
   工具會移除路徑、名稱、憑證、帳號欄位和 ID。[`protoreplay`](../internal/protorecord/protoreplay/) 不需要
   CLI 就能重播 CLI 那一端：adapter 寫出的內容必須相符，協定漂移的警告也會讓測試失敗。CLI 更新後重新錄製
-  並執行測試。`TestFixturesAreScrubbed` 在 fixture 含有疑似機密或家目錄時失敗。
+  並執行測試。fixture 含有疑似機密或家目錄，或已登入帳號的電子郵件、組織、工作區、方案或 ID 不是
+  `REDACTED` 時，`TestFixturesAreScrubbed` 會失敗。
 - `e2e/` 以腳本化的 Claude Code `e2e/fakeclaude` 測試伺服器執行檔，包括原地重新啟動。
 - CI 執行 `golangci-lint`（包含對列舉的 exhaustive 檢查）、`paralleltestctx`、`make gen`（產生的 schema
   和聊天介面的型別都必須和程式碼一致），以及聊天介面的 eslint、`bun test` 和 `tsc`。`lib/` 和 `cmd/` 的

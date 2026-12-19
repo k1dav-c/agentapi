@@ -762,12 +762,18 @@ export const hubMachines = {
 // name each demo instance's machine as the rows do (hubMachines), and the rest dev-1.
 export const machinesRoute = async context => {
   const host = os.hostname();
+  // A request still under way when its page closes has nothing to answer.
   const rewrite = (match, change) => context.route(url => match(url.pathname), async route => {
-    const response = await route.fetch();
-    if (!response.headers()['content-type']?.includes('json')) return route.fulfill({response});
-    const body = JSON.parse(await response.text());
-    change(body);
-    await route.fulfill({response, body: JSON.stringify(body)});
+    try {
+      const response = await route.fetch();
+      if (!response.headers()['content-type']?.includes('json')) return await route.fulfill({response});
+      const body = JSON.parse(await response.text());
+      change(body);
+      await route.fulfill({response, body: JSON.stringify(body)});
+    } catch (error) {
+      if (!context.pages().length || /disposed|closed/.test(String(error.message))) return;
+      throw error;
+    }
   });
   const machineOf = (name, hostname) => (hostname === host ? hubMachines[name] ?? 'dev-1' : hostname);
   await rewrite(path => path === '/api/machines', body => {

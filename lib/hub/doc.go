@@ -6,8 +6,10 @@
 // reaches the instance itself.
 //
 // The hub builds on lib/instanceapi and lib/httpmw, never on the server
-// (lib/httpapi, lib/native). The activity (lib/hub/activity), the usage
-// history (lib/hub/usage), the accounts' usage limits (lib/hub/limits), the
+// (lib/httpapi, lib/native). The usage history (lib/hub/usage), the
+// Activity card and year in review that read it (lib/hub/activity), the
+// accounts' usage limits (lib/hub/limits), the protocol drift the
+// instances reported (lib/hub/fleetdrift), the
 // model providers (lib/hub/providers) and the machines' keys
 // (lib/hub/machinekeys) are subpackages that take the hub's database, a
 // clock and what they need of the store, not the [Hub]. The
@@ -28,13 +30,27 @@
 // favorite prompts) and when the hub saw each instance working (work.go,
 // the spans of the last 7 days). It is a state machine: a change records
 // typed changes under the store's lock and hands them to the subscribers
-// after it unlocks, in order (changes.go). The subscribers are the activity
-// (activity_follow.go), the usage history (usage_follow.go, which also
-// backfills a scope from its instance's GET /spend/history), the usage
-// limits (limits_follow.go), the dispatch's sightings (sightings.go), the push
+// after it unlocks, in order (changes.go). The subscribers are the usage
+// history (usage_follow.go, which also reads a scope's days before the hub
+// recorded it, or while it missed it, from its instance's GET
+// /spend/history; a summary's spend reaches it at least once an hour, so
+// it knows when it last heard of each scope), the usage
+// limits (limits_follow.go), the protocol drift (drift_follow.go), the dispatch's sightings (sightings.go), the push
 // notifier (push_notify.go) and the browsers' streams (events.go). A
 // subscriber may call back into the store. One upkeep ticker in [Hub.Run]
-// (maintain) refreshes the work times and the machines that went offline.
+// (maintain) refreshes the work times and the machines that went offline,
+// prunes the drift, and on each new hour tells the browsers' topics.
+//
+// The overview's cards follow the browsers' stream instead of a timer
+// (live.go): the activity, the usage history and the limits call a
+// function (Notify) after a change their answers show, which pokes a topic
+// without blocking; each topic's goroutine broadcasts at once after a quiet
+// interval, then at most once per interval (10 s, 30 s, a minute), the
+// changes meanwhile as one; each stream sends the topic's event (limits,
+// usage, activity), and the page reads again. The drift topic sends the
+// drift itself, marshalled once per change. Each stream sends all four at
+// first: a page knows the hub sends them, and one that reconnects reads
+// what it missed.
 // The usage history also takes each launcher's report of its machine
 // (usage_report.go, POST /api/usage/report), signed with the machine's own
 // key, with the scopes the connected instances report (liveScopes).
@@ -46,8 +62,8 @@
 // instances.json, <name>.db for <name>.json). [OpenStorage] refuses to start
 // a new database next to the JSON files of a hub before 5.17, or next to
 // the hub.db of a 5.17 hub with another --state (checkLegacyFiles). Each
-// part (the store, the activity, the usage history, the usage limits, the
-// delivery IDs, push,
+// part (the store, the usage history, the dispatch's counts, the usage limits, the
+// protocol drift, the delivery IDs, push,
 // the dispatch)
 // marks what changed and lib/hubdb writes them together.
 //

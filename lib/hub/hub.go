@@ -15,14 +15,15 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/coder/agentapi/lib/dispatch"
+	"github.com/coder/agentapi/lib/hostapi"
 	"github.com/coder/agentapi/lib/httpmw"
 	"github.com/coder/agentapi/lib/hub/activity"
+	"github.com/coder/agentapi/lib/hub/fleetdrift"
 	"github.com/coder/agentapi/lib/hub/limits"
 	"github.com/coder/agentapi/lib/hub/machinekeys"
 	"github.com/coder/agentapi/lib/hub/providers"
 	"github.com/coder/agentapi/lib/hub/usage"
 	"github.com/coder/agentapi/lib/hubdb"
-	"github.com/coder/agentapi/lib/hostapi"
 	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/jsonapi"
 	"github.com/coder/agentapi/lib/netaddr"
@@ -107,11 +108,15 @@ type Hub struct {
 	// ownStorage is the database New opened, which Close closes.
 	ownStorage *Storage
 	// backups snapshots the database while Run runs; nil takes none.
-	backups   *hubdb.Backups
-	store     *store
-	activity  *activity.Activity
-	usage     *usage.Usage
-	limits    *limits.Limits
+	backups  *hubdb.Backups
+	store    *store
+	activity *activity.Activity
+	usage    *usage.Usage
+	limits   *limits.Limits
+	drift    *fleetdrift.Drift
+	// live are the topics of the browsers' stream the overview's cards
+	// follow.
+	live      liveTopics
 	sightings *sightings
 	providers *providers.Service
 	machines  *machinekeys.Keys
@@ -126,7 +131,7 @@ type Hub struct {
 	badSignatures logLimiter
 	// usageReplays refuses copies of launchers' usage reports.
 	usageReplays usageReplays
-	clock         quartz.Clock
+	clock        quartz.Clock
 	// interfaces lists the machine's network interfaces, for the join URLs.
 	interfaces func() ([]netaddr.Interface, error)
 	// streamWriteTimeout is how long a write to a browser's stream may
@@ -197,15 +202,19 @@ func newHub(config Config, storage *Storage, client *http.Client) (*Hub, error) 
 	if err != nil {
 		return nil, err
 	}
-	act, err := activity.New(db, config.Clock.Now())
-	if err != nil {
-		return nil, err
-	}
 	usageHistory, err := usage.New(db, config.Logger, config.Clock.Now())
 	if err != nil {
 		return nil, err
 	}
+	act, err := activity.New(db, usageHistory)
+	if err != nil {
+		return nil, err
+	}
 	lim, err := limits.New(db, config.Clock.Now())
+	if err != nil {
+		return nil, err
+	}
+	drift, err := fleetdrift.New(db, config.Clock.Now())
 	if err != nil {
 		return nil, err
 	}
@@ -240,15 +249,21 @@ func newHub(config Config, storage *Storage, client *http.Client) (*Hub, error) 
 		pushClient = newPushClient()
 	}
 	h := &Hub{
-		config: config, logger: config.Logger, backups: backups, store: st, activity: act, usage: usageHistory, limits: lim, providers: providers, machines: machines, client: client,
+		config: config, logger: config.Logger, backups: backups, store: st, activity: act, usage: usageHistory, limits: lim, drift: drift, live: newLiveTopics(), providers: providers, machines: machines, client: client,
 		clock: config.Clock, deliveries: deliveries, sessions: sessions, signIns: newSignInLimiter(),
 		interfaces: netaddr.Interfaces, watchers: map[string]context.CancelFunc{},
 		streamWriteTimeout: streamWriteTimeout,
 	}
+	// What the browsers' streams tell of, besides the store's changes.
+	h.activity.Notify(h.live.activity.changed)
+	// The Activity card and the year in review read the usage history.
+	h.usage.Notify(func() { h.live.usage.changed(); h.live.activity.changed() })
+	h.limits.Notify(h.live.limits.changed)
+	h.drift.Notify(h.live.drift.changed)
 	// What the store's changes set off elsewhere.
-	followActivity(h.activity, st)
 	followUsage(h.usage, st)
 	followLimits(h.limits, st)
+	followDrift(h.drift, st)
 	h.sightings = newSightings()
 	if config.Dispatch != nil {
 		st.onChange(h.sightings.see)
@@ -281,13 +296,14 @@ func (h *Hub) Run(ctx context.Context) {
 	h.watchWG.Go(func() { h.providers.Run(ctx) })
 	h.watchWG.Go(func() { h.usage.Run(ctx, h.fetchSpendHistory, h.clock) })
 	h.watchWG.Go(func() { h.notifyPush(ctx) })
+	h.live.run(ctx, &h.watchWG, h.clock)
 	if h.backups != nil {
 		h.watchWG.Go(func() { h.backups.Run(ctx) })
 	}
 	if d := h.config.Dispatch; d != nil {
 		h.watchWG.Go(func() { h.sightings.run(ctx, d.Saw) })
 		h.watchWG.Go(func() { h.notifyIssues(ctx, d) })
-		h.watchWG.Go(func() { h.activity.CountIssues(ctx, d, h.clock) })
+		h.watchWG.Go(func() { h.activity.Counts.CountIssues(ctx, d, h.clock) })
 	}
 	<-ctx.Done()
 	h.watchWG.Wait()
@@ -305,13 +321,21 @@ const maintenanceInterval = 15 * time.Second
 func (h *Hub) maintain(ctx context.Context) {
 	ticker := h.clock.NewTicker(maintenanceInterval, "hub", "maintenance")
 	defer ticker.Stop()
+	hour := h.clock.Now().Truncate(time.Hour)
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
+			now := h.clock.Now()
 			h.store.refreshWork()
-			h.usage.Maintain(h.clock.Now())
+			h.usage.Maintain(now)
+			h.drift.Maintain(now)
+			if next := now.Truncate(time.Hour); !next.Equal(hour) {
+				// A new hour, maybe a new day where the browser is.
+				hour = next
+				h.live.timeChanged()
+			}
 			if d := h.config.Dispatch; d != nil {
 				d.CheckOnline()
 			}
@@ -323,8 +347,8 @@ func (h *Hub) maintain(ctx context.Context) {
 // change within a second, and on Close), and closes the database if New
 // opened it. Call it once the hub stops, after Run returned.
 func (h *Hub) Close() error {
-	// The store first: the spans of work it ends go to the activity.
-	err := errors.Join(h.store.close(), h.activity.Close(), h.usage.Close(), h.limits.Close(), h.deliveries.close(), h.push.devices.close())
+	// The store first: the spans of work it ends go to the usage history.
+	err := errors.Join(h.store.close(), h.activity.Close(), h.usage.Close(), h.limits.Close(), h.drift.Close(), h.deliveries.close(), h.push.devices.close())
 	if h.ownStorage != nil {
 		err = errors.Join(err, h.ownStorage.Close())
 	}
@@ -412,7 +436,7 @@ func (h *Hub) routes(r chi.Router) {
 		r.Get("/api/machines", h.listMachines)
 		r.Post("/api/machines/join-codes", h.newJoinCode)
 		r.Post("/api/machines/{name}/revoke", h.revokeMachine)
-		h.activity.Mount(r, h.store.ongoingWork)
+		h.activity.Mount(r, h.store.workingNow)
 		h.usage.Mount(r, h.store.workingNow)
 		h.limits.Mount(r, func() time.Time { return h.clock.Now() })
 		r.Get("/api/push", h.getPush)

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"time"
 
-	"github.com/coder/agentapi/lib/hub/activity"
 	"github.com/coder/agentapi/lib/hub/usage"
 	"github.com/coder/agentapi/lib/instanceapi"
 )
@@ -13,7 +12,7 @@ import (
 // The store is a state machine: a change of it records typed changes
 // (change) under its lock, and hands them to its subscribers after it
 // unlocks, in the order they happened. What a change sets off elsewhere,
-// the activity, the dispatch's sightings, the browsers' streams and the
+// the usage history, the dispatch's sightings, the browsers' streams and the
 // push notifier, happens in a subscriber, which may call back into the
 // store: the store's lock isn't held then.
 
@@ -27,10 +26,10 @@ const (
 	changeRemoved
 	// changeSettings: the settings changed (settings, all of them).
 	changeSettings
-	// changeWork: a span of work of who, from start to end, ended.
+	// changeWork: a span of work of subject, from start to end, ended.
 	changeWork
-	// changeSpend: a summary of who has another spend (spend), with a
-	// scope; its hours may be none.
+	// changeSpend: a summary of subject has another spend (spend), or the
+	// same in another hour, with a scope; its hours may be none.
 	changeSpend
 )
 
@@ -56,9 +55,8 @@ type change struct {
 	// (applySummary), for the dispatch; empty for a change that didn't.
 	readAt   string
 	settings hubSettings
-	// who, start and end are changeWork's; who and spend changeSpend's.
-	// subject is who as the usage history has it.
-	who        activity.Who
+	// subject, start and end are changeWork's; subject and spend
+	// changeSpend's: the instance as the usage history has it.
 	subject    usage.Subject
 	start, end time.Time
 	spend      *instanceapi.SummarySpend

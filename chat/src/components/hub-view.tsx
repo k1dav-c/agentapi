@@ -35,6 +35,7 @@ import {useHubActions} from "./hub/use-hub-actions";
 import {useHubKeys} from "./hub/use-hub-keys";
 import {useHubRoute} from "./hub/use-hub-route";
 import {useHubStream} from "./hub/use-hub-stream";
+import {HubLiveContext} from "./hub/live";
 import {useHubUpdated} from "./hub/use-hub-updated";
 import {useListFilters} from "./hub/use-list-filters";
 import {useHubAlerts} from "./hub/use-hub-alerts";
@@ -53,7 +54,7 @@ const HubSettings = dynamic(() => import("./hub/settings").then((module) => modu
 // the one picked. On a narrow screen the list and the chat take turns.
 export function HubView() {
   const root = useMemo(() => (typeof window === "undefined" ? "" : hubRoot(basePath, window.location.origin)), []);
-  const {session, signedIn, signedOut, retrySession, instances, hubVersion, favorites, setFavorites, dispatch, backup, unreachable, status} = useHubStream(root);
+  const {session, signedIn, signedOut, retrySession, instances, hubVersion, favorites, setFavorites, dispatch, backup, live, drift, unreachable, status} = useHubStream(root);
   useHubUpdated(hubVersion);
   // The agent open beside the list, and whether the Issues view is open
   // there instead of the overview (or below the agent, opened from it).
@@ -291,18 +292,22 @@ export function HubView() {
             onManageFavorites={() => setSettings("favorites")}
           />
           {current || route.issues ? null : (
-            <Overview
-              root={root}
-              instances={all}
-              hubVersion={hubVersion}
-              backup={backup}
-              counts={counts}
-              stopped={stopped.length}
-              onOpen={select}
-              onFilter={filters.setFilter}
-              onAdd={() => setAdding(true)}
-              onForgetStopped={() => setForgetting(stopped)}
-            />
+            // The cards read what they show again on the stream's events.
+            <HubLiveContext.Provider value={live}>
+              <Overview
+                root={root}
+                instances={all}
+                hubVersion={hubVersion}
+                backup={backup}
+                drift={drift}
+                counts={counts}
+                stopped={stopped.length}
+                onOpen={select}
+                onFilter={filters.setFilter}
+                onAdd={() => setAdding(true)}
+                onForgetStopped={() => setForgetting(stopped)}
+              />
+            </HubLiveContext.Provider>
           )}
           {/* Kept under an agent opened from it, so Back finds it as it was. */}
           {route.issues && (

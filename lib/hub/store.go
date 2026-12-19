@@ -89,6 +89,9 @@ type Instance struct {
 	// spansSaved is the end, in Unix seconds, of the latest span of work
 	// the database has: the store adds those after it.
 	spansSaved int64
+	// spendHour is the hour the store last told the subscribers of its
+	// spend in (changeSpend).
+	spendHour time.Time
 }
 
 // Record is what the hub keeps of an instance in its file: not its
@@ -468,7 +471,7 @@ func (s *store) close() error {
 	for _, i := range s.sortedLocked() {
 		if since := i.work.since; !since.IsZero() {
 			i.work.end(now, now)
-			s.emitLocked(change{kind: changeWork, at: now, who: whoOf(i), start: since, end: now})
+			s.emitLocked(storeChange(changeWork, now, i, func(c *change) { c.start, c.end = since, now }))
 			s.changedLocked(i.ID)
 		}
 	}
@@ -477,7 +480,7 @@ func (s *store) close() error {
 }
 
 // workLogs calls add with each span of work the instances' logs have, for
-// the activity to take what it didn't count (activity.AddWork): all of it
+// the usage history to take what it didn't count (usage.AddWork): all of it
 // the first time, the spans a hub that was killed didn't add.
 func (s *store) workLogs(add func(i *Instance, start, end time.Time)) {
 	s.mu.Lock()
@@ -585,7 +588,10 @@ func (s *store) update(id string, create bool, apply func(*Instance)) (Instance,
 		s.emitLocked(storeChange(changeWork, now, i, func(c *change) { c.start, c.end = span.start, span.end }))
 	}
 	// A scope without hours too: the usage history backfills it.
-	if spend := scopedSpend(i.Summary); spend != nil && (summary == nil || summary.Spend == nil || !summary.Spend.Equal(*spend)) {
+	// Once an hour too, unchanged: the usage history notes the hours each
+	// scope's summaries reached it in, to find those they didn't.
+	if spend := scopedSpend(i.Summary); spend != nil && (summary == nil || summary.Spend == nil || !summary.Spend.Equal(*spend) || now.Truncate(time.Hour) != i.spendHour) {
+		i.spendHour = now.Truncate(time.Hour)
 		s.emitLocked(storeChange(changeSpend, now, i, func(c *change) { c.spend = spend }))
 	}
 	s.touchLocked(id)
@@ -598,10 +604,10 @@ func (s *store) update(id string, create bool, apply func(*Instance)) (Instance,
 	return changed, true
 }
 
-// storeChange is a change of kind of the instance i at now, as the
-// activity takes it (who), set up further by set.
+// storeChange is a change of kind of the instance i at now, as the usage
+// history takes it (subject), set up further by set.
 func storeChange(kind changeKind, now time.Time, i *Instance, set func(*change)) change {
-	c := change{kind: kind, at: now, who: whoOf(i), subject: subjectOf(i)}
+	c := change{kind: kind, at: now, subject: subjectOf(i)}
 	set(&c)
 	return c
 }

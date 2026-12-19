@@ -87,7 +87,7 @@ database is native → observer → emitter → `Persister`.
 | Persistence | [`lib/statedb`](../lib/statedb/) (conversations), [`lib/hubdb`](../lib/hubdb/) (the hub), [`lib/writeretry`](../lib/writeretry/), [`lib/atomicfile`](../lib/atomicfile/), [`lib/filelock`](../lib/filelock/) |
 | Workspace | [`lib/workspacefs`](../lib/workspacefs/), [`lib/gitdraft`](../lib/gitdraft/), [`lib/htmlpreview`](../lib/htmlpreview/), [`lib/shellterm`](../lib/shellterm/) |
 | Webhooks and contracts | [`lib/webhook`](../lib/webhook/), [`lib/instanceapi`](../lib/instanceapi/) (instance ↔ hub), [`lib/hostapi`](../lib/hostapi/) (launcher ↔ hub), [`lib/handoff`](../lib/handoff/) |
-| Hub | [`lib/hub`](../lib/hub/) with [`activity`](../lib/hub/activity/), [`usage`](../lib/hub/usage/), [`limits`](../lib/hub/limits/), [`providers`](../lib/hub/providers/) and [`machinekeys`](../lib/hub/machinekeys/), [`lib/dispatch`](../lib/dispatch/), [`lib/github`](../lib/github/), [`lib/webpush`](../lib/webpush/), [`lib/jsonapi`](../lib/jsonapi/), [`lib/sse`](../lib/sse/), [`lib/netguard`](../lib/netguard/), [`lib/netaddr`](../lib/netaddr/) |
+| Hub | [`lib/hub`](../lib/hub/) with [`activity`](../lib/hub/activity/), [`usage`](../lib/hub/usage/), [`limits`](../lib/hub/limits/), [`fleetdrift`](../lib/hub/fleetdrift/), [`providers`](../lib/hub/providers/) and [`machinekeys`](../lib/hub/machinekeys/), [`lib/dispatch`](../lib/dispatch/), [`lib/github`](../lib/github/), [`lib/webpush`](../lib/webpush/), [`lib/jsonapi`](../lib/jsonapi/), [`lib/sse`](../lib/sse/), [`lib/netguard`](../lib/netguard/), [`lib/netaddr`](../lib/netaddr/) |
 | Launcher | [`lib/host`](../lib/host/) |
 | Machine | [`lib/userconfig`](../lib/userconfig/), [`lib/registry`](../lib/registry/), [`lib/selfupdate`](../lib/selfupdate/), [`lib/logctx`](../lib/logctx/), [`lib/util`](../lib/util/) |
 | Internal | [`internal/version`](../internal/version/), [`internal/protorecord`](../internal/protorecord/) (recorded protocol fixtures), [`internal/docscheck`](../internal/docscheck/), [`internal/changelog`](../internal/changelog/) |
@@ -493,7 +493,7 @@ so builds need no cgo).
 
 The hub keeps its state in one SQLite database next to `--state`, named after it (`hub.db` for the
 default `instances.json`), through [`lib/hubdb`](../lib/hubdb/). Each part of the hub (instances,
-work spans, activity, usage history, usage limits, webhook delivery IDs, settings, push, providers, the dispatch) keeps its
+work spans, usage history, dispatch counts, usage limits, protocol drift, webhook delivery IDs, settings, push, providers, the dispatch) keeps its
 state in memory and marks what changed. One background flusher writes every marked part in one
 transaction within a second, so changes made together commit together. A change that must be kept
 before it is answered (the providers, a new push key, the GitHub App) writes at once. Documents
@@ -509,18 +509,28 @@ agent's own session logs also keep.
 - Push's VAPID key is made on the first start, so subscriptions outlive a restart. A device
   ends with the session that renewed it, or when the hub's token changes. A device removed in the
   settings is refused until its page turns push on again. At most 50 devices are kept.
-- The activity keeps up to a year of hours of work and spend, each span added once, with a
-  breakdown by UTC day per agent type, project and the dispatch's counts.
-- The usage history ([`lib/hub/usage`](../lib/hub/usage/)) keeps each spend scope's spend by
-  model provider and model and each instance's work: hours for two weeks, then UTC days for two
-  years (`usage_*` tables, schema 2). Each scope is backfilled once from an instance's
-  `GET /spend/history`, for the days before the hub's own hours. Rows carry a `source`
-  (`instance`, `backfill` or `launcher`) and the scopes their machine: a machine's launcher reports
+- The usage history ([`lib/hub/usage`](../lib/hub/usage/)) is the one record of what the agents
+  spent and worked: each spend scope's spend by model provider and model and each instance's work,
+  hours for a year and a day, then UTC days for two years (`usage_*` tables, schema 2). The
+  Activity card, the year in review ([`lib/hub/activity`](../lib/hub/activity/)) and Trends read
+  it. Each scope is backfilled once from an instance's `GET /spend/history`, for the days before
+  the hub's own hours, and each gap longer than the hours a report lists is filled from the same
+  route with `from` and `before` (`usage_scopes.heard` and `gaps`). Rows carry a `source`
+  (`instance`, `backfill`, `gap`, `launcher`, or `activity-import`: the activity ledger of hubs
+  before 6.2, moved in by schema 5, counted only for what the history's own rows of an hour or UTC day lack)
+  and the scopes their machine: a machine's launcher reports
   every scope of its machine (`POST /api/usage/report`), the same scope hash an instance in the
   directory has (`sessions.Store.SpendScope`), so a scope's hour is one row whoever reports it.
-  `usage_machines` (schema 4) keeps when each machine's launcher last reported.
+  `usage_machines` (schema 4) keeps when each machine's launcher last reported, and
+  `usage_machine_scopes` (schema 6) its latest day and week figures of each scope while they count
+  (15 minutes), so a restart keeps them.
+- The dispatch's counts for the year in review (`dispatch_counts`, `dispatch_jobs`) keep a year
+  and a day of the rounds that started, opened a pull request and ended done, each counted once.
 - The usage limits keep each subscription account's windows as the summaries last reported them,
   the instances that use it, and 30 days of samples, at most one per window every 10 minutes.
+- The protocol drift ([`lib/hub/fleetdrift`](../lib/hub/fleetdrift/)) keeps what each instance's
+  summary reported of its drift, by instance and run (`drift_entries`, schema 6), for 30 days after
+  each key was last seen, at most 500 rows.
 
 The launcher keeps its jobs in `~/.agentapi/jobs.json`, written whole through `lib/atomicfile`; a
 damaged file or one of another version stops it.
@@ -761,7 +771,10 @@ chat's code layout is in [chat/README.md](../chat/README.md#the-code-separates-r
   last agents opened (4, 2 on a phone), hidden. A hidden chat neither marks its tasks seen nor
   alerts, and suspends its streams after 3 seconds (30 seconds in a background tab), so the frames
   don't use up the browser's connections to the hub. The hub's list, badges and alerts come from
-  its own `/api/events`, not from the frames.
+  its own `/api/events`, not from the frames. So do the overview's cards: the stream's `limits`,
+  `usage` and `activity` events, coalesced by the hub (`lib/hub/live.go`), have them read their
+  figures again, and `drift` carries the protocol drift the hub kept; with a hub that sends none,
+  the cards read on a timer.
 
 <a id="frame-protocol"></a>
 
@@ -815,7 +828,8 @@ where someone may be typing. The page itself offers a reload in a toast.
   [`protoreplay`](../internal/protorecord/protoreplay/) plays the CLI's side back without the CLI:
   the adapter's writes must match, and a drift warning fails the test. After a CLI update, record
   again and run the tests. `TestFixturesAreScrubbed` fails on a fixture with anything that looks
-  like a secret or a home directory.
+  like a secret or a home directory, or with a signed-in account's email, organization, workspace,
+  plan or IDs that aren't `REDACTED`.
 - `e2e/` runs the server binary against `e2e/fakeclaude`, a scripted Claude Code, through a restart
   in place.
 - CI runs `golangci-lint` (with the exhaustive check over enums), `paralleltestctx`, `make gen`

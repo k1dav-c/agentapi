@@ -11,8 +11,10 @@ import (
 
 const (
 	// hourlyDays is how long the hub keeps hours apart: whole UTC days
-	// older than it fold into days.
-	hourlyDays = 14
+	// older than it fold into days. A year and a day, so the Activity
+	// card and the year in review put each hour in its day in any time
+	// zone.
+	hourlyDays = 367
 	// keepDays is how long the hub keeps days: two years, so last year is
 	// whole all through this one.
 	keepDays = 731
@@ -33,6 +35,25 @@ const (
 	sourceInstance = "instance"
 	sourceBackfill = "backfill"
 	sourceLauncher = "launcher"
+	sourceGap      = "gap"
+	// sourceImport is the activity ledger's hours, which 6.1 kept beside
+	// the history (the lib/hubdb migration that retired the ledger): under the scope importScope
+	// and the instance importInstance, counted each UTC day only for what
+	// the history's own rows don't have (read.go).
+	sourceImport   = "activity-import"
+	importScope    = ""
+	importInstance = ""
+	// summaryHours are the hours a summary lists, the one under way
+	// included.
+	summaryHours = 25
+	// maxGaps bounds the windows the hub keeps of a scope to fill.
+	maxGaps = 10
+	// metaStarted is when the hub began keeping its activity: the Activity
+	// card's days before it (and before any row) aren't counted.
+	metaStarted = "activity_started"
+	// metaBySince is when the ledger began its breakdown by agent and
+	// project (usage_import_by).
+	metaBySince = "activity_by_since"
 )
 
 // Subject is the instance a summary or a span of work is of, as the
@@ -44,6 +65,9 @@ type Subject struct {
 	Machine  string
 	Group    string
 	Agent    instanceapi.AgentType
+	// Version is the instance's Tendyard version: an instance too old to
+	// read its days is asked again once it changes.
+	Version string
 }
 
 // split is a provider's model; both empty for an hour an instance didn't
@@ -75,15 +99,47 @@ func figuresOf(usd float64, t instanceapi.SummaryTokens) figures {
 type scopeInfo struct {
 	source     string
 	instanceID string
-	// serverID is the run of the instance that last reported it, for the
-	// backfill's attempts; not kept.
-	serverID                    string
+	// serverID and version are the run and version of the instance that
+	// last reported it, for the backfill's attempts; not kept.
+	serverID, version           string
 	machine, agent, name, group string
 	// recordedFrom is the start (Unix seconds) of the first hour the hub
 	// recorded from a summary; the backfill counts the calls before it.
 	recordedFrom int64
 	backfilled   bool
 	updated      int64
+	// heard is the start (Unix seconds) of the hour of the last report
+	// whose hours the hub set; 0 for none since it began keeping it.
+	heard int64
+	// gaps are the windows of hours no report reached the hub with, to
+	// fill from the logs.
+	gaps []gap
+}
+
+// gap is a window of hours [from, before) (Unix seconds) the hub has no
+// report of.
+type gap struct {
+	From   int64 `json:"from"`
+	Before int64 `json:"before"`
+}
+
+// hearLocked notes that the hours of scope from covers on were set by a
+// report at now: hours since the last report and before covers are a gap
+// to fill. Caller holds u.mu.
+func (u *Usage) hearLocked(scope string, sc *scopeInfo, covers int64, now time.Time) {
+	hour := now.Unix() - now.Unix()%3600
+	if hour <= sc.heard {
+		return
+	}
+	if sc.heard > 0 && covers > sc.heard && len(sc.gaps) < maxGaps {
+		sc.gaps = append(sc.gaps, gap{From: sc.heard, Before: covers})
+		u.logger.Debug("The hub missed hours of a scope; it reads them from the logs", "scope", scope,
+			"from", time.Unix(sc.heard, 0).UTC(), "before", time.Unix(covers, 0).UTC())
+		defer u.wakeBackfill()
+	}
+	sc.heard = hour
+	u.dirtyScopes[scope] = struct{}{}
+	u.changedLocked()
 }
 
 // instanceInfo is what the hub keeps of an instance whose work it
@@ -113,12 +169,6 @@ type instanceHour struct {
 	at int64
 }
 
-// attempt is a backfill tried: of which run, and when.
-type attempt struct {
-	serverID string
-	at       time.Time
-}
-
 // Usage is the hub's usage history.
 type Usage struct {
 	mu        sync.Mutex
@@ -143,13 +193,25 @@ type Usage struct {
 	foldNow  time.Time
 	// now is the latest time the usage was told of.
 	now time.Time
-	// attempts are the backfills tried since the hub started.
+	// attempts are the backfills and gap fills tried since the hub
+	// started, by scope.
 	attempts map[string]attempt
-	wake     chan struct{}
+	// gapFills are the gaps' days to write, by scope.
+	gapFills map[string][]gapFill
+	// tooOld are the instances too old to answer GET /spend/history, by
+	// ID, and told how many the log last said.
+	tooOld map[string]struct{}
+	told   int
+	wake   chan struct{}
+	// started is when the hub began keeping its activity (metaStarted),
+	// bySince when the ledger began its breakdown; zero for none.
+	started, bySince time.Time
 
 	db     *hubdb.DB
 	marker *hubdb.Marker
 	logger *slog.Logger
+	// notify is told of a change the answers show (Notify).
+	notify func()
 }
 
 // New returns the usage history kept in db (nil keeps none), at now.
@@ -162,7 +224,8 @@ func New(db *hubdb.DB, logger *slog.Logger, now time.Time) (*Usage, error) {
 		hours: map[scopeHour]hourRows{}, work: map[instanceHour]int64{},
 		backfills: map[string][]instanceapi.SpendHistoryDay{}, dirtyScopes: map[string]struct{}{}, dirtyInstances: map[string]struct{}{},
 		machines: map[string]*machineInfo{}, dirtyMachines: map[string]struct{}{},
-		attempts: map[string]attempt{}, wake: make(chan struct{}, 1), db: db, logger: logger,
+		attempts: map[string]attempt{}, gapFills: map[string][]gapFill{}, tooOld: map[string]struct{}{},
+		wake: make(chan struct{}, 1), db: db, logger: logger, started: now.UTC().Truncate(time.Second),
 	}
 	if db == nil {
 		return u, nil
@@ -170,17 +233,30 @@ func New(db *hubdb.DB, logger *slog.Logger, now time.Time) (*Usage, error) {
 	if err := u.read(db); err != nil {
 		return nil, err
 	}
+	if err := u.readStarted(db, now); err != nil {
+		return nil, err
+	}
 	u.marker = db.Register("the usage history", u, persistInterval)
 	u.Maintain(now)
 	return u, nil
 }
 
-// changedLocked has the database write what changed soon. Caller holds
-// u.mu.
+// changedLocked has the database write what changed soon, and tells of
+// the change. Caller holds u.mu.
 func (u *Usage) changedLocked() {
-	if u.marker != nil {
-		u.marker.Mark()
+	u.marker.Mark()
+	if u.notify != nil {
+		u.notify()
 	}
+}
+
+// Notify has the usage call f after a change its answers show (not the
+// hourly fold), under its lock: f must not block or call into the usage.
+// Set it before the usage is used.
+func (u *Usage) Notify(f func()) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.notify = f
 }
 
 // wakeBackfill has Run look for scopes to backfill.
@@ -206,7 +282,8 @@ func (u *Usage) maintainLocked(now time.Time) {
 	hour := now.Unix() - now.Unix()%3600
 	if hour != u.foldedAt && u.db != nil {
 		u.foldedAt, u.fold, u.foldNow = hour, true, now
-		u.changedLocked()
+		// The same figures, folded: nothing the answers show.
+		u.marker.Mark()
 	}
 }
 
@@ -250,11 +327,12 @@ func (u *Usage) SetSpend(scope string, s Subject, hours []instanceapi.SummaryHou
 			return
 		}
 		// The summary lists 25 hours, the one under way included.
-		start := now.Unix() - now.Unix()%3600 - 24*3600
+		start := now.Unix() - now.Unix()%3600 - (summaryHours-1)*3600
 		sc = &scopeInfo{source: sourceInstance, recordedFrom: start}
 		u.scopes[scope] = sc
 		defer u.wakeBackfill()
 	}
+	sc.version = s.Version
 	if sc.instanceID != s.ID || sc.serverID != s.ServerID || sc.name != s.Name || sc.machine != s.Machine || sc.group != s.Group || sc.agent != agentOf(s) {
 		sc.instanceID, sc.serverID, sc.name, sc.machine, sc.group, sc.agent = s.ID, s.ServerID, s.Name, s.Machine, s.Group, agentOf(s)
 		sc.updated = now.Unix()
@@ -264,6 +342,7 @@ func (u *Usage) SetSpend(scope string, s Subject, hours []instanceapi.SummaryHou
 			defer u.wakeBackfill()
 		}
 	}
+	u.hearLocked(scope, sc, now.Unix()-now.Unix()%3600-(summaryHours-1)*3600, now)
 	from, to := now.Unix()-recentHours*3600, now.Unix()+aheadHours*3600
 	for _, h := range hours {
 		at := h.Hour.Unix()

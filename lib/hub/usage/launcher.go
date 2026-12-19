@@ -26,6 +26,9 @@ const (
 	maxMachines = 1000
 	// maxNameLength bounds a directory's name a launcher reports.
 	maxNameLength = 255
+	// launcherHours are the hours a report lists, the one under way
+	// included.
+	launcherHours = hostapi.UsageHours
 )
 
 // launcherAgents are the agents a launcher reports the sessions of.
@@ -93,7 +96,7 @@ func (u *Usage) Report(machine string, scopes []hostapi.UsageScope, live Live, n
 				continue
 			}
 			sc = &scopeInfo{source: sourceLauncher, machine: machine, agent: r.Agent, name: name,
-				recordedFrom: hourNow - (hostapi.UsageHours-1)*3600, updated: now.Unix()}
+				recordedFrom: hourNow - (launcherHours-1)*3600, updated: now.Unix()}
 			u.scopes[r.Scope] = sc
 			u.dirtyScopes[r.Scope] = struct{}{}
 		} else if sc.instanceID == "" && (sc.name != name || sc.agent != r.Agent) {
@@ -107,13 +110,25 @@ func (u *Usage) Report(machine string, scopes []hostapi.UsageScope, live Live, n
 		}
 		if !live(r.Scope) {
 			u.setHoursLocked(r.Scope, sc, sourceLauncher, r.Hours, now)
+			u.hearLocked(r.Scope, sc, hourNow-(launcherHours-1)*3600, now)
 		}
 		switch {
-		case sc.backfilled:
-		case r.Days != nil:
+		case !sc.backfilled && r.Days != nil && r.DaysFrom == nil:
 			u.keepDaysLocked(r.Scope, sc, r.Days)
-		default:
+		case !sc.backfilled:
 			resp.Backfill = append(resp.Backfill, hostapi.UsageBackfill{Scope: r.Scope, Before: time.Unix(sc.recordedFrom, 0).UTC()})
+		case len(sc.gaps) > 0 && r.Days != nil:
+			// The days of the gap asked for: those of the window when the
+			// launcher says it counted from its start, else the whole days
+			// in it (a launcher before 6.2 counts every call of the day).
+			g := sc.gaps[0]
+			exact := r.DaysFrom != nil && r.DaysFrom.Unix() == g.From
+			if u.keepGapLocked(r.Scope, g, r.Days, exact) {
+				u.logger.Debug("Kept a launcher's usage of the hours the hub missed", "machine", machine, "scope", r.Scope, "days", len(r.Days))
+			}
+		case len(sc.gaps) > 0:
+			from := time.Unix(sc.gaps[0].From, 0).UTC()
+			resp.Backfill = append(resp.Backfill, hostapi.UsageBackfill{Scope: r.Scope, From: &from, Before: time.Unix(sc.gaps[0].Before, 0).UTC()})
 		}
 	}
 	return resp

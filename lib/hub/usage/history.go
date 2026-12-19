@@ -2,7 +2,6 @@ package usage
 
 import (
 	"cmp"
-	"database/sql"
 	"encoding/csv"
 	"fmt"
 	"math"
@@ -16,7 +15,6 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"github.com/coder/agentapi/lib/hubdb"
 	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/jsonapi"
 )
@@ -150,9 +148,6 @@ func outsideLabel(dir, agent string) string {
 
 // history is the usage of the range rangeName in loc at now, split by by.
 func (u *Usage) history(rangeName, by string, loc *time.Location, now time.Time, working map[string]Working) (usageHistory, error) {
-	if err := u.marker.Flush(); err != nil {
-		return usageHistory{}, err
-	}
 	year, month, day := now.In(loc).Date()
 	var first time.Time
 	switch rangeName {
@@ -206,103 +201,43 @@ func (u *Usage) history(rangeName, by string, loc *time.Location, now time.Time,
 		}
 		add(&p.UsageFigures)
 	}
-	hourDate := func(at int64) string { return time.Unix(at, 0).In(loc).Format(time.DateOnly) }
-	dayDate := func(day int64) string { return time.Unix(day+12*3600, 0).In(loc).Format(time.DateOnly) }
 	splitsWork := by != "provider" && by != "model"
-
-	u.mu.Lock()
-	scopes := make(map[string]scopeInfo, len(u.scopes))
-	for k, v := range u.scopes {
-		scopes[k] = *v
-	}
-	instances := make(map[string]instanceInfo, len(u.instances))
-	for k, v := range u.instances {
-		instances[k] = *v
-	}
-	u.mu.Unlock()
-
-	q := u.db.SQL()
-	spend := func(query string, at func(int64) string, args ...any) error {
-		rows, err := q.Query(query, args...)
-		if err != nil {
-			return err
-		}
-		for rows.Next() {
-			var scope string
-			var t int64
-			var s split
-			var f figures
-			if err := rows.Scan(&scope, &t, &s.provider, &s.model, &f.usd, &f.input, &f.output, &f.cacheWrite, &f.cacheRead); err != nil {
-				_ = rows.Close()
-				return err
+	err := u.scan(loc, first, end, now, working, func(r row) {
+		var key, label, machine string
+		switch {
+		case r.imported:
+			// The ledger's hours have nothing to split by.
+			if by == "agent" {
+				label = "Not reported"
 			}
-			sc := scopes[scope]
-			key, label, machine := seriesOf(by, sc.machine, sc.name, sc.group, sc.agent, sc.instanceID, &s)
+		case r.spend:
+			sc := r.sc
+			key, label, machine = seriesOf(by, sc.machine, sc.name, sc.group, sc.agent, sc.instanceID, &r.split)
 			if by == "agent" && sc.instanceID == "" && sc.source == sourceLauncher {
 				// No instance ever reported it: sessions outside Tendyard,
 				// by agent and directory.
 				key, label = sc.machine+"/outside/"+sc.agent+"/"+sc.name, outsideLabel(sc.name, sc.agent)
 				outside[key] = true
 			}
-			count(at(t), true, key, label, machine, func(u *UsageFigures) { u.add(f) })
+		case r.subject != nil:
+			s := r.subject
+			key, label, machine = seriesOf(by, s.Machine, s.Name, s.Group, agentOf(*s), r.id, nil)
+		default:
+			i := r.inst
+			key, label, machine = seriesOf(by, i.machine, i.name, i.group, i.agent, r.id, nil)
 		}
-		return hubdb.CloseRows(rows)
-	}
-	work := func(query string, at func(int64) string, args ...any) error {
-		rows, err := q.Query(query, args...)
-		if err != nil {
-			return err
-		}
-		for rows.Next() {
-			var id string
-			var t, seconds int64
-			if err := rows.Scan(&id, &t, &seconds); err != nil {
-				_ = rows.Close()
-				return err
-			}
-			i := instances[id]
-			key, label, machine := seriesOf(by, i.machine, i.name, i.group, i.agent, id, nil)
-			count(at(t), splitsWork, key, label, machine, func(f *UsageFigures) { f.WorkSeconds += seconds })
-		}
-		return hubdb.CloseRows(rows)
-	}
-	from, to := first.Unix(), end.Unix()
-	if err := spend("SELECT scope, at, provider, model, usd, input, output, cache_write, cache_read FROM usage_hours WHERE at >= ? AND at < ?", hourDate, from, to); err != nil {
+		// Work has no provider or model: it counts in the days alone.
+		count(r.date, r.spend || splitsWork, key, label, machine, func(f *UsageFigures) { f.addAmounts(r.amounts) })
+	})
+	if err != nil {
 		return body, err
 	}
-	if err := spend(`SELECT scope, day, provider, model, sum(usd), sum(input), sum(output), sum(cache_write), sum(cache_read) FROM usage_days
-WHERE day >= ? AND day < ? GROUP BY scope, day, provider, model`, dayDate, from-2*86400, to+86400); err != nil {
+	earliest, err := u.earliest(false)
+	if err != nil {
 		return body, err
 	}
-	if err := work("SELECT instance_id, at, seconds FROM usage_work_hours WHERE at >= ? AND at < ?", hourDate, from, to); err != nil {
-		return body, err
-	}
-	if err := work("SELECT instance_id, day, seconds FROM usage_work_days WHERE day >= ? AND day < ?", dayDate, from-2*86400, to+86400); err != nil {
-		return body, err
-	}
-	// The spans going on, from where the hub counted each instance.
-	for id, w := range working {
-		since := w.Since.Unix()
-		if i, ok := instances[id]; ok {
-			since = max(since, i.counted)
-		}
-		s := w.Subject
-		key, label, machine := seriesOf(by, s.Machine, s.Name, s.Group, agentOf(s), id, nil)
-		for start := max(since, from); start < min(now.Unix(), to); {
-			at := start - start%3600
-			next := min(at+3600, now.Unix())
-			seconds := next - start
-			count(hourDate(start), splitsWork, key, label, machine, func(f *UsageFigures) { f.WorkSeconds += seconds })
-			start = next
-		}
-	}
-	var earliest sql.NullInt64
-	if err := q.QueryRow(`SELECT min(t) FROM (SELECT min(at) AS t FROM usage_hours UNION ALL SELECT min(day) FROM usage_days
-UNION ALL SELECT min(at) FROM usage_work_hours UNION ALL SELECT min(day) FROM usage_work_days)`).Scan(&earliest); err != nil {
-		return body, err
-	}
-	if earliest.Valid {
-		body.Since = time.Unix(earliest.Int64, 0).In(loc).Format(time.DateOnly)
+	if !earliest.IsZero() {
+		body.Since = earliest.In(loc).Format(time.DateOnly)
 	}
 
 	for n := range body.Days {

@@ -41,17 +41,22 @@ function updatedAt(spend: Spend): number {
 export interface SpendTotals {
   day: number;
   week: number;
-  // How many connected instances report a spend; the others (older
-  // AgentAPIs, those the hub doesn't follow now) don't count.
+  // How many connected instances report a spend, $0 included; the others
+  // (older AgentAPIs, agents without a spend, those the hub doesn't follow
+  // now) don't count.
   counted: number;
+  // How many of what counts spent this week: each scope once, as the
+  // card's table lists them.
+  spent: number;
 }
 
 export function spendTotals(instances: Iterable<HubInstance>): SpendTotals {
   const all = [...instances];
-  const totals: SpendTotals = {day: 0, week: 0, counted: all.filter((instance) => currentSpend(instance)).length};
+  const totals: SpendTotals = {day: 0, week: 0, counted: all.filter((instance) => currentSpend(instance)).length, spent: 0};
   for (const {spend} of countedSpends(all)) {
     totals.day += spend.day_usd;
     totals.week += spend.week_usd;
+    if (spend.week_usd > 0) totals.spent++;
   }
   return totals;
 }
@@ -100,17 +105,22 @@ export function countedTokens(instances: Iterable<HubInstance>): {instance: HubI
 export interface TokenTotals {
   day: Tokens;
   week: Tokens;
-  // How many connected instances report their tokens; the others (earlier
-  // AgentAPIs, those the hub doesn't follow now) don't count.
+  // How many connected instances report their tokens, none included; the
+  // others (earlier AgentAPIs, those the hub doesn't follow now) don't
+  // count.
   counted: number;
+  // How many of what counts used tokens this week: each scope once, as the
+  // card's table lists them.
+  used: number;
 }
 
 export function tokenTotals(instances: Iterable<HubInstance>): TokenTotals {
   const all = [...instances];
-  const totals: TokenTotals = {day: noTokens(), week: noTokens(), counted: all.filter((instance) => currentSpend(instance)?.week_tokens).length};
+  const totals: TokenTotals = {day: noTokens(), week: noTokens(), counted: all.filter((instance) => currentSpend(instance)?.week_tokens).length, used: 0};
   for (const {day, week} of countedTokens(all)) {
     addTokens(totals.day, day);
     addTokens(totals.week, week);
+    if (week.total > 0) totals.used++;
   }
   return totals;
 }

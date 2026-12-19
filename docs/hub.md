@@ -277,6 +277,11 @@ are the [Limits](#usage-limits), [Spend](#spend), [Tokens](#token-usage), [Provi
 The chevron before a card's title folds the card to its title and its 7 days' figure (Activity's:
 the year's; Trends': its range's); the browser remembers which cards you folded.
 
+The cards follow the hub's stream rather than a timer: when the limits, the usage or the activity
+change, the hub tells the page (at most every 10 s, 30 s and a minute, and each hour, for a new day),
+and the cards that show them read them again. A page in a background tab reads them once you come
+back to it. With a hub before 6.2, which doesn't tell, the cards read on a timer as before.
+
 ![The overview in the dark theme](screenshots/hub-desktop-dark.png)
 
 ### Usage limits
@@ -306,11 +311,12 @@ Several agents report the same limit, some of them what they last heard hours ag
 a value only when an agent's report changed, and only when it is the best it has: a window that
 resets later, or more of the same window used (use only grows within a window), or the agent's own
 update of what it said before. It keeps each limit's value now and a sample of it on each change,
-at most one per limit every 10 minutes, for 30 days.
+at most one per limit every 10 minutes, for 30 days. The card reads the limits again within 10 s of a
+change.
 
 ### Spend
 
-![What the agents spent: the last 24 hours and 7 days, the agents that spent the most, and each machine, one with all its sessions](screenshots/hub-spend.png)
+![What the agents spent: the last 24 hours and 7 days, how many agents report spend and how many spent this week, the agents that spent the most, and each machine, one with all its sessions](screenshots/hub-spend.png)
 
 Once a minute, each instance works out from its agent's session logs what the agent's sessions in
 its working directory cost over the last 24 hours and the last 7 days, and puts it in its summary
@@ -321,7 +327,10 @@ show none.
 A row shows its agent's last 24 hours (`$110/24h`), a group header its group's, and the top of the
 list all of them; hover for the 7 days too. On a desktop the overview has a **Spend** card: the 24
 hours and 7 days of every agent that reports it, the five that spent the most this week, and
-**By machine**, each machine's figures once the agents run on more than one.
+**By machine**, each machine's figures once the agents run on more than one. Under its title it
+says how many of the agents report spend, $0 included, and how many of those spent this week, each
+directory once, as the table lists them (`5 of 9 agents report spend; 3 spent this week`): agents
+the hub doesn't follow now, Antigravity CLI and `native-demo` don't report it.
 
 Two Tendyard instances of one agent in one directory of a machine read the same sessions and report the same
 amounts, with the same `scope` (a hash of the machine, the agent, the directory and where the agent
@@ -335,7 +344,9 @@ launcher reads every session log of Claude Code, Codex and Pi on the machine, th
 terminal or in a directory without a Tendyard instance too, and the hub adds the scopes no counted
 agent reports to that machine's row, marked **all sessions**. A scope an agent reports still counts
 once, with the agent's figure. The card's totals and its other tables stay the agents', so with
-such a machine the rows can add up to more than the totals; the card says so under the table.
+such a machine the rows can add up to more than the totals; the card says so under the table. The hub
+keeps each launcher's latest figures in its database while they count (15 minutes), so a hub that
+restarts shows the **all sessions** rows at once instead of after the next report.
 
 The overview's tables name each agent's machine after its name, since agents on different machines
 often share a name (their home directory's). **By machine** puts the most this week first and leaves
@@ -345,7 +356,7 @@ in one row (**Other 9 machines**). Agents that don't report their machine add up
 
 ### Token usage
 
-![The tokens the agents used: the last 24 hours and 7 days, by kind, the agents that used the most, each group and each machine, one with all its sessions](screenshots/hub-tokens.png)
+![The tokens the agents used: the last 24 hours and 7 days, how many agents report tokens and how many used some this week, by kind, the agents that used the most, each group and each machine, one with all its sessions](screenshots/hub-tokens.png)
 
 The pass that works out the spend also counts the tokens of the same calls: `spend` has them for the last 24 hours
 (`day_tokens`) and 7 days (`week_tokens`), as `input`, `output`, `cache_write` (Anthropic's
@@ -363,7 +374,7 @@ its session on (`~/.agentapi/provider-ledger.jsonl`).
 Below Spend, the overview's **Tokens** card has the 24 hours and 7 days of every agent that reports
 them, by kind, the five that used the most this week, each group's when there are groups, and each
 machine's when there are several. They add up as the spend does: each scope once, connected agents only. The
-card says how many agents report them. Counts are short (`950`,
+card says how many agents report them and how many used some this week. Counts are short (`950`,
 `12k`, `3.4M`, `1.2B`); hover a total for the exact number. Rows have no room for another figure:
 hover a row's spend for its last 24 hours of tokens.
 
@@ -410,29 +421,38 @@ week it starts in. Each day's square is shaded by **Work time**, **Tokens** or *
 you pick above the card (the browser remembers it): five shades, none for a day without any, then
 four that each take a quarter of the days with any, so one busy day doesn't wash out the rest. Hover a square, or
 focus the grid and move with the arrow keys, for that day's three figures. The days are those of
-your browser's time zone; the page reads them again every 10 minutes and when you come back to it.
+your browser's time zone; the page reads them again when the hub says the activity changed, at most
+once a minute.
 
-The hub records the activity from the day it first ran a release with it, hour by hour, and keeps
-a year (366 days) in its database. Days before that are blank, and
-the card says since when it keeps them. Work time adds up each agent's spans, as the Work time card
-counts them; at the first start, the hub adds the 7 days of spans it has of the instances. Spend and
-tokens come from the agents' summaries: a Tendyard instance's `spend` lists what its scope spent in
-each of the last 25 hours (`hours`). The hub sets each scope's hours to the latest figures, so a
-scope counts once however many Tendyard instances report it, and an hour still under way keeps
-growing. An hour more than 48 hours old is final: no summary lists it any more, and the hub adds it into the day's totals.
+The card reads the hub's [usage history](#trends), the one record of what the agents spent and
+worked, which Trends reads too: a day of the Activity card is the same day of Trends. Days before
+the hub first kept it are blank, and the card says since when it keeps them. Work time adds up each
+agent's spans, as the Work time card counts them; at the first start, the hub adds the 7 days of
+spans it has of the instances. Spend and tokens count each scope once, as Trends counts them: the
+agents' summaries' hours, the days the hub read from their logs before it recorded them or while it
+missed them, and the sessions a machine's [launcher](#agentapi-host) reports outside Tendyard. The
+history keeps hours apart for a year and a day, so each hour counts in its day in your time zone.
 
-For the year in review (`GET /api/wrapped`), the hub also keeps a breakdown by UTC day, from the
-day it first ran a release with the breakdown (`breakdown_since`): the work time and spend of each agent type
-(`claude`, `codex`, `pi`, `agy`, `custom`, or `other`) and of each project (the instances of one
-name; the ID of one without), and three counts of the [issue dispatch](#issues): the jobs that
-started, the pull requests they opened, and the jobs that ended done with a pull request. Each
-round of a job counts once in each. A scope's spend goes to the agent and project of the instance
-that last reported its hours, once they are final. The breakdown keeps 500 keys at most (the
-agents' and the dispatch's always) and the same 366 days.
+Before 6.2, the activity was a ledger of its own: each hour's totals, with no scope. On its first
+start, 6.2 moves that ledger into the usage history, where an hour of it counts only for what the
+history's own rows don't have of that hour, or of that UTC day's days read from the logs: a hub
+that already recorded a day in its history keeps its own figures, and one that only had the ledger
+keeps the ledger's, so nothing counts twice and no day is lost. In Trends, those hours count
+under **Not reported** (**No group** by group), since the ledger had no agent, machine or model.
+
+For the year in review (`GET /api/wrapped`), the agents and projects come from the same history:
+the work time and spend of each agent type (`claude`, `codex`, `pi`, `agy`, `custom`, or `other`)
+and of each project (the instances of one name; the ID of one without), from the first day the
+history has (`breakdown_since`), each hour in its day as the totals have it. A scope's spend goes
+to the agent and project of the instance that last reported it, under its current name. The ledger's
+breakdown by UTC day, from before 6.2, counts where the history has less. The hub also counts three
+things of the [issue dispatch](#issues) by UTC day, for a year and a day: the jobs that started,
+the pull requests they opened, and the jobs that ended done with a pull request. Each round of a
+job counts once in each.
 
 #### Year in review
 
-![The year in review: 862 hours of work with a bar per month, a 12-day streak, November and Thursdays, $1,939 and 2.5B tokens, each agent's share, the top projects, 115 issues to 87 pull requests, and the year's heatmap](screenshots/hub-wrapped.png)
+![The year in review: 883 hours of work with a bar per month, a 12-day streak, November and Thursdays, $1,985 and 2.5B tokens, each agent's share, the top projects, 117 issues to 88 pull requests, and the year's heatmap](screenshots/hub-wrapped.png)
 
 **Your <year>** beside the Activity card's measures opens the year as one card to share: a dark
 portrait card of colored blocks for every agent and machine the hub watches. It has the year's
@@ -466,16 +486,26 @@ range: a row for each series of each day, with the cost, each kind of tokens and
 
 Unlike the other cards, Trends reaches back two years. The hub keeps a usage history in its
 database: for each scope, what it spent each hour, by [model provider](#model-providers) and model,
-from the summaries' `spend.hours`, set to the latest figure as the activity sets it; and each
-agent's work, from the spans the [Work time](#work-time) card counts. A Tendyard instance before
-6.1 doesn't split its hours by model: they count under **Not reported**. Hours stay apart for two
-weeks, then add up into UTC days, which the hub keeps for two years (731 days).
+from the summaries' `spend.hours`, set to the latest figure, so a scope counts once however many
+Tendyard instances report it and an hour still under way keeps growing; and each agent's work, from
+the spans the [Work time](#work-time) card counts. A Tendyard instance before 6.1 doesn't split its
+hours by model: they count under **Not reported**. Hours stay apart for a year and a day, then add
+up into UTC days, which the hub keeps for two years (731 days).
 
 The first time the hub records a scope, it also asks one of its Tendyard instances for what the
 scope spent each day before (`GET /spend/history`), as far back as the agent's logs go, and keeps
 those days. They end where the hub's own hours begin, so nothing counts twice. Claude Code removes
 its session logs after 30 days by default: the days the hub read stay after the logs are gone. An
-instance before 6.1 can't answer; the hub tries again an hour later, or when the instance restarts.
+instance before 6.1 can't answer; the hub asks it again once it restarts or updates, logs that at
+debug level, and says once how many such instances it has.
+
+A summary lists 25 hours and a launcher's report 48, so a hub that was down longer, or an instance
+it couldn't reach for that long, would miss hours. The hub keeps the hour it last heard of each
+scope; when a report comes after a longer gap, it asks for the days of the missing hours, from that
+hour to the first hour the new report lists (`GET /spend/history?from=&before=`, or the launcher's
+next report), and keeps them as days. The hour it last heard of, which it recorded only up to then,
+takes the logs' figure. An instance before 6.2 doesn't take `from`: its days count every call of
+the day, so the hub keeps only the days wholly in the gap.
 
 A machine's [launcher](#agentapi-host) adds the sessions no Tendyard instance reads. Every five
 minutes it reports each scope of the machine, the same scope a Tendyard instance in the directory
@@ -500,13 +530,17 @@ When an agent's CLI sends something its Tendyard doesn't understand, or its sess
 ([protocol drift](agents.md#protocol-drift)), the overview shows a **Protocol drift** card below
 Activity. It groups what the instances' summaries report by agent and CLI version, newest first.
 Each key has its kind (**Unknown type**, **Changed field**, **Log record**, ...), the agents that
-see it (the first three open them) and how often they saw it in all. A row whose agent has drift
+see it (the first three open them) and how often they saw it in all, over the last 30 days. A row whose agent has drift
 has a small plug mark after its CLI version, which says how many keys it has. The card folds like
 the others and is gone while no agent has drift; on a phone, where the overview doesn't show,
 the rows' marks still do.
 
 Drift that shows on many agents right after a CLI update is the first sign that the CLI changed its
-protocol: check for a newer Tendyard, or report it. An instance forgets its drift when it restarts.
+protocol: check for a newer Tendyard, or report it. An instance forgets its drift when it restarts,
+but the hub keeps what each instance reported in its database: each run's counts, added up, and when
+it first and last saw each key, for 30 days after it was last seen. So the card survives a restart of
+the hub or of the agents, and an agent the hub forgets takes its drift with it. A hub before 6.2
+shows only what the instances report now.
 
 ### Versions
 
@@ -1651,7 +1685,7 @@ with a key of its own or the shared secret.
 | `POST /api/providers/prices` | Gets OpenRouter's list again and has the providers without models list theirs, then answers as `GET /api/providers`; OpenRouter failing is in `prices.error`. 409 for a hub that doesn't look prices up |
 | `GET /api/providers/openrouter?q=` | The OpenRouter models of the hub's copy whose ID or name has every word of `q`, at most 50: `{"models": [{"id", "name", "price"}], "fetched_at"}` |
 | `POST /api/providers/sync` | A Tendyard instance gets the providers with their keys and their models' prices, sealed with its machine's key: `{"sealed", "nonce", "proof"}`, `proof` binding `sealed` to the request's `nonce`. The request names its `machine`, and is signed with that machine's key as events are, no session needed |
-| `GET /api/events` | Server-sent events: `instances` (all of them and `hub_version`, as `GET /api/instances` has them) and `favorites` (as `GET /api/favorites` has them), then `instance` (one changed what the page shows, or its work time moved by a minute; when it was last heard of counts only while it is offline), `removed` (`{"id"}`), `favorites` (all of them, after a change), `dispatch` (the [issue dispatch's](#issues) machines and jobs, as `GET /api/hosts` and `GET /api/jobs` have them, at first and after each change), `backup` (how the [snapshots of the database](#storage-backup-and-downgrade) go: `last`, and `failing_since` and `error` while they fail, at first and after each snapshot; none with `--backup-interval 0`) and a `heartbeat` every 15 s. A browser that stops reading the stream for 30 s loses it |
+| `GET /api/events` | Server-sent events: `instances` (all of them and `hub_version`, as `GET /api/instances` has them) and `favorites` (as `GET /api/favorites` has them), then `instance` (one changed what the page shows, or its work time moved by a minute; when it was last heard of counts only while it is offline), `removed` (`{"id"}`), `favorites` (all of them, after a change), `dispatch` (the [issue dispatch's](#issues) machines and jobs, as `GET /api/hosts` and `GET /api/jobs` have them, at first and after each change), `backup` (how the [snapshots of the database](#storage-backup-and-downgrade) go: `last`, and `failing_since` and `error` while they fail, at first and after each snapshot; none with `--backup-interval 0`), `limits`, `usage` and `activity` (`{"time"}`: the [usage limits](#usage-limits), the usage history or the launchers' figures, and the [activity](#activity) changed; read them again. At first, then at most every 10 s, 30 s and a minute, and each hour), `drift` (the [protocol drift](#protocol-drift) the hub kept: `entries`, each with `instance_id`, `kind`, `agent`, `version`, `key`, `count`, `first_seen` and `last_seen`, at first and at most every 30 s after a change) and a `heartbeat` every 15 s. A browser that stops reading the stream for 30 s loses it |
 | `GET /api/hosts` | The machines whose launchers report: their agents, repositories, jobs and room, and whether each is `online` |
 | `DELETE /api/hosts/{name}` | Forgets a machine and the launcher token the hub pinned its name to, so a launcher with a new token can join under the name. 409 while the machine is online (`host_online`) or has a job that works (`host_busy`): stop its jobs first; 404 for a machine the hub doesn't have |
 | `POST /api/jobs/clear` | Forgets the ended jobs of `{"keys": [...]}` (at most 1,000): done, or stopped and no longer on their machine; the others stay. Answers `{"cleared": [...]}`, the keys it forgot |
@@ -1660,13 +1694,13 @@ with a key of its own or the shared secret.
 | `GET /api/github/repos` | The repositories the app can see, the latest pushed to or changed first (`pushed_at`, `updated_at`) |
 | `GET /api/github/issues?repo=` | A repository's open issues; `POST` opens one, and with `assign`, starts work on it |
 | `POST /api/dispatch` | Starts, messages, links and stops the work on an issue (`action`: `start`, `send`, `link_pr`, `stop`; `link_pr`'s `pr_url` must be `https://github.com/<owner>/<repo>/pull/<n>` for the issue's repository, else 400); also takes `--dispatch-token`. A start answers once its job is `starting` on a machine; the job's state then follows on the stream and in `GET /api/jobs` |
-| `GET /api/activity?tz=&days=` | The [activity](#activity) of each of the last `days` days (1 to 371, 371 by default: 53 weeks), the earliest first, in the time zone `tz` names (an IANA name such as `Asia/Taipei`; UTC by default): `{"days": [{"date": "2026-11-10", "work_seconds", "usd", "tokens": {"input", "output", "cache_write", "cache_read", "total"}}, …], "since", "time_zone"}`. `since` is the first day the hub kept, in that zone; an hour counts in the day it starts in there. 400 for a time zone or a count it doesn't take |
+| `GET /api/activity?tz=&days=` | The [activity](#activity), from the usage history, of each of the last `days` days (1 to 371, 371 by default: 53 weeks), the earliest first, in the time zone `tz` names (an IANA name such as `Asia/Taipei`; UTC by default): `{"days": [{"date": "2026-11-10", "work_seconds", "usd", "tokens": {"input", "output", "cache_write", "cache_read", "total"}}, …], "since", "time_zone"}`. `since` is the first day the hub kept, in that zone; an hour counts in the day it starts in there. 400 for a time zone or a count it doesn't take |
 | `GET /api/accounts/limits` | The subscription accounts' [usage limits](#usage-limits): `{"accounts": [{"id", "agent", "label", "email", "organization", "plan", "inferred", "names", "instances": [{"id", "name", "hostname", "account", "connected", "last_seen"}], "machines", "last_seen", "observed_at", "stale", "windows": [{"id", "label", "used_percent", "resets_at", "status", "reset", "observed_at"}]}]}`, the closest to a limit first and the stale ones (no sample for a day) last; each account's windows the fullest first. `id` is the account's as the summaries have it (`usage.account.id`); `names` are the Tendyard accounts it runs as; `reset` says the window's reset time passed; `inferred` marks an agent that doesn't name its account (Antigravity CLI), one per machine |
 | `GET /api/accounts/limits/{id}?days=` | An account's samples over the last `days` days (1 to 30, 14 by default): `{"id", "days", "windows": [{"id", "label", "samples": [{"observed_at", "used_percent", "resets_at", "status"}]}]}`, the oldest first, starting with the last sample before those days. A window's value holds until its next sample, or until its `resets_at` when that comes first. 400 for a count it doesn't take, 404 for an account the hub doesn't have |
-| `GET /api/wrapped?year=&tz=` | The year in review: the [activity](#activity) of `year` (the current one in `tz` by default; 1970 to the current one) in the time zone `tz` names, as `GET /api/activity` counts it, from January 1st or `since`, whichever is later (`from`), to December 31st or today (`to`; both empty for a year before `since`): `{"year", "time_zone", "from", "to", "since", "breakdown_since", "work_seconds", "usd", "tokens", "active_days", "longest_streak": {"days", "from", "to"}, "current_streak", "best_month": {"month", "work_seconds"}, "best_weekday": {"weekday", "work_seconds"}, "busiest_day": {"date", "work_seconds"}, "months": [{"work_seconds", "usd"}, …12], "weekdays": [{"work_seconds"}, …7, Sunday first], "days": [{"date", "work_seconds"}, …], "agents": [{"agent", "work_seconds", "usd"}, …], "projects": [{"name", "work_seconds", "usd"}, …5], "instances", "dispatch": {"issues", "pull_requests", "merged"}}`. A day with work is active; `current_streak` runs up to today, or yesterday while today has none (0 for a year past); ties go to the earliest; `best_month`, `best_weekday` and `busiest_day` are `null` without work. `agents`, `projects` (the five with the most work), `instances` (the projects with work) and `dispatch` come from the breakdown, which starts on `breakdown_since` (empty before it); its UTC days count in the local day of their noon. `merged` counts the jobs that ended done with a pull request: the hub can't tell a merged pull request from a closed one. 400 for a year or time zone it doesn't take |
+| `GET /api/wrapped?year=&tz=` | The year in review: the [activity](#activity) of `year` (the current one in `tz` by default; 1970 to the current one) in the time zone `tz` names, as `GET /api/activity` counts it, from January 1st or `since`, whichever is later (`from`), to December 31st or today (`to`; both empty for a year before `since`): `{"year", "time_zone", "from", "to", "since", "breakdown_since", "work_seconds", "usd", "tokens", "active_days", "longest_streak": {"days", "from", "to"}, "current_streak", "best_month": {"month", "work_seconds"}, "best_weekday": {"weekday", "work_seconds"}, "busiest_day": {"date", "work_seconds"}, "months": [{"work_seconds", "usd"}, …12], "weekdays": [{"work_seconds"}, …7, Sunday first], "days": [{"date", "work_seconds"}, …], "agents": [{"agent", "work_seconds", "usd"}, …], "projects": [{"name", "work_seconds", "usd"}, …5], "instances", "dispatch": {"issues", "pull_requests", "merged"}}`. A day with work is active; `current_streak` runs up to today, or yesterday while today has none (0 for a year past); ties go to the earliest; `best_month`, `best_weekday` and `busiest_day` are `null` without work. `agents`, `projects` (the five with the most work) and `instances` (the projects with work) come from the usage history, which has them from `breakdown_since` (empty before any), each hour in its local day; `dispatch` from the dispatch's counts, whose UTC days count in the local day of their noon. `merged` counts the jobs that ended done with a pull request: the hub can't tell a merged pull request from a closed one. 400 for a year or time zone it doesn't take |
 | `GET /api/usage/history?range=&by=&tz=&format=` | The [usage history](#trends) of each day of `range` (`7d`, `30d`, `90d` or `365d`, the last days with today; `month` or `year`, this one; `30d` by default) in the time zone `tz` names (UTC by default), split by `by` (`agent`, `type`, `machine`, `provider`, `model` or `group`; none by default): `{"range", "by", "time_zone", "from", "to", "since", "totals", "series": [{"key", "label", "machine", "usd", "tokens", "work_seconds"}, …], "days": [{"date", "usd", "tokens", "work_seconds", "series": [{"key", "usd", "tokens", "work_seconds"}, …]}, …]}`, `tokens` as in `GET /api/activity`. `series` has the most spent first; `since` is the first day the hub has any usage of. `work_seconds` isn't split by `provider` or `model`. `format=csv` answers the same as CSV (`text/csv`, an attachment): `date`, the `by` key and its `label`, `usd`, `input_tokens`, `output_tokens`, `cache_write_tokens`, `cache_read_tokens`, `total_tokens`, `work_seconds`, a row for each series of each day with any (each day without `by`). 400 for a range, split, time zone or format it doesn't take; 404 on a hub without a database |
 | `GET /api/usage/machines` | What each machine's launcher last reported ([Spend](#spend)): `{"machines": [{"machine", "reported_at", "scopes": [{"scope", "agent", "directory", "outside", "day_usd", "week_usd", "day_tokens", "week_tokens"}, …]}, …]}`, the scopes with spend or tokens in the last 7 days from reports of the last 15 minutes; `outside` is a scope no Tendyard instance ever reported |
-| `POST /api/usage/report` | A launcher's usage report, signed with its machine's own key (not the shared secret), no session needed: `{"machine", "scopes": [{"scope", "agent", "directory", "day_usd", "week_usd", "day_tokens", "week_tokens", "hours", "days"}, …]}`, `hours` as the summaries' `spend.hours` (48 of them), `days` as `GET /spend/history`'s. Answers `{"backfill": [{"scope", "before"}, …], "refused": [scope, …]}`: the scopes whose days before `before` the hub wants, and those it has of another machine. 401 for a signature not of the machine named, 403 for the shared secret, 409 for a copy |
+| `POST /api/usage/report` | A launcher's usage report, signed with its machine's own key (not the shared secret), no session needed: `{"machine", "scopes": [{"scope", "agent", "directory", "day_usd", "week_usd", "day_tokens", "week_tokens", "hours", "days"}, …]}`, `hours` as the summaries' `spend.hours` (48 of them), `days` as `GET /spend/history`'s. A scope's `days` come with `days_from` when the hub asked with `from`. Answers `{"backfill": [{"scope", "from", "before"}, …], "refused": [scope, …]}`: the scopes whose days before `before` the hub wants (with `from`, those of the hours from it: hours it missed), and those it has of another machine. 401 for a signature not of the machine named, 403 for the shared secret, 409 for a copy |
 | `GET /api/push` | The hub's [push](#push) key, which a browser subscribes with: `{"public_key"}` (VAPID, base64url) |
 | `PUT /api/push/subscription` | `{"endpoint", "keys": {"p256dh", "auth"}, "label", "enable"}` (a browser's `PushSubscription.toJSON()`, what the device is, and `enable` when push is being turned on there) adds the browser to the devices the hub pushes to, or renews it, keeping its settings, and answers the device as `GET /api/push/devices` lists it. The endpoint is https, at a browser's push service (or `--push-service-hosts`), else 400. A device removed with `DELETE /api/push/devices/{id}` is 410 unless `enable` is true. With the session cookie, the device stays until that session ends; the page sends it again on each load. At most 50: a new one past them replaces the oldest |
 | `GET /api/push/devices` | The devices the hub pushes to, without their endpoints and keys: `{"devices": [{"id", "label", "created_at", "renewed_at", "expires_at", "last_sent_at", "last_error", "last_error_at", "finished", "issues", "groups", "pinned", "quiet_hours"}]}`. `id` is the start of the endpoint's SHA-256 in hex; `quiet_hours` is `{"start", "end", "time_zone"}` (`HH:MM`, an IANA zone), missing for none |
@@ -1694,7 +1728,7 @@ A refused or failed request answers `{"code": …, "message": …, "error": …}
 | --- | --- | --- |
 | `~/.agentapi/config.yaml` | `agentapi hub join` | The hub's webhook, the machine's key (`webhook-secret`) and name (`hub-machine`) and `allow-update`, read by every `agentapi server` and the launcher |
 | `~/.agentapi/instances/` | `agentapi server` | The Tendyard instances running on this machine, for `join` and `agentapi list` |
-| `~/.agentapi/hub/hub.db` | `agentapi hub serve` | The hub's SQLite database (0600, with `hub.db-wal` beside it while the hub runs; `<name>.db` for `--state <name>.json`): the instances the hub knows, their groups and pins, when each last changed, the spans each worked in the last 7 days, the URL where the hub last read each one's summary, and tokens of the ones added by hand; the [favorites](#favorites); the [activity](#activity) of the last 366 days, hour by hour (UTC), with its breakdown by UTC day and the dispatch's counts; the [usage history](#trends): each scope's spend by provider and model and each instance's work, hour by hour (UTC) for two weeks and by UTC day for two years; the subscription accounts' [usage limits](#usage-limits), with their email addresses and 30 days of samples; the delivery IDs of the events whose signature still holds; the [issue dispatch's](#issues) machines with their launchers' tokens and its jobs; the GitHub App and its private key; the [model providers](#model-providers) and their keys; the [machines'](#machines) keys and the join codes' hashes; the [push](#push) key (VAPID) and devices; and the copy of OpenRouter's prices |
+| `~/.agentapi/hub/hub.db` | `agentapi hub serve` | The hub's SQLite database (0600, with `hub.db-wal` beside it while the hub runs; `<name>.db` for `--state <name>.json`): the instances the hub knows, their groups and pins, when each last changed, the spans each worked in the last 7 days, the URL where the hub last read each one's summary, and tokens of the ones added by hand; the [favorites](#favorites); the [usage history](#trends): each scope's spend by provider and model and each instance's work, hour by hour (UTC) for a year and a day and by UTC day for two years, with the [activity](#activity) a hub before 6.2 kept; the dispatch's counts for the year in review; the subscription accounts' [usage limits](#usage-limits), with their email addresses and 30 days of samples; the delivery IDs of the events whose signature still holds; the [issue dispatch's](#issues) machines with their launchers' tokens and its jobs; the GitHub App and its private key; the [model providers](#model-providers) and their keys; the [machines'](#machines) keys and the join codes' hashes; the [push](#push) key (VAPID) and devices; and the copy of OpenRouter's prices |
 | `~/.agentapi/hub/backups/` | `agentapi hub serve` | Snapshots of the hub's database, `hub-<UTC time>.db`, and the copies before a schema migration, `hub-<UTC time>-before-v<N>.db` (0600, in a 0700 directory), with the same secrets ([Storage, backup and downgrade](#storage-backup-and-downgrade)) |
 | `~/.agentapi/hub-providers.json` | `agentapi server` | On each machine, beside its config file: the providers the hub last answered, sealed with the machine's key, which stand in at the next start until the hub answers |
 
@@ -1703,7 +1737,7 @@ A refused or failed request answers `{"code": …, "message": …, "error": …}
 The hub keeps everything it knows in one database next to `--state`, named after it: `hub.db` for
 the default `instances.json`, `<name>.db` for `<name>.json` (or a `--state` without `.json`). Each change is in
 memory at once and in the database within a second, written in one
-transaction with the changes made with it: a dispatch's round and the count it adds to the activity
+transaction with the changes made with it: a dispatch's round and the count it adds to the year in review
 are both kept or both lost, so a crash never counts a round twice. When the hub stops, it writes
 what it hasn't yet. One hub at a time opens a database; a second one with the same `--state`
 doesn't start. Hubs with different `--state` files share a directory, each with its own database
@@ -1750,8 +1784,10 @@ should. A stopped hub's `hub.db` is a backup too: a stopped hub leaves no `hub.d
 **Downgrade** by stopping the hub and starting the older binary on the same database, as long as
 that binary knows the database's schema: a newer hub's database refuses an older one. Hubs from 5.17
 to 6.0 share one schema. Tendyard 6.1 adds tables for the [usage limits](#usage-limits), so a hub
-before 6.1 refuses its database: to go back, [restore](#storage-backup-and-downgrade) the copy the
-upgrade made (`hub-<UTC time>-before-v<N>.db`), which loses what changed since.
+before 6.1 refuses its database, and 6.2 moves the [activity](#activity) into the usage history
+and adds tables for the launchers' figures and the protocol drift, so a hub before 6.2 refuses a
+6.2 database: to go back, [restore](#storage-backup-and-downgrade) the copy the upgrade made
+(`hub-<UTC time>-before-v<N>.db`), which loses what changed since.
 
 <a id="limits"></a>
 
@@ -1763,10 +1799,11 @@ upgrade made (`hub-<UTC time>-before-v<N>.db`), which loses what changed since.
   in shares the [favorites](#favorites).
 - [Work time](#work-time) is what the hub saw: not before it had the feature, nor while it was down
   or couldn't reach an agent. One hub doesn't know what another counted.
-- The [Activity](#activity) card starts on the day the hub first ran a release with it. An agent's spend in hours the hub didn't hear of
-  (it was down, or couldn't reach the agent, for more than a day) is missing. The breakdown by
-  agent, project and dispatch starts later still, on the day the hub first ran a release with the
-  breakdown, and counts a pull request closed without merging as merged.
+- The [Activity](#activity) card starts on the day the hub first ran a release with it, or the
+  first day the history read from the agents' logs. Hours the hub didn't hear of come back from the
+  logs as whole days, once the agent reports again, while its logs still have them; the hub's own
+  work time of those hours is missing. The dispatch's counts start on the day the hub first ran a
+  release with them, and count a pull request closed without merging as merged.
 - The instance list monitors manually started instances, opens their chat and updates them when
   their machine allows it; it cannot start or stop them. The Issues page starts and stops issue
   jobs through the machines' launchers.

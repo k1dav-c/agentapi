@@ -2492,6 +2492,11 @@ export interface components {
             readonly $schema?: string;
             /** @description Each UTC day with calls, the earliest first, as far back as the logs go and days asks; with before, the calls made before it only. */
             days: components["schemas"]["SpendHistoryDay"][];
+            /**
+             * Format: date-time
+             * @description With from: the start of its hour, from which the days count the calls. AgentAPIs before 6.2 don't take from and leave it out.
+             */
+            from?: string;
             /** @description The scope of the sessions, as the summary's spend has it: AgentAPIs with one scope add up the same sessions. */
             scope: string;
         };
@@ -5402,6 +5407,8 @@ export interface operations {
     "get-spend-history": {
         parameters: {
             query?: {
+                /** @description Count only the calls made from the start of this time's hour on (RFC 3339): a hub passes the first hour it missed. The answer says it back in from. */
+                from?: string;
                 /** @description Count only the calls made in the hours before this time (RFC 3339; it counts from the start of its hour): a hub passes the first hour it recorded itself. Missing counts every call. */
                 before?: string;
                 /** @description How many UTC days to go back, today included. */

@@ -1,5 +1,44 @@
 # Changelog
 
+## Unreleased
+
+### Upgrading
+
+- The hub database moves to schema 6: the Activity card's ledger moves into the usage history
+  (counted only where the history has nothing of its own, so nothing counts twice), and tables keep
+  the protocol drift and the launchers' latest figures. The hub copies the database first as
+  `hub-<UTC time>-before-v6.db`; a hub before 6.2 refuses the new schema, so to go back restore
+  that copy.
+
+### Features
+
+- Hub: the overview's Limits, Trends and Activity cards follow the hub's event stream (`limits`,
+  `usage`, `activity` and `drift` events, coalesced) instead of polling: a limit shows within
+  about 10 seconds, Trends and Activity within a minute. A page on an older hub keeps polling.
+- Hub: the Protocol drift card and the launchers' "all sessions" figures survive a restart; drift
+  counts are the last 30 days', across the instances' restarts.
+- Hub: after it missed a scope for more than a day (the hub was down or couldn't reach it), the hub
+  fills in the missing days from the instance's or launcher's session logs (`GET /spend/history`
+  takes `from`), without overwriting hours it recorded.
+
+### Bug fixes
+
+- Hub: the Activity card and the year in review read the usage history, so they include backfilled
+  days, the last 48 hours and work under way, and the launchers' sessions outside Tendyard.
+- Hub: the last span of work before the hub stops is recorded.
+- Hub: the Spend and Tokens cards say how many agents report spend and how many spent this week
+  ("5 of 9 agents report spend; 3 spent this week").
+- Hub: an instance older than 6.1 that can't fill in earlier usage logs it once at Debug, with one
+  Info line counting them, and is asked again only after it restarts or updates.
+
+### Internal
+
+- `lib/hub/activity` keeps no ledger of its own: it reads `lib/hub/usage` and keeps the dispatch's
+  counts; a golden test replays a year of 6.1 ledger events and checks the same answers. New
+  package `lib/hub/fleetdrift`.
+- The Claude Code and Codex protocol fixtures are recorded again; replay checks the account
+  identity, and `CheckFixture` fails a fixture that names the signed-in account or its plan.
+
 ## v6.1.0
 
 ### Upgrading

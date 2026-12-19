@@ -12,14 +12,16 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/coder/agentapi/lib/hub/usage"
 	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/jsonapi"
 )
 
 // The year in review (GET /api/wrapped): the hub's activity of a year,
 // summed up for the page's card. The days and their totals are those of
-// GET /api/activity (activity.totals); the agents, projects and dispatch
-// come from the breakdown (activity_by.go), which began later.
+// GET /api/activity (activity.totals); the agents and projects come from
+// the usage history's breakdown (usage.Breakdown), the dispatch's from its
+// counts (dispatch.go).
 
 const (
 	// wrappedProjects is how many projects the year in review lists.
@@ -120,6 +122,13 @@ type wrappedDispatch struct {
 	Issues       int64 `json:"issues" doc:"The jobs that started work on an issue (each round once)."`
 	PullRequests int64 `json:"pull_requests" doc:"The pull requests the jobs opened."`
 	Merged       int64 `json:"merged" doc:"The jobs that ended done with a pull request: a pull request closed, which the hub can't tell from merged, or a job stopped from the hub."`
+}
+
+// activityRow is a breakdown key's figures over the days counted.
+type activityRow struct {
+	work  int64
+	usd   float64
+	count int64
 }
 
 // wrappedInput is what summarizeYear sums up.
@@ -250,9 +259,9 @@ func roundUSD(usd float64) float64 {
 }
 
 // wrapped is the year in review of year in loc at now, with the spans of
-// work going on (ongoing, as days has them). Its days are those of
-// January 1st to December 31st or today, from the first the hub kept.
-func (a *Activity) wrapped(loc *time.Location, year int, now time.Time, ongoing map[string]time.Time) wrappedBody {
+// work going on (working). Its days are those of January 1st to December
+// 31st or today, from the first the hub kept.
+func (a *Activity) wrapped(loc *time.Location, year int, now time.Time, working map[string]usage.Working) (wrappedBody, error) {
 	local := now.In(loc)
 	today := local.Format(time.DateOnly)
 	last := time.Date(year, time.December, 31, 0, 0, 0, 0, loc)
@@ -263,7 +272,10 @@ func (a *Activity) wrapped(loc *time.Location, year int, now time.Time, ongoing 
 	if last.Year() == year {
 		n = last.YearDay()
 	}
-	days, earliest := a.totals(loc, time.Date(year, time.January, 1, 0, 0, 0, 0, loc), n, now, ongoing)
+	days, earliest, err := a.totals(loc, time.Date(year, time.January, 1, 0, 0, 0, 0, loc), n, now, working)
+	if err != nil {
+		return wrappedBody{}, err
+	}
 	since := earliest.In(loc).Format(time.DateOnly)
 	first := slices.IndexFunc(days, func(d activityDay) bool { return d.Date >= since })
 	if first < 0 {
@@ -271,19 +283,31 @@ func (a *Activity) wrapped(loc *time.Location, year int, now time.Time, ongoing 
 	}
 	days = days[first:]
 	in := wrappedInput{year: year, timeZone: loc.String(), today: today, since: since, days: days, by: map[string]activityRow{}}
+	from, to := "", ""
 	if len(days) > 0 {
-		in.by, in.bySince = a.breakdown(loc, days[0].Date, days[len(days)-1].Date)
-	} else {
-		// No day counted: only when the breakdown began.
-		_, in.bySince = a.breakdown(loc, "", "")
+		from, to = days[0].Date, days[len(days)-1].Date
 	}
-	return summarizeYear(in)
+	// With no day counted, only when the breakdown began.
+	sums, bySince, err := a.usage.Breakdown(loc, from, to, now, working)
+	if err != nil {
+		return wrappedBody{}, err
+	}
+	in.bySince = bySince
+	if len(days) > 0 {
+		for key, s := range sums {
+			in.by[key] = activityRow{work: s.WorkSeconds, usd: s.USD}
+		}
+		for key, count := range a.Counts.sums(loc, from, to) {
+			in.by[key] = activityRow{count: count}
+		}
+	}
+	return summarizeYear(in), nil
 }
 
 // getWrapped answers GET /api/wrapped: the year in review of ?year= (the
 // current one by default, none later) in the time zone ?tz= names
 // (timeZone).
-func (a *Activity) getWrapped(w http.ResponseWriter, r *http.Request, ongoing Ongoing) {
+func (a *Activity) getWrapped(w http.ResponseWriter, r *http.Request, ongoing usage.Ongoing) {
 	query := r.URL.Query()
 	loc, ok := timeZone(w, query)
 	if !ok {
@@ -299,5 +323,10 @@ func (a *Activity) getWrapped(w http.ResponseWriter, r *http.Request, ongoing On
 		}
 		year = n
 	}
-	jsonapi.Write(w, http.StatusOK, a.wrapped(loc, year, now, working))
+	body, err := a.wrapped(loc, year, now, working)
+	if err != nil {
+		jsonapi.WriteStatus(w, http.StatusInternalServerError, fmt.Sprintf("read the usage history: %v", err))
+		return
+	}
+	jsonapi.Write(w, http.StatusOK, body)
 }

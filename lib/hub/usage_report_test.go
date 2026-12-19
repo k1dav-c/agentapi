@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -91,4 +92,40 @@ func TestHubTakesALaunchersUsageReport(t *testing.T) {
 	assert.True(t, usage.Machines[0].Scopes[0].Outside)
 	assert.Equal(t, 1.5, usage.Machines[0].Scopes[0].WeekUSD)
 	assert.Equal(t, http.StatusUnauthorized, request(t, http.MethodGet, hubURL+"/api/usage/machines", "", nil, nil), "for signed-in users")
+}
+
+// The launchers' figures of the machines' scopes survive a restart of the
+// hub.
+func TestHubKeepsLaunchersFiguresAcrossRestart(t *testing.T) {
+	statePath := filepath.Join(t.TempDir(), "instances.json")
+	hubURL := startHubWith(t, following(statePath), true).URL
+	keyA, _ := joinMachine(t, hubURL, "", "dev-a")
+	report := hostapi.UsageReport{Machine: "dev-a", Scopes: []hostapi.UsageScope{{
+		Scope: "abc", Agent: "claude", Directory: "scratch", DayUSD: 1.5, WeekUSD: 4, WeekTokens: instanceapi.SummaryTokens{Input: 10, Total: 10},
+	}}}
+	status, _ := reportUsage(t, hubURL, keyA, report)
+	require.Equal(t, http.StatusOK, status)
+
+	type machineUsage struct {
+		Machines []struct {
+			Machine string `json:"machine"`
+			Scopes  []struct {
+				Scope      string                    `json:"scope"`
+				DayUSD     float64                   `json:"day_usd"`
+				WeekUSD    float64                   `json:"week_usd"`
+				WeekTokens instanceapi.SummaryTokens `json:"week_tokens"`
+			} `json:"scopes"`
+		} `json:"machines"`
+	}
+	stopHub(t, hubURL)
+	again := startHubWith(t, following(statePath), false)
+	var usage machineUsage
+	require.Equal(t, http.StatusOK, request(t, http.MethodGet, again.URL+"/api/usage/machines", hubToken, nil, &usage))
+	require.Len(t, usage.Machines, 1)
+	require.Len(t, usage.Machines[0].Scopes, 1, "before the launcher reports again")
+	scope := usage.Machines[0].Scopes[0]
+	assert.Equal(t, "abc", scope.Scope)
+	assert.Equal(t, 1.5, scope.DayUSD)
+	assert.Equal(t, 4.0, scope.WeekUSD)
+	assert.Equal(t, 10, scope.WeekTokens.Input)
 }

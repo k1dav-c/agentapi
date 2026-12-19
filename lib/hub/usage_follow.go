@@ -16,8 +16,8 @@ import (
 )
 
 // The usage history (lib/hub/usage) takes the store's changes through
-// these, as the activity does, and reads an instance's earlier days
-// through fetchSpendHistory.
+// these, and reads an instance's earlier days, and those of the hours the
+// hub missed, through fetchSpendHistory.
 
 // maxSpendHistory bounds the answer of an instance's GET /spend/history:
 // two years of days, each split by a few models, is far less.
@@ -27,6 +27,7 @@ const maxSpendHistory = 16 << 20
 func subjectOf(i *Instance) usage.Subject {
 	return usage.Subject{
 		ID: i.ID, ServerID: i.ServerID, Name: i.Name, Machine: strings.TrimSpace(i.Hostname), Group: i.Group, Agent: i.AgentType,
+		Version: i.Version,
 	}
 }
 
@@ -67,9 +68,10 @@ func (s *store) workingNow() (time.Time, map[string]usage.Working) {
 	return s.clock.Now(), working
 }
 
-// fetchSpendHistory reads GET /spend/history?before= of the instance id,
-// where the hub follows it, with the token it sends it.
-func (h *Hub) fetchSpendHistory(ctx context.Context, id string, before time.Time) (instanceapi.SpendHistory, error) {
+// fetchSpendHistory reads GET /spend/history?from=&before= of the
+// instance id, where the hub follows it, with the token it sends it; from
+// is left out when zero.
+func (h *Hub) fetchSpendHistory(ctx context.Context, id string, from, before time.Time) (instanceapi.SpendHistory, error) {
 	var history instanceapi.SpendHistory
 	instance, ok := h.store.get(id)
 	if !ok {
@@ -84,6 +86,9 @@ func (h *Hub) fetchSpendHistory(ctx context.Context, id string, before time.Time
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
 	query := url.Values{"before": {before.UTC().Format(time.RFC3339)}}
+	if !from.IsZero() {
+		query.Set("from", from.UTC().Format(time.RFC3339))
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, instance.URL+"/spend/history?"+query.Encode(), nil)
 	if err != nil {
 		return history, err
@@ -96,8 +101,11 @@ func (h *Hub) fetchSpendHistory(ctx context.Context, id string, before time.Time
 		return history, fmt.Errorf("unreachable: %w", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode == http.StatusNotFound {
+		// An instance before 6.1.
+		return history, usage.ErrNoHistory
+	}
 	if resp.StatusCode != http.StatusOK {
-		// An instance before 6.1 answers 404.
 		return history, fmt.Errorf("GET /spend/history: %s", resp.Status)
 	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxSpendHistory+1))

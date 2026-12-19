@@ -154,6 +154,25 @@ type Limits struct {
 	pruned   time.Time
 	dirty    dirty
 	marker   *hubdb.Marker
+	// notify is told of a change the answers show (Notify).
+	notify func()
+}
+
+// Notify has the limits call f after a change their answers show (an
+// account's identity, users or windows; not its last-seen time alone),
+// under their lock: f must not block or call into the limits. Set it before
+// the limits are used.
+func (l *Limits) Notify(f func()) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.notify = f
+}
+
+// shownLocked tells of a change the answers show. Caller holds l.mu.
+func (l *Limits) shownLocked() {
+	if l.notify != nil {
+		l.notify()
+	}
 }
 
 func empty() *Limits {
@@ -269,6 +288,9 @@ func (l *Limits) Observe(i instanceapi.WebhookInstance, connected bool, summary 
 		// thing it said connected.
 		l.reported[i.ID] = next
 	}
+	if written {
+		l.shownLocked()
+	}
 	if written || a.seen.Sub(a.saved) >= seenEvery {
 		l.dirty.accounts[a.id] = struct{}{}
 		a.saved = a.seen
@@ -374,6 +396,7 @@ func (l *Limits) leaveLocked(id string) {
 			delete(a.users, id)
 			l.dirty.accounts[accountID] = struct{}{}
 			l.changedLocked()
+			l.shownLocked()
 		}
 	}
 }
@@ -418,6 +441,9 @@ func (l *Limits) pruneLocked(now time.Time) {
 			l.dirty.accounts[id] = struct{}{}
 			changed = true
 		}
+	}
+	if changed {
+		l.shownLocked()
 	}
 	if changed || l.dirty.pruneBefore.IsZero() {
 		l.dirty.pruneBefore = before

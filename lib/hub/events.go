@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/coder/agentapi/lib/dispatch"
+	"github.com/coder/agentapi/lib/hub/fleetdrift"
 	"github.com/coder/agentapi/lib/sse"
 )
 
@@ -42,6 +43,17 @@ type hubEvents struct {
 	// Backup is how the snapshots of the hub's database go, at first and
 	// after each snapshot; a hub that takes none sends none.
 	Backup backupStatus `json:"backup"`
+	// Limits, Usage and Activity say that the accounts' limits, the usage
+	// history (or the launchers' figures) and the activity changed: at
+	// first, then at most every 10 s, 30 s and a minute, and on each hour.
+	// The overview's cards read them again; a hub before 6.2 sends none,
+	// and the cards read them on a timer.
+	Limits   changedEvent `json:"limits"`
+	Usage    changedEvent `json:"usage"`
+	Activity changedEvent `json:"activity"`
+	// Drift is the protocol drift the hub kept, whole, at first and at most
+	// every 30 s after a change; a hub before 6.2 sends none.
+	Drift fleetdrift.FleetDrift `json:"drift"`
 }
 
 // streamEvents sends the browser the instances and the hub's version
@@ -49,7 +61,9 @@ type hubEvents struct {
 // instance, with the instance, removed, with its ID, or favorites, with
 // all of them; with the dispatch, its machines and jobs (dispatch) at
 // first and after each change; with backups, how they go (backup) at
-// first and after each snapshot.
+// first and after each snapshot; that the overview's limits, usage and
+// activity changed (limits, usage, activity), and the drift (drift), at
+// first and as they change (live.go).
 func (h *Hub) streamEvents(w http.ResponseWriter, r *http.Request) {
 	if _, ok := w.(http.Flusher); !ok {
 		http.Error(w, "streaming unsupported", http.StatusInternalServerError)
@@ -116,6 +130,31 @@ func (h *Hub) streamEvents(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// The overview's topics; their first events say that the hub sends
+	// them (a page reads on a timer without), and have a page that
+	// reconnects read again what it missed. A page before 6.2 doesn't
+	// listen for them.
+	limitsCh, cancelLimits := h.live.limits.subscribe()
+	defer cancelLimits()
+	usageCh, cancelUsage := h.live.usage.subscribe()
+	defer cancelUsage()
+	activityCh, cancelActivity := h.live.activity.subscribe()
+	defer cancelActivity()
+	driftCh, cancelDrift := h.live.drift.subscribe()
+	defer cancelDrift()
+	sendChanged := func(event string) bool { return send(event, changedEvent{Time: h.clock.Now()}) }
+	sendDrift := func() bool {
+		data, err := h.drift.JSON()
+		return err == nil && sendRaw("drift", data)
+	}
+	for _, event := range []string{"limits", "usage", "activity"} {
+		if !sendChanged(event) {
+			return
+		}
+	}
+	if !sendDrift() {
+		return
+	}
 	heartbeat := h.clock.NewTicker(hubHeartbeat, "hub", "browser heartbeat")
 	defer heartbeat.Stop()
 	for {
@@ -132,6 +171,22 @@ func (h *Hub) streamEvents(w http.ResponseWriter, r *http.Request) {
 			}
 		case <-board:
 			if !sendBoard(h.config.Dispatch) {
+				return
+			}
+		case <-limitsCh:
+			if !sendChanged("limits") {
+				return
+			}
+		case <-usageCh:
+			if !sendChanged("usage") {
+				return
+			}
+		case <-activityCh:
+			if !sendChanged("activity") {
+				return
+			}
+		case <-driftCh:
+			if !sendDrift() {
 				return
 			}
 		case event, ok := <-ch:

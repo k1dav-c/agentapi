@@ -273,7 +273,8 @@ func Check(data []byte, extra ...string) []Finding {
 
 // CheckFixture is Check for a fixture, plus the environment of each line
 // the CLI wrote: lists of what the user installed must be empty or
-// generic (see normalizeEnvironment).
+// generic, and the signed-in account's values (but its kind), plan and
+// tier REDACTED (see normalizeEnvironment).
 func CheckFixture(data []byte, extra ...string) []Finding {
 	out := Check(data, extra...)
 	for i, raw := range strings.Split(string(data), "\n") {

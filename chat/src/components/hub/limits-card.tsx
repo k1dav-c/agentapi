@@ -32,9 +32,11 @@ import {
 import {formatResetIn, USAGE_TONE_FILL, type UsageTone} from "@/lib/usage";
 import {cn} from "@/lib/utils";
 import {useHubTime} from "./clock";
+import {useLiveCount, useLiveRefresh} from "./live";
 import {FoldHeading, type Fold} from "./overview-cards";
 
-// How often the card reads the limits again while it shows.
+// How often the card reads the limits again from a hub before 6.2, which
+// doesn't say when they change.
 const REFRESH_MS = 60 * 1000;
 
 // The stroke of a window's line in each tone, as its bar's fill.
@@ -44,31 +46,16 @@ const TONE_STROKE: Record<UsageTone, string> = {
   danger: "stroke-destructive",
 };
 
-// useAccountLimits reads the accounts' limits now, every REFRESH_MS, and
-// when the page comes back into view.
+// useAccountLimits reads the accounts' limits now and after each of the
+// hub's limits events (useLiveRefresh).
 export function useAccountLimits(root: string): {accounts?: AccountLimits[]; error?: string} {
   const [state, setState] = useState<{accounts?: AccountLimits[]; error?: string}>({});
-  const load = useCallback(async () => {
-    try {
-      setState({accounts: await fetchAccountLimits(root)});
-    } catch (error) {
-      setState((last) => ({...last, error: error instanceof Error ? error.message : String(error)}));
-    }
+  const load = useCallback(() => {
+    fetchAccountLimits(root)
+      .then((accounts) => setState({accounts}))
+      .catch((error: unknown) => setState((last) => ({...last, error: error instanceof Error ? error.message : String(error)})));
   }, [root]);
-  useEffect(() => {
-    void load();
-    const timer = setInterval(() => void load(), REFRESH_MS);
-    const onVisible = () => {
-      if (document.visibilityState === "visible") void load();
-    };
-    window.addEventListener("focus", onVisible);
-    document.addEventListener("visibilitychange", onVisible);
-    return () => {
-      clearInterval(timer);
-      window.removeEventListener("focus", onVisible);
-      document.removeEventListener("visibilitychange", onVisible);
-    };
-  }, [load]);
+  useLiveRefresh("limits", load, REFRESH_MS);
   return state;
 }
 
@@ -211,10 +198,12 @@ function WindowBar({window, now}: {window: AccountLimitWindow; now: number}) {
   );
 }
 
-// AccountHistory reads the account's samples once opened, and draws each
-// window's line over the last HISTORY_DAYS days.
+// AccountHistory reads the account's samples once opened, and again after
+// each of the hub's limits events, and draws each window's line over the
+// last HISTORY_DAYS days.
 function AccountHistory({id, root, account, windows, now}: {id: string; root: string; account: AccountLimits; windows: AccountLimitWindow[]; now: number}) {
   const [state, setState] = useState<{history?: AccountLimitHistory; error?: string}>({});
+  const changes = useLiveCount("limits");
   useEffect(() => {
     let live = true;
     fetchLimitHistory(root, account.id)
@@ -223,7 +212,7 @@ function AccountHistory({id, root, account, windows, now}: {id: string; root: st
     return () => {
       live = false;
     };
-  }, [root, account.id]);
+  }, [root, account.id, changes]);
   return (
     <div id={id} className="mt-3 grid gap-x-6 gap-y-3 border-t pt-3 sm:grid-cols-2 lg:grid-cols-3">
       {state.error && <p className="text-sm text-muted-foreground">Couldn&apos;t read the history: {state.error}</p>}
