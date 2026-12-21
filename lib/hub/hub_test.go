@@ -461,6 +461,13 @@ func sign(body []byte, secret string, at time.Time) (string, string) {
 
 func postEvent(t *testing.T, hubURL string, event map[string]any, secret string, at time.Time) int {
 	t.Helper()
+	_, status := postEventBody(t, hubURL, event, secret, at)
+	return status
+}
+
+// postEventBody is postEvent with the hub's answer.
+func postEventBody(t *testing.T, hubURL string, event map[string]any, secret string, at time.Time) ([]byte, int) {
+	t.Helper()
 	// As an instance of this machine sends it: the hub takes an event for
 	// an instance it knows only from that instance's machine.
 	if instance, ok := event["instance"].(map[string]any); ok {
@@ -478,8 +485,9 @@ func postEvent(t *testing.T, hubURL string, event map[string]any, secret string,
 	req.Header.Set("X-AgentAPI-Signature-256", signature)
 	resp, err := http.DefaultClient.Do(req)
 	require.NoError(t, err)
+	answer, _ := io.ReadAll(resp.Body)
 	_ = resp.Body.Close()
-	return resp.StatusCode
+	return answer, resp.StatusCode
 }
 
 // Only signed, recent events count: an event names the URL the hub sends

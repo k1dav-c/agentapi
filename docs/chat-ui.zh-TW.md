@@ -615,6 +615,9 @@ agent 一再結束、Tendyard 已放棄重新啟動時，也用這個按鈕重�
 **Turn off** 清除網址。透過 `--webhook-events` 單獨選取的事件，例如 `task.completed`，即使未涵蓋
 整個群組，也會列出並保留。事件與格式見 [Webhook](api.zh-TW.md#webhook)。
 
+webhook 送往 hub 時，實例也會每 5 分鐘把聊天頁的[使用情形](hub.zh-TW.md#使用情形)送給它：
+依日期、裝置和框架計數用過的功能和顯示過的錯誤，絕不含文字。沒有 hub 時，聊天頁什麼都不記錄。
+
 <a id="lineage"></a>
 
 ## Lineage 顯示各 subagent 做了什麼

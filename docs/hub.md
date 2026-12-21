@@ -542,6 +542,48 @@ it first and last saw each key, for 30 days after it was last seen. So the card 
 the hub or of the agents, and an agent the hub forgets takes its drift with it. A hub before 6.2
 shows only what the instances report now.
 
+### Insights
+
+The **Insights** card, below Protocol drift, shows which features of the chat and the hub's page
+people use and where they get stuck, for the last 7, 30 or 90 days. It knows no user: the pages
+and the instances count events, and the hub keeps the counts. It shows:
+
+- the features by use, with how much of it was on a phone, and the features nobody used in the
+  range (from the list of events below);
+- each dialog's funnel: how often it opened, and how often it ended done, cancelled or failed;
+- how long approvals, questions and plans waited for an answer (p50 and p90), in all and by the
+  device of the chat that answered, with how they were answered;
+- the errors the pages showed and the calls that failed, by a short code;
+- what the instances saw of their agents: usage-limit stops, failed turns, errors, restarts,
+  logins and failed updates;
+- the share of phone and desktop, and of the chat in the hub's frame or on its own.
+
+**CSV** downloads every row of the range: a day, an event and its properties, the count, and for
+the waits the sum and p50 and p90 of the durations.
+
+What is recorded is a fixed list of events, each a name and a few small values: the page's device
+(`phone` or `desktop`, by its width and pointer), whether the chat runs in the hub's frame, the
+agent type, a result (`done`, `cancel`, `error`, `approve`, `deny`, `answer`), a variant from the
+event's own short list (such as `queued` for a message sent into the queue, or `pdf` for a
+preview), an error code from a fixed list (`network`, `refused`, `server`, `conflict`, `busy`,
+`download`, ...) and, for a request's wait, its duration. The list, with what each event means, is
+`Vocabulary` in [`lib/insights/vocab.go`](../lib/insights/vocab.go); the hub and the instances
+refuse any other event, property or value. Never recorded: who did it (no user, account, browser or
+device ID), prompts, messages, answers, file names or paths, repositories, session titles, URLs,
+addresses, tokens or error texts.
+
+The chat sends its events to its instance (`POST /insights`, through the hub's proxy when framed)
+every 30 seconds and when the page is hidden; the instance adds what it sees of its agent, counts
+them by day and sends the counts to its hub every 5 minutes, signed like its other events
+(`insights.batch`). An instance without a hub keeps nothing and tells its chat, which stops
+sending. The hub's page sends its own events to the hub. The hub keeps the counts by UTC day for
+90 days in its database; nothing goes anywhere else.
+
+**Insights** in the hub's settings turns them off (they are on by default). Off, the hub drops what
+the pages and instances send and tells them: the pages stop sending, and each instance drops what it
+records until the hub takes insights again (it asks with each batch). The counts kept stay until
+they are 90 days old. A hub before 6.3 has no insights; its instances keep nothing.
+
 ### Versions
 
 ![The Tendyard versions the agents run, on which machines, and how to update the older ones](screenshots/hub-versions.png)
@@ -859,7 +901,7 @@ for the task ([Updating from the hub](#updating-from-the-hub)).
 
 Favorites are prompts you send often, kept on the hub. The gear in the header opens **Hub
 settings** at its **Favorites** tab (the others are [Providers](#model-providers),
-[GitHub](#github-settings) and [Push](#push)), which lists them, and adds, edits, deletes and moves them up and
+[GitHub](#github-settings), [Machines](#machines), [Push](#push) and [Insights](#insights)), which lists them, and adds, edits, deletes and moves them up and
 down. Each has a prompt of up to 20,000 characters and an optional title of up to 100; without a
 title, its first line names it. The hub keeps up to 100. A change is saved at once, and every page
 signed in to the hub shows it, so your phone and desktop have the same favorites. **Undo** brings
@@ -1661,7 +1703,7 @@ with a key of its own or the shared secret.
 
 | Endpoint | Description |
 | --- | --- |
-| `POST /hooks` | Tendyard webhook events; signed with the machine's key (or, while the hub accepts it, the shared secret), no session needed |
+| `POST /hooks` | Tendyard webhook events; signed with the machine's key (or, while the hub accepts it, the shared secret), no session needed. An `insights.batch` is answered `{"enabled"}`, whether the hub took its [insights](#insights) |
 | `POST /api/machines/enroll` | `{"code", "machine", "public_key"}` trades a join code for a machine key: the hub answers its own `public_key` and the key's `fingerprint`, and both sides derive the key (`agentapi hub join --code`). No session needed; 403 for a code that is unknown, used, expired or for another machine |
 | `POST /api/machines/rotate` | `{"machine", "public_key"}`, signed with the machine's current key, gives it a new one, as `enroll` answers (`agentapi hub rotate`) |
 | `GET /api/machines` | The [machines](#machines): `{"machines": [{"name", "state", "fingerprint", "issued_at", "revoked_at", "last_used", "usage_reported_at"}], "shared_secret"}`, `state` `own_key`, `shared_secret` or `revoked`; `shared_secret` is `accepted`, `refused` or `none` (a hub without `--secret`) |
@@ -1685,7 +1727,7 @@ with a key of its own or the shared secret.
 | `POST /api/providers/prices` | Gets OpenRouter's list again and has the providers without models list theirs, then answers as `GET /api/providers`; OpenRouter failing is in `prices.error`. 409 for a hub that doesn't look prices up |
 | `GET /api/providers/openrouter?q=` | The OpenRouter models of the hub's copy whose ID or name has every word of `q`, at most 50: `{"models": [{"id", "name", "price"}], "fetched_at"}` |
 | `POST /api/providers/sync` | A Tendyard instance gets the providers with their keys and their models' prices, sealed with its machine's key: `{"sealed", "nonce", "proof"}`, `proof` binding `sealed` to the request's `nonce`. The request names its `machine`, and is signed with that machine's key as events are, no session needed |
-| `GET /api/events` | Server-sent events: `instances` (all of them and `hub_version`, as `GET /api/instances` has them) and `favorites` (as `GET /api/favorites` has them), then `instance` (one changed what the page shows, or its work time moved by a minute; when it was last heard of counts only while it is offline), `removed` (`{"id"}`), `favorites` (all of them, after a change), `dispatch` (the [issue dispatch's](#issues) machines and jobs, as `GET /api/hosts` and `GET /api/jobs` have them, at first and after each change), `backup` (how the [snapshots of the database](#storage-backup-and-downgrade) go: `last`, and `failing_since` and `error` while they fail, at first and after each snapshot; none with `--backup-interval 0`), `limits`, `usage` and `activity` (`{"time"}`: the [usage limits](#usage-limits), the usage history or the launchers' figures, and the [activity](#activity) changed; read them again. At first, then at most every 10 s, 30 s and a minute, and each hour), `drift` (the [protocol drift](#protocol-drift) the hub kept: `entries`, each with `instance_id`, `kind`, `agent`, `version`, `key`, `count`, `first_seen` and `last_seen`, at first and at most every 30 s after a change) and a `heartbeat` every 15 s. A browser that stops reading the stream for 30 s loses it |
+| `GET /api/events` | Server-sent events: `instances` (all of them and `hub_version`, as `GET /api/instances` has them) and `favorites` (as `GET /api/favorites` has them), then `instance` (one changed what the page shows, or its work time moved by a minute; when it was last heard of counts only while it is offline), `removed` (`{"id"}`), `favorites` (all of them, after a change), `dispatch` (the [issue dispatch's](#issues) machines and jobs, as `GET /api/hosts` and `GET /api/jobs` have them, at first and after each change), `backup` (how the [snapshots of the database](#storage-backup-and-downgrade) go: `last`, and `failing_since` and `error` while they fail, at first and after each snapshot; none with `--backup-interval 0`), `limits`, `usage` and `activity` (`{"time"}`: the [usage limits](#usage-limits), the usage history or the launchers' figures, and the [activity](#activity) changed; read them again. At first, then at most every 10 s, 30 s and a minute, and each hour), `insights` (`{"enabled", "time"}`: whether the hub takes [insights](#insights), at first, after the switch moved, and at most every 30 s after new counts), `drift` (the [protocol drift](#protocol-drift) the hub kept: `entries`, each with `instance_id`, `kind`, `agent`, `version`, `key`, `count`, `first_seen` and `last_seen`, at first and at most every 30 s after a change) and a `heartbeat` every 15 s. A browser that stops reading the stream for 30 s loses it |
 | `GET /api/hosts` | The machines whose launchers report: their agents, repositories, jobs and room, and whether each is `online` |
 | `DELETE /api/hosts/{name}` | Forgets a machine and the launcher token the hub pinned its name to, so a launcher with a new token can join under the name. 409 while the machine is online (`host_online`) or has a job that works (`host_busy`): stop its jobs first; 404 for a machine the hub doesn't have |
 | `POST /api/jobs/clear` | Forgets the ended jobs of `{"keys": [...]}` (at most 1,000): done, or stopped and no longer on their machine; the others stay. Answers `{"cleared": [...]}`, the keys it forgot |
@@ -1699,6 +1741,9 @@ with a key of its own or the shared secret.
 | `GET /api/accounts/limits/{id}?days=` | An account's samples over the last `days` days (1 to 30, 14 by default): `{"id", "days", "windows": [{"id", "label", "samples": [{"observed_at", "used_percent", "resets_at", "status"}]}]}`, the oldest first, starting with the last sample before those days. A window's value holds until its next sample, or until its `resets_at` when that comes first. 400 for a count it doesn't take, 404 for an account the hub doesn't have |
 | `GET /api/wrapped?year=&tz=` | The year in review: the [activity](#activity) of `year` (the current one in `tz` by default; 1970 to the current one) in the time zone `tz` names, as `GET /api/activity` counts it, from January 1st or `since`, whichever is later (`from`), to December 31st or today (`to`; both empty for a year before `since`): `{"year", "time_zone", "from", "to", "since", "breakdown_since", "work_seconds", "usd", "tokens", "active_days", "longest_streak": {"days", "from", "to"}, "current_streak", "best_month": {"month", "work_seconds"}, "best_weekday": {"weekday", "work_seconds"}, "busiest_day": {"date", "work_seconds"}, "months": [{"work_seconds", "usd"}, …12], "weekdays": [{"work_seconds"}, …7, Sunday first], "days": [{"date", "work_seconds"}, …], "agents": [{"agent", "work_seconds", "usd"}, …], "projects": [{"name", "work_seconds", "usd"}, …5], "instances", "dispatch": {"issues", "pull_requests", "merged"}}`. A day with work is active; `current_streak` runs up to today, or yesterday while today has none (0 for a year past); ties go to the earliest; `best_month`, `best_weekday` and `busiest_day` are `null` without work. `agents`, `projects` (the five with the most work) and `instances` (the projects with work) come from the usage history, which has them from `breakdown_since` (empty before any), each hour in its local day; `dispatch` from the dispatch's counts, whose UTC days count in the local day of their noon. `merged` counts the jobs that ended done with a pull request: the hub can't tell a merged pull request from a closed one. 400 for a year or time zone it doesn't take |
 | `GET /api/usage/history?range=&by=&tz=&format=` | The [usage history](#trends) of each day of `range` (`7d`, `30d`, `90d` or `365d`, the last days with today; `month` or `year`, this one; `30d` by default) in the time zone `tz` names (UTC by default), split by `by` (`agent`, `type`, `machine`, `provider`, `model` or `group`; none by default): `{"range", "by", "time_zone", "from", "to", "since", "totals", "series": [{"key", "label", "machine", "usd", "tokens", "work_seconds"}, …], "days": [{"date", "usd", "tokens", "work_seconds", "series": [{"key", "usd", "tokens", "work_seconds"}, …]}, …]}`, `tokens` as in `GET /api/activity`. `series` has the most spent first; `since` is the first day the hub has any usage of. `work_seconds` isn't split by `provider` or `model`. `format=csv` answers the same as CSV (`text/csv`, an attachment): `date`, the `by` key and its `label`, `usd`, `input_tokens`, `output_tokens`, `cache_write_tokens`, `cache_read_tokens`, `total_tokens`, `work_seconds`, a row for each series of each day with any (each day without `by`). 400 for a range, split, time zone or format it doesn't take; 404 on a hub without a database |
+| `GET /api/insights?range=&format=` | The [insights](#insights) of `range` (`7d`, `30d` or `90d`, the last days with today, in UTC; `30d` by default): `{"enabled", "range", "from", "to", "total", "devices", "framing", "features": [{"name", "surface", "count", "phone", "desktop"}], "unused": [{"name", "surface"}], "funnels": [{"dialog", "opened", "done", "cancelled", "failed"}], "waits": [{"kind", "by", "count", "p50_ms", "p90_ms", "approve", "deny", "answer", "cancel"}], "errors": [{"name", "surface", "variant", "error", "count"}], "friction": [{"name", "variant", "error", "count"}]}`. `format=csv` answers every row of the range as CSV: `date`, `event`, `surface`, `device`, `framed`, `agent`, `result`, `variant`, `error`, `count`, `sum_ms`, `p50_ms`, `p90_ms`. 400 for a range or format it doesn't take |
+| `POST /api/insights` | The hub's page's events: `{"events": [{"name", "device", "variant", "result", "error", "agent"}, …]}`, at most 200, each one of the vocabulary's with only what it allows; answers `{"enabled"}`, false when the insights are off (it dropped them). 400 for an event, property or value outside the vocabulary, or a field it doesn't know |
+| `PUT /api/insights/settings` | `{"enabled"}` turns the insights on or off; answers `{"enabled", "time"}` |
 | `GET /api/usage/machines` | What each machine's launcher last reported ([Spend](#spend)): `{"machines": [{"machine", "reported_at", "scopes": [{"scope", "agent", "directory", "outside", "day_usd", "week_usd", "day_tokens", "week_tokens"}, …]}, …]}`, the scopes with spend or tokens in the last 7 days from reports of the last 15 minutes; `outside` is a scope no Tendyard instance ever reported |
 | `POST /api/usage/report` | A launcher's usage report, signed with its machine's own key (not the shared secret), no session needed: `{"machine", "scopes": [{"scope", "agent", "directory", "day_usd", "week_usd", "day_tokens", "week_tokens", "hours", "days"}, …]}`, `hours` as the summaries' `spend.hours` (48 of them), `days` as `GET /spend/history`'s. A scope's `days` come with `days_from` when the hub asked with `from`. Answers `{"backfill": [{"scope", "from", "before"}, …], "refused": [scope, …]}`: the scopes whose days before `before` the hub wants (with `from`, those of the hours from it: hours it missed), and those it has of another machine. 401 for a signature not of the machine named, 403 for the shared secret, 409 for a copy |
 | `GET /api/push` | The hub's [push](#push) key, which a browser subscribes with: `{"public_key"}` (VAPID, base64url) |
@@ -1728,7 +1773,7 @@ A refused or failed request answers `{"code": …, "message": …, "error": …}
 | --- | --- | --- |
 | `~/.agentapi/config.yaml` | `agentapi hub join` | The hub's webhook, the machine's key (`webhook-secret`) and name (`hub-machine`) and `allow-update`, read by every `agentapi server` and the launcher |
 | `~/.agentapi/instances/` | `agentapi server` | The Tendyard instances running on this machine, for `join` and `agentapi list` |
-| `~/.agentapi/hub/hub.db` | `agentapi hub serve` | The hub's SQLite database (0600, with `hub.db-wal` beside it while the hub runs; `<name>.db` for `--state <name>.json`): the instances the hub knows, their groups and pins, when each last changed, the spans each worked in the last 7 days, the URL where the hub last read each one's summary, and tokens of the ones added by hand; the [favorites](#favorites); the [usage history](#trends): each scope's spend by provider and model and each instance's work, hour by hour (UTC) for a year and a day and by UTC day for two years, with the [activity](#activity) a hub before 6.2 kept; the dispatch's counts for the year in review; the subscription accounts' [usage limits](#usage-limits), with their email addresses and 30 days of samples; the delivery IDs of the events whose signature still holds; the [issue dispatch's](#issues) machines with their launchers' tokens and its jobs; the GitHub App and its private key; the [model providers](#model-providers) and their keys; the [machines'](#machines) keys and the join codes' hashes; the [push](#push) key (VAPID) and devices; and the copy of OpenRouter's prices |
+| `~/.agentapi/hub/hub.db` | `agentapi hub serve` | The hub's SQLite database (0600, with `hub.db-wal` beside it while the hub runs; `<name>.db` for `--state <name>.json`): the instances the hub knows, their groups and pins, when each last changed, the spans each worked in the last 7 days, the URL where the hub last read each one's summary, and tokens of the ones added by hand; the [favorites](#favorites); the [usage history](#trends): each scope's spend by provider and model and each instance's work, hour by hour (UTC) for a year and a day and by UTC day for two years, with the [activity](#activity) a hub before 6.2 kept; the dispatch's counts for the year in review; the subscription accounts' [usage limits](#usage-limits), with their email addresses and 30 days of samples; the [insights](#insights)' counts by UTC day for 90 days, and whether they are on; the delivery IDs of the events whose signature still holds; the [issue dispatch's](#issues) machines with their launchers' tokens and its jobs; the GitHub App and its private key; the [model providers](#model-providers) and their keys; the [machines'](#machines) keys and the join codes' hashes; the [push](#push) key (VAPID) and devices; and the copy of OpenRouter's prices |
 | `~/.agentapi/hub/backups/` | `agentapi hub serve` | Snapshots of the hub's database, `hub-<UTC time>.db`, and the copies before a schema migration, `hub-<UTC time>-before-v<N>.db` (0600, in a 0700 directory), with the same secrets ([Storage, backup and downgrade](#storage-backup-and-downgrade)) |
 | `~/.agentapi/hub-providers.json` | `agentapi server` | On each machine, beside its config file: the providers the hub last answered, sealed with the machine's key, which stand in at the next start until the hub answers |
 

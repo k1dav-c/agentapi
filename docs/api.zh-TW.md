@@ -395,6 +395,7 @@ Tendyard 會把 JSON 事件 POST 到 `--webhook-url`，例如同時監看多個 
 | `agent.error` | agent 回報錯誤或警告 | `message`、`level`、`time` |
 | `message.created` | 你的訊息，或 agent 的最終訊息 | `id`、`role`、`content`（超過 64 KiB 會截斷並標示 `truncated`）、`time` |
 | `tool.completed` | 工具呼叫回傳結果 | `tool_use_id`、`name`、`input`、`result` 和 `is_error`，各截斷至 4 KiB |
+| `insights.batch` | 每 5 分鐘一次，只送給 hub（有簽章且送 `instance.*` 事件的 webhook），不管 `--webhook-events` 怎麼設 | 上次之後計數的[使用情形](hub.zh-TW.md#使用情形)：`rows`，每列有 UTC 日期 `day`、事件 `name` 和它的 `surface`、`device`、`framed`、`agent`、`result`、`variant`、`error`、次數 `count`，有時間長度的事件另有 `sum_ms` 和 `buckets`。不經過佇列送出；hub 回應 `{"enabled"}` |
 
 每個事件都會註明它來自哪一個實例，讓一個接收端可以分辨多個實例：
 
@@ -561,7 +562,7 @@ hub，或 `agentapi hub join` 寫入的 hub。
 | --- | --- |
 | `POST /interrupt` | 停止執行中的回合 |
 | `GET /requests`、`GET /requests/{id}` | agent 正在等待的請求（核准、提問、計畫），以及最近關閉的請求 |
-| `POST /requests/{id}/respond` | 回覆請求：`option_id`，或以問題為鍵的 `answers`，可另附 `text` |
+| `POST /requests/{id}/respond` | 回覆請求：`option_id`，或以問題為鍵的 `answers`，可另附 `text`。聊天頁會加上 `X-Tendyard-Client: <phone\|desktop>,<framed\|standalone>`，供[使用情形](hub.zh-TW.md#使用情形)統計等待時間 |
 | `GET /settings`、`PUT /settings` | 權限模式、模型、推理強度、[模型供應商](providers.zh-TW.md)和[帳號](agents.zh-TW.md#帳號)，以及可選的值（每個供應商過去一小時的狀況；每個帳號是否登入、用量限制何時重置）；PUT 會修改請求內容中列出的欄位。換帳號會在同一個工作階段上重新啟動 agent（回合進行中回傳 409）；agent 等待登入時只能改帳號，GET 也只列出帳號 |
 | `POST /accounts` | 為 agent（Claude Code、Codex）建立[帳號](agents.zh-TW.md#帳號)，和 `agentapi account add` 一樣，但不會讓它登入或切換過去：回傳帳號、它共用了什麼，以及讓它登入的指令（名稱不合規則或 agent 沒有帳號功能時回傳 400，已存在時回傳 409） |
 | `POST /compact` | 壓縮 agent 的 context（Codex、Pi） |
@@ -606,6 +607,7 @@ hub，或 `agentapi hub join` 寫入的 hub。
 | `GET /handoff`、`POST /handoff/reply` | [Handoff 把待處理請求交給其他用戶端回覆](#人工回覆-api)：agent 在等什麼，以及對它的回覆 |
 | `GET /webhook`、`PUT /webhook` | 讀取或修改 [webhook](#webhook)：網址、事件、secret、心跳和 instance |
 | `POST /webhook/test` | 對 webhook 網址送一次 `webhook.test` 事件，並回傳接收端的回應 |
+| `POST /insights` | 聊天頁的[使用情形](hub.zh-TW.md#使用情形)：`{"events": [{"name", "device", "framed", "variant", "result", "error", "agent"}, …]}`，最多 200 筆，每筆都必須是清單（`lib/insights`）裡的事件，且只帶它允許的內容，絕不含文字。依日期計數，隨下一個 `insights.batch` 送到 hub；回應 `{"enabled"}`，沒有 hub 或 hub 關閉使用情形時為 false（事件已丟棄）。清單以外的事件、屬性或值回 400 |
 | `POST /update`、`DELETE /update` | 把 Tendyard [更新](#透過-api-更新)到最新發行版並原地重新啟動，等 agent 閒置或立刻進行（需要 `--allow-update`）；在重新啟動前取消更新 |
 
 ### 驗證
