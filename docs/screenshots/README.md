@@ -68,6 +68,15 @@ PDF the script writes, two commits and uncommitted changes):
   the hub starts, as it writes the work time. The page names this machine `dev-1` in the accounts
   and the usage history too, each instance's machine as the rows name it.
 
+  The Insights card shows 45 days that no demo lives through, made up from a seeded random walk
+  (fewer at weekends and further back). The chat's and the instances' days come the way instances
+  send them: the script posts an `insights.batch` per day for four stand-in instances on `dev-2`,
+  one per agent type, signed with `dev-2`'s own key, each row a day, an event of the vocabulary and
+  its counts (with the waits' buckets). The hub page's days can't come that way, as the hub counts
+  the page's `POST /api/insights` on the day it comes, so the script writes them into the hub's
+  database before it starts. Today's events are the ones the capture's own clicks send. A few
+  features get none, for the card's unused ones.
+
 [scripts/capture-dispatch.mjs](../../scripts/capture-dispatch.mjs) runs a real `agentapi hub
 serve` on a scratch home directory: it serves the page, signs the browser in, keeps the favorites
 and two model providers, `gateway` (LiteLLM gateway, three models, a key) and `local` (Local vLLM,
@@ -173,6 +182,7 @@ device scale factor of 1.
 | [hub-settings-provider-check.png](hub-settings-provider-check.png) | A new provider's editor after Check connection: reached in about 180 ms with six models, two of them picked to offer |
 | [hub-settings-machines.png](hub-settings-machines.png) | Hub settings at its Machines tab: that the hub still accepts its shared secret, which one machine uses; two machines with keys of their own, one of which reported its usage, one on the shared secret and one revoked, each with Join code and Revoke…, and New join code |
 | [hub-settings-github.png](hub-settings-github.png) | Hub settings at its GitHub tab: the hub's GitHub App, the accounts it is installed on with their repositories, and Choose repositories, App settings on GitHub, Reconnect and Disconnect |
+| [hub-settings-insights.png](hub-settings-insights.png) | Hub settings at its Insights tab: what the insights keep, what they never keep and where, with the Keep insights switch on |
 | [hub-recent.png](hub-recent.png) | The hub's list by the agents' latest changes: the pinned agents, then one list without group headers, the most recent first, and each row's group where it has room |
 | [hub-machines.png](hub-machines.png) | The hub's list By machine in the groups: the pinned agents, then each group with a card per machine: the machine with its version and spend once, a tab per agent with its state's dot, and the picked agent below, one older than the hub |
 | [hub-machines-recent.png](hub-machines-recent.png) | The hub's list By machine in the recent order: the pinned agents, then a card per machine without group headers, the machine of the latest change first, each with the age of that change and the agent that changed last |
@@ -189,6 +199,7 @@ device scale factor of 1.
 | [hub-trends.png](hub-trends.png) | The overview's Trends card: each day's cost over 30 days stacked by agent, two directories outside Tendyard among them, a day's tooltip, the legend and the year's heatmap |
 | [hub-trends-dark.png](hub-trends-dark.png) | The same Trends card in the dark theme |
 | [hub-drift.png](hub-drift.png) | The overview's Protocol drift card: by agent and CLI version, what the CLIs sent that this Tendyard doesn't understand, which agents see it and how often |
+| [hub-insights.png](hub-insights.png) | The overview's Insights card over 30 days: the most used features of the chat and the hub's page split by phone and desktop, the ones nobody used, how the dialogs ended, how long approvals, questions and plans waited by the device that answered, the top errors and the agents' friction |
 | [hub-versions.png](hub-versions.png) | The overview's Versions card: how many agents run each instance version, on which machines, and how to update the older ones |
 | [hub-phone-chat.png](hub-phone-chat.png) | An instance open from the hub on a phone, with the way back to the list and its machine's agents |
 

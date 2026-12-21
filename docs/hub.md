@@ -544,6 +544,8 @@ shows only what the instances report now.
 
 ### Insights
 
+![The Insights card over 30 days: the events, the share of phone and desktop and of the chat in the hub, the most used features split by phone and desktop, the features nobody used, how the dialogs ended, how long approvals, questions and plans waited, the top errors and what got in the agents' way](screenshots/hub-insights.png)
+
 The **Insights** card, below Protocol drift, shows which features of the chat and the hub's page
 people use and where they get stuck, for the last 7, 30 or 90 days. It knows no user: the pages
 and the instances count events, and the hub keeps the counts. It shows:
@@ -578,6 +580,8 @@ them by day and sends the counts to its hub every 5 minutes, signed like its oth
 (`insights.batch`). An instance without a hub keeps nothing and tells its chat, which stops
 sending. The hub's page sends its own events to the hub. The hub keeps the counts by UTC day for
 90 days in its database; nothing goes anywhere else.
+
+![Hub settings at its Insights tab: what the insights keep, what they never keep, where, and the Keep insights switch, on](screenshots/hub-settings-insights.png)
 
 **Insights** in the hub's settings turns them off (they are on by default). Off, the hub drops what
 the pages and instances send and tells them: the pages stop sending, and each instance drops what it
