@@ -9,6 +9,7 @@ import {createHubAPI} from "@/lib/hub-api";
 import {hubLimits} from "@/lib/hub-schema";
 import {useAction} from "@/lib/use-action";
 import {JoinMachine} from "./join-machine";
+import {useHubFunnel} from "./use-funnel";
 import {fieldClass, sectionClass} from "./styles";
 
 
@@ -26,10 +27,18 @@ export function AddInstance({root, open, onOpenChange, onAdded}: {root: string; 
   // A failure shows why not, as the hub said it.
   const {busy, error, run} = useAction();
   const api = useMemo(() => createHubAPI(root), [root]);
+  const funnel = useHubFunnel("hub_add_instance", open);
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
     void run(async () => {
-      const id = await api.addInstance({url: url.trim(), token: token.trim()});
+      let id: string;
+      try {
+        id = await api.addInstance({url: url.trim(), token: token.trim()});
+      } catch (error) {
+        funnel.failed(error);
+        throw error;
+      }
+      funnel.done();
       setURL("");
       setToken("");
       onOpenChange(false);
@@ -37,7 +46,13 @@ export function AddInstance({root, open, onOpenChange, onAdded}: {root: string; 
     });
   };
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) funnel.closing();
+        onOpenChange(next);
+      }}
+    >
       <DialogContent className="max-h-[90dvh] grid-cols-[minmax(0,1fr)] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Add agents</DialogTitle>

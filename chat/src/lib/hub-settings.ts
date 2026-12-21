@@ -14,6 +14,7 @@ import {parseActivityMetric, type ActivityMetric} from "./hub-activity";
 import {parseListWidth} from "./hub-list-width";
 import {parseListOrder, type ListOrder} from "./hub-order";
 import {parseTrendsView, type TrendsView} from "./hub-usage";
+import {parseInsightsRange, type InsightsRange} from "./hub-insights";
 
 // A tab picked on a machine's card: the agent, and when (milliseconds
 // since the epoch); a pick from before the page kept when has none.
@@ -68,6 +69,7 @@ export type HubSettings = {
   overviewFolded: ReadonlySet<string>;
   activityMetric: ActivityMetric;
   trends: TrendsView;
+  insightsRange: InsightsRange;
   notify: boolean;
   push: boolean;
   agents: ReadonlySet<HubAgent>;
@@ -90,6 +92,8 @@ export const hubSettings: {readonly [N in HubSettingName]: Setting<HubSettings[N
   activityMetric: {key: "agentapi.hub.activity-metric", parse: parseActivityMetric, serialize: (value) => value},
   // The Trends card's range, split and measure, as JSON.
   trends: {key: "agentapi.hub.trends", parse: fromJSON(parseTrendsView), serialize: (value) => JSON.stringify(value)},
+  // The Insights card's range, as its name.
+  insightsRange: {key: "agentapi.hub.insights-range", parse: parseInsightsRange, serialize: (value) => value},
   // Whether to notify, as JSON.
   notify: {key: "agentapi.hub.notify", parse: fromJSON((value) => value === true), serialize: (value) => JSON.stringify(value)},
   // Whether the hub pushes to this browser, as JSON.

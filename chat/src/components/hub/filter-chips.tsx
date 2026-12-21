@@ -4,6 +4,7 @@ import type {ReactNode} from "react";
 import {AgentMark} from "@/components/agent-mark";
 import {knownAgentName} from "@/lib/agents";
 import {toggleAgent, type HubAgent, type HubFilter} from "@/lib/hub-filter";
+import {track} from "@/lib/insights";
 import {cn} from "@/lib/utils";
 
 const filters: {id: HubFilter; label: string}[] = [
@@ -58,7 +59,11 @@ export function StatusChips({filter, counts, onChange}: {filter: HubFilter; coun
             active={active}
             count={counts[f.id]}
             attention={f.id === "needs-you" && counts[f.id] > 0}
-            onClick={() => onChange(active && f.id !== "all" ? "all" : f.id)}
+            onClick={() => {
+              const next = active && f.id !== "all" ? "all" : f.id;
+              track("hub.filter", {variant: next});
+              onChange(next);
+            }}
           >
             {f.label}
           </Chip>
@@ -85,7 +90,14 @@ export function AgentChips({
   const any = agents.reduce((sum, agent) => sum + counts[agent], 0);
   return (
     <ChipRow label="Filter by agent">
-      <Chip active={picked.size === 0} count={any} onClick={() => onChange(new Set())}>
+      <Chip
+        active={picked.size === 0}
+        count={any}
+        onClick={() => {
+          track("hub.filter", {variant: "agent"});
+          onChange(new Set());
+        }}
+      >
         Any agent
       </Chip>
       {agents.map((agent) => {
@@ -95,7 +107,10 @@ export function AgentChips({
             key={agent}
             active={active}
             count={counts[agent]}
-            onClick={() => onChange(toggleAgent(picked, agent))}
+            onClick={() => {
+              track("hub.filter", {variant: "agent"});
+              onChange(toggleAgent(picked, agent));
+            }}
           >
             {/* On a disc of the page's color, so the mark shows on a picked chip too. */}
             <span className="-ml-1 flex size-5 items-center justify-center rounded-full bg-background">

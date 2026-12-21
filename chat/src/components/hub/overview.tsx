@@ -13,11 +13,13 @@ import {providerName} from "@/lib/hub-providers";
 import {useHubSetting} from "@/lib/hub-settings";
 import {currentSpend} from "@/lib/hub-spend";
 import {usesOtherProviders} from "@/lib/provider-usage";
+import {track} from "@/lib/insights";
 import {cn} from "@/lib/utils";
 import {ActivityCard} from "./activity-card";
 import {DriftCard} from "./drift-card";
 import {TrendsCard} from "./trends-card";
 import {LimitsCard} from "./limits-card";
+import {InsightsCard} from "./insights-card";
 import {useMachineUsage} from "./use-machine-usage";
 import {useHubTime} from "./clock";
 import {Constellation} from "./brand";
@@ -229,6 +231,7 @@ export function Overview({
   onFilter,
   onAdd,
   onForgetStopped,
+  onInsightsSettings,
 }: {
   root: string;
   instances: HubInstance[];
@@ -246,17 +249,21 @@ export function Overview({
   onFilter: (filter: HubFilter) => void;
   onAdd: () => void;
   onForgetStopped: () => void;
+  // onInsightsSettings opens the hub settings' Insights section.
+  onInsightsSettings?: () => void;
 }) {
   // The cards folded, by key; the browser keeps them.
   const [folded, setFolded] = useHubSetting("overviewFolded");
   const fold = (key: string): Fold => ({
     folded: folded.has(key),
-    onToggle: () =>
+    onToggle: () => {
+      track("hub.card_fold", {variant: folded.has(key) ? "unfold" : "fold"});
       setFolded((previous) => {
         const next = new Set(previous);
         if (!next.delete(key)) next.add(key);
         return next;
-      }),
+      });
+    },
   });
   const machineUsage = useMachineUsage(root);
   const providerNames = useProviderNames(root, instances.some((instance) => usesOtherProviders(currentSpend(instance)?.providers)));
@@ -308,7 +315,10 @@ export function Overview({
             <div key={stat.filter} className="flex min-w-0 flex-col">
               <button
                 type="button"
-                onClick={() => onFilter(stat.filter)}
+                onClick={() => {
+                  track("hub.filter", {variant: stat.filter});
+                  onFilter(stat.filter);
+                }}
                 aria-label={`${counts[stat.filter]} ${stat.label}: show them in the list`}
                 className={cn(
                   "flex items-start justify-between rounded-2xl border bg-card px-4 py-3.5 text-left shadow-xs outline-none transition-shadow hover:shadow-md focus-visible:ring-[3px] focus-visible:ring-ring/50",
@@ -344,6 +354,7 @@ export function Overview({
         <ActivityCard root={root} fold={fold("activity")} />
         <TrendsCard root={root} fold={fold("trends")} providerNames={providerNames} />
         <DriftCard instances={instances} kept={drift} onOpen={onOpen} fold={fold("drift")} />
+        <InsightsCard root={root} fold={fold("insights")} onSettings={onInsightsSettings} />
 
         {needs.length > 0 && (
           <Section title="Needs you" count={needs.length}>

@@ -28,6 +28,9 @@ import {
   type AgentUpdateWhen,
 } from "@/lib/agent-cli";
 import {displayName, type HubInstance} from "@/lib/hub";
+import {insightsAgent} from "@/lib/hub-insights";
+import type {Refused} from "@/lib/hub-updatable";
+import {errorCode, track} from "@/lib/insights";
 import {
   CantUpdate,
   ConfirmOlder,
@@ -174,6 +177,12 @@ export function AgentUpdateDialogBody({
   }
 }
 
+// trackAgentUpdate records how the instance's agent update request went.
+function trackAgentUpdate(instance: HubInstance, answer: {ok: true} | Refused) {
+  const agent = insightsAgent(instance.agent_type);
+  track("hub.agent_update", answer.ok ? {agent, result: "done"} : {agent, result: "error", error: errorCode(answer.status)});
+}
+
 // AgentUpdateDialog confirms an instance's agent update and sends it, or
 // shows why it can't.
 export function AgentUpdateDialog({instance, root, open, onOpenChange}: {instance: HubInstance; root: string; open: boolean; onOpenChange: (open: boolean) => void}) {
@@ -185,6 +194,10 @@ export function AgentUpdateDialog({instance, root, open, onOpenChange}: {instanc
       open={open}
       onOpenChange={onOpenChange}
       upToDate={agentUpToDateText}
+      insights={{
+        dialog: "hub_agent_update",
+        onAnswer: (answer) => trackAgentUpdate(instance, answer),
+      }}
       body={(props) => <AgentUpdateDialogBody instance={instance} {...props} />}
     />
   );
@@ -231,6 +244,7 @@ export function AgentVersions({root, instances, timing = {gapMs: QUEUE_GAP_MS, p
 
   const updateOne = async (instance: HubInstance): Promise<AgentUpdateOutcome> => {
     const answer = await requestAgentUpdate(root, instance.id, "idle");
+    trackAgentUpdate(instance, answer);
     if (!answer.ok) return {instance, result: "failed", error: answer.error};
     const since = answer.cli?.update?.at ?? "";
     let ended = outcomeOf(instance, answer.cli);

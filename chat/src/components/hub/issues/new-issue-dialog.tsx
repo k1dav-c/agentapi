@@ -10,6 +10,7 @@ import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger
 import {jobAgentName, hostAgents, hostsFor, type CreateIssueRequest, type DispatchHost} from "@/lib/hub-dispatch";
 import {suggest} from "@/lib/hub-issues";
 import {cn} from "@/lib/utils";
+import {useHubFunnel} from "../use-funnel";
 
 const chip =
   "inline-flex h-8 items-center gap-1.5 rounded-full border bg-background px-3 text-xs font-medium outline-none transition-colors hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[state=open]:bg-accent dark:bg-input/30";
@@ -46,19 +47,25 @@ export function NewIssueDialog({
   const chosen = agent ?? suggestion?.agent ?? "";
   const agents = hostAgents(hosts).filter((a) => hostsFor(hosts, target, a).length > 0);
   const canAssign = agents.length > 0;
+  // The dialog's funnel: done once the issue is open (and handed over).
+  const funnel = useHubFunnel("hub_dispatch", open);
   const submit = async () => {
     if (!title.trim() || !target || busy) return;
-    if (await onCreate({repo: target, title: title.trim(), body, assign: assign && canAssign ? {agent: chosen} : undefined})) {
-      setTitle("");
-      setBody("");
-      onOpenChange(false);
+    if (!(await onCreate({repo: target, title: title.trim(), body, assign: assign && canAssign ? {agent: chosen} : undefined}))) {
+      funnel.failed(undefined);
+      return;
     }
+    funnel.done();
+    setTitle("");
+    setBody("");
+    onOpenChange(false);
   };
   return (
     <Dialog
       open={open}
       onOpenChange={(next) => {
         if (next) setRepo(initialRepo);
+        else funnel.closing();
         onOpenChange(next);
       }}
     >

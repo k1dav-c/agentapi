@@ -13,6 +13,7 @@ import {
 } from "@/lib/hub";
 import type {Favorite} from "@/lib/hub-favorites";
 import {checkHubSession, type HubSession} from "@/lib/hub-session";
+import {setInsightsEnabled} from "@/lib/insights";
 import {getReconnectDelay} from "@/lib/reconnect";
 import {useEventSource} from "../use-event-source";
 import {nextLive, type HubLive} from "./live";
@@ -42,6 +43,9 @@ export function useHubStream(root: string) {
   // The protocol drift the hub kept; undefined from a hub before 6.2,
   // whose Protocol drift card reads the instances' summaries.
   const [drift, setDrift] = useState<HubDriftEntry[] | undefined>(undefined);
+  // Whether the hub takes insights; undefined until it says (an older hub
+  // never does).
+  const [insights, setInsights] = useState<boolean | undefined>(undefined);
   // The last session check after the stream failed found the hub
   // unreachable.
   const [unreachable, setUnreachable] = useState(false);
@@ -100,6 +104,14 @@ export function useHubStream(root: string) {
           setDrift(event.entries);
           return;
         }
+        if (event.type === "insights") {
+          // The page's tracker stops, or starts again, as the hub says;
+          // the Insights card reads again.
+          setInsightsEnabled(event.enabled);
+          setInsights(event.enabled);
+          setLive((previous) => nextLive(previous, "insights"));
+          return;
+        }
         if (event.type === "instances") setHubVersion(event.hubVersion);
         setInstances((previous) => applyHubEvent(previous, event));
       };
@@ -132,6 +144,13 @@ export function useHubStream(root: string) {
     backup,
     live,
     drift,
+    insights,
+    // The switch as the hub answered a change, before its stream tells of
+    // it.
+    setInsights: (enabled: boolean) => {
+      setInsightsEnabled(enabled);
+      setInsights(enabled);
+    },
     unreachable,
     status: stream.status,
   };

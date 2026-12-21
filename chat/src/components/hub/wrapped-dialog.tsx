@@ -18,6 +18,7 @@ import {browserTimeZone} from "@/lib/hub-activity";
 import {fetchWrapped, WRAPPED_COLORS, wrappedFileName, type Wrapped} from "@/lib/hub-wrapped";
 import {cn} from "@/lib/utils";
 import {WRAPPED_HEIGHT, WRAPPED_WIDTH, WrappedCard} from "./wrapped-card";
+import {useHubFunnel} from "./use-funnel";
 
 // readWrapped reads year in the browser's time zone; a time zone the hub
 // doesn't know falls back to UTC, as the Activity card's.
@@ -86,10 +87,18 @@ function useWrappedYears(root: string, year: number, open: boolean): {loaded: Lo
 // when the hub has work in it.
 export function WrappedDialog({root, year, open, onOpenChange}: {root: string; year: number; open: boolean; onOpenChange: (open: boolean) => void}) {
   const {loaded, before} = useWrappedYears(root, year, open);
+  // Done once the picture is downloaded or copied.
+  const funnel = useHubFunnel("hub_wrapped", open);
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) funnel.closing();
+        onOpenChange(next);
+      }}
+    >
       <DialogContent className="max-h-[94dvh] grid-cols-[minmax(0,1fr)] gap-3 overflow-y-auto p-4 sm:max-w-[464px] sm:p-6">
-        <WrappedPanel year={year} loaded={loaded} before={before} />
+        <WrappedPanel year={year} loaded={loaded} before={before} onDone={funnel.done} onFailed={funnel.failed} />
       </DialogContent>
     </Dialog>
   );
@@ -97,7 +106,20 @@ export function WrappedDialog({root, year, open, onOpenChange}: {root: string; y
 
 // WrappedPanel is the dialog's content: the title, the switch to the year
 // before when there is one, the card, and its picture's buttons.
-export function WrappedPanel({year, loaded: current, before}: {year: number; loaded: LoadedYear; before?: Wrapped}) {
+export function WrappedPanel({
+  year,
+  loaded: current,
+  before,
+  onDone,
+  onFailed,
+}: {
+  year: number;
+  loaded: LoadedYear;
+  before?: Wrapped;
+  // onDone and onFailed say the picture was taken, or couldn't be.
+  onDone?: () => void;
+  onFailed?: (error: unknown) => void;
+}) {
   const [shown, setShown] = useState(year);
   const loaded = before && shown === before.year ? {wrapped: before} : current;
   const card = useRef<HTMLDivElement>(null);
@@ -110,7 +132,9 @@ export function WrappedPanel({year, loaded: current, before}: {year: number; loa
     setBusy("download");
     try {
       downloadFile(wrappedFileName(loaded.wrapped.year), await drawPNG(card.current), "image/png");
+      onDone?.();
     } catch (error) {
+      onFailed?.(error);
       toast.error("Couldn't draw the picture", {description: getErrorMessage(error)});
     } finally {
       setBusy(undefined);
@@ -124,8 +148,10 @@ export function WrappedPanel({year, loaded: current, before}: {year: number; loa
       // click is still being handled.
       await navigator.clipboard.write([new ClipboardItem({"image/png": drawPNG(card.current)})]);
       setCopied(true);
+      onDone?.();
       window.setTimeout(() => setCopied(false), 1600);
     } catch (error) {
+      onFailed?.(error);
       toast.error("Couldn't copy the picture", {description: getErrorMessage(error)});
     } finally {
       setBusy(undefined);

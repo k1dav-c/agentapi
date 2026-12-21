@@ -66,7 +66,9 @@ describe("the year in review's dialog", () => {
     const year = defaultWrappedYear(new Date());
     const calls = routeFetch({
       "/hub/api/activity": () => json({days: [], since: "2026-11-03", time_zone: "UTC"}),
-      "/hub/api/wrapped": () => json(partialYear()),
+      // This year's, and the year before's (another year, so the switch's
+      // keys differ).
+      "/hub/api/wrapped": (call) => json(new URL(call.url, "http://hub.test").searchParams.get("year") === String(year) ? partialYear() : fullYear()),
     });
     const card = await mount(<ActivityCard root="/hub" />);
     await settle();

@@ -1,13 +1,16 @@
 "use client";
 
-import {useRef, useState} from "react";
+import {useEffect, useRef, useState} from "react";
 import * as TabsPrimitive from "@radix-ui/react-tabs";
-import {Cloud, Github, KeyRound, LogOut, MonitorX, Smartphone, Star} from "lucide-react";
+import {ChartNoAxesColumn, Cloud, Github, KeyRound, LogOut, MonitorX, Smartphone, Star} from "lucide-react";
 import {Button} from "@/components/ui/button";
 import {Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle} from "@/components/ui/dialog";
 import type {HubInstance} from "@/lib/hub";
 import type {Favorite} from "@/lib/hub-favorites";
+import {useDialogFunnel} from "@/lib/insights-dialog";
+import {track} from "@/lib/insights";
 import {FavoritesSettings} from "./favorites-settings";
+import {InsightsSettings} from "./insights-settings";
 import {GitHubSettings} from "./github-settings";
 import {MachinesSettings} from "./machines-settings";
 import {ProvidersSettings} from "./providers-settings";
@@ -17,7 +20,7 @@ import type {HubPushState} from "./use-push";
 
 // The sections of the hub's settings, each a tab of the dialog; opening it
 // at one shows that one.
-export type SettingsSection = "favorites" | "providers" | "github" | "machines" | "devices";
+export type SettingsSection = "favorites" | "providers" | "github" | "machines" | "devices" | "insights";
 
 const sections: {id: SettingsSection; label: string; icon: React.ReactNode}[] = [
   {id: "favorites", label: "Favorites", icon: <Star />},
@@ -25,6 +28,7 @@ const sections: {id: SettingsSection; label: string; icon: React.ReactNode}[] = 
   {id: "github", label: "GitHub", icon: <Github />},
   {id: "machines", label: "Machines", icon: <KeyRound />},
   {id: "devices", label: "Push", icon: <Smartphone />},
+  {id: "insights", label: "Insights", icon: <ChartNoAxesColumn />},
 ];
 
 // An editor of a section: whether it is open, and what closes it.
@@ -32,8 +36,9 @@ type Editor = {open: boolean; cancel: () => void};
 
 // HubSettings is the dialog of the settings kept on the hub, which every
 // browser signed in to it shares: the favorites, the model providers the
-// AgentAPIs that report to it get, the hub's GitHub App, and the machines'
-// keys. section is the
+// AgentAPIs that report to it get, the hub's GitHub App, the machines'
+// keys, and the insights' switch (insights, as the stream said; a change
+// goes to onInsightsChanged). section is the
 // one it opens at; null is closed. activeJobs is how many jobs at work push
 // with the app's tokens; instances, the agents whose use of each provider
 // the Providers section shows; push, the devices the hub pushes to, with
@@ -51,6 +56,8 @@ export function HubSettings({
   groups = [],
   onSignOut,
   onSignOutEverywhere,
+  insights,
+  onInsightsChanged,
 }: {
   root: string;
   section: SettingsSection | null;
@@ -63,8 +70,12 @@ export function HubSettings({
   groups?: string[];
   onSignOut?: () => void;
   onSignOutEverywhere?: () => Promise<void>;
+  insights?: boolean;
+  onInsightsChanged?: (enabled: boolean) => void;
 }) {
   const [confirmingRevoke, setConfirmingRevoke] = useState(false);
+  // The dialog's funnel: done once a setting saved from it.
+  const funnel = useDialogFunnel("hub_settings", section !== null);
   // The favorites' and the providers' editors: Escape closes the one of the
   // section shown.
   const editors = {
@@ -87,6 +98,11 @@ export function HubSettings({
     if (section) show(section);
     else setSeen(new Set());
   }
+  // The tab shown, each time it changes while the dialog is open.
+  const opened = section !== null;
+  useEffect(() => {
+    if (opened) track("hub.settings_tab", {variant: shown});
+  }, [opened, shown]);
   return (
     <Dialog open={section !== null} onOpenChange={(open) => !open && onClose()}>
       <DialogContent
@@ -100,7 +116,7 @@ export function HubSettings({
         // Escape closes the editor first, then the dialog; a click outside
         // leaves an open editor be.
         onEscapeKeyDown={(event) => {
-          const editor = shown === "github" || shown === "machines" || shown === "devices" ? null : editors[shown].current;
+          const editor = shown === "favorites" || shown === "providers" ? editors[shown].current : null;
           if (!editor?.open) return;
           event.preventDefault();
           editor.cancel();
@@ -122,7 +138,8 @@ export function HubSettings({
                 className="inline-flex h-8 flex-1 items-center justify-center gap-1.5 rounded-lg text-sm font-medium text-muted-foreground outline-none transition-[color,background-color,box-shadow] duration-200 hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/40 data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm dark:data-[state=active]:bg-input/40 [&_svg]:size-3.5"
               >
                 {icon}
-                {label}
+                {/* Six tabs fit a phone by their icons. */}
+                <span className="max-sm:sr-only">{label}</span>
               </TabsPrimitive.Trigger>
             ))}
           </TabsPrimitive.List>
@@ -131,7 +148,10 @@ export function HubSettings({
             <FavoritesSettings
               root={root}
               favorites={favorites}
-              onSaved={onFavoritesSaved}
+              onSaved={(saved) => {
+                funnel.done();
+                onFavoritesSaved(saved);
+              }}
               editor={editors.favorites}
               headingRef={(heading) => {
                 headings.current.favorites = heading;
@@ -178,6 +198,21 @@ export function HubSettings({
                 groups={groups}
                 headingRef={(heading) => {
                   headings.current.devices = heading;
+                }}
+              />
+            )}
+          </TabsPrimitive.Content>
+          <TabsPrimitive.Content value="insights" forceMount className="outline-none data-[state=inactive]:hidden">
+            {seen.has("insights") && (
+              <InsightsSettings
+                root={root}
+                enabled={insights}
+                onChanged={(enabled) => {
+                  funnel.done();
+                  onInsightsChanged?.(enabled);
+                }}
+                headingRef={(heading) => {
+                  headings.current.insights = heading;
                 }}
               />
             )}

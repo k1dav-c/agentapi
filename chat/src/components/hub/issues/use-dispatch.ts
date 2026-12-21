@@ -2,6 +2,8 @@
 
 import {useCallback, useEffect, useMemo, useRef, useState} from "react";
 import {toast} from "sonner";
+import {insightsAgent} from "@/lib/hub-insights";
+import {errorCode, statusOf, track} from "@/lib/insights";
 import {
   jobAgentName,
   createDispatchAPI,
@@ -73,6 +75,14 @@ function refusal(error: unknown): {title?: string; description: string} {
   const description = getErrorMessage(error);
   return {title: error instanceof ApiError ? refusals[error.status] : undefined, description};
 }
+
+// trackStart records how a dispatch's start with agent went.
+const trackStart =
+  (agent: string) =>
+  (error?: unknown): void => {
+    const type = insightsAgent(agent);
+    track("hub.dispatch_start", error === undefined ? {agent: type, result: "done"} : {agent: type, result: "error", error: errorCode(statusOf(error))});
+  };
 
 // useDispatch reads the dispatch while the Issues view is open: the hub's
 // GitHub App, its repositories and their open issues, and the machines and
@@ -149,14 +159,17 @@ export function useDispatch(root: string, live?: DispatchBoard) {
 
   // run does an action on an issue, or opens one, and says how it went; it
   // resolves to what the hub answered, undefined if it didn't go through.
-  const run = useCallback(async <T>(on: ActionOn, what: string, done: string, action: () => Promise<T>): Promise<T | undefined> => {
+  // report, when given, hears how it went: nothing, or the error.
+  const run = useCallback(async <T>(on: ActionOn, what: string, done: string, action: () => Promise<T>, report?: (error?: unknown) => void): Promise<T | undefined> => {
     const [setKeys, key] = "issue" in on ? [setBusy, on.issue] : [setCreating, on.newIn];
     setKeys((keys) => new Set(keys).add(key));
     try {
       const result = await action();
+      report?.();
       toast.success(done);
       return result;
     } catch (e) {
+      report?.(e);
       const {title, description} = refusal(e);
       toast.error(title ? `Couldn't ${what}: ${title.toLowerCase()}` : `Couldn't ${what}`, {description});
       return undefined;
@@ -177,6 +190,7 @@ export function useDispatch(root: string, live?: DispatchBoard) {
         const key = jobKey(repo, number);
         const response = await run({issue: key}, `assign ${key}`, `${key} went to ${agent ? jobAgentName(agent) : "the machine's default agent"}${host ? ` on ${host}` : ""}`, () =>
           api.dispatch({action: "start", repo, issue: number, agent, host}),
+          trackStart(agent),
         );
         merge(response?.job);
         return response !== undefined;
@@ -184,6 +198,7 @@ export function useDispatch(root: string, live?: DispatchBoard) {
       retry: async (job) => {
         const response = await run({issue: job.key}, `retry ${job.key}`, `${jobAgentName(job.agent)} starts ${job.key} again`, () =>
           api.dispatch({action: "start", repo: job.repo, issue: job.issue, agent: job.agent}),
+          trackStart(job.agent),
         );
         merge(response?.job);
         return response !== undefined;
@@ -192,6 +207,7 @@ export function useDispatch(root: string, live?: DispatchBoard) {
         setPreferred(agent);
         const response = await run({issue: job.key}, `switch ${job.key} to ${jobAgentName(agent)}`, `${jobAgentName(agent)} takes over ${job.key}`, () =>
           api.dispatch({action: "start", repo: job.repo, issue: job.issue, agent}),
+          trackStart(agent),
         );
         merge(response?.job);
         return response !== undefined;
@@ -209,7 +225,7 @@ export function useDispatch(root: string, live?: DispatchBoard) {
         return response !== undefined;
       },
       createIssue: async (request) => {
-        const response = await run({newIn: request.repo}, `open the issue in ${request.repo}`, `Opened the issue in ${request.repo}`, () => api.createIssue(request));
+        const response = await run({newIn: request.repo}, `open the issue in ${request.repo}`, `Opened the issue in ${request.repo}`, () => api.createIssue(request), request.assign ? trackStart(request.assign.agent ?? "") : undefined);
         if (!response) return undefined;
         merge(response.job);
         setIssues((all) => new Map(all).set(request.repo, [response.issue, ...(all.get(request.repo) ?? []).filter((i) => i.number !== response.issue.number)]));
