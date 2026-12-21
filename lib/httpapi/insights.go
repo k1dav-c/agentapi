@@ -24,8 +24,10 @@ const (
 	insightsFlushEvery = 5 * time.Minute
 	// maxInsightsKeys bounds what the instance keeps between two batches.
 	maxInsightsKeys = 2000
-	// insightsDeliverTimeout bounds one batch's delivery.
+	// insightsDeliverTimeout bounds one batch's delivery, and
+	// insightsStopTimeout the last one's as the server stops.
 	insightsDeliverTimeout = 30 * time.Second
+	insightsStopTimeout    = time.Second
 	// maxClientHints bounds the requests answered whose client the module
 	// keeps until they close.
 	maxClientHints = 64
@@ -199,6 +201,21 @@ func (m *insightsAPI) flush(ctx context.Context) {
 	default:
 		m.logger.Warn("The hub refused the insights; dropped them", "status", status, "answer", string(body))
 	}
+}
+
+// flushOnStop sends what was counted since the last batch as the server
+// stops, for at most insightsStopTimeout; it doesn't ask a hub that took
+// none again.
+func (m *insightsAPI) flushOnStop(ctx context.Context) {
+	m.mu.Lock()
+	skip := m.hubOff || m.agg.Len() == 0
+	m.mu.Unlock()
+	if skip {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, insightsStopTimeout)
+	defer cancel()
+	m.flush(ctx)
 }
 
 // start sends a batch every insightsFlushEvery until ctx ends.

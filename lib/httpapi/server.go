@@ -586,6 +586,9 @@ func (s *Server) instanceChanged() {
 func (s *Server) Stop(ctx context.Context) error {
 	var err error
 	s.stopOnce.Do(func() {
+		// What the insights counted since their last batch, for at most
+		// a second.
+		s.insights.flushOnStop(ctx)
 		// Tells the webhook's receiver, while it can still be sent.
 		s.webhook.Stop(ctx)
 		if s.registry != nil {
