@@ -1,5 +1,5 @@
 {
-  "captured_at": "2026-12-19T13:23:09.762Z",
+  "captured_at": "2026-12-21T10:23:02.721Z",
   "agentapi_version": "6.1.0",
   "agents": [
     "native-demo",
@@ -77,11 +77,13 @@
     "hub-list.png",
     "hub-versions.png",
     "hub-drift.png",
+    "hub-insights.png",
     "hub-recent.png",
     "hub-agent-filter.png",
     "hub-add.png",
     "hub-settings-favorites.png",
     "hub-settings-machines.png",
+    "hub-settings-insights.png",
     "hub-instance.png",
     "composer-favorites.png",
     "hub-desktop-dark.png",
