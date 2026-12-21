@@ -6,6 +6,8 @@ import {ClipboardPaste} from "lucide-react";
 import type {Terminal} from "@xterm/xterm";
 import {Button} from "./ui/button";
 import {Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle} from "./ui/dialog";
+import {track} from "@/lib/insights";
+import {useDialogFunnel} from "@/lib/insights-dialog";
 import {canReadClipboard, pasteInput, pasteStats, readClipboardText} from "@/lib/terminal-paste";
 
 // focusTerminal gives the terminal the focus without scrolling it sideways
@@ -62,6 +64,7 @@ export interface PasteProps {
 // Enter if enter.
 export function usePaste({termRef, touch, keyboardOpen, onKeys, onModifier}: PasteProps) {
   const [asking, setAsking] = useState(false);
+  const funnel = useDialogFunnel("terminal_paste", asking);
   // Whether the on-screen keyboard was up at the tap: the dialog takes the
   // focus, and the keyboard comes back after it only if it was.
   const keyboardWas = useRef(false);
@@ -85,6 +88,7 @@ export function usePaste({termRef, touch, keyboardOpen, onKeys, onModifier}: Pas
         return;
       }
       termRef.current?.paste(text);
+      track("terminal.paste", {variant: "key"});
       refocus();
     });
   };
@@ -92,6 +96,8 @@ export function usePaste({termRef, touch, keyboardOpen, onKeys, onModifier}: Pas
     const input = pasteInput(text, enter);
     termRef.current?.paste(input.text);
     if (input.enter) onKeys(input.enter);
+    track("terminal.paste", {variant: "dialog"});
+    funnel.done();
     // Close first, so the dialog lets go of the focus, then focus the
     // terminal from the tap: a phone opens its keyboard only then.
     flushSync(() => setAsking(false));

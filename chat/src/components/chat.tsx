@@ -1,7 +1,7 @@
 "use client";
 
 import {ReviewNotesDock} from "./review-notes";
-import {useCallback, useEffect, useState} from "react";
+import {useCallback, useEffect, useRef, useState} from "react";
 import {ExternalLink, FolderSearch, RefreshCw, TerminalSquare} from "lucide-react";
 import {useChatActions, useChatSelector} from "./chat-provider";
 import {useStableCallback} from "@/lib/use-stable-callback";
@@ -10,6 +10,7 @@ import MessageList from "./message-list";
 import dynamic from "next/dynamic";
 import {ShellView} from "./shell-view";
 import {OPEN_TERMINAL_EVENT} from "@/lib/slash-commands";
+import {trackError} from "@/lib/insights";
 import {StateStrip} from "./dock";
 import {RequestCard} from "./request-card";
 import {LoginCard} from "./login-card";
@@ -84,6 +85,15 @@ export function Chat() {
     return () => window.removeEventListener(OPEN_TERMINAL_EVENT, onOpen);
   }, [hasShell]);
   const [reconnectSeconds, setReconnectSeconds] = useState(0);
+  // The banner that says the connection was lost, once per loss.
+  const wasConnected = useRef(false);
+  useEffect(() => {
+    if (connectionStatus === "connected") wasConnected.current = true;
+    else if (wasConnected.current) {
+      wasConnected.current = false;
+      trackError("network", "banner");
+    }
+  }, [connectionStatus]);
 
   useEffect(() => {
     if (!nextReconnectAt) {

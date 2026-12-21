@@ -5,6 +5,7 @@ import {CircleCheck, ExternalLink} from "lucide-react";
 import {useChatActions} from "./chat-provider";
 import {CopyCommand} from "./copy-command";
 import {Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle} from "./ui/dialog";
+import {useDialogFunnel} from "@/lib/insights-dialog";
 import {hubAddress, joinCommands, joinedHub, loopback} from "@/lib/join-hub";
 
 // JoinHubDialog shows how to add this AgentAPI to an AgentAPI hub, with
@@ -13,6 +14,8 @@ import {hubAddress, joinCommands, joinedHub, loopback} from "@/lib/join-hub";
 // this AgentAPI already reports to a hub.
 export function JoinHubDialog({open, onOpenChange}: {open: boolean; onOpenChange: (open: boolean) => void}) {
   const {getWebhook} = useChatActions();
+  // Done once a command of the steps is copied, or the hub opened.
+  const funnel = useDialogFunnel("join_hub", open);
   const [joined, setJoined] = useState<string>();
   const [address, setAddress] = useState("");
   useEffect(() => {
@@ -81,7 +84,7 @@ export function JoinHubDialog({open, onOpenChange}: {open: boolean; onOpenChange
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-semibold">{step.title}</p>
                 <p className="mt-0.5 text-[13px] text-muted-foreground">{step.body}</p>
-                <CopyCommand text={step.command} />
+                <CopyCommand text={step.command} onCopied={funnel.done} />
               </div>
             </li>
           ))}
@@ -95,6 +98,7 @@ export function JoinHubDialog({open, onOpenChange}: {open: boolean; onOpenChange
                   href={commands.open}
                   target="_blank"
                   rel="noreferrer"
+                  onClick={funnel.done}
                   className="mt-2 inline-flex items-center gap-1.5 font-mono text-[12.5px] font-medium underline underline-offset-4 [overflow-wrap:anywhere] hover:no-underline"
                 >
                   {commands.open}

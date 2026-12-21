@@ -6,6 +6,7 @@ import {button, click, mount, renderHook, settle} from "@/test/render";
 import {TerminalKeyBar} from "./terminal-chrome";
 import {PasteForm, usePaste} from "./terminal-paste";
 import {Dialog} from "./ui/dialog";
+import {recordInsights} from "@/test/insights";
 
 withDOM();
 
@@ -152,6 +153,36 @@ describe("Paste without the clipboard", () => {
     await act(async () => open.hook.current.press());
     await act(async () => open.hook.current.send("ls", true));
     expect(open.log.focused).toBe(1);
+  });
+});
+
+describe("Paste's insights", () => {
+  test("a paste from the clipboard is the key's", async () => {
+    const insights = recordInsights();
+    setClipboard(async () => "ls");
+    const {container} = await keyBar();
+    await click(button(container, "Paste"));
+    await settle();
+    expect(await insights.events()).toEqual([{name: "terminal.paste", variant: "key"}]);
+    insights.stop();
+  });
+
+  test("the dialog's funnel: done when it pastes, cancel when closed without", async () => {
+    const insights = recordInsights();
+    setClipboard();
+    const {hook} = await paste();
+    await act(async () => hook.current.press());
+    await act(async () => hook.current.send("ls", false));
+    await act(async () => hook.current.press());
+    await act(async () => hook.current.setAsking(false));
+    expect(await insights.events()).toEqual([
+      {name: "dialog.open", variant: "terminal_paste"},
+      {name: "terminal.paste", variant: "dialog"},
+      {name: "dialog.end", variant: "terminal_paste", result: "done"},
+      {name: "dialog.open", variant: "terminal_paste"},
+      {name: "dialog.end", variant: "terminal_paste", result: "cancel"},
+    ]);
+    insights.stop();
   });
 });
 

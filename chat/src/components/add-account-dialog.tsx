@@ -9,6 +9,7 @@ import type {CreatedAccount} from "@/lib/chat-api";
 import {getErrorMessage} from "@/lib/error-utils";
 import {ApiError} from "@/lib/http";
 import {accountNameError} from "@/lib/session-settings";
+import {useDialogFunnel, type DialogFunnel} from "@/lib/insights-dialog";
 
 export interface AddAccountProps {
   // The agent's name: Claude Code, Codex.
@@ -23,17 +24,20 @@ export interface AddAccountProps {
   // waits for its login. It throws the server's refusal.
   onSwitch: (name: string) => Promise<void>;
   onClose: () => void;
+  // The dialog's funnel for the insights: done once the account is made.
+  funnel?: DialogFunnel;
 }
 
 // AddAccountDialog creates a subscription account for the agent from the
 // model menu (POST /accounts), then offers to switch to it, after which
 // the login card signs it in.
-export function AddAccountDialog({open, onOpenChange, ...props}: Omit<AddAccountProps, "onClose"> & {open: boolean; onOpenChange: (open: boolean) => void}) {
+export function AddAccountDialog({open, onOpenChange, ...props}: Omit<AddAccountProps, "onClose" | "funnel"> & {open: boolean; onOpenChange: (open: boolean) => void}) {
+  const funnel = useDialogFunnel("add_account", open);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90dvh] grid-cols-[minmax(0,1fr)] overflow-y-auto sm:max-w-md" data-add-account>
         {/* Empty each time it opens. */}
-        {open && <AddAccountForm {...props} onClose={() => onOpenChange(false)} />}
+        {open && <AddAccountForm {...props} funnel={funnel} onClose={() => onOpenChange(false)} />}
       </DialogContent>
     </Dialog>
   );
@@ -43,7 +47,7 @@ export function AddAccountDialog({open, onOpenChange, ...props}: Omit<AddAccount
 const afterTurn = (name: string) => `The agent is working on a turn. Switch to ${name} from the Account section of this menu once it ends.`;
 
 // AddAccountForm is the dialog's body: the name, then the account made.
-export function AddAccountForm({agentName, existing, busy, onCreate, onSwitch, onClose}: AddAccountProps) {
+export function AddAccountForm({agentName, existing, busy, onCreate, onSwitch, onClose, funnel}: AddAccountProps) {
   const [name, setName] = useState("");
   const [created, setCreated] = useState<CreatedAccount | null>(null);
   const [sending, setSending] = useState(false);
@@ -60,7 +64,9 @@ export function AddAccountForm({agentName, existing, busy, onCreate, onSwitch, o
     setError("");
     try {
       setCreated(await onCreate(name));
+      funnel?.done();
     } catch (failure) {
+      funnel?.failed(failure);
       setError(getErrorMessage(failure));
     } finally {
       setSending(false);

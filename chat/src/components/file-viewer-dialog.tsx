@@ -15,13 +15,14 @@ import {PDFPreview} from "./pdf-preview";
 import {lineNotesContainer, lineNumberClass, useLineNotes} from "./line-notes";
 import {ReviewNotesPanel, countNotes, useReviewNotes} from "./review-notes";
 import {useFileViewer, type FileViewerRequest, type FileViewerTab} from "./file-viewer-context";
-import {FileTabStrip, fileTabID, tabShortcut} from "./file-tabs";
+import {FileTabStrip, fileTabID, tabShortcut, trackedTabActions} from "./file-tabs";
 import type {FileTabActions} from "./file-viewer";
 import {FileLoadError, LoadError, Loading, Notice} from "./file-viewer-status";
 import type {FileContent, FileDiff as FileChanges, FileDiffStatus, FilePreview} from "@/lib/chat-api";
 import {isRelativeRef, previewFrameURL, previewKind, previewMessage, resolveRelativeRef, type PreviewKind} from "@/lib/file-preview";
 import {highlightCode, languageForPath, type CodeToken} from "@/lib/code-highlight";
 import {cn} from "@/lib/utils";
+import {track} from "@/lib/insights";
 import {useLoaded, type Loaded} from "@/lib/use-loaded";
 import {activeTab, type FileTab, type FileTabs} from "@/lib/file-tabs";
 import {formatBytes} from "@/lib/format-size";
@@ -66,8 +67,9 @@ export function FileViewerDialog({
           const command = tabShortcut(event);
           if (command && active) {
             event.preventDefault();
-            if (command === "pin") actions.togglePin(active.id);
-            else actions.close(active.id);
+            const tracked = trackedTabActions(tabs, actions);
+            if (command === "pin") tracked.togglePin(active.id);
+            else tracked.close(active.id);
           }
         }}
       >
@@ -443,6 +445,10 @@ function PreviewPane({
   onRetry: () => void;
   request: FileViewerRequest;
 }) {
+  // A preview the tab shows: a PDF, an HTML page, a Mermaid diagram.
+  useEffect(() => {
+    if (kind === "pdf" || kind === "html" || kind === "mermaid") track("preview.open", {variant: kind});
+  }, [kind, path]);
   if (kind === "image") return <ImageView path={path} version={imageVersion} />;
   if (kind === "pdf") return <PDFPreview path={path} version={imageVersion} />;
   if (kind === "html") {

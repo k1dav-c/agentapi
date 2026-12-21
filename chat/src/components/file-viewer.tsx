@@ -24,6 +24,8 @@ import {
   type FileView,
 } from "@/lib/file-tabs";
 import {usePersisted} from "@/lib/use-persisted";
+import {previewKind} from "@/lib/file-preview";
+import {track, type InsightsProps} from "@/lib/insights";
 
 // What the file viewer does to its tabs.
 export interface FileTabActions {
@@ -36,6 +38,15 @@ export interface FileTabActions {
   closeAll: () => void;
   setView: (id: string, view: FileView) => void;
   resolve: (id: string, relative: string) => void;
+}
+
+// openedAs is how a file opened shows, for the insights: its changes, or
+// what kind of file it is.
+export function openedAs(path: string, changes: boolean): InsightsProps<"file.open">["variant"] {
+  if (changes) return "diff";
+  const kind = previewKind(path);
+  if (!kind) return "text";
+  return kind === "mermaid" ? "other" : kind;
 }
 
 // The dialog loads after the page (it isn't needed for the first paint),
@@ -63,6 +74,8 @@ export function FileViewerProvider({children}: {children: ReactNode}) {
         // Opening a file that has a tab reads it again: files change
         // while the agent works.
         setTabs((current) => openTab(current, {path, line, change, view: tab, requestedPath, preview, replaces}));
+        // The file found for one that wasn't there was counted as that one.
+        if (!replaces) track("file.open", {variant: openedAs(path, Boolean(change) || tab === "diff")});
         setNotesOpen(Boolean(notes));
         setOpen(true);
         setOpened(true);

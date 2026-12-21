@@ -48,6 +48,8 @@ import type {ConnectionStatus} from "@/lib/event-source";
 import {getAgentState, waitingFor, type AgentStateKind, type TokenTotals, type WaitingFor} from "@/lib/session-status";
 import {SyncTracker} from "@/lib/session-sync";
 import {resolveAgentAPIUrl} from "@/lib/agentapi-url";
+import {requestCredentials} from "@/lib/auth";
+import {errorCode, startInsights, statusOf, trackError} from "@/lib/insights";
 import {lastUserMessage, type DraftMessage, type Message, type RichMessage} from "@/lib/conversation";
 import {conversationReducer, initialConversation} from "@/lib/conversation-state";
 import type {ToolCall} from "@/lib/task-timeline";
@@ -331,6 +333,13 @@ function ChatSession({ agentAPIUrl, children }: PropsWithChildren<{agentAPIUrl: 
     lifecycle,
   } = agentStatus;
   const [api] = useState(() => createChatAPI(agentAPIUrl));
+  // The insights go to this instance (through the hub's proxy when
+  // framed), with the credentials its API calls use. Not authFetch: a
+  // background flush shouldn't ask the user to sign in.
+  useEffect(
+    () => startInsights("chat", `${agentAPIUrl}/insights`, (url, init) => fetch(url, {...init, credentials: requestCredentials(agentAPIUrl)})),
+    [agentAPIUrl],
+  );
   // Server conversation state the client holds: its epoch and the highest
   // change sequence applied. Sent as /events?since=&epoch= so a reconnect
   // only receives what changed.
@@ -405,7 +414,13 @@ function ChatSession({ agentAPIUrl, children }: PropsWithChildren<{agentAPIUrl: 
 
   const {loading, sendMessage, retryFailedMessage, dismissFailedMessage} = useDrafts({agentAPIUrl, api, messages, dispatch: dispatchConversation, queueChanged});
 
-  const {respondToRequest, retryLogin} = useAgentAnswers({api, dispatch: dispatchConversation, refreshRequests, updateAgentStatus});
+  const {respondToRequest, retryLogin} = useAgentAnswers({
+    api,
+    dispatch: dispatchConversation,
+    refreshRequests,
+    updateAgentStatus,
+    requestKind: (id) => requestsRef.current.find((request) => request.id === id)?.kind,
+  });
 
   const stoppable = canStop(dispatch);
   const stop = async () => {
@@ -415,6 +430,7 @@ function ChatSession({ agentAPIUrl, children }: PropsWithChildren<{agentAPIUrl: 
       toast.info("Stopping the agent");
       return true;
     } catch (error) {
+      trackError(errorCode(statusOf(error)));
       toast.error("Failed to stop the agent", {description: getErrorMessage(error)});
       return false;
     }

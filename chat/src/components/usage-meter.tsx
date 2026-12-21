@@ -8,6 +8,7 @@ import type { RateLimit } from "@/lib/chat-api";
 import { contextPercent, formatResetIn, fullestLimit, usageTone, USAGE_TONE_FILL, type UsageTone } from "@/lib/usage";
 import { formatTokens } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { track } from "@/lib/insights";
 
 const TONE_STROKE: Record<UsageTone, string> = {
   ok: "stroke-foreground/70",
@@ -79,6 +80,7 @@ export function UsageMeter() {
   const [open, setOpen] = useState(false);
   useEffect(() => {
     if (!open) return;
+    track("usage.open");
     setNow(Date.now());
     const timer = setInterval(() => setNow(Date.now()), 30_000);
     return () => clearInterval(timer);

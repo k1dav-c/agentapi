@@ -22,6 +22,7 @@ import {useSpeechInput} from "./message-input/speech";
 import {useInsertFavorite} from "./message-input/use-insert-favorite";
 import {cn} from "@/lib/utils";
 import {useMediaQuery} from "@/lib/use-media-query";
+import {errorCode, statusOf, track} from "@/lib/insights";
 import {mayTakeFocus} from "./hub/frame-shown";
 
 interface MessageInputProps {
@@ -143,7 +144,11 @@ export default function MessageInput({
       return;
     }
     const result = await onSendMessage(message, mode);
-    if (!result.ok) return;
+    if (!result.ok) {
+      track("composer.send", {result: "error", error: errorCode(statusOf(result.error))});
+      return;
+    }
+    track("composer.send", {variant: result.queued ? "queued" : "direct", result: "done"});
     const notice = sendNotice(result, mode);
     if (notice) toast.success(notice);
     setMessage("");

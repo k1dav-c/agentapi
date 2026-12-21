@@ -4,7 +4,9 @@ import type {CreatedAccount} from "@/lib/chat-api";
 import {ApiError} from "@/lib/http";
 import {withDOM} from "@/test/dom";
 import {button, click, mount, settle} from "@/test/render";
-import {AddAccountForm} from "./add-account-dialog";
+import {AddAccountDialog, AddAccountForm} from "./add-account-dialog";
+import {useDialogFunnel} from "@/lib/insights-dialog";
+import {recordInsights} from "@/test/insights";
 import {Dialog} from "./ui/dialog";
 
 withDOM();
@@ -29,7 +31,7 @@ async function form({busy = false, create = async (name: string) => made(name), 
   const log = {created: [] as string[], switched: [] as string[], closed: 0};
   const view = await mount(
     <Dialog open>
-      <AddAccountForm
+      <FunneledForm
         agentName="Claude Code"
         existing={["default", "work"]}
         busy={busy}
@@ -47,6 +49,12 @@ async function form({busy = false, create = async (name: string) => made(name), 
   );
   unmount = view.unmount;
   return {container: view.container, log};
+}
+
+// The form with the dialog's funnel, as AddAccountDialog gives it.
+function FunneledForm(props: Omit<Parameters<typeof AddAccountForm>[0], "funnel">) {
+  const funnel = useDialogFunnel("add_account", true);
+  return <AddAccountForm {...props} funnel={funnel} />;
 }
 
 // type sets the field as typing into it does.
@@ -152,5 +160,41 @@ describe("AddAccountForm", () => {
     await settle();
     expect(container.querySelector("[role=alert]")?.textContent).toBe("the agent isn't running");
     expect(button(container, "Switch and sign in")?.disabled).toBe(false);
+  });
+});
+
+describe("the Add account dialog's funnel", () => {
+  const opened = {name: "dialog.open", variant: "add_account"};
+
+  test("done once the account is made", async () => {
+    const insights = recordInsights();
+    const {container} = await form();
+    await type(container, "personal");
+    await submit(container);
+    await settle();
+    expect(await insights.events()).toEqual([opened, {name: "dialog.end", variant: "add_account", result: "done"}]);
+    insights.stop();
+  });
+
+  test("an error with its code when the server refuses the name", async () => {
+    const insights = recordInsights();
+    const {container} = await form({create: () => Promise.reject(new ApiError("exists", 409))});
+    await type(container, "x");
+    await submit(container);
+    await settle();
+    expect(await insights.events()).toEqual([opened, {name: "dialog.end", variant: "add_account", result: "error", error: "conflict"}]);
+    insights.stop();
+  });
+
+  test("cancelled when the dialog closes without an account", async () => {
+    const insights = recordInsights();
+    const dialog = (open: boolean) => (
+      <AddAccountDialog open={open} onOpenChange={() => {}} agentName="Claude Code" existing={["default"]} busy={false} onCreate={async (name) => made(name)} onSwitch={async () => {}} />
+    );
+    const view = await mount(dialog(true));
+    unmount = view.unmount;
+    await view.rerender(dialog(false));
+    expect(await insights.events()).toEqual([opened, {name: "dialog.end", variant: "add_account", result: "cancel"}]);
+    insights.stop();
   });
 });

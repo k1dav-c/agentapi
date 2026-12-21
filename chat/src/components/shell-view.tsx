@@ -15,6 +15,7 @@ import {terminalSize} from "@/lib/shell";
 import {reconnectWhenSignedIn, withCredentials} from "@/lib/auth";
 import {TerminalConnection, type TerminalTransport} from "@/lib/terminal-connection";
 import {getErrorMessage} from "@/lib/error-utils";
+import {track} from "@/lib/insights";
 
 type ShellState = "connecting" | "open" | "exited";
 
@@ -41,6 +42,7 @@ export function ShellView({onExit, command}: {onExit: () => void; command?: stri
   // when the chat shows again.
   const suspended = useChatSuspended();
   const suspendedRef = useLatest(suspended);
+  useEffect(() => track("terminal.open"), []);
   useEffect(() => {
     if (suspended) connectionRef.current?.suspend();
     else connectionRef.current?.resume();

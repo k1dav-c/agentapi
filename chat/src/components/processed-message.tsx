@@ -14,6 +14,7 @@ import {MermaidPreviewButton} from "./mermaid-preview";
 import {isMermaidLanguage} from "@/lib/mermaid";
 import {useFileViewer} from "./file-viewer-context";
 import {copyMarkdown, rehypeSourceRanges, sourceProps} from "@/lib/markdown/source-copy";
+import {track} from "@/lib/insights";
 import {codeLanguage, useCodeHighlight} from "@/lib/markdown/lazy-highlight";
 
 // Set inside a link, where code that names a file stays plain: a click
@@ -144,6 +145,12 @@ function CodeBlockCopy({children, ...props}: {children: React.ReactNode; "data-m
   );
 }
 
+
+// copiedMarkdown copies a selection of rendered Markdown as its source
+// (copyMarkdown), and counts it for the insights when it did.
+function copiedMarkdown(event: Parameters<typeof copyMarkdown>[0], source: string) {
+  if (copyMarkdown(event, source)) track("copy.markdown");
+}
 export const ProcessedMessage = React.memo(function ProcessedMessage({
   messageContent,
   isUser,
@@ -170,7 +177,7 @@ export const ProcessedMessage = React.memo(function ProcessedMessage({
   }
 
   return (
-    <div className="prose-transcript min-w-0 text-left text-[15px] leading-[1.7]" onCopy={(event) => copyMarkdown(event, messageContent)}>
+    <div className="prose-transcript min-w-0 text-left text-[15px] leading-[1.7]" onCopy={(event) => copiedMarkdown(event, messageContent)}>
       <ReactMarkdown
         remarkPlugins={MESSAGE_REMARK_PLUGINS}
         rehypePlugins={REHYPE_PLUGINS}
@@ -304,7 +311,7 @@ export const MarkdownDocument = React.memo(function MarkdownDocument({
     [imageURL, openLink],
   );
   return (
-    <div className="prose-transcript min-w-0 text-left text-[15px] leading-[1.7]" onCopy={(event) => copyMarkdown(event, content)}>
+    <div className="prose-transcript min-w-0 text-left text-[15px] leading-[1.7]" onCopy={(event) => copiedMarkdown(event, content)}>
       <ReactMarkdown
         remarkPlugins={DOCUMENT_REMARK_PLUGINS}
         rehypePlugins={REHYPE_PLUGINS}

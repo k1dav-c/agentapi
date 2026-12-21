@@ -6,6 +6,7 @@ import {Button} from "../ui/button";
 import {ImageThumb, useObjectURL} from "../image-preview";
 import type {FileUploadResponse, UploadOptions} from "@/lib/chat-api";
 import {isImageFile, uploadedImageURL} from "@/lib/uploads";
+import {errorCode, track} from "@/lib/insights";
 import {parsePersistedAttachments, removeAttachmentToken} from "@/lib/attachment-state";
 import {usePersisted} from "@/lib/use-persisted";
 import {formatSize} from "@/lib/format-size";
@@ -81,10 +82,13 @@ export function useAttachments({
     });
     controllers.current.delete(attachment.id);
 
+    const variant = isImageFile(attachment.file) ? "image" : "file";
     if (response.ok && response.filePath) {
+      track("composer.attach", {variant, result: "done"});
       update(attachment.id, {status: "completed", progress: 100, filePath: response.filePath});
       setMessage((current) => `${current} @"${response.filePath}"`);
     } else if (!controller.signal.aborted) {
+      track("composer.attach", {variant, result: "error", error: errorCode(response.status)});
       update(attachment.id, {status: "failed", error: response.error ?? "Upload failed."});
     }
   };
@@ -100,6 +104,11 @@ export function useAttachments({
       error: file.size > MAX_UPLOAD_SIZE ? "File exceeds the 100 MB upload limit." : undefined,
     }));
     setAttachments((previous) => [...previous, ...added]);
+    for (const attachment of added) {
+      if (attachment.status === "failed" && attachment.file) {
+        track("composer.attach", {variant: isImageFile(attachment.file) ? "image" : "file", result: "error", error: "too_large"});
+      }
+    }
     added.filter((attachment) => attachment.status === "uploading").forEach((attachment) => void upload(attachment));
   };
 

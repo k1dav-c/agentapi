@@ -1,4 +1,5 @@
 import {authFetch, withAuthRetry} from "./auth";
+import {clientHint} from "./insights";
 import type {DispatchMode} from "./dispatch";
 import type {QueuedMessage} from "./queue";
 import {normalizeRequest, type NativeRequest, type RequestPayload, type RequestResponse} from "./native-requests";
@@ -25,9 +26,13 @@ type Body<T> = Omit<T, "$schema">;
 
 // POST /message: whether the server took the message, and what it did
 // with it.
-export type SendResult = Body<Schemas["MessageResponseBody"]>;
+// error is the chat's, not the server's: why a send failed, for the
+// insights.
+export type SendResult = Body<Schemas["MessageResponseBody"]> & {error?: unknown};
 // POST /upload, or why the upload failed (error, without a filePath).
-export type FileUploadResponse = Omit<Body<Schemas["UploadResponseBody"]>, "filePath"> & {filePath?: string; error?: string};
+// status is a failed upload's HTTP status (0 unanswered), for the
+// insights.
+export type FileUploadResponse = Omit<Body<Schemas["UploadResponseBody"]>, "filePath"> & {filePath?: string; error?: string; status?: number};
 
 // GET and PUT /webhook: where the events go, which, and how they're signed.
 export type WebhookConfig = Body<Schemas["WebhookConfigResponseBody"]>;
@@ -156,14 +161,18 @@ interface RequestOptions {
   body?: unknown;
   // The error message when the server doesn't give one.
   fallback: string;
+  // Headers sent besides Content-Type.
+  headers?: Record<string, string>;
 }
 
 export function createChatAPI(baseURL: string) {
   // A request to the API: the JSON it answers with, or an ApiError with the
   // server's message and the status. A 401 that is left after authFetch
   // asked for the token means the user didn't sign in.
-  const jsonRequest = async <T = unknown>({method, path}: APIRoute, {body, fallback}: RequestOptions): Promise<T> => {
-    const response = await authFetch(baseURL, `${baseURL}${path}`, body === undefined ? {method} : jsonInit(method, body));
+  const jsonRequest = async <T = unknown>({method, path}: APIRoute, {body, fallback, headers}: RequestOptions): Promise<T> => {
+    const init = body === undefined ? {method} : jsonInit(method, body);
+    if (headers) init.headers = {...(init.headers as Record<string, string> | undefined), ...headers};
+    const response = await authFetch(baseURL, `${baseURL}${path}`, init);
     if (!response.ok) {
       const message = response.status === 401
         ? "Not signed in: this server needs its API token."
@@ -370,9 +379,12 @@ export function createChatAPI(baseURL: string) {
     },
 
     async respondRequest(id: string, body: RequestResponse): Promise<NativeRequest> {
+      const client = clientHint();
       const data = await jsonRequest<RequestPayload & {$schema?: string}>(route("POST", "/requests/{id}/respond", {id}), {
         body,
         fallback: "Failed to answer the agent",
+        // The device and frame that answered, for the instance's insights.
+        headers: client ? {"X-Tendyard-Client": client} : undefined,
       });
       delete data.$schema;
       return normalizeRequest(data);
@@ -445,7 +457,7 @@ export function createChatAPI(baseURL: string) {
         });
         request.send(formData);
       });
-      return withAuthRetry(baseURL, send).then(({result}) => result);
+      return withAuthRetry(baseURL, send).then(({status, result}) => (result.ok ? result : {...result, status}));
     },
 
     async updateQueuedMessage(id: number, content: string) {

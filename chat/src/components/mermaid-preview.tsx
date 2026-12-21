@@ -3,6 +3,7 @@
 import {useEffect, useId, useRef, useState} from "react";
 import {useTheme} from "next-themes";
 import {Minus, Plus, Workflow} from "lucide-react";
+import {track} from "@/lib/insights";
 import {Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger} from "./ui/dialog";
 import {clampZoom, diagramTitle, ZOOM_STEP} from "@/lib/mermaid";
 
@@ -90,7 +91,13 @@ export function MermaidPreviewButton({source, className}: {source: string; class
     return svg && width ? svg.getBoundingClientRect().width / width : 1;
   };
   return (
-    <Dialog onOpenChange={(open) => open && setZoom("fit")}>
+    <Dialog
+      onOpenChange={(open) => {
+        if (!open) return;
+        setZoom("fit");
+        track("preview.open", {variant: "mermaid"});
+      }}
+    >
       <DialogTrigger asChild>
         <button type="button" className={className} aria-label="Preview diagram" title="Preview diagram">
           <Workflow className="size-3.5" />
