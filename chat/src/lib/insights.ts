@@ -116,8 +116,16 @@ export class Tracker {
       const {enabled} = await this.transport.post(batch);
       if (!enabled) this.setEnabled(false);
     } catch (error) {
-      // A refusal (400) won't pass next time either; anything else might.
-      if ((error as {status?: number}).status !== 400) this.queue.unshift(...batch);
+      const status = (error as {status?: number}).status;
+      if (status === 403 || status === 404 || status === 405 || status === 410) {
+        // A server without insights (an older one), or one that won't take
+        // them from this page: stop sending to it.
+        this.setEnabled(false);
+      } else if (status !== 400) {
+        // Unanswered, or a server error: tried again with the next flush.
+        // A refusal (400) wouldn't pass next time either, and is dropped.
+        this.queue.unshift(...batch);
+      }
     } finally {
       this.sending = false;
     }
@@ -232,7 +240,9 @@ export function errorCode(status: number | undefined): Schemas["InsightsErrorCod
 }
 
 // statusOf is the status of a failed call, if it has one.
+// A fetch that got no answer at all (a TypeError) counts as 0, unanswered.
 export function statusOf(error: unknown): number | undefined {
   const status = (error as {status?: unknown} | null)?.status;
-  return typeof status === "number" ? status : undefined;
+  if (typeof status === "number") return status;
+  return error instanceof TypeError ? 0 : undefined;
 }

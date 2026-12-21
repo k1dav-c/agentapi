@@ -1219,7 +1219,6 @@
           "diff.note_add",
           "error.shown",
           "file.open",
-          "file.search",
           "file.tab_close",
           "file.tab_pin",
           "hub.agent_update",

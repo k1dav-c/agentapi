@@ -1802,7 +1802,6 @@
           "file.open",
           "file.tab_pin",
           "file.tab_close",
-          "file.search",
           "preview.open",
           "changes.open",
           "changes.draft",
@@ -2223,7 +2222,6 @@
               "join_hub",
               "webhook",
               "earlier_sessions",
-              "file_search",
               "terminal_paste",
               "hub_add_instance",
               "hub_dispatch",
@@ -2246,7 +2244,6 @@
               "join_hub",
               "webhook",
               "earlier_sessions",
-              "file_search",
               "terminal_paste",
               "hub_add_instance",
               "hub_dispatch",
@@ -2294,15 +2291,6 @@
               "diff",
               "other"
             ],
-            "errors": false,
-            "duration": false
-          },
-          "file.search": {
-            "surfaces": [
-              "chat"
-            ],
-            "results": [],
-            "variants": [],
             "errors": false,
             "duration": false
           },

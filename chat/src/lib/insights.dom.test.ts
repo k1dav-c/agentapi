@@ -1,6 +1,6 @@
 import {afterEach, describe, expect, test} from "bun:test";
 import {withDOM} from "@/test/dom";
-import {clientHint, errorCode, flushEveryMs, maxEventsPerPost, setTracker, track, Tracker, type InsightsEvent} from "./insights";
+import {clientHint, errorCode, flushEveryMs, maxEventsPerPost, setTracker, statusOf, track, Tracker, type InsightsEvent} from "./insights";
 
 withDOM();
 
@@ -69,6 +69,18 @@ describe("Tracker", () => {
     log.fail = 400;
     await tracker.flush();
     expect(tracker.pending).toBe(0);
+  });
+
+  test("a server without insights (404, 405, 403, 410) turns it off", async () => {
+    for (const status of [403, 404, 405, 410]) {
+      const {log, transport} = recorder();
+      const tracker = new Tracker("chat", transport, () => ({}));
+      tracker.track("terminal.open");
+      log.fail = status;
+      await tracker.flush();
+      expect(tracker.isEnabled).toBe(false);
+      expect(tracker.pending).toBe(0);
+    }
   });
 
   test("a server that keeps no insights turns it off", async () => {
@@ -141,6 +153,10 @@ test("errorCode maps a status to a code", () => {
   expect(errorCode(409)).toBe("conflict");
   expect(errorCode(404)).toBe("refused");
   expect(errorCode(503)).toBe("server");
+  // A fetch that got no answer throws a TypeError: unanswered.
+  expect(errorCode(statusOf(new TypeError("Failed to fetch")))).toBe("network");
+  expect(errorCode(statusOf({status: 413}))).toBe("too_large");
+  expect(statusOf(new Error("other"))).toBeUndefined();
 });
 
 test("clientHint names the device and the frame", () => {

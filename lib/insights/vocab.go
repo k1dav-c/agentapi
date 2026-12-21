@@ -142,7 +142,7 @@ var (
 // Dialogs are the dialogs whose funnel the card shows: each is a variant
 // of dialog.open and dialog.end.
 var Dialogs = []string{
-	"add_account", "join_hub", "webhook", "earlier_sessions", "file_search", "terminal_paste",
+	"add_account", "join_hub", "webhook", "earlier_sessions", "terminal_paste",
 	"hub_add_instance", "hub_dispatch", "hub_settings", "hub_wrapped", "hub_agent_update", "hub_update",
 }
 
@@ -157,7 +157,6 @@ var Vocabulary = []Def{
 	{Name: "file.open", Surfaces: chat, Doc: "A file opened in the file viewer, by how it shows.", Variants: []string{"text", "markdown", "image", "pdf", "html", "diff", "other"}},
 	{Name: "file.tab_pin", Surfaces: chat, Doc: "A file viewer tab pinned (kept)."},
 	{Name: "file.tab_close", Surfaces: chat, Doc: "A file viewer tab closed."},
-	{Name: "file.search", Surfaces: chat, Doc: "A search of the working directory's files (Go to file)."},
 	{Name: "preview.open", Surfaces: chat, Doc: "A rendered preview shown: a PDF, an HTML page, a Mermaid diagram.", Variants: []string{"pdf", "html", "mermaid"}},
 	{Name: "changes.open", Surfaces: chat, Doc: "The Changes tab opened."},
 	{Name: "changes.draft", Surfaces: chat, Doc: "A commit message or pull request description drafted.", Variants: []string{"commit", "pr"}, Results: doneErr, Errors: true},

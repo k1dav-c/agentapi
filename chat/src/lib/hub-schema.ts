@@ -618,7 +618,7 @@ export interface components {
          * @example composer.send
          * @enum {string}
          */
-        InsightsEventName: "composer.send" | "composer.steer" | "composer.attach" | "file.open" | "file.tab_pin" | "file.tab_close" | "file.search" | "preview.open" | "changes.open" | "changes.draft" | "changes.commit" | "diff.note_add" | "terminal.open" | "terminal.paste" | "settings.change" | "sessions.resume" | "copy.markdown" | "usage.open" | "request.answer" | "hub.open_agent" | "hub.update" | "hub.agent_update" | "hub.dispatch_start" | "hub.filter" | "hub.group" | "hub.pin" | "hub.trends_range" | "hub.trends_by" | "hub.limits_expand" | "hub.card_fold" | "hub.push_enable" | "hub.settings_tab" | "hub.insights_range" | "dialog.open" | "dialog.end" | "error.shown" | "request.wait" | "agent.limit_stop" | "agent.turn_failed" | "agent.error" | "agent.restart" | "agent.login_required" | "instance.update" | "agent_cli.update";
+        InsightsEventName: "composer.send" | "composer.steer" | "composer.attach" | "file.open" | "file.tab_pin" | "file.tab_close" | "preview.open" | "changes.open" | "changes.draft" | "changes.commit" | "diff.note_add" | "terminal.open" | "terminal.paste" | "settings.change" | "sessions.resume" | "copy.markdown" | "usage.open" | "request.answer" | "hub.open_agent" | "hub.update" | "hub.agent_update" | "hub.dispatch_start" | "hub.filter" | "hub.group" | "hub.pin" | "hub.trends_range" | "hub.trends_by" | "hub.limits_expand" | "hub.card_fold" | "hub.push_enable" | "hub.settings_tab" | "hub.insights_range" | "dialog.open" | "dialog.end" | "error.shown" | "request.wait" | "agent.limit_stop" | "agent.turn_failed" | "agent.error" | "agent.restart" | "agent.login_required" | "instance.update" | "agent_cli.update";
         InsightsFeature: {
             /** Format: int64 */
             count: number;
@@ -1513,12 +1513,11 @@ export const insightsVocabulary = {
   "composer.send": {"surfaces":["chat"],"results":["done","error"],"variants":["direct","queued"],"errors":true,"duration":false},
   "composer.steer": {"surfaces":["chat"],"results":["done","error"],"variants":[],"errors":true,"duration":false},
   "copy.markdown": {"surfaces":["chat"],"results":[],"variants":[],"errors":false,"duration":false},
-  "dialog.end": {"surfaces":["chat","hub"],"results":["done","cancel","error"],"variants":["add_account","join_hub","webhook","earlier_sessions","file_search","terminal_paste","hub_add_instance","hub_dispatch","hub_settings","hub_wrapped","hub_agent_update","hub_update"],"errors":true,"duration":false},
-  "dialog.open": {"surfaces":["chat","hub"],"results":[],"variants":["add_account","join_hub","webhook","earlier_sessions","file_search","terminal_paste","hub_add_instance","hub_dispatch","hub_settings","hub_wrapped","hub_agent_update","hub_update"],"errors":false,"duration":false},
+  "dialog.end": {"surfaces":["chat","hub"],"results":["done","cancel","error"],"variants":["add_account","join_hub","webhook","earlier_sessions","terminal_paste","hub_add_instance","hub_dispatch","hub_settings","hub_wrapped","hub_agent_update","hub_update"],"errors":true,"duration":false},
+  "dialog.open": {"surfaces":["chat","hub"],"results":[],"variants":["add_account","join_hub","webhook","earlier_sessions","terminal_paste","hub_add_instance","hub_dispatch","hub_settings","hub_wrapped","hub_agent_update","hub_update"],"errors":false,"duration":false},
   "diff.note_add": {"surfaces":["chat"],"results":[],"variants":[],"errors":false,"duration":false},
   "error.shown": {"surfaces":["chat","hub"],"results":[],"variants":["toast","banner"],"errors":true,"duration":false},
   "file.open": {"surfaces":["chat"],"results":[],"variants":["text","markdown","image","pdf","html","diff","other"],"errors":false,"duration":false},
-  "file.search": {"surfaces":["chat"],"results":[],"variants":[],"errors":false,"duration":false},
   "file.tab_close": {"surfaces":["chat"],"results":[],"variants":[],"errors":false,"duration":false},
   "file.tab_pin": {"surfaces":["chat"],"results":[],"variants":[],"errors":false,"duration":false},
   "hub.agent_update": {"surfaces":["hub"],"results":["done","error"],"variants":[],"errors":true,"duration":false},
