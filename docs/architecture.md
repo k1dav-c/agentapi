@@ -536,8 +536,9 @@ agent's own session logs also keep.
 - The insights ([`lib/hub/insights`](../lib/hub/insights/)) keep counts by UTC day, event and its
   properties (`insights_days`, schema 7), with the durations' sum and buckets, for 90 days, and
   whether they are on (the meta row `insights_enabled`). An instance keeps its own counts in
-  memory only, at most 2,000 keys, until its next `insights.batch` (every 5 minutes): a restart
-  loses what it hadn't sent, and an instance without a hub keeps none.
+  memory only, at most 2,000 keys, until its next `insights.batch` (every 5 minutes) and as it
+  stops (for at most a second); a crash loses what it hadn't sent, and an instance without a hub
+  keeps none.
 
 The launcher keeps its jobs in `~/.agentapi/jobs.json`, written whole through `lib/atomicfile`; a
 damaged file or one of another version stops it.

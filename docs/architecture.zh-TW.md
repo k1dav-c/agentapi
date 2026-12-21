@@ -454,7 +454,7 @@ API 把快照複製回去。實例的 `--state-db` 沒有備份：它只存一�
 - 使用情形（[`lib/hub/insights`](../lib/hub/insights/)）依 UTC 日期、事件和它的屬性保留計數
   （`insights_days`，schema 7），含時間長度的總和與分桶，保留 90 天，另記錄是否開啟（meta 列
   `insights_enabled`）。實例只在記憶體裡保留自己的計數，最多 2,000 個鍵，直到下一個 `insights.batch`
-  （每 5 分鐘）；重新啟動會失去還沒送出的部分，沒有 hub 的實例什麼都不保留。
+  （每 5 分鐘）和停止時（最多等一秒）；當掉會失去還沒送出的部分，沒有 hub 的實例什麼都不保留。
 
 launcher 把 job 存在 `~/.agentapi/jobs.json`，透過 `lib/atomicfile` 整份寫入；檔案損壞或版本不同時
 launcher 會停止。
