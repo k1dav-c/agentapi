@@ -106,7 +106,7 @@ export function HubSettings({
   return (
     <Dialog open={section !== null} onOpenChange={(open) => !open && onClose()}>
       <DialogContent
-        className="max-h-[90dvh] grid-cols-[minmax(0,1fr)] overflow-y-auto sm:max-w-xl"
+        className="max-h-[90dvh] grid-cols-[minmax(0,1fr)] overflow-y-auto sm:max-w-2xl"
         onOpenAutoFocus={(event) => {
           const heading = section ? headings.current[section] : null;
           if (!heading) return;

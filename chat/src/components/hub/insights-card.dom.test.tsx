@@ -33,8 +33,8 @@ describe("the Insights card", () => {
     expect(card.container.querySelector('[data-insights-funnel="hub_add_instance"]')?.textContent).toBe("Add an agent4211");
     expect(card.container.querySelector('[data-insights-wait="approval all"]')?.textContent).toBe("ApprovalsAll8 s2.5 min9");
     expect(card.container.querySelector('[data-insights-wait="approval phone"]')?.textContent).toBe("Phone45 s10 min3");
-    expect(card.container.querySelector('[aria-label="Top errors"]')?.textContent).toBe("Error shownhub · toast · no answer×3");
-    expect(card.container.querySelector('[aria-label="Friction"]')?.textContent).toBe("Usage limit stop×2");
+    expect(card.container.querySelector('[aria-label="Top errors"]')?.textContent).toBe("Error shownhub · toast · no answer×3Close a dialogchat · Add account · refused×1");
+    expect(card.container.querySelector('[aria-label="Friction"]')?.textContent).toBe("Usage limit stop×2Agent CLI updateinstall failed×1");
     expect(card.container.querySelector("[data-insights-off]")).toBeNull();
     await card.unmount();
   });

@@ -119,8 +119,8 @@ const eventLabels: Record<string, string> = {
   "agent.error": "Agent error",
   "agent.restart": "Agent restart",
   "agent.login_required": "Login needed",
-  "instance.update": "Tendyard update failed",
-  "agent_cli.update": "Agent CLI update failed",
+  "instance.update": "Tendyard update",
+  "agent_cli.update": "Agent CLI update",
 };
 
 // eventLabel is how the card names the event name.

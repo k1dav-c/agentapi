@@ -256,7 +256,7 @@ export function InsightsView({
                 rows={body.errors.map((e) => ({
                   key: `${e.surface} ${e.name} ${e.variant ?? ""} ${e.error ?? ""}`,
                   name: eventLabel(e.name),
-                  detail: [e.surface, e.variant, errorLabel(e.error)].filter(Boolean).join(" · "),
+                  detail: [e.surface, e.name.startsWith("dialog.") && e.variant ? dialogLabel(e.variant) : e.variant, errorLabel(e.error)].filter(Boolean).join(" · "),
                   count: e.count,
                 }))}
               />

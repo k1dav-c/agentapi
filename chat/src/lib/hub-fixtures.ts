@@ -74,8 +74,14 @@ export function insightsBody(overrides: Partial<InsightsBody> = {}): InsightsBod
       {kind: "approval", by: "all", count: 9, p50_ms: 8_000, p90_ms: 150_000, approve: 7, deny: 1, answer: 0, cancel: 1},
       {kind: "approval", by: "phone", count: 3, p50_ms: 45_000, p90_ms: 600_000, approve: 3, deny: 0, answer: 0, cancel: 0},
     ],
-    errors: [{name: "error.shown", surface: "hub", variant: "toast", error: "network", count: 3}],
-    friction: [{name: "agent.limit_stop", count: 2}],
+    errors: [
+      {name: "error.shown", surface: "hub", variant: "toast", error: "network", count: 3},
+      {name: "dialog.end", surface: "chat", variant: "add_account", error: "refused", count: 1},
+    ],
+    friction: [
+      {name: "agent.limit_stop", count: 2},
+      {name: "agent_cli.update", error: "install", count: 1},
+    ],
     ...overrides,
   };
 }
