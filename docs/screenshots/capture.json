@@ -1,6 +1,6 @@
 {
-  "captured_at": "2026-12-21T10:23:02.721Z",
-  "agentapi_version": "6.1.0",
+  "captured_at": "2026-12-21T15:41:51.382Z",
+  "agentapi_version": "6.2.1-14-g59a1cf07",
   "agents": [
     "native-demo",
     "native-demo posing as Claude Code",
