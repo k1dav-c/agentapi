@@ -235,6 +235,8 @@ func (in *Insights) Summary(rangeName string, now time.Time) InsightsBody {
 						w.Deny += r.Count
 					case insights.ResultAnswer:
 						w.Answer += r.Count
+					case insights.ResultCancel, insights.ResultDone, insights.ResultError:
+						w.Cancel += r.Count
 					default:
 						w.Cancel += r.Count
 					}

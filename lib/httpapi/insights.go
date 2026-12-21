@@ -285,6 +285,9 @@ func insightsObserved(t convstate.EventType) bool {
 	case convstate.EventTypeStatusChange, convstate.EventTypeRequestUpdate, convstate.EventTypeError,
 		convstate.EventTypeTaskUpdate, convstate.EventTypeSessionSync:
 		return true
+	case convstate.EventTypeMessageUpdate, convstate.EventTypeRichMessageUpdate, convstate.EventTypeHeartbeat,
+		convstate.EventTypeQueueUpdate, convstate.EventTypeSummaryUpdate:
+		return false
 	}
 	return false
 }
@@ -345,6 +348,7 @@ func (o *insightsObserver) handle(event convstate.Event, quiet bool) {
 			switch p.Lifecycle {
 			case instanceapi.LifecycleRestarting, instanceapi.LifecycleExited, instanceapi.LifecycleFailed:
 				o.m.record(insights.Event{Name: "agent.restart", Variant: string(p.Lifecycle)})
+			case instanceapi.LifecycleStarting, instanceapi.LifecycleReady, instanceapi.LifecycleRunning:
 			}
 		}
 	case convstate.RequestUpdateBody:
