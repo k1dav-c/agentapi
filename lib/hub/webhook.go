@@ -12,8 +12,11 @@ import (
 	"sync"
 	"time"
 
+	hubinsights "github.com/coder/agentapi/lib/hub/insights"
 	"github.com/coder/agentapi/lib/hubdb"
+	"github.com/coder/agentapi/lib/insights"
 	"github.com/coder/agentapi/lib/instanceapi"
+	"github.com/coder/agentapi/lib/jsonapi"
 )
 
 const (
@@ -233,6 +236,10 @@ func (h *Hub) receiveWebhook(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
+	if event.Type == instanceapi.EventInsightsBatch {
+		h.receiveInsights(w, r, event)
+		return
+	}
 	if strings.HasPrefix(event.Type, "host.") {
 		// A launcher's (agentapi host): the machine, for the dispatch.
 		// The machine it describes must be the one that signed it.
@@ -288,6 +295,20 @@ func (h *Hub) receiveWebhook(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// receiveInsights takes an instance's insights.batch: its rows, each of
+// the vocabulary's events from the chat or the instance, with sane
+// figures, or none. It answers whether the hub takes insights; off, it
+// drops them and the instance stops collecting.
+func (h *Hub) receiveInsights(w http.ResponseWriter, r *http.Request, event webhookEvent) {
+	rows, err := hubinsights.DecodeBatch(event.Data)
+	if err != nil {
+		h.logger.Warn("Refused an instance's insights", "instance", event.Instance.ID, "from", r.RemoteAddr, "error", err)
+		jsonapi.WriteStatus(w, http.StatusBadRequest, "insights: "+err.Error())
+		return
+	}
+	jsonapi.Write(w, http.StatusOK, insights.BatchAnswer{Enabled: h.insights.Ingest(rows, h.clock.Now())})
 }
 
 // readEvent reads the body of a webhook delivery: whole, an AgentAPI

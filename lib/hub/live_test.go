@@ -109,7 +109,7 @@ func TestStreamTellsOfUsageChanges(t *testing.T) {
 			return ""
 		}
 	}
-	for _, want := range []string{"instances", "favorites", "limits", "usage", "activity", "drift"} {
+	for _, want := range []string{"instances", "favorites", "limits", "usage", "activity", "drift", "insights"} {
 		assert.Equal(t, want, nextEvent())
 	}
 	// The Activity card reads the usage history, so a change of it is an

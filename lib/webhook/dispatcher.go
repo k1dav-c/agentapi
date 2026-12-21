@@ -536,3 +536,44 @@ func (d *Dispatcher) Test(ctx context.Context) (status string, err error) {
 	}
 	return d.send(ctx, config, webhookClient(config.Timeout), event, body)
 }
+
+// SendsToHub reports whether the webhook goes to a hub: it is signed and
+// sends instance.* events, as agentapi hub join sets it. Only then does
+// an instance send its insights (instanceapi.EventInsightsBatch).
+func (d *Dispatcher) SendsToHub() bool {
+	return d.Config().Secret != "" && d.wants(webhookEventInstanceHeartbeat)
+}
+
+// Deliver sends an event of eventType with data now, once, outside the
+// queue, and returns the receiver's answer (at most 4 KiB of its body):
+// for an event whose answer matters, such as insights.batch, which the
+// hub answers with whether it takes them.
+func (d *Dispatcher) Deliver(ctx context.Context, eventType string, data any) (int, []byte, error) {
+	config := d.Config()
+	if config.URL == "" {
+		return 0, nil, errors.New("no webhook URL is set")
+	}
+	event := d.newEvent(eventType, data)
+	body, err := json.Marshal(event)
+	if err != nil {
+		return 0, nil, err
+	}
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, config.URL, bytes.NewReader(body))
+	if err != nil {
+		return 0, nil, err
+	}
+	instanceapi.SignRequestAt(request, config.Secret, body, event.CreatedAt)
+	request.Header.Set("User-Agent", "AgentAPI-Webhook/1.0")
+	request.Header.Set(instanceapi.HeaderDelivery, event.ID)
+	request.Header.Set(instanceapi.HeaderEvent, event.Type)
+	if event.Instance != nil && event.Instance.ID != "" {
+		request.Header.Set(instanceapi.HeaderInstance, event.Instance.ID)
+	}
+	response, err := webhookClient(config.Timeout).Do(request)
+	if err != nil {
+		return 0, nil, err
+	}
+	defer func() { _ = response.Body.Close() }()
+	answer, _ := io.ReadAll(io.LimitReader(response.Body, 4<<10))
+	return response.StatusCode, answer, nil
+}

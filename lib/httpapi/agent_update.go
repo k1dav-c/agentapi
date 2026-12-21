@@ -101,6 +101,9 @@ type agentCLI struct {
 	reads, read uint64
 	// run is the update under way, nil when there is none.
 	run *agentUpdateRun
+	// ended, if set, is told how each update ended, under mu: for the
+	// insights.
+	ended func(error)
 }
 
 // agentUpdateRun is one update of the agent's CLI, from the request that
@@ -217,6 +220,9 @@ func (a *agentCLI) end(run *agentUpdateRun, to string, err error, now time.Time)
 	run.cancel()
 	update := a.status.Update
 	update.At = now
+	if a.ended != nil {
+		a.ended(err)
+	}
 	if err != nil {
 		a.logger.Error("The update of the agent's CLI failed", "error", err)
 		update.State, update.Error = instanceapi.AgentUpdateStateFailed, err.Error()

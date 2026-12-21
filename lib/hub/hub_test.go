@@ -1070,7 +1070,7 @@ type sseEvent struct{ event, data string }
 
 // overviewEvents are the events of the overview's cards, which openEvents
 // leaves out.
-var overviewEvents = map[string]bool{"limits": true, "usage": true, "activity": true, "drift": true}
+var overviewEvents = map[string]bool{"limits": true, "usage": true, "activity": true, "drift": true, "insights": true}
 
 func openEvents(t *testing.T, url string) <-chan sseEvent {
 	t.Helper()

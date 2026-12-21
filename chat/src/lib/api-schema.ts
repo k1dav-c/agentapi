@@ -314,6 +314,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/insights": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record what the chat was used for
+         * @description Takes the chat's usage events: which features it used and how its dialogs ended, by device and whether it ran in the hub's frame, never text. The instance counts them by day and sends the counts to its hub with the next insights.batch (every 5 minutes); without a hub, or when the hub's insights are off, it drops them and answers `enabled: false`. Returns 400 for an event or property outside the vocabulary.
+         */
+        post: operations["post-insights"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/interrupt": {
         parameters: {
             query?: never;
@@ -1412,6 +1432,27 @@ export interface components {
              */
             type: string;
         };
+        Event: {
+            /** @description The agent type it is about. */
+            agent?: components["schemas"]["InsightsAgent"];
+            /** @description phone or desktop, by the page's width and pointer. */
+            device?: components["schemas"]["InsightsDevice"];
+            /**
+             * Format: int64
+             * @description How long it took, in milliseconds, where the event has one.
+             */
+            duration_ms?: number;
+            /** @description A short code for the error, where the event has one. */
+            error?: components["schemas"]["InsightsErrorCode"];
+            /** @description The chat ran in the hub's frame (true) or on its own (false). */
+            framed?: boolean;
+            /** @description The event, one of the vocabulary's (lib/insights.Vocabulary). */
+            name: components["schemas"]["InsightsEventName"];
+            /** @description How it ended, where the event has one. */
+            result?: components["schemas"]["InsightsResult"];
+            /** @description Which kind, one of the values the event allows. */
+            variant?: string;
+        };
         FileContentResponseBody: {
             /**
              * Format: uri
@@ -1615,6 +1656,56 @@ export interface components {
              */
             usd: number;
         };
+        /**
+         * InsightsAgent
+         * @example claude
+         * @enum {string}
+         */
+        InsightsAgent: "agy" | "claude" | "codex" | "custom" | "pi";
+        /**
+         * InsightsDevice
+         * @example phone
+         * @enum {string}
+         */
+        InsightsDevice: "desktop" | "phone";
+        /**
+         * InsightsErrorCode
+         * @example network
+         * @enum {string}
+         */
+        InsightsErrorCode: "busy" | "conflict" | "download" | "install" | "login" | "network" | "not_signed_in" | "other" | "refused" | "restart" | "server" | "too_large" | "unsupported" | "verify";
+        /**
+         * InsightsEventName
+         * @example composer.send
+         * @enum {string}
+         */
+        InsightsEventName: "agent.error" | "agent.limit_stop" | "agent.login_required" | "agent.restart" | "agent.turn_failed" | "agent_cli.update" | "changes.commit" | "changes.draft" | "changes.open" | "composer.attach" | "composer.send" | "composer.steer" | "copy.markdown" | "dialog.end" | "dialog.open" | "diff.note_add" | "error.shown" | "file.open" | "file.search" | "file.tab_close" | "file.tab_pin" | "hub.agent_update" | "hub.card_fold" | "hub.dispatch_start" | "hub.filter" | "hub.group" | "hub.insights_range" | "hub.limits_expand" | "hub.open_agent" | "hub.pin" | "hub.push_enable" | "hub.settings_tab" | "hub.trends_by" | "hub.trends_range" | "hub.update" | "instance.update" | "preview.open" | "request.answer" | "request.wait" | "sessions.resume" | "settings.change" | "terminal.open" | "terminal.paste" | "usage.open";
+        InsightsRequestBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/InsightsRequestBody.json
+             */
+            readonly $schema?: string;
+            /** @description The events since the page last sent: each one of the vocabulary's (lib/insights), with only the properties it allows; never text. */
+            events: components["schemas"]["Event"][];
+        };
+        InsightsResponseBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/InsightsResponseBody.json
+             */
+            readonly $schema?: string;
+            /** @description This instance keeps insights: its webhook goes to a hub that takes them. Off, it dropped the events, and the page stops sending. */
+            enabled: boolean;
+        };
+        /**
+         * InsightsResult
+         * @example done
+         * @enum {string}
+         */
+        InsightsResult: "answer" | "approve" | "cancel" | "deny" | "done" | "error";
         InterruptResponseBody: {
             /**
              * Format: uri
@@ -4339,6 +4430,57 @@ export interface operations {
             };
         };
     };
+    "post-insights": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InsightsRequestBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InsightsResponseBody"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "post-interrupt": {
         parameters: {
             query?: never;
@@ -4990,7 +5132,10 @@ export interface operations {
     "post-requests-by-id-respond": {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description The answering chat's device and frame, as <phone|desktop>,<framed|standalone>, for the insights' request.wait; optional. */
+                "X-Tendyard-Client"?: string;
+            };
             path: {
                 /** @description Request identifier. */
                 id: string;

@@ -157,7 +157,9 @@ type RequestResponse struct {
 }
 
 type RespondRequest struct {
-	ID   string `path:"id" doc:"Request identifier."`
+	ID string `path:"id" doc:"Request identifier."`
+	// Client is what the chat says of itself, for the insights.
+	Client string `header:"X-Tendyard-Client" doc:"The answering chat's device and frame, as <phone|desktop>,<framed|standalone>, for the insights' request.wait; optional."`
 	Body agentstate.Response
 }
 

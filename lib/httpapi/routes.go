@@ -104,6 +104,7 @@ func (s *Server) registerRoutes(opts routeOptions) {
 	s.registerQueueRoutes()
 	s.registerUploadRoutes()
 	s.registerEventRoutes()
+	s.registerInsightsRoutes()
 
 	s.router.Handle("/", s.redirectToChat(opts.chatBasePath))
 
