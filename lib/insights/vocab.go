@@ -64,19 +64,19 @@ func (v Result) Schema(r huma.Registry) *huma.Schema {
 type ErrorCode string
 
 const (
-	ErrorNetwork     ErrorCode = "network"      // the request got no answer
-	ErrorRefused     ErrorCode = "refused"      // the server answered 4xx
-	ErrorServer      ErrorCode = "server"       // the server answered 5xx
-	ErrorConflict    ErrorCode = "conflict"     // 409: the state changed meanwhile
+	ErrorNetwork     ErrorCode = "network"       // the request got no answer
+	ErrorRefused     ErrorCode = "refused"       // the server answered 4xx
+	ErrorServer      ErrorCode = "server"        // the server answered 5xx
+	ErrorConflict    ErrorCode = "conflict"      // 409: the state changed meanwhile
 	ErrorNotSignedIn ErrorCode = "not_signed_in" // 401
-	ErrorTooLarge    ErrorCode = "too_large"    // a file or body too large
-	ErrorBusy        ErrorCode = "busy"         // the agent works on a turn
-	ErrorLogin       ErrorCode = "login"        // the agent needs a login
-	ErrorDownload    ErrorCode = "download"     // an update's download failed
-	ErrorVerify      ErrorCode = "verify"       // an update's checksum didn't match
-	ErrorInstall     ErrorCode = "install"      // an update couldn't be put in place
-	ErrorRestart     ErrorCode = "restart"      // the restart after it failed
-	ErrorUnsupported ErrorCode = "unsupported"  // the agent can't
+	ErrorTooLarge    ErrorCode = "too_large"     // a file or body too large
+	ErrorBusy        ErrorCode = "busy"          // the agent works on a turn
+	ErrorLogin       ErrorCode = "login"         // the agent needs a login
+	ErrorDownload    ErrorCode = "download"      // an update's download failed
+	ErrorVerify      ErrorCode = "verify"        // an update's checksum didn't match
+	ErrorInstall     ErrorCode = "install"       // an update couldn't be put in place
+	ErrorRestart     ErrorCode = "restart"       // the restart after it failed
+	ErrorUnsupported ErrorCode = "unsupported"   // the agent can't
 	ErrorOther       ErrorCode = "other"
 )
 

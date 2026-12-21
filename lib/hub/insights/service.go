@@ -60,14 +60,14 @@ type InsightsBody struct {
 	To      string `json:"to" doc:"The last UTC day of the range."`
 	Total   int64  `json:"total" doc:"How many events the pages recorded in the range."`
 	// Devices and Framing split the pages' events.
-	Devices  InsightsSplit       `json:"devices" doc:"The pages' events by device."`
-	Framing  InsightsSplit       `json:"framing" doc:"The chat's events in the hub's frame (framed) or on its own (standalone)."`
-	Features []InsightsFeature   `json:"features" nullable:"false" doc:"The pages' features by use, most used first."`
-	Unused   []InsightsUnused    `json:"unused" nullable:"false" doc:"The pages' features nobody used in the range, from the vocabulary."`
-	Funnels  []InsightsFunnel    `json:"funnels" nullable:"false" doc:"The dialogs opened in the range and how they ended, most opened first."`
-	Waits    []InsightsWait      `json:"waits" nullable:"false" doc:"How long approvals, questions and plans waited for an answer, by kind, then by the device that answered."`
-	Errors   []InsightsErrorRow  `json:"errors" nullable:"false" doc:"The errors the pages showed and the calls that failed, most frequent first (at most 10)."`
-	Friction []InsightsFriction  `json:"friction" nullable:"false" doc:"What the instances saw of their agents: usage-limit stops, failed turns, errors, restarts, logins and failed updates."`
+	Devices  InsightsSplit      `json:"devices" doc:"The pages' events by device."`
+	Framing  InsightsSplit      `json:"framing" doc:"The chat's events in the hub's frame (framed) or on its own (standalone)."`
+	Features []InsightsFeature  `json:"features" nullable:"false" doc:"The pages' features by use, most used first."`
+	Unused   []InsightsUnused   `json:"unused" nullable:"false" doc:"The pages' features nobody used in the range, from the vocabulary."`
+	Funnels  []InsightsFunnel   `json:"funnels" nullable:"false" doc:"The dialogs opened in the range and how they ended, most opened first."`
+	Waits    []InsightsWait     `json:"waits" nullable:"false" doc:"How long approvals, questions and plans waited for an answer, by kind, then by the device that answered."`
+	Errors   []InsightsErrorRow `json:"errors" nullable:"false" doc:"The errors the pages showed and the calls that failed, most frequent first (at most 10)."`
+	Friction []InsightsFriction `json:"friction" nullable:"false" doc:"What the instances saw of their agents: usage-limit stops, failed turns, errors, restarts, logins and failed updates."`
 }
 
 // InsightsSplit is a count by two values and the unknown rest.
