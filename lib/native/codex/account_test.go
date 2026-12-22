@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/coder/agentapi/lib/agentstate"
+	"github.com/coder/agentapi/lib/native"
 )
 
 // chatGPTAccount is account/read's result for a made-up ChatGPT account,
@@ -59,4 +60,21 @@ func TestRateLimitsNameTheAccount(t *testing.T) {
 	require.NotNil(t, account)
 	assert.Equal(t, "dev@example.com", account.Label)
 	assert.Equal(t, "team", account.Plan)
+}
+
+// The limited turn says which subscription it ran on, also when app-server
+// reported no rate limits (a workspace out of credits).
+func TestLimitedTurnNamesTheAccount(t *testing.T) {
+	h := newHarness(t, "", nil)
+	h.handshakeAccount(chatGPTAccount)
+	start := h.expectSent("thread/start")
+	h.feedJSON(`{"id":` + string(start.ID) + `,"result":{"thread":{"id":"` + testThread + `","cwd":"/work","cliVersion":"0.179.0"},"model":"gpt-6-luna","cwd":"/work"}}`)
+	h.settle()
+	require.NoError(t, h.err("start"))
+	h.beginTurn("turn-1")
+	h.completeTurn("turn-1", "failed", `,"error":{"message":"Your workspace is out of credits.","codexErrorInfo":"usageLimitExceeded"}`)
+	assert.Equal(t, []native.TurnResult{{
+		StopReason: native.StopReasonLimited, Error: "Your workspace is out of credits.",
+		AccountID: agentstate.AccountID("codex", "workspace-example", "user-example"),
+	}}, snapshot(h.rec).completions)
 }

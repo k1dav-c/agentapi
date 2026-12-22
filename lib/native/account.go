@@ -35,6 +35,10 @@ type accountState struct {
 	// limited are the accounts a usage limit stopped, until it resets
 	// (StoredState.AccountLimits). The map is replaced, never changed.
 	limited map[string]time.Time
+	// limitedIDs are the subscriptions (TurnResult.AccountID) the limited
+	// accounts were signed in to when the limit stopped them, by the
+	// accounts' names. They aren't stored.
+	limitedIDs map[string]string
 }
 
 // accountLocked is the account the agent runs on, or waits for the login
@@ -180,8 +184,8 @@ func (c *Conversation) checkAccountChange(s agentstate.Settings, running string)
 
 // beginAccountSwitch retires the agent for one on the account change
 // chooses, which continues the session; the other settings of change are
-// chosen too. A turn a usage limit stopped holds the queue no more: the
-// new account's limits are its own. The settings lock is held.
+// chosen too. A turn a usage limit stopped continues on the new account,
+// once its agent is ready (switchedHoldLocked). The settings lock is held.
 func (c *Conversation) beginAccountSwitch(change agentstate.Settings) (*Replacement, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -203,7 +207,7 @@ func (c *Conversation) beginAccountSwitch(change agentstate.Settings) (*Replacem
 	c.cfg.Logger.Info("Switching accounts", "from", from, "to", change.Account)
 	c.chosen = c.chosen.Merge(change)
 	c.sessionRef, c.forking = resume.Ref, resume.Fork
-	c.hold = hold{}
+	c.hold = c.switchedHoldLocked(change.Account)
 	if awaiting {
 		// The login was the account's the agent leaves; the new one's
 		// agent says if it needs one. Retiring ended the wait and its
@@ -212,6 +216,29 @@ func (c *Conversation) beginAccountSwitch(change agentstate.Settings) (*Replacem
 	}
 	c.leaveAccountLocked(change.Account)
 	return r, nil
+}
+
+// switchedHoldLocked is the hold after the user switched to the account
+// to: a turn a usage limit stopped is due to continue there now, as after
+// an automatic switch. When to is known to be limited too, the turn keeps
+// waiting instead, for the user or another switch. A failed turn's retry
+// is dropped.
+func (c *Conversation) switchedHoldLocked(to string) hold {
+	if c.hold.limit == nil {
+		return hold{}
+	}
+	stop := *c.hold.limit
+	now := c.cfg.Clock.Now()
+	if until, ok := c.acct.limited[to]; ok && until.After(now) {
+		stop.ContinueAt = nil
+		if stop.ResetsAt != nil && !stop.ResetsAt.Equal(until) {
+			// The reset was the other account's.
+			stop.ResetsAt = nil
+		}
+		return hold{limit: &stop}
+	}
+	stop.ContinueAt = &now
+	return hold{limit: &stop, switched: true}
 }
 
 // leaveAccountLocked forgets the rate limits and the identity of the
@@ -239,10 +266,11 @@ func (c *Conversation) runsOnAccount(name string) error {
 }
 
 // accountLimitedLocked records that the account the agent runs on reached
-// a usage limit, the turn's limit stop (c.hold.limit), until it resets,
-// and with AccountAutoSwitch has the accounts listed (fxAccounts), to
-// switch to the next one (evAccounts).
-func (c *Conversation) accountLimitedLocked() {
+// a usage limit, the turn's limit stop (c.hold.limit), until it resets. id
+// is the subscription it is signed in to, if known: it warns when another
+// limited account is the same one. With AccountAutoSwitch it has the
+// accounts listed (fxAccounts), to switch to the next one (evAccounts).
+func (c *Conversation) accountLimitedLocked(id string) {
 	ls := c.hold.limit
 	if c.cfg.Accounts == nil || ls == nil {
 		return
@@ -254,12 +282,22 @@ func (c *Conversation) accountLimitedLocked() {
 	}
 	from := c.accountLocked()
 	limited := map[string]time.Time{from: until}
+	ids := map[string]string{from: id}
+	same := ""
 	for name, at := range c.acct.limited {
 		if name != from && at.After(now) {
 			limited[name] = at
+			ids[name] = c.acct.limitedIDs[name]
+			if id != "" && ids[name] == id && (same == "" || name < same) {
+				same = name
+			}
 		}
 	}
-	c.acct.limited = limited
+	c.acct.limited, c.acct.limitedIDs = limited, ids
+	if same != "" {
+		c.cfg.Logger.Warn("Two accounts are signed in to the same subscription and share its usage limit", "account", from, "same_as", same)
+		c.cfg.Emitter.EmitError(fmt.Sprintf("The %s and %s accounts are signed in to the same subscription, so they share its usage limit. Sign one of them in to another subscription to go on when the limit is reached.", same, from), conv.ErrorLevelWarning)
+	}
 	c.stateChangedLocked()
 	if c.cfg.AccountAutoSwitch {
 		// The accounts are listed without the lock: it reads files.

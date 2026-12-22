@@ -137,6 +137,11 @@ type TurnResult struct {
 	// APIStatus is the HTTP status of the upstream error that failed a
 	// transient turn, if the agent says; 0 otherwise.
 	APIStatus int
+	// AccountID is the AccountIdentity.ID of the subscription account the
+	// turn ran on, if the agent says; "" otherwise. A limited turn's tells
+	// two accounts signed in to the same subscription apart from two
+	// subscriptions.
+	AccountID string
 }
 
 // Sink receives an adapter's events. Its methods may be called from any

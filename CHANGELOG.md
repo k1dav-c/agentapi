@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Bug fixes
+
+- Switching the account after a usage limit stopped a turn (the model menu, `PUT /settings
+  {"account"}`) continues the turn on the new account, after its login if it needs one. The turn was
+  dropped without a word. An account that is limited too leaves the turn waiting.
+- When two accounts that reached a usage limit are signed in to the same subscription, a warning in
+  the conversation says so: switching between them can't help.
+
 ## v6.2.1
 
 ### Bug fixes

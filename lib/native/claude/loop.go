@@ -242,6 +242,9 @@ func (a *Adapter) handleResult(f *frame) {
 		APIStatus: status,
 	})
 	if result.StopReason == native.StopReasonLimited {
+		if a.identity != nil {
+			result.AccountID = a.identity.ID
+		}
 		if text := stringField(f.Result); text != "" {
 			// Claude Code's own words, e.g. You've hit your limit ·
 			// resets 3pm.

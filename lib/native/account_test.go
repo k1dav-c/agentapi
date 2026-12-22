@@ -215,6 +215,77 @@ func TestAutoSwitchOnLimit(t *testing.T) {
 	assert.Contains(t, c.AccountLimits(), "default")
 }
 
+// A turn the limit stopped continues on the account the user switches to,
+// even when that account has to be signed in first.
+func TestSwitchAccountContinuesTheLimitedTurn(t *testing.T) {
+	ctx := waitCtx(t)
+	clock, retry := loginClock(t)
+	var loggedIn atomic.Bool
+	c, factory, _ := loginAccounts(t, clock, &loggedIn, nil)
+	limitTurn(t, c, factory.Last().Sink(), native.TurnResult{Error: "out of credits"})
+	require.Nil(t, c.LimitStop().ContinueAt)
+
+	require.NoError(t, c.ApplySettingsAndRelaunch(ctx, agentstate.Settings{Account: "spare"}, relaunchPrepare(ctx)))
+	retry.MustWait(ctx).Release()
+	require.NotNil(t, c.LoginRequired())
+	require.NotNil(t, c.LimitStop(), "the turn isn't forgotten while the account signs in")
+	kind, err := c.ContinueIfDue(ctx, clock.Now())
+	require.NoError(t, err)
+	assert.Equal(t, native.HoldNone, kind, "no agent takes it yet")
+
+	loggedIn.Store(true)
+	clock.Advance(time.Minute).MustWait(ctx)
+	require.Eventually(t, c.Idle, 5*time.Second, time.Millisecond)
+	kind, err = c.ContinueIfDue(ctx, clock.Now())
+	require.NoError(t, err)
+	assert.Equal(t, native.HoldLimit, kind)
+	last := factory.Last()
+	assert.Equal(t, "spare", last.Account.Name)
+	require.Len(t, last.Turns(), 1)
+	assert.Equal(t, native.ContinuePrompt, last.Turns()[0].Text)
+	assert.Nil(t, c.LimitStop())
+}
+
+// Back on an account that is limited too, the turn waits.
+func TestSwitchToALimitedAccountKeepsTheStop(t *testing.T) {
+	ctx := waitCtx(t)
+	clock := quartz.NewMock(t)
+	other := clock.Now().Add(5 * time.Hour)
+	c, factory, _ := startOnAccounts(t, threeAccounts(), native.Config{
+		Clock: clock, State: agentstate.StoredState{AccountLimits: map[string]time.Time{"work": other}},
+	})
+	resets := clock.Now().Add(time.Hour)
+	limitTurn(t, c, factory.Last().Sink(), native.TurnResult{Error: "limit", ResetsAt: &resets})
+	require.NoError(t, c.ApplySettingsAndRelaunch(ctx, agentstate.Settings{Account: "work"}, relaunchPrepare(ctx)))
+	ls := c.LimitStop()
+	require.NotNil(t, ls)
+	assert.Nil(t, ls.ContinueAt)
+	assert.Nil(t, ls.ResetsAt, "the reset was default's")
+	assert.True(t, c.HoldsQueue(clock.Now()))
+}
+
+func TestWarnsOfAccountsOnOneSubscription(t *testing.T) {
+	for _, tc := range []struct {
+		name, first, second string
+		warns               bool
+	}{
+		{"same", "id-1", "id-1", true},
+		{"different", "id-1", "id-2", false},
+		{"unknown", "", "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := waitCtx(t)
+			clock := quartz.NewMock(t)
+			c, factory, rec := startOnAccounts(t, threeAccounts(), native.Config{Clock: clock})
+			limitTurn(t, c, factory.Last().Sink(), native.TurnResult{Error: "limit", AccountID: tc.first})
+			require.NoError(t, c.ApplySettingsAndRelaunch(ctx, agentstate.Settings{Account: "work"}, relaunchPrepare(ctx)))
+			limitTurn(t, c, factory.Last().Sink(), native.TurnResult{Error: "limit", AccountID: tc.second})
+			warned := strings.Contains(strings.Join(rec.get().errors, "\n"), "The default and work accounts are signed in to the same subscription")
+			assert.Equal(t, tc.warns, warned)
+		})
+	}
+}
+
 func TestNoAutoSwitchWithoutThePolicy(t *testing.T) {
 	clock := quartz.NewMock(t)
 	c, factory, _ := startOnAccounts(t, threeAccounts(), native.Config{Clock: clock})

@@ -805,6 +805,9 @@ func (s *loopState) turnResult(t *turnState, tr turn, status string) native.Turn
 			hints.APIStatus, hints.Transient = transientError(cause)
 		}
 		native.ClassifyFailure(&result, hints)
+		if s.identity != nil {
+			result.AccountID = s.identity.ID
+		}
 	}
 	return result
 }
