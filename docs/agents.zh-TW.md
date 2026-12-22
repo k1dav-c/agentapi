@@ -249,13 +249,17 @@ Tendyard 重新啟動後也會還原設定。agent 自行變更的設定，例�
 
 `GET /status` 和 `status_change` 透過 `usage` 回報上一個回合後的 context window 使用量，
 以及帳號的用量限制。`context` 包含以 token 計的 `used` 和 `size`；`rate_limits` 列出名稱、
-使用量和重置時間，Claude Code 與 Antigravity CLI 另會標示是否接近或已達上限。
+使用量、重置時間和時段長度（`window_seconds`），Claude Code 與 Antigravity CLI 另會標示是否接近或已達上限。
 Claude Code 在每個回合之後回報 context，並在啟動時與每個回合之後，以不呼叫模型的
 `get_usage` 請求回報訂閱的限制（5 小時、每週，以及個別模型的每週限制，例如 Fable）。
 Codex 回報 context 和用量週期，Pi 回報 context；Antigravity CLI 回報 context，並在啟動時與
 每個回合之後，從 `agy -p /quota` 回報各模型群組（Gemini；Claude 與 GPT）的 5 小時與每週限制。
 使用 `GEMINI_API_KEY` 時 agy 沒有這些限制。新工作階段的 context 會歸零；帳號的用量限制則維持原狀。
 在聊天介面中，輸入框工具列上的圓環顯示 context 用了多少，它的選單則列出各項限制和重置倒數。
+
+各項限制的長條上有一條刻度，標出現在在時段中的位置，下方寫著 `Now: day 4 of 7` 或 `Now: hour 3 of 5`：
+用量還沒到刻度，表示用得比平均速度慢；超過刻度則是用得比較快。agent 沒有說明時段長度或重置時間的
+限制不會有刻度。
 
 除了用量限制，使用訂閱的 Claude Code 和 Codex 也會說明這些限制屬於哪個帳號：`usage.account` 包含
 帳號的 `label`（電子郵件地址，沒有的話就是組織）、`email`、`organization`（Codex 的工作區）、`plan`

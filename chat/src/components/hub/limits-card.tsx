@@ -9,6 +9,7 @@
 import {useCallback, useEffect, useId, useMemo, useState} from "react";
 import {ChevronRight} from "lucide-react";
 import {AgentMark} from "@/components/agent-mark";
+import {LimitTimes, UsageBar} from "@/components/limit-bar";
 import {knownAgentName} from "@/lib/agents";
 import {formatAge} from "@/lib/format";
 import {
@@ -29,7 +30,7 @@ import {
   type AccountLimitWindow,
   type LinePoint,
 } from "@/lib/hub-limits";
-import {formatResetIn, USAGE_TONE_FILL, type UsageTone} from "@/lib/usage";
+import {formatResetIn, windowPace, type UsageTone} from "@/lib/usage";
 import {cn} from "@/lib/utils";
 import {useHubTime} from "./clock";
 import {useLiveCount, useLiveRefresh} from "./live";
@@ -171,6 +172,8 @@ function WindowBar({window, now}: {window: AccountLimitWindow; now: number}) {
   const tone = windowTone(window, now);
   const reset = windowReset(window, now);
   const resetIn = formatResetIn(window.resets_at, now);
+  // As the chat's meter: no tick beside a bar with no share to compare.
+  const pace = window.used_percent === undefined ? undefined : windowPace(window, now);
   const shown = reset ? "reset" : window.used_percent !== undefined ? `${Math.round(used)}%` : window.status === "rejected" ? "reached" : "";
   return (
     <div className="grid min-w-0 gap-1" data-limits-window={window.id}>
@@ -179,7 +182,6 @@ function WindowBar({window, now}: {window: AccountLimitWindow; now: number}) {
         <span className={cn("shrink-0 tabular-nums", tone !== "ok" && "font-medium", tone === "danger" && "text-destructive")}>{shown}</span>
       </div>
       <div
-        className="h-1.5 overflow-hidden rounded-full bg-muted"
         role="meter"
         aria-label={window.label}
         aria-valuemin={0}
@@ -187,12 +189,14 @@ function WindowBar({window, now}: {window: AccountLimitWindow; now: number}) {
         aria-valuenow={Math.round(used)}
         aria-valuetext={reset ? "reset" : `${Math.round(used)}% used`}
       >
-        <div className={cn("h-full rounded-full motion-safe:transition-[width]", USAGE_TONE_FILL[tone])} style={{width: `${Math.max(used > 0 ? 2 : 0, used)}%`}} />
+        <UsageBar percent={used} tone={tone} pace={pace} />
       </div>
-      {resetIn && !reset && (
-        <span className="text-[11px] text-muted-foreground" title={window.resets_at ? new Date(window.resets_at).toLocaleString() : undefined}>
-          resets {resetIn}
-        </span>
+      {!reset && (
+        <LimitTimes
+          resets={resetIn && `resets ${resetIn}`}
+          title={window.resets_at ? new Date(window.resets_at).toLocaleString() : undefined}
+          pace={pace}
+        />
       )}
     </div>
   );

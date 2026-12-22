@@ -299,7 +299,7 @@ In the chat, while the agent works, the send button's menu adds **Steer** (⌘/C
 
 `GET /status` and `status_change` report the agent's `usage`: how full its context window is after
 the last turn (`context`: `used` and `size` in tokens) and the account's rate limits (`rate_limits`:
-a label, how much is used, when it resets and, for Claude Code and Antigravity CLI, whether it is
+a label, how much is used, when it resets, how long its window is (`window_seconds`) and, for Claude Code and Antigravity CLI, whether it is
 close to or at the limit). Claude Code reports its context after every turn, and its subscription's
 limits (5-hour, weekly and a model's own weekly limit, such as Fable's) at the start and after every
 turn, from its `get_usage` request, which calls no model. Codex reports its context and its usage
@@ -308,6 +308,10 @@ windows, Pi its context, and Antigravity CLI its context and, at the start and a
 `GEMINI_API_KEY` agy has none. A new session starts with an empty context; the
 rate limits belong to the account and stay. In the chat, a ring in the composer's toolbar shows how
 full the context is, and its menu shows the limits with the time to each reset.
+
+A tick on a limit's bar marks now in its window, with `Now: day 4 of 7` or `Now: hour 3 of 5` below:
+a fill that stops short of the tick used less than an even pace would have, one past it more. A limit
+whose window length or reset time the agent doesn't say has no tick.
 
 With the rate limits, Claude Code and Codex on a subscription say whose they are: `usage.account`
 has the account's `label` (its email address, else its organization), `email`, `organization` (a

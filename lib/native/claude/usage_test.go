@@ -34,13 +34,16 @@ func TestRateLimits(t *testing.T) {
 	assert.InDelta(t, 12.0, *limits[0].UsedPercent, 0.001)
 	assert.Equal(t, "allowed", limits[0].Status)
 	assert.Equal(t, time.Unix(1792258800, 0).UTC(), *limits[0].ResetsAt)
+	assert.Equal(t, 5*60*60, limits[0].WindowSeconds)
 	assert.Equal(t, "Weekly limit", limits[1].Label)
+	assert.Equal(t, 7*24*60*60, limits[1].WindowSeconds)
 	assert.Empty(t, limits[1].Status)
 
 	limits = sink.State().Usage[1].RateLimits
 	require.Len(t, limits, 3)
 	assert.Equal(t, 29.0, *limits[1].UsedPercent, "rounded")
 	assert.Equal(t, "Weekly Opus limit", limits[2].Label)
+	assert.Equal(t, 7*24*60*60, limits[2].WindowSeconds)
 	assert.Equal(t, "allowed_warning", limits[2].Status)
 	assert.Nil(t, limits[2].UsedPercent)
 	assert.InDelta(t, 29.0, *limits[1].UsedPercent, 0.001, "the others stay")

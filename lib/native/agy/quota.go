@@ -89,10 +89,11 @@ func parseQuota(out string, now time.Time) []agentstate.RateLimit {
 		}
 		used := max(0, min(100, 100-left))
 		limit := agentstate.RateLimit{
-			ID:          slug(group) + "_" + id,
-			Label:       label + " (" + group + ")",
-			UsedPercent: &used,
-			Status:      agentstate.RateLimitAllowed,
+			ID:            slug(group) + "_" + id,
+			Label:         label + " (" + group + ")",
+			UsedPercent:   &used,
+			WindowSeconds: native.WindowSeconds(id),
+			Status:        agentstate.RateLimitAllowed,
 		}
 		if len(fields) > 3 {
 			if t, err := time.Parse(time.RFC3339, fields[3]); err == nil && t.After(now) {

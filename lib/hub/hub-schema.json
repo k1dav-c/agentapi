@@ -125,6 +125,11 @@
             "description": "How much of it is used, from 0 to 100, as last reported; missing when the agent doesn't say.",
             "format": "double",
             "type": "number"
+          },
+          "window_seconds": {
+            "description": "How long the window is: it started this long before resets_at. Missing when no instance said.",
+            "format": "int64",
+            "type": "integer"
           }
         },
         "required": [

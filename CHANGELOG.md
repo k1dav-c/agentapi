@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Features
+
+- The usage limits show where you are in their window: a tick on each bar marks now, with
+  `Now: day 4 of 7` or `Now: hour 3 of 5` below, so a fill past the tick is using the limit up faster
+  than an even pace. It is in the chat's usage menu and on the hub's Limits card; `GET /status` and
+  `GET /api/accounts/limits` have the window's length as `window_seconds`. The hub's card needs the
+  instances on this release too.
+
 ## v6.3.0
 
 ### Upgrading

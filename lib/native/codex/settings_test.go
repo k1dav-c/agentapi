@@ -318,9 +318,11 @@ func TestUsage(t *testing.T) {
 	assert.Equal(t, "Astra 5-hour limit", usage.RateLimits[0].Label)
 	assert.Nil(t, usage.RateLimits[0].ResetsAt)
 	assert.Equal(t, "Weekly limit", usage.RateLimits[1].Label)
+	assert.Equal(t, 7*24*60*60, usage.RateLimits[1].WindowSeconds)
 	assert.InDelta(t, 31.0, *usage.RateLimits[1].UsedPercent, 0.001)
 	assert.Equal(t, time.Unix(1792651785, 0).UTC(), *usage.RateLimits[1].ResetsAt)
 	assert.Equal(t, "5-hour limit", usage.RateLimits[2].Label)
+	assert.Equal(t, 5*60*60, usage.RateLimits[2].WindowSeconds)
 }
 
 func TestCompact(t *testing.T) {

@@ -3,6 +3,7 @@ package native
 import (
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/coder/agentapi/lib/agentstate"
@@ -34,6 +35,25 @@ func ResetTime(unix int64) *time.Time {
 	}
 	t := time.Unix(unix, 0).UTC()
 	return &t
+}
+
+// The lengths of the 5-hour and weekly rate limit windows, in seconds.
+const (
+	FiveHourSeconds = 5 * 60 * 60
+	WeekSeconds     = 7 * 24 * 60 * 60
+)
+
+// WindowSeconds is how long the rate limit window id is, for an agent that
+// names its windows (five_hour, seven_day_<model>) without saying their
+// length; 0 for another one.
+func WindowSeconds(id string) int {
+	switch {
+	case strings.Contains(id, "five_hour"):
+		return FiveHourSeconds
+	case strings.Contains(id, "seven_day"):
+		return WeekSeconds
+	}
+	return 0
 }
 
 // WindowLabel names a rate limit window by its length in minutes, for an
