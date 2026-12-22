@@ -62,6 +62,7 @@ func (c *Conversation) turnCompletedLocked(result TurnResult) {
 	}
 	if provesLogin(result) {
 		c.clearLoginLocked()
+		c.accountWorksLocked()
 	}
 	c.cfg.Emitter.EmitStatus(c.statusLocked())
 	// A switch that failed during the turn recovers now.

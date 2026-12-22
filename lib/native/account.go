@@ -35,8 +35,7 @@ type accountState struct {
 	// limited are the accounts a usage limit stopped, until it resets
 	// (StoredState.AccountLimits). The map is replaced, never changed.
 	limited map[string]time.Time
-	// limitedIDs are the subscriptions (TurnResult.AccountID) the limited
-	// accounts were signed in to when the limit stopped them, by the
+	// limitedIDs are who (TurnResult.AccountID) the limited accounts were signed in to when the limit stopped them, by the
 	// accounts' names. They aren't stored.
 	limitedIDs map[string]string
 }
@@ -267,7 +266,7 @@ func (c *Conversation) runsOnAccount(name string) error {
 
 // accountLimitedLocked records that the account the agent runs on reached
 // a usage limit, the turn's limit stop (c.hold.limit), until it resets. id
-// is the subscription it is signed in to, if known: it warns when another
+// is who it is signed in as, if known: it warns when another
 // limited account is the same one. With AccountAutoSwitch it has the
 // accounts listed (fxAccounts), to switch to the next one (evAccounts).
 func (c *Conversation) accountLimitedLocked(id string) {
@@ -295,14 +294,28 @@ func (c *Conversation) accountLimitedLocked(id string) {
 	}
 	c.acct.limited, c.acct.limitedIDs = limited, ids
 	if same != "" {
-		c.cfg.Logger.Warn("Two accounts are signed in to the same subscription and share its usage limit", "account", from, "same_as", same)
-		c.cfg.Emitter.EmitError(fmt.Sprintf("The %s and %s accounts are signed in to the same subscription, so they share its usage limit. Sign one of them in to another subscription to go on when the limit is reached.", same, from), conv.ErrorLevelWarning)
+		c.cfg.Logger.Warn("Two accounts are signed in as the same user and share one usage limit", "account", from, "same_as", same)
+		c.cfg.Emitter.EmitError(fmt.Sprintf("The %s and %s accounts are signed in as the same user of the same workspace, so they share one usage limit. Sign one of them in as another user, or to another workspace, to go on when the limit is reached.", same, from), conv.ErrorLevelWarning)
 	}
 	c.stateChangedLocked()
 	if c.cfg.AccountAutoSwitch {
 		// The accounts are listed without the lock: it reads files.
 		c.spawnLocked(fxAccounts{attempt: c.life.attempt, stop: ls, from: from})
 	}
+}
+
+// accountWorksLocked forgets the usage limit of the account the agent runs
+// on, whose model just answered: the limit reset early, its reset was a
+// guess (unknownLimitWait), or the account was signed in as another user.
+func (c *Conversation) accountWorksLocked() {
+	name := c.accountLocked()
+	if _, ok := c.acct.limited[name]; !ok {
+		return
+	}
+	limited := maps.Clone(c.acct.limited)
+	delete(limited, name)
+	c.acct.limited = limited
+	c.stateChangedLocked()
 }
 
 // nextAccountLocked is the account after from in list that is signed in

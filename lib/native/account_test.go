@@ -264,7 +264,23 @@ func TestSwitchToALimitedAccountKeepsTheStop(t *testing.T) {
 	assert.True(t, c.HoldsQueue(clock.Now()))
 }
 
-func TestWarnsOfAccountsOnOneSubscription(t *testing.T) {
+// An account that answers isn't limited, whatever its reset said: the user
+// signed it in as another one, say.
+func TestAnAccountThatAnswersIsNotLimited(t *testing.T) {
+	clock := quartz.NewMock(t)
+	c, factory, _ := startOnAccounts(t, threeAccounts(), native.Config{
+		Clock: clock, State: agentstate.StoredState{AccountLimits: map[string]time.Time{"work": clock.Now().Add(time.Hour)}},
+	})
+	sink := factory.Last().Sink()
+	limitTurn(t, c, sink, native.TurnResult{Error: "limit"})
+	require.Contains(t, c.AccountLimits(), "default")
+	require.NoError(t, c.StartTurn(waitCtx(t), native.Input{Text: "again"}))
+	sink.TurnCompleted(native.TurnResult{StopReason: native.StopReasonEndTurn})
+	assert.NotContains(t, c.AccountLimits(), "default")
+	assert.Contains(t, c.AccountLimits(), "work", "the others stay")
+}
+
+func TestWarnsOfAccountsSignedInAsOneUser(t *testing.T) {
 	for _, tc := range []struct {
 		name, first, second string
 		warns               bool
@@ -280,7 +296,7 @@ func TestWarnsOfAccountsOnOneSubscription(t *testing.T) {
 			limitTurn(t, c, factory.Last().Sink(), native.TurnResult{Error: "limit", AccountID: tc.first})
 			require.NoError(t, c.ApplySettingsAndRelaunch(ctx, agentstate.Settings{Account: "work"}, relaunchPrepare(ctx)))
 			limitTurn(t, c, factory.Last().Sink(), native.TurnResult{Error: "limit", AccountID: tc.second})
-			warned := strings.Contains(strings.Join(rec.get().errors, "\n"), "The default and work accounts are signed in to the same subscription")
+			warned := strings.Contains(strings.Join(rec.get().errors, "\n"), "The default and work accounts are signed in as the same user")
 			assert.Equal(t, tc.warns, warned)
 		})
 	}

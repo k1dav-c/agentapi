@@ -138,9 +138,8 @@ type TurnResult struct {
 	// transient turn, if the agent says; 0 otherwise.
 	APIStatus int
 	// AccountID is the AccountIdentity.ID of the subscription account the
-	// turn ran on, if the agent says; "" otherwise. A limited turn's tells
-	// two accounts signed in to the same subscription apart from two
-	// subscriptions.
+	// turn ran on, if the agent says; "" otherwise. Two limited accounts
+	// with the same one share a usage limit.
 	AccountID string
 }
 

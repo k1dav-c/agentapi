@@ -472,8 +472,10 @@ the context popover are the new account's, once the agent reports them.
 
 If a [usage limit](#usage-limits) stopped the turn, switching the account continues it there, once
 the agent is ready: after the login, when the account needs one. An account that is limited too
-leaves the turn waiting. Switching helps only when the accounts are different subscriptions: when
-two that reached a limit are signed in to the same one, a warning in the conversation names them.
+leaves the turn waiting. An account whose agent answers again no longer counts as limited. Switching
+helps only when the accounts are signed in as different users, or to different workspaces: when two
+that reached a limit are the same user of the same workspace, a warning in the conversation names
+them.
 
 In the chat, the model menu has an Account section for Claude Code and Codex. With more than one
 account it lists them, and marks one that isn't signed in or is limited, with the time the limit
