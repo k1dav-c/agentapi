@@ -18,7 +18,7 @@ import {
 } from "./ui/dropdown-menu";
 import type { AgentSettings, PermissionMode, ProviderHealth } from "@/lib/chat-api";
 import { getErrorMessage } from "@/lib/error-utils";
-import { accountChoices, accountNote, DEFAULT_ACCOUNT, hasAccounts, modeMeta, modelChange, modelGroups, modelLabel, modelValue, effortsOf, providerLabel, providerSwitchHint } from "@/lib/session-settings";
+import { accountChoices, accountIdentity, accountNote, accountSameAs, DEFAULT_ACCOUNT, hasAccounts, modeMeta, modelChange, modelGroups, modelLabel, modelValue, effortsOf, providerLabel, providerSwitchHint } from "@/lib/session-settings";
 import { providerHue, providerMonogram } from "@/lib/hub-providers";
 import { providerFailing, providerHealthTitle } from "@/lib/provider-health";
 import { OPEN_SETTINGS_EVENT, type SettingsMenu } from "@/lib/slash-commands";
@@ -306,10 +306,14 @@ export function SessionSettings({ className }: { className?: string }) {
                   <DropdownMenuRadioGroup value={account ?? DEFAULT_ACCOUNT} onValueChange={(value) => void apply({ account: value })}>
                     {accounts.map((option) => {
                       const note = accountNote(option, Date.now());
+                      const identity = accountIdentity(option);
+                      const sameAs = accountSameAs(option);
                       return (
                         <DropdownMenuRadioItem key={option.name} value={option.name} className="min-h-10 items-start" data-account={option.name}>
                           <span className="grid min-w-0">
                             <span className="flex items-center gap-1.5 truncate"><UserRound className="size-3.5" />{option.name}</span>
+                            {identity && <span className="truncate text-[11px] text-muted-foreground" title={identity} data-account-identity>{identity}</span>}
+                            {sameAs && <span className="text-[11px] text-amber-700 dark:text-amber-400" data-account-same-as>{sameAs}</span>}
                             {note && <span className={cn("text-[11px] text-muted-foreground", !option.signed_in && "text-amber-700 dark:text-amber-400")}>{note}</span>}
                           </span>
                         </DropdownMenuRadioItem>

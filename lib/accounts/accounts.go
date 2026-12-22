@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/coder/agentapi/lib/agenthome"
+	"github.com/coder/agentapi/lib/agentstate"
 	"github.com/coder/agentapi/lib/atomicfile"
 )
 
@@ -141,6 +142,18 @@ type Account struct {
 	// macOS the account noted in .claude.json, its credentials being in
 	// the keychain). Whether they still work, only the agent knows.
 	SignedIn bool `json:"signed_in"`
+	// Identity is who it is signed in as, nil when it isn't or its files
+	// don't say (an API key).
+	Identity *agentstate.AccountIdentity `json:"identity,omitempty"`
+}
+
+// ID is the ID of the account's Identity, "" without one. Accounts with
+// the same one are the same login and share its usage limits.
+func (a Account) ID() string {
+	if a.Identity == nil {
+		return ""
+	}
+	return a.Identity.ID
 }
 
 // DefaultDir is the agent's own directory: $CLAUDE_CONFIG_DIR or
@@ -176,7 +189,7 @@ func (s Store) List() ([]Account, error) {
 	if err != nil {
 		return nil, err
 	}
-	accounts := []Account{{Name: Default, Dir: home, SignedIn: s.signedIn(home, true)}}
+	accounts := []Account{s.account(Default, home)}
 	entries, err := os.ReadDir(filepath.Join(s.Root, string(s.Agent)))
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
@@ -186,14 +199,24 @@ func (s Store) List() ([]Account, error) {
 		if !e.IsDir() || CheckName(e.Name()) != nil {
 			continue
 		}
-		dir := s.Dir(e.Name())
-		accounts = append(accounts, Account{Name: e.Name(), Dir: dir, SignedIn: s.signedIn(dir, false)})
+		accounts = append(accounts, s.account(e.Name(), s.Dir(e.Name())))
 	}
 	return accounts, nil
 }
 
+// account is the account name in dir as its files have it.
+func (s Store) account(name, dir string) Account {
+	a := Account{Name: name, Dir: dir, SignedIn: s.signedIn(dir, name == Default)}
+	if a.SignedIn {
+		if a.Identity = s.identity(dir, name == Default); a.Identity != nil {
+			a.Identity.Name = name
+		}
+	}
+	return a
+}
+
 // signedIn reports whether the credentials of the account in dir are
-// there. It looks for the files; it never reads a token.
+// there. It looks for the files only.
 func (s Store) signedIn(dir string, isDefault bool) bool {
 	switch s.Agent {
 	case Claude:
@@ -615,11 +638,11 @@ func ShellQuote(s string) string {
 // not limited: the next one the agent can switch to when current reached
 // a usage limit. accounts are in List's order; after the last comes the
 // first. It returns false when there is none.
-func Next(accounts []Account, current string, limited func(name string) bool) (string, bool) {
+func Next(accounts []Account, current string, limited func(Account) bool) (string, bool) {
 	start := slices.IndexFunc(accounts, func(a Account) bool { return a.Name == current })
 	for i := 1; i <= len(accounts); i++ {
 		a := accounts[(start+i+len(accounts))%len(accounts)]
-		if a.Name == current || !a.SignedIn || (limited != nil && limited(a.Name)) {
+		if a.Name == current || !a.SignedIn || (limited != nil && limited(a)) {
 			continue
 		}
 		return a.Name, true

@@ -687,6 +687,7 @@ func (c *Conversation) onAccountsLocked(ev evAccounts, out *stepOut) {
 	next, ok := c.nextAccountLocked(ev.list, ev.from)
 	if !ok {
 		c.cfg.Logger.Info("A usage limit stopped the turn; no other account is signed in and free", "account", ev.from)
+		c.warnSameLoginLocked(ev.list, ev.from)
 		return
 	}
 	resume := c.restartResumeLocked()

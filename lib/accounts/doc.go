@@ -28,7 +28,9 @@
 // the name to one path element ([ErrInvalidName]), and os.Mkdir refuses
 // anything already at the path, a link included ([ErrExists]), so two creates
 // of one name can't both succeed. [Store.List] lists default first, then the
-// others by name, with whether each is signed in. [Store.Env] links again and
+// others by name, with whether each is signed in and, from its files, who as
+// ([Account].Identity: the ID token's claims in Codex's auth.json, the account
+// noted in .claude.json; the same ID as the running agent reports). [Store.Env] links again and
 // returns the variables that start the agent on an account; Codex's accounts
 // also get CODEX_SQLITE_HOME, the default directory unless one is set, so
 // they share the thread databases. [Store.LoginCommand] is the command the

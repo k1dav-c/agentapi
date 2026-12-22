@@ -276,7 +276,8 @@ agent 切換時會怎麼做。選供應商的模型，agent 就換到那個供�
 ![Claude Code 的模型選單最後是 Account 區塊：目前用 default，personal 尚未登入，work 受用量上限限制到重置時間，以及 Add account…](screenshots/account-menu.png)
 
 Claude Code 和 Codex 的選單最後會有 **Account** 區段。有一個以上的[帳號](agents.zh-TW.md#帳號)
-時，依名稱列出每個帳號，沒有憑證的帳號下方標示 **Not signed in**，受用量限制的帳號下方標示
+時，依名稱列出每個帳號和它登入的是誰；和另一個帳號是同一個登入、因此共用用量限制的，標示 **Same login as**，
+沒有憑證的帳號下方標示 **Not signed in**，受用量限制的帳號下方標示
 **Limited until** 和時間。選擇一個帳號會在那個帳號、同一個工作階段上重新啟動 agent；之後按鈕會
 在模型後面顯示帳號，`default` 除外。
 
@@ -318,7 +319,7 @@ context 滿了時，agent 會自動壓縮；`/compact` 則會立刻壓縮。
 立刻送出，**Send queued tasks** 會讓佇列馬上放行。你自己送的任務會直接送出。重置之前，agent
 和有請求時一樣需要你：標頭、分頁標題和分頁圖示都會顯示，開啟通知的背景分頁也會跳出通知。
 
-使用 `--account-auto-switch`，且有另一個已登入、未受限的[帳號](agents.zh-TW.md#帳號)時，Tendyard
+有另一個已登入、未受限的[帳號](agents.zh-TW.md#帳號)時，Tendyard
 會改把 agent 換到那個帳號，在那裡繼續這個回合；一則警告會說明由哪個帳號接手。
 
 <a id="api-請求失敗"></a>

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { accountChoices, accountNameError, accountNote, effortsOf, hasAccounts, modeMeta, modelChange, modelGroups, modelLabel, modelValue, providerLabel } from "./session-settings";
+import { accountChoices, accountIdentity, accountNameError, accountNote, accountSameAs, effortsOf, hasAccounts, modeMeta, modelChange, modelGroups, modelLabel, modelValue, providerLabel } from "./session-settings";
 import type { SettingOptions } from "./chat-api";
 
 const options: SettingOptions = {
@@ -87,6 +87,15 @@ describe("session settings", () => {
     const one = { ...options, accounts: [{ name: "default", signed_in: true }] };
     expect(hasAccounts(one)).toBe(true);
     expect(accountChoices(one)).toEqual([]);
+  });
+
+  test("who an account is signed in as", () => {
+    const identity = { id: "1", agent: "codex", label: "dev@example.com", email: "dev@example.com", organization: "Example", plan: "team" };
+    expect(accountIdentity({ name: "work", signed_in: true, identity })).toBe("dev@example.com · Example · team");
+    expect(accountIdentity({ name: "work", signed_in: true, identity: { id: "1", agent: "claude", label: "Example", organization: "Example" } })).toBe("Example");
+    expect(accountIdentity({ name: "work", signed_in: true })).toBe("");
+    expect(accountSameAs({ name: "work", signed_in: true, identity, same_as: "default" })).toBe("Same login as default: they share one usage limit.");
+    expect(accountSameAs({ name: "work", signed_in: true, identity })).toBe("");
   });
 
   test("an account's name, as the server checks it", () => {

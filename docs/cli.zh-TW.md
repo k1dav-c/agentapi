@@ -55,7 +55,7 @@ public-url: http://dev-1.vpn:{port}
 | `--state-db` | `~/.agentapi/state/<port>-<agent>-<directory>.db` | 保存對話、並接續 agent 工作階段的 SQLite 檔案；`{port}` 和 `{hostname}` 會填入；`off` 關閉；`--port 0` 預設沒有；見[持久保存的工作階段](agents.zh-TW.md#持久保存的工作階段) |
 | `--terminal` | `true` | 給聊天介面使用、位於 agent 工作目錄的 shell；見[終端機](agents.zh-TW.md#終端機) |
 | `--auto-continue` | `false` | 回合因用量限制停下時，在限制重置後繼續；見[達到用量限制時](agents.zh-TW.md#達到用量限制時) |
-| `--account-auto-switch` | `false` | 用量限制讓 Claude Code 或 Codex 停下時，換到下一個已登入且未受限制的[帳號](#agentapi-account)、在同一個工作階段上重新啟動它，並繼續回合；沒有這樣的帳號時，改由 `--auto-continue` 決定；見[帳號](agents.zh-TW.md#帳號) |
+| `--account-auto-switch` | `true` | 用量限制讓 Claude Code 或 Codex 停下時，換到下一個已登入且未受限制的[帳號](#agentapi-account)、在同一個工作階段上重新啟動它，並繼續回合；沒有這樣的帳號時，改由 `--auto-continue` 決定；見[帳號](agents.zh-TW.md#帳號) |
 | `--retry-delays` | `30s,1m,2m,5m*12` | 回合因暫時性的 API 錯誤失敗後，每次重試前等多久（`5m*12`：重複 12 次）；`off` 關閉重試；見[暫時性的 API 錯誤](agents.zh-TW.md#暫時性的-api-錯誤) |
 | `--prices` | | 每百萬 tokens 模型價格的 JSON 檔，新增或取代內建價格；見[工作階段花費](agents.zh-TW.md#工作階段花費) |
 | `-I`, `--initial-prompt` | | 給 agent 的第一則訊息；以管線輸入時從 stdin 讀取 |
@@ -180,10 +180,10 @@ Sign it in yourself:
 --device-auth signs in with a code on any device; `codex login` opens a browser on this machine.
 
 agentapi account list
-AGENT   ACCOUNT  SIGNED IN  DIRECTORY
-claude  default  yes        /home/me/.claude
-codex   default  yes        /home/me/.codex
-codex   work     yes        /home/me/.agentapi/accounts/codex/work
+AGENT   ACCOUNT  SIGNED IN  LOGIN                       DIRECTORY
+claude  default  yes        me@example.com (Example)    /home/me/.claude
+codex   default  yes        me@example.com (plus)       /home/me/.codex
+codex   work     yes        me@work.example.com (team)  /home/me/.agentapi/accounts/codex/work
 ```
 
 - `add <claude|codex> <name>` 建立帳號的目錄，連結到帳號共用的部分，並印出讓它登入的指令。名稱
@@ -194,7 +194,8 @@ codex   work     yes        /home/me/.agentapi/accounts/codex/work
   的連結。聊天介面的 **Add account…**（`POST /accounts`）也用同樣的方式建立新帳號。
 - `list [claude|codex]` 顯示每個帳號，以及它的憑證是否存在：憑證檔（`.credentials.json`、
   `auth.json`），或 macOS 上憑證存在鑰匙圈中的 Claude Code，則看 `.claude.json` 記錄的帳號。
-  它不會讀取或檢查憑證。`--json` 以 JSON 依 agent 輸出帳號。
+  它不會檢查憑證是否仍然有效。**LOGIN** 是帳號登入的是誰，
+  取自 `.claude.json` 或 `auth.json` 中的 ID token；使用 API key 時為 `-`。`--json` 以 JSON 依 agent 輸出帳號。
 - `remove <claude|codex> <name>` 移除帳號的目錄，包括它的憑證。目錄中的連結會一起移除，但不會
   移除它們指向的共用紀錄和設定。agent 正使用這個帳號的伺服器，下次會以 `default` 啟動它。`default` 無法移除。
 

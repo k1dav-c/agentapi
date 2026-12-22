@@ -308,7 +308,8 @@ amber warning beside its name; hover for how many calls failed and the last erro
 ![Claude Code's model menu ending with its Account section: default chosen, personal not signed in, work limited until its usage limit resets, and Add account…](screenshots/account-menu.png)
 
 For Claude Code and Codex, the menu ends with an **Account** section. With more than one
-[account](agents.md#accounts), it lists each by name, with **Not signed in** under one without
+[account](agents.md#accounts), it lists each by name with who it is signed in as, **Same login as** under one
+that shares another's login and so its usage limit, **Not signed in** under one without
 credentials and **Limited until** and the time under one a usage limit holds. Picking one starts the
 agent again on that account and the same session; the button then shows the account after the model,
 unless it is `default`.
@@ -357,7 +358,7 @@ tasks** lets the queue go at once. A task you send yourself goes out right away.
 the agent needs you, as with a request: the header, the tab title and its icon say so, and a background
 tab with notifications on shows a notification.
 
-With `--account-auto-switch` and another [account](agents.md#accounts) signed in and free, Tendyard
+With another [account](agents.md#accounts) signed in and free, Tendyard
 moves the agent to that account instead and continues the turn there; a warning says which account
 took over.
 

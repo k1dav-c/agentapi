@@ -142,7 +142,7 @@ Every event goes through `Conversation.stepLocked`, under `Conversation.mu`:
 | `evTimer{attempt}` | the timer effect | `waitingLogin` or `restartDelay` with that attempt | `starting`, `retry = true` |
 | `evRetryLogin` | `RetryLogin` | waiting: as `evTimer` now; `running` with a lost login: an automatic replacement (`ReasonLogin`); else nothing | `starting` |
 | `evRecover` | the end of a turn, a compaction, an undelivered turn, a refused relaunch | `running`, provider unsafe, no turn, not compacting | `starting` (`ReasonRecovery`), attempt + 1 |
-| `evAccounts{attempt, stop, list}` | the account-list effect after a limit stop with `--account-auto-switch` | `running` with that attempt, the same limit stop, no turn | `starting` (`ReasonAccountLimit`), attempt + 1 |
+| `evAccounts{attempt, stop, list}` | the account-list effect after a limit stop, unless `--account-auto-switch=false` | `running` with that attempt, the same limit stop, no turn | `starting` (`ReasonAccountLimit`), attempt + 1 |
 | `evClose` | `Close` | any | `closed`, attempt + 1 |
 
 ### 2.4 Effects

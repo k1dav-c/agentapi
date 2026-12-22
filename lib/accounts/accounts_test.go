@@ -198,7 +198,7 @@ func TestNext(t *testing.T) {
 		{Name: "b", SignedIn: false},
 		{Name: "c", SignedIn: true},
 	}
-	none := func(string) bool { return false }
+	none := func(accounts.Account) bool { return false }
 	next, ok := accounts.Next(list, "default", none)
 	require.True(t, ok)
 	assert.Equal(t, "a", next)
@@ -211,7 +211,7 @@ func TestNext(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, "default", next, "after the last comes the first")
 
-	limited := func(name string) bool { return name == "default" || name == "a" }
+	limited := func(a accounts.Account) bool { return a.Name == "default" || a.Name == "a" }
 	next, ok = accounts.Next(list, "c", limited)
 	assert.False(t, ok, "%q", next)
 

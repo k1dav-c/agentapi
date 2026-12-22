@@ -121,8 +121,7 @@ has the complete commit history.
   Tendyard starts the agent once it is logged in.
 - A [usage limit](docs/agents.md#usage-limits) holds the queue until the reset, with an option to
   continue the stopped turn automatically. Claude Code and Codex can run on
-  [several accounts](docs/agents.md#accounts), and `--account-auto-switch` continues the turn on
-  the next one.
+  [several accounts](docs/agents.md#accounts), and the turn then continues on the next one.
 - A [temporary API failure](docs/agents.md#transient-api-errors) retries after 30 seconds, 1 and 2
   minutes, then every 5 minutes, for 15 attempts before the queue moves on.
 - [Conversations survive restarts](docs/agents.md#persistent-sessions) in a state database kept by

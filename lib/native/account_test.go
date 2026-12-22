@@ -280,26 +280,59 @@ func TestAnAccountThatAnswersIsNotLimited(t *testing.T) {
 	assert.Contains(t, c.AccountLimits(), "work", "the others stay")
 }
 
-func TestWarnsOfAccountsSignedInAsOneUser(t *testing.T) {
-	for _, tc := range []struct {
-		name, first, second string
-		warns               bool
-	}{
-		{"same", "id-1", "id-1", true},
-		{"different", "id-1", "id-2", false},
-		{"unknown", "", "", false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			ctx := waitCtx(t)
-			clock := quartz.NewMock(t)
-			c, factory, rec := startOnAccounts(t, threeAccounts(), native.Config{Clock: clock})
-			limitTurn(t, c, factory.Last().Sink(), native.TurnResult{Error: "limit", AccountID: tc.first})
-			require.NoError(t, c.ApplySettingsAndRelaunch(ctx, agentstate.Settings{Account: "work"}, relaunchPrepare(ctx)))
-			limitTurn(t, c, factory.Last().Sink(), native.TurnResult{Error: "limit", AccountID: tc.second})
-			warned := strings.Contains(strings.Join(rec.get().errors, "\n"), "The default and work accounts are signed in as the same user")
-			assert.Equal(t, tc.warns, warned)
-		})
+// loginOf is a signed-in account whose login has the ID id.
+func loginOf(name, id string) accounts.Account {
+	return accounts.Account{Name: name, SignedIn: true, Identity: &agentstate.AccountIdentity{ID: id, Agent: "codex", Label: id + "@example.com"}}
+}
+
+// An automatic switch passes over an account that is the same login: it
+// shares the limit.
+func TestAutoSwitchSkipsTheSameLogin(t *testing.T) {
+	limited := native.TurnResult{Error: "out of credits", AccountID: "a"}
+	auto := native.Config{Policy: native.Policy{AccountAutoSwitch: true}}
+	t.Run("another login is there", func(t *testing.T) {
+		c, factory, _ := startOnAccounts(t, newFakeAccounts(loginOf("default", "a"), loginOf("same", "a"), loginOf("work", "b")), auto)
+		options, err := c.SettingOptions(context.Background())
+		require.NoError(t, err)
+		assert.Empty(t, options.Accounts[0].SameAs)
+		assert.Equal(t, "default", options.Accounts[1].SameAs)
+		assert.Empty(t, options.Accounts[2].SameAs)
+		assert.Equal(t, "b@example.com", options.Accounts[2].Identity.Label)
+
+		limitTurn(t, c, factory.Last().Sink(), limited)
+		require.Eventually(t, func() bool { return len(factory.Adapters()) == 2 && c.Idle() }, 5*time.Second, time.Millisecond)
+		assert.Equal(t, "work", factory.Last().Account.Name)
+		options, err = c.SettingOptions(context.Background())
+		require.NoError(t, err)
+		assert.NotNil(t, options.Accounts[1].LimitedUntil, "the limit is the login's")
+		assert.Nil(t, options.Accounts[2].LimitedUntil)
+	})
+	t.Run("none is", func(t *testing.T) {
+		c, factory, rec := startOnAccounts(t, newFakeAccounts(loginOf("default", "a"), loginOf("same", "a")), auto)
+		limitTurn(t, c, factory.Last().Sink(), limited)
+		require.Eventually(t, func() bool {
+			return strings.Contains(strings.Join(rec.get().errors, "\n"), "The default and same accounts are signed in as the same user")
+		}, 5*time.Second, time.Millisecond)
+		assert.Len(t, factory.Adapters(), 1)
+		assert.NotNil(t, c.LimitStop())
+	})
+}
+
+// An account signed in as someone else since its limit isn't limited.
+func TestLimitGoesWithTheLogin(t *testing.T) {
+	acc := newFakeAccounts(loginOf("default", "a"), loginOf("work", "b"))
+	c, factory, _ := startOnAccounts(t, acc, native.Config{})
+	limitTurn(t, c, factory.Last().Sink(), native.TurnResult{Error: "limit", AccountID: "a"})
+	limited := func() bool {
+		options, err := c.SettingOptions(context.Background())
+		require.NoError(t, err)
+		return options.Accounts[0].LimitedUntil != nil
 	}
+	assert.True(t, limited())
+	acc.mu.Lock()
+	acc.list[0] = loginOf("default", "c")
+	acc.mu.Unlock()
+	assert.False(t, limited())
 }
 
 func TestNoAutoSwitchWithoutThePolicy(t *testing.T) {

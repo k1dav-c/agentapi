@@ -140,13 +140,17 @@ func (c *Conversation) accountOptions() []AccountOption {
 		c.cfg.Logger.Warn("Failed to list the accounts", "error", err)
 	}
 	c.mu.Lock()
-	limited := c.acct.limited
-	now := c.cfg.Clock.Now()
-	c.mu.Unlock()
+	defer c.mu.Unlock()
+	running := c.usage.Account
 	options := make([]AccountOption, 0, len(list))
-	for _, a := range list {
-		option := AccountOption{Name: a.Name, SignedIn: a.SignedIn}
-		if until, ok := limited[a.Name]; ok && until.After(now) {
+	for i, a := range list {
+		option := AccountOption{Name: a.Name, SignedIn: a.SignedIn, Identity: a.Identity, SameAs: sameLogin(list, i)}
+		if running != nil && running.ID == a.ID() && running.Name == a.Name {
+			// The agent says more than the files: the workspace, the plan.
+			identity := *running
+			option.Identity = &identity
+		}
+		if until, ok := c.limitedLocked(a); ok {
 			option.LimitedUntil = &until
 		}
 		options = append(options, option)
@@ -266,8 +270,7 @@ func (c *Conversation) runsOnAccount(name string) error {
 
 // accountLimitedLocked records that the account the agent runs on reached
 // a usage limit, the turn's limit stop (c.hold.limit), until it resets. id
-// is who it is signed in as, if known: it warns when another
-// limited account is the same one. With AccountAutoSwitch it has the
+// is who it is signed in as, if known. With AccountAutoSwitch it has the
 // accounts listed (fxAccounts), to switch to the next one (evAccounts).
 func (c *Conversation) accountLimitedLocked(id string) {
 	ls := c.hold.limit
@@ -282,21 +285,13 @@ func (c *Conversation) accountLimitedLocked(id string) {
 	from := c.accountLocked()
 	limited := map[string]time.Time{from: until}
 	ids := map[string]string{from: id}
-	same := ""
 	for name, at := range c.acct.limited {
 		if name != from && at.After(now) {
 			limited[name] = at
 			ids[name] = c.acct.limitedIDs[name]
-			if id != "" && ids[name] == id && (same == "" || name < same) {
-				same = name
-			}
 		}
 	}
 	c.acct.limited, c.acct.limitedIDs = limited, ids
-	if same != "" {
-		c.cfg.Logger.Warn("Two accounts are signed in as the same user and share one usage limit", "account", from, "same_as", same)
-		c.cfg.Emitter.EmitError(fmt.Sprintf("The %s and %s accounts are signed in as the same user of the same workspace, so they share one usage limit. Sign one of them in as another user, or to another workspace, to go on when the limit is reached.", same, from), conv.ErrorLevelWarning)
-	}
 	c.stateChangedLocked()
 	if c.cfg.AccountAutoSwitch {
 		// The accounts are listed without the lock: it reads files.
@@ -318,15 +313,62 @@ func (c *Conversation) accountWorksLocked() {
 	c.stateChangedLocked()
 }
 
+// limitedLocked returns when the usage limit that holds a resets; false
+// when none is known to. A limit is the login's: it holds every account
+// signed in as the same one, and no longer the account that reached it
+// once that is signed in as another.
+func (c *Conversation) limitedLocked(a accounts.Account) (time.Time, bool) {
+	now := c.cfg.Clock.Now()
+	var latest time.Time
+	for name, until := range c.acct.limited {
+		id := c.acct.limitedIDs[name]
+		same := name == a.Name
+		if id != "" && a.ID() != "" {
+			same = id == a.ID()
+		}
+		if same && until.After(now) && until.After(latest) {
+			latest = until
+		}
+	}
+	return latest, !latest.IsZero()
+}
+
 // nextAccountLocked is the account after from in list that is signed in
 // and not limited, for an automatic switch; false without one.
 func (c *Conversation) nextAccountLocked(list []accounts.Account, from string) (string, bool) {
-	now := c.cfg.Clock.Now()
-	limited := c.acct.limited
-	return accounts.Next(list, from, func(name string) bool {
-		until, ok := limited[name]
-		return ok && until.After(now)
+	return accounts.Next(list, from, func(a accounts.Account) bool {
+		_, limited := c.limitedLocked(a)
+		return limited
 	})
+}
+
+// sameLogin is the first account before the i-th of list that is signed in
+// as the same user of the same workspace, "" without one.
+func sameLogin(list []accounts.Account, i int) string {
+	if list[i].ID() == "" {
+		return ""
+	}
+	for _, a := range list[:i] {
+		if a.ID() == list[i].ID() {
+			return a.Name
+		}
+	}
+	return ""
+}
+
+// warnSameLoginLocked warns that no account could take over from the
+// limited one, from, when another is signed in as the same login.
+func (c *Conversation) warnSameLoginLocked(list []accounts.Account, from string) {
+	id := c.acct.limitedIDs[from]
+	if id == "" {
+		return
+	}
+	for _, a := range list {
+		if a.Name != from && a.ID() == id {
+			c.cfg.Emitter.EmitError(fmt.Sprintf("The %s and %s accounts are signed in as the same user of the same workspace, so they share one usage limit. Sign one of them in as another user, or to another workspace, to go on when the limit is reached.", from, a.Name), conv.ErrorLevelWarning)
+			return
+		}
+	}
 }
 
 // switchedForLimitLocked records the automatic switch from the account

@@ -133,6 +133,22 @@ export function accountNameError(name: string, existing: readonly string[]): str
   return "";
 }
 
+// Who an account is signed in as, for the line under its name: the email
+// address, with the organization or workspace when the agent names one, and
+// the plan. Empty when its files don't say (an API key, not signed in).
+export function accountIdentity(account: AccountOption): string {
+  const identity = account.identity;
+  if (!identity) return "";
+  const parts = [identity.label, identity.organization, identity.plan].filter((part): part is string => !!part);
+  return [...new Set(parts)].join(" · ");
+}
+
+// Says that an account is the same login as another one listed before it,
+// so switching between the two doesn't get around a usage limit.
+export function accountSameAs(account: AccountOption): string {
+  return account.same_as ? `Same login as ${account.same_as}: they share one usage limit.` : "";
+}
+
 // What an account's menu item says under its name: that it isn't signed
 // in, or until when a usage limit holds; empty otherwise.
 export function accountNote(account: AccountOption, now: number, locale?: string): string {

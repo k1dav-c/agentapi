@@ -1090,6 +1090,8 @@ export interface components {
             name: string;
         };
         AccountOption: {
+            /** @description Who the account is signed in as, from the agent's own files, before the agent ever ran on it; missing when it isn't signed in or uses an API key. */
+            identity?: components["schemas"]["AccountIdentity"];
             /**
              * Format: date-time
              * @description When the usage limit that stopped a turn on this account resets, as the agent said; missing when no limit is known to hold. An automatic switch skips the account until then.
@@ -1097,6 +1099,8 @@ export interface components {
             limited_until?: string;
             /** @description Value of the account setting that picks the account: default for the agent's own directory, else the account's name. */
             name: string;
+            /** @description An account listed before this one that is signed in as the same user of the same workspace: the two share one usage limit, so switching between them doesn't help. */
+            same_as?: string;
             /** @description Whether the account's credentials are there. One without them makes the agent wait for its login, with the command that signs it in. */
             signed_in: boolean;
         };
