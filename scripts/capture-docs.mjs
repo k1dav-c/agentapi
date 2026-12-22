@@ -255,6 +255,10 @@ try {
   for (const name of ['work', 'personal']) execFileSync(binary, ['account', 'add', 'claude', name], {env, stdio: 'ignore'});
   await writeFile(path.join(home, '.claude', '.credentials.json'), '{}\n', {mode: 0o600});
   await writeFile(path.join(home, '.agentapi', 'accounts', 'claude', 'work', '.credentials.json'), '{}\n', {mode: 0o600});
+  // Who each is signed in as, for the model menu.
+  const oauth = (id, emailAddress, organizationName) => JSON.stringify({oauthAccount: {accountUuid: id, organizationUuid: `org-${id}`, emailAddress, organizationName}});
+  await writeFile(path.join(home, '.claude.json'), oauth('1', 'dev@example.com', 'Personal'), {mode: 0o600});
+  await writeFile(path.join(home, '.agentapi', 'accounts', 'claude', 'work', '.claude.json'), oauth('2', 'dev@work.example.com', 'Example Inc'), {mode: 0o600});
   startServer('demo as Claude Code', root, env, ['--port', String(port + 1), '--type', 'claude', '--', 'native-demo']);
   const demo = client(`http://127.0.0.1:${port}`);
   const posing = client(`http://127.0.0.1:${port + 1}`);
@@ -799,13 +803,13 @@ try {
   await topShot(claude, claude.getByRole('dialog').last(), 'file-find.png', 520);
   await claude.keyboard.press('Escape');
   await claude.context().close();
-  // The model menu's accounts: work hits its usage limit, and the agent goes back to the default
-  // account, so the menu shows one account limited and one not signed in, then Add account….
+  // The model menu's accounts: work hits its usage limit, and Tendyard moves the agent to the
+  // default account and continues there, so the menu shows one account limited and one not signed in, then Add account….
   await posing.request('/settings', 'PUT', {account: 'work'});
   await posing.idle();
   await posing.send('Summarize the release notes; stop at the usage limit.');
   await poll(async () => (await posing.request('/settings')).options.accounts.some(a => a.name === 'work' && a.limited_until), 'the work account\'s limit');
-  await posing.request('/settings', 'PUT', {account: 'default'});
+  await poll(async () => { const s = await posing.status(); return s.settings.account === 'default' && !s.limit_stop; }, 'the switch to default');
   await posing.idle();
   const accountPage = await openPage(browser, posing.base);
   await accountPage.locator('button[title="Model and reasoning effort"]').click();

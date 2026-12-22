@@ -59,13 +59,14 @@ type accountLimitUser struct {
 
 // accountLimitWindow is one of an account's usage limits now.
 type accountLimitWindow struct {
-	ID          string     `json:"id" doc:"Which limit, as the agent names it (RateLimit.id of the instances' summaries)."`
-	Label       string     `json:"label" doc:"Name to show, e.g. 5-hour limit."`
-	UsedPercent *float64   `json:"used_percent,omitempty" doc:"How much of it is used, from 0 to 100, as last reported; missing when the agent doesn't say."`
-	ResetsAt    *time.Time `json:"resets_at,omitempty" doc:"When it resets."`
-	Status      string     `json:"status,omitempty" doc:"allowed, allowed_warning or rejected, for agents that say (Claude Code, Antigravity CLI)."`
-	Reset       bool       `json:"reset" doc:"It reset since it was reported (resets_at passed): nothing of the new window is used yet, as far as the hub knows."`
-	ObservedAt  time.Time  `json:"observed_at" doc:"When an instance last reported it."`
+	ID            string     `json:"id" doc:"Which limit, as the agent names it (RateLimit.id of the instances' summaries)."`
+	Label         string     `json:"label" doc:"Name to show, e.g. 5-hour limit."`
+	UsedPercent   *float64   `json:"used_percent,omitempty" doc:"How much of it is used, from 0 to 100, as last reported; missing when the agent doesn't say."`
+	ResetsAt      *time.Time `json:"resets_at,omitempty" doc:"When it resets."`
+	WindowSeconds int        `json:"window_seconds,omitempty" doc:"How long the window is: it started this long before resets_at. Missing when no instance said."`
+	Status        string     `json:"status,omitempty" doc:"allowed, allowed_warning or rejected, for agents that say (Claude Code, Antigravity CLI)."`
+	Reset         bool       `json:"reset" doc:"It reset since it was reported (resets_at passed): nothing of the new window is used yet, as far as the hub knows."`
+	ObservedAt    time.Time  `json:"observed_at" doc:"When an instance last reported it."`
 }
 
 // accountLimitHistory is GET /api/accounts/limits/{id}.
@@ -170,7 +171,7 @@ func (l *Limits) Current(now time.Time) accountLimitsBody {
 			used[w.id] = u
 			fullest[a.id] = max(fullest[a.id], u)
 			out.Windows = append(out.Windows, accountLimitWindow{
-				ID: w.id, Label: w.label, UsedPercent: w.current.used, ResetsAt: w.current.resetsAt, Status: w.current.status,
+				ID: w.id, Label: w.label, UsedPercent: w.current.used, ResetsAt: w.current.resetsAt, WindowSeconds: w.seconds, Status: w.current.status,
 				Reset: reset, ObservedAt: w.observed,
 			})
 		}

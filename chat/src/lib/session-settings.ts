@@ -118,19 +118,28 @@ export function hasAccounts(options: SettingOptions | null): boolean {
   return (options?.accounts?.length ?? 0) > 0;
 }
 
-// The longest name an account can have: it names a directory.
-const ACCOUNT_NAME_MAX = 64;
+// What to call the account name: for one Tendyard named itself, who it is
+// signed in as.
+export function accountTitle(options: SettingOptions | null, name: string): string {
+  return options?.accounts?.find((account) => account.name === name)?.title || name;
+}
 
-// Why name can't be a new account's, as the server checks it
-// (lib/accounts.CheckName); empty when it can, or while nothing is typed.
-// existing are the accounts there are, default among them.
-export function accountNameError(name: string, existing: readonly string[]): string {
-  if (name === "") return "";
-  if (name === DEFAULT_ACCOUNT || existing.includes(name)) return `There is an account named ${name} already.`;
-  if (name.length > ACCOUNT_NAME_MAX) return `At most ${ACCOUNT_NAME_MAX} characters.`;
-  if (!/^[A-Za-z0-9]/.test(name)) return "Start with a letter or a digit.";
-  if (!/^[A-Za-z0-9._-]+$/.test(name)) return "Use letters, digits, '.', '_' and '-' only.";
-  return "";
+// Who an account is signed in as, for the line under its name: the email
+// address, with the organization or workspace when the agent names one, and
+// the plan. Empty when its files don't say (an API key, not signed in).
+export function accountIdentity(account: AccountOption): string {
+  const identity = account.identity;
+  if (!identity) return "";
+  // The title says the label already, for an account named by its login.
+  const label = account.title === identity.label ? "" : identity.label;
+  const parts = [label, identity.organization, identity.plan].filter((part): part is string => !!part);
+  return [...new Set(parts)].join(" · ");
+}
+
+// Says that an account is the same login as another one listed before it,
+// so switching between the two doesn't get around a usage limit.
+export function accountSameAs(account: AccountOption): string {
+  return account.same_as ? `Same login as ${account.same_as}: they share one usage limit.` : "";
 }
 
 // What an account's menu item says under its name: that it isn't signed

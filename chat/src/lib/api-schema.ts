@@ -1110,6 +1110,8 @@ export interface components {
             name: string;
         };
         AccountOption: {
+            /** @description Who the account is signed in as, from the agent's own files, before the agent ever ran on it; missing when it isn't signed in or uses an API key. */
+            identity?: components["schemas"]["AccountIdentity"];
             /**
              * Format: date-time
              * @description When the usage limit that stopped a turn on this account resets, as the agent said; missing when no limit is known to hold. An automatic switch skips the account until then.
@@ -1117,8 +1119,12 @@ export interface components {
             limited_until?: string;
             /** @description Value of the account setting that picks the account: default for the agent's own directory, else the account's name. */
             name: string;
+            /** @description An account listed before this one that is signed in as the same user of the same workspace: the two share one usage limit, so switching between them doesn't help. */
+            same_as?: string;
             /** @description Whether the account's credentials are there. One without them makes the agent wait for its login, with the command that signs it in. */
             signed_in: boolean;
+            /** @description What to call the account: its name, or for one AgentAPI named itself (POST /accounts without a name) the email address it is signed in as. */
+            title: string;
         };
         AgentCLI: {
             /**
@@ -1288,8 +1294,8 @@ export interface components {
              * @example https://example.com/schemas/CreateAccountRequestBody.json
              */
             readonly $schema?: string;
-            /** @description The account's name, its directory under ~/.agentapi/accounts/<agent>/: letters, digits, '.', '_' and '-', starting with a letter or digit, at most 64 characters. Not default, the agent's own directory. */
-            name: string;
+            /** @description The account's name, its directory under ~/.agentapi/accounts/<agent>/: letters, digits, '.', '_' and '-', starting with a letter or digit, at most 64 characters. Not default, the agent's own directory. Without one AgentAPI picks account-<n>, and calls the account by its login once it is signed in; one it made this way that was never signed in is returned instead of another. */
+            name?: string;
         };
         CreateAccountResponseBody: {
             /**
@@ -2115,6 +2121,11 @@ export interface components {
              * @description How much of the limit is used, from 0 to 100.
              */
             used_percent?: number;
+            /**
+             * Format: int64
+             * @description How long the limit's window is: 18000 (5 hours), 604800 (a week), ... It started this long before resets_at. Missing when the agent doesn't say, and from earlier releases.
+             */
+            window_seconds?: number;
         };
         ReorderQueueRequestBody: {
             /**

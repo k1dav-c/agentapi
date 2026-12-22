@@ -89,10 +89,10 @@ func TestLoadServerOptions(t *testing.T) {
 		},
 		"the usage limit policy": {
 			args:   []string{"claude"},
-			values: map[string]any{FlagAutoContinue: true, FlagAccountAutoSwitch: true},
+			values: map[string]any{FlagAutoContinue: true, FlagAccountAutoSwitch: false},
 			check: func(t *testing.T, opts serverOptions) {
 				assert.True(t, opts.policy.AutoContinue)
-				assert.True(t, opts.policy.AccountAutoSwitch)
+				assert.False(t, opts.policy.AccountAutoSwitch)
 			},
 		},
 		"native with a state DB": {
@@ -220,4 +220,11 @@ func TestLoadServerOptionsRefuses(t *testing.T) {
 			assert.Contains(t, err.Error(), tc.err)
 		})
 	}
+}
+
+// A usage limit moves the agent to the next account unless told not to.
+func TestAccountAutoSwitchIsOnByDefault(t *testing.T) {
+	flag := CreateServerCmd().Flags().Lookup(FlagAccountAutoSwitch)
+	require.NotNil(t, flag)
+	assert.Equal(t, "true", flag.DefValue)
 }

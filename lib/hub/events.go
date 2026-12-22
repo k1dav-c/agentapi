@@ -58,7 +58,7 @@ type hubEvents struct {
 	// Insights says whether the hub takes insights, at first and at most
 	// every 30 s after new figures or the switch moved: the Insights card
 	// reads again, and a page stops sending while it is off. A hub before
-	// 6.3 sends none, and a page sends nothing.
+	// 6.5 sends none, and a page sends nothing.
 	Insights hubinsights.InsightsState `json:"insights"`
 }
 

@@ -78,6 +78,11 @@ export interface components {
              * @description How much of it is used, from 0 to 100, as last reported; missing when the agent doesn't say.
              */
             used_percent?: number;
+            /**
+             * Format: int64
+             * @description How long the window is: it started this long before resets_at. Missing when no instance said.
+             */
+            window_seconds?: number;
         };
         AccountLimitWindowHistory: {
             /** @description Which limit. */

@@ -204,7 +204,9 @@ func TestDatabase(t *testing.T) {
 	a := instance("a", "m1", instanceapi.AgentTypeClaude)
 	reset := t0.Add(5 * 24 * time.Hour)
 	l.Observe(a, true, summary(devAccount, limit("seven_day", 10, reset)), t0.Add(-40*24*time.Hour))
-	l.Observe(a, true, summary(devAccount, limit("seven_day", 20, reset), limit("five_hour", 5, t0.Add(time.Hour))), t0)
+	week := limit("seven_day", 20, reset)
+	week.WindowSeconds = 604800
+	l.Observe(a, true, summary(devAccount, week, limit("five_hour", 5, t0.Add(time.Hour))), t0)
 	require.NoError(t, l.Close())
 	require.NoError(t, db.Close())
 
@@ -215,6 +217,7 @@ func TestDatabase(t *testing.T) {
 	want := l.Current(t0)
 	want.Accounts[0].Instances[0].Connected = false // until the hub hears from it again
 	assert.Equal(t, want, read.Current(t0))
+	assert.Equal(t, 604800, want.Accounts[0].Windows[0].WindowSeconds)
 	history, ok := read.History("acct-dev", 30, t0)
 	require.True(t, ok)
 	for _, w := range history.Windows {
@@ -246,6 +249,29 @@ func TestRoutes(t *testing.T) {
 	assert.Equal(t, http.StatusOK, get("/api/accounts/limits/acct-dev?days=7").Code)
 	assert.Equal(t, http.StatusBadRequest, get("/api/accounts/limits/acct-dev?days=31").Code)
 	assert.Equal(t, http.StatusNotFound, get("/api/accounts/limits/nope").Code)
+}
+
+// An instance of an earlier release, which doesn't say how long a window
+// is, doesn't take away what another said.
+func TestWindowSecondsStay(t *testing.T) {
+	l := empty()
+	a, b := instance("a", "m1", instanceapi.AgentTypeClaude), instance("b", "m2", instanceapi.AgentTypeClaude)
+	reset := t0.Add(3 * time.Hour)
+	seconds := func() int { return l.Current(t0).Accounts[0].Windows[0].WindowSeconds }
+	l.Observe(b, true, summary(devAccount, limit("five_hour", 10, reset)), t0)
+	assert.Zero(t, seconds())
+	known := limit("five_hour", 10, reset)
+	known.WindowSeconds = 18000
+	l.Observe(a, true, summary(devAccount, known), t0)
+	assert.Equal(t, 18000, seconds(), "with the same value")
+	l.Observe(b, true, summary(devAccount, limit("five_hour", 20, reset)), t0)
+	assert.Equal(t, 18000, seconds())
+
+	// Updated in place, an instance says the same value again.
+	l = empty()
+	l.Observe(a, true, summary(devAccount, limit("five_hour", 10, reset)), t0)
+	l.Observe(a, true, summary(devAccount, known), t0)
+	assert.Equal(t, 18000, seconds())
 }
 
 // The limits tell of a change their answers show, not of a report that says

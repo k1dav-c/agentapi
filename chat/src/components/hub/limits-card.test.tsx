@@ -22,7 +22,7 @@ const accounts: AccountLimits[] = [
     stale: false,
     observed_at: at(-0.1),
     windows: [
-      {id: "seven_day", label: "Weekly limit", used_percent: 40, resets_at: at(50), reset: false, observed_at: at(0)},
+      {id: "seven_day", label: "Weekly limit", used_percent: 40, resets_at: at(50), window_seconds: 7 * 24 * 3600, reset: false, observed_at: at(0)},
       {id: "five_hour", label: "5-hour limit", used_percent: 91, resets_at: at(2 + 1 / 6), status: "allowed_warning", reset: false, observed_at: at(0)},
     ],
   },
@@ -35,7 +35,7 @@ const accounts: AccountLimits[] = [
     machines: [],
     stale: true,
     observed_at: at(-72),
-    windows: [{id: "primary", label: "5-hour limit", used_percent: 99, resets_at: at(-60), reset: true, observed_at: at(-72)}],
+    windows: [{id: "primary", label: "5-hour limit", used_percent: 99, resets_at: at(-60), window_seconds: 5 * 3600, reset: true, observed_at: at(-72)}],
   },
 ];
 
@@ -61,6 +61,13 @@ describe("LimitsView", () => {
     expect(shown).toContain("reset");
     expect(html).toContain('data-stale="true"');
     expect(html).toContain("bg-status-warning");
+  });
+
+  test("a tick at now in the windows whose length is known", () => {
+    const html = renderToStaticMarkup(<LimitsView root="" accounts={accounts} now={now} />);
+    // Not in the 5-hour one, without a length, nor in the one that reset.
+    expect(html.match(/data-usage-now/g)).toHaveLength(1);
+    expect(text(html)).toContain("Now: day 5 of 7");
   });
 
   test("folded, the fullest of the fresh accounts", () => {

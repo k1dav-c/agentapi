@@ -250,7 +250,12 @@ func TestInterruptDeadline(t *testing.T) {
 	h.g.expect("session/cancel")
 	// Antigravity CLI never answers the prompt.
 	require.Eventually(t, func() bool {
-		h.clock.Advance(time.Second)
+		// Not past a timer that is due: the mock clock refuses that.
+		step := time.Second
+		if next, ok := h.clock.Peek(); ok && next < step {
+			step = next
+		}
+		h.clock.Advance(step)
 		return len(h.sink.State().Results) == 1
 	}, 5*time.Second, 10*time.Millisecond)
 	assert.Equal(t, native.StopReasonInterrupted, h.sink.State().Results[0].StopReason)
@@ -548,11 +553,13 @@ func TestParseQuota(t *testing.T) {
 	require.Len(t, limits, 3)
 	assert.Equal(t, "gemini_models_seven_day", limits[0].ID)
 	assert.Equal(t, "Weekly limit (Gemini Models)", limits[0].Label)
+	assert.Equal(t, 7*24*60*60, limits[0].WindowSeconds)
 	assert.Equal(t, 0.0, *limits[0].UsedPercent)
 	assert.Equal(t, agentstate.RateLimitAllowed, limits[0].Status)
 	assert.Equal(t, time.Date(2030, 12, 9, 3, 56, 36, 0, time.UTC), *limits[0].ResetsAt)
 	assert.Equal(t, "gemini_models_five_hour", limits[1].ID)
 	assert.Equal(t, "5-hour limit (Gemini Models)", limits[1].Label)
+	assert.Equal(t, 5*60*60, limits[1].WindowSeconds)
 	assert.Equal(t, 92.0, *limits[1].UsedPercent)
 	assert.Equal(t, agentstate.RateLimitAllowedWarning, limits[1].Status)
 	assert.Equal(t, "claude_and_gpt_models_seven_day", limits[2].ID)

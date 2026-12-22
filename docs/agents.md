@@ -299,7 +299,7 @@ In the chat, while the agent works, the send button's menu adds **Steer** (⌘/C
 
 `GET /status` and `status_change` report the agent's `usage`: how full its context window is after
 the last turn (`context`: `used` and `size` in tokens) and the account's rate limits (`rate_limits`:
-a label, how much is used, when it resets and, for Claude Code and Antigravity CLI, whether it is
+a label, how much is used, when it resets, how long its window is (`window_seconds`) and, for Claude Code and Antigravity CLI, whether it is
 close to or at the limit). Claude Code reports its context after every turn, and its subscription's
 limits (5-hour, weekly and a model's own weekly limit, such as Fable's) at the start and after every
 turn, from its `get_usage` request, which calls no model. Codex reports its context and its usage
@@ -308,6 +308,10 @@ windows, Pi its context, and Antigravity CLI its context and, at the start and a
 `GEMINI_API_KEY` agy has none. A new session starts with an empty context; the
 rate limits belong to the account and stay. In the chat, a ring in the composer's toolbar shows how
 full the context is, and its menu shows the limits with the time to each reset.
+
+A tick on a limit's bar marks now in its window, with `Now: day 4 of 7` or `Now: hour 3 of 5` below:
+a fill that stops short of the tick used less than an even pace would have, one past it more. A limit
+whose window length or reset time the agent doesn't say has no tick.
 
 With the rate limits, Claude Code and Codex on a subscription say whose they are: `usage.account`
 has the account's `label` (its email address, else its organization), `email`, `organization` (a
@@ -415,8 +419,8 @@ yourself goes out at once, ahead of them, and ends the stop.
   the agent can take them.
 - `--auto-continue` schedules the continuation for every stop with a reset
   time. A continuation the limit stops again is scheduled again.
-- `--account-auto-switch` moves Claude Code or Codex to your next
-  [account](#accounts) instead, and continues the turn there.
+- With another [account](#accounts) signed in and free, Tendyard moves Claude Code or Codex to it
+  instead and continues the turn there. `--account-auto-switch=false` turns this off.
 
 The stop is kept with `--state-db`, so a scheduled continuation still goes out after Tendyard
 restarts. In the chat, the stop is a card above the composer with the reset time, **Continue at
@@ -457,7 +461,9 @@ a usage limit on it resets) and reports the one the agent runs on (`settings.acc
 `POST /accounts` with `{"name": "work"}` creates an account for the server's agent as
 `agentapi account add` does, and returns it with what it shares and the command that signs it in.
 It doesn't switch to it. It returns 400 for a name an account can't have or an agent without
-accounts, and 409 for an account that exists, `default` included.
+accounts, and 409 for an account that exists, `default` included. Without a `name` it picks one,
+`account-<n>`, and `options.accounts` gives the account's login as its `title`; one made this way that
+was never signed in is returned instead of another.
 `PUT /settings` with `{"account": "work"}` starts the agent again on that account and the same
 session, as a restart does: the conversation stays. During a turn or a compaction it returns 409, and
 one request can't change both the account and the provider (400). The account is kept with the other settings, so with
@@ -470,18 +476,33 @@ it without the login, and any other setting returns 409. The status reports the 
 goes to as soon as the switch is accepted. After a switch, the usage limits in
 the context popover are the new account's, once the agent reports them.
 
+If a [usage limit](#usage-limits) stopped the turn, switching the account continues it there, once
+the agent is ready: after the login, when the account needs one. An account that is limited too
+leaves the turn waiting. An account whose agent answers again no longer counts as limited.
+
+Each account also says who it is signed in as (`identity`: the email address, the plan, and the
+organization or workspace when known), read from the agent's own files before the agent ever ran on
+it. Two users of one ChatGPT workspace have a limit each. Two accounts signed in as the same user of
+the same workspace share one, so switching between them doesn't help: the later one has `same_as`,
+and the menu says **Same login as** the other. This happens easily, because the browser signs in as
+whoever it is signed in as already. So Tendyard checks the login of an added account as soon as you
+made it: for a duplicate, `login_required` says whose login it is and asks for another, and the agent
+starts once you signed in as someone else. Open the login link in a private window to do that.
+
 In the chat, the model menu has an Account section for Claude Code and Codex. With more than one
-account it lists them, and marks one that isn't signed in or is limited, with the time the limit
+account it lists them with who each is signed in as, and marks one that isn't signed in or is limited, with the time the limit
 ends; the menu's button names the account unless it is `default`. **Add account…** creates another
 (see [the model menu](chat-ui.md#the-model-menu-selects-the-model-effort-and-provider)).
 
-With `--account-auto-switch` (or `account-auto-switch: true` in the config file), a
-[usage limit](#usage-limits) on one account doesn't stop the work. Tendyard remembers the account as
+With more than one account signed in, a [usage limit](#usage-limits) on one doesn't stop the work,
+unless `--account-auto-switch=false` (or `account-auto-switch: false` in the config file) says so.
+Tendyard remembers the account as
 limited until its reset (an hour when the agent doesn't say; kept with `--state-db`). It starts the
-agent on the next account after it that is signed in and not limited, in the order `default`, then
+agent on the next account after it that is signed in, as another login, and not limited, in the order `default`, then
 the others by name, on the same session, and continues the turn there. A
 warning in the conversation says which account reached its limit and which one took over. When no
-account is free, the stop stays as it is, and `--auto-continue` applies.
+account is free, the stop stays as it is, and `--auto-continue` applies; a warning says so when the
+other account is the same login.
 
 <a id="transient-api-errors"></a>
 

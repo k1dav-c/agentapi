@@ -58,7 +58,7 @@ func (a *Adapter) handleRateLimit(raw json.RawMessage) {
 	// the rest.
 	limits := slices.Clone(a.usage.RateLimits)
 	for id, w := range info.UnifiedWindows {
-		limit := agentstate.RateLimit{ID: id, Label: windowLabel(id), ResetsAt: native.ResetTime(w.ResetsAt)}
+		limit := agentstate.RateLimit{ID: id, Label: windowLabel(id), ResetsAt: native.ResetTime(w.ResetsAt), WindowSeconds: native.WindowSeconds(id)}
 		if w.Utilization != nil {
 			// Two decimals: 0.29 is 29%, not 28.999999999999996.
 			percent := math.Round(*w.Utilization*10000) / 100
@@ -69,7 +69,7 @@ func (a *Adapter) handleRateLimit(raw json.RawMessage) {
 	if info.RateLimitType != "" {
 		i := slices.IndexFunc(limits, func(l agentstate.RateLimit) bool { return l.ID == info.RateLimitType })
 		if i < 0 {
-			limits = append(limits, agentstate.RateLimit{ID: info.RateLimitType, Label: windowLabel(info.RateLimitType)})
+			limits = append(limits, agentstate.RateLimit{ID: info.RateLimitType, Label: windowLabel(info.RateLimitType), WindowSeconds: native.WindowSeconds(info.RateLimitType)})
 			i = len(limits) - 1
 		}
 		limits[i].Status = info.Status
@@ -180,7 +180,7 @@ func (a *Adapter) subscriptionUsage(response json.RawMessage) {
 		for id, w := range map[string]*usageWindow{"five_hour": usage.RateLimits.FiveHour, "seven_day": usage.RateLimits.SevenDay,
 			"seven_day_opus": usage.RateLimits.SevenDayOpus, "seven_day_sonnet": usage.RateLimits.SevenDaySonnet} {
 			if w != nil {
-				limits = withLimit(limits, agentstate.RateLimit{ID: id, Label: windowLabel(id), UsedPercent: precise(w.UtilizationPrecise, w.Utilization), ResetsAt: parseReset(w.ResetsAt)})
+				limits = withLimit(limits, agentstate.RateLimit{ID: id, Label: windowLabel(id), UsedPercent: precise(w.UtilizationPrecise, w.Utilization), ResetsAt: parseReset(w.ResetsAt), WindowSeconds: native.WindowSeconds(id)})
 			}
 		}
 	}
@@ -209,7 +209,10 @@ func (l usageLimit) rateLimit() agentstate.RateLimit {
 	if _, known := windowLabels[id]; !known && l.Group == "weekly" && model != "" {
 		label = "Weekly " + model + " limit"
 	}
-	limit := agentstate.RateLimit{ID: id, Label: label, UsedPercent: precise(l.PercentPrecise, l.Percent), ResetsAt: parseReset(l.ResetsAt)}
+	limit := agentstate.RateLimit{ID: id, Label: label, UsedPercent: precise(l.PercentPrecise, l.Percent), ResetsAt: parseReset(l.ResetsAt), WindowSeconds: native.WindowSeconds(id)}
+	if l.Group == "weekly" {
+		limit.WindowSeconds = native.WeekSeconds
+	}
 	switch l.Severity {
 	case "":
 	case "normal":

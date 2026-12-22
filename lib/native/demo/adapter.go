@@ -417,8 +417,8 @@ func demoUsage(n int, now time.Time) agentstate.AgentUsage {
 		Context:     &agentstate.ContextUsage{Used: min(18000+n*9500, 200000), Size: 200000},
 		PromptCache: &agentstate.PromptCache{TTLSeconds: 3600, ExpiresAt: now.Add(time.Hour)},
 		RateLimits: []agentstate.RateLimit{
-			{ID: "five_hour", Label: "5-hour limit", UsedPercent: &fiveHour, ResetsAt: &fiveHourReset, Status: status},
-			{ID: "seven_day", Label: "Weekly limit", UsedPercent: &weekly, ResetsAt: &weeklyReset},
+			{ID: "five_hour", Label: "5-hour limit", UsedPercent: &fiveHour, ResetsAt: &fiveHourReset, WindowSeconds: native.FiveHourSeconds, Status: status},
+			{ID: "seven_day", Label: "Weekly limit", UsedPercent: &weekly, ResetsAt: &weeklyReset, WindowSeconds: native.WeekSeconds},
 		},
 		Account: demoAccount,
 	}

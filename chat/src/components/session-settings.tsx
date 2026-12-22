@@ -18,7 +18,7 @@ import {
 } from "./ui/dropdown-menu";
 import type { AgentSettings, PermissionMode, ProviderHealth } from "@/lib/chat-api";
 import { getErrorMessage } from "@/lib/error-utils";
-import { accountChoices, accountNote, DEFAULT_ACCOUNT, hasAccounts, modeMeta, modelChange, modelGroups, modelLabel, modelValue, effortsOf, providerLabel, providerSwitchHint } from "@/lib/session-settings";
+import { accountChoices, accountIdentity, accountNote, accountSameAs, accountTitle, DEFAULT_ACCOUNT, hasAccounts, modeMeta, modelChange, modelGroups, modelLabel, modelValue, effortsOf, providerLabel, providerSwitchHint } from "@/lib/session-settings";
 import { providerHue, providerMonogram } from "@/lib/hub-providers";
 import { errorCode, statusOf, track, trackError, type InsightsProps } from "@/lib/insights";
 import { providerFailing, providerHealthTitle } from "@/lib/provider-health";
@@ -67,10 +67,11 @@ export function SessionSettings({ className }: { className?: string }) {
   const enabled = features.settings && agentSettings !== null;
 
   // The names of the models (the settings carry ids) and whether the agent
-  // has permission modes come with the choices.
+  // has permission modes come with the choices, and so does who an account
+  // is signed in as, once its login is done.
   useEffect(() => {
     if (enabled) load();
-  }, [enabled, load]);
+  }, [enabled, awaitingLogin, load]);
 
   // /model, /effort and /mode without a value open the menu.
   useEffect(() => {
@@ -96,7 +97,7 @@ export function SessionSettings({ className }: { className?: string }) {
   const apply = async (change: AgentSettings) => {
     setSaving(true);
     const to = change.account
-      ? `the ${change.account} account`
+      ? `the ${accountTitle(options, change.account)} account`
       : change.provider
         ? providerLabel(options, change.provider) || "the agent's own provider"
         : null;
@@ -106,7 +107,7 @@ export function SessionSettings({ className }: { className?: string }) {
       const answer = await updateSettings(change);
       setChoices(answer.options);
       track("settings.change", {variant, result: "done"});
-      if (change.account) toast.success(`Now on the ${answer.settings.account ?? change.account} account`, { description: "Same conversation, same session." });
+      if (change.account) toast.success(`Now on the ${accountTitle(answer.options, answer.settings.account ?? change.account)} account`, { description: "Same conversation, same session." });
       else if (to) toast.success(`Now on ${modelLabel(answer.options, answer.settings.model ?? "", answer.settings.provider)}`, { description: `via ${to}` });
     } catch (error) {
       track("settings.change", {variant, result: "error", error: errorCode(statusOf(error))});
@@ -122,7 +123,7 @@ export function SessionSettings({ className }: { className?: string }) {
   // it and waits for its login. A refusal goes back to the dialog.
   const switchToNew = async (name: string) => {
     setSaving(true);
-    setSwitching(`the ${name} account`);
+    setSwitching("the new account");
     try {
       const answer = await updateSettings({ account: name });
       setChoices(answer.options);
@@ -148,7 +149,7 @@ export function SessionSettings({ className }: { className?: string }) {
   const accounts = accountChoices(options);
   const account = agentSettings.account;
   // The account the agent runs on, shown unless it is the default one.
-  const onAccount = account && account !== DEFAULT_ACCOUNT ? account : "";
+  const onAccount = account && account !== DEFAULT_ACCOUNT ? accountTitle(options, account) : "";
   const status = (
     <>
       {loading && !options && <DropdownMenuItem disabled><LoaderCircle className="animate-spin" />Loading…</DropdownMenuItem>}
@@ -315,10 +316,14 @@ export function SessionSettings({ className }: { className?: string }) {
                   <DropdownMenuRadioGroup value={account ?? DEFAULT_ACCOUNT} onValueChange={(value) => void apply({ account: value })}>
                     {accounts.map((option) => {
                       const note = accountNote(option, Date.now());
+                      const identity = accountIdentity(option);
+                      const sameAs = accountSameAs(option);
                       return (
                         <DropdownMenuRadioItem key={option.name} value={option.name} className="min-h-10 items-start" data-account={option.name}>
                           <span className="grid min-w-0">
-                            <span className="flex items-center gap-1.5 truncate"><UserRound className="size-3.5" />{option.name}</span>
+                            <span className="flex items-center gap-1.5 truncate"><UserRound className="size-3.5" />{option.title || option.name}</span>
+                            {identity && <span className="truncate text-[11px] text-muted-foreground" title={identity} data-account-identity>{identity}</span>}
+                            {sameAs && <span className="text-[11px] text-amber-700 dark:text-amber-400" data-account-same-as>{sameAs}</span>}
                             {note && <span className={cn("text-[11px] text-muted-foreground", !option.signed_in && "text-amber-700 dark:text-amber-400")}>{note}</span>}
                           </span>
                         </DropdownMenuRadioItem>
@@ -345,10 +350,9 @@ export function SessionSettings({ className }: { className?: string }) {
         open={adding}
         onOpenChange={setAdding}
         agentName={agentDisplayName(agentType, "the agent")}
-        existing={(options?.accounts ?? []).map((a) => a.name)}
         busy={busy}
-        onCreate={async (name) => {
-          const created = await createAccount(name);
+        onCreate={async () => {
+          const created = await createAccount();
           // The menu lists it from now on.
           load();
           return created;

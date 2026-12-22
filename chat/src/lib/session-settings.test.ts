@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { accountChoices, accountNameError, accountNote, effortsOf, hasAccounts, modeMeta, modelChange, modelGroups, modelLabel, modelValue, providerLabel } from "./session-settings";
+import { accountChoices, accountIdentity, accountNote, accountSameAs, accountTitle, effortsOf, hasAccounts, modeMeta, modelChange, modelGroups, modelLabel, modelValue, providerLabel } from "./session-settings";
 import type { SettingOptions } from "./chat-api";
 
 const options: SettingOptions = {
@@ -65,11 +65,11 @@ describe("session settings", () => {
 
   test("accounts", () => {
     expect(accountChoices(options)).toEqual([]);
-    expect(accountChoices({ ...options, accounts: [{ name: "default", signed_in: true }] })).toEqual([]);
+    expect(accountChoices({ ...options, accounts: [{ name: "default", title: "default", signed_in: true }] })).toEqual([]);
     const accounts = [
-      { name: "default", signed_in: true },
-      { name: "work", signed_in: false },
-      { name: "spare", signed_in: true, limited_until: "2026-12-17T15:30:00Z" },
+      { name: "default", title: "default", signed_in: true },
+      { name: "work", title: "work", signed_in: false },
+      { name: "spare", title: "spare", signed_in: true, limited_until: "2026-12-17T15:30:00Z" },
     ];
     expect(accountChoices({ ...options, accounts })).toEqual(accounts);
     const now = Date.parse("2026-12-17T12:00:00Z");
@@ -84,24 +84,22 @@ describe("session settings", () => {
     expect(hasAccounts(options)).toBe(false);
     expect(hasAccounts({ ...options, accounts: [] })).toBe(false);
     // Only default: Add account… and no choice of account.
-    const one = { ...options, accounts: [{ name: "default", signed_in: true }] };
+    const one = { ...options, accounts: [{ name: "default", title: "default", signed_in: true }] };
     expect(hasAccounts(one)).toBe(true);
     expect(accountChoices(one)).toEqual([]);
   });
 
-  test("an account's name, as the server checks it", () => {
-    const existing = ["default", "work"];
-    for (const name of ["", "personal", "a", "Side.project_2", "x-1", "9lives", "a".repeat(64)]) {
-      expect(accountNameError(name, existing)).toBe("");
-    }
-    expect(accountNameError("work", existing)).toBe("There is an account named work already.");
-    expect(accountNameError("default", [])).toContain("already");
-    expect(accountNameError("a".repeat(65), existing)).toBe("At most 64 characters.");
-    for (const name of [".", "..", "../x", ".hidden", "-x", "_x", "/etc", "ä"]) {
-      expect(accountNameError(name, existing)).toBe("Start with a letter or a digit.");
-    }
-    for (const name of ["a/../x", "a/b", "a b", "a\\b", "aä", "a\u0000"]) {
-      expect(accountNameError(name, existing)).toBe("Use letters, digits, '.', '_' and '-' only.");
-    }
+  test("who an account is signed in as", () => {
+    const identity = { id: "1", agent: "codex", label: "dev@example.com", email: "dev@example.com", organization: "Example", plan: "team" };
+    expect(accountIdentity({ name: "work", title: "work", signed_in: true, identity })).toBe("dev@example.com · Example · team");
+    expect(accountIdentity({ name: "work", title: "work", signed_in: true, identity: { id: "1", agent: "claude", label: "Example", organization: "Example" } })).toBe("Example");
+    expect(accountIdentity({ name: "work", title: "work", signed_in: true })).toBe("");
+    const own = { name: "account-2", title: "dev@example.com", signed_in: true, identity };
+    expect(accountIdentity(own)).toBe("Example · team");
+    expect(accountTitle({ ...options, accounts: [own] }, "account-2")).toBe("dev@example.com");
+    expect(accountTitle(null, "account-2")).toBe("account-2");
+    expect(accountSameAs({ name: "work", title: "work", signed_in: true, identity, same_as: "default" })).toBe("Same login as default: they share one usage limit.");
+    expect(accountSameAs({ name: "work", title: "work", signed_in: true, identity })).toBe("");
   });
+
 });

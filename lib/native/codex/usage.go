@@ -45,7 +45,7 @@ func (s *loopState) rateLimitsUpdated(n rateLimitsUpdatedNotification) {
 			continue
 		}
 		percent := w.UsedPercent
-		limit := agentstate.RateLimit{ID: prefix + id, Label: native.WindowLabel(w.WindowDurationMins), UsedPercent: &percent}
+		limit := agentstate.RateLimit{ID: prefix + id, Label: native.WindowLabel(w.WindowDurationMins), UsedPercent: &percent, WindowSeconds: int(max(0, w.WindowDurationMins) * 60)}
 		if r.LimitName != "" && prefix != "" {
 			limit.Label = r.LimitName + " " + limit.Label
 		}

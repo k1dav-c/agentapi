@@ -495,7 +495,7 @@ const seedLimits = (db, now) => {
   // until an instance reports them; its weekly limit resets in four days.
   const demoReset = Math.floor((now + 4 * day) / hour) * hour;
   write(accountID('custom', 'demo'), {agent: 'custom', label: 'demo@example.com', email: 'demo@example.com', plan: 'max'}, [],
-    [{id: 'five_hour', label: '5-hour limit'}, {id: 'seven_day', label: 'Weekly limit'}],
+    [{id: 'five_hour', label: '5-hour limit', seconds: 18000}, {id: 'seven_day', label: 'Weekly limit', seconds: 604800}],
     {five_hour: fiveHour(now - 6 * hour, 1), seven_day: weekly(now - hour, demoReset, [40, 74, 68, 18])}, now - 6 * hour);
   // team@example.com: two agents on it as work; close to its 5-hour limit.
   const teamSeen = now - 5 * 60_000;
@@ -508,8 +508,8 @@ const seedLimits = (db, now) => {
   write(accountID('claude', 'team'), {agent: 'claude', label: 'team@example.com', email: 'team@example.com', organization: 'Example Team', plan: 'team'},
     [{id: 'dev-2:3284', name: 'api-gateway', hostname: 'dev-2', account: 'work', seen: iso(teamSeen)},
       {id: 'dev-3:3284', name: 'search-indexer', hostname: 'dev-3', account: 'work', seen: iso(teamSeen)}],
-    [{id: 'five_hour', label: '5-hour limit', current: {used_percent: 86, resets_at: iso(teamReset), status: 'allowed_warning', observed: iso(teamSeen), from: 'dev-2:3284'}},
-      {id: 'seven_day', label: 'Weekly limit', current: {used_percent: teamWeek.at(-1).used, resets_at: iso(teamWeekReset), status: 'allowed', observed: iso(teamSeen), from: 'dev-2:3284'}}],
+    [{id: 'five_hour', label: '5-hour limit', seconds: 18000, current: {used_percent: 86, resets_at: iso(teamReset), status: 'allowed_warning', observed: iso(teamSeen), from: 'dev-2:3284'}},
+      {id: 'seven_day', label: 'Weekly limit', seconds: 604800, current: {used_percent: teamWeek.at(-1).used, resets_at: iso(teamWeekReset), status: 'allowed', observed: iso(teamSeen), from: 'dev-2:3284'}}],
     {five_hour: teamFive, seven_day: teamWeek}, teamSeen);
   // ops@example.com: a Codex account no agent reported for two days.
   const opsSeen = now - 2 * day - 3 * hour;
@@ -518,8 +518,8 @@ const seedLimits = (db, now) => {
   const opsWeek = weekly(opsSeen, opsWeekReset, [35, 58, 47, 72]);
   write(accountID('codex', 'ops'), {agent: 'codex', label: 'ops@example.com', email: 'ops@example.com', plan: 'plus'},
     [{id: 'old-laptop:3284', name: 'nightly-reports', hostname: 'old-laptop', seen: iso(opsSeen)}],
-    [{id: 'primary', label: '5-hour limit', current: {used_percent: opsFive.at(-1)?.used ?? 34, resets_at: iso(opsFive.at(-1)?.reset ?? opsSeen), observed: iso(opsSeen), from: 'old-laptop:3284'}},
-      {id: 'secondary', label: 'Weekly limit', current: {used_percent: opsWeek.at(-1).used, resets_at: iso(opsWeekReset), observed: iso(opsSeen), from: 'old-laptop:3284'}}],
+    [{id: 'primary', label: '5-hour limit', seconds: 18000, current: {used_percent: opsFive.at(-1)?.used ?? 34, resets_at: iso(opsFive.at(-1)?.reset ?? opsSeen), observed: iso(opsSeen), from: 'old-laptop:3284'}},
+      {id: 'secondary', label: 'Weekly limit', seconds: 604800, current: {used_percent: opsWeek.at(-1).used, resets_at: iso(opsWeekReset), observed: iso(opsSeen), from: 'old-laptop:3284'}}],
     {primary: opsFive, secondary: opsWeek}, opsSeen);
 };
 

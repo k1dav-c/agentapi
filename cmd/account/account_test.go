@@ -42,8 +42,8 @@ func TestAccountCommands(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "auth.json"), []byte("{}"), 0o600))
 	out, err = run(t, "list", "codex", "--config", config)
 	require.NoError(t, err)
-	assert.Regexp(t, `codex\s+default\s+no\s+`+filepath.Join(home, ".codex"), out)
-	assert.Regexp(t, `codex\s+work\s+yes\s+`+dir, out)
+	assert.Regexp(t, `codex\s+default\s+no\s+-\s+`+filepath.Join(home, ".codex"), out)
+	assert.Regexp(t, `codex\s+work\s+yes\s+-\s+`+dir, out)
 
 	out, err = run(t, "list", "--json", "--config", config)
 	require.NoError(t, err)

@@ -2,10 +2,11 @@
 
 import { useEffect, useState } from "react";
 import {useChatSelector} from "./chat-provider";
+import { LimitTimes, UsageBar } from "./limit-bar";
 import { Button } from "./ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuTrigger } from "./ui/dropdown-menu";
 import type { RateLimit } from "@/lib/chat-api";
-import { contextPercent, formatResetIn, fullestLimit, usageTone, USAGE_TONE_FILL, type UsageTone } from "@/lib/usage";
+import { contextPercent, formatResetIn, fullestLimit, usageTone, windowPace, type UsageTone } from "@/lib/usage";
 import { formatTokens } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { track } from "@/lib/insights";
@@ -15,8 +16,6 @@ const TONE_STROKE: Record<UsageTone, string> = {
   warning: "stroke-status-warning",
   danger: "stroke-destructive",
 };
-
-const TONE_FILL = USAGE_TONE_FILL;
 
 // A ring that fills with percent.
 function Ring({ percent, tone }: { percent: number; tone: UsageTone }) {
@@ -40,18 +39,11 @@ function Ring({ percent, tone }: { percent: number; tone: UsageTone }) {
   );
 }
 
-function Bar({ percent, tone }: { percent: number; tone: UsageTone }) {
-  return (
-    <div className="h-1.5 overflow-hidden rounded-full bg-muted">
-      <div className={cn("h-full rounded-full", TONE_FILL[tone])} style={{ width: `${Math.max(2, percent)}%` }} />
-    </div>
-  );
-}
-
 function LimitRow({ limit, now }: { limit: RateLimit; now: number }) {
   const percent = limit.used_percent;
   const tone = usageTone(percent, limit.status);
   const resetIn = formatResetIn(limit.resets_at, now);
+  const pace = percent === undefined ? undefined : windowPace(limit, now);
   return (
     <div className="grid gap-1 px-2 py-1.5">
       <div className="flex items-baseline justify-between gap-3 text-xs">
@@ -60,12 +52,12 @@ function LimitRow({ limit, now }: { limit: RateLimit; now: number }) {
           {percent !== undefined ? `${Math.round(percent)}%` : limit.status === "rejected" ? "reached" : ""}
         </span>
       </div>
-      {percent !== undefined && <Bar percent={percent} tone={tone} />}
-      {resetIn && (
-        <span className="text-[11px] text-muted-foreground" title={limit.resets_at ? new Date(limit.resets_at).toLocaleString() : undefined}>
-          Resets {resetIn}
-        </span>
-      )}
+      {percent !== undefined && <UsageBar percent={percent} tone={tone} pace={pace} />}
+      <LimitTimes
+        resets={resetIn && `Resets ${resetIn}`}
+        title={limit.resets_at ? new Date(limit.resets_at).toLocaleString() : undefined}
+        pace={pace}
+      />
     </div>
   );
 }
@@ -130,7 +122,7 @@ export function UsageMeter() {
                 </span>
                 <span className="tabular-nums">{Math.round(contextPercent(context))}%</span>
               </div>
-              <Bar percent={contextPercent(context)} tone={usageTone(contextPercent(context))} />
+              <UsageBar percent={contextPercent(context)} tone={usageTone(contextPercent(context))} />
               <span className="text-[11px] text-muted-foreground">After the last turn. The agent compacts it when it fills up.</span>
             </div>
           </>

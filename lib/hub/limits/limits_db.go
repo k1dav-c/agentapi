@@ -61,6 +61,7 @@ type windowRecord struct {
 	Label       string     `json:"label"`
 	UsedPercent *float64   `json:"used_percent,omitempty"`
 	ResetsAt    *time.Time `json:"resets_at,omitempty"`
+	Seconds     int        `json:"seconds,omitempty"`
 	Status      string     `json:"status,omitempty"`
 	Observed    time.Time  `json:"observed,omitzero"`
 	From        string     `json:"from,omitempty"`
@@ -74,7 +75,7 @@ func (a *account) record() accountRecord {
 	slices.SortFunc(r.Users, func(x, y user) int { return strings.Compare(x.ID, y.ID) })
 	for _, w := range a.windows {
 		r.Windows = append(r.Windows, windowRecord{
-			ID: w.id, Label: w.label, UsedPercent: w.current.used, ResetsAt: w.current.resetsAt, Status: w.current.status,
+			ID: w.id, Label: w.label, UsedPercent: w.current.used, ResetsAt: w.current.resetsAt, Seconds: w.seconds, Status: w.current.status,
 			Observed: w.observed, From: w.from,
 		})
 	}
@@ -207,7 +208,7 @@ func (l *Limits) read(db *sql.DB) error {
 		}
 		for _, w := range r.Windows {
 			a.windows[w.ID] = &window{
-				id: w.ID, label: w.Label, observed: w.Observed, from: w.From,
+				id: w.ID, label: w.Label, seconds: w.Seconds, observed: w.Observed, from: w.From,
 				current: value{used: w.UsedPercent, resetsAt: w.ResetsAt, status: w.Status},
 			}
 		}

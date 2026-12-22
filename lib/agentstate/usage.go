@@ -75,6 +75,8 @@ type RateLimit struct {
 	// UsedPercent is nil when the agent doesn't say how much is used.
 	UsedPercent *float64   `json:"used_percent,omitempty" doc:"How much of the limit is used, from 0 to 100."`
 	ResetsAt    *time.Time `json:"resets_at,omitempty" doc:"When the limit resets."`
+	// WindowSeconds is 0 when the agent doesn't say how long the window is.
+	WindowSeconds int `json:"window_seconds,omitempty" doc:"How long the limit's window is: 18000 (5 hours), 604800 (a week), ... It started this long before resets_at. Missing when the agent doesn't say, and from earlier releases."`
 	// Status is Claude Code's: RateLimitAllowed, RateLimitAllowedWarning
 	// or RateLimitRejected.
 	Status string `json:"status,omitempty" doc:"allowed, allowed_warning (close to the limit) or rejected (reached). Claude Code and Antigravity CLI only."`
