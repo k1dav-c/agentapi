@@ -263,7 +263,7 @@ func TestCreateRefusesNamesOutsideTheAgentsDirectory(t *testing.T) {
 	home, root := scratch(t)
 	store := accounts.Store{Root: root, Agent: accounts.Codex}
 	for _, name := range []string{
-		"", ".", "..", "../x", "../../.ssh", "a/b", "/etc", `a\b`, ".hidden", "-flag", "a b", "a\x00b",
+		".", "..", "../x", "../../.ssh", "a/b", "/etc", `a\b`, ".hidden", "-flag", "a b", "a\x00b",
 		"ünicode", "name\n", "../codex/work", "~", strings.Repeat("a", 65),
 	} {
 		_, err := store.Create(name)

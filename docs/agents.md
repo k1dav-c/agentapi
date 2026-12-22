@@ -457,7 +457,9 @@ a usage limit on it resets) and reports the one the agent runs on (`settings.acc
 `POST /accounts` with `{"name": "work"}` creates an account for the server's agent as
 `agentapi account add` does, and returns it with what it shares and the command that signs it in.
 It doesn't switch to it. It returns 400 for a name an account can't have or an agent without
-accounts, and 409 for an account that exists, `default` included.
+accounts, and 409 for an account that exists, `default` included. Without a `name` it picks one,
+`account-<n>`, and `options.accounts` gives the account's login as its `title`; one made this way that
+was never signed in is returned instead of another.
 `PUT /settings` with `{"account": "work"}` starts the agent again on that account and the same
 session, as a restart does: the conversation stays. During a turn or a compaction it returns 409, and
 one request can't change both the account and the provider (400). The account is kept with the other settings, so with
@@ -479,8 +481,9 @@ organization or workspace when known), read from the agent's own files before th
 it. Two users of one ChatGPT workspace have a limit each. Two accounts signed in as the same user of
 the same workspace share one, so switching between them doesn't help: the later one has `same_as`,
 and the menu says **Same login as** the other. This happens easily, because the browser signs in as
-whoever it is signed in as already: open the login link in a private window to sign in as another
-user.
+whoever it is signed in as already. So Tendyard checks the login of an added account as soon as you
+made it: for a duplicate, `login_required` says whose login it is and asks for another, and the agent
+starts once you signed in as someone else. Open the login link in a private window to do that.
 
 In the chat, the model menu has an Account section for Claude Code and Codex. With more than one
 account it lists them with who each is signed in as, and marks one that isn't signed in or is limited, with the time the limit

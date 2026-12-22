@@ -19,6 +19,12 @@
   it (`same_as`): the two share one usage limit. The automatic switch passes over such an account,
   and a warning says so when no other is left.
 
+- **Add account…** asks for no name: **Add and sign in** creates the account, switches to it and
+  leads to its login, and the menu calls it by the email address it is signed in as (`title`).
+  `POST /accounts` and `agentapi account add` work without a name too.
+- Signing an added account in as the same user as another one is noticed at once: the login card says
+  whose login it is and asks for another, and the agent doesn't start on the duplicate.
+
 ### Bug fixes
 
 - Switching the account after a usage limit stopped a turn (the model menu, `PUT /settings

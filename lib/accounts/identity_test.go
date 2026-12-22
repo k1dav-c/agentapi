@@ -68,3 +68,16 @@ func TestClaudeIdentity(t *testing.T) {
 		Label: "dev@example.com", Email: "dev@example.com", Organization: "Example",
 	}, list[0].Identity)
 }
+
+func TestTitle(t *testing.T) {
+	as := func(name, label string) accounts.Account {
+		return accounts.Account{Name: name, Identity: &agentstate.AccountIdentity{Label: label}}
+	}
+	list := []accounts.Account{as("default", "a@example.com"), as("work", "b@example.com"), as("account-2", "c@example.com"), as("account-3", "a@example.com"), {Name: "account-4"}}
+	for name, want := range map[string]string{
+		"default": "default", "work": "work", "account-2": "c@example.com",
+		"account-3": "a@example.com (account-3)", "account-4": "account-4", "gone": "gone",
+	} {
+		assert.Equal(t, want, accounts.Title(list, name))
+	}
+}

@@ -147,6 +147,26 @@ type Account struct {
 	Identity *agentstate.AccountIdentity `json:"identity,omitempty"`
 }
 
+// autoName is what Create names an account it is given no name for.
+var autoName = regexp.MustCompile(`^account-[0-9]+$`)
+
+// Title is what to call the account name of list: its name, or for one
+// Create named itself, who it is signed in as; with the name after it when
+// another account has the same label.
+func Title(list []Account, name string) string {
+	i := slices.IndexFunc(list, func(a Account) bool { return a.Name == name })
+	if i < 0 || !autoName.MatchString(name) || list[i].Identity == nil || list[i].Identity.Label == "" {
+		return name
+	}
+	label := list[i].Identity.Label
+	for j, a := range list {
+		if j != i && a.Identity != nil && a.Identity.Label == label {
+			return label + " (" + name + ")"
+		}
+	}
+	return label
+}
+
 // ID is the ID of the account's Identity, "" without one. Accounts with
 // the same one are the same login and share its usage limits.
 func (a Account) ID() string {
@@ -321,7 +341,14 @@ type Created struct {
 // directory's last element and nothing else (CheckName), so the account
 // is always in the agent's directory under Root. It never signs the
 // account in.
+//
+// Without a name it is account-<n>, the first free one from 2: Title calls
+// it by its login. One made this way before and never signed in is returned
+// instead of another.
 func (s Store) Create(name string) (Created, error) {
+	if name == "" {
+		return s.createUnnamed()
+	}
 	if name == Default {
 		return Created{}, fmt.Errorf("%w: %q is the agent's own directory", ErrExists, Default)
 	}
@@ -350,6 +377,26 @@ func (s Store) Create(name string) (Created, error) {
 		Links:        links,
 		LoginCommand: s.LoginCommand(name),
 	}, nil
+}
+
+// createUnnamed is Create without a name.
+func (s Store) createUnnamed() (Created, error) {
+	list, err := s.List()
+	if err != nil {
+		return Created{}, err
+	}
+	for _, a := range list {
+		if autoName.MatchString(a.Name) && !a.SignedIn {
+			links, err := s.complete(a.Name, a.Dir)
+			return Created{Account: a, Links: links, LoginCommand: s.LoginCommand(a.Name)}, err
+		}
+	}
+	for n := 2; ; n++ {
+		created, err := s.Create(fmt.Sprintf("account-%d", n))
+		if !errors.Is(err, ErrExists) {
+			return created, err
+		}
+	}
 }
 
 // complete links what the accounts share into the account name's

@@ -75,6 +75,41 @@ func (c *Conversation) launchAccount(name string) *AccountRun {
 	return &AccountRun{Name: accounts.Default}
 }
 
+// duplicateLogin checks the login the user just made for the account name,
+// which the agent waited for: the error asks for another when it is the
+// same user of the same workspace as another account, which would share its
+// usage limit. The agent doesn't start on it. default is never refused.
+func (c *Conversation) duplicateLogin(name string) error {
+	c.mu.Lock()
+	check := c.cfg.Accounts != nil && c.life.loginCheck && c.login != nil && name != "" && name != accounts.Default
+	var login agentstate.LoginRequired
+	if check {
+		login = *c.login
+	}
+	c.mu.Unlock()
+	if !check {
+		return nil
+	}
+	list, err := c.cfg.Accounts.List()
+	if err != nil {
+		return nil
+	}
+	i := slices.IndexFunc(list, func(a accounts.Account) bool { return a.Name == name })
+	if i < 0 || list[i].ID() == "" {
+		return nil
+	}
+	for _, a := range list {
+		if a.Name == name || a.ID() != list[i].ID() {
+			continue
+		}
+		title := accounts.Title(list, a.Name)
+		login.Message = fmt.Sprintf("You signed in as %s, the same login as the %s account: the two would share one usage limit.", list[i].Identity.Label, title)
+		login.Detail = fmt.Sprintf("Sign in again as another user, or to another workspace. A browser signs in as whoever it is signed in as already, so open the link in a **private window**. To go on without this account, pick %s in the model menu.", title)
+		return &LoginRequiredError{Login: login}
+	}
+	return nil
+}
+
 // onAccountLocked records that the agent runs on the account name, or is
 // about to (an accepted switch, a launch on it), and puts it in the
 // settings the status reports.
@@ -144,7 +179,7 @@ func (c *Conversation) accountOptions() []AccountOption {
 	running := c.usage.Account
 	options := make([]AccountOption, 0, len(list))
 	for i, a := range list {
-		option := AccountOption{Name: a.Name, SignedIn: a.SignedIn, Identity: a.Identity, SameAs: sameLogin(list, i)}
+		option := AccountOption{Name: a.Name, Title: accounts.Title(list, a.Name), SignedIn: a.SignedIn, Identity: a.Identity, SameAs: sameLogin(list, i)}
 		if running != nil && running.ID == a.ID() && running.Name == a.Name {
 			// The agent says more than the files: the workspace, the plan.
 			identity := *running
@@ -365,23 +400,23 @@ func (c *Conversation) warnSameLoginLocked(list []accounts.Account, from string)
 	}
 	for _, a := range list {
 		if a.Name != from && a.ID() == id {
-			c.cfg.Emitter.EmitError(fmt.Sprintf("The %s and %s accounts are signed in as the same user of the same workspace, so they share one usage limit. Sign one of them in as another user, or to another workspace, to go on when the limit is reached.", from, a.Name), conv.ErrorLevelWarning)
+			c.cfg.Emitter.EmitError(fmt.Sprintf("The %s and %s accounts are signed in as the same user of the same workspace, so they share one usage limit. Sign one of them in as another user, or to another workspace, to go on when the limit is reached.", accounts.Title(list, from), accounts.Title(list, a.Name)), conv.ErrorLevelWarning)
 			return
 		}
 	}
 }
 
-// switchedForLimitLocked records the automatic switch from the account
-// from, whose limit stop is ls, to next, on the session resume says: the
+// switchedForLimitLocked records the automatic switch between two accounts
+// of list, from the one whose limit stop is ls to next, on the session resume says: the
 // continuation of the turn is due now, and goes out once the new agent is
 // ready.
-func (c *Conversation) switchedForLimitLocked(ls *agentstate.LimitStop, from, next string, resume Resume) {
+func (c *Conversation) switchedForLimitLocked(list []accounts.Account, ls *agentstate.LimitStop, from, next string, resume Resume) {
 	c.cfg.Logger.Info("A usage limit stopped the turn; switching accounts and continuing", "from", from, "to", next)
 	reset := ""
 	if ls.ResetsAt != nil {
 		reset = fmt.Sprintf(" (it resets at %s)", ls.ResetsAt.Local().Format("Jan 2 15:04 MST"))
 	}
-	c.cfg.Emitter.EmitError(fmt.Sprintf("The %s account reached its usage limit%s. AgentAPI switched to the %s account and continues the turn.", from, reset, next), conv.ErrorLevelWarning)
+	c.cfg.Emitter.EmitError(fmt.Sprintf("The %s account reached its usage limit%s. AgentAPI switched to the %s account and continues the turn.", accounts.Title(list, from), reset, accounts.Title(list, next)), conv.ErrorLevelWarning)
 	c.chosen.Account = next
 	c.sessionRef, c.forking = resume.Ref, resume.Fork
 	now := c.cfg.Clock.Now()

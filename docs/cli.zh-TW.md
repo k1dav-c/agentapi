@@ -186,8 +186,8 @@ codex   default  yes        me@example.com (plus)       /home/me/.codex
 codex   work     yes        me@work.example.com (team)  /home/me/.agentapi/accounts/codex/work
 ```
 
-- `add <claude|codex> <name>` 建立帳號的目錄，連結到帳號共用的部分，並印出讓它登入的指令。名稱
-  可用英文字母、數字、`.`、`_` 和 `-`，開頭必須是字母或數字，最長 64 個字元。連結指向的歷史若還不在預設目錄中，會先在那裡建立。再執行
+- `add <claude|codex> [name]` 建立帳號的目錄，連結到帳號共用的部分，並印出讓它登入的指令。名稱
+  可用英文字母、數字、`.`、`_` 和 `-`，開頭必須是字母或數字，最長 64 個字元；不指定時為 `account-<n>`。連結指向的歷史若還不在預設目錄中，會先在那裡建立。再執行
   一次 `add` 會連結預設目錄之後新增的部分，並保留帳號自己的檔案：agent 重新儲存共用檔案時
   （Claude Code 可能改寫 `settings.json`），會以帳號自己的副本取代連結，`add` 會列出這些檔案。
   刪掉它再執行 `add`，就會改回共用預設目錄的檔案。伺服器在以某個帳號啟動 agent 前，也會補上缺少

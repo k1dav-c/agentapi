@@ -55,17 +55,26 @@ func store(root func() (string, error), agent string) (accounts.Store, error) {
 
 func addCmd(root func() (string, error)) *cobra.Command {
 	return &cobra.Command{
-		Use:   "add <claude|codex> <name>",
+		Use:   "add <claude|codex> [name]",
 		Short: "Create an account, or link what it shares again",
 		Long: "Creates the account's directory with links to what the accounts share, and prints the command that signs " +
 			"it in, which you run yourself. Running it again for an account links what the agent's own directory has " +
-			"gained since, and leaves what the account has of its own.",
-		Args: cobra.ExactArgs(2),
+			"gained since, and leaves what the account has of its own. Without a name it is named account-<n>, and the " +
+			"chat calls it by its login once it is signed in.",
+		Args: cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cmd.SilenceUsage = true
 			s, err := store(root, args[0])
 			if err != nil {
 				return err
+			}
+			if len(args) == 1 {
+				created, err := s.Create("")
+				if err != nil {
+					return err
+				}
+				writeAdded(cmd.OutOrStdout(), s, created.Account.Name, created.Account.Dir, created.Links)
+				return nil
 			}
 			dir, links, err := s.Add(args[1])
 			if err != nil {

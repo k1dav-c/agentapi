@@ -250,7 +250,12 @@ func TestInterruptDeadline(t *testing.T) {
 	h.g.expect("session/cancel")
 	// Antigravity CLI never answers the prompt.
 	require.Eventually(t, func() bool {
-		h.clock.Advance(time.Second)
+		// Not past a timer that is due: the mock clock refuses that.
+		step := time.Second
+		if next, ok := h.clock.Peek(); ok && next < step {
+			step = next
+		}
+		h.clock.Advance(step)
 		return len(h.sink.State().Results) == 1
 	}, 5*time.Second, 10*time.Millisecond)
 	assert.Equal(t, native.StopReasonInterrupted, h.sink.State().Results[0].StopReason)

@@ -206,9 +206,9 @@ codex   default  yes        me@example.com (plus)       /home/me/.codex
 codex   work     yes        me@work.example.com (team)  /home/me/.agentapi/accounts/codex/work
 ```
 
-- `add <claude|codex> <name>` creates the account's directory with links to what the accounts share,
+- `add <claude|codex> [name]` creates the account's directory with links to what the accounts share,
   and prints the command that signs it in. Names use letters, digits, `.`, `_` and `-`, start with a
-  letter or digit, and are at most 64 characters long. The history
+  letter or digit, and are at most 64 characters long; without one the account is `account-<n>`. The history
   the links point to is created in the default directory if it isn't there yet. Running `add` again
   links what the default directory has gained since and keeps what the account has of its own: an
   agent that saves a shared file anew (Claude Code may rewrite `settings.json`) replaces the link with

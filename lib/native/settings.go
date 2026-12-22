@@ -28,6 +28,7 @@ type SettingOptions struct {
 // AccountOption is an account the agent can switch to.
 type AccountOption struct {
 	Name     string `json:"name" doc:"Value of the account setting that picks the account: default for the agent's own directory, else the account's name."`
+	Title    string `json:"title" doc:"What to call the account: its name, or for one AgentAPI named itself (POST /accounts without a name) the email address it is signed in as."`
 	SignedIn bool   `json:"signed_in" doc:"Whether the account's credentials are there. One without them makes the agent wait for its login, with the command that signs it in."`
 	// LimitedUntil is when the limit a turn on it reached resets.
 	LimitedUntil *time.Time `json:"limited_until,omitempty" doc:"When the usage limit that stopped a turn on this account resets, as the agent said; missing when no limit is known to hold. An automatic switch skips the account until then."`

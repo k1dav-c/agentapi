@@ -113,9 +113,9 @@ func TestAccountSettingAndOptions(t *testing.T) {
 	options, err := c.SettingOptions(context.Background())
 	require.NoError(t, err)
 	assert.Equal(t, []native.AccountOption{
-		{Name: "default", SignedIn: true},
-		{Name: "spare", SignedIn: false},
-		{Name: "work", SignedIn: true, LimitedUntil: &resets},
+		{Name: "default", Title: "default", SignedIn: true},
+		{Name: "spare", Title: "spare", SignedIn: false},
+		{Name: "work", Title: "work", SignedIn: true, LimitedUntil: &resets},
 	}, options.Accounts, "a limit that reset is no longer shown")
 
 	// Without accounts there are none, and no account setting.
@@ -316,6 +316,53 @@ func TestAutoSwitchSkipsTheSameLogin(t *testing.T) {
 		assert.Len(t, factory.Adapters(), 1)
 		assert.NotNil(t, c.LimitStop())
 	})
+}
+
+// A login the agent waited for that is another account's isn't taken: the
+// card asks for another at once, and the agent starts on that.
+func TestDuplicateLoginIsAskedForAgain(t *testing.T) {
+	ctx := waitCtx(t)
+	clock, retry := loginClock(t)
+	acc := newFakeAccounts(loginOf("default", "a"), accounts.Account{Name: "account-2"})
+	login := func(a accounts.Account) {
+		acc.mu.Lock()
+		defer acc.mu.Unlock()
+		acc.list[1] = a
+	}
+	c, factory, _ := start(t, func(a *nativetest.Adapter) {
+		configurable(agentstate.Settings{Model: "fast"})(a)
+		a.Ref = "session-1"
+		if a.Account == nil || a.Account.Name == "default" {
+			return
+		}
+		if list, _ := acc.List(); !list[1].SignedIn {
+			a.StartErr = needsLogin("Codex", "codex login")
+		}
+	}, native.Config{Clock: clock, Accounts: acc, LoginRetryInterval: time.Minute})
+	require.Eventually(t, func() bool { return c.SessionRef() == "session-1" }, 5*time.Second, time.Millisecond)
+	require.NoError(t, c.ApplySettingsAndRelaunch(ctx, agentstate.Settings{Account: "account-2"}, relaunchPrepare(ctx)))
+	retry.MustWait(ctx).Release()
+	require.NotNil(t, c.LoginRequired())
+	waiting := len(factory.Adapters())
+
+	login(loginOf("account-2", "a"))
+	clock.Advance(time.Minute).MustWait(ctx)
+	retry.MustWait(ctx).Release()
+	l := c.LoginRequired()
+	require.NotNil(t, l)
+	assert.Contains(t, l.Message, "You signed in as a@example.com, the same login as the default account")
+	assert.Contains(t, l.Detail, "private window")
+	assert.Equal(t, "codex login", l.Command)
+	assert.Len(t, factory.Adapters(), waiting, "no agent starts on it")
+
+	login(loginOf("account-2", "b"))
+	clock.Advance(time.Minute).MustWait(ctx)
+	require.Eventually(t, c.Idle, 5*time.Second, time.Millisecond)
+	assert.Nil(t, c.LoginRequired())
+	assert.Equal(t, "account-2", factory.Last().Account.Name)
+	options, err := c.SettingOptions(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, "b@example.com", options.Accounts[1].Title)
 }
 
 // An account signed in as someone else since its limit isn't limited.

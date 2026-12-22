@@ -1103,6 +1103,8 @@ export interface components {
             same_as?: string;
             /** @description Whether the account's credentials are there. One without them makes the agent wait for its login, with the command that signs it in. */
             signed_in: boolean;
+            /** @description What to call the account: its name, or for one AgentAPI named itself (POST /accounts without a name) the email address it is signed in as. */
+            title: string;
         };
         AgentCLI: {
             /**
@@ -1272,8 +1274,8 @@ export interface components {
              * @example https://example.com/schemas/CreateAccountRequestBody.json
              */
             readonly $schema?: string;
-            /** @description The account's name, its directory under ~/.agentapi/accounts/<agent>/: letters, digits, '.', '_' and '-', starting with a letter or digit, at most 64 characters. Not default, the agent's own directory. */
-            name: string;
+            /** @description The account's name, its directory under ~/.agentapi/accounts/<agent>/: letters, digits, '.', '_' and '-', starting with a letter or digit, at most 64 characters. Not default, the agent's own directory. Without one AgentAPI picks account-<n>, and calls the account by its login once it is signed in; one it made this way that was never signed in is returned instead of another. */
+            name?: string;
         };
         CreateAccountResponseBody: {
             /**

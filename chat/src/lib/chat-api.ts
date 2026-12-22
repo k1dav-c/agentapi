@@ -190,8 +190,8 @@ export function createChatAPI(baseURL: string) {
 
     // Creates the account name for the agent (Claude Code, Codex), not
     // signed in; the agent stays on its account.
-    createAccount(name: string): Promise<CreatedAccount> {
-      return jsonRequest(route("POST", "/accounts"), {body: {name}, fallback: "Failed to create the account"});
+    createAccount(): Promise<CreatedAccount> {
+      return jsonRequest(route("POST", "/accounts"), {body: {}, fallback: "Failed to create the account"});
     },
 
     async compact(): Promise<void> {
