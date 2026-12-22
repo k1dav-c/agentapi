@@ -2030,6 +2030,11 @@ export interface components {
              * @description How much of the limit is used, from 0 to 100.
              */
             used_percent?: number;
+            /**
+             * Format: int64
+             * @description How long the limit's window is: 18000 (5 hours), 604800 (a week), ... It started this long before resets_at. Missing when the agent doesn't say, and from earlier releases.
+             */
+            window_seconds?: number;
         };
         ReorderQueueRequestBody: {
             /**

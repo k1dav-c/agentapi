@@ -37,6 +37,33 @@ export function formatResetIn(resetsAt: string | undefined, now: number): string
   return `in ${Math.floor(hours / 24)}d ${hours % 24}h`;
 }
 
+// Where now is in a limit's window: how much of it passed, 0 to 100, and
+// in words, "day 7 of 7".
+export interface WindowPace {
+  percent: number;
+  label: string;
+}
+
+const MINUTE = 60;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+
+// windowPace is where now is in the limit's window, which started
+// window_seconds before it resets; undefined when the agent doesn't say
+// both, or the window is over.
+export function windowPace(limit: Pick<RateLimit, "resets_at" | "window_seconds">, now: number): WindowPace | undefined {
+  const length = limit.window_seconds ?? 0;
+  const left = limit.resets_at ? (Date.parse(limit.resets_at) - now) / 1000 : NaN;
+  if (length <= 0 || !Number.isFinite(left) || left <= 0) return undefined;
+  // The agent's clock may be ahead: a window that starts any moment has.
+  const passed = Math.max(0, length - left);
+  const [unit, name] = length >= 2 * DAY ? [DAY, "day"] : length >= 2 * HOUR ? [HOUR, "hour"] : [MINUTE, "minute"];
+  return {
+    percent: (passed / length) * 100,
+    label: `${name} ${Math.floor(passed / unit) + 1} of ${Math.ceil(length / unit)}`,
+  };
+}
+
 // The limit to show on the meter when there is no context usage: the
 // fullest one.
 export function fullestLimit(limits: RateLimit[] | undefined): RateLimit | undefined {

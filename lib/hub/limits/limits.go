@@ -111,7 +111,9 @@ type sample struct {
 // came from, and its samples, the oldest first.
 type window struct {
 	id, label string
-	current   value
+	// seconds is how long the window is; 0 when no instance said.
+	seconds int
+	current value
 	// observed is when an instance last reported current; from is that
 	// instance's ID.
 	observed time.Time
@@ -305,11 +307,16 @@ func (l *Limits) Observe(i instanceapi.WebhookInstance, connected bool, summary 
 // the instance's own news. It reports whether the window changed. Caller
 // holds l.mu.
 func (l *Limits) takeLocked(a *account, from string, limit agentstate.RateLimit, v value, fresh bool, now time.Time) bool {
+	w := a.windows[limit.ID]
 	if !fresh {
-		// What it said before, or the last it said before it went away.
+		// What it said before, or the last it said before it went away; an
+		// updated instance may add how long the window is.
+		if w != nil && w.seconds == 0 && limit.WindowSeconds > 0 {
+			w.seconds = limit.WindowSeconds
+			return true
+		}
 		return false
 	}
-	w := a.windows[limit.ID]
 	switch {
 	case w == nil:
 		if len(a.windows) >= maxWindows {
@@ -322,17 +329,28 @@ func (l *Limits) takeLocked(a *account, from string, limit agentstate.RateLimit,
 		// is news.
 	case v.equal(w.current):
 		w.observed, w.from = now, from
-		if w.label == limit.Label {
-			return false
-		}
-		w.label = limit.Label
-		return true
+		return w.describe(limit)
 	case !newer(v, w.current, from == w.from):
 		return false
 	}
-	w.label = limit.Label
+	w.describe(limit)
 	w.current, w.observed, w.from = v, now, from
 	l.sampleLocked(a.id, w, v, now)
+	return true
+}
+
+// describe takes the name and length of the window from limit, and reports
+// whether they changed. An instance of an earlier release doesn't say the
+// length: the one another said stays.
+func (w *window) describe(limit agentstate.RateLimit) bool {
+	seconds := w.seconds
+	if limit.WindowSeconds > 0 {
+		seconds = limit.WindowSeconds
+	}
+	if w.label == limit.Label && w.seconds == seconds {
+		return false
+	}
+	w.label, w.seconds = limit.Label, seconds
 	return true
 }
 
