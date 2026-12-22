@@ -259,8 +259,9 @@ func TestWebhookInstanceStateHeartbeat(t *testing.T) {
 func TestWebhookObserverRunsForItsEvents(t *testing.T) {
 	t.Parallel()
 	srv, _ := newQuietNativeServer(t, nil)
-	subscriptions := srv.emitter.Subscribers
-	assert.Zero(t, subscriptions())
+	// The insights' observer reads the events whatever the webhook.
+	require.Eventually(t, func() bool { return srv.emitter.Subscribers() == 1 }, 5*time.Second, 10*time.Millisecond)
+	subscriptions := func() int { return srv.emitter.Subscribers() - 1 }
 	w := &webhookAPI{webhook: srv.webhook}
 	put := func(url string, events ...string) {
 		request := &WebhookConfigRequest{}

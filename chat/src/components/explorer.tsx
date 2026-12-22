@@ -11,6 +11,7 @@ import type {ServerTask} from "@/lib/server-tasks";
 import {filterTasks} from "@/lib/task-filter";
 import {TASK_STATUS_META} from "@/lib/task-timeline";
 import type {Timeline} from "@/lib/timeline-builder";
+import {track} from "@/lib/insights";
 import {useFileViewer} from "./file-viewer-context";
 import {Button} from "./ui/button";
 import {
@@ -89,6 +90,9 @@ export function Explorer({onNavigateTask}: ExplorerProps) {
         .reverse(),
     [serverStatus, taskByMessage, timeline],
   );
+  useEffect(() => {
+    if (shown === "changes") track("changes.open");
+  }, [shown]);
   const links = useMemo(() => (shown === "links" ? discoverLinks(messages).reverse() : []), [messages, shown]);
   const files = useMemo(() => (shown === "files" ? discoverFiles(messages).reverse() : []), [messages, shown]);
 

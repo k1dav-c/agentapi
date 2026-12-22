@@ -23,6 +23,7 @@ const (
 	usageEvery    = 30 * time.Second
 	activityEvery = time.Minute
 	driftEvery    = 30 * time.Second
+	insightsEvery = 30 * time.Second
 )
 
 // changedEvent is the data of a topic's event: when the hub sent it.
@@ -103,15 +104,17 @@ func (t *topic) run(ctx context.Context, clock quartz.Clock, name string) {
 // liveTopics are the topics of the browsers' stream.
 type liveTopics struct {
 	limits, usage, activity, drift *topic
+	// insights says the insights changed: new figures, or the switch.
+	insights *topic
 }
 
 func newLiveTopics() liveTopics {
-	return liveTopics{limits: newTopic(limitsEvery), usage: newTopic(usageEvery), activity: newTopic(activityEvery), drift: newTopic(driftEvery)}
+	return liveTopics{limits: newTopic(limitsEvery), usage: newTopic(usageEvery), activity: newTopic(activityEvery), drift: newTopic(driftEvery), insights: newTopic(insightsEvery)}
 }
 
 // run runs each topic until ctx ends.
 func (l liveTopics) run(ctx context.Context, wg *sync.WaitGroup, clock quartz.Clock) {
-	for name, t := range map[string]*topic{"limits": l.limits, "usage": l.usage, "activity": l.activity, "drift": l.drift} {
+	for name, t := range map[string]*topic{"limits": l.limits, "usage": l.usage, "activity": l.activity, "drift": l.drift, "insights": l.insights} {
 		wg.Go(func() { t.run(ctx, clock, name) })
 	}
 }

@@ -1,5 +1,33 @@
 # Changelog
 
+## Unreleased
+
+### Upgrading
+
+- The hub database moves to schema 7 (insights); the hub copies it first as
+  `hub-<UTC time>-before-v7.db`. A hub before 6.5 refuses the new schema: to go back, restore that
+  copy.
+
+### Features
+
+- Insights: which features are used and where people get stuck, kept on your own hub and never sent
+  elsewhere. The chat and the hub page count what they're used for (sending, steering, files and
+  tabs, previews, the Changes tab, the terminal, settings, earlier sessions, hub actions and more),
+  how each dialog ends (done, cancelled, failed) and the error codes they show; instances count
+  how long approvals, questions and plans wait and how they end, usage-limit stops, failed turns,
+  agent errors, restarts, logins and failed updates. Only names and small fixed values from one
+  whitelist (`lib/insights`) are taken: never messages, prompts, paths, titles or who. The hub
+  keeps daily counts for 90 days and shows them on an Insights card (top features, unused ones,
+  dialog funnels, wait times with median and p90, top errors, phone vs desktop) with CSV export
+  (`GET /api/insights`). Instances take events at `POST /insights` and send them to their hub in
+  signed `insights.batch` events; an instance without a hub keeps nothing. Hub settings → Insights
+  turns it off.
+
+### Internal
+
+- New packages `lib/insights` (the vocabulary, exported to the chat by `make gen`) and
+  `lib/hub/insights`.
+
 ## v6.4.0
 
 ### Features

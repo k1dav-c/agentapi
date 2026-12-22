@@ -154,6 +154,17 @@ CREATE TABLE drift_entries (
 	PRIMARY KEY (instance_id, server_id, kind, agent, version, key)
 ) WITHOUT ROWID;
 CREATE INDEX drift_entries_last_seen ON drift_entries (last_seen);`,
+	// The insights (lib/hub/insights): what the pages and the instances
+	// recorded, counted by UTC day, event and its properties (no user, no
+	// text), with the durations' sum and buckets (comma-separated counts),
+	// for 90 days. Whether the hub takes them is the meta row
+	// insights_enabled.
+	`CREATE TABLE insights_days (
+	day TEXT NOT NULL, name TEXT NOT NULL, surface TEXT NOT NULL, device TEXT NOT NULL, framed TEXT NOT NULL,
+	agent TEXT NOT NULL, result TEXT NOT NULL, variant TEXT NOT NULL, error TEXT NOT NULL,
+	count INTEGER NOT NULL, sum_ms INTEGER NOT NULL, buckets TEXT NOT NULL,
+	PRIMARY KEY (day, name, surface, device, framed, agent, result, variant, error)
+) WITHOUT ROWID;`,
 }
 
 // Schema is the newest schema this hub knows.

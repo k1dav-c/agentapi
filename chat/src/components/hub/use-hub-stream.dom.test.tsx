@@ -4,6 +4,7 @@ import {withDOM} from "@/test/dom";
 import {FakeEventSource} from "@/test/fake-event-source";
 import {json, restoreFetch, routeFetch} from "@/test/fetch";
 import {renderHook, settle} from "@/test/render";
+import {recordInsights} from "./insights-recorder";
 import {useHubStream} from "./use-hub-stream";
 
 withDOM();
@@ -122,5 +123,30 @@ describe("useHubStream's overview events", () => {
       sources[0].emit("activity", {});
     });
     expect(hook.result.current.live).toEqual({limits: 2, usage: 0, activity: 0});
+  });
+});
+
+describe("useHubStream's insights event", () => {
+  test("turns the page's tracker off and on, and has the card read again", async () => {
+    const recording = recordInsights();
+    try {
+      const {hook} = await mountSignedIn();
+      expect(hook.result.current.insights).toBeUndefined();
+      await act(async () => sources[0].emit("insights", {enabled: false, time: "2026-12-21T00:00:00Z"}));
+      expect(hook.result.current.insights).toBe(false);
+      expect(recording.tracker.isEnabled).toBe(false);
+      expect(hook.result.current.live).toEqual({insights: 0});
+
+      await act(async () => sources[0].emit("insights", {enabled: true}));
+      expect(hook.result.current.insights).toBe(true);
+      expect(recording.tracker.isEnabled).toBe(true);
+      expect(hook.result.current.live).toEqual({insights: 1});
+
+      // One that doesn't say is left out.
+      await act(async () => sources[0].emit("insights", {}));
+      expect(hook.result.current.live).toEqual({insights: 1});
+    } finally {
+      recording.stop();
+    }
   });
 });

@@ -15,10 +15,12 @@ import (
 	"github.com/coder/agentapi/lib/hostapi"
 	"github.com/coder/agentapi/lib/hub/activity"
 	"github.com/coder/agentapi/lib/hub/fleetdrift"
+	hubinsights "github.com/coder/agentapi/lib/hub/insights"
 	"github.com/coder/agentapi/lib/hub/limits"
 	"github.com/coder/agentapi/lib/hub/machinekeys"
 	"github.com/coder/agentapi/lib/hub/providers"
 	"github.com/coder/agentapi/lib/hub/usage"
+	"github.com/coder/agentapi/lib/insights"
 	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/jsonapi"
 	"github.com/coder/agentapi/lib/webpush"
@@ -79,7 +81,7 @@ var wireTypes = slices.Concat([]reflect.Type{
 	reflect.TypeFor[dispatch.IssuesBody](),
 	reflect.TypeFor[dispatch.CreateIssueRequest](),
 	reflect.TypeFor[dispatch.CreateIssueResponse](),
-}, providers.WireTypes, activity.WireTypes, usage.WireTypes, limits.WireTypes, fleetdrift.WireTypes, machinekeys.WireTypes)
+}, providers.WireTypes, activity.WireTypes, usage.WireTypes, limits.WireTypes, fleetdrift.WireTypes, machinekeys.WireTypes, hubinsights.WireTypes)
 
 // schemaPrefixes name the types of the dispatch's packages, and Web
 // Push's, apart from the hub's, whose names they share (hostapi.JobInfo
@@ -140,6 +142,31 @@ func limitsSchema() *huma.Schema {
 	return schema
 }
 
+// vocabularySchema is InsightsVocabulary: the insights' events with their
+// surfaces and the properties each allows (lib/insights.Vocabulary), as
+// its x-vocabulary, so the pages type what they send from it.
+func vocabularySchema() *huma.Schema {
+	type entry struct {
+		Surfaces []insights.Surface `json:"surfaces"`
+		Results  []insights.Result  `json:"results"`
+		Variants []string           `json:"variants"`
+		Errors   bool               `json:"errors"`
+		Duration bool               `json:"duration"`
+	}
+	events := map[string]entry{}
+	for _, d := range insights.Vocabulary {
+		events[d.Name] = entry{
+			Surfaces: d.Surfaces, Results: append([]insights.Result{}, d.Results...), Variants: append([]string{}, d.Variants...),
+			Errors: d.Errors, Duration: d.Duration,
+		}
+	}
+	return &huma.Schema{
+		Type:        huma.TypeObject,
+		Description: "The insights' vocabulary (lib/insights.Vocabulary): each event's surfaces, results, variants, and whether it takes an error code or a duration. The page's generated types have it (insightsVocabulary).",
+		Extensions:  map[string]any{"x-vocabulary": events},
+	}
+}
+
 // Schema is the hub's schema: an OpenAPI document with the wire types in
 // its components and no paths.
 func Schema() ([]byte, error) {
@@ -149,6 +176,7 @@ func Schema() ([]byte, error) {
 		registry.Schema(t, true, "")
 	}
 	registry.Map()["HubLimits"] = limitsSchema()
+	registry.Map()["InsightsVocabulary"] = vocabularySchema()
 	doc := map[string]any{
 		"openapi": "3.1.0",
 		"info": map[string]any{

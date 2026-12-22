@@ -5,6 +5,7 @@ import {ApiError} from "@/lib/http";
 import {withDOM} from "@/test/dom";
 import {button, click, mount, settle} from "@/test/render";
 import {GitChangesPanel, type GitChangesCalls} from "./git-changes";
+import {recordInsights} from "@/test/insights";
 
 withDOM();
 
@@ -117,5 +118,29 @@ describe("GitChangesPanel", () => {
     await click(button(container, "Refresh the changes"));
     await settle();
     expect(log.filter((entry) => entry === "changes")).toHaveLength(2);
+  });
+});
+
+describe("the Changes tab's insights", () => {
+  test("a draft counts by its kind and result; asking the agent counts by the draft's kind", async () => {
+    const insights = recordInsights();
+    let fail = true;
+    const {container} = await show(repo(), async (kind) => {
+      if (fail) throw new ApiError("no", 502);
+      return {kind, text: "Fix it", files: 1, truncated: false};
+    });
+    await click(button(container, "Draft commit message"));
+    await settle();
+    fail = false;
+    await click(button(container, "Draft commit message"));
+    await settle();
+    await click(button(container, "Ask the agent to commit with it"));
+    await settle();
+    expect(await insights.events()).toEqual([
+      {name: "changes.draft", variant: "commit", result: "error", error: "server"},
+      {name: "changes.draft", variant: "commit", result: "done"},
+      {name: "changes.commit", variant: "commit"},
+    ]);
+    insights.stop();
   });
 });

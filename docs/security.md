@@ -286,6 +286,18 @@ reads the logs of sessions run outside Tendyard too, but sends no prompt, title,
 hub refuses a scope it has of another machine, a report signed with the shared secret, and a copy
 of one it took. `--no-usage-report` turns the report off.
 
+The pages and the instances record [insights](hub.md#insights) for the hub: which features are
+used and where users get stuck, as counts of a fixed list of events. A browser sends its own
+server only an event's name and a few small values (phone or desktop, in the hub's frame or not,
+a result, a variant and an error code from the event's own lists, the agent type), every 30
+seconds and as the page goes; there is no ID of the user, the browser or the device, and no
+text. Each instance counts them by day, with what it saw of its agent (request wait times, usage
+limit stops, failed turns, restarts, failed updates), and sends the counts to its hub every 5
+minutes, signed with its machine's key like its other events; without a hub it keeps nothing. The
+hub and the instances refuse any event, property or value outside the list, and the hub refuses
+counts for an instance of another machine. The hub keeps them 90 days and sends them nowhere; its
+settings turn them off.
+
 The hub's sign-in has limits of its own. After 10 wrong tokens from one address in 10 minutes, at
 sign-in, as a bearer token or as the dispatch token on `POST /api/dispatch`, the hub refuses that
 address (429), the right token too, until the oldest is 10 minutes old; only a sign-in clears the

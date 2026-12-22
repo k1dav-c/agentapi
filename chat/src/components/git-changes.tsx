@@ -23,6 +23,7 @@ import {
 import type {SendResult} from "@/lib/chat-api";
 import {ApiError} from "@/lib/http";
 import {cn} from "@/lib/utils";
+import {errorCode, statusOf, track} from "@/lib/insights";
 import {useChatActions} from "./chat-provider";
 import {useFileViewer} from "./file-viewer-context";
 import {useChatSuspended} from "./use-chat-activity";
@@ -99,7 +100,9 @@ export function GitChangesPanel({active, calls, onOpenFile, onSent}: GitChangesP
     try {
       const answer = await draftGit(kind, staged);
       setDraft({kind, text: draftText(answer), stagedOnly: staged, base: answer.base, files: answer.files, truncated: answer.truncated});
+      track("changes.draft", {variant: kind, result: "done"});
     } catch (failure) {
+      track("changes.draft", {variant: kind, result: "error", error: errorCode(statusOf(failure))});
       setDraftError(failure instanceof ApiError ? draftRefusal(failure.status, failure.message) : getErrorMessage(failure));
     } finally {
       setDrafting(null);
@@ -122,6 +125,7 @@ export function GitChangesPanel({active, calls, onOpenFile, onSent}: GitChangesP
       ? prInstruction(splitPR(draft.text).title, splitPR(draft.text).body, draft.base)
       : commitInstruction(draft.text, draft.stagedOnly);
     setSending(true);
+    track("changes.commit", {variant: draft.kind});
     try {
       await sendMessage(message);
       toast.success("Sent to the agent");

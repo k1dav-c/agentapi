@@ -7,8 +7,8 @@ import {cn} from "@/lib/utils";
 // CopyCommand is a shell command to copy and run, with its copy button;
 // wrap shows a long one whole, such as one to run with sudo. copy is what
 // the button copies when it differs from what shows, such as a command
-// whose secret is masked on screen.
-export function CopyCommand({text, copy = text, wrap = false}: {text: string; copy?: string; wrap?: boolean}) {
+// whose secret is masked on screen. onCopied is called once it copied.
+export function CopyCommand({text, copy = text, wrap = false, onCopied}: {text: string; copy?: string; wrap?: boolean; onCopied?: () => void}) {
   const {copied, copy: copyCommand} = useCopy();
   return (
     <div className="mt-2 flex items-stretch overflow-hidden rounded-lg border bg-term text-term-foreground">
@@ -23,7 +23,7 @@ export function CopyCommand({text, copy = text, wrap = false}: {text: string; co
       <button
         type="button"
         // copyText works on a plain-http page too, as a hub on a VPN is.
-        onClick={() => void copyCommand(copy)}
+        onClick={() => void copyCommand(copy).then((ok) => ok && onCopied?.())}
         className="flex w-11 shrink-0 items-center justify-center border-l border-white/10 text-term-dim outline-none hover:text-term-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
         aria-label={copied ? "Copied" : "Copy the command"}
       >

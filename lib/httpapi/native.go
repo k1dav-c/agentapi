@@ -158,6 +158,7 @@ func (s *Server) respondRequest(ctx context.Context, input *RespondRequest) (*Re
 	// Serialize with message delivery, restarts and handoff replies.
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.insights.answeredBy(input.ID, input.Client)
 	return s.respondRequestLocked(input.ID, input.Body)
 }
 

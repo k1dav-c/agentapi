@@ -32,6 +32,7 @@ import {
   type UsageSplit,
 } from "@/lib/hub-usage";
 import {ApiError} from "@/lib/http";
+import {track} from "@/lib/insights";
 import {cn} from "@/lib/utils";
 import {levelClass} from "./activity-card";
 import {useLiveRefresh} from "./live";
@@ -107,7 +108,11 @@ export function TrendsCard({root, fold, providerNames}: {root: string; fold?: Fo
       range={view.range}
       by={view.by}
       measure={view.measure}
-      onChange={(change) => setView((last) => ({...last, ...change}))}
+      onChange={(change) => {
+        if (change.range) track("hub.trends_range", {variant: change.range});
+        if (change.by) track("hub.trends_by", {variant: change.by});
+        setView((last) => ({...last, ...change}));
+      }}
       fold={fold}
       providerNames={providerNames}
       onExport={() => fetchUsageCSV(root, view.range, view.by, zone)}
@@ -115,8 +120,8 @@ export function TrendsCard({root, fold, providerNames}: {root: string; fold?: Fo
   );
 }
 
-// Segmented is a row of choices, one picked.
-function Segmented<T extends string>({label, options, value, onChange}: {label: string; options: {key: T; label: string; title?: string}[]; value: T; onChange: (value: T) => void}) {
+// Segmented is a row of choices, one picked (the Insights card's too).
+export function Segmented<T extends string>({label, options, value, onChange}: {label: string; options: {key: T; label: string; title?: string}[]; value: T; onChange: (value: T) => void}) {
   return (
     <div role="radiogroup" aria-label={label} className="flex rounded-lg border bg-muted/40 p-0.5 text-xs">
       {options.map((o) => (

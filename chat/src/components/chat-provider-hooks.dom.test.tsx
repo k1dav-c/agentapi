@@ -9,7 +9,9 @@ import type {ServerTask} from "@/lib/server-tasks";
 import {SyncTracker} from "@/lib/session-sync";
 import {withDOM} from "@/test/dom";
 import {renderHook} from "@/test/render";
-import {useAgentAnswers} from "./use-agent-answers";
+import {answerResult, useAgentAnswers} from "./use-agent-answers";
+import {recordInsights} from "@/test/insights";
+import {ApiError} from "@/lib/http";
 import {useEarlierTasks} from "./use-earlier-tasks";
 import {useSessionReset} from "./use-session-reset";
 
@@ -169,5 +171,51 @@ describe("useAgentAnswers", () => {
     await hook.result.current.retryLogin();
     expect(statusReads).toBe(1);
     expect(status.loginRequired).toBeNull();
+  });
+});
+
+describe("the insights of an answer", () => {
+  const options = [
+    {id: "yes", kind: "allow", label: "Yes"},
+    {id: "always", kind: "allow_always", label: "Always"},
+    {id: "no", kind: "deny", label: "No"},
+    {id: "other", kind: "other", label: "Other"},
+  ] as NonNullable<NativeRequest["options"]>;
+
+  test("an option that allows approves, one that refuses denies, the rest answer", () => {
+    expect(answerResult({options, response: {option_id: "yes"}})).toBe("approve");
+    expect(answerResult({options, response: {option_id: "always"}})).toBe("approve");
+    expect(answerResult({options, response: {option_id: "no"}})).toBe("deny");
+    expect(answerResult({options, response: {option_id: "other"}})).toBe("answer");
+    expect(answerResult({response: {answers: {q: ["a"]}}})).toBe("answer");
+  });
+
+  test("an answer counts by its kind and result; a failed one as an error with its code", async () => {
+    const insights = recordInsights();
+    let fail = false;
+    const answered = {id: "r1", kind: "plan", options, response: {option_id: "no"}} as unknown as NativeRequest;
+    const hook = await renderHook((args) => useAgentAnswers(args), {
+      api: {
+        respondRequest: async () => {
+          if (fail) throw new ApiError("gone", 409);
+          return answered;
+        },
+        retryLogin: async () => "checking" as const,
+        getStatus: async () => ({login_required: null}),
+      },
+      dispatch: () => {},
+      refreshRequests: async () => {},
+      updateAgentStatus: () => {},
+      requestKind: () => "approval" as const,
+    });
+    unmount = hook.unmount;
+    await hook.result.current.respondToRequest("r1", {option_id: "no"});
+    fail = true;
+    await expect(hook.result.current.respondToRequest("r1", {option_id: "yes"})).rejects.toThrow("gone");
+    expect(await insights.events()).toEqual([
+      {name: "request.answer", variant: "plan", result: "deny"},
+      {name: "request.answer", variant: "approval", result: "error", error: "conflict"},
+    ]);
+    insights.stop();
   });
 });

@@ -84,7 +84,7 @@ describe("useDrafts", () => {
       answers[0].reject(new Error("The server is down"));
       await result;
     });
-    expect(await result).toEqual({ok: false, queued: false});
+    expect(await result).toMatchObject({ok: false, queued: false, error: new Error("The server is down")});
     expect(logged).toHaveBeenCalledTimes(1);
     logged.mockRestore();
     const [failed] = hook.result.current.messages;

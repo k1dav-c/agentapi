@@ -40,6 +40,9 @@ import {useHubUpdated} from "./hub/use-hub-updated";
 import {useListFilters} from "./hub/use-list-filters";
 import {useHubAlerts} from "./hub/use-hub-alerts";
 import {getErrorMessage} from "@/lib/error-utils";
+import {insightsAgent, noteToastError} from "@/lib/hub-insights";
+import {startInsights, track} from "@/lib/insights";
+import {ErrorToastInsights} from "./hub/error-insights";
 
 // Issues and the settings aren't needed for the list's first paint, so
 // they load after it, keeping the page's first load small: the settings (a
@@ -54,12 +57,25 @@ const HubSettings = dynamic(() => import("./hub/settings").then((module) => modu
 // the one picked. On a narrow screen the list and the chat take turns.
 export function HubView() {
   const root = useMemo(() => (typeof window === "undefined" ? "" : hubRoot(basePath, window.location.origin)), []);
-  const {session, signedIn, signedOut, retrySession, instances, hubVersion, favorites, setFavorites, dispatch, backup, live, drift, unreachable, status} = useHubStream(root);
+  const {session, signedIn, signedOut, retrySession, instances, hubVersion, favorites, setFavorites, dispatch, backup, live, drift, insights, setInsights, unreachable, status} =
+    useHubStream(root);
+  // The page's insights go to the hub while signed in (POST /api/insights).
+  const signedInNow = session === "signed-in";
+  useEffect(() => {
+    if (!signedInNow || !root) return;
+    return startInsights("hub", `${root}/api/insights`);
+  }, [signedInNow, root]);
   useHubUpdated(hubVersion);
   // The agent open beside the list, and whether the Issues view is open
   // there instead of the overview (or below the agent, opened from it).
   const route = useHubRoute();
-  const {agent: selected, select} = route;
+  const {agent: selected, select: selectRoute} = route;
+  // select opens an agent (hub.open_agent, with its type), or closes the
+  // one open.
+  const select = useStableCallback((id: string | undefined) => {
+    if (id && id !== selected) track("hub.open_agent", {agent: insightsAgent(instances.get(id)?.agent_type)});
+    selectRoute(id);
+  });
   const [adding, setAdding] = useState(false);
   // The issue open in its detail, which a list row's chip opens too.
   const [issueKey, setIssueKey] = useState<string | null>(null);
@@ -119,7 +135,7 @@ export function HubView() {
     try {
       await push.signOut();
     } catch (error) {
-      toast.error("Couldn't sign out", {description: getErrorMessage(error)});
+      noteToastError(toast.error("Couldn't sign out", {description: getErrorMessage(error)}), error);
       return;
     }
     setSettings(null);
@@ -306,6 +322,7 @@ export function HubView() {
                 onFilter={filters.setFilter}
                 onAdd={() => setAdding(true)}
                 onForgetStopped={() => setForgetting(stopped)}
+                onInsightsSettings={() => setSettings("insights")}
               />
             </HubLiveContext.Provider>
           )}
@@ -343,7 +360,10 @@ export function HubView() {
           groups={names}
           onSignOut={signOut}
           onSignOutEverywhere={signOutEverywhere}
+          insights={insights}
+          onInsightsChanged={setInsights}
         />
+        <ErrorToastInsights />
         <ForgetStopped instances={forgetting} onClose={() => setForgetting(null)} onForget={forgetStopped} />
         <GroupName
           naming={naming}

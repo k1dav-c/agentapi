@@ -130,6 +130,9 @@ type updater struct {
 	// run is the update under way, nil when there is none. It stays set
 	// once it restarts the server.
 	run *updateRun
+	// ended, if set, is told how each update that didn't restart the
+	// server ended (nil error: nothing to do), under mu: for the insights.
+	ended func(error)
 }
 
 // updateRun is one update, from the request that starts it until it
@@ -273,6 +276,9 @@ func (u *updater) end(run *updateRun, err error) {
 	}
 	u.run = nil
 	run.cancel()
+	if u.ended != nil {
+		u.ended(err)
+	}
 	if err != nil {
 		u.logger.Error("The update failed", "error", err)
 		u.status.State, u.status.Error = instanceapi.UpdateStateFailed, err.Error()

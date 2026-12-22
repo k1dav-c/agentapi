@@ -31,6 +31,7 @@ import {
   type LinePoint,
 } from "@/lib/hub-limits";
 import {formatResetIn, windowPace, type UsageTone} from "@/lib/usage";
+import {track} from "@/lib/insights";
 import {cn} from "@/lib/utils";
 import {useHubTime} from "./clock";
 import {useLiveCount, useLiveRefresh} from "./live";
@@ -136,7 +137,10 @@ function AccountRow({root, account, now}: {root: string; account: AccountLimits;
     <li className={cn("px-4 py-3", account.stale && "opacity-60")} data-limits-account={account.id} data-stale={account.stale || undefined}>
       <button
         type="button"
-        onClick={() => setOpen((value) => !value)}
+        onClick={() => {
+          if (!open) track("hub.limits_expand");
+          setOpen(!open);
+        }}
         aria-expanded={open}
         aria-controls={bodyId}
         className="-mx-1 flex w-[calc(100%+0.5rem)] min-w-0 flex-wrap items-center gap-x-2 gap-y-1 rounded-lg px-1 py-0.5 text-left outline-none hover:bg-muted/40 focus-visible:ring-[3px] focus-visible:ring-ring/50"

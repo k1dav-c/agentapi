@@ -7,6 +7,7 @@ import {DialogDescription, DialogHeader, DialogTitle} from "@/components/ui/dial
 import {DropdownMenuSeparator} from "@/components/ui/dropdown-menu";
 import {displayName, instanceState, type HubInstance} from "@/lib/hub";
 import {instanceVersion, versionRelation} from "@/lib/hub-version";
+import {errorCode, track} from "@/lib/insights";
 import {
   STATE_DB_LINE,
   cantUpdate,
@@ -199,6 +200,10 @@ export function UpdateDialog({
       open={open}
       onOpenChange={onOpenChange}
       upToDate={upToDateText}
+      insights={{
+        dialog: "hub_update",
+        onAnswer: (answer) => track("hub.update", answer.ok ? {variant: "one", result: "done"} : {variant: "one", result: "error", error: errorCode(answer.status)}),
+      }}
       body={(props) => <UpdateDialogBody instance={instance} hubVersion={hubVersion} {...props} />}
     />
   );
@@ -216,7 +221,10 @@ export function UpdateOlder({root, older}: {root: string; older: OlderUpdates}) 
   const total = targets.length + older.updating.length + older.blocked.length + older.off.length + older.unsupported.length;
   const send = async () => {
     setSending(true);
-    setResults(await requestUpdates(root, targets));
+    const results = await requestUpdates(root, targets);
+    const refused = results.refused[0];
+    track("hub.update", refused ? {variant: "all", result: "error", error: errorCode(refused.status)} : {variant: "all", result: "done"});
+    setResults(results);
     setSending(false);
     setConfirming(false);
   };

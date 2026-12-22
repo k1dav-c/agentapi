@@ -468,6 +468,7 @@ It sends only `run.status_changed` by default. Select events with `--webhook-eve
 | `agent.error` | The agent reported an error or a warning | `message`, `level`, `time` |
 | `message.created` | A message of yours or a final message of the agent's | `id`, `role`, `content` (cut at 64 KiB, with `truncated`), `time` |
 | `tool.completed` | A tool call returned | `tool_use_id`, `name`, `input`, `result` and `is_error`, each cut at 4 KiB |
+| `insights.batch` | Every 5 minutes, only to a hub (a signed webhook with `instance.*` events), whatever `--webhook-events` says | The [insights](hub.md#insights) counted since the last one: `rows`, each a UTC `day`, an event `name` with its `surface`, `device`, `framed`, `agent`, `result`, `variant`, `error`, a `count`, and `sum_ms` and `buckets` for a duration. Sent outside the queue; the hub answers `{"enabled"}` |
 
 Every event names the instance it comes from, so one receiver can tell many apart:
 
@@ -642,7 +643,7 @@ default.
 | --- | --- |
 | `POST /interrupt` | Stop the running turn |
 | `GET /requests`, `GET /requests/{id}` | The requests the agent waits on (approvals, questions, plans) and the recently closed ones |
-| `POST /requests/{id}/respond` | Answer a request: `option_id`, or `answers` keyed by question, with optional `text` |
+| `POST /requests/{id}/respond` | Answer a request: `option_id`, or `answers` keyed by question, with optional `text`. The chat adds `X-Tendyard-Client: <phone\|desktop>,<framed\|standalone>` for the [insights](hub.md#insights)' wait times |
 | `GET /settings`, `PUT /settings` | The permission mode, model, reasoning effort, [model provider](providers.md) and [account](agents.md#accounts), with the values they can take (each provider's health of the last hour; whether each account is signed in, and when its usage limit resets); PUT changes the ones in its body. An account change starts the agent again on the same session (409 during a turn); while the agent waits for a login, only the account can change, and GET lists only the accounts |
 | `POST /accounts` | Create an [account](agents.md#accounts) for the agent (Claude Code, Codex), as `agentapi account add` does, without signing it in or switching to it: the account, what it shares and the command that signs it in (without a `name`, it picks one; 400 for an invalid name or an agent without accounts, 409 when it exists) |
 | `POST /compact` | Compact the agent's context (Codex, Pi) |
@@ -687,6 +688,7 @@ default.
 | `GET /handoff`, `POST /handoff/reply` | The [human-reply API](#human-reply-api): what the agent waits on, and an answer to it |
 | `GET /webhook`, `PUT /webhook` | Read or change the [webhook](#webhooks): its URL, events, secret, heartbeat and instance |
 | `POST /webhook/test` | Send a `webhook.test` event to the webhook URL once, and return the receiver's answer |
+| `POST /insights` | The chat's [insights](hub.md#insights): `{"events": [{"name", "device", "framed", "variant", "result", "error", "agent"}, …]}`, at most 200, each one of the vocabulary's (`lib/insights`) with only what it allows, never text. Counted by day and sent to the hub with the next `insights.batch`; answers `{"enabled"}`, false (the events dropped) without a hub or while the hub's insights are off. 400 for an event, property or value outside the vocabulary |
 | `POST /update`, `DELETE /update` | [Update Tendyard](#updating-through-the-api) to the latest release and restart it in place, once the agent is idle or now (`--allow-update`); cancel an update until it restarts |
 
 ### Authentication

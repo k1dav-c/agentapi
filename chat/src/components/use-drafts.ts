@@ -9,6 +9,7 @@ import type {DispatchMode} from "@/lib/dispatch";
 import {getErrorMessage} from "@/lib/error-utils";
 import {parseFailedMessages} from "@/lib/failed-messages";
 import {usePersisted} from "@/lib/use-persisted";
+import {errorCode, statusOf, trackError} from "@/lib/insights";
 import {noteSent} from "./message-list/use-transcript-scroll";
 
 // useDrafts sends the user's messages. A user message shows at once as a
@@ -61,8 +62,9 @@ export function useDrafts({
       console.error("Error sending message:", error);
       const message = getErrorMessage(error);
       toast.error(`Error sending message`, {description: message});
+      trackError(errorCode(statusOf(error)));
       dispatch({type: "draftFailed", clientId, error: message});
-      return {ok: false, queued: false};
+      return {ok: false, queued: false, error};
     } finally {
       setLoading(false);
     }

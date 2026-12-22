@@ -16,6 +16,8 @@ import {
   type PushSupport,
 } from "@/lib/hub-push-browser";
 import {useHubSetting} from "@/lib/hub-settings";
+import {noteToastCode, noteToastError} from "@/lib/hub-insights";
+import {errorCode, statusOf, track} from "@/lib/insights";
 import {basePath} from "./instance-bar";
 import {ApiError} from "@/lib/http";
 
@@ -104,26 +106,36 @@ export function usePush(root: string, signedIn: boolean, open: (target: OpenTarg
     }
     switch (support) {
       case "insecure":
-        toast.error("Push needs a secure (https) page", {description: "Open the hub over https, such as through your Coder workspace or a reverse proxy."});
+        track("hub.push_enable", {result: "error", error: "unsupported"});
+        noteToastCode(
+          toast.error("Push needs a secure (https) page", {description: "Open the hub over https, such as through your Coder workspace or a reverse proxy."}),
+          "unsupported",
+        );
         return;
       case "home-screen":
+        track("hub.push_enable", {result: "cancel"});
         toast("Add the hub to your Home Screen first", {description: "On an iPhone or iPad only an app on the Home Screen gets pushes: Share → Add to Home Screen, then open the hub from there."});
         return;
       case "unsupported":
-        toast.error("This browser can't get pushes");
+        track("hub.push_enable", {result: "error", error: "unsupported"});
+        noteToastCode(toast.error("This browser can't get pushes"), "unsupported");
         return;
       case "supported":
     }
     try {
       await api.enable();
       setPush(true);
+      track("hub.push_enable", {result: "done"});
       toast.success("Push is on for this device", {description: "Send a test from this menu to check that it arrives; Push settings choose what it gets."});
     } catch (error) {
       if (error instanceof PushPermissionError) {
+        // Notifications refused: the user's no.
+        track("hub.push_enable", {result: "cancel"});
         toast.error("Notifications are blocked for this site", {description: "Allow them in the browser's site settings, then try again."});
         return;
       }
-      toast.error("Couldn't turn push on", {description: messageOf(error)});
+      track("hub.push_enable", {result: "error", error: errorCode(statusOf(error))});
+      noteToastError(toast.error("Couldn't turn push on", {description: messageOf(error)}), error);
     }
   };
 

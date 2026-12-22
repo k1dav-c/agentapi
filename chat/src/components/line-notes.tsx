@@ -4,6 +4,7 @@ import {useEffect, useMemo, useRef, useState, type HTMLAttributes, type Keyboard
 import {NoteCard, NoteEditor, useReviewNotes} from "./review-notes";
 import {excerptOf, noteLines, type ReviewNote} from "@/lib/review-notes";
 import {cn} from "@/lib/utils";
+import {track} from "@/lib/insights";
 
 // A note being written: the lines it is on (the line first picked, and the
 // range to the last) and its text so far.
@@ -146,6 +147,7 @@ export function useLineNotes(path: string | undefined, lineText: (n: number) => 
               onCancel={() => setDraft(null)}
               onSave={(body) => {
                 reviewNotes.add({path, startLine: draft.start, endLine: draft.end, excerpt: excerptOf(lineText(draft.start)), body});
+                track("diff.note_add");
                 setDraft(null);
               }}
             />

@@ -206,7 +206,8 @@ const bucket: Record<UpdateAction["kind"] | "none", keyof OlderUpdates> = {
 export interface UpdateResults {
   asked: HubInstance[];
   upToDate: HubInstance[];
-  refused: {instance: HubInstance; error: string}[];
+  // refused: each with what it said and its answer's status (0: none).
+  refused: {instance: HubInstance; error: string; status: number}[];
 }
 
 // requestUpdates asks each instance to update once its agent is idle, all
@@ -215,7 +216,7 @@ export async function requestUpdates(root: string, instances: HubInstance[], fet
   const answers = await Promise.all(instances.map((instance) => requestUpdate(root, instance.id, "idle", fetcher)));
   const results: UpdateResults = {asked: [], upToDate: [], refused: []};
   answers.forEach((answer, i) => {
-    if (!answer.ok) results.refused.push({instance: instances[i], error: answer.error});
+    if (!answer.ok) results.refused.push({instance: instances[i], error: answer.error, status: answer.status});
     else if (answer.upToDate) results.upToDate.push(instances[i]);
     else results.asked.push(instances[i]);
   });

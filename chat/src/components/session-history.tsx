@@ -11,6 +11,8 @@ import {formatTokens, formatUSD} from "@/lib/format";
 import {providerAmount, providerUsageLabel, usesOtherProviders} from "@/lib/provider-usage";
 import {agentDisplayName} from "@/lib/agents";
 import {getErrorMessage} from "@/lib/error-utils";
+import {errorCode, statusOf, track, trackError} from "@/lib/insights";
+import {useDialogFunnel} from "@/lib/insights-dialog";
 import {formatMessageTime} from "@/lib/format-time";
 import {useLoaded} from "@/lib/use-loaded";
 import {cn} from "@/lib/utils";
@@ -40,6 +42,9 @@ export function SessionHistory({active, onOpened}: {active: boolean; onOpened: (
   const [pending, setPending] = useState<Pending | null>(null);
   const [opening, setOpening] = useState<Pending | null>(null);
   const working = serverStatus === "running";
+  // The list is the earlier sessions' dialog for the insights: done once
+  // one opened.
+  const funnel = useDialogFunnel("earlier_sessions", active);
 
   useEffect(() => {
     if (active) load();
@@ -61,9 +66,15 @@ export function SessionHistory({active, onOpened}: {active: boolean; onOpened: (
     setOpening({id: session.id, fork});
     try {
       await resumeSession(session.id, fork);
+      track("sessions.resume", {variant: fork ? "fork" : "resume", result: "done"});
+      funnel.done();
       toast.success(fork ? "Started a copy of the session" : "Opened the session", {description: sessionTitle(session)});
       onOpened();
     } catch (failure) {
+      const code = errorCode(statusOf(failure));
+      track("sessions.resume", {variant: fork ? "fork" : "resume", result: "error", error: code});
+      trackError(code);
+      funnel.failed(failure);
       toast.error(fork ? "Couldn't copy the session" : "Couldn't open the session", {description: getErrorMessage(failure)});
     } finally {
       setOpening(null);

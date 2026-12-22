@@ -86,8 +86,8 @@ database is native → observer → emitter → `Persister`.
 | Providers and accounts | [`lib/provider`](../lib/provider/), [`lib/providerproxy`](../lib/providerproxy/), [`lib/providerlog`](../lib/providerlog/), [`lib/accounts`](../lib/accounts/), [`lib/agenthome`](../lib/agenthome/), [`lib/procenv`](../lib/procenv/) |
 | Persistence | [`lib/statedb`](../lib/statedb/) (conversations), [`lib/hubdb`](../lib/hubdb/) (the hub), [`lib/writeretry`](../lib/writeretry/), [`lib/atomicfile`](../lib/atomicfile/), [`lib/filelock`](../lib/filelock/) |
 | Workspace | [`lib/workspacefs`](../lib/workspacefs/), [`lib/gitdraft`](../lib/gitdraft/), [`lib/htmlpreview`](../lib/htmlpreview/), [`lib/shellterm`](../lib/shellterm/) |
-| Webhooks and contracts | [`lib/webhook`](../lib/webhook/), [`lib/instanceapi`](../lib/instanceapi/) (instance ↔ hub), [`lib/hostapi`](../lib/hostapi/) (launcher ↔ hub), [`lib/handoff`](../lib/handoff/) |
-| Hub | [`lib/hub`](../lib/hub/) with [`activity`](../lib/hub/activity/), [`usage`](../lib/hub/usage/), [`limits`](../lib/hub/limits/), [`fleetdrift`](../lib/hub/fleetdrift/), [`providers`](../lib/hub/providers/) and [`machinekeys`](../lib/hub/machinekeys/), [`lib/dispatch`](../lib/dispatch/), [`lib/github`](../lib/github/), [`lib/webpush`](../lib/webpush/), [`lib/jsonapi`](../lib/jsonapi/), [`lib/sse`](../lib/sse/), [`lib/netguard`](../lib/netguard/), [`lib/netaddr`](../lib/netaddr/) |
+| Webhooks and contracts | [`lib/webhook`](../lib/webhook/), [`lib/instanceapi`](../lib/instanceapi/) (instance ↔ hub), [`lib/hostapi`](../lib/hostapi/) (launcher ↔ hub), [`lib/handoff`](../lib/handoff/), [`lib/insights`](../lib/insights/) (the insights' vocabulary and counting; a leaf package) |
+| Hub | [`lib/hub`](../lib/hub/) with [`activity`](../lib/hub/activity/), [`usage`](../lib/hub/usage/), [`limits`](../lib/hub/limits/), [`fleetdrift`](../lib/hub/fleetdrift/), [`insights`](../lib/hub/insights/), [`providers`](../lib/hub/providers/) and [`machinekeys`](../lib/hub/machinekeys/), [`lib/dispatch`](../lib/dispatch/), [`lib/github`](../lib/github/), [`lib/webpush`](../lib/webpush/), [`lib/jsonapi`](../lib/jsonapi/), [`lib/sse`](../lib/sse/), [`lib/netguard`](../lib/netguard/), [`lib/netaddr`](../lib/netaddr/) |
 | Launcher | [`lib/host`](../lib/host/) |
 | Machine | [`lib/userconfig`](../lib/userconfig/), [`lib/registry`](../lib/registry/), [`lib/selfupdate`](../lib/selfupdate/), [`lib/logctx`](../lib/logctx/), [`lib/util`](../lib/util/) |
 | Internal | [`internal/version`](../internal/version/), [`internal/protorecord`](../internal/protorecord/) (recorded protocol fixtures), [`internal/docscheck`](../internal/docscheck/), [`internal/changelog`](../internal/changelog/) |
@@ -101,6 +101,8 @@ The internal imports point one way, from the commands to the leaves:
   adapters and `lib/statedb` also depend on `lib/agentstate`, not on each other.
 - `lib/statedb`, `lib/hubdb` and `lib/webhook` → `lib/writeretry`, which imports no package of the
   repository.
+- `lib/httpapi`, `lib/hub` and `lib/hub/insights` → `lib/insights` → `lib/util`: the pages, the
+  instances and the hub share one vocabulary of insights.
 - `cmd/hub`, `lib/hub` → `lib/instanceapi`, `lib/httpmw`: the hub doesn't build the server.
 - `lib/hub` → `lib/dispatch` → `lib/hostapi`, `lib/github`, `lib/jsonapi`: the hub doesn't build
   the launcher.
@@ -532,6 +534,12 @@ agent's own session logs also keep.
 - The protocol drift ([`lib/hub/fleetdrift`](../lib/hub/fleetdrift/)) keeps what each instance's
   summary reported of its drift, by instance and run (`drift_entries`, schema 6), for 30 days after
   each key was last seen, at most 500 rows.
+- The insights ([`lib/hub/insights`](../lib/hub/insights/)) keep counts by UTC day, event and its
+  properties (`insights_days`, schema 7), with the durations' sum and buckets, for 90 days, and
+  whether they are on (the meta row `insights_enabled`). An instance keeps its own counts in
+  memory only, at most 2,000 keys, until its next `insights.batch` (every 5 minutes) and as it
+  stops (for at most a second); a crash loses what it hadn't sent, and an instance without a hub
+  keeps none.
 
 The launcher keeps its jobs in `~/.agentapi/jobs.json`, written whole through `lib/atomicfile`; a
 damaged file or one of another version stops it.

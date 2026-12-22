@@ -155,13 +155,14 @@ export const hubEventNames = [
   "usage",
   "activity",
   "drift",
+  "insights",
 ] as const satisfies readonly HubEventName[];
 
 // HubTopic is what of the overview's cards a hub's event says changed: the
-// accounts' limits, the usage history and the launchers' figures, or the
-// activity. The cards read it again (useLiveRefresh).
-export type HubTopic = "limits" | "usage" | "activity";
-export const hubTopics = ["limits", "usage", "activity"] as const satisfies readonly HubTopic[];
+// accounts' limits, the usage history and the launchers' figures, the
+// activity, or the insights. The cards read it again (useLiveRefresh).
+export type HubTopic = "limits" | "usage" | "activity" | "insights";
+export const hubTopics = ["limits", "usage", "activity", "insights"] as const satisfies readonly HubTopic[];
 
 // HubEvent is an event of the stream as the page reads it. The first,
 // instances, also has the hub's own version (hubVersion), which the page
@@ -171,7 +172,9 @@ export const hubTopics = ["limits", "usage", "activity"] as const satisfies read
 // database go, after each one (a hub that takes none sends none); limits,
 // usage and activity, that what those cards show changed, at first and as
 // it changes; drift, the protocol drift the hub kept, whole (a hub before
-// 6.2 sends none of these four).
+// 6.2 sends none of these four); insights, whether the hub takes insights,
+// at first, after the switch moved and at most every 30 s after new
+// figures (an older hub sends none).
 export type HubEvent =
   | {type: "instances"; instances: HubInstance[]; hubVersion: string}
   | {type: "instance"; instance: HubInstance}
@@ -182,7 +185,8 @@ export type HubEvent =
   | {type: "limits"}
   | {type: "usage"}
   | {type: "activity"}
-  | {type: "drift"; entries: HubDriftEntry[]};
+  | {type: "drift"; entries: HubDriftEntry[]}
+  | {type: "insights"; enabled: boolean};
 
 // HubDriftEntry is an instance's protocol drift of one key that the hub
 // kept, its runs added up. Its kind stays a string: a newer AgentAPI may add
@@ -251,6 +255,10 @@ export function parseHubEvent(type: HubEventName, data: string): HubEvent | unde
       const {entries} = parsed as Partial<Record<keyof HubWire["FleetDrift"], unknown>>;
       if (!Array.isArray(entries)) return undefined;
       return {type, entries: objectsWith<HubDriftEntry>(entries, "instance_id").filter((e) => typeof e.key === "string" && typeof e.agent === "string" && typeof e.count === "number")};
+    }
+    case "insights": {
+      const {enabled} = parsed as Partial<Record<keyof HubWire["InsightsState"], unknown>>;
+      return typeof enabled === "boolean" ? {type, enabled} : undefined;
     }
   }
 }

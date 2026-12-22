@@ -84,8 +84,8 @@ flowchart TB
 | 供應商與帳號 | [`lib/provider`](../lib/provider/)、[`lib/providerproxy`](../lib/providerproxy/)、[`lib/providerlog`](../lib/providerlog/)、[`lib/accounts`](../lib/accounts/)、[`lib/agenthome`](../lib/agenthome/)、[`lib/procenv`](../lib/procenv/) |
 | 持久保存 | [`lib/statedb`](../lib/statedb/)（對話）、[`lib/hubdb`](../lib/hubdb/)（hub）、[`lib/writeretry`](../lib/writeretry/)、[`lib/atomicfile`](../lib/atomicfile/)、[`lib/filelock`](../lib/filelock/) |
 | 工作目錄 | [`lib/workspacefs`](../lib/workspacefs/)、[`lib/gitdraft`](../lib/gitdraft/)、[`lib/htmlpreview`](../lib/htmlpreview/)、[`lib/shellterm`](../lib/shellterm/) |
-| Webhook 與介面約定 | [`lib/webhook`](../lib/webhook/)、[`lib/instanceapi`](../lib/instanceapi/)（實例 ↔ hub）、[`lib/hostapi`](../lib/hostapi/)（launcher ↔ hub）、[`lib/handoff`](../lib/handoff/) |
-| Hub | [`lib/hub`](../lib/hub/) 與 [`activity`](../lib/hub/activity/)、[`usage`](../lib/hub/usage/)、[`limits`](../lib/hub/limits/)、[`fleetdrift`](../lib/hub/fleetdrift/)、[`providers`](../lib/hub/providers/)、[`machinekeys`](../lib/hub/machinekeys/)，[`lib/dispatch`](../lib/dispatch/)、[`lib/github`](../lib/github/)、[`lib/webpush`](../lib/webpush/)、[`lib/jsonapi`](../lib/jsonapi/)、[`lib/sse`](../lib/sse/)、[`lib/netguard`](../lib/netguard/)、[`lib/netaddr`](../lib/netaddr/) |
+| Webhook 與介面約定 | [`lib/webhook`](../lib/webhook/)、[`lib/instanceapi`](../lib/instanceapi/)（實例 ↔ hub）、[`lib/hostapi`](../lib/hostapi/)（launcher ↔ hub）、[`lib/handoff`](../lib/handoff/)、[`lib/insights`](../lib/insights/)（使用情形的事件清單和計數；leaf 套件） |
+| Hub | [`lib/hub`](../lib/hub/) 與 [`activity`](../lib/hub/activity/)、[`usage`](../lib/hub/usage/)、[`limits`](../lib/hub/limits/)、[`fleetdrift`](../lib/hub/fleetdrift/)、[`insights`](../lib/hub/insights/)、[`providers`](../lib/hub/providers/)、[`machinekeys`](../lib/hub/machinekeys/)，[`lib/dispatch`](../lib/dispatch/)、[`lib/github`](../lib/github/)、[`lib/webpush`](../lib/webpush/)、[`lib/jsonapi`](../lib/jsonapi/)、[`lib/sse`](../lib/sse/)、[`lib/netguard`](../lib/netguard/)、[`lib/netaddr`](../lib/netaddr/) |
 | Launcher | [`lib/host`](../lib/host/) |
 | 主機 | [`lib/userconfig`](../lib/userconfig/)、[`lib/registry`](../lib/registry/)、[`lib/selfupdate`](../lib/selfupdate/)、[`lib/logctx`](../lib/logctx/)、[`lib/util`](../lib/util/) |
 | 內部 | [`internal/version`](../internal/version/)、[`internal/protorecord`](../internal/protorecord/)（錄製的協定 fixture）、[`internal/docscheck`](../internal/docscheck/)、[`internal/changelog`](../internal/changelog/) |
@@ -98,6 +98,7 @@ flowchart TB
 - `lib/convstate`、`lib/webhook` → `lib/instanceapi` → `lib/agentstate` → `lib/util`。native
   adapter 和 `lib/statedb` 也依賴 `lib/agentstate`，彼此不互相依賴。
 - `lib/statedb`、`lib/hubdb` 和 `lib/webhook` → `lib/writeretry`，它不 import 這個 repo 的任何套件。
+- `lib/httpapi`、`lib/hub` 和 `lib/hub/insights` → `lib/insights` → `lib/util`：頁面、實例和 hub 共用同一份使用情形的事件清單。
 - `cmd/hub`、`lib/hub` → `lib/instanceapi`、`lib/httpmw`：hub 不會連伺服器一起建置。
 - `lib/hub` → `lib/dispatch` → `lib/hostapi`、`lib/github`、`lib/jsonapi`：hub 不會連 launcher
   一起建置。
@@ -451,6 +452,10 @@ API 把快照複製回去。實例的 `--state-db` 沒有備份：它只存一�
   分鐘最多一筆。
 - 協定漂移（[`lib/hub/fleetdrift`](../lib/hub/fleetdrift/)）依實例和每次執行，保留各實例摘要回報的漂移
   （`drift_entries`，schema 6），每個 key 在最後一次出現後保留 30 天，最多 500 列。
+- 使用情形（[`lib/hub/insights`](../lib/hub/insights/)）依 UTC 日期、事件和它的屬性保留計數
+  （`insights_days`，schema 7），含時間長度的總和與分桶，保留 90 天，另記錄是否開啟（meta 列
+  `insights_enabled`）。實例只在記憶體裡保留自己的計數，最多 2,000 個鍵，直到下一個 `insights.batch`
+  （每 5 分鐘）和停止時（最多等一秒）；當掉會失去還沒送出的部分，沒有 hub 的實例什麼都不保留。
 
 launcher 把 job 存在 `~/.agentapi/jobs.json`，透過 `lib/atomicfile` 整份寫入；檔案損壞或版本不同時
 launcher 會停止。

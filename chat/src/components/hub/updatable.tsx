@@ -9,7 +9,9 @@ import {Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, Di
 import {DropdownMenuItem} from "@/components/ui/dropdown-menu";
 import {displayName, type HubInstance} from "@/lib/hub";
 import {ALLOW_UPDATE_LINE} from "@/lib/hub-update";
-import type {CantReason, Updatable, UpdatableAction, UpdateWhen} from "@/lib/hub-updatable";
+import type {CantReason, Updatable, UpdatableAction, UpdatableAnswer, UpdateWhen} from "@/lib/hub-updatable";
+import type {InsightsDialog} from "@/lib/insights-dialog";
+import {useHubFunnel} from "./use-funnel";
 
 // The parts the hub's two updates share (lib/hub-updatable.ts): Tendyard's
 // (update.tsx) and the agent CLI's (agent-update.tsx) each give them an
@@ -185,6 +187,7 @@ export function UpdatableDialog<U>({
   onOpenChange,
   upToDate,
   body,
+  insights,
 }: {
   updatable: Updatable<U>;
   instance: HubInstance;
@@ -193,7 +196,14 @@ export function UpdatableDialog<U>({
   onOpenChange: (open: boolean) => void;
   upToDate: (instance: HubInstance) => string;
   body: (props: UpdatableBodyProps) => ReactNode;
+  // insights: the dialog's funnel, and what records each answer.
+  insights: {dialog: InsightsDialog; onAnswer: (answer: UpdatableAnswer) => void};
 }) {
+  const funnel = useHubFunnel(insights.dialog, open);
+  const close = (next: boolean) => {
+    if (!next) funnel.closing();
+    onOpenChange(next);
+  };
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -204,21 +214,24 @@ export function UpdatableDialog<U>({
     setError("");
     const answer = await updatable.request(root, instance.id, when);
     setSending(false);
+    insights.onAnswer(answer);
     if (!answer.ok) {
+      funnel.failed(answer);
       setError(answer.error);
       return;
     }
+    funnel.done();
     // The chip in its row shows the update from here on.
     onOpenChange(false);
     if (answer.upToDate) toast.info(upToDate(instance));
   };
   const cancel = async () => {
     const answer = await updatable.cancel(root, instance.id);
-    if (answer.ok) onOpenChange(false);
+    if (answer.ok) close(false);
     else setError(answer.error);
   };
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={close}>
       <DialogContent
         className="max-h-[90dvh] grid-cols-[minmax(0,1fr)] overflow-y-auto sm:max-w-lg"
         // The focus starts on Update when idle, not on Update now: Enter

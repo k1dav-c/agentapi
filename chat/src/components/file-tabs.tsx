@@ -6,6 +6,7 @@ import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparat
 import type {FileTabActions} from "./file-viewer";
 import {tabLabels, type FileTab, type FileTabs} from "@/lib/file-tabs";
 import {cn} from "@/lib/utils";
+import {track} from "@/lib/insights";
 
 // The id of a tab's element, for aria-labelledby and the focus.
 export const fileTabID = (id: string) => `file-tab-${id}`;
@@ -20,6 +21,26 @@ export function tabShortcut(event: {altKey: boolean; shiftKey: boolean; ctrlKey:
   if (event.code === "KeyP") return "pin";
   if (event.code === "KeyW") return "close";
   return undefined;
+}
+
+// trackedTabActions are actions that record, for the insights, a tab the
+// user pins (not one unpinned) and each close the user asks for.
+export function trackedTabActions(tabs: FileTabs, actions: FileTabActions): FileTabActions {
+  const closed = <A extends unknown[]>(close: (...args: A) => void) => (...args: A) => {
+    track("file.tab_close");
+    close(...args);
+  };
+  return {
+    ...actions,
+    togglePin: (id) => {
+      if (!tabs.tabs.find((tab) => tab.id === id)?.pinned) track("file.tab_pin");
+      actions.togglePin(id);
+    },
+    close: closed(actions.close),
+    closeOthers: closed(actions.closeOthers),
+    closeToTheRight: closed(actions.closeToTheRight),
+    closeAll: closed(actions.closeAll),
+  };
 }
 
 // How long a touch rests on a tab to open its menu.
@@ -43,7 +64,8 @@ interface MenuAt {
 // long press, the ⋯ button, Shift+F10) pins it and closes it, the others,
 // those to its right or all; double-clicking the preview tab keeps it.
 // The arrow keys, Home and End move between the tabs.
-export function FileTabStrip({tabs, actions, panelID}: {tabs: FileTabs; actions: FileTabActions; panelID: string}) {
+export function FileTabStrip({tabs, actions: given, panelID}: {tabs: FileTabs; actions: FileTabActions; panelID: string}) {
+  const actions = trackedTabActions(tabs, given);
   const labels = tabLabels(tabs.tabs.map((tab) => tab.relative ?? tab.path));
   const stripRef = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState<MenuAt | null>(null);

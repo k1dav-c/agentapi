@@ -20,6 +20,7 @@ import type { AgentSettings, PermissionMode, ProviderHealth } from "@/lib/chat-a
 import { getErrorMessage } from "@/lib/error-utils";
 import { accountChoices, accountIdentity, accountNote, accountSameAs, accountTitle, DEFAULT_ACCOUNT, hasAccounts, modeMeta, modelChange, modelGroups, modelLabel, modelValue, effortsOf, providerLabel, providerSwitchHint } from "@/lib/session-settings";
 import { providerHue, providerMonogram } from "@/lib/hub-providers";
+import { errorCode, statusOf, track, trackError, type InsightsProps } from "@/lib/insights";
 import { providerFailing, providerHealthTitle } from "@/lib/provider-health";
 import { OPEN_SETTINGS_EVENT, type SettingsMenu } from "@/lib/slash-commands";
 import { cn } from "@/lib/utils";
@@ -101,12 +102,16 @@ export function SessionSettings({ className }: { className?: string }) {
         ? providerLabel(options, change.provider) || "the agent's own provider"
         : null;
     setSwitching(to);
+    const variant = settingChanged(change);
     try {
       const answer = await updateSettings(change);
       setChoices(answer.options);
+      track("settings.change", {variant, result: "done"});
       if (change.account) toast.success(`Now on the ${accountTitle(answer.options, answer.settings.account ?? change.account)} account`, { description: "Same conversation, same session." });
       else if (to) toast.success(`Now on ${modelLabel(answer.options, answer.settings.model ?? "", answer.settings.provider)}`, { description: `via ${to}` });
     } catch (error) {
+      track("settings.change", {variant, result: "error", error: errorCode(statusOf(error))});
+      trackError(errorCode(statusOf(error)));
       toast.error(to ? `Couldn't switch to ${to}` : "Couldn't change the setting", { description: getErrorMessage(error) });
     } finally {
       setSaving(false);
@@ -122,6 +127,10 @@ export function SessionSettings({ className }: { className?: string }) {
     try {
       const answer = await updateSettings({ account: name });
       setChoices(answer.options);
+      track("settings.change", {variant: "account", result: "done"});
+    } catch (error) {
+      track("settings.change", {variant: "account", result: "error", error: errorCode(statusOf(error))});
+      throw error;
     } finally {
       setSaving(false);
       setSwitching(null);
@@ -352,6 +361,16 @@ export function SessionSettings({ className }: { className?: string }) {
       />
     </div>
   );
+}
+
+// settingChanged is the setting a change from the menus is, for the
+// insights: a model of another provider is a provider switch.
+export function settingChanged(change: AgentSettings): NonNullable<InsightsProps<"settings.change">["variant"]> {
+  if (change.account) return "account";
+  if (change.provider) return "provider";
+  if (change.model) return "model";
+  if (change.effort) return "effort";
+  return "permission_mode";
 }
 
 // ProviderFailing marks a provider of the model menu whose recent calls

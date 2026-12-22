@@ -614,6 +614,224 @@ const reportUsage = async (api, key) => {
   }
 };
 
+// The Insights card's weeks, which a demo can't live through. Each day's counts come from a seeded
+// random walk: fewer at weekends and further back. Some features never show up, for the card's
+// unused ones.
+const insightsDays = 45;
+const insightsDayWeight = (ago, random) => {
+  const weekday = new Date(Date.now() - ago * 86_400_000).getUTCDay();
+  return (weekday === 0 || weekday === 6 ? 0.2 : 1) * (1 - 0.35 * ago / insightsDays) * (0.7 + 0.6 * random());
+};
+// A count of about mean, rounded at random so the rare ones show up now and then.
+const insightsCount = (mean, random) => Math.floor(mean + random());
+// The chat's events by day: [name, properties, how many on a weekday, share on a phone]. Each
+// splits into phone and desktop, and into the chat in the hub's frame or on its own page.
+const chatUse = [
+  ['composer.send', {variant: 'direct', result: 'done'}, 32, 0.3],
+  ['composer.send', {variant: 'queued', result: 'done'}, 6, 0.25],
+  ['composer.send', {variant: 'direct', result: 'error', error: 'network'}, 0.3, 0.7],
+  ['composer.steer', {result: 'done'}, 2.5, 0.2],
+  ['composer.attach', {variant: 'image', result: 'done'}, 2.2, 0.45],
+  ['composer.attach', {variant: 'file', result: 'done'}, 0.9, 0.1],
+  ['composer.attach', {variant: 'image', result: 'error', error: 'too_large'}, 0.1, 0.8],
+  ['file.open', {variant: 'text'}, 8, 0.15],
+  ['file.open', {variant: 'markdown'}, 4.5, 0.35],
+  ['file.open', {variant: 'diff'}, 5.5, 0.2],
+  ['file.open', {variant: 'image'}, 0.9, 0.3],
+  ['file.open', {variant: 'pdf'}, 0.25, 0.3],
+  ['file.tab_close', {}, 3.5, 0.05],
+  ['preview.open', {variant: 'html'}, 1.1, 0.2],
+  ['preview.open', {variant: 'mermaid'}, 0.5, 0.3],
+  ['changes.open', {}, 4.5, 0.25],
+  ['changes.draft', {variant: 'commit', result: 'done'}, 1.5, 0.2],
+  ['changes.draft', {variant: 'pr', result: 'done'}, 0.5, 0.1],
+  ['changes.draft', {variant: 'commit', result: 'error', error: 'busy'}, 0.12, 0.3],
+  ['changes.commit', {variant: 'commit'}, 1.2, 0.25],
+  ['changes.commit', {variant: 'pr'}, 0.4, 0.1],
+  ['terminal.open', {}, 1.4, 0.1],
+  ['settings.change', {variant: 'model', result: 'done'}, 0.7, 0.2],
+  ['settings.change', {variant: 'effort', result: 'done'}, 0.5, 0.3],
+  ['settings.change', {variant: 'permission_mode', result: 'done'}, 0.45, 0.4],
+  ['settings.change', {variant: 'account', result: 'done'}, 0.12, 0.2],
+  ['sessions.resume', {variant: 'resume', result: 'done'}, 0.45, 0.2],
+  ['sessions.resume', {variant: 'fork', result: 'done'}, 0.12, 0],
+  ['copy.markdown', {}, 2, 0.2],
+  ['usage.open', {}, 0.5, 0.5],
+  ['request.answer', {variant: 'approval', result: 'approve'}, 5.5, 0.55],
+  ['request.answer', {variant: 'approval', result: 'deny'}, 0.6, 0.4],
+  ['request.answer', {variant: 'question', result: 'answer'}, 1.4, 0.5],
+  ['request.answer', {variant: 'plan', result: 'approve'}, 0.55, 0.35],
+  ['error.shown', {variant: 'toast', error: 'network'}, 0.35, 0.75],
+  ['error.shown', {variant: 'toast', error: 'conflict'}, 0.12, 0.3],
+  ['error.shown', {variant: 'banner', error: 'server'}, 0.06, 0.3],
+];
+// The hub page's events by day, the same way (the hub's page runs on its own, never framed).
+const hubUse = [
+  ['hub.open_agent', {agent: 'claude'}, 9, 0.35],
+  ['hub.open_agent', {agent: 'codex'}, 4, 0.35],
+  ['hub.open_agent', {agent: 'pi'}, 1.2, 0.3],
+  ['hub.open_agent', {agent: 'agy'}, 0.8, 0.3],
+  ['hub.filter', {variant: 'needs-you'}, 2.5, 0.6],
+  ['hub.filter', {variant: 'working'}, 0.8, 0.3],
+  ['hub.filter', {variant: 'all'}, 1.2, 0.4],
+  ['hub.filter', {variant: 'agent'}, 0.4, 0.1],
+  ['hub.pin', {variant: 'pin'}, 0.15, 0.2],
+  ['hub.pin', {variant: 'unpin'}, 0.05, 0.2],
+  ['hub.trends_range', {variant: '30d'}, 0.4, 0],
+  ['hub.trends_by', {variant: 'agent'}, 0.3, 0],
+  ['hub.trends_by', {variant: 'model'}, 0.2, 0],
+  ['hub.card_fold', {variant: 'fold'}, 0.25, 0.3],
+  ['hub.settings_tab', {variant: 'favorites'}, 0.15, 0.2],
+  ['hub.settings_tab', {variant: 'machines'}, 0.08, 0],
+  ['hub.update', {variant: 'all', result: 'done'}, 0.07, 0],
+  ['hub.update', {variant: 'one', result: 'error', error: 'download'}, 0.03, 0],
+  ['error.shown', {variant: 'toast', error: 'network'}, 0.1, 0.8],
+];
+// The dialogs: [dialog, surface, opened on a weekday, share on a phone, done, cancelled, failed (with
+// its error)]; the ends split each day's openings.
+const dialogUse = [
+  ['earlier_sessions', 'chat', 1.2, 0.2, 0.7, 0.3],
+  ['add_account', 'chat', 0.15, 0, 0.6, 0.3, 'refused'],
+  ['webhook', 'chat', 0.1, 0, 0.8, 0.2],
+  ['join_hub', 'chat', 0.08, 0, 0.75, 0.25],
+  ['hub_add_instance', 'hub', 0.25, 0, 0.7, 0.2, 'network'],
+  ['hub_settings', 'hub', 0.6, 0.25, 0.85, 0.15],
+  ['hub_update', 'hub', 0.2, 0, 0.75, 0.15, 'download'],
+  ['hub_wrapped', 'hub', 0.1, 0.4, 1, 0],
+];
+// What the instances saw of their agents: [name, properties, per weekday], by agent type.
+const instanceUse = {
+  claude: [
+    ['agent.limit_stop', {}, 0.12], ['agent.turn_failed', {}, 0.15], ['agent.error', {variant: 'warning'}, 0.4],
+    ['agent.error', {variant: 'error'}, 0.15], ['agent.restart', {variant: 'restarting'}, 0.08],
+    ['agent.login_required', {}, 0.04], ['agent_cli.update', {result: 'done'}, 0.15],
+    ['instance.update', {result: 'done'}, 0.08], ['instance.update', {result: 'error', error: 'download'}, 0.015],
+  ],
+  codex: [
+    ['agent.limit_stop', {}, 0.05], ['agent.turn_failed', {}, 0.1], ['agent.error', {variant: 'warning'}, 0.2],
+    ['agent.restart', {variant: 'exited'}, 0.04], ['agent_cli.update', {result: 'done'}, 0.1],
+    ['agent_cli.update', {result: 'error', error: 'install'}, 0.02], ['instance.update', {result: 'done'}, 0.05],
+  ],
+  pi: [['agent.turn_failed', {}, 0.04], ['agent.error', {variant: 'warning'}, 0.08], ['instance.update', {result: 'done'}, 0.03]],
+  agy: [['agent.error', {variant: 'error'}, 0.05], ['agent.login_required', {}, 0.03], ['instance.update', {result: 'done'}, 0.02]],
+};
+// How long the requests waited, by kind and the device of the chat that answered: [kind, result,
+// per weekday, median seconds on a desktop, on a phone]. A phone answers later, from a push.
+const waitUse = [
+  ['approval', 'approve', 6, 20, 150],
+  ['approval', 'deny', 0.6, 45, 240],
+  ['question', 'answer', 1.4, 70, 300],
+  ['plan', 'approve', 0.55, 150, 420],
+  ['approval', 'cancel', 0.2, 600, 600],
+];
+const insightsBounds = [1_000, 5_000, 15_000, 30_000, 60_000, 120_000, 300_000, 900_000, 3_600_000, 14_400_000];
+const insightsDay = ago => new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10);
+// Adds count events with props to rows, each on a phone or a desktop, in the hub's frame or on its
+// own page, at random by the shares.
+const addUse = (rows, base, props, count, phoneShare, random, framedShare) => {
+  const split = new Map();
+  for (let i = 0; i < count; i++) {
+    const device = random() < phoneShare ? 'phone' : 'desktop';
+    const framed = framedShare === undefined ? undefined : random() < framedShare ? 'framed' : 'standalone';
+    const key = `${device} ${framed}`;
+    split.set(key, {device, framed, count: (split.get(key)?.count ?? 0) + 1});
+  }
+  for (const {device, framed, count: n} of split.values()) rows.push({...base, ...props, device, ...(framed ? {framed} : {}), count: n});
+};
+// Adds a day's openings of a dialog and how each ended, at random by the shares.
+const addDialogs = (rows, base, [dialog, , perDay, phoneShare, done, cancelled, failed], weight, random, framedShare) => {
+  const opened = insightsCount(perDay * weight, random);
+  if (!opened) return;
+  addUse(rows, base, {name: 'dialog.open', variant: dialog}, opened, phoneShare, random, framedShare);
+  const ends = {done: 0, cancel: 0, error: 0};
+  for (let i = 0; i < opened; i++) {
+    const r = random();
+    ends[r < done ? 'done' : r < done + cancelled || !failed ? 'cancel' : 'error']++;
+  }
+  for (const [result, n] of Object.entries(ends)) {
+    if (n > 0) addUse(rows, base, {name: 'dialog.end', variant: dialog, result, ...(result === 'error' ? {error: failed} : {})}, n, phoneShare, random, framedShare);
+  }
+};
+// insightsBatches are the chat's and the instances' days as their instances send them (insights.batch),
+// a batch per stand-in instance and day.
+const insightsBatches = () => {
+  const random = seeded(73);
+  const batches = [];
+  for (let ago = insightsDays; ago >= 1; ago--) {
+    const day = insightsDay(ago);
+    const weight = insightsDayWeight(ago, random);
+    for (const agent of ['claude', 'codex', 'pi', 'agy']) {
+      const share = {claude: 0.55, codex: 0.3, pi: 0.1, agy: 0.05}[agent];
+      const rows = [];
+      const chat = {day, surface: 'chat'};
+      for (const [name, props, perDay, phoneShare] of chatUse) {
+        const n = insightsCount(perDay * share * weight, random);
+        if (n) addUse(rows, chat, {name, ...props}, n, phoneShare, random, 0.7);
+      }
+      for (const dialog of dialogUse.filter(entry => entry[1] === 'chat')) addDialogs(rows, chat, dialog, weight * share, random, 0.7);
+      for (const [name, props, perDay] of instanceUse[agent]) {
+        const n = insightsCount(perDay * weight, random);
+        if (n) rows.push({day, surface: 'instance', name, agent, ...props, count: n});
+      }
+      for (const [kind, result, perDay, desktopSeconds, phoneSeconds] of waitUse) {
+        const n = insightsCount(perDay * share * weight, random);
+        // Each answer's wait, log-normal about the device's median; a withdrawn one has no device.
+        const byDevice = new Map();
+        for (let i = 0; i < n; i++) {
+          const device = result === 'cancel' ? '' : random() < 0.45 ? 'phone' : 'desktop';
+          const median = device === 'phone' ? phoneSeconds : desktopSeconds;
+          const normal = Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 * Math.PI * random());
+          const ms = Math.round(median * 1000 * Math.exp(0.9 * normal));
+          const figures = byDevice.get(device) ?? {count: 0, sum_ms: 0, buckets: Array(insightsBounds.length + 1).fill(0)};
+          figures.count++;
+          figures.sum_ms += ms;
+          const bucket = insightsBounds.findIndex(bound => ms <= bound);
+          figures.buckets[bucket === -1 ? insightsBounds.length : bucket]++;
+          byDevice.set(device, figures);
+        }
+        for (const [device, figures] of byDevice) {
+          rows.push({day, surface: 'instance', name: 'request.wait', agent, variant: kind, result,
+            ...(device ? {device, framed: random() < 0.7 ? 'framed' : 'standalone'} : {}), ...figures});
+        }
+      }
+      const port = 3284 + ['claude', 'codex', 'pi', 'agy'].indexOf(agent);
+      if (rows.length) batches.push({instance: {id: `dev-2:${port}`, hostname: 'dev-2', server_id: `demo-${agent}`, agent_type: agent}, rows});
+    }
+  }
+  return batches;
+};
+// sendInsights posts the batches to the hub's webhook, each signed with dev-2's key as its instance
+// signs it.
+const sendInsights = async (api, key) => {
+  for (const {instance, rows} of insightsBatches()) {
+    const body = JSON.stringify({id: `insights-${crypto.randomUUID()}`, type: 'insights.batch', created_at: new Date().toISOString(), instance, data: {rows}});
+    const timestamp = String(Math.floor(Date.now() / 1000));
+    const signature = 'sha256=' + crypto.createHmac('sha256', key).update(`${timestamp}.${body}`).digest('hex');
+    const response = await fetch(`${api}/hooks`, {method: 'POST', body, headers: {'Content-Type': 'application/json',
+      'X-AgentAPI-Event': 'insights.batch', 'X-AgentAPI-Timestamp': timestamp, 'X-AgentAPI-Signature-256': signature}});
+    if (!response.ok) throw new Error(`the hub refused an insights batch: ${response.status} ${await response.text()}`);
+    if (!(await response.json()).enabled) throw new Error('the hub keeps no insights');
+  }
+};
+// seedHubInsights writes the hub page's days into the hub's database: the page sends its events to
+// POST /api/insights, which counts them on the day they come.
+const seedHubInsights = db => {
+  const random = seeded(74);
+  const insert = db.prepare(`INSERT INTO insights_days (day, name, surface, device, framed, agent, result, variant, error, count, sum_ms, buckets)
+    VALUES (?, ?, 'hub', ?, '', ?, ?, ?, ?, ?, 0, '')
+    ON CONFLICT (day, name, surface, device, framed, agent, result, variant, error) DO UPDATE SET count = count + excluded.count`);
+  for (let ago = insightsDays; ago >= 1; ago--) {
+    const weight = insightsDayWeight(ago, random);
+    const rows = [];
+    for (const [name, props, perDay, phoneShare] of hubUse) {
+      const n = insightsCount(perDay * weight, random);
+      if (n) addUse(rows, {}, {name, ...props}, n, phoneShare, random);
+    }
+    for (const dialog of dialogUse.filter(entry => entry[1] === 'hub')) addDialogs(rows, {}, dialog, weight, random);
+    for (const r of rows) insert.run(insightsDay(ago), r.name, r.device, r.agent ?? '', r.result ?? '', r.variant ?? '', r.error ?? '', r.count);
+  }
+};
+
 export async function startDemoHub({root, env, hubPort, instancePort}) {
   const hubHome = path.join(root, 'hub-home');
   await mkdir(hubHome, {recursive: true});
@@ -640,6 +858,7 @@ export async function startDemoHub({root, env, hubPort, instancePort}) {
       if (day > 0) span.run(id, ago(3 + day), ago(3));
     }
     seedLimits(db, seededAt * 1000);
+    seedHubInsights(db);
   });
   startProcess('hub', root, hubEnv, ['hub', 'serve', '--bind', '127.0.0.1', '--port', String(hubPort),
     // The shared secret only for the stand-in machine that still signs with it.
@@ -672,6 +891,9 @@ export async function startDemoHub({root, env, hubPort, instancePort}) {
   // before that the hub asks for; again every five minutes, as a launcher does, so its figures stay
   // in the machines' (the hub counts a report for 15 minutes).
   await reportUsage(api, dev2);
+  // The weeks of insights the instances on dev-2 sent: their chats' and their own (the hub page's
+  // are in the database already).
+  await sendInsights(api, dev2);
   const usageTimer = setInterval(() => reportUsage(api, dev2).catch(error => console.error(error.message)), 5 * 60_000);
   usageTimer.unref();
   await signEvent(api, hubSecret, 'dev-3');

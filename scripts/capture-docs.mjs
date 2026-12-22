@@ -957,6 +957,17 @@ try {
       // 30 seconds, so a key that came after the last one waits for the next.
       await page.locator('[data-drift-key]').nth(3).waitFor({timeout: 45_000});
       await elementShot(page, page.locator('section[aria-labelledby="hub-drift"]'), 'hub-drift.png');
+      // The Insights card below it: 30 days of the fleet's feature use and friction, which the
+      // stand-in instances on dev-2 sent and the hub's database starts with (startDemoHub).
+      const insightsCard = page.locator('section[aria-labelledby="hub-insights"]');
+      await insightsCard.getByRole('radiogroup', {name: 'Insights range'}).getByRole('radio', {name: '30 d'}).click();
+      await insightsCard.getByRole('table', {name: 'How long requests waited'}).waitFor();
+      await insightsCard.getByRole('list', {name: 'Features never used'}).waitFor();
+      // Taller than the window: a taller window for it, as the overview scrolls inside the page.
+      await page.setViewportSize({width: 1440, height: 1700});
+      await page.waitForTimeout(300);
+      await elementShot(page, insightsCard, 'hub-insights.png');
+      await page.setViewportSize(desktop.viewport);
       // The list by the agents' latest changes, without groups; then the groups again.
       const order = page.getByRole('group', {name: 'Order the agents'});
       const groupHeader = page.locator('aside button[aria-expanded]', {hasText: 'Client work'});
@@ -997,6 +1008,11 @@ try {
       await settingsDialog.locator('li', {hasText: 'dev-1'}).waitFor();
       await page.waitForTimeout(300);
       await elementShot(page, settingsDialog, 'hub-settings-machines.png');
+      // The insights' switch, on.
+      await settingsDialog.getByRole('tab', {name: 'Insights'}).click();
+      await settingsDialog.getByRole('switch', {name: 'Keep insights', checked: true}).waitFor();
+      await page.waitForTimeout(300);
+      await elementShot(page, settingsDialog, 'hub-settings-insights.png');
       await page.keyboard.press('Escape');
       await settingsDialog.waitFor({state: 'detached'});
       // An instance that waits for an approval, open in the chat.

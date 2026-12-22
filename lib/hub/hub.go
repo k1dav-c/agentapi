@@ -19,6 +19,7 @@ import (
 	"github.com/coder/agentapi/lib/httpmw"
 	"github.com/coder/agentapi/lib/hub/activity"
 	"github.com/coder/agentapi/lib/hub/fleetdrift"
+	hubinsights "github.com/coder/agentapi/lib/hub/insights"
 	"github.com/coder/agentapi/lib/hub/limits"
 	"github.com/coder/agentapi/lib/hub/machinekeys"
 	"github.com/coder/agentapi/lib/hub/providers"
@@ -114,6 +115,8 @@ type Hub struct {
 	usage    *usage.Usage
 	limits   *limits.Limits
 	drift    *fleetdrift.Drift
+	// insights are what the pages and instances recorded (lib/hub/insights).
+	insights *hubinsights.Insights
 	// live are the topics of the browsers' stream the overview's cards
 	// follow.
 	live      liveTopics
@@ -218,6 +221,10 @@ func newHub(config Config, storage *Storage, client *http.Client) (*Hub, error) 
 	if err != nil {
 		return nil, err
 	}
+	ins, err := hubinsights.New(db, config.Clock.Now())
+	if err != nil {
+		return nil, err
+	}
 	deliveries, err := newDeliveries(db, func() time.Time { return config.Clock.Now() })
 	if err != nil {
 		return nil, err
@@ -249,7 +256,7 @@ func newHub(config Config, storage *Storage, client *http.Client) (*Hub, error) 
 		pushClient = newPushClient()
 	}
 	h := &Hub{
-		config: config, logger: config.Logger, backups: backups, store: st, activity: act, usage: usageHistory, limits: lim, drift: drift, live: newLiveTopics(), providers: providers, machines: machines, client: client,
+		config: config, logger: config.Logger, backups: backups, store: st, activity: act, usage: usageHistory, limits: lim, drift: drift, insights: ins, live: newLiveTopics(), providers: providers, machines: machines, client: client,
 		clock: config.Clock, deliveries: deliveries, sessions: sessions, signIns: newSignInLimiter(),
 		interfaces: netaddr.Interfaces, watchers: map[string]context.CancelFunc{},
 		streamWriteTimeout: streamWriteTimeout,
@@ -260,6 +267,7 @@ func newHub(config Config, storage *Storage, client *http.Client) (*Hub, error) 
 	h.usage.Notify(func() { h.live.usage.changed(); h.live.activity.changed() })
 	h.limits.Notify(h.live.limits.changed)
 	h.drift.Notify(h.live.drift.changed)
+	h.insights.Notify(h.live.insights.changed)
 	// What the store's changes set off elsewhere.
 	followUsage(h.usage, st)
 	followLimits(h.limits, st)
@@ -331,6 +339,7 @@ func (h *Hub) maintain(ctx context.Context) {
 			h.store.refreshWork()
 			h.usage.Maintain(now)
 			h.drift.Maintain(now)
+			h.insights.Maintain(now)
 			if next := now.Truncate(time.Hour); !next.Equal(hour) {
 				// A new hour, maybe a new day where the browser is.
 				hour = next
@@ -348,7 +357,7 @@ func (h *Hub) maintain(ctx context.Context) {
 // opened it. Call it once the hub stops, after Run returned.
 func (h *Hub) Close() error {
 	// The store first: the spans of work it ends go to the usage history.
-	err := errors.Join(h.store.close(), h.activity.Close(), h.usage.Close(), h.limits.Close(), h.drift.Close(), h.deliveries.close(), h.push.devices.close())
+	err := errors.Join(h.store.close(), h.activity.Close(), h.usage.Close(), h.limits.Close(), h.drift.Close(), h.insights.Close(), h.deliveries.close(), h.push.devices.close())
 	if h.ownStorage != nil {
 		err = errors.Join(err, h.ownStorage.Close())
 	}
@@ -439,6 +448,7 @@ func (h *Hub) routes(r chi.Router) {
 		h.activity.Mount(r, h.store.workingNow)
 		h.usage.Mount(r, h.store.workingNow)
 		h.limits.Mount(r, func() time.Time { return h.clock.Now() })
+		h.insights.Mount(r, func() time.Time { return h.clock.Now() })
 		r.Get("/api/push", h.getPush)
 		r.Put("/api/push/subscription", h.putPushSubscription)
 		r.Delete("/api/push/subscription", h.deletePushSubscription)

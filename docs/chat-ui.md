@@ -687,6 +687,10 @@ to the saved URL and shows the response. **Turn off** clears the URL. Individual
 with `--webhook-events`, such as `task.completed` alone, remain listed even if they don't cover a
 whole group. See [Webhooks](api.md#webhooks) for events and payloads.
 
+When the webhook goes to a hub, the instance also sends it the chat's
+[insights](hub.md#insights) every 5 minutes: counts of the features used and the errors shown, by
+day, device and frame, never text. Without a hub the chat records nothing.
+
 <a id="lineage"></a>
 
 ## Lineage shows what each subagent did

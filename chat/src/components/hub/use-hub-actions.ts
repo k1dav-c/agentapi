@@ -7,6 +7,8 @@ import {createHubAPI} from "@/lib/hub-api";
 import {forgotText} from "@/lib/hub-filter";
 import {useLatest} from "@/lib/use-stable-callback";
 import {getErrorMessage} from "@/lib/error-utils";
+import {noteToastError} from "@/lib/hub-insights";
+import {track} from "@/lib/insights";
 
 // useHubActions makes the changes the hub page asks for (lib/hub-api.ts).
 // Each comes back on the event stream, like any other; one the hub
@@ -21,7 +23,7 @@ export function useHubActions(root: string, instances: ReadonlyMap<string, HubIn
       return true;
     } catch (error) {
       const instance = instancesRef.current.get(id);
-      toast.error(failure(instance ? displayName(instance) : id), {description: getErrorMessage(error)});
+      noteToastError(toast.error(failure(instance ? displayName(instance) : id), {description: getErrorMessage(error)}), error);
       return false;
     }
   }, [instancesRef]);
@@ -30,10 +32,14 @@ export function useHubActions(root: string, instances: ReadonlyMap<string, HubIn
       // The instance by its ID, as the hub said last.
       instance: (id: string) => instancesRef.current.get(id),
       // Pins an instance below the pinned ones on the hub, or unpins it.
-      setPinned: (id: string, pinned: boolean) =>
-        attempt((name) => `Couldn't ${pinned ? "pin" : "unpin"} ${name}`, id, () => api.changeInstance(id, {pinned})),
-      setGroup: (id: string, group: string) =>
-        attempt((name) => (group ? `Couldn't move ${name} to ${group}` : `Couldn't take ${name} out of its group`), id, () => api.changeInstance(id, {group})),
+      setPinned: (id: string, pinned: boolean) => {
+        track("hub.pin", {variant: pinned ? "pin" : "unpin"});
+        return attempt((name) => `Couldn't ${pinned ? "pin" : "unpin"} ${name}`, id, () => api.changeInstance(id, {pinned}));
+      },
+      setGroup: (id: string, group: string) => {
+        track("hub.group", {variant: group ? "set" : "clear"});
+        return attempt((name) => (group ? `Couldn't move ${name} to ${group}` : `Couldn't take ${name} out of its group`), id, () => api.changeInstance(id, {group}));
+      },
       // Mutes what an instance waits for now, until that changes (the hub
       // ends the mute then), or ends the mute.
       setMuted: (id: string, muted: boolean) => attempt((name) => `Couldn't ${muted ? "mute" : "unmute"} ${name}`, id, () => api.changeInstance(id, {muted})),
@@ -45,7 +51,7 @@ export function useHubActions(root: string, instances: ReadonlyMap<string, HubIn
         try {
           forgot = await api.forgetStopped(ids);
         } catch (error) {
-          toast.error(`Couldn't forget ${ids.length} stopped ${ids.length === 1 ? "agent" : "agents"}`, {description: getErrorMessage(error)});
+          noteToastError(toast.error(`Couldn't forget ${ids.length} stopped ${ids.length === 1 ? "agent" : "agents"}`, {description: getErrorMessage(error)}), error);
           return [];
         }
         const {ok, title, description} = forgotText(ids.length, forgot.length);
@@ -62,9 +68,12 @@ export function useHubActions(root: string, instances: ReadonlyMap<string, HubIn
         const results = await Promise.allSettled(members.map((instance) => api.changeInstance(instance.id, {group: to})));
         const failed = results.flatMap((result) => (result.status === "rejected" ? [result.reason as unknown] : []));
         if (failed.length > 0) {
-          toast.error(`Couldn't move ${failed.length} of ${members.length} ${members.length === 1 ? "agent" : "agents"} to ${to}`, {
-            description: getErrorMessage(failed[0]),
-          });
+          noteToastError(
+            toast.error(`Couldn't move ${failed.length} of ${members.length} ${members.length === 1 ? "agent" : "agents"} to ${to}`, {
+              description: getErrorMessage(failed[0]),
+            }),
+            failed[0],
+          );
         }
       },
     }),

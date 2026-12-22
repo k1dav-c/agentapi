@@ -9,6 +9,7 @@ import {getErrorMessage} from "@/lib/error-utils";
 import {isImeComposing} from "@/lib/keys";
 import {moveInQueue} from "@/lib/dispatch";
 import {ApiError} from "@/lib/http";
+import {errorCode, statusOf, track, trackError} from "@/lib/insights";
 
 // The tasks waiting for the agent: each can be edited, moved, removed, or
 // (steerable) added to the turn the agent works on now. held says what
@@ -68,8 +69,11 @@ export function QueuedTasks({
   const steerQueued = async (id: number) => {
     try {
       await steerQueuedMessage(id);
+      track("composer.steer", {result: "done"});
       toast.success("Added to the current turn");
     } catch (error) {
+      track("composer.steer", {result: "error", error: errorCode(statusOf(error))});
+      trackError(errorCode(statusOf(error)));
       toast.error("Failed to steer the agent", {description: getErrorMessage(error)});
     }
   };

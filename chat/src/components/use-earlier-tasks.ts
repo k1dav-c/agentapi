@@ -5,6 +5,7 @@ import {toast} from "sonner";
 import type {ChatAPI} from "@/lib/chat-api";
 import type {ConversationAction} from "@/lib/conversation-state";
 import {getErrorMessage} from "@/lib/error-utils";
+import {errorCode, statusOf, trackError} from "@/lib/insights";
 import {earlierTasks, HISTORY_PAGE_TASKS} from "@/lib/history";
 import type {ServerTask} from "@/lib/server-tasks";
 import {useLatest} from "@/lib/use-stable-callback";
@@ -42,6 +43,7 @@ export function useEarlierTasks({
         before = first;
       }
     } catch (error) {
+      trackError(errorCode(statusOf(error)));
       toast.error("Failed to load earlier tasks", {description: getErrorMessage(error)});
     } finally {
       loadingEarlierRef.current = false;

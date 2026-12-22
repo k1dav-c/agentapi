@@ -7,6 +7,7 @@ import (
 
 	"github.com/coder/agentapi/lib/dispatch"
 	"github.com/coder/agentapi/lib/hub/fleetdrift"
+	hubinsights "github.com/coder/agentapi/lib/hub/insights"
 	"github.com/coder/agentapi/lib/sse"
 )
 
@@ -54,6 +55,11 @@ type hubEvents struct {
 	// Drift is the protocol drift the hub kept, whole, at first and at most
 	// every 30 s after a change; a hub before 6.2 sends none.
 	Drift fleetdrift.FleetDrift `json:"drift"`
+	// Insights says whether the hub takes insights, at first and at most
+	// every 30 s after new figures or the switch moved: the Insights card
+	// reads again, and a page stops sending while it is off. A hub before
+	// 6.5 sends none, and a page sends nothing.
+	Insights hubinsights.InsightsState `json:"insights"`
 }
 
 // streamEvents sends the browser the instances and the hub's version
@@ -62,8 +68,9 @@ type hubEvents struct {
 // all of them; with the dispatch, its machines and jobs (dispatch) at
 // first and after each change; with backups, how they go (backup) at
 // first and after each snapshot; that the overview's limits, usage and
-// activity changed (limits, usage, activity), and the drift (drift), at
-// first and as they change (live.go).
+// activity changed (limits, usage, activity), the drift (drift) and
+// whether the hub takes insights (insights), at first and as they change
+// (live.go).
 func (h *Hub) streamEvents(w http.ResponseWriter, r *http.Request) {
 	if _, ok := w.(http.Flusher); !ok {
 		http.Error(w, "streaming unsupported", http.StatusInternalServerError)
@@ -142,6 +149,9 @@ func (h *Hub) streamEvents(w http.ResponseWriter, r *http.Request) {
 	defer cancelActivity()
 	driftCh, cancelDrift := h.live.drift.subscribe()
 	defer cancelDrift()
+	insightsCh, cancelInsights := h.live.insights.subscribe()
+	defer cancelInsights()
+	sendInsights := func() bool { return send("insights", h.insights.State(h.clock.Now())) }
 	sendChanged := func(event string) bool { return send(event, changedEvent{Time: h.clock.Now()}) }
 	sendDrift := func() bool {
 		data, err := h.drift.JSON()
@@ -152,7 +162,7 @@ func (h *Hub) streamEvents(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if !sendDrift() {
+	if !sendDrift() || !sendInsights() {
 		return
 	}
 	heartbeat := h.clock.NewTicker(hubHeartbeat, "hub", "browser heartbeat")
@@ -187,6 +197,10 @@ func (h *Hub) streamEvents(w http.ResponseWriter, r *http.Request) {
 			}
 		case <-driftCh:
 			if !sendDrift() {
+				return
+			}
+		case <-insightsCh:
+			if !sendInsights() {
 				return
 			}
 		case event, ok := <-ch:

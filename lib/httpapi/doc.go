@@ -36,6 +36,11 @@
 // webhookAPI (lib/webhook), sessionAPI (lib/sessions), summaryAPI,
 // accountAPI, modelProviders, spendReporter, driftReporter (the summary's
 // drift and GET /drift, from the lib/drift collector cmd/server makes),
+// insightsAPI (insights.go: POST /insights, the chat's usage events, and
+// what the instance sees of its agent, read from the emitter like the
+// webhook's observer, counted by day and sent to the hub every 5 minutes
+// as insights.batch, and once more as the server stops; nothing is kept
+// without a hub or while the hub's insights are off),
 // uploadPruner and instanceRegistry. The two updates, updater (POST /update) and agentCLI
 // (POST /agent/update), reach the conversation only through updateHost and
 // relaunchHost, which Server implements; both wait for the agent to be

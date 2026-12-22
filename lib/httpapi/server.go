@@ -25,6 +25,7 @@ import (
 	"github.com/coder/agentapi/lib/drift"
 	"github.com/coder/agentapi/lib/gitdraft"
 	"github.com/coder/agentapi/lib/httpmw"
+	"github.com/coder/agentapi/lib/insights"
 	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/logctx"
 	"github.com/coder/agentapi/lib/native"
@@ -101,6 +102,8 @@ type Server struct {
 	handoff     handoffState
 	terminal    *shellterm.Terminal // nil without a terminal
 	drift       *driftReporter      // its collector is nil without one
+	// insights counts what the chat and the instance record, for the hub.
+	insights *insightsAPI
 }
 
 type ServerConfig struct {
@@ -330,6 +333,7 @@ func NewServer(ctx context.Context, config ServerConfig) (*Server, error) {
 		queueStore:  queueStore{db: stateDB},
 		sessions:    history,
 		drift:       &driftReporter{collector: config.Native.Drift, emitter: emitter, clock: config.Clock},
+		insights:    newInsightsAPI(dispatcher, config.AgentType, config.Clock, logger),
 		providers: &modelProviders{
 			source: config.Native.Providers, proxy: config.Native.ProviderProxy, ledger: ledger,
 			emitter: emitter, logger: logger,
@@ -355,6 +359,8 @@ func NewServer(ctx context.Context, config ServerConfig) (*Server, error) {
 	(&spendReporter{store: history, emitter: emitter, logger: logger}).start(s.shutdownCtx)
 	s.providers.startHealth(s.shutdownCtx)
 	s.drift.start(s.shutdownCtx)
+	s.insights.start(s.shutdownCtx)
+	s.observeInsights(s.shutdownCtx)
 	s.sup = s.native.Supervisor()
 	// The updates wait for the agent the same way, and hold its turns.
 	idle := &idleWaiter{emitter: emitter, changes: s.sup.Changes, clock: config.Clock, stopping: shutdownCtx}
@@ -365,6 +371,19 @@ func NewServer(ctx context.Context, config ServerConfig) (*Server, error) {
 	s.updater.registerHolds(s.sup.AddHold)
 	s.agentCLI = newAgentCLI(config.Native.AgentCLI, config.Update.Allowed, config.Native.UpdateAgent, s, idle, logger)
 	s.agentCLI.registerHolds(s.sup.AddHold)
+	s.updater.ended = func(err error) {
+		if err != nil && !errors.Is(err, errStopping) {
+			s.insights.record(insights.Event{Name: "instance.update", Result: insights.ResultError, Error: updateErrorCode(err)})
+		}
+	}
+	s.agentCLI.ended = func(err error) {
+		switch {
+		case err == nil:
+			s.insights.record(insights.Event{Name: "agent_cli.update", Result: insights.ResultDone})
+		case !errors.Is(err, errStopping):
+			s.insights.record(insights.Event{Name: "agent_cli.update", Result: insights.ResultError, Error: updateErrorCode(err)})
+		}
+	}
 
 	s.registerRoutes(routeOptions{
 		cwd:            config.CWD,
@@ -455,7 +474,7 @@ func newRouter(config ServerConfig, logger *slog.Logger, allowedHosts, allowedOr
 	corsMiddleware := cors.New(cors.Options{
 		AllowedOrigins:   allowedOrigins,
 		AllowedMethods:   []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
-		AllowedHeaders:   []string{"Accept", "Authorization", "Content-Type", "X-CSRF-Token"},
+		AllowedHeaders:   []string{"Accept", "Authorization", "Content-Type", "X-CSRF-Token", "X-Tendyard-Client"},
 		ExposedHeaders:   []string{"Link"},
 		AllowCredentials: true,
 		MaxAge:           300, // Maximum value not ignored by any of major browsers
@@ -567,6 +586,9 @@ func (s *Server) instanceChanged() {
 func (s *Server) Stop(ctx context.Context) error {
 	var err error
 	s.stopOnce.Do(func() {
+		// What the insights counted since their last batch, for at most
+		// a second.
+		s.insights.flushOnStop(ctx)
 		// Tells the webhook's receiver, while it can still be sent.
 		s.webhook.Stop(ctx)
 		if s.registry != nil {

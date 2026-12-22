@@ -18,6 +18,8 @@ import {
 } from "@/lib/file-tabs";
 import type {FileTabActions} from "./file-viewer";
 import {FileTabStrip, tabShortcut} from "./file-tabs";
+import {openedAs} from "./file-viewer";
+import {recordInsights} from "@/test/insights";
 
 withDOM();
 
@@ -126,6 +128,29 @@ describe("the tab strip", () => {
     await key("Delete");
     expect(names()).toEqual(["b.go", "c.go"]);
     expect(document.activeElement).toBe(selected());
+  });
+});
+
+describe("the tab strip's insights", () => {
+  test("a pin and each close are counted; an unpin isn't", async () => {
+    const insights = recordInsights();
+    view = await mount(<Harness initial={open("a.go", "b.go", "c.go")} />);
+    await click(button("Pin b.go"));
+    await click(button("Unpin b.go"));
+    await click(button("Close c.go"));
+    await mouse(tab("a.go"), "auxclick", {button: 1});
+    expect(await insights.events()).toEqual([{name: "file.tab_pin"}, {name: "file.tab_close"}, {name: "file.tab_close"}]);
+    insights.stop();
+  });
+
+  test("a file opened counts by how it shows", () => {
+    expect(openedAs("main.go", false)).toBe("text");
+    expect(openedAs("README.md", false)).toBe("markdown");
+    expect(openedAs("shot.png", false)).toBe("image");
+    expect(openedAs("doc.pdf", false)).toBe("pdf");
+    expect(openedAs("index.html", false)).toBe("html");
+    expect(openedAs("flow.mmd", false)).toBe("other");
+    expect(openedAs("README.md", true)).toBe("diff");
   });
 });
 

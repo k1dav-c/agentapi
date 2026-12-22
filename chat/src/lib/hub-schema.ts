@@ -166,6 +166,9 @@ export interface components {
             /** Format: date-time */
             last?: string;
         };
+        Batch: {
+            rows: components["schemas"]["Row"][];
+        };
         ChangedEvent: {
             /** Format: date-time */
             time: string;
@@ -406,6 +409,27 @@ export interface components {
             error: string;
             message: string;
         };
+        Event: {
+            /** @description The agent type it is about. */
+            agent?: components["schemas"]["InsightsAgent"];
+            /** @description phone or desktop, by the page's width and pointer. */
+            device?: components["schemas"]["InsightsDevice"];
+            /**
+             * Format: int64
+             * @description How long it took, in milliseconds, where the event has one.
+             */
+            duration_ms?: number;
+            /** @description A short code for the error, where the event has one. */
+            error?: components["schemas"]["InsightsErrorCode"];
+            /** @description The chat ran in the hub's frame (true) or on its own (false). */
+            framed?: boolean;
+            /** @description The event, one of the vocabulary's (lib/insights.Vocabulary). */
+            name: components["schemas"]["InsightsEventName"];
+            /** @description How it ended, where the event has one. */
+            result?: components["schemas"]["InsightsResult"];
+            /** @description Which kind, one of the values the event allows. */
+            variant?: string;
+        };
         Favorite: {
             id: string;
             text: string;
@@ -489,6 +513,7 @@ export interface components {
             drift: components["schemas"]["FleetDrift"];
             favorites: components["schemas"]["FavoritesBody"];
             heartbeat: components["schemas"]["HeartbeatEvent"];
+            insights: components["schemas"]["InsightsState"];
             instance: components["schemas"]["Instance"];
             instances: components["schemas"]["InstanceList"];
             limits: components["schemas"]["ChangedEvent"];
@@ -532,6 +557,173 @@ export interface components {
              * @constant
              */
             min_instance_version: "5.20.0";
+        };
+        /**
+         * InsightsAgent
+         * @example claude
+         * @enum {string}
+         */
+        InsightsAgent: "claude" | "codex" | "pi" | "agy" | "custom";
+        InsightsBody: {
+            /** @description The pages' events by device. */
+            devices: components["schemas"]["InsightsSplit"];
+            /** @description The hub takes insights. */
+            enabled: boolean;
+            /** @description The errors the pages showed and the calls that failed, most frequent first (at most 10). */
+            errors: components["schemas"]["InsightsErrorRow"][];
+            /** @description The pages' features by use, most used first. */
+            features: components["schemas"]["InsightsFeature"][];
+            /** @description The chat's events in the hub's frame (framed) or on its own (standalone). */
+            framing: components["schemas"]["InsightsSplit"];
+            /** @description What the instances saw of their agents: usage-limit stops, failed turns, errors, restarts, logins and failed updates. */
+            friction: components["schemas"]["InsightsFriction"][];
+            /** @description The first UTC day of the range, YYYY-MM-DD. */
+            from: string;
+            /** @description The dialogs opened in the range and how they ended, most opened first. */
+            funnels: components["schemas"]["InsightsFunnel"][];
+            /**
+             * @description The range asked for.
+             * @enum {string}
+             */
+            range: "7d" | "30d" | "90d";
+            /** @description The last UTC day of the range. */
+            to: string;
+            /**
+             * Format: int64
+             * @description How many events the pages recorded in the range.
+             */
+            total: number;
+            /** @description The pages' features nobody used in the range, from the vocabulary. */
+            unused: components["schemas"]["InsightsUnused"][];
+            /** @description How long approvals, questions and plans waited for an answer, by kind, then by the device that answered. */
+            waits: components["schemas"]["InsightsWait"][];
+        };
+        /**
+         * InsightsDevice
+         * @example phone
+         * @enum {string}
+         */
+        InsightsDevice: "phone" | "desktop";
+        /**
+         * InsightsErrorCode
+         * @example network
+         * @enum {string}
+         */
+        InsightsErrorCode: "network" | "refused" | "server" | "conflict" | "not_signed_in" | "too_large" | "busy" | "login" | "download" | "verify" | "install" | "restart" | "unsupported" | "other";
+        InsightsErrorRow: {
+            /** Format: int64 */
+            count: number;
+            error?: components["schemas"]["InsightsErrorCode"];
+            name: string;
+            surface: components["schemas"]["InsightsSurface"];
+            variant?: string;
+        };
+        /**
+         * InsightsEventName
+         * @example composer.send
+         * @enum {string}
+         */
+        InsightsEventName: "composer.send" | "composer.steer" | "composer.attach" | "file.open" | "file.tab_pin" | "file.tab_close" | "preview.open" | "changes.open" | "changes.draft" | "changes.commit" | "diff.note_add" | "terminal.open" | "terminal.paste" | "settings.change" | "sessions.resume" | "copy.markdown" | "usage.open" | "request.answer" | "hub.open_agent" | "hub.update" | "hub.agent_update" | "hub.dispatch_start" | "hub.filter" | "hub.group" | "hub.pin" | "hub.trends_range" | "hub.trends_by" | "hub.limits_expand" | "hub.card_fold" | "hub.push_enable" | "hub.settings_tab" | "hub.insights_range" | "dialog.open" | "dialog.end" | "error.shown" | "request.wait" | "agent.limit_stop" | "agent.turn_failed" | "agent.error" | "agent.restart" | "agent.login_required" | "instance.update" | "agent_cli.update";
+        InsightsFeature: {
+            /** Format: int64 */
+            count: number;
+            /** Format: int64 */
+            desktop: number;
+            name: string;
+            /** Format: int64 */
+            phone: number;
+            surface: components["schemas"]["InsightsSurface"];
+        };
+        InsightsFriction: {
+            /** Format: int64 */
+            count: number;
+            error?: components["schemas"]["InsightsErrorCode"];
+            name: string;
+            variant?: string;
+        };
+        InsightsFunnel: {
+            /** Format: int64 */
+            cancelled: number;
+            dialog: string;
+            /** Format: int64 */
+            done: number;
+            /** Format: int64 */
+            failed: number;
+            /** Format: int64 */
+            opened: number;
+        };
+        InsightsPost: {
+            /** @description The events since the page last sent, each one of the vocabulary's with only the properties it allows. */
+            events: components["schemas"]["Event"][];
+        };
+        /**
+         * InsightsResult
+         * @example done
+         * @enum {string}
+         */
+        InsightsResult: "done" | "cancel" | "error" | "approve" | "deny" | "answer";
+        InsightsSplit: {
+            /** Format: int64 */
+            desktop?: number;
+            /** Format: int64 */
+            framed?: number;
+            /** Format: int64 */
+            phone?: number;
+            /** Format: int64 */
+            standalone?: number;
+            /** Format: int64 */
+            unknown: number;
+        };
+        InsightsState: {
+            /** @description The hub takes insights; off, pages stop sending them. */
+            enabled: boolean;
+            /**
+             * Format: date-time
+             * @description When the hub sent the event.
+             */
+            time?: string;
+        };
+        /**
+         * InsightsSurface
+         * @example chat
+         * @enum {string}
+         */
+        InsightsSurface: "chat" | "hub" | "instance";
+        InsightsSwitch: {
+            /** @description Take insights (the default), or not: off, the hub and its instances drop them, and pages stop sending. */
+            enabled: boolean;
+        };
+        InsightsUnused: {
+            name: string;
+            surface: components["schemas"]["InsightsSurface"];
+        };
+        /** @description The insights' vocabulary (lib/insights.Vocabulary): each event's surfaces, results, variants, and whether it takes an error code or a duration. The page's generated types have it (insightsVocabulary). */
+        InsightsVocabulary: Record<string, never>;
+        InsightsWait: {
+            /** Format: int64 */
+            answer: number;
+            /** Format: int64 */
+            approve: number;
+            /**
+             * @description all, or the device of the chat that answered (unknown: another client, or one that didn't say).
+             * @enum {string}
+             */
+            by: "all" | "phone" | "desktop" | "unknown";
+            /**
+             * Format: int64
+             * @description Withdrawn or expired before an answer.
+             */
+            cancel: number;
+            /** Format: int64 */
+            count: number;
+            /** Format: int64 */
+            deny: number;
+            /** @enum {string} */
+            kind: "approval" | "question" | "plan";
+            /** Format: int64 */
+            p50_ms: number;
+            /** Format: int64 */
+            p90_ms: number;
         };
         Instance: {
             agent_type: string;
@@ -932,6 +1124,31 @@ export interface components {
              */
             ended_devices: number;
         };
+        Row: {
+            agent?: components["schemas"]["InsightsAgent"];
+            /** @description How many durations fell in each bucket (lib/insights.BucketBounds), when the event has one. */
+            buckets?: number[] | null;
+            /** Format: int64 */
+            count: number;
+            /** @description The UTC day, YYYY-MM-DD. */
+            day: string;
+            device?: components["schemas"]["InsightsDevice"];
+            error?: components["schemas"]["InsightsErrorCode"];
+            /**
+             * @description framed in the hub, standalone, or missing when unknown.
+             * @enum {string}
+             */
+            framed?: "framed" | "standalone";
+            name: components["schemas"]["InsightsEventName"];
+            result?: components["schemas"]["InsightsResult"];
+            /**
+             * Format: int64
+             * @description The durations' sum, in milliseconds.
+             */
+            sum_ms?: number;
+            surface: components["schemas"]["InsightsSurface"];
+            variant?: string;
+        };
         SessionBody: {
             authenticated: boolean;
         };
@@ -1283,3 +1500,52 @@ export const hubLimits = {
   max_providers: 50,
   min_instance_version: "5.20.0",
 } as const satisfies components["schemas"]["HubLimits"];
+
+// insightsVocabulary is InsightsVocabulary's x-vocabulary: each insights
+// event's surfaces, results and variants, and whether it takes an error
+// code or a duration (lib/insights.Vocabulary).
+export const insightsVocabulary = {
+  "agent.error": {"surfaces":["instance"],"results":[],"variants":["error","warning"],"errors":false,"duration":false},
+  "agent.limit_stop": {"surfaces":["instance"],"results":[],"variants":[],"errors":false,"duration":false},
+  "agent.login_required": {"surfaces":["instance"],"results":[],"variants":[],"errors":false,"duration":false},
+  "agent.restart": {"surfaces":["instance"],"results":[],"variants":["restarting","exited","failed"],"errors":false,"duration":false},
+  "agent.turn_failed": {"surfaces":["instance"],"results":[],"variants":[],"errors":false,"duration":false},
+  "agent_cli.update": {"surfaces":["instance"],"results":["done","error"],"variants":[],"errors":true,"duration":false},
+  "changes.commit": {"surfaces":["chat"],"results":[],"variants":["commit","pr"],"errors":false,"duration":false},
+  "changes.draft": {"surfaces":["chat"],"results":["done","error"],"variants":["commit","pr"],"errors":true,"duration":false},
+  "changes.open": {"surfaces":["chat"],"results":[],"variants":[],"errors":false,"duration":false},
+  "composer.attach": {"surfaces":["chat"],"results":["done","error"],"variants":["image","file"],"errors":true,"duration":false},
+  "composer.send": {"surfaces":["chat"],"results":["done","error"],"variants":["direct","queued"],"errors":true,"duration":false},
+  "composer.steer": {"surfaces":["chat"],"results":["done","error"],"variants":[],"errors":true,"duration":false},
+  "copy.markdown": {"surfaces":["chat"],"results":[],"variants":[],"errors":false,"duration":false},
+  "dialog.end": {"surfaces":["chat","hub"],"results":["done","cancel","error"],"variants":["add_account","join_hub","webhook","earlier_sessions","terminal_paste","hub_add_instance","hub_dispatch","hub_settings","hub_wrapped","hub_agent_update","hub_update"],"errors":true,"duration":false},
+  "dialog.open": {"surfaces":["chat","hub"],"results":[],"variants":["add_account","join_hub","webhook","earlier_sessions","terminal_paste","hub_add_instance","hub_dispatch","hub_settings","hub_wrapped","hub_agent_update","hub_update"],"errors":false,"duration":false},
+  "diff.note_add": {"surfaces":["chat"],"results":[],"variants":[],"errors":false,"duration":false},
+  "error.shown": {"surfaces":["chat","hub"],"results":[],"variants":["toast","banner"],"errors":true,"duration":false},
+  "file.open": {"surfaces":["chat"],"results":[],"variants":["text","markdown","image","pdf","html","diff","other"],"errors":false,"duration":false},
+  "file.tab_close": {"surfaces":["chat"],"results":[],"variants":[],"errors":false,"duration":false},
+  "file.tab_pin": {"surfaces":["chat"],"results":[],"variants":[],"errors":false,"duration":false},
+  "hub.agent_update": {"surfaces":["hub"],"results":["done","error"],"variants":[],"errors":true,"duration":false},
+  "hub.card_fold": {"surfaces":["hub"],"results":[],"variants":["fold","unfold"],"errors":false,"duration":false},
+  "hub.dispatch_start": {"surfaces":["hub"],"results":["done","error"],"variants":[],"errors":true,"duration":false},
+  "hub.filter": {"surfaces":["hub"],"results":[],"variants":["all","needs-you","working","unread","offline","agent"],"errors":false,"duration":false},
+  "hub.group": {"surfaces":["hub"],"results":[],"variants":["set","clear"],"errors":false,"duration":false},
+  "hub.insights_range": {"surfaces":["hub"],"results":[],"variants":["7d","30d","90d"],"errors":false,"duration":false},
+  "hub.limits_expand": {"surfaces":["hub"],"results":[],"variants":[],"errors":false,"duration":false},
+  "hub.open_agent": {"surfaces":["hub"],"results":[],"variants":[],"errors":false,"duration":false},
+  "hub.pin": {"surfaces":["hub"],"results":[],"variants":["pin","unpin"],"errors":false,"duration":false},
+  "hub.push_enable": {"surfaces":["hub"],"results":["done","cancel","error"],"variants":[],"errors":true,"duration":false},
+  "hub.settings_tab": {"surfaces":["hub"],"results":[],"variants":["favorites","providers","github","machines","devices","insights"],"errors":false,"duration":false},
+  "hub.trends_by": {"surfaces":["hub"],"results":[],"variants":["agent","machine","provider","model","group"],"errors":false,"duration":false},
+  "hub.trends_range": {"surfaces":["hub"],"results":[],"variants":["7d","30d","90d","month","year"],"errors":false,"duration":false},
+  "hub.update": {"surfaces":["hub"],"results":["done","error"],"variants":["one","all"],"errors":true,"duration":false},
+  "instance.update": {"surfaces":["instance"],"results":["done","error"],"variants":[],"errors":true,"duration":false},
+  "preview.open": {"surfaces":["chat"],"results":[],"variants":["pdf","html","mermaid"],"errors":false,"duration":false},
+  "request.answer": {"surfaces":["chat"],"results":["approve","deny","answer","error"],"variants":["approval","question","plan"],"errors":true,"duration":false},
+  "request.wait": {"surfaces":["instance"],"results":["approve","deny","answer","cancel"],"variants":["approval","question","plan"],"errors":false,"duration":true},
+  "sessions.resume": {"surfaces":["chat"],"results":["done","error"],"variants":["resume","fork"],"errors":true,"duration":false},
+  "settings.change": {"surfaces":["chat"],"results":["done","error"],"variants":["model","effort","permission_mode","provider","account"],"errors":true,"duration":false},
+  "terminal.open": {"surfaces":["chat"],"results":[],"variants":[],"errors":false,"duration":false},
+  "terminal.paste": {"surfaces":["chat"],"results":[],"variants":["key","dialog"],"errors":false,"duration":false},
+  "usage.open": {"surfaces":["chat"],"results":[],"variants":[],"errors":false,"duration":false},
+} as const;

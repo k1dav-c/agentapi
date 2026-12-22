@@ -21,6 +21,11 @@ const (
 	// EventWebhookTest is sent on request (POST /webhook/test, agentapi
 	// hub join), whatever the events chosen.
 	EventWebhookTest = "webhook.test"
+	// EventInsightsBatch carries an instance's insights (lib/insights.Batch)
+	// to its hub every few minutes. It goes only to a webhook that sends
+	// instance.* events with a secret (a hub's), whatever the events
+	// chosen; the hub answers whether it takes them (insights.BatchAnswer).
+	EventInsightsBatch = "insights.batch"
 )
 
 // The headers of a webhook delivery.

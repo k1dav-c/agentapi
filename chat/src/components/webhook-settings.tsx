@@ -8,6 +8,7 @@ import {Button} from "./ui/button";
 import type {WebhookChange, WebhookConfig, WebhookTest} from "@/lib/chat-api";
 import {getErrorMessage} from "@/lib/error-utils";
 import {useAction} from "@/lib/use-action";
+import {useDialogFunnel} from "@/lib/insights-dialog";
 import {WEBHOOK_EVENT_GROUPS, otherPatterns, patternsFor, selectedGroups} from "@/lib/webhook-events";
 
 const inputClass = "h-8 w-full rounded-md border bg-card px-2.5 text-sm outline-none focus:ring-2 focus:ring-ring";
@@ -56,6 +57,8 @@ export function WebhookSettings({active}: {active: boolean}) {
   const {busy: saving, run} = useAction();
   const [testing, setTesting] = useState(false);
   const [test, setTest] = useState<WebhookTest | null>(null);
+  // The tab is the webhook's dialog for the insights: done once saved.
+  const funnel = useDialogFunnel("webhook", active);
 
   const load = useCallback(async () => {
     setError("");
@@ -107,7 +110,14 @@ export function WebhookSettings({active}: {active: boolean}) {
     else if (form.secret) change.secret = form.secret;
     await run(
       async () => {
-        const next = await updateWebhook(change);
+        let next: WebhookConfig;
+        try {
+          next = await updateWebhook(change);
+        } catch (failure) {
+          funnel.failed(failure);
+          throw failure;
+        }
+        funnel.done();
         setConfig(next);
         setForm(formOf(next));
         setTest(null);

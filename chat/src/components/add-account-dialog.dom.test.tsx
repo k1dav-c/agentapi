@@ -3,7 +3,9 @@ import type {CreatedAccount} from "@/lib/chat-api";
 import {ApiError} from "@/lib/http";
 import {withDOM} from "@/test/dom";
 import {button, click, mount, settle} from "@/test/render";
-import {AddAccountForm} from "./add-account-dialog";
+import {AddAccountDialog, AddAccountForm} from "./add-account-dialog";
+import {useDialogFunnel} from "@/lib/insights-dialog";
+import {recordInsights} from "@/test/insights";
 import {Dialog} from "./ui/dialog";
 
 withDOM();
@@ -28,7 +30,7 @@ async function form({busy = false, create = async () => made("account-2"), switc
   const log = {created: 0, switched: [] as string[], closed: 0};
   const view = await mount(
     <Dialog open>
-      <AddAccountForm
+      <FunneledForm
         agentName="Claude Code"
         busy={busy}
         onCreate={() => {
@@ -45,6 +47,12 @@ async function form({busy = false, create = async () => made("account-2"), switc
   );
   unmount = view.unmount;
   return {container: view.container, log};
+}
+
+// The form with the dialog's funnel, as AddAccountDialog gives it.
+function FunneledForm(props: Omit<Parameters<typeof AddAccountForm>[0], "funnel">) {
+  const funnel = useDialogFunnel("add_account", true);
+  return <AddAccountForm {...props} funnel={funnel} />;
 }
 
 describe("AddAccountForm", () => {
@@ -98,5 +106,39 @@ describe("AddAccountForm", () => {
     await settle();
     expect(log.created).toBe(1);
     expect(log.switched).toEqual(["account-2", "account-2"]);
+  });
+});
+
+describe("the Add account dialog's funnel", () => {
+  const opened = {name: "dialog.open", variant: "add_account"};
+
+  test("done once the account is made", async () => {
+    const insights = recordInsights();
+    const {container} = await form();
+    await click(button(container, "Add and sign in"));
+    await settle();
+    expect(await insights.events()).toEqual([opened, {name: "dialog.end", variant: "add_account", result: "done"}]);
+    insights.stop();
+  });
+
+  test("an error with its code when the server refuses", async () => {
+    const insights = recordInsights();
+    const {container} = await form({create: () => Promise.reject(new ApiError("exists", 409))});
+    await click(button(container, "Add and sign in"));
+    await settle();
+    expect(await insights.events()).toEqual([opened, {name: "dialog.end", variant: "add_account", result: "error", error: "conflict"}]);
+    insights.stop();
+  });
+
+  test("cancelled when the dialog closes without an account", async () => {
+    const insights = recordInsights();
+    const dialog = (open: boolean) => (
+      <AddAccountDialog open={open} onOpenChange={() => {}} agentName="Claude Code" busy={false} onCreate={async () => made("account-2")} onSwitch={async () => {}} />
+    );
+    const view = await mount(dialog(true));
+    unmount = view.unmount;
+    await view.rerender(dialog(false));
+    expect(await insights.events()).toEqual([opened, {name: "dialog.end", variant: "add_account", result: "cancel"}]);
+    insights.stop();
   });
 });

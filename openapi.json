@@ -698,6 +698,50 @@
         },
         "type": "object"
       },
+      "Event": {
+        "additionalProperties": false,
+        "properties": {
+          "agent": {
+            "$ref": "#/components/schemas/InsightsAgent",
+            "description": "The agent type it is about."
+          },
+          "device": {
+            "$ref": "#/components/schemas/InsightsDevice",
+            "description": "phone or desktop, by the page's width and pointer."
+          },
+          "duration_ms": {
+            "description": "How long it took, in milliseconds, where the event has one.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "error": {
+            "$ref": "#/components/schemas/InsightsErrorCode",
+            "description": "A short code for the error, where the event has one."
+          },
+          "framed": {
+            "description": "The chat ran in the hub's frame (true) or on its own (false).",
+            "type": "boolean"
+          },
+          "name": {
+            "$ref": "#/components/schemas/InsightsEventName",
+            "description": "The event, one of the vocabulary's (lib/insights.Vocabulary)."
+          },
+          "result": {
+            "$ref": "#/components/schemas/InsightsResult",
+            "description": "How it ended, where the event has one."
+          },
+          "variant": {
+            "description": "Which kind, one of the values the event allows.",
+            "maxLength": 32,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
       "FileContentResponseBody": {
         "additionalProperties": false,
         "properties": {
@@ -1122,6 +1166,155 @@
           "usd"
         ],
         "type": "object"
+      },
+      "InsightsAgent": {
+        "enum": [
+          "agy",
+          "claude",
+          "codex",
+          "custom",
+          "pi"
+        ],
+        "example": "claude",
+        "title": "InsightsAgent",
+        "type": "string"
+      },
+      "InsightsDevice": {
+        "enum": [
+          "desktop",
+          "phone"
+        ],
+        "example": "phone",
+        "title": "InsightsDevice",
+        "type": "string"
+      },
+      "InsightsErrorCode": {
+        "enum": [
+          "busy",
+          "conflict",
+          "download",
+          "install",
+          "login",
+          "network",
+          "not_signed_in",
+          "other",
+          "refused",
+          "restart",
+          "server",
+          "too_large",
+          "unsupported",
+          "verify"
+        ],
+        "example": "network",
+        "title": "InsightsErrorCode",
+        "type": "string"
+      },
+      "InsightsEventName": {
+        "enum": [
+          "agent.error",
+          "agent.limit_stop",
+          "agent.login_required",
+          "agent.restart",
+          "agent.turn_failed",
+          "agent_cli.update",
+          "changes.commit",
+          "changes.draft",
+          "changes.open",
+          "composer.attach",
+          "composer.send",
+          "composer.steer",
+          "copy.markdown",
+          "dialog.end",
+          "dialog.open",
+          "diff.note_add",
+          "error.shown",
+          "file.open",
+          "file.tab_close",
+          "file.tab_pin",
+          "hub.agent_update",
+          "hub.card_fold",
+          "hub.dispatch_start",
+          "hub.filter",
+          "hub.group",
+          "hub.insights_range",
+          "hub.limits_expand",
+          "hub.open_agent",
+          "hub.pin",
+          "hub.push_enable",
+          "hub.settings_tab",
+          "hub.trends_by",
+          "hub.trends_range",
+          "hub.update",
+          "instance.update",
+          "preview.open",
+          "request.answer",
+          "request.wait",
+          "sessions.resume",
+          "settings.change",
+          "terminal.open",
+          "terminal.paste",
+          "usage.open"
+        ],
+        "example": "composer.send",
+        "title": "InsightsEventName",
+        "type": "string"
+      },
+      "InsightsRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "example": "https://example.com/schemas/InsightsRequestBody.json",
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "events": {
+            "description": "The events since the page last sent: each one of the vocabulary's (lib/insights), with only the properties it allows; never text.",
+            "items": {
+              "$ref": "#/components/schemas/Event"
+            },
+            "maxItems": 200,
+            "type": "array"
+          }
+        },
+        "required": [
+          "events"
+        ],
+        "type": "object"
+      },
+      "InsightsResponseBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "example": "https://example.com/schemas/InsightsResponseBody.json",
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "enabled": {
+            "description": "This instance keeps insights: its webhook goes to a hub that takes them. Off, it dropped the events, and the page stops sending.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "type": "object"
+      },
+      "InsightsResult": {
+        "enum": [
+          "answer",
+          "approve",
+          "cancel",
+          "deny",
+          "done",
+          "error"
+        ],
+        "example": "done",
+        "title": "InsightsResult",
+        "type": "string"
       },
       "InterruptResponseBody": {
         "additionalProperties": false,
@@ -5982,6 +6175,65 @@
         "summary": "Post handoff reply"
       }
     },
+    "/insights": {
+      "post": {
+        "description": "Takes the chat's usage events: which features it used and how its dialogs ended, by device and whether it ran in the hub's frame, never text. The instance counts them by day and sends the counts to its hub with the next insights.batch (every 5 minutes); without a hub, or when the hub's insights are off, it drops them and answers `enabled: false`. Returns 400 for an event or property outside the vocabulary.",
+        "operationId": "post-insights",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InsightsRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InsightsResponseBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Record what the chat was used for"
+      }
+    },
     "/interrupt": {
       "post": {
         "description": "Stops the turn the agent is working on. For agents with the interrupt capability.",
@@ -6745,6 +6997,15 @@
             "required": true,
             "schema": {
               "description": "Request identifier.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The answering chat's device and frame, as <phone|desktop>,<framed|standalone>, for the insights' request.wait; optional.",
+            "in": "header",
+            "name": "X-Tendyard-Client",
+            "schema": {
+              "description": "The answering chat's device and frame, as <phone|desktop>,<framed|standalone>, for the insights' request.wait; optional.",
               "type": "string"
             }
           }
