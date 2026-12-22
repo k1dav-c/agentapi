@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v6.5.0
 
 ### Upgrading
 
