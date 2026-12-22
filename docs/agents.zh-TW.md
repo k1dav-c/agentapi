@@ -348,8 +348,8 @@ Ctrl 和 Alt 按鈕會按住修飾鍵，套用到下一個輸入的按鍵。**Pa
 - `DELETE /limit` 忽略這次停止，讓排隊中的訊息在 agent 能接收時就送出。
 - `--auto-continue` 會為每次有重置時間的停止排定繼續。繼續的回合又因用量限制停下時，會再排定
   一次。
-- `--account-auto-switch` 則會把 Claude Code 或 Codex 換到你的下一個[帳號](#帳號)，並在那裡
-  繼續這個回合。
+- 有另一個已登入且未受限制的[帳號](#帳號)時，Tendyard 會改把 Claude Code 或 Codex 換到那個帳號，並在那裡
+  繼續這個回合。`--account-auto-switch=false` 可以關閉。
 
 使用 `--state-db` 時停止狀態會保留，所以 Tendyard 重新啟動後，排定的繼續仍會送出。在聊天介面中，
 停止狀態是輸入框上方的一張卡片，顯示重置時間，以及 **Continue at reset**、**Continue now** 和
@@ -386,7 +386,8 @@ agentapi account list
 並回報 agent 目前使用的帳號（`settings.account`）。`POST /accounts` 帶 `{"name": "work"}` 會像
 `agentapi account add` 一樣為伺服器的 agent 建立帳號，並回傳這個帳號、它共用了什麼，以及讓它登入的
 指令，但不會切換過去。名稱不合規則或 agent 沒有帳號功能時回傳 400，帳號已存在（包括 `default`）時
-回傳 409。`PUT /settings` 帶 `{"account": "work"}`
+回傳 409。不帶 `name` 時會自動取名為 `account-<n>`，`options.accounts` 的 `title` 則是它登入的是誰；先前這樣建立但從未
+登入的帳號會直接回傳，不會再建一個。`PUT /settings` 帶 `{"account": "work"}`
 會在那個帳號、同一個工作階段上重新啟動 agent，和重新啟動一樣，對話會保留。回合或壓縮進行中時回傳
 409；同一個請求不能同時切換帳號和供應商（400）。帳號和其他設定一起保存，所以使用 `--state-db` 時，Tendyard 重新啟動後
 會用它啟動；你移除的帳號會改用 `default`，並
@@ -396,15 +397,26 @@ agentapi account list
 切換一被接受，狀態就會回報要切換過去的帳號。切換後，
 context 彈出視窗中的用量限制會在 agent 回報後顯示新帳號的。
 
-在聊天介面中，Claude Code 和 Codex 的模型選單有 Account 區塊。有一個以上的帳號時會列出它們，
+如果回合是因為[用量限制](#達到用量限制時)而停下，切換帳號後，agent 準備好就會在新帳號上繼續；帳號
+需要登入時，則在登入後繼續。要換過去的帳號也受限制時，回合會繼續等待。受限制的帳號只要
+agent 又能回答，就不再算受限制。
+
+每個帳號也會列出登入的是誰（`identity`：電子郵件地址、方案，以及已知的組織或 workspace）。這是從 agent
+自己的檔案讀出來的，不必先用那個帳號執行過 agent。同一個 ChatGPT workspace 的兩個使用者各有自己的
+限制；兩個帳號登入的是同一個 workspace 的同一個使用者時，則共用一份限制，互相切換沒有用：排在後面的帳號會有
+`same_as`，選單也會顯示 **Same login as** 和另一個帳號的名稱。這很容易發生，因為瀏覽器會沿用已登入的
+使用者。所以新增的帳號一登入，Tendyard 就會檢查：重複時，`login_required` 會說明和哪個帳號相同並請你
+重新登入，等你登入另一個使用者後才啟動 agent。請在無痕視窗開啟登入連結。
+
+在聊天介面中，Claude Code 和 Codex 的模型選單有 Account 區塊。有一個以上的帳號時會列出它們和各自登入的是誰，
 標示尚未登入或受限制的帳號，以及限制結束的時間；不是 `default` 時，選單按鈕也會顯示帳號名稱。
 **Add account…** 可以再建立一個（見[模型選單](chat-ui.zh-TW.md#模型選單可選擇模型推理強度與供應商)）。
 
-使用 `--account-auto-switch`（或設定檔中的 `account-auto-switch: true`）時，一個帳號的
-[用量限制](#達到用量限制時)不會讓工作停下。Tendyard 會記住這個帳號在重置前受到限制（agent 沒說
+有一個以上已登入的帳號時，一個帳號的[用量限制](#達到用量限制時)不會讓工作停下，除非用
+`--account-auto-switch=false`（或設定檔中的 `account-auto-switch: false`）關閉。Tendyard 會記住這個帳號在重置前受到限制（agent 沒說
 何時重置時為一小時；使用 `--state-db` 時會保存），再依 `default`、其餘依名稱的順序，從它之後找
-下一個已登入且未受限制的帳號，在同一個工作階段上啟動 agent，並在那裡繼續回合。對話中的警告會說明哪個帳號達到限制、由哪個帳號接手。沒有可用的帳號時，停止狀態
-維持原樣，`--auto-continue` 照常適用。
+下一個已登入、登入的是別人且未受限制的帳號，在同一個工作階段上啟動 agent，並在那裡繼續回合。對話中的警告會說明哪個帳號達到限制、由哪個帳號接手。沒有可用的帳號時，停止狀態
+維持原樣，`--auto-continue` 照常適用；另一個帳號是同一個登入時，警告會說明。
 
 <a id="暫時性的-api-錯誤"></a>
 

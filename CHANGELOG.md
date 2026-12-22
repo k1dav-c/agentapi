@@ -1,5 +1,39 @@
 # Changelog
 
+## Unreleased
+
+### Upgrading
+
+- `--account-auto-switch` is on by default. A usage limit moves Claude Code or Codex to your next
+  signed-in account and continues the turn there. With one account nothing changes.
+  `--account-auto-switch=false`, or `account-auto-switch: false` in the config file, keeps the turn
+  waiting as before.
+
+### Features
+
+- Each account says who it is signed in as: the email address, the plan, and the organization or
+  workspace when known, in the model menu, `GET /settings` (`options.accounts[].identity`) and
+  `agentapi account list`. It comes from the agent's own files, so an account shows it before the
+  agent ran on it.
+- An account signed in as the same user of the same workspace as another is marked **Same login as**
+  it (`same_as`): the two share one usage limit. The automatic switch passes over such an account,
+  and a warning says so when no other is left.
+
+- **Add account…** asks for no name: **Add and sign in** creates the account, switches to it and
+  leads to its login, and the menu calls it by the email address it is signed in as (`title`).
+  `POST /accounts` and `agentapi account add` work without a name too.
+- Signing an added account in as the same user as another one is noticed at once: the login card says
+  whose login it is and asks for another, and the agent doesn't start on the duplicate.
+
+### Bug fixes
+
+- Switching the account after a usage limit stopped a turn (the model menu, `PUT /settings
+  {"account"}`) continues the turn on the new account, after its login if it needs one. The turn was
+  dropped without a word. An account that is limited too leaves the turn waiting.
+- An account whose agent answers again, or that was signed in as someone else, no longer counts as
+  limited. It stayed marked until the reset, or for an hour without one, and
+  `--account-auto-switch` passed over it.
+
 ## v6.2.1
 
 ### Bug fixes

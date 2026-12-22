@@ -66,7 +66,7 @@ func TestNative_SettingsAccountRelaunchAndRestore(t *testing.T) {
 	var got httpapi.SettingsResponse
 	require.Equal(t, http.StatusOK, n.do(http.MethodGet, "/settings", nil, &got.Body))
 	assert.Equal(t, "default", got.Body.Settings.Account)
-	assert.Equal(t, []native.AccountOption{{Name: "default", SignedIn: true}, {Name: "work", SignedIn: true}}, got.Body.Options.Accounts)
+	assert.Equal(t, []native.AccountOption{{Name: "default", Title: "default", SignedIn: true}, {Name: "work", Title: "work", SignedIn: true}}, got.Body.Options.Accounts)
 
 	code, _ := n.send("remember 7", "")
 	require.Equal(t, http.StatusOK, code)
@@ -147,7 +147,7 @@ func TestAccounts_CreateAddsAnAccountSettingsList(t *testing.T) {
 	var created httpapi.CreateAccountResponse
 	require.Equal(t, http.StatusCreated, n.do(http.MethodPost, "/accounts", map[string]any{"name": "side.project_2"}, &created.Body))
 	dir := acc.Dir("side.project_2")
-	assert.Equal(t, native.AccountOption{Name: "side.project_2"}, created.Body.Account, "not signed in")
+	assert.Equal(t, native.AccountOption{Name: "side.project_2", Title: "side.project_2"}, created.Body.Account, "not signed in")
 	assert.Equal(t, dir, created.Body.Dir)
 	assert.Equal(t, "CLAUDE_CONFIG_DIR="+dir+" claude auth login", created.Body.LoginCommand)
 	assert.Contains(t, created.Body.Shared, "projects")
@@ -162,9 +162,9 @@ func TestAccounts_CreateAddsAnAccountSettingsList(t *testing.T) {
 	require.Equal(t, http.StatusOK, n.do(http.MethodGet, "/settings", nil, &got.Body))
 	assert.Equal(t, "default", got.Body.Settings.Account)
 	assert.Equal(t, []native.AccountOption{
-		{Name: "default", SignedIn: true},
-		{Name: "side.project_2"},
-		{Name: "work", SignedIn: true},
+		{Name: "default", Title: "default", SignedIn: true},
+		{Name: "side.project_2", Title: "side.project_2"},
+		{Name: "work", Title: "work", SignedIn: true},
 	}, got.Body.Options.Accounts)
 
 	// Once more, or default: it exists.
@@ -183,13 +183,12 @@ func TestAccounts_CreateRefusesNamesOutsideTheAccounts(t *testing.T) {
 	home, err := os.UserHomeDir()
 	require.NoError(t, err)
 	for _, name := range []string{
-		"", ".", "..", "../x", "../../../.ssh", "..%2f..%2fx", "a/b", "/tmp/x", `..\x`, ".claude", "-rf", "a b",
+		".", "..", "../x", "../../../.ssh", "..%2f..%2fx", "a/b", "/tmp/x", `..\x`, ".claude", "-rf", "a b",
 		"x\x00y", "work/../../x", "~", "ä", strings.Repeat("a", 65),
 	} {
 		assert.Equal(t, http.StatusBadRequest, n.do(http.MethodPost, "/accounts", map[string]any{"name": name}, nil), "%q", name)
 	}
-	// A body without a name, or with another type, doesn't fit the schema.
-	assert.Equal(t, http.StatusUnprocessableEntity, n.do(http.MethodPost, "/accounts", map[string]any{}, nil))
+	// A name of another type doesn't fit the schema.
 	assert.Equal(t, http.StatusUnprocessableEntity, n.do(http.MethodPost, "/accounts", map[string]any{"name": 7}, nil))
 
 	// Nothing besides work, in the accounts or around them.
@@ -204,6 +203,29 @@ func TestAccounts_CreateRefusesNamesOutsideTheAccounts(t *testing.T) {
 		names = append(names, e.Name())
 	}
 	assert.ElementsMatch(t, []string{".agentapi", ".claude"}, names)
+}
+
+func TestAccounts_CreatePicksAName(t *testing.T) {
+	acc := scratchAccounts(t)
+	n := newNativeServerConfig(t, configurableAdapter, func(config *httpapi.ServerConfig) { config.Native.Accounts = acc })
+	var created httpapi.CreateAccountResponse
+	require.Equal(t, http.StatusCreated, n.do(http.MethodPost, "/accounts", map[string]any{}, &created.Body))
+	assert.Equal(t, native.AccountOption{Name: "account-2", Title: "account-2"}, created.Body.Account)
+
+	// Nobody signed it in: it is offered again.
+	require.Equal(t, http.StatusCreated, n.do(http.MethodPost, "/accounts", map[string]any{}, &created.Body))
+	assert.Equal(t, "account-2", created.Body.Account.Name)
+
+	// Signed in, it is called by its login, and the next is another.
+	require.NoError(t, os.WriteFile(filepath.Join(acc.Dir("account-2"), ".credentials.json"), []byte("{}"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(acc.Dir("account-2"), ".claude.json"), []byte(`{"oauthAccount":{"accountUuid":"u","emailAddress":"dev@example.com"}}`), 0o600))
+	require.Equal(t, http.StatusCreated, n.do(http.MethodPost, "/accounts", map[string]any{}, &created.Body))
+	assert.Equal(t, "account-3", created.Body.Account.Name)
+	var got httpapi.SettingsResponse
+	require.Equal(t, http.StatusOK, n.do(http.MethodGet, "/settings", nil, &got.Body))
+	require.Len(t, got.Body.Options.Accounts, 4)
+	assert.Equal(t, "account-2", got.Body.Options.Accounts[1].Name)
+	assert.Equal(t, "dev@example.com", got.Body.Options.Accounts[1].Title)
 }
 
 func TestAccounts_CreateWithoutAccounts(t *testing.T) {
@@ -242,7 +264,7 @@ func TestAccounts_SwitchToANewAccountWaitsForItsLoginAndBack(t *testing.T) {
 	require.Equal(t, http.StatusOK, n.do(http.MethodPut, "/settings", map[string]any{"account": "new"}, &got.Body))
 	assert.Equal(t, "new", got.Body.Settings.Account)
 	assert.Empty(t, got.Body.Options.Models, "the agent that knows them waits")
-	assert.Equal(t, []native.AccountOption{{Name: "default", SignedIn: true}, {Name: "new"}, {Name: "work", SignedIn: true}}, got.Body.Options.Accounts)
+	assert.Equal(t, []native.AccountOption{{Name: "default", Title: "default", SignedIn: true}, {Name: "new", Title: "new"}, {Name: "work", Title: "work", SignedIn: true}}, got.Body.Options.Accounts)
 
 	var status convstate.StatusChangeBody
 	n.do(http.MethodGet, "/status", nil, &status)

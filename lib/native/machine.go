@@ -574,7 +574,10 @@ func (c *Conversation) launch(ctx context.Context, fx fxLaunch) error {
 		// Closed first: the new agent opens the same session.
 		_ = fx.old.Close()
 	}
-	// Outside the lock: it links the account's directory.
+	// Outside the lock, as launchAccount: they read the accounts' files.
+	if err := c.duplicateLogin(fx.account); err != nil {
+		return c.step(evStartFailed{attempt: fx.attempt, err: err}).err
+	}
 	account := c.launchAccount(fx.account)
 	out := c.step(evCreate{attempt: fx.attempt, resume: fx.resume, account: account})
 	adapter := out.adapter
@@ -687,12 +690,13 @@ func (c *Conversation) onAccountsLocked(ev evAccounts, out *stepOut) {
 	next, ok := c.nextAccountLocked(ev.list, ev.from)
 	if !ok {
 		c.cfg.Logger.Info("A usage limit stopped the turn; no other account is signed in and free", "account", ev.from)
+		c.warnSameLoginLocked(ev.list, ev.from)
 		return
 	}
 	resume := c.restartResumeLocked()
 	// AgentAPI may stop: then nothing starts.
 	_ = c.autoReplaceLocked(ReasonAccountLimit, resume, func() {
-		c.switchedForLimitLocked(ev.stop, ev.from, next, resume)
+		c.switchedForLimitLocked(ev.list, ev.stop, ev.from, next, resume)
 	}, out)
 }
 

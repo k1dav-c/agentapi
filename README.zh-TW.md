@@ -100,8 +100,8 @@ Tendyard 在 [`k1dav-c/agentapi`](https://github.com/k1dav-c/agentapi) 開發；
   過期後，聊天介面會建議壓縮。
 - [登入](docs/agents.zh-TW.md#登入)缺少或過期時，系統暫停工作並顯示登入指令，登入後再啟動 agent。
 - [用量限制](docs/agents.zh-TW.md#達到用量限制時)會暫停佇列直到重設，也可選擇自動繼續停下的那一輪。
-  Claude Code 與 Codex 可以使用[多個帳號](docs/agents.zh-TW.md#帳號)，`--account-auto-switch`
-  會換到下一個帳號繼續這一輪。
+  Claude Code 與 Codex 可以使用[多個帳號](docs/agents.zh-TW.md#帳號)，
+  這時會自動換到下一個帳號繼續這一輪。
 - [暫時性 API 錯誤](docs/agents.zh-TW.md#暫時性的-api-錯誤)會在 30 秒、1 分鐘、2 分鐘後重試，之後每 5 分鐘一次，
   共 15 次，再處理下一則訊息。
 - 預設保存的狀態資料庫讓[對話能在重新啟動後保留](docs/agents.zh-TW.md#持久保存的工作階段)，agent 接回原工作階段；

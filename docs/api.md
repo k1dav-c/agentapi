@@ -644,7 +644,7 @@ default.
 | `GET /requests`, `GET /requests/{id}` | The requests the agent waits on (approvals, questions, plans) and the recently closed ones |
 | `POST /requests/{id}/respond` | Answer a request: `option_id`, or `answers` keyed by question, with optional `text` |
 | `GET /settings`, `PUT /settings` | The permission mode, model, reasoning effort, [model provider](providers.md) and [account](agents.md#accounts), with the values they can take (each provider's health of the last hour; whether each account is signed in, and when its usage limit resets); PUT changes the ones in its body. An account change starts the agent again on the same session (409 during a turn); while the agent waits for a login, only the account can change, and GET lists only the accounts |
-| `POST /accounts` | Create an [account](agents.md#accounts) for the agent (Claude Code, Codex), as `agentapi account add` does, without signing it in or switching to it: the account, what it shares and the command that signs it in (400 for an invalid name or an agent without accounts, 409 when it exists) |
+| `POST /accounts` | Create an [account](agents.md#accounts) for the agent (Claude Code, Codex), as `agentapi account add` does, without signing it in or switching to it: the account, what it shares and the command that signs it in (without a `name`, it picks one; 400 for an invalid name or an agent without accounts, 409 when it exists) |
 | `POST /compact` | Compact the agent's context (Codex, Pi) |
 | `POST /login/retry` | Check the agent's login again now, while `login_required` is reported (409 when no login is needed) |
 | `POST /limit/continue`, `DELETE /limit/continue` | Continue a turn stopped by a usage limit, now or at the reset; cancel a scheduled continuation |

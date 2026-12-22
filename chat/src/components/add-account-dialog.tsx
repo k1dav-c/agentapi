@@ -1,6 +1,6 @@
 "use client";
 
-import {useId, useState, type FormEvent} from "react";
+import {useState} from "react";
 import {CircleCheck, Info, LoaderCircle} from "lucide-react";
 import {Button} from "./ui/button";
 import {Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle} from "./ui/dialog";
@@ -8,17 +8,14 @@ import {CopyCommand} from "./copy-command";
 import type {CreatedAccount} from "@/lib/chat-api";
 import {getErrorMessage} from "@/lib/error-utils";
 import {ApiError} from "@/lib/http";
-import {accountNameError} from "@/lib/session-settings";
 
 export interface AddAccountProps {
   // The agent's name: Claude Code, Codex.
   agentName: string;
-  // The accounts there are, default among them.
-  existing: readonly string[];
   // The agent works on a turn: it can't switch accounts until it ends.
   busy: boolean;
-  // POST /accounts.
-  onCreate: (name: string) => Promise<CreatedAccount>;
+  // POST /accounts, which picks the account's name.
+  onCreate: () => Promise<CreatedAccount>;
   // PUT /settings {account}: the agent starts again on the account, and
   // waits for its login. It throws the server's refusal.
   onSwitch: (name: string) => Promise<void>;
@@ -26,8 +23,8 @@ export interface AddAccountProps {
 }
 
 // AddAccountDialog creates a subscription account for the agent from the
-// model menu (POST /accounts), then offers to switch to it, after which
-// the login card signs it in.
+// model menu (POST /accounts) and switches to it, after which the login card
+// signs it in. It asks for no name: the menu calls the account by its login.
 export function AddAccountDialog({open, onOpenChange, ...props}: Omit<AddAccountProps, "onClose"> & {open: boolean; onOpenChange: (open: boolean) => void}) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -40,38 +37,27 @@ export function AddAccountDialog({open, onOpenChange, ...props}: Omit<AddAccount
 }
 
 // The line that says a switch waits for the turn to end.
-const afterTurn = (name: string) => `The agent is working on a turn. Switch to ${name} from the Account section of this menu once it ends.`;
+const afterTurn = (name: string) => `The agent is working on a turn. Once it ends, pick ${name} in the Account section of this menu to sign it in.`;
 
-// AddAccountForm is the dialog's body: the name, then the account made.
-export function AddAccountForm({agentName, existing, busy, onCreate, onSwitch, onClose}: AddAccountProps) {
-  const [name, setName] = useState("");
+// AddAccountForm is the dialog's body: what an account is, then, when the
+// agent couldn't switch to the new one at once, the account made.
+export function AddAccountForm({agentName, busy, onCreate, onSwitch, onClose}: AddAccountProps) {
   const [created, setCreated] = useState<CreatedAccount | null>(null);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   // The switch was refused for a turn that started meanwhile.
   const [refused, setRefused] = useState(false);
-  const fieldId = useId();
-  const nameError = accountNameError(name, existing);
 
-  const create = async (event: FormEvent) => {
-    event.preventDefault();
-    if (!name || nameError || sending) return;
+  // Creates the account unless a try before did, and switches to it.
+  const add = async () => {
+    if (sending) return;
     setSending(true);
     setError("");
     try {
-      setCreated(await onCreate(name));
-    } catch (failure) {
-      setError(getErrorMessage(failure));
-    } finally {
-      setSending(false);
-    }
-  };
-
-  const switchTo = async (account: string) => {
-    setSending(true);
-    setError("");
-    try {
-      await onSwitch(account);
+      const account = created ?? await onCreate();
+      setCreated(account);
+      if (busy) return;
+      await onSwitch(account.account.name);
       onClose();
     } catch (failure) {
       if (failure instanceof ApiError && failure.status === 409) setRefused(true);
@@ -81,7 +67,7 @@ export function AddAccountForm({agentName, existing, busy, onCreate, onSwitch, o
     }
   };
 
-  if (created) {
+  if (created && !sending) {
     const account = created.account.name;
     const waits = busy || refused;
     return (
@@ -115,7 +101,7 @@ export function AddAccountForm({agentName, existing, busy, onCreate, onSwitch, o
             {waits ? "Done" : "Later"}
           </Button>
           {!waits && (
-            <Button type="button" onClick={() => void switchTo(account)} disabled={sending} className="min-h-10" autoFocus>
+            <Button type="button" onClick={() => void add()} disabled={sending} className="min-h-10" autoFocus>
               {sending && <LoaderCircle className="animate-spin" />}
               Switch and sign in
             </Button>
@@ -126,7 +112,7 @@ export function AddAccountForm({agentName, existing, busy, onCreate, onSwitch, o
   }
 
   return (
-    <form onSubmit={(event) => void create(event)} className="grid gap-4" noValidate>
+    <>
       <DialogHeader className="pr-6 text-left">
         <DialogTitle>Add a {agentName} account</DialogTitle>
         <DialogDescription>
@@ -134,38 +120,20 @@ export function AddAccountForm({agentName, existing, busy, onCreate, onSwitch, o
           history and settings with the others, so a session continues on any of them.
         </DialogDescription>
       </DialogHeader>
-      <div className="grid gap-1.5">
-        <label htmlFor={fieldId} className="text-sm font-medium">Name</label>
-        <input
-          id={fieldId}
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-          // The dialog's first field: Radix focuses it as it opens.
-          placeholder="work"
-          maxLength={80}
-          autoCapitalize="off"
-          autoCorrect="off"
-          autoComplete="off"
-          spellCheck={false}
-          enterKeyHint="done"
-          aria-invalid={nameError ? true : undefined}
-          aria-describedby={`${fieldId}-hint`}
-          className="h-10 w-full rounded-lg border bg-card px-3 font-mono text-base shadow-xs outline-none placeholder:text-muted-foreground/70 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40 aria-invalid:border-destructive sm:text-sm"
-        />
-        <span id={`${fieldId}-hint`} className={nameError ? "text-xs text-destructive" : "text-xs text-muted-foreground"} data-name-hint>
-          {nameError || "Letters, digits, '.', '_' and '-'; it names the account's directory."}
-        </span>
-      </div>
+      <p className="flex items-start gap-1.5 rounded-md bg-muted/60 px-2 py-1.5 text-xs text-muted-foreground" data-private-window>
+        <Info className="mt-px size-3.5 shrink-0" aria-hidden="true" />
+        Open the login link in a private window: your browser signs in as whoever it is signed in as already.
+      </p>
       {error && <p className="text-xs text-destructive" role="alert">{error}</p>}
       <DialogFooter className="gap-2 sm:gap-0">
         <Button type="button" variant="ghost" onClick={onClose} className="min-h-10">
           Cancel
         </Button>
-        <Button type="submit" disabled={!name || !!nameError || sending} className="min-h-10">
+        <Button type="button" onClick={() => void add()} disabled={sending} className="min-h-10" autoFocus>
           {sending && <LoaderCircle className="animate-spin" />}
-          Create account
+          {busy ? "Create account" : "Add and sign in"}
         </Button>
       </DialogFooter>
-    </form>
+    </>
   );
 }

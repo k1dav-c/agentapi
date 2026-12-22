@@ -113,9 +113,9 @@ func TestAccountSettingAndOptions(t *testing.T) {
 	options, err := c.SettingOptions(context.Background())
 	require.NoError(t, err)
 	assert.Equal(t, []native.AccountOption{
-		{Name: "default", SignedIn: true},
-		{Name: "spare", SignedIn: false},
-		{Name: "work", SignedIn: true, LimitedUntil: &resets},
+		{Name: "default", Title: "default", SignedIn: true},
+		{Name: "spare", Title: "spare", SignedIn: false},
+		{Name: "work", Title: "work", SignedIn: true, LimitedUntil: &resets},
 	}, options.Accounts, "a limit that reset is no longer shown")
 
 	// Without accounts there are none, and no account setting.
@@ -213,6 +213,173 @@ func TestAutoSwitchOnLimit(t *testing.T) {
 	assert.Never(t, func() bool { return len(factory.Adapters()) > 2 }, 50*time.Millisecond, time.Millisecond)
 	assert.Contains(t, c.AccountLimits(), "work")
 	assert.Contains(t, c.AccountLimits(), "default")
+}
+
+// A turn the limit stopped continues on the account the user switches to,
+// even when that account has to be signed in first.
+func TestSwitchAccountContinuesTheLimitedTurn(t *testing.T) {
+	ctx := waitCtx(t)
+	clock, retry := loginClock(t)
+	var loggedIn atomic.Bool
+	c, factory, _ := loginAccounts(t, clock, &loggedIn, nil)
+	limitTurn(t, c, factory.Last().Sink(), native.TurnResult{Error: "out of credits"})
+	require.Nil(t, c.LimitStop().ContinueAt)
+
+	require.NoError(t, c.ApplySettingsAndRelaunch(ctx, agentstate.Settings{Account: "spare"}, relaunchPrepare(ctx)))
+	retry.MustWait(ctx).Release()
+	require.NotNil(t, c.LoginRequired())
+	require.NotNil(t, c.LimitStop(), "the turn isn't forgotten while the account signs in")
+	kind, err := c.ContinueIfDue(ctx, clock.Now())
+	require.NoError(t, err)
+	assert.Equal(t, native.HoldNone, kind, "no agent takes it yet")
+
+	loggedIn.Store(true)
+	clock.Advance(time.Minute).MustWait(ctx)
+	require.Eventually(t, c.Idle, 5*time.Second, time.Millisecond)
+	kind, err = c.ContinueIfDue(ctx, clock.Now())
+	require.NoError(t, err)
+	assert.Equal(t, native.HoldLimit, kind)
+	last := factory.Last()
+	assert.Equal(t, "spare", last.Account.Name)
+	require.Len(t, last.Turns(), 1)
+	assert.Equal(t, native.ContinuePrompt, last.Turns()[0].Text)
+	assert.Nil(t, c.LimitStop())
+}
+
+// Back on an account that is limited too, the turn waits.
+func TestSwitchToALimitedAccountKeepsTheStop(t *testing.T) {
+	ctx := waitCtx(t)
+	clock := quartz.NewMock(t)
+	other := clock.Now().Add(5 * time.Hour)
+	c, factory, _ := startOnAccounts(t, threeAccounts(), native.Config{
+		Clock: clock, State: agentstate.StoredState{AccountLimits: map[string]time.Time{"work": other}},
+	})
+	resets := clock.Now().Add(time.Hour)
+	limitTurn(t, c, factory.Last().Sink(), native.TurnResult{Error: "limit", ResetsAt: &resets})
+	require.NoError(t, c.ApplySettingsAndRelaunch(ctx, agentstate.Settings{Account: "work"}, relaunchPrepare(ctx)))
+	ls := c.LimitStop()
+	require.NotNil(t, ls)
+	assert.Nil(t, ls.ContinueAt)
+	assert.Nil(t, ls.ResetsAt, "the reset was default's")
+	assert.True(t, c.HoldsQueue(clock.Now()))
+}
+
+// An account that answers isn't limited, whatever its reset said: the user
+// signed it in as another one, say.
+func TestAnAccountThatAnswersIsNotLimited(t *testing.T) {
+	clock := quartz.NewMock(t)
+	c, factory, _ := startOnAccounts(t, threeAccounts(), native.Config{
+		Clock: clock, State: agentstate.StoredState{AccountLimits: map[string]time.Time{"work": clock.Now().Add(time.Hour)}},
+	})
+	sink := factory.Last().Sink()
+	limitTurn(t, c, sink, native.TurnResult{Error: "limit"})
+	require.Contains(t, c.AccountLimits(), "default")
+	require.NoError(t, c.StartTurn(waitCtx(t), native.Input{Text: "again"}))
+	sink.TurnCompleted(native.TurnResult{StopReason: native.StopReasonEndTurn})
+	assert.NotContains(t, c.AccountLimits(), "default")
+	assert.Contains(t, c.AccountLimits(), "work", "the others stay")
+}
+
+// loginOf is a signed-in account whose login has the ID id.
+func loginOf(name, id string) accounts.Account {
+	return accounts.Account{Name: name, SignedIn: true, Identity: &agentstate.AccountIdentity{ID: id, Agent: "codex", Label: id + "@example.com"}}
+}
+
+// An automatic switch passes over an account that is the same login: it
+// shares the limit.
+func TestAutoSwitchSkipsTheSameLogin(t *testing.T) {
+	limited := native.TurnResult{Error: "out of credits", AccountID: "a"}
+	auto := native.Config{Policy: native.Policy{AccountAutoSwitch: true}}
+	t.Run("another login is there", func(t *testing.T) {
+		c, factory, _ := startOnAccounts(t, newFakeAccounts(loginOf("default", "a"), loginOf("same", "a"), loginOf("work", "b")), auto)
+		options, err := c.SettingOptions(context.Background())
+		require.NoError(t, err)
+		assert.Empty(t, options.Accounts[0].SameAs)
+		assert.Equal(t, "default", options.Accounts[1].SameAs)
+		assert.Empty(t, options.Accounts[2].SameAs)
+		assert.Equal(t, "b@example.com", options.Accounts[2].Identity.Label)
+
+		limitTurn(t, c, factory.Last().Sink(), limited)
+		require.Eventually(t, func() bool { return len(factory.Adapters()) == 2 && c.Idle() }, 5*time.Second, time.Millisecond)
+		assert.Equal(t, "work", factory.Last().Account.Name)
+		options, err = c.SettingOptions(context.Background())
+		require.NoError(t, err)
+		assert.NotNil(t, options.Accounts[1].LimitedUntil, "the limit is the login's")
+		assert.Nil(t, options.Accounts[2].LimitedUntil)
+	})
+	t.Run("none is", func(t *testing.T) {
+		c, factory, rec := startOnAccounts(t, newFakeAccounts(loginOf("default", "a"), loginOf("same", "a")), auto)
+		limitTurn(t, c, factory.Last().Sink(), limited)
+		require.Eventually(t, func() bool {
+			return strings.Contains(strings.Join(rec.get().errors, "\n"), "The default and same accounts are signed in as the same user")
+		}, 5*time.Second, time.Millisecond)
+		assert.Len(t, factory.Adapters(), 1)
+		assert.NotNil(t, c.LimitStop())
+	})
+}
+
+// A login the agent waited for that is another account's isn't taken: the
+// card asks for another at once, and the agent starts on that.
+func TestDuplicateLoginIsAskedForAgain(t *testing.T) {
+	ctx := waitCtx(t)
+	clock, retry := loginClock(t)
+	acc := newFakeAccounts(loginOf("default", "a"), accounts.Account{Name: "account-2"})
+	login := func(a accounts.Account) {
+		acc.mu.Lock()
+		defer acc.mu.Unlock()
+		acc.list[1] = a
+	}
+	c, factory, _ := start(t, func(a *nativetest.Adapter) {
+		configurable(agentstate.Settings{Model: "fast"})(a)
+		a.Ref = "session-1"
+		if a.Account == nil || a.Account.Name == "default" {
+			return
+		}
+		if list, _ := acc.List(); !list[1].SignedIn {
+			a.StartErr = needsLogin("Codex", "codex login")
+		}
+	}, native.Config{Clock: clock, Accounts: acc, LoginRetryInterval: time.Minute})
+	require.Eventually(t, func() bool { return c.SessionRef() == "session-1" }, 5*time.Second, time.Millisecond)
+	require.NoError(t, c.ApplySettingsAndRelaunch(ctx, agentstate.Settings{Account: "account-2"}, relaunchPrepare(ctx)))
+	retry.MustWait(ctx).Release()
+	require.NotNil(t, c.LoginRequired())
+	waiting := len(factory.Adapters())
+
+	login(loginOf("account-2", "a"))
+	clock.Advance(time.Minute).MustWait(ctx)
+	retry.MustWait(ctx).Release()
+	l := c.LoginRequired()
+	require.NotNil(t, l)
+	assert.Contains(t, l.Message, "You signed in as a@example.com, the same login as the default account")
+	assert.Contains(t, l.Detail, "private window")
+	assert.Equal(t, "codex login", l.Command)
+	assert.Len(t, factory.Adapters(), waiting, "no agent starts on it")
+
+	login(loginOf("account-2", "b"))
+	clock.Advance(time.Minute).MustWait(ctx)
+	require.Eventually(t, c.Idle, 5*time.Second, time.Millisecond)
+	assert.Nil(t, c.LoginRequired())
+	assert.Equal(t, "account-2", factory.Last().Account.Name)
+	options, err := c.SettingOptions(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, "b@example.com", options.Accounts[1].Title)
+}
+
+// An account signed in as someone else since its limit isn't limited.
+func TestLimitGoesWithTheLogin(t *testing.T) {
+	acc := newFakeAccounts(loginOf("default", "a"), loginOf("work", "b"))
+	c, factory, _ := startOnAccounts(t, acc, native.Config{})
+	limitTurn(t, c, factory.Last().Sink(), native.TurnResult{Error: "limit", AccountID: "a"})
+	limited := func() bool {
+		options, err := c.SettingOptions(context.Background())
+		require.NoError(t, err)
+		return options.Accounts[0].LimitedUntil != nil
+	}
+	assert.True(t, limited())
+	acc.mu.Lock()
+	acc.list[0] = loginOf("default", "c")
+	acc.mu.Unlock()
+	assert.False(t, limited())
 }
 
 func TestNoAutoSwitchWithoutThePolicy(t *testing.T) {

@@ -308,19 +308,21 @@ amber warning beside its name; hover for how many calls failed and the last erro
 ![Claude Code's model menu ending with its Account section: default chosen, personal not signed in, work limited until its usage limit resets, and Add account…](screenshots/account-menu.png)
 
 For Claude Code and Codex, the menu ends with an **Account** section. With more than one
-[account](agents.md#accounts), it lists each by name, with **Not signed in** under one without
+[account](agents.md#accounts), it lists each by name with who it is signed in as, **Same login as** under one
+that shares another's login and so its usage limit, **Not signed in** under one without
 credentials and **Limited until** and the time under one a usage limit holds. Picking one starts the
 agent again on that account and the same session; the button then shows the account after the model,
 unless it is `default`.
 
 **Add account…**, there even while `default` is the only account, creates one without a shell. The
-dialog asks for a name (letters, digits, `.`, `_` and `-`; it says at once why a name can't be one)
-and says what an account is: its own login, with the session logs, history and settings shared.
-Once the account is created, it shows the command that signs it in, and **Switch and sign in**
-starts the agent again on the new account, where it waits for the login: the login card's **Run in
+dialog says what an account is: its own login, with the session logs, history and settings shared. It
+asks for no name: the menu calls the account by the email address it is signed in as. **Add and sign
+in** starts the agent again on the new account, where it waits for the login: the login card's **Run in
 terminal** types the account's login command, with its `CLAUDE_CONFIG_DIR` or `CODEX_HOME`, into the
-chat's terminal. During a turn the dialog only creates the account; switch to it from the Account
-section once the turn ends. While the agent waits for a login, the menu keeps its Account section:
+chat's terminal. Open the login link in a private window, because the browser signs in as whoever it
+is signed in as already. When you signed in as the same user as another account, the card says so and
+asks for another login; the agent doesn't start on the duplicate. During a turn the dialog only
+creates the account; pick it in the Account section once the turn ends. While the agent waits for a login, the menu keeps its Account section:
 pick another account, `default` included, to go on without signing in; the login card goes away
 once the agent runs there.
 
@@ -357,7 +359,7 @@ tasks** lets the queue go at once. A task you send yourself goes out right away.
 the agent needs you, as with a request: the header, the tab title and its icon say so, and a background
 tab with notifications on shows a notification.
 
-With `--account-auto-switch` and another [account](agents.md#accounts) signed in and free, Tendyard
+With another [account](agents.md#accounts) signed in and free, Tendyard
 moves the agent to that account instead and continues the turn there; a warning says which account
 took over.
 

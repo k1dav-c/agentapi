@@ -370,8 +370,9 @@ agent's own directory is `default`. Switching accounts is starting the agent wit
 - **A switch.** `PUT /settings` with another account replaces the agent on the same session, as a
   provider relaunch does. While the agent waits for a login, the account is the only setting that
   can change. Changing account and provider at once is refused.
-- **Usage limits.** A limit stop records its account until the limit resets. With
-  `--account-auto-switch`, the conversation moves to the next signed-in, unlimited account and
+- **Usage limits.** A limit stop records its account until the limit resets, or until the agent
+  answers on it again. The limit holds every account with the same login (`accounts.Account.Identity`,
+  read from the agent's files). Unless `--account-auto-switch=false`, the conversation moves to the next signed-in, unlimited account and
   makes the stop's continuation due now.
 - **Adding one.** `POST /accounts` makes only a new account directory and links it; the next
   settings read lists it.

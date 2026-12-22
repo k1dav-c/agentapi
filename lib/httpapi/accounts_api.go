@@ -18,7 +18,7 @@ import (
 type Accounts interface {
 	native.Accounts
 	// Create makes the account name, as `agentapi account add` does, only
-	// a new one (accounts.Store.Create).
+	// a new one; "" has it pick the name (accounts.Store.Create).
 	Create(name string) (accounts.Created, error)
 }
 
@@ -27,7 +27,7 @@ type CreateAccountRequest struct {
 	Body struct {
 		// Checked by the handler, not the schema: a name that can't be one
 		// is a 400 with the rule, as for `agentapi account add`.
-		Name string `json:"name" doc:"The account's name, its directory under ~/.agentapi/accounts/<agent>/: letters, digits, '.', '_' and '-', starting with a letter or digit, at most 64 characters. Not default, the agent's own directory."`
+		Name string `json:"name,omitempty" doc:"The account's name, its directory under ~/.agentapi/accounts/<agent>/: letters, digits, '.', '_' and '-', starting with a letter or digit, at most 64 characters. Not default, the agent's own directory. Without one AgentAPI picks account-<n>, and calls the account by its login once it is signed in; one it made this way that was never signed in is returned instead of another."`
 	}
 }
 
@@ -88,7 +88,7 @@ func (a *accountAPI) create(_ context.Context, input *CreateAccountRequest) (*Cr
 		return nil, fmt.Errorf("failed to create the account: %w", err)
 	}
 	resp := &CreateAccountResponse{}
-	resp.Body.Account = native.AccountOption{Name: created.Account.Name, SignedIn: created.Account.SignedIn}
+	resp.Body.Account = native.AccountOption{Name: created.Account.Name, Title: created.Account.Name, SignedIn: created.Account.SignedIn}
 	resp.Body.Dir = created.Account.Dir
 	shared, kept, failed := accounts.Shared(created.Links)
 	resp.Body.Shared = nonNil(shared)

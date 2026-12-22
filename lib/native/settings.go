@@ -28,9 +28,14 @@ type SettingOptions struct {
 // AccountOption is an account the agent can switch to.
 type AccountOption struct {
 	Name     string `json:"name" doc:"Value of the account setting that picks the account: default for the agent's own directory, else the account's name."`
+	Title    string `json:"title" doc:"What to call the account: its name, or for one AgentAPI named itself (POST /accounts without a name) the email address it is signed in as."`
 	SignedIn bool   `json:"signed_in" doc:"Whether the account's credentials are there. One without them makes the agent wait for its login, with the command that signs it in."`
 	// LimitedUntil is when the limit a turn on it reached resets.
 	LimitedUntil *time.Time `json:"limited_until,omitempty" doc:"When the usage limit that stopped a turn on this account resets, as the agent said; missing when no limit is known to hold. An automatic switch skips the account until then."`
+	// Identity is who the account is signed in as.
+	Identity *agentstate.AccountIdentity `json:"identity,omitempty" doc:"Who the account is signed in as, from the agent's own files, before the agent ever ran on it; missing when it isn't signed in or uses an API key."`
+	// SameAs is an earlier account with the same Identity.
+	SameAs string `json:"same_as,omitempty" doc:"An account listed before this one that is signed in as the same user of the same workspace: the two share one usage limit, so switching between them doesn't help."`
 }
 
 // ProviderOption is a model provider the agent can switch to.

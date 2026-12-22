@@ -198,7 +198,7 @@ func TestNext(t *testing.T) {
 		{Name: "b", SignedIn: false},
 		{Name: "c", SignedIn: true},
 	}
-	none := func(string) bool { return false }
+	none := func(accounts.Account) bool { return false }
 	next, ok := accounts.Next(list, "default", none)
 	require.True(t, ok)
 	assert.Equal(t, "a", next)
@@ -211,7 +211,7 @@ func TestNext(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, "default", next, "after the last comes the first")
 
-	limited := func(name string) bool { return name == "default" || name == "a" }
+	limited := func(a accounts.Account) bool { return a.Name == "default" || a.Name == "a" }
 	next, ok = accounts.Next(list, "c", limited)
 	assert.False(t, ok, "%q", next)
 
@@ -263,7 +263,7 @@ func TestCreateRefusesNamesOutsideTheAgentsDirectory(t *testing.T) {
 	home, root := scratch(t)
 	store := accounts.Store{Root: root, Agent: accounts.Codex}
 	for _, name := range []string{
-		"", ".", "..", "../x", "../../.ssh", "a/b", "/etc", `a\b`, ".hidden", "-flag", "a b", "a\x00b",
+		".", "..", "../x", "../../.ssh", "a/b", "/etc", `a\b`, ".hidden", "-flag", "a b", "a\x00b",
 		"ünicode", "name\n", "../codex/work", "~", strings.Repeat("a", 65),
 	} {
 		_, err := store.Create(name)
