@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v6.3.0
 
 ### Upgrading
 
@@ -18,7 +18,6 @@
 - An account signed in as the same user of the same workspace as another is marked **Same login as**
   it (`same_as`): the two share one usage limit. The automatic switch passes over such an account,
   and a warning says so when no other is left.
-
 - **Add account…** asks for no name: **Add and sign in** creates the account, switches to it and
   leads to its login, and the menu calls it by the email address it is signed in as (`title`).
   `POST /accounts` and `agentapi account add` work without a name too.
