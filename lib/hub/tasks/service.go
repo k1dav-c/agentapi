@@ -88,6 +88,7 @@ type TaskDetail struct {
 // TasksBody is GET /api/tasks.
 type TasksBody struct {
 	Enabled bool          `json:"enabled" doc:"The hub keeps new cards."`
+	Agents  bool          `json:"agents,omitempty" doc:"Agents on the joined machines may look the cards up (agentapi mcp)."`
 	Tasks   []TaskSummary `json:"tasks" nullable:"false" doc:"The latest started first."`
 	HasMore bool          `json:"has_more" doc:"There are more after these (offset)."`
 }
@@ -100,35 +101,46 @@ type TaskReviewBody struct {
 
 // TasksSwitch is PUT /api/tasks/settings.
 type TasksSwitch struct {
-	Enabled bool `json:"enabled" doc:"Keep task cards (the default), or not: off, the hub keeps no new ones and its instances stop sending them; the ones it has stay."`
+	Enabled *bool `json:"enabled,omitempty" doc:"Keep task cards (the default), or not: off, the hub keeps no new ones and its instances stop sending them; the ones it has stay. Missing leaves it as it is."`
+	Agents  *bool `json:"agents,omitempty" doc:"Let the agents on every joined machine look up the cards and the agents through agentapi mcp; off by default. Missing leaves it as it is."`
 }
 
 // TasksState says whether the hub keeps task cards: the answer to the
 // switch, and the stream's tasks event (at first, and after a change).
 type TasksState struct {
 	Enabled bool      `json:"enabled" doc:"The hub keeps new cards."`
+	Agents  bool      `json:"agents,omitempty" doc:"Agents on the joined machines may look the cards up."`
 	Time    time.Time `json:"time" doc:"When the hub sent it."`
 }
 
 // State is whether the hub keeps cards, now.
 func (t *Tasks) State(now time.Time) TasksState {
-	return TasksState{Enabled: t.Enabled(), Time: now}
+	return TasksState{Enabled: t.Enabled(), Agents: t.AgentsMayAsk(), Time: now}
+}
+
+// MarkGone says that a running card's agent is gone, as gone has it of an
+// instance and its run.
+func (s *TaskSummary) MarkGone(gone func(instance, serverID string) bool) {
+	s.Gone = s.Status == string(instanceapi.TaskStatusRunning) && gone(s.Instance, s.serverID)
+}
+
+// CutReply keeps the first n bytes of the reply.
+func (d *TaskDetail) CutReply(n int) {
+	short, was := cut(d.Reply, n)
+	d.Reply, d.ReplyCut = short, d.ReplyCut || was
 }
 
 // Mount adds the cards' routes; gone says whether the hub knows that
 // an instance's run (its server ID) is over.
 func (t *Tasks) Mount(r chi.Router, now func() time.Time, gone func(instance, serverID string) bool) {
-	mark := func(s *TaskSummary) {
-		s.Gone = s.Status == string(instanceapi.TaskStatusRunning) && gone(s.Instance, s.serverID)
-	}
 	// detail answers with the card id as it is now.
 	detail := func(w http.ResponseWriter, id string) {
 		card, err := t.Get(id)
 		if err != nil {
-			writeError(w, err)
+			WriteError(w, err)
 			return
 		}
-		mark(&card.TaskSummary)
+		card.MarkGone(gone)
 		jsonapi.Write(w, http.StatusOK, card)
 	}
 	r.Get("/api/tasks", func(w http.ResponseWriter, r *http.Request) {
@@ -137,13 +149,13 @@ func (t *Tasks) Mount(r chi.Router, now func() time.Time, gone func(instance, se
 			jsonapi.WriteStatus(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		body := TasksBody{Enabled: t.Enabled()}
+		body := TasksBody{Enabled: t.Enabled(), Agents: t.AgentsMayAsk()}
 		if body.Tasks, body.HasMore, err = t.List(q); err != nil {
-			writeError(w, err)
+			WriteError(w, err)
 			return
 		}
 		for i := range body.Tasks {
-			mark(&body.Tasks[i])
+			body.Tasks[i].MarkGone(gone)
 		}
 		jsonapi.Write(w, http.StatusOK, body)
 	})
@@ -152,9 +164,21 @@ func (t *Tasks) Mount(r chi.Router, now func() time.Time, gone func(instance, se
 		if !jsonapi.Read(w, r, &change) {
 			return
 		}
-		if err := t.SetEnabled(change.Enabled); err != nil {
-			writeError(w, err)
+		if change.Enabled == nil && change.Agents == nil {
+			jsonapi.WriteStatus(w, http.StatusBadRequest, "send enabled, agents or both")
 			return
+		}
+		if change.Enabled != nil {
+			if err := t.SetEnabled(*change.Enabled); err != nil {
+				WriteError(w, err)
+				return
+			}
+		}
+		if change.Agents != nil {
+			if err := t.SetAgents(*change.Agents); err != nil {
+				WriteError(w, err)
+				return
+			}
 		}
 		jsonapi.Write(w, http.StatusOK, t.State(now()))
 	})
@@ -162,7 +186,7 @@ func (t *Tasks) Mount(r chi.Router, now func() time.Time, gone func(instance, se
 	r.Delete("/api/tasks/{id}", func(w http.ResponseWriter, r *http.Request) {
 		id := chi.URLParam(r, "id")
 		if err := t.Delete(id, now()); err != nil {
-			writeError(w, err)
+			WriteError(w, err)
 			return
 		}
 		detail(w, id)
@@ -183,14 +207,15 @@ func (t *Tasks) Mount(r chi.Router, now func() time.Time, gone func(instance, se
 		}
 		id := chi.URLParam(r, "id")
 		if err := t.Review(id, review.Verdict, review.Note, now()); err != nil {
-			writeError(w, err)
+			WriteError(w, err)
 			return
 		}
 		detail(w, id)
 	})
 }
 
-func writeError(w http.ResponseWriter, err error) {
+// WriteError answers with why a card wasn't read or changed.
+func WriteError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, errNotFound):
 		jsonapi.WriteStatus(w, http.StatusNotFound, err.Error())
@@ -201,17 +226,30 @@ func writeError(w http.ResponseWriter, err error) {
 	}
 }
 
+// NewQuery is a search of the cards; it says what is wrong with one.
+func NewQuery(words, status string, limit, offset int) (Query, error) {
+	q := Query{Words: ParseWords(words), Status: status, Limit: limit, Offset: offset}
+	switch {
+	case utf8.RuneCountInString(words) > maxQuery:
+		return q, fmt.Errorf("the search is over %d characters", maxQuery)
+	case status != "" && !slices.Contains(instanceapi.TaskStatusValues, instanceapi.TaskStatus(status)):
+		return q, errors.New("status must be running, completed, failed or limited")
+	case limit < 1 || limit > maxLimit:
+		return q, fmt.Errorf("limit must be a number from 1 to %d", maxLimit)
+	case offset < 0 || offset > maxOffset:
+		return q, fmt.Errorf("offset must be a number from 0 to %d", maxOffset)
+	}
+	return q, nil
+}
+
 // parseQuery reads what GET /api/tasks looks for.
 func parseQuery(r *http.Request) (Query, error) {
 	values := r.URL.Query()
-	q := Query{Status: values.Get("status"), Instance: values.Get("instance"), Limit: defaultLimit}
-	if utf8.RuneCountInString(values.Get("q")) > maxQuery {
-		return q, fmt.Errorf("q is over %d characters", maxQuery)
+	q, err := NewQuery(values.Get("q"), values.Get("status"), defaultLimit, 0)
+	if err != nil {
+		return q, err
 	}
-	q.Words = ParseWords(values.Get("q"))
-	if q.Status != "" && !slices.Contains(instanceapi.TaskStatusValues, instanceapi.TaskStatus(q.Status)) {
-		return q, errors.New("status must be running, completed, failed or limited")
-	}
+	q.Instance = values.Get("instance")
 	if scope := values.Get("scope"); scope != "" && scope != scopePersonal {
 		return q, errors.New("scope must be personal")
 	}

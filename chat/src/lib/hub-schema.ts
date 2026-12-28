@@ -1365,6 +1365,8 @@ export interface components {
             tasks: components["schemas"]["TaskCard"][] | null;
         };
         TasksBody: {
+            /** @description Agents on the joined machines may look the cards up (agentapi mcp). */
+            agents?: boolean;
             /** @description The hub keeps new cards. */
             enabled: boolean;
             /** @description There are more after these (offset). */
@@ -1373,6 +1375,8 @@ export interface components {
             tasks: components["schemas"]["TaskSummary"][];
         };
         TasksState: {
+            /** @description Agents on the joined machines may look the cards up. */
+            agents?: boolean;
             /** @description The hub keeps new cards. */
             enabled: boolean;
             /**
@@ -1382,8 +1386,10 @@ export interface components {
             time: string;
         };
         TasksSwitch: {
-            /** @description Keep task cards (the default), or not: off, the hub keeps no new ones and its instances stop sending them; the ones it has stay. */
-            enabled: boolean;
+            /** @description Let the agents on every joined machine look up the cards and the agents through agentapi mcp; off by default. Missing leaves it as it is. */
+            agents?: boolean;
+            /** @description Keep task cards (the default), or not: off, the hub keeps no new ones and its instances stop sending them; the ones it has stay. Missing leaves it as it is. */
+            enabled?: boolean;
         };
         Tokens: {
             /**

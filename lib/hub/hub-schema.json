@@ -4455,6 +4455,10 @@
       "TasksBody": {
         "additionalProperties": false,
         "properties": {
+          "agents": {
+            "description": "Agents on the joined machines may look the cards up (agentapi mcp).",
+            "type": "boolean"
+          },
           "enabled": {
             "description": "The hub keeps new cards.",
             "type": "boolean"
@@ -4481,6 +4485,10 @@
       "TasksState": {
         "additionalProperties": false,
         "properties": {
+          "agents": {
+            "description": "Agents on the joined machines may look the cards up.",
+            "type": "boolean"
+          },
           "enabled": {
             "description": "The hub keeps new cards.",
             "type": "boolean"
@@ -4500,14 +4508,15 @@
       "TasksSwitch": {
         "additionalProperties": false,
         "properties": {
+          "agents": {
+            "description": "Let the agents on every joined machine look up the cards and the agents through agentapi mcp; off by default. Missing leaves it as it is.",
+            "type": "boolean"
+          },
           "enabled": {
-            "description": "Keep task cards (the default), or not: off, the hub keeps no new ones and its instances stop sending them; the ones it has stay.",
+            "description": "Keep task cards (the default), or not: off, the hub keeps no new ones and its instances stop sending them; the ones it has stay. Missing leaves it as it is.",
             "type": "boolean"
           }
         },
-        "required": [
-          "enabled"
-        ],
         "type": "object"
       },
       "Tokens": {

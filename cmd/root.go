@@ -8,6 +8,7 @@ import (
 	"github.com/coder/agentapi/cmd/host"
 	"github.com/coder/agentapi/cmd/hub"
 	"github.com/coder/agentapi/cmd/list"
+	"github.com/coder/agentapi/cmd/mcp"
 	"github.com/coder/agentapi/cmd/restart"
 	"github.com/coder/agentapi/cmd/server"
 	"github.com/coder/agentapi/cmd/update"
@@ -40,4 +41,5 @@ func init() {
 	rootCmd.AddCommand(hub.HubCmd())
 	rootCmd.AddCommand(host.HostCmd())
 	rootCmd.AddCommand(account.Cmd())
+	rootCmd.AddCommand(mcp.Cmd())
 }

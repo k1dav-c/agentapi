@@ -205,7 +205,7 @@ describe("Assign", () => {
   });
 
   test("nothing goes out before a project is known, nor before the agent's permission mode is", async () => {
-    let answer = (_: Response) => {};
+    let answer: (response: Response) => void = () => {};
     routeFetch({[`GET ${at("c", "/settings")}`]: () => new Promise<Response>((resolve) => (answer = resolve))});
     view = await mount(box());
     await type(view.container.querySelector("textarea")!, "Fix it");

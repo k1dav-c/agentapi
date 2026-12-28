@@ -213,12 +213,27 @@ describe("the Tasks page", () => {
 });
 
 test("the settings' switch puts the change to the hub", async () => {
-  const calls = routeFetch({"PUT /hub/api/tasks/settings": () => json({enabled: false, time: "2026-12-28T00:00:00Z"})});
+  const calls = routeFetch({"GET /hub/api/tasks": () => json({enabled: true, tasks: [], has_more: false}), "PUT /hub/api/tasks/settings": () => json({enabled: false, time: "2026-12-28T00:00:00Z"})});
   const changed: boolean[] = [];
   view = await mount(<TasksSettings root="/hub" enabled={true} onChanged={(enabled) => changed.push(enabled)} />);
   expect(view.container.textContent).toContain("up to 64 KiB");
   await click(view.container.querySelector('[role="switch"]'));
   await settle();
-  expect(JSON.parse(String(calls[0].init.body))).toEqual({enabled: false});
+  expect(JSON.parse(String(calls.at(-1)!.init.body))).toEqual({enabled: false});
   expect(changed).toEqual([false]);
+});
+
+test("letting agents look tasks up shows how to add it to them", async () => {
+  let agents = false;
+  const calls = routeFetch({
+    "GET /hub/api/tasks": () => json({enabled: true, agents, tasks: [], has_more: false}),
+    "PUT /hub/api/tasks/settings": () => json({enabled: true, agents: (agents = true), time: "2026-12-28T00:00:00Z"}),
+  });
+  view = await mount(<TasksSettings root="/hub" enabled={true} />);
+  await settle();
+  expect(view.container.textContent).not.toContain("agentapi mcp");
+  await click(view.container.querySelector('[role="switch"][aria-label="Let agents look tasks up"]'));
+  await settle();
+  expect(JSON.parse(String(calls.at(-1)!.init.body))).toEqual({agents: true});
+  expect(view.container.textContent).toContain("claude mcp add --scope user tendyard -- agentapi mcp");
 });
