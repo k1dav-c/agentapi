@@ -12,7 +12,7 @@ import {stoppedOf} from "@/lib/hub-filter";
 import {needsYou} from "@/lib/hub-issues";
 import {groupNames, groupOf} from "@/lib/hub-groups";
 import {hostPrefix, machineOf} from "@/lib/hub-machines";
-import {movePin, pinOf, sortPinned} from "@/lib/hub-order";
+import {movePin, pinnedMachines, pinOf} from "@/lib/hub-order";
 import {spendTotals} from "@/lib/hub-spend";
 import {useStableCallback} from "@/lib/use-stable-callback";
 import {cn} from "@/lib/utils";
@@ -128,8 +128,8 @@ export function HubView() {
   const names = useMemo(() => (nameList ? nameList.split("\n") : []), [nameList]);
   // The start most machines' names share, which their cards dim.
   const prefix = useMemo(() => hostPrefix(all.map(machineOf)), [all]);
-  // The pinned rows the list shows, which Move up and Move down step past.
-  const shownPins = sections[0]?.pinned ? sections[0].instances.map((instance) => instance.id) : [];
+  // The pinned machines the list shows, which Move up and Move down step past.
+  const shownPins = sections[0]?.pinned ? (sections[0].machines ?? []).map((machine) => machine.key) : [];
 
   // The agent open beside the list.
   const current = selected ? instances.get(selected) : undefined;
@@ -206,8 +206,10 @@ export function HubView() {
   // Moves a pinned instance past the next pinned row the list shows; the hub
   // keeps the order of all of them.
   const movePinned = useStableCallback(async (id: string, step: -1 | 1) => {
-    const ids = movePin(sortPinned(all).map((instance) => instance.id), shownPins, id, step);
-    if (ids) await actions.setPins(ids, id);
+    const machines = new Map(pinnedMachines(all).map((machine) => [machine.key, machine.instances] as const));
+    const key = [...machines].find(([, agents]) => agents.some((agent) => agent.id === id))?.[0];
+    const order = key && movePin([...machines.keys()], shownPins, key, step);
+    if (order) await actions.setPins(order.map((moved) => machines.get(moved)![0].id), id);
   });
   // What the rows do: one object for as long as the page is open.
   const rowActions = useMemo<RowActions>(
@@ -292,6 +294,7 @@ export function HubView() {
               root={root}
               filters={filters}
               order={view.order}
+              byMachine={view.byMachine}
               collapsed={collapsed.collapsed}
               onToggle={collapsed.toggle}
               onRename={(from) => setNaming({mode: "rename", from})}

@@ -16,6 +16,7 @@ export interface HubListProps {
   root: string;
   filters: ListFilters;
   order: ListOrder;
+  byMachine: boolean;
   // collapsed are the sections folded (useCollapsedGroups).
   collapsed: ReadonlySet<string>;
   onToggle: (key: string) => void;
@@ -32,7 +33,7 @@ export interface HubListProps {
 // folds it, its instances as rows or, by machine, as cards; the guide of an
 // empty hub, or what left nothing to show. The rows and cards take what
 // they share from HubListContext.
-export function HubList({root, filters, order, collapsed, onToggle, onRename, selected, onAdd, onForgetStopped}: HubListProps) {
+export function HubList({root, filters, order, byMachine, collapsed, onToggle, onRename, selected, onAdd, onForgetStopped}: HubListProps) {
   const {sections, counts, filtered} = filters;
   const focus = useRowFocusRestore(sections);
   const stopped = stoppedShown(filters.filter, sections.flatMap((section) => section.instances));
@@ -74,26 +75,22 @@ export function HubList({root, filters, order, collapsed, onToggle, onRename, se
             {section.label && <GroupHeader group={section} label={section.label} folded={folded} onToggle={() => onToggle(section.key)} onRename={() => onRename(section.name)} />}
             {!folded && section.machines && (
               <ul aria-label={section.label || undefined}>
-                {section.machines.map((machine) =>
-                  machine.hostname ? (
-                    <MachineCard key={machine.key} card={`${section.key}\n${machine.key}`} machine={machine} order={order} selected={selected} />
+                {section.machines.map((machine, index, machines) => {
+                  const pinned = section.pinned && pinPlace(index === 0, index === machines.length - 1);
+                  // An instance that doesn't name its machine is a row of its
+                  // own, and so is a pinned machine's only one in a list of rows.
+                  return machine.hostname && (byMachine || machine.instances.length > 1) ? (
+                    <MachineCard key={machine.key} card={`${section.key}\n${machine.key}`} machine={machine} order={pinned ? "groups" : order} selected={selected} pinned={pinned} />
                   ) : (
-                    // An instance that doesn't name its machine is a row of its own.
-                    <InstanceRow key={machine.key} instance={machine.instances[0]} order={order} selected={machine.instances[0].id === selected} />
-                  ),
-                )}
+                    <InstanceRow key={machine.key} instance={machine.instances[0]} order={order} selected={machine.instances[0].id === selected} pinned={pinned} />
+                  );
+                })}
               </ul>
             )}
             {!folded && !section.machines && (
               <ul aria-label={section.label || undefined}>
-                {section.instances.map((instance, index) => (
-                  <InstanceRow
-                    key={instance.id}
-                    instance={instance}
-                    order={order}
-                    selected={instance.id === selected}
-                    pinned={section.pinned ? pinPlace(index === 0, index === section.instances.length - 1) : undefined}
-                  />
+                {section.instances.map((instance) => (
+                  <InstanceRow key={instance.id} instance={instance} order={order} selected={instance.id === selected} />
                 ))}
               </ul>
             )}

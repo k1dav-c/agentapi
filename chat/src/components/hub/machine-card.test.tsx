@@ -179,3 +179,31 @@ describe("MachineCard", () => {
     });
   });
 });
+
+describe("a pinned machine's card", () => {
+  const pinnedCard = (pinned?: {first: boolean; last: boolean}) =>
+    renderToStaticMarkup(
+      <FixedHubClock now={Date.parse("2026-11-01T10:00:00Z")}>
+        <HubListContext.Provider value={{hubVersion: "8.1.0", root: "", groups: [], prefix: "", jobs: new Map(), actions}}>
+          <MachineCard
+            card="pinned"
+            machine={{key: "host dev-1", hostname: "dev-1", instances: [{...claude, group: "Clients"}, codex]}}
+            order="groups"
+            pinned={pinned}
+          />
+        </HubListContext.Provider>
+      </FixedHubClock>,
+    );
+
+  test("its button unpins it, and its panel names the agent's group", () => {
+    const html = pinnedCard({first: true, last: true});
+    expect(html).toContain('aria-label="Unpin dev-1"');
+    expect(text(html)).toContain("Clients");
+  });
+
+  test("one that isn't has a button to pin it, and no group: its section has the name", () => {
+    const html = pinnedCard();
+    expect(html).toContain('aria-label="Pin dev-1"');
+    expect(text(html)).not.toContain("Clients");
+  });
+});

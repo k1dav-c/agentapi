@@ -4,7 +4,7 @@ import type {HubInstance, Summary} from "./hub";
 import type {HubAgent} from "./hub-filter";
 import {groupInstances} from "./hub-groups";
 import {machinesInOrder} from "./hub-machines";
-import {changedAt, keepMachines, listSections, movePin, parseListOrder, pinnedKey, pinOf, recentAgent, recentKey, sortPinned, sortRecent, type ListSection} from "./hub-order";
+import {changedAt, keepMachines, listSections, movePin, parseListOrder, pinnedKey, pinnedMachines, pinOf, recentAgent, recentKey, sortPinned, sortRecent, type ListSection} from "./hub-order";
 
 const summary = (overrides: Partial<Summary> = {}): Summary => baseSummary({seen_at: "2026-10-26T00:00:00Z", ...overrides});
 
@@ -152,14 +152,14 @@ describe("listSections", () => {
     expect(listSections(onMachines, {agents: none, filter: "all", query: "dev-2", order: "groups", byMachine: true}).map((section) => section.machines?.map((machine) => ids(machine.instances)))).toEqual([[["billing", "legacy"]]]);
   });
 
-  test("machines: the pinned ones first, one by one; no group, no headers", () => {
+  test("machines: the pinned ones first, by machine too; no group, no headers", () => {
     const host: Record<string, string> = {checkout: "dev-1", site: "dev-1", docs: "dev-1", billing: "dev-1", legacy: "dev-2"};
     const sections = listSections(
       pinned.map((row) => ({...row, hostname: host[row.id]})),
       {agents: none, filter: "all", query: "", order: "groups", byMachine: true},
     );
     expect(sections.map((section) => [section.label, ids(section.instances), section.machines?.length])).toEqual([
-      ["Pinned", ["billing", "docs"], undefined],
+      ["Pinned", ["billing", "docs"], 1],
       ["Clients", ["checkout", "site"], 1],
       ["Internal", ["legacy"], 1],
     ]);
@@ -179,12 +179,12 @@ describe("listSections", () => {
       [recentKey, "", [["dev-2", ["billing", "legacy"]], ["dev-1", ["docs", "checkout", "site"]]]],
     ]);
     expect(ids(sections[0].instances)).toEqual(["billing", "legacy", "docs", "checkout", "site"]);
-    // Pinned ones stay apart, one by one.
+    // Pinned ones stay apart, in the order of their pins.
     const pinnedOnMachines = pinned.map((row) => ({...row, hostname: host[row.id]}));
     expect(
       listSections(pinnedOnMachines, {agents: none, filter: "all", query: "", order: "recent", byMachine: true}).map((section) => [section.label, ids(section.instances), section.machines?.map((machine) => machine.hostname)]),
     ).toEqual([
-      ["Pinned", ["billing", "docs"], undefined],
+      ["Pinned", ["billing", "docs"], ["dev-2", "dev-1"]],
       ["Recent changes", ["checkout", "site", "legacy"], ["dev-1", "dev-2"]],
     ]);
   });
@@ -401,5 +401,21 @@ describe("keepMachines", () => {
     expect(less[0].machines![0]).not.toBe(before[0].machines![0]);
     const grouped = keepMachines(listSections([rows[0], rows[1], {...rows[2], group: "Ops"}], view), before);
     expect(grouped.find((section) => section.key === "Ops")!.machines![0]).not.toBe(before[0].machines![1]);
+  });
+});
+
+describe("pinned machines", () => {
+  const on = (id: string, hostname: string, pin?: number, state = "idle") => hubInstance(id, {hostname, pin, state});
+
+  test("one entry per machine in the hub's order, with all its agents, the one that needs you first", () => {
+    const machines = pinnedMachines([on("b1", "b", 2), on("a1", "a", 1), on("a2", "a", 1, "working"), on("c1", "c")]);
+    expect(machines.map((machine) => [machine.hostname, machine.instances.map((instance) => instance.id)])).toEqual([
+      ["a", ["a2", "a1"]],
+      ["b", ["b1"]],
+    ]);
+  });
+
+  test("an instance that names no machine is pinned alone", () => {
+    expect(pinnedMachines([on("x", "", 1), on("y", "", 2)]).map((machine) => machine.instances.length)).toEqual([1, 1]);
   });
 });

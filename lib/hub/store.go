@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"math"
 	"slices"
 	"strings"
@@ -120,9 +121,10 @@ type Record struct {
 	// hub's page (instanceapi.AttentionKey); empty is not muted. It ends
 	// once that changes, so the next thing the instance needs counts again.
 	Muted string `json:"muted,omitempty"`
-	// Pin is the instance's place among those pinned to the top of the
-	// hub's page, from 1; 0 is not pinned. The store numbers the pinned
-	// ones 1, 2, … without gaps.
+	// Pin is the place of the instance's machine among those pinned to the
+	// top of the hub's page, from 1; 0 is not pinned. Every instance of a
+	// machine has the same (pinMachine). The store numbers the pinned
+	// machines 1, 2, … without gaps.
 	Pin int `json:"pin,omitempty"`
 	// Token, for a manual instance that has its own, is sent to it; it
 	// never leaves the hub.
@@ -527,8 +529,8 @@ func (s *store) get(id string) (Instance, bool) {
 	return *i, true
 }
 
-// pinLast, as a change sets an instance's Pin, pins it below the pinned
-// ones: the store numbers it after them.
+// pinLast, as a change sets an instance's Pin, pins its machine below the
+// pinned ones: the store numbers it after them.
 const pinLast = math.MaxInt
 
 // update changes the instance id with change, or adds it when create is
@@ -536,7 +538,8 @@ const pinLast = math.MaxInt
 // what it keeps changed; when the instance was last seen isn't worth a
 // write of its own and goes with the next one. ChangedAt moves when the
 // change is one its row shows of what it does (trackActivity), and for a new
-// instance. A change of its Pin numbers the pinned ones again. A span of
+// instance. A change of its Pin is its machine's, and one that comes to a
+// pinned machine is pinned with it. A span of
 // work starts or ends when the instance starts or stops working
 // (workLog.track); its ChangedAt doesn't move for that.
 func (s *store) update(id string, create bool, apply func(*Instance)) (Instance, bool) {
@@ -559,11 +562,15 @@ func (s *store) update(id string, create bool, apply func(*Instance)) (Instance,
 		copied := *i
 		previous = &copied
 	}
-	before, pin, summary := i.kept(), i.Pin, i.Summary
+	before, pin, machine, summary := i.kept(), i.Pin, pinMachine(i), i.Summary
 	since := i.work.since
 	apply(i)
 	var renumbered []*Instance
-	if i.Pin != pin {
+	switch {
+	case i.Pin == 0 && pin != 0:
+		machine := pinMachine(i)
+		renumbered = s.setPinsLocked(slices.DeleteFunc(s.pinnedLocked(), func(other string) bool { return other == machine }))
+	case i.Pin != pin || !ok || pinMachine(i) != machine:
 		renumbered = s.numberPinsLocked()
 	}
 	i.State = i.state()
@@ -612,8 +619,8 @@ func storeChange(kind changeKind, now time.Time, i *Instance, set func(*change))
 	return c
 }
 
-// remove forgets the instance id, and its pin: the pinned ones below it
-// move up.
+// remove forgets the instance id. The pin of a machine goes with its last
+// instance: the pinned ones below it move up.
 func (s *store) remove(id string) bool {
 	s.mu.Lock()
 	defer s.unlockAndDeliver()
@@ -669,76 +676,108 @@ func (s *store) removeStopped(ids []string) []string {
 	return forgot
 }
 
-// pinnedLocked returns the pinned instances from the top: by Pin, then by
-// ID. Caller holds s.mu.
-func (s *store) pinnedLocked() []*Instance {
-	var pinned []*Instance
-	for _, i := range s.instances {
-		if i.Pin > 0 {
-			pinned = append(pinned, i)
-		}
+// pinMachine tells the machine an instance is pinned with: its host name, or
+// itself for one that names none.
+func pinMachine(i *Instance) string {
+	if i.Hostname == "" {
+		return "instance " + i.ID
 	}
-	slices.SortFunc(pinned, func(a, b *Instance) int { return cmp.Or(cmp.Compare(a.Pin, b.Pin), strings.Compare(a.ID, b.ID)) })
-	return pinned
+	return "host " + i.Hostname
 }
 
-// numberPinsLocked numbers the pinned instances 1, 2, … in their order and
-// returns those whose Pin it changed. Caller holds s.mu.
+// pinnedLocked returns the pinned machines (pinMachine) from the top: by the
+// lowest Pin of their instances, then by name. Caller holds s.mu.
+func (s *store) pinnedLocked() []string {
+	pins := map[string]int{}
+	for _, i := range s.instances {
+		if i.Pin > 0 {
+			machine := pinMachine(i)
+			if pin, ok := pins[machine]; !ok || i.Pin < pin {
+				pins[machine] = i.Pin
+			}
+		}
+	}
+	return slices.SortedFunc(maps.Keys(pins), func(a, b string) int { return cmp.Or(cmp.Compare(pins[a], pins[b]), strings.Compare(a, b)) })
+}
+
+// numberPinsLocked numbers the pinned machines 1, 2, … in their order, gives
+// each one's instances its number, and returns those whose Pin it changed.
+// Caller holds s.mu.
 func (s *store) numberPinsLocked() []*Instance {
+	return s.setPinsLocked(s.pinnedLocked())
+}
+
+// setPinsLocked pins machines, from the top, and no other, and returns the
+// instances whose Pin it changed, by ID. Caller holds s.mu.
+func (s *store) setPinsLocked(machines []string) []*Instance {
+	place := map[string]int{}
+	for n, machine := range machines {
+		place[machine] = n + 1
+	}
 	var renumbered []*Instance
-	for n, i := range s.pinnedLocked() {
-		if i.Pin != n+1 {
-			i.Pin = n + 1
+	for _, id := range slices.Sorted(maps.Keys(s.instances)) {
+		i := s.instances[id]
+		if pin := place[pinMachine(i)]; i.Pin != pin {
+			i.Pin = pin
 			renumbered = append(renumbered, i)
 		}
 	}
 	return renumbered
 }
 
-// errPinsDiffer: the IDs to order the pinned instances by aren't exactly
+// pinnedIDsLocked are the IDs of the pinned machines' instances, the
+// machines from the top. Caller holds s.mu.
+func (s *store) pinnedIDsLocked() []string {
+	ids := []string{}
+	for id, i := range s.instances {
+		if i.Pin > 0 {
+			ids = append(ids, id)
+		}
+	}
+	slices.SortFunc(ids, func(a, b string) int {
+		return cmp.Or(cmp.Compare(s.instances[a].Pin, s.instances[b].Pin), strings.Compare(a, b))
+	})
+	return ids
+}
+
+// errPinsDiffer: the IDs to order the pinned machines by aren't of exactly
 // the pinned ones, such as when one was pinned or unpinned since.
-var errPinsDiffer = errors.New("list each pinned instance once, and only those")
+var errPinsDiffer = errors.New("list each pinned machine, by an instance of it, and only those")
 
 // unknownInstanceError is an ID the hub doesn't have.
 type unknownInstanceError string
 
 func (e unknownInstanceError) Error() string { return "no such instance: " + string(e) }
 
-// setPins orders the pinned instances as ids, from the top, and returns
-// the pinned ones' IDs in their order. ids must list each pinned instance
-// once and nothing else: an ID the hub doesn't have is an
-// unknownInstanceError, any other difference errPinsDiffer, and neither
-// changes anything.
+// setPins orders the pinned machines as ids, each named by one or more of
+// its instances, from the top (the first of each counts), and returns the
+// pinned instances' IDs in their order. ids must name each pinned machine
+// and nothing else: an ID the hub doesn't have is an unknownInstanceError,
+// any other difference errPinsDiffer, and neither changes anything.
 func (s *store) setPins(ids []string) ([]string, error) {
 	s.mu.Lock()
 	defer s.unlockAndDeliver()
-	pinned := s.pinnedLocked()
-	current := make([]string, len(pinned))
-	for n, i := range pinned {
-		current[n] = i.ID
-	}
+	current := s.pinnedIDsLocked()
+	var machines []string
 	for _, id := range ids {
-		if _, ok := s.instances[id]; !ok {
+		i, ok := s.instances[id]
+		if !ok {
 			return current, unknownInstanceError(id)
 		}
-	}
-	// The pinned IDs are unique: equal once sorted, ids lists each once.
-	if !slices.Equal(slices.Sorted(slices.Values(ids)), slices.Sorted(slices.Values(current))) {
-		return current, errPinsDiffer
-	}
-	var renumbered []*Instance
-	for n, id := range ids {
-		if i := s.instances[id]; i.Pin != n+1 {
-			i.Pin = n + 1
-			renumbered = append(renumbered, i)
+		if machine := pinMachine(i); !slices.Contains(machines, machine) {
+			machines = append(machines, machine)
 		}
 	}
+	if !slices.Equal(slices.Sorted(slices.Values(machines)), slices.Sorted(slices.Values(s.pinnedLocked()))) {
+		return current, errPinsDiffer
+	}
+	renumbered := s.setPinsLocked(machines)
 	if len(renumbered) == 0 {
 		return current, nil
 	}
 	s.changedLocked(idsOf(renumbered)...)
 	s.emitEachLocked(renumbered, nil)
-	return slices.Clone(ids), nil
+	return s.pinnedIDsLocked(), nil
 }
 
 // refreshWork tells the subscribers of each instance whose work time, in

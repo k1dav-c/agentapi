@@ -269,7 +269,7 @@ agentapi hub serve --token "$HUB_TOKEN" --instance-token "$AGENTAPI_TOKEN"
 ![The hub: every agent on the left, and an overview of what needs you, with a card per request](screenshots/hub-desktop.png)
 
 Open `http://<hub>:3290/` on a desktop or a phone and sign in with `--token`. The list shows every
-instance: the ones you pinned on top, then those that need you first by group, or the latest change
+instance: the machines you pinned on top, then those that need you first by group, or the latest change
 first; **By machine** puts each machine's agents together in one card, a tab each, in either order.
 Each shows its state (the reason it waits, such as an approval or question, a login or a usage
 limit; or working, finished a task you haven't seen, idle, unreachable or stopped) with its title,
@@ -280,7 +280,7 @@ one to open it in the chat. On a phone the list and the chat take turns.
   add them, and the hub follows each one's [summary stream](#watching-many-instances) from one
   connection. `+` has the join command for a machine, with the hub's address and a join code filled in,
   and a prompt for an agent there; it also adds an instance by its URL (and token). Each row's `⋯`
-  menu pins the instance to the top, puts it in a group of your own, mutes what it waits for until
+  menu pins its machine to the top, puts the instance in a group of your own, mutes what it waits for until
   that changes (a login you won't do), or forgets a stopped or unreachable one. The Offline tile
   and filter forget every stopped one at once.
 - The gear opens the hub's settings. There you keep [favorite prompts](hub.md#favorites)

@@ -2,9 +2,9 @@
 // (groupInstances), or one list by the latest change, the most recent
 // first, whatever the group. By machine, in either order, puts each
 // machine's agents together in one card. Each browser keeps its choices.
-// The instances pinned on the hub come first, in their own order.
+// The machines pinned on the hub come first, in their own order.
 
-import {displayName, instanceState, needsYou, type HubInstance} from "./hub";
+import {displayName, instanceState, needsYou, sortInstances, type HubInstance} from "./hub";
 import {matchesAgents, matchesFilter, matchesSearch, type HubAgent, type HubFilter} from "./hub-filter";
 import {activity} from "./hub-format";
 import {groupInstances, groupNames, type HubGroup} from "./hub-groups";
@@ -73,23 +73,29 @@ export function sortRecent(instances: Iterable<HubInstance>): HubInstance[] {
     .map(({instance}) => instance);
 }
 
-// pinOf is an instance's place among the pinned ones, from 1; none when it
-// isn't pinned, or the hub sent something else.
+// pinOf is the place of an instance's machine among the pinned ones, from 1;
+// none when it isn't pinned, or the hub sent something else.
 export function pinOf(instance: HubInstance): number | undefined {
   const pin = instance.pin;
   return typeof pin === "number" && Number.isInteger(pin) && pin > 0 ? pin : undefined;
 }
 
-// sortPinned returns the pinned instances in the hub's order: by place, ties
-// by ID, as the hub numbers them. Two share a place for a moment while the
-// hub's events of an order arrive one by one.
+// sortPinned returns the pinned instances in the hub's order: by their
+// machine's place, ties by ID.
 export function sortPinned(instances: Iterable<HubInstance>): HubInstance[] {
   return [...instances]
     .filter((instance) => pinOf(instance) !== undefined)
     .sort((a, b) => pinOf(a)! - pinOf(b)! || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
-// movePin moves the pinned instance id one place up (step -1) or down (1)
+// pinnedMachines are the pinned machines in the hub's order, the agent that
+// needs you the most first on each. Two machines share a place for a moment
+// while the hub's events of an order arrive one by one.
+export function pinnedMachines(instances: Iterable<HubInstance>): HubMachine[] {
+  return machinesInOrder(sortPinned(instances)).map((machine) => ({...machine, instances: sortInstances(machine.instances)}));
+}
+
+// movePin moves the pinned machine id one place up (step -1) or down (1)
 // past the next pinned one the list shows (shown: a filter or a search may
 // hide some), and returns the new order of all the pinned ones (order), for
 // the hub; none when it is at that end already, or isn't among them.
@@ -142,16 +148,17 @@ export interface ListSection extends HubGroup {
 // first (groupByMachine); in the recent order, the machine of the latest
 // change first, each one's agents by their latest change. Once there is a
 // group, the groups get headers; below pinned ones every section does, so
-// that the pinned ones read apart from the rest. The pinned ones stay one by
-// one, in the order they were pinned.
+// that the pinned ones read apart from the rest. The pinned ones are always by
+// machine, as they are pinned, in the hub's order.
 export function listSections(instances: Iterable<HubInstance>, {filter, agents, query, order, byMachine = false}: ListView): ListSection[] {
   const all = [...instances];
   const visible = all.filter((instance) => matchesFilter(instance, filter) && matchesAgents(instance, agents) && matchesSearch(instance, query));
   const pinned = sortPinned(visible);
   const rest = visible.filter((instance) => pinOf(instance) === undefined);
+  const pinnedOn = pinnedMachines(pinned);
   const headers = pinned.length > 0 || (order !== "recent" && groupNames(all).length > 0);
   const sections: ListSection[] = [];
-  if (pinned.length > 0) sections.push({key: pinnedKey, label: "Pinned", name: "", pinned: true, instances: pinned, needsYou: needsYou(pinned)});
+  if (pinned.length > 0) sections.push({key: pinnedKey, label: "Pinned", name: "", pinned: true, instances: pinnedOn.flatMap((machine) => machine.instances), machines: pinnedOn, needsYou: needsYou(pinned)});
   if (order === "groups" && !byMachine) {
     for (const group of groupInstances(rest)) sections.push({...group, key: group.name, label: headers ? group.name || "Ungrouped" : ""});
   } else if (order === "groups") {

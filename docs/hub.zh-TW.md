@@ -596,7 +596,7 @@ Tendyard 無法更新那個 CLI）。
 每一列顯示 agent 的名稱（`--name`，預設為工作目錄名稱）和 Tendyard 版本（見[版本](#版本)）、它在等
 什麼或在做什麼、多久以前、agent 和主機；也會顯示不是空的佇列、最近 24 小時的花費和工作時間（見
 [花費](#花費)、[工作時間](#工作時間)），以及超過 60% 的用量限制。Tendyard 正在更新或更新失敗時，
-會另起一行顯示（見[從 hub 更新](#從-hub-更新)）。[釘選](#釘選)的 agent 排在最前面，順序由你決定。同一個
+會另起一行顯示（見[從 hub 更新](#從-hub-更新)）。[釘選](#釘選)的主機排在最前面，順序由你決定。同一個
 [群組](#群組)內，各列依下表的狀態順序排列，同狀態再依名稱排序；改用[最近變動](#最近變動)時，
 則先排有過任務的，再依各列最近一次變動排序；打開[依主機](#依主機)時，兩種排序都會把同一台主機的 agent 放在一起。
 每種狀態都有自己的形狀，不靠顏色也看得出來：
@@ -640,7 +640,7 @@ Tendyard 無法更新那個 CLI）。
 ![手機上一列的選單：Pin to top、群組、新群組和 Forget](screenshots/hub-phone-menu.png)
 
 可以依客戶、專案或主機，把實例分成自己的群組。每一列最後的 **⋯** 可以把實例移到某個群組、
-**New group…**（新群組）或 **No group**（不分組）。同一個選單也能釘選（見[釘選的 agent 會留在清單最上方](#釘選)）、靜音
+**New group…**（新群組）或 **No group**（不分組）。同一個選單也能釘選（見[釘選的主機會留在清單最上方](#釘選)）、靜音
 （見[靜音會隱藏提醒，直到 agent 等待的事改變](#靜音)）、更新 Tendyard（見[從 hub 更新](#從-hub-更新)），以及移除已停止的實例
 （見[用網址加入實例，移除不再需要的項目](#加入與移除實例)）。群組保存在 hub 上，所以手機和桌面看到的一樣；實例自己的
 事件不會改動它所屬的群組。hub 拒絕或沒收到的變更（群組、釘選、靜音、移除）不會生效，並以通知
@@ -707,26 +707,29 @@ agent 所屬的群組和它最近一次變動的時間，和最近變動的各�
 但不會開啟，按 `Enter` 才開啟。焦點在分頁上時，← 和 →（以及 `Home`、`End`）在分頁之間移動，按 `Enter`
 開啟。
 
-兩種排序下，[釘選](#釘選)的 agent 都在最上方各自占一列，沒有回報主機的 agent 也自己占一列。篩選和搜尋
+兩種排序下，[釘選](#釘選)的主機都以卡片排在最上方，沒有回報主機的 agent 則自己占一列。篩選和搜尋
 套用在每個 agent 上：卡片只為符合的 agent 顯示分頁，一個都不符合時整張卡片就不顯示；搜尋也會比對主機
 名稱。只有一個 agent 的主機就只有一個分頁。區段標題算的是 agent 數量，不是主機數量。關掉
-**By machine** 時，兩種排序都是每個 agent 一列。
+**By machine** 時，釘選的主機以下，兩種排序都是每個 agent 一列。
 
 <a id="釘選"></a>
 
-### 釘選的 agent 會留在清單最上方
+### 釘選的主機會留在清單最上方
 
-在一列的 **⋯** 選單選 **Pin to top**，就會把這個 agent 固定在清單最上方的 **Pinned** 區，每種排序
-都一樣。新釘選的排在最後。同一個選單的 **Move up**、**Move down** 會讓它越過清單上顯示的上一個或
-下一個釘選 agent，**Unpin** 則取消釘選。按 `p` 可以釘選或取消釘選焦點所在的那一列。
+在 agent 的 **⋯** 選單選 **Pin machine to top**，就會把它的主機連同上面所有的 agent 固定在清單最上方的
+**Pinned** 區，每種排序都一樣；[主機卡片](#依主機)上的圖釘按鈕也有同樣的作用。之後在這台主機上啟動的 agent
+會一起釘選。新釘選的排在最後。同一個選單的 **Move up**、**Move down** 會讓主機越過清單上顯示的上一台或
+下一台釘選主機，**Unpin machine** 則取消釘選。按 `p` 可以釘選或取消釘選焦點所在那一列的主機。沒有回報
+主機的 agent 則單獨釘選。
 
-釘選的 agent 只出現在這一區，不會在它的群組、它主機的卡片或下方最近變動的清單裡重複出現；打開[依主機](#依主機)
-時也各自占一列。這一列的名稱後面有圖釘圖示，有空間時也會標出所屬的群組。
-這一區的標題顯示 agent 數量和需要你處理的數量，也能像群組一樣收合。下方其餘的部分也會加上標題：各個群組和 **Ungrouped**，或是 **Recent changes**。篩選和搜尋對釘選的 agent
-同樣有效：不符合的會隱藏，一個都不剩時，這一區就會消失。
+釘選的主機只出現在這一區，不會在 agent 的群組或下方最近變動的清單裡重複出現。有好幾個 agent 的主機會顯示成
+一張卡片，每個 agent 一個分頁，[依主機](#依主機)關掉時也一樣；只有一個 agent 的主機這時是一列，名稱後面有圖釘圖示。
+兩者都會標出 agent 所屬的群組。這一區的標題顯示 agent 數量和需要你處理的數量，也能像群組一樣收合。下方其餘的部分也會加上標題：
+各個群組和 **Ungrouped**，或是 **Recent changes**。篩選和搜尋對釘選的主機同樣有效：不符合的 agent 會隱藏，一個都不剩時，這一區就會消失。
 
 釘選和群組一樣保存在 hub 上，所以每個瀏覽器看到的釘選和順序都相同。釘選、取消釘選和調整順序都不算
-[最近變動](#最近變動)。移除 agent 時，釘選會一起刪除。
+[最近變動](#最近變動)。移除主機上最後一個 agent 時，釘選會一起刪除。6.7 以前的 hub 是逐一釘選 agent：更新後，
+原本釘選的 agent 所在的主機會變成釘選。
 
 <a id="靜音"></a>
 
@@ -1043,7 +1046,7 @@ PR 合併或關閉時，hub 留言列出這個 job 的花費：各次 run、任�
 | `j`、`k`（或方向鍵） | 在各列之間移動（[依主機](#依主機)時是在卡片之間） |
 | ←、→ | [依主機](#依主機)時：換成卡片的其他 agent |
 | `Enter` | 開啟該列 |
-| `p` | 釘選或取消釘選該列（見[釘選的 agent 會留在清單最上方](#釘選)） |
+| `p` | 釘選或取消釘選該列的主機（見[釘選的主機會留在清單最上方](#釘選)） |
 | `Esc` | 清除搜尋，或往回一層：從 Issues 開啟的 agent 回到 Issues，再回到總覽 |
 
 在桌面上，拖曳清單的邊緣，或把焦點移到邊緣再按 ← 或 →，可以調整清單的寬度；每個瀏覽器各自記住
@@ -1100,7 +1103,7 @@ agent 開始需要你 5 秒後，hub 才推播，而且那時它還在等才送�
 - **Finished tasks**：除了需要你的事，每個完成的任務也送一則。
 - **Issues**：[issue](#issues) 的 PR 開出時，以及它的 job 失敗或完成時，各送一則。點通知會在 Issues
   開啟那個 issue。
-- **Agents**：要收哪些群組的 agent，**Pinned** 是釘選的 agent，**Ungrouped** 是沒有群組的；都沒選時，
+- **Agents**：要收哪些群組的 agent，**Pinned** 是釘選主機上的 agent，**Ungrouped** 是沒有群組的；都沒選時，
   收所有 agent。已經沒有 agent 的群組（改了名或清空了）不算數，所以只剩這種群組的裝置，又會收所有
   agent。Issues 的推播不受它影響。
 - **Quiet hours**：一天中的一段時間，這段時間不推播到這台裝置，時區是開啟時瀏覽器的時區。落在這段時間的
@@ -1482,12 +1485,12 @@ Tendyard 也拿到原樣的 `{ip}`，由它們自己填入。`join` 透過登記
 | `POST /api/session` | `{"token": …}` 登入並設定 session cookie |
 | `DELETE /api/session` | 登出；帶著 `{"endpoint"}`（瀏覽器的推播 endpoint）時，hub 也會停止[推播](#推播)到它 |
 | `POST /api/session/revoke-all` | [登出所有瀏覽器](#sign-out-everywhere)，包括呼叫者，並停止推播到這些 session 續期的裝置：`{"authenticated", "ended_devices"}`（只有以 bearer token 帶 hub token 的呼叫者 `authenticated` 仍是 true，bearer token 照常有效）。`--no-token` 的 hub 回 409 |
-| `GET /api/instances` | 所有實例：各自是誰、摘要、連線、列表上顯示的狀態（`state`：`needs-you`、`working`、`unread`、`idle`、`muted`、`connecting`、`unreachable` 或 `stopped`）、這一列顯示的內容最近一次變動的時間（`changed_at`，RFC 3339；見[最近變動](#最近變動)），在釘選的實例中排第幾（`pin`，從 1 開始；沒有釘選就沒有這個欄位），以及 hub 看到它工作了多久（`work`：已結束區段在回應當下的 `last_24h_seconds` 和 `last_7d_seconds`，工作中時另有 `working_since`；見[工作時間](#工作時間)）；另外附上 hub 自己的版本（`hub_version`） |
+| `GET /api/instances` | 所有實例：各自是誰、摘要、連線、列表上顯示的狀態（`state`：`needs-you`、`working`、`unread`、`idle`、`muted`、`connecting`、`unreachable` 或 `stopped`）、這一列顯示的內容最近一次變動的時間（`changed_at`，RFC 3339；見[最近變動](#最近變動)），它的主機在釘選的主機中排第幾（`pin`，從 1 開始，同一台主機的實例都相同；沒有釘選就沒有這個欄位），以及 hub 看到它工作了多久（`work`：已結束區段在回應當下的 `last_24h_seconds` 和 `last_7d_seconds`，工作中時另有 `working_since`；見[工作時間](#工作時間)）；另外附上 hub 自己的版本（`hub_version`） |
 | `POST /api/instances` | `{"url": …, "token": …}` 以網址加入實例 |
-| `PATCH /api/instances/{id}` | `{"group": …}` 把實例放進群組，`""` 為不分組；`{"muted": true}` 把它目前在等的事靜音到改變為止（沒有在等時回 409），`false` 結束靜音；`{"pinned": true}` 把它釘選在已釘選的實例後面，`false` 取消釘選 |
-| `DELETE /api/instances/{id}` | 移除實例，釘選也一併刪除 |
-| `POST /api/instances/forget` | `{"ids": […]}` 一次移除清單中此刻 `state` 為 `stopped` 的實例，釘選也一併刪除；回應列出實際移除的實例（`{"ids": […]}`）。沒有停止或 hub 沒有的實例維持原狀。每移除一個就送出一次 `removed` 事件 |
-| `PUT /api/pins` | `{"ids": […]}` 由上而下排定釘選實例的順序。必須列出每個釘選的實例各一次，不能有其他實例；不符合時回 409，並在 `ids` 附上目前釘選實例的順序，例如這段期間有人釘選、取消釘選或移除了實例；hub 沒有的實例回 404 |
+| `PATCH /api/instances/{id}` | `{"group": …}` 把實例放進群組，`""` 為不分組；`{"muted": true}` 把它目前在等的事靜音到改變為止（沒有在等時回 409），`false` 結束靜音；`{"pinned": true}` 把它的主機連同所有實例釘選在已釘選的主機後面，`false` 取消釘選 |
+| `DELETE /api/instances/{id}` | 移除實例；釘選主機的最後一個實例移除時，釘選也一併刪除 |
+| `POST /api/instances/forget` | `{"ids": […]}` 一次移除清單中此刻 `state` 為 `stopped` 的實例；回應列出實際移除的實例（`{"ids": […]}`）。沒有停止或 hub 沒有的實例維持原狀。每移除一個就送出一次 `removed` 事件 |
+| `PUT /api/pins` | `{"ids": […]}` 由上而下排定釘選主機的順序，每台主機以它的一個或多個實例表示。必須列出每台釘選的主機，不能有其他主機；不符合時回 409，並在 `ids` 附上目前釘選實例的順序，例如這段期間有人釘選、取消釘選或移除了實例；hub 沒有的實例回 404 |
 | `GET /api/favorites` | [我的最愛](#我的最愛)，依排列順序：`{"favorites": [{"id", "title", "text"}, …]}`；沒有標題的項目沒有 `title` |
 | `PUT /api/favorites` | `{"favorites": […]}` 依這個順序整份取代。最多 100 項；標題最多 100 字、只能一行；內容不能空白，最多 20,000 字；ID 為 1 到 64 個英文字母、數字、`-` 或 `_`，不能重複。沒有 ID 的項目由 hub 指定一個；回應是 hub 保存後的清單。hub 不接受的清單回 400，什麼都不改 |
 | `GET /api/providers` | [模型供應商](#模型供應商)，不含金鑰，以及清單的 revision：`{"revision", "providers": [{"id", "name", "base_url", "anthropic_base_url", "models": [{"id", "name"}], "has_key", "openrouter", "model_prices"}, …], "prices"}`。revision 是不透明的 token。`openrouter` 是替各模型選的價格，以模型 ID 為鍵：OpenRouter 模型 ID，或 `none`。`model_prices` 列出每個模型（有定義的模型，否則是供應商在上次更新時列出的，再加上有選價格的）：`{"model", "name", "choice", "openrouter", "openrouter_name", "price"}`，`choice` 是 `auto`、`chosen` 或 `none`，`price` 是 `{"input", "output", "cache_read", "cache_write", "source"}`，單位是每百萬 token 的美元，沒有價格時省略。`prices` 是 `{"enabled", "fetched_at", "models", "error"}`：hub 是否查價格、上次取得 OpenRouter 清單的時間、清單有幾個模型，以及上次失敗的原因 |

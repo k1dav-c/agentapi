@@ -12,9 +12,9 @@ export interface RowActions {
   newGroup: (id: string) => void;
   // Mutes what it waits for now, until that changes; false ends the mute.
   mute: (id: string, muted: boolean) => void;
-  // Pins it below the pinned ones; false unpins it.
+  // Pins its machine, all its agents, below the pinned ones; false unpins it.
   pin: (id: string, pinned: boolean) => void;
-  // Moves it up (-1) or down (1) among the pinned ones.
+  // Moves its machine up (-1) or down (1) among the pinned ones.
   move: (id: string, step: -1 | 1) => void;
   // Opens an issue (owner/repo#n) in Issues.
   openIssue: (key: string) => void;

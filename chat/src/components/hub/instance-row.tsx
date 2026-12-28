@@ -197,7 +197,7 @@ export const InstanceRow = memo(function InstanceRow({instance, order, selected,
 });
 
 // RowMenu is a row's ⋯ menu: pin, mute, its group, update (Tendyard's and
-// the agent's) and forget, and the updates' dialogs. pinned is the row's place among the pinned ones, as
+// the agent's) and forget, and the updates' dialogs. pinned is the machine's place among the pinned ones, as
 // InstanceRow has it; className sizes its button.
 export function RowMenu({instance, pinned, className}: Pick<InstanceRowProps, "instance" | "pinned"> & {className?: string}) {
   const {hubVersion, root, groups, actions} = useHubList();
@@ -229,7 +229,7 @@ export function RowMenu({instance, pinned, className}: Pick<InstanceRowProps, "i
           {pinned ? (
             <>
               <DropdownMenuItem onSelect={() => actions.pin(id, false)}>
-                <PinOff /> Unpin
+                <PinOff /> {instance.hostname ? "Unpin machine" : "Unpin"}
               </DropdownMenuItem>
               <DropdownMenuItem disabled={pinned.first} onSelect={() => actions.move(id, -1)}>
                 <ArrowUp /> Move up
@@ -240,7 +240,7 @@ export function RowMenu({instance, pinned, className}: Pick<InstanceRowProps, "i
             </>
           ) : (
             <DropdownMenuItem onSelect={() => actions.pin(id, true)}>
-              <Pin /> Pin to top
+              <Pin /> {instance.hostname ? "Pin machine to top" : "Pin to top"}
             </DropdownMenuItem>
           )}
           <DropdownMenuSeparator />
