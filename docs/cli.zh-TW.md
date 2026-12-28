@@ -5,7 +5,7 @@
 `agentapi` CLI 可啟動 agent、把主機接到 hub，以及維護執行中的實例。依需要的角色選擇指令：
 
 - **執行 agent：**`server` 啟動 API 與聊天介面；`account` 管理 Claude Code 和 Codex 可以切換的帳號。
-- **協調主機：**`hub` 監看實例並派發 issue，`host` 執行工作主機上的 launcher。
+- **協調主機：**`hub` 監看實例並派發 issue，`host` 執行工作主機上的 launcher，`mcp` 讓 agent 在 hub 上查詢過去的任務。
 - **維護實例：**`list`、`restart` 與 `update` 用來檢查或替換執行中的 server。
 
 下方依指令列出旗標，最後提供[資源量測](#資源用量)。
@@ -249,6 +249,20 @@ hub 時會拒絕，並把被取代的資料庫留成 `hub.db.before-restore-<UTC
 hub 沒收下就停止；hub 還沒啟動時，可以用 `--no-check` 略過。當下無法修改的 Tendyard，會在重新啟動時套用設定檔。`--allow-update` 會另外寫入
 `allow-update: true`，Tendyard 重新啟動後，hub 就能[透過 API 更新它們](api.zh-TW.md#透過-api-更新)；`leave` 會保留這個設定。`rotate` 以舊金鑰簽章，替主機換一把新金鑰，舊的立刻失效，並像 `join` 一樣
 套用；`status` 會說明主機是用自己的金鑰還是共用 secret 簽章。
+
+## `agentapi mcp`
+
+由 agent 啟動、走 stdin 和 stdout 的 MCP server，讓它在主機加入的 hub 上，查詢所有主機的 agent 做過什麼：
+`search_tasks`、`get_task` 和 `list_agents`（見[agent 可以查詢過去的任務](hub.zh-TW.md#讓-agent-查詢任務)）。它只能讀取，
+沒有旗標；要先在 hub 設定打開 **Let agents look tasks up** 才會回應。
+
+```bash
+claude mcp add --scope user tendyard -- agentapi mcp
+codex mcp add tendyard -- agentapi mcp
+```
+
+hub 的位址和主機的金鑰都從 `agentapi hub join` 寫入的 `~/.agentapi/config.yaml` 讀取；主機還沒加入 hub，或仍以共用
+secret 簽章時，會說明原因並結束。agent 不會看到 hub 的 token。
 
 ## `agentapi host`
 

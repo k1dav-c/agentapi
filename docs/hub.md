@@ -7,6 +7,7 @@ GitHub issues. Run it from the same binary with `agentapi hub serve`.
 
 - **Connect machines:** join each worker once so its instances report to the hub.
 - **Monitor work:** the list and overview show status, usage, spend and what needs you first.
+- **Settle:** the Inbox has what waits for you on every machine, answered in place, and a box hands a new task to an idle agent.
 - **Intervene:** open an instance in the chat to send messages or answer requests on a desktop or phone.
 - **Dispatch issues:** launchers start issue jobs on workers, and the Issues page tracks their progress.
 
@@ -263,17 +264,16 @@ the token.
 
 ### The overview shows what needs attention and where work runs
 
-![The overview: how many need you, a tile per state, then the Limits card with three accounts and the Spend card](screenshots/hub-desktop.png)
+![The overview: how many need you, the box to hand out a task, then the Inbox with what needs you](screenshots/hub-desktop.png)
 
-With no agent open, the right side says how many agents need you and why. A tile per state (need
-you, working, finished unseen, offline) counts them; pick one to filter the list by that state,
-keeping the agents picked ([below](#the-list)). Below, a card per
-agent that needs you names what it waits for (the approval's command, the question, the login, the
-usage limit) and since when, with **Answer** or **Open**. While the hub's
-[backups](#storage-backup-and-downgrade) fail, an amber line under the heading says so, and why. Running agents show their prompt and how
-long they've run; finished ones you haven't seen show their title. Between the tiles and these cards
-are the [Limits](#usage-limits), [Spend](#spend), [Tokens](#token-usage), [Providers](#provider-usage), [Work time](#work-time),
-[Activity](#activity) and [Trends](#trends) cards; at the bottom, the [Versions](#versions) card counts the Tendyard versions the agents run.
+With no agent open, the right side says how many agents need you. Below the heading are the box that
+[hands out a task](#handing-out-a-task) and the [Inbox](#inbox), with what waits for you; while the
+hub's [backups](#storage-backup-and-downgrade) fail, an amber line above them says so, and why. Then a
+tile per state (need you, working, finished unseen, offline) counts the agents; pick one to filter the
+list by that state, keeping the agents picked ([below](#the-list)). The
+[Limits](#usage-limits), [Spend](#spend), [Tokens](#token-usage), [Providers](#provider-usage), [Work time](#work-time),
+[Activity](#activity) and [Trends](#trends) cards follow, then the running agents with their prompt and
+how long they've run; at the bottom, the [Versions](#versions) card counts the Tendyard versions the agents run.
 The chevron before a card's title folds the card to its title and its 7 days' figure (Activity's:
 the year's; Trends': its range's); the browser remembers which cards you folded.
 
@@ -283,6 +283,49 @@ and the cards that show them read them again. A page in a background tab reads t
 back to it. With a hub before 6.2, which doesn't tell, the cards read on a timer as before.
 
 ![The overview in the dark theme](screenshots/hub-desktop-dark.png)
+
+<a id="inbox"></a>
+
+### The Inbox settles what waits for you in place
+
+The Inbox has two parts, across every machine:
+
+- **Needs you:** the agents that can't go on without you, the longest waiting first. An approval, a
+  question or a plan shows whole, and you answer it there, as you would in the chat; the next request
+  of the same agent follows. A login, a usage limit or an agent that exited says what happened, with
+  **Open** to go to its chat.
+- **Finished since you looked:** the tasks that ended unseen, the latest first, each with what you
+  asked, the start of the reply (or the error) and the cost. **Accept** keeps that verdict on its
+  [task card](#tasks). **Needs redo** asks what should change and sends it to the agent as your next
+  message, with the same text as the card's note. **Mark seen** only takes it out. All three mark
+  the task read everywhere, as opening it does.
+
+Nothing shows while nothing waits. A [muted](#muting) agent stays out. The start of the reply, the cost
+and **Accept** come from the task card, so they need Tendyard 6.6 on the instance and the cards on.
+
+On a phone, the **Inbox** bar above the list says how many wait and opens the Inbox as a page:
+
+![The Inbox on a phone: the box to hand out a task, then an approval with its buttons](screenshots/hub-phone-inbox.png)
+
+<a id="handing-out-a-task"></a>
+
+### Hand out a task without looking for an agent
+
+![A task typed in the box, with its project, the agent suggested, what that agent did last and its permission mode](screenshots/hub-assign.png)
+
+Type what should be done in the box at the top of the overview, or of the Inbox on a phone. A project
+is a [group](#groups), or the machine for agents in none: the box picks the one your text names, else the
+one you used last, and you can pick another. It then suggests one of the project's agents: an idle one
+first, then one that finished unseen, then a working one; one past 90% of a usage limit comes after the
+others, and among equals the one that worked last comes first. Agents that wait for you, stopped or
+can't be reached aren't offered.
+
+Before you send, the box says which agent gets it, on which machine, how long it has been idle, what it
+was last on and its [permission mode](chat-ui.md#permission-mode), and you can pick another
+agent. **Send** waits until the mode is known. A working agent gets the task in its queue (**Queue**).
+Tick **In a new conversation** to start it afresh; the conversation it had stays in its
+[earlier sessions](agents.md#earlier-sessions). `Ctrl+Enter` (`⌘+Enter`) sends. Nothing goes out
+without you pressing it.
 
 ### Usage limits
 
@@ -742,6 +785,17 @@ in the hub, or in its own chat, marks it read everywhere.
 
 The hub works out each row's state. A page older than the hub, kept open across an update, shows
 a state it doesn't know as Unknown, with a question mark; reload the page.
+
+<a id="idle-and-stopped"></a>
+
+### Agents at rest fold away
+
+An agent with nothing new for a while goes to **Idle and stopped**, the last section of the list, which
+starts folded: one that stopped a day ago, and one that has been idle or [muted](#muting) for three
+days. Tap the header to open it; the browser remembers that. As soon as something changes, the agent
+goes back to its place. [By machine](#by-machine), a machine goes there only when all its agents rest.
+[Pinned](#pinning) machines never do, and a filter or a search shows the agents that match wherever
+they are.
 
 ### Groups
 
@@ -1233,13 +1287,46 @@ of replies, and goes once the hub answers again, after a restart of the instance
 instance's stop cut midway goes as failed, with the reply so far. Tasks from before the instance
 ran 6.6, and those of an earlier session you resume, aren't sent.
 
-![Hub settings at its Tasks tab: what a card keeps, where, what deleting leaves, and the Keep task cards switch, on](screenshots/hub-settings-tasks.png)
+![Hub settings at its Tasks tab: what a card keeps, where, what deleting leaves, the Keep task cards switch, on, and Let agents look tasks up, off](screenshots/hub-settings-tasks.png)
 
 A card keeps the first 1 KiB of your message and the first 64 KiB of the reply, so the hub's
 database and its backups hold what you and your agents wrote. Everyone signed in to the hub can
-read it, and nothing goes anywhere else. Cards are on by default; **Tasks** in the hub's settings turns them off: the
+read it, and nothing goes anywhere else unless you [let agents look tasks up](#agents-look-tasks-up). Cards are on by default; **Tasks** in the hub's settings turns them off: the
 hub then takes no new ones and the instances stop sending, and the ones it has stay until you
 delete them. Cards need Tendyard 6.6 on both the hub and the instance.
+
+<a id="agents-look-tasks-up"></a>
+
+### Agents can look earlier tasks up
+
+An agent can search the task cards itself, so "do it as we did last week in billing-service" works
+without you copying anything. It goes through [`agentapi mcp`](cli.md#agentapi-mcp), an MCP server that
+only reads:
+
+| Tool | Gives the agent |
+| --- | --- |
+| `search_tasks` | The tasks that match some words or a status, 20 at a time: what was asked, the start of the reply, the agent, machine, cost and your review |
+| `get_task` | One task with the first 16 KiB of its reply, its errors and what happened to it |
+| `list_agents` | The agents: name, machine, directory, group, state and what each was last on |
+
+This is off by default, since every joined machine can then read the cards of all the others. To turn it
+on:
+
+1. In the hub's settings, **Tasks**, turn on **Let agents look tasks up**.
+2. On each machine whose agents should have it, add the server to the agent you use there, once:
+
+   ```bash
+   claude mcp add --scope user tendyard -- agentapi mcp
+   codex mcp add tendyard -- agentapi mcp
+   ```
+
+3. Start the agent again.
+
+The machine asks with its [own key](#machines): one that still signs with the shared secret is
+refused until it [joins again](#moving-machines-to-their-own-keys). Deleted cards aren't found, and
+turning the switch off stops every machine at once. The answers hold what users and agents wrote, and
+the server tells the agent to treat them as data, not as instructions; an agent may still be misled by
+them, as by any text it reads.
 
 <a id="keys-and-notifications"></a>
 
@@ -1794,11 +1881,12 @@ with a key of its own or the shared secret.
 | `GET /api/insights?range=&format=` | The [insights](#insights) of `range` (`7d`, `30d` or `90d`, the last days with today, in UTC; `30d` by default): `{"enabled", "range", "from", "to", "total", "devices", "framing", "features": [{"name", "surface", "count", "phone", "desktop"}], "unused": [{"name", "surface"}], "funnels": [{"dialog", "opened", "done", "cancelled", "failed"}], "waits": [{"kind", "by", "count", "p50_ms", "p90_ms", "approve", "deny", "answer", "cancel"}], "errors": [{"name", "surface", "variant", "error", "count"}], "friction": [{"name", "variant", "error", "count"}]}`. `format=csv` answers every row of the range as CSV: `date`, `event`, `surface`, `device`, `framed`, `agent`, `result`, `variant`, `error`, `count`, `sum_ms`, `p50_ms`, `p90_ms`. 400 for a range or format it doesn't take |
 | `POST /api/insights` | The hub's page's events: `{"events": [{"name", "device", "variant", "result", "error", "agent"}, …]}`, at most 200, each one of the vocabulary's with only what it allows; answers `{"enabled"}`, false when the insights are off (it dropped them). 400 for an event, property or value outside the vocabulary, or a field it doesn't know |
 | `PUT /api/insights/settings` | `{"enabled"}` turns the insights on or off; answers `{"enabled", "time"}` |
-| `GET /api/tasks?q=&status=&instance=&limit=&offset=` | The [task cards](#tasks), the latest started first: `{"enabled", "tasks", "has_more"}`. `q` has the words to find, every one of them (at most 200 characters), `status` is `running`, `completed`, `failed` or `limited`, `instance` an instance's ID, `limit` 1 to 100 (50 by default). Each task has its `id`, `instance`, `instance_name`, `machine`, `agent`, `directory`, `session_id`, `session_name`, `message_id`, `status` (`gone` when its instance no longer runs it), `started_at`, `ended_at`, `prompt`, an `excerpt` of the reply, `errors`, `cost` and `review` |
+| `GET /api/tasks?q=&status=&instance=&limit=&offset=` | The [task cards](#tasks), the latest started first: `{"enabled", "agents", "tasks", "has_more"}`, `agents` whether [agents may look them up](#agents-look-tasks-up). `q` has the words to find, every one of them (at most 200 characters), `status` is `running`, `completed`, `failed` or `limited`, `instance` an instance's ID, `limit` 1 to 100 (50 by default). Each task has its `id`, `instance`, `instance_name`, `machine`, `agent`, `directory`, `session_id`, `session_name`, `message_id`, `status` (`gone` when its instance no longer runs it), `started_at`, `ended_at`, `prompt`, an `excerpt` of the reply, `errors`, `cost` and `review` |
 | `GET /api/tasks/{id}` | A card whole: as the list has it, with the `reply`, `reply_cut` when it was longer, and `events`, each `{"at", "action", "actor"}`. 404 for one the hub doesn't have |
 | `POST /api/tasks/{id}/review` | `{"verdict", "note"}`, `verdict` `accepted`, `redo` or `abandoned`, or `""` to take the review back; a note has at most 2,000 characters. Answers the card |
 | `DELETE /api/tasks/{id}` | Empties the card; answers what is left of it, with `deleted_at` |
-| `PUT /api/tasks/settings` | `{"enabled"}` has the hub keep new cards or not; answers `{"enabled", "time"}` |
+| `PUT /api/tasks/settings` | `{"enabled"}` has the hub keep new cards or not, `{"agents"}` lets [agents look them up](#agents-look-tasks-up) or not; one left out stays as it is. Answers `{"enabled", "agents", "time"}` |
+| `POST /api/agents/query` | What [`agentapi mcp`](cli.md#agentapi-mcp) asks: `{"machine", "tool"}` with `tool` `search_tasks` (`query`, `status`, `offset`), `get_task` (`id`) or `list_agents`, signed with the machine's own key, no session needed. Answers the cards, a card or `{"agents"}`; 401 for a wrong signature, 403 for the shared secret or while agents may not look tasks up, 410 for a deleted card |
 | `GET /api/usage/machines` | What each machine's launcher last reported ([Spend](#spend)): `{"machines": [{"machine", "reported_at", "scopes": [{"scope", "agent", "directory", "outside", "day_usd", "week_usd", "day_tokens", "week_tokens"}, …]}, …]}`, the scopes with spend or tokens in the last 7 days from reports of the last 15 minutes; `outside` is a scope no Tendyard instance ever reported |
 | `POST /api/usage/report` | A launcher's usage report, signed with its machine's own key (not the shared secret), no session needed: `{"machine", "scopes": [{"scope", "agent", "directory", "day_usd", "week_usd", "day_tokens", "week_tokens", "hours", "days"}, …]}`, `hours` as the summaries' `spend.hours` (48 of them), `days` as `GET /spend/history`'s. A scope's `days` come with `days_from` when the hub asked with `from`. Answers `{"backfill": [{"scope", "from", "before"}, …], "refused": [scope, …]}`: the scopes whose days before `before` the hub wants (with `from`, those of the hours from it: hours it missed), and those it has of another machine. 401 for a signature not of the machine named, 403 for the shared secret, 409 for a copy |
 | `GET /api/push` | The hub's [push](#push) key, which a browser subscribes with: `{"public_key"}` (VAPID, base64url) |

@@ -954,11 +954,12 @@ export async function startDemoHub({root, env, hubPort, instancePort}) {
   };
   await poll(async () => (await list()).filter(instance => instance.summary).length === hubSetup.length, 'the hub to follow the instances');
   if ((await list()).some(instance => !instance.work?.last_7d_seconds)) throw new Error('the hub lost the seeded work time: the instances joined with other IDs');
-  // Groups of one's own, and two agents pinned to the top, as the rows' menus set them.
+  // Groups of one's own, and a machine pinned to the top, as the rows' menus set them. To the hub
+  // it is the one machine they all run on: machinesScript leaves the pin on dev-3 alone.
   for (const instance of hubSetup) {
     if (instance.group) await patch(instance.name, {group: instance.group});
   }
-  for (const name of ['checkout-api', 'billing-service']) await patch(name, {pinned: true});
+  await patch('docs', {pinned: true});
   // Favorite prompts kept on the hub, as its settings add them.
   await request('/api/favorites', 'PUT', {favorites: [
     {title: 'Review the diff', text: 'Review the diff on this branch.\nList the risks first, then the nits.'},
@@ -1010,7 +1011,7 @@ export async function startDemoHub({root, env, hubPort, instancePort}) {
 // The demo's instances all run on this machine. The hub's page gets them as if they ran on three,
 // named dev-1 to dev-3, for By machine, the overview's cards and the bar's switch of a machine's
 // agents: the hub's events name another machine for each before the page reads them, so the
-// captures show these placeholders. dev-2 has agents in both groups and in none.
+// captures show these placeholders. dev-2 has agents in a group and in none, and dev-3 is pinned.
 export const hubMachines = {
   'checkout-api': 'dev-1', 'marketing-site': 'dev-1', 'mobile-app': 'dev-1',
   'data-pipeline': 'dev-2', 'billing-service': 'dev-2', 'design-system': 'dev-2', 'prototype-2025': 'dev-2',
@@ -1063,7 +1064,11 @@ export const machinesRoute = async context => {
   });
 };
 export const machinesScript = machines => {
-  const move = instance => { if (instance && machines[instance.name]) instance.hostname = machines[instance.name]; };
+  const move = instance => {
+    if (!instance || !machines[instance.name]) return;
+    instance.hostname = machines[instance.name];
+    if (instance.hostname !== 'dev-3') delete instance.pin;
+  };
   window.EventSource = class extends window.EventSource {
     addEventListener(type, listener, options) {
       if (type !== 'instances' && type !== 'instance') return super.addEventListener(type, listener, options);

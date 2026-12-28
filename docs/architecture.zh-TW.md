@@ -102,6 +102,7 @@ flowchart TB
 - `cmd/hub`、`lib/hub` → `lib/instanceapi`、`lib/httpmw`：hub 不會連伺服器一起建置。
 - `lib/hub` → `lib/dispatch` → `lib/hostapi`、`lib/github`、`lib/jsonapi`：hub 不會連 launcher
   一起建置。
+- `cmd/mcp` → `lib/hubmcp` → `lib/instanceapi`：hub 的用戶端，不 import hub 也不 import 伺服器。
 - `cmd/host` → `lib/host` → `lib/hostapi`、`lib/instanceapi`、`lib/jsonapi`，以及為了主機用量的
   `lib/sessions` 和 `lib/accounts`：launcher 不會連伺服器或 hub 一起建置。
 
@@ -462,6 +463,9 @@ API 把快照複製回去。實例的 `--state-db` 沒有備份：它只存一�
   `tasks_enabled`。資料庫開啟 SQLite 的 `secure_delete`，刪除時也會截短 WAL，檔案裡不會留下刪掉的文字。
   搜尋以 `LIKE` 掃過所有卡片。實例這端（`lib/httpapi` 的 `taskCards`）和 webhook 的觀察者一樣讀取 emitter，
   並把每張卡片留在自己的狀態資料庫（`task_outbox`），直到 hub 收下任務的結果。
+- agent 透過 `agentapi mcp`（[`lib/hubmcp`](../lib/hubmcp/)）查詢卡片。它是走 stdio 的 MCP server，把
+  `instanceapi.AgentQuery` 以主機自己的金鑰簽章後送到 `POST /api/agents/query`；meta 列 `tasks_agents` 開啟時，
+  hub 才會回應（`lib/hub` 的 `queryAgents`）。
 
 launcher 把 job 存在 `~/.agentapi/jobs.json`，透過 `lib/atomicfile` 整份寫入；檔案損壞或版本不同時
 launcher 會停止。

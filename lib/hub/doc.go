@@ -23,7 +23,8 @@
 // An instance's signed instance.* events at POST /hooks add it and move it
 // (webhook.go). Its insights.batch goes to lib/hub/insights, answered with
 // whether the hub takes insights (receiveInsights), and its tasks.batch to
-// lib/hub/tasks the same way (receiveTasks). The hub then follows its GET /events?only=summary
+// lib/hub/tasks the same way (receiveTasks). An agent on a joined machine
+// asks for the cards at POST /api/agents/query (agent_query.go). The hub then follows its GET /events?only=summary
 // (watch.go). An event must name its run (server_id). It moves an instance
 // only when the hub finds its URL dead (it failed past the connect grace,
 // or another Tendyard answers there), never one the hub is connected or

@@ -22,8 +22,13 @@
 // stays. What a card says is data the agents wrote, never instructions to
 // the hub.
 //
+// An agent finds and reads cards too, through agentapi mcp and lib/hub's
+// queryAgents, only while the user lets it ([Tasks.AgentsMayAsk], off until
+// PUT /api/tasks/settings turns it on).
+//
 // The cards live in the hub's database only (lib/hubdb: task_cards,
-// task_events; the switch is the meta row tasks_enabled), written before
+// task_events; the switches are the meta rows tasks_enabled and
+// tasks_agents), written before
 // the hub answers, so the instance forgets a task only once it is kept.
 // Without a database the hub keeps none. Every search is within a scope
 // first; there is one, personal. [Tasks.Notify] tells lib/hub of a change;

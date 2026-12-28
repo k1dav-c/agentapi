@@ -920,6 +920,17 @@ try {
     await page.getByText('Working', {exact: true}).first().waitFor();
     await page.waitForTimeout(800);
     await shot(page, theme === 'light' ? 'hub-desktop.png' : 'hub-desktop-dark.png');
+    if (theme === 'light') {
+      // A task to hand out: the project it names, the agent suggested there and what it may do.
+      const assign = page.locator('[data-assign]');
+      const task = assign.getByRole('textbox', {name: 'Hand a task to an agent'});
+      await task.fill('Update the changelog of the Internal tools for the last three releases');
+      await assign.locator('[data-assign-target]').waitFor();
+      await assign.locator('button[type="submit"]:enabled').waitFor();
+      await page.waitForTimeout(300);
+      await elementShot(page, assign, 'hub-assign.png');
+      await task.fill('');
+    }
     // The Trends card: 30 days of cost by agent, the weeks before the hub ran backfilled from the
     // agents' logs and dev-2's launcher, with a day's tooltip.
     const trends = page.locator('section[aria-labelledby="hub-trends"]');
@@ -949,7 +960,11 @@ try {
       await page.waitForTimeout(300);
       await elementShot(page, limits, 'hub-limits.png');
       await limits.getByRole('button', {name: /team@example\.com/}).click();
+      // Taller, so every state's row shows.
+      await page.setViewportSize({width: 1440, height: 1260});
+      await page.waitForTimeout(300);
       await elementShot(page, page.locator('aside'), 'hub-list.png');
+      await page.setViewportSize(desktop.viewport);
       // The AgentAPI versions they run: the overview's last card.
       await elementShot(page, page.locator('section[aria-labelledby="hub-versions"]'), 'hub-versions.png');
       // The protocol drift two of them acted out: the card below Activity.
@@ -1097,6 +1112,13 @@ try {
   // A phone: the list, a row's menu, then the chat with the way back.
   const hubPhonePage = await openHub(hubPhoneOptions);
   await shot(hubPhonePage, 'hub-phone.png');
+  // The Inbox on the phone: a request answered there, without opening its agent.
+  await tap(hubPhonePage, hubPhonePage.locator('[data-inbox-bar]'));
+  await hubPhonePage.getByRole('button', {name: 'Allow'}).first().waitFor();
+  await hubPhonePage.waitForTimeout(500);
+  await shot(hubPhonePage, 'hub-phone-inbox.png');
+  await tap(hubPhonePage, hubPhonePage.getByRole('button', {name: 'Back to the list'}));
+  await hubPhonePage.locator('[data-inbox-bar]').waitFor();
   await tap(hubPhonePage, hubPhonePage.getByRole('button', {name: 'Actions for prototype-2025'}));
   await hubPhonePage.getByRole('menuitem', {name: 'Forget'}).waitFor();
   await shot(hubPhonePage, 'hub-phone-menu.png');

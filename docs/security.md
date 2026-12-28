@@ -305,6 +305,15 @@ backups, until you delete a card, shows them to everyone signed in, refuses thos
 machine's instance, and sends them nowhere. A secret in a prompt or a reply is in the card too:
 delete it, or turn the cards off in the hub's settings.
 
+Agents can [look the cards up](hub.md#agents-look-tasks-up) through `agentapi mcp` only once you turn
+that on in the hub's settings; it is off by default, because it widens who reads them: any process that
+can read a joined machine's key can then read what was said on every machine. The hub answers only a
+request signed with a machine's own key, never the shared secret; revoking the key or turning the
+switch off ends it at once. The queries change nothing and return no instance's address or token. What
+they return is text that users and other agents wrote, so a card can carry a prompt injection from one
+machine to an agent on another; the server labels it as data, which lowers that risk and doesn't remove
+it. Leave the switch off when a joined machine runs work you don't trust.
+
 The hub's sign-in has limits of its own. After 10 wrong tokens from one address in 10 minutes, at
 sign-in, as a bearer token or as the dispatch token on `POST /api/dispatch`, the hub refuses that
 address (429), the right token too, until the oldest is 10 minutes old; only a sign-in clears the

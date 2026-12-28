@@ -106,6 +106,8 @@ The internal imports point one way, from the commands to the leaves:
 - `cmd/hub`, `lib/hub` → `lib/instanceapi`, `lib/httpmw`: the hub doesn't build the server.
 - `lib/hub` → `lib/dispatch` → `lib/hostapi`, `lib/github`, `lib/jsonapi`: the hub doesn't build
   the launcher.
+- `cmd/mcp` → `lib/hubmcp` → `lib/instanceapi`: a client of the hub, which imports neither the hub nor
+  the server.
 - `cmd/host` → `lib/host` → `lib/hostapi`, `lib/instanceapi`, `lib/jsonapi`, and `lib/sessions`
   and `lib/accounts` for the machine's usage: the launcher doesn't build the server or the hub.
 
@@ -549,6 +551,9 @@ agent's own session logs also keep.
   of the cards with `LIKE`. The instance's side (`taskCards` in `lib/httpapi`) reads the emitter
   like the webhook's observer and keeps each card in its state database (`task_outbox`) until the
   hub took it ended.
+- An agent asks for the cards through `agentapi mcp` ([`lib/hubmcp`](../lib/hubmcp/)), a stdio MCP
+  server that posts an `instanceapi.AgentQuery` to `POST /api/agents/query`, signed with the machine's
+  own key. The hub answers it (`queryAgents` in `lib/hub`) while the meta row `tasks_agents` says so.
 
 The launcher keeps its jobs in `~/.agentapi/jobs.json`, written whole through `lib/atomicfile`; a
 damaged file or one of another version stops it.

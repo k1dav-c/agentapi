@@ -6,15 +6,30 @@
 
 - The hub now keeps the start of your prompts (1 KiB) and the agents' last replies (64 KiB) of every
   task, in its database and its backups, for everyone signed in to it. This is on by default: Hub
-  settings → Tasks turns it off, and a card can be deleted. Nothing leaves your hub.
+  settings → Tasks turns it off, and a card can be deleted. Nothing leaves
+  your hub unless you let agents look tasks up (off by default).
 - Cards need this version on both the hub and the instances. A machine that joined before has
   nothing to set, and tasks from before an instance's update aren't sent.
 - The hub database moves to schema 8 (task cards); the hub copies it first as
   `hub-<UTC time>-before-v8.db`. A hub before 6.6 refuses the new schema: to go back, restore that
   copy.
+- Pins are by machine. The machine of each agent you pinned is pinned after the update, with all its
+  agents.
 
 ### Features
 
+- Inbox: the hub's overview starts with what waits for you on every machine. Answer an approval, a
+  question or a plan in place; accept a finished task, send it back with what should change, or mark
+  it seen. On a phone, the Inbox bar above the list opens it as a page.
+- Hand out a task from the hub: type it, and the hub suggests an idle agent in the project it names (a
+  group, or a machine), with its last task and permission mode. Nothing is sent until you press Send.
+- Agents can look earlier tasks up: `agentapi mcp`, an MCP server with `search_tasks`, `get_task` and
+  `list_agents`, reads the hub's task cards with the machine's own key. Off by default, since every
+  joined machine can then read the cards of all the others: Hub settings → Tasks turns it on and has
+  the commands to add it to Claude Code and Codex. API: `POST /api/agents/query`, and `agents` in
+  `PUT /api/tasks/settings`.
+- Pin a whole machine with all its agents, instead of one agent.
+- The hub's list folds away agents at rest: stopped for a day, or idle or muted for three.
 - Task cards: a Tasks page on the hub (`t`) with a card for each task your agents worked on, kept
   after the agent, its session or its machine is gone. Search what was asked and answered (Chinese
   too, from two characters), filter by how it ended, read the whole reply with its cost and errors,
@@ -27,7 +42,8 @@
 
 ### Internal
 
-- New package `lib/hub/tasks`. The hub's database runs with SQLite's `secure_delete`.
+- New packages `lib/hub/tasks`, `lib/hubmcp` and `cmd/mcp`. The hub's database runs with
+  SQLite's `secure_delete`.
 
 ## v6.5.0
 
