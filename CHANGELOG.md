@@ -1,18 +1,9 @@
 # Changelog
 
-## v6.6.0
+## Unreleased
 
 ### Upgrading
 
-- The hub now keeps the start of your prompts (1 KiB) and the agents' last replies (64 KiB) of every
-  task, in its database and its backups, for everyone signed in to it. This is on by default: Hub
-  settings → Tasks turns it off, and a card can be deleted. Nothing leaves
-  your hub unless you let agents look tasks up (off by default).
-- Cards need this version on both the hub and the instances. A machine that joined before has
-  nothing to set, and tasks from before an instance's update aren't sent.
-- The hub database moves to schema 8 (task cards); the hub copies it first as
-  `hub-<UTC time>-before-v8.db`. A hub before 6.6 refuses the new schema: to go back, restore that
-  copy.
 - Pins are by machine. The machine of each agent you pinned is pinned after the update, with all its
   agents.
 
@@ -30,6 +21,26 @@
   `PUT /api/tasks/settings`.
 - Pin a whole machine with all its agents, instead of one agent.
 - The hub's list folds away agents at rest: stopped for a day, or idle or muted for three.
+
+### Internal
+
+- New packages `lib/hubmcp` and `cmd/mcp`.
+
+## v6.6.0
+
+### Upgrading
+
+- The hub now keeps the start of your prompts (1 KiB) and the agents' last replies (64 KiB) of every
+  task, in its database and its backups, for everyone signed in to it. This is on by default: Hub
+  settings → Tasks turns it off, and a card can be deleted. Nothing leaves your hub.
+- Cards need this version on both the hub and the instances. A machine that joined before has
+  nothing to set, and tasks from before an instance's update aren't sent.
+- The hub database moves to schema 8 (task cards); the hub copies it first as
+  `hub-<UTC time>-before-v8.db`. A hub before 6.6 refuses the new schema: to go back, restore that
+  copy.
+
+### Features
+
 - Task cards: a Tasks page on the hub (`t`) with a card for each task your agents worked on, kept
   after the agent, its session or its machine is gone. Search what was asked and answered (Chinese
   too, from two characters), filter by how it ended, read the whole reply with its cost and errors,
@@ -42,8 +53,7 @@
 
 ### Internal
 
-- New packages `lib/hub/tasks`, `lib/hubmcp` and `cmd/mcp`. The hub's database runs with
-  SQLite's `secure_delete`.
+- New package `lib/hub/tasks`. The hub's database runs with SQLite's `secure_delete`.
 
 ## v6.5.0
 
