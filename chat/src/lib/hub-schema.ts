@@ -624,7 +624,7 @@ export interface components {
          * @example composer.send
          * @enum {string}
          */
-        InsightsEventName: "composer.send" | "composer.steer" | "composer.attach" | "file.open" | "file.tab_pin" | "file.tab_close" | "preview.open" | "changes.open" | "changes.draft" | "changes.commit" | "diff.note_add" | "terminal.open" | "terminal.paste" | "settings.change" | "sessions.resume" | "copy.markdown" | "usage.open" | "request.answer" | "hub.open_agent" | "hub.update" | "hub.agent_update" | "hub.dispatch_start" | "hub.filter" | "hub.group" | "hub.pin" | "hub.trends_range" | "hub.trends_by" | "hub.limits_expand" | "hub.card_fold" | "hub.push_enable" | "hub.settings_tab" | "hub.insights_range" | "hub.tasks_open" | "hub.tasks_search" | "hub.task_open" | "hub.task_show" | "hub.task_review" | "hub.task_delete" | "dialog.open" | "dialog.end" | "error.shown" | "request.wait" | "agent.limit_stop" | "agent.turn_failed" | "agent.error" | "agent.restart" | "agent.login_required" | "instance.update" | "agent_cli.update";
+        InsightsEventName: "composer.send" | "composer.steer" | "composer.attach" | "file.open" | "file.tab_pin" | "file.tab_close" | "preview.open" | "changes.open" | "changes.draft" | "changes.commit" | "diff.note_add" | "terminal.open" | "terminal.paste" | "settings.change" | "sessions.resume" | "copy.markdown" | "usage.open" | "request.answer" | "hub.open_agent" | "hub.update" | "hub.agent_update" | "hub.dispatch_start" | "hub.filter" | "hub.group" | "hub.pin" | "hub.trends_range" | "hub.trends_by" | "hub.limits_expand" | "hub.card_fold" | "hub.push_enable" | "hub.settings_tab" | "hub.insights_range" | "hub.assign" | "hub.inbox_open" | "hub.inbox_answer" | "hub.tasks_open" | "hub.tasks_search" | "hub.task_open" | "hub.task_show" | "hub.task_review" | "hub.task_delete" | "dialog.open" | "dialog.end" | "error.shown" | "request.wait" | "agent.limit_stop" | "agent.turn_failed" | "agent.error" | "agent.restart" | "agent.login_required" | "instance.update" | "agent_cli.update";
         InsightsFeature: {
             /** Format: int64 */
             count: number;
@@ -1740,10 +1740,13 @@ export const insightsVocabulary = {
   "file.tab_close": {"surfaces":["chat"],"results":[],"variants":[],"errors":false,"duration":false},
   "file.tab_pin": {"surfaces":["chat"],"results":[],"variants":[],"errors":false,"duration":false},
   "hub.agent_update": {"surfaces":["hub"],"results":["done","error"],"variants":[],"errors":true,"duration":false},
+  "hub.assign": {"surfaces":["hub"],"results":["done","error"],"variants":["same","new"],"errors":true,"duration":false},
   "hub.card_fold": {"surfaces":["hub"],"results":[],"variants":["fold","unfold"],"errors":false,"duration":false},
   "hub.dispatch_start": {"surfaces":["hub"],"results":["done","error"],"variants":[],"errors":true,"duration":false},
   "hub.filter": {"surfaces":["hub"],"results":[],"variants":["all","needs-you","working","unread","offline","agent"],"errors":false,"duration":false},
   "hub.group": {"surfaces":["hub"],"results":[],"variants":["set","clear"],"errors":false,"duration":false},
+  "hub.inbox_answer": {"surfaces":["hub"],"results":["done","error"],"variants":["approval","question","plan"],"errors":true,"duration":false},
+  "hub.inbox_open": {"surfaces":["hub"],"results":[],"variants":[],"errors":false,"duration":false},
   "hub.insights_range": {"surfaces":["hub"],"results":[],"variants":["7d","30d","90d"],"errors":false,"duration":false},
   "hub.limits_expand": {"surfaces":["hub"],"results":[],"variants":[],"errors":false,"duration":false},
   "hub.open_agent": {"surfaces":["hub"],"results":[],"variants":[],"errors":false,"duration":false},

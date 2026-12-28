@@ -2,9 +2,10 @@
 // (groupInstances), or one list by the latest change, the most recent
 // first, whatever the group. By machine, in either order, puts each
 // machine's agents together in one card. Each browser keeps its choices.
-// The machines pinned on the hub come first, in their own order.
+// The machines pinned on the hub come first, in their own order; the agents
+// at rest (quiet) go below the rest, folded until someone opens them.
 
-import {displayName, instanceState, needsYou, sortInstances, type HubInstance} from "./hub";
+import {displayName, instanceState, needsYou, sortInstances, type HubInstance, type InstanceState} from "./hub";
 import {matchesAgents, matchesFilter, matchesSearch, type HubAgent, type HubFilter} from "./hub-filter";
 import {activity} from "./hub-format";
 import {groupInstances, groupNames, type HubGroup} from "./hub-groups";
@@ -120,6 +121,8 @@ export interface ListView {
   query: string;
   order: ListOrder;
   byMachine?: boolean;
+  // now has the agents at rest (quiet) put away; without it they stay.
+  now?: number;
 }
 
 // The keys of the pinned section and of the recent order's rows, as the
@@ -127,6 +130,22 @@ export interface ListView {
 // name has no space at either end.
 export const pinnedKey = " pinned";
 export const recentKey = " recent";
+export const quietKey = " quiet";
+
+// How long an agent rests before the list puts it away: a stopped one a day
+// (one that just stopped may have crashed), an idle or muted one three.
+const DAY = 24 * 60 * 60_000;
+const quietAfter: Partial<Record<InstanceState, number>> = {stopped: DAY, idle: 3 * DAY, muted: 3 * DAY};
+
+// quiet reports whether nothing happened to an instance for so long that
+// the list puts it away: it stopped, waits with nothing new, or waits for
+// something muted. One without a time isn't, unless it stopped.
+export function quiet(instance: HubInstance, now: number): boolean {
+  const after = quietAfter[instanceState(instance)];
+  if (after === undefined) return false;
+  const at = timeOf(changedAt(instance));
+  return at === undefined ? instanceState(instance) === "stopped" : now - at >= after;
+}
 
 // A section of the list: the pinned instances, a group (name; "" for the
 // instances in no group), or the recent order's rows.
@@ -136,6 +155,8 @@ export interface ListSection extends HubGroup {
   // label is its header; "" when the list shows none.
   label: string;
   pinned?: true;
+  // quiet: the agents at rest, folded unless the browser keeps the section open.
+  quiet?: true;
   // machines are its instances by machine, by machine; instances are then
   // in the order the machines show them.
   machines?: HubMachine[];
@@ -149,14 +170,21 @@ export interface ListSection extends HubGroup {
 // change first, each one's agents by their latest change. Once there is a
 // group, the groups get headers; below pinned ones every section does, so
 // that the pinned ones read apart from the rest. The pinned ones are always by
-// machine, as they are pinned, in the hub's order.
-export function listSections(instances: Iterable<HubInstance>, {filter, agents, query, order, byMachine = false}: ListView): ListSection[] {
+// machine, as they are pinned, in the hub's order. The agents at rest at now
+// come last, in a section of their own by their latest change: by machine,
+// a machine goes there once all its agents rest. They stay where they are
+// while a filter or a search looks for some, or when they are all there is.
+export function listSections(instances: Iterable<HubInstance>, {filter, agents, query, order, byMachine = false, now}: ListView): ListSection[] {
   const all = [...instances];
   const visible = all.filter((instance) => matchesFilter(instance, filter) && matchesAgents(instance, agents) && matchesSearch(instance, query));
   const pinned = sortPinned(visible);
-  const rest = visible.filter((instance) => pinOf(instance) === undefined);
+  const unpinned = visible.filter((instance) => pinOf(instance) === undefined);
+  const filtered = filter !== "all" || agents.size > 0 || query.trim() !== "";
+  const resting = now === undefined || filtered ? new Set<HubInstance>() : restingOf(unpinned, byMachine, now);
+  const tidy = resting.size > 0 && resting.size < visible.length;
+  const rest = tidy ? unpinned.filter((instance) => !resting.has(instance)) : unpinned;
   const pinnedOn = pinnedMachines(pinned);
-  const headers = pinned.length > 0 || (order !== "recent" && groupNames(all).length > 0);
+  const headers = pinned.length > 0 || tidy || (order !== "recent" && groupNames(all).length > 0);
   const sections: ListSection[] = [];
   if (pinned.length > 0) sections.push({key: pinnedKey, label: "Pinned", name: "", pinned: true, instances: pinnedOn.flatMap((machine) => machine.instances), machines: pinnedOn, needsYou: needsYou(pinned)});
   if (order === "groups" && !byMachine) {
@@ -176,7 +204,38 @@ export function listSections(instances: Iterable<HubInstance>, {filter, agents, 
     }
     sections.push(section);
   }
+  if (tidy) {
+    const rows = sortRecent(resting);
+    const machines = byMachine ? machinesInOrder(rows) : undefined;
+    sections.push({
+      key: quietKey,
+      label: "Idle and stopped",
+      name: "",
+      quiet: true,
+      instances: machines?.flatMap((machine) => machine.instances) ?? rows,
+      ...(machines && {machines}),
+      needsYou: 0,
+    });
+  }
   return sections;
+}
+
+// restingOf are the instances at rest at now: by machine, those of the
+// machines whose instances all rest.
+function restingOf(instances: HubInstance[], byMachine: boolean, now: number): Set<HubInstance> {
+  if (!byMachine) return new Set(instances.filter((instance) => quiet(instance, now)));
+  return new Set(
+    machinesInOrder(instances)
+      .filter((machine) => machine.instances.every((instance) => quiet(instance, now)))
+      .flatMap((machine) => machine.instances),
+  );
+}
+
+// foldedSection reports whether a section shows folded, with those the
+// browser keeps toggled: folded for all but the agents at rest, which start
+// folded.
+export function foldedSection(section: ListSection, toggled: ReadonlySet<string>): boolean {
+  return !!section.label && toggled.has(section.key) !== (section.quiet === true);
 }
 
 // keepMachines puts the machines of before (the sections the list showed)

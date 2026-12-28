@@ -4,7 +4,7 @@ import type {HubInstance, Summary} from "./hub";
 import type {HubAgent} from "./hub-filter";
 import {groupInstances} from "./hub-groups";
 import {machinesInOrder} from "./hub-machines";
-import {changedAt, keepMachines, listSections, movePin, parseListOrder, pinnedKey, pinnedMachines, pinOf, recentAgent, recentKey, sortPinned, sortRecent, type ListSection} from "./hub-order";
+import {changedAt, foldedSection, keepMachines, listSections, movePin, parseListOrder, pinnedKey, pinnedMachines, pinOf, quiet, quietKey, recentAgent, recentKey, sortPinned, sortRecent, type ListSection} from "./hub-order";
 
 const summary = (overrides: Partial<Summary> = {}): Summary => baseSummary({seen_at: "2026-10-26T00:00:00Z", ...overrides});
 
@@ -417,5 +417,44 @@ describe("pinned machines", () => {
 
   test("an instance that names no machine is pinned alone", () => {
     expect(pinnedMachines([on("x", "", 1), on("y", "", 2)]).map((machine) => machine.instances.length)).toEqual([1, 1]);
+  });
+});
+
+describe("the agents at rest", () => {
+  const now = Date.parse("2026-11-10T09:00:00Z");
+  const ago = (id: string, days: number, state: string, overrides: Partial<HubInstance> = {}) =>
+    instance(id, {state, changed_at: new Date(now - days * 86_400_000).toISOString(), ...overrides});
+  const view = {agents: none, filter: "all", query: "", order: "groups", now} as const;
+  const shown = (instances: HubInstance[], over: Partial<Parameters<typeof listSections>[1]> = {}) =>
+    listSections(instances, {...view, ...over}).map((section) => [section.key, section.instances.map(({id}) => id)]);
+
+  test("idle or muted for three days, stopped for one; never one that needs you, works or can't be reached", () => {
+    expect(["idle", "muted"].map((state) => [quiet(ago("a", 2.9, state), now), quiet(ago("a", 3, state), now)])).toEqual([[false, true], [false, true]]);
+    expect([quiet(ago("a", 0.9, "stopped"), now), quiet(ago("a", 1, "stopped"), now)]).toEqual([false, true]);
+    for (const state of ["needs-you", "working", "unread", "unreachable", "connecting", "unknown"]) expect(quiet(ago("a", 30, state), now)).toBe(false);
+  });
+
+  const rows = [ago("old", 5, "idle", {group: "Clients", hostname: "m1"}), ago("gone", 9, "stopped", {hostname: "m2"}), ago("busy", 5, "working", {group: "Clients", hostname: "m1"}), ago("new", 1, "idle", {hostname: "m3"})];
+
+  test("go last, the latest change first, whatever their group, in either order", () => {
+    expect(shown(rows)).toEqual([["Clients", ["busy"]], ["", ["new"]], [quietKey, ["old", "gone"]]]);
+    expect(shown(rows, {order: "recent"}).at(-1)).toEqual([quietKey, ["old", "gone"]]);
+  });
+
+  test("by machine, only a machine whose agents all rest", () => {
+    expect(shown(rows, {byMachine: true})).toEqual([["Clients", ["busy", "old"]], ["", ["new"]], [quietKey, ["gone"]]]);
+  });
+
+  test("stay in place under a filter or a search, when pinned, and when they are all there is", () => {
+    expect(shown(rows, {query: "old"})).toEqual([["Clients", ["old"]]]);
+    expect(shown(rows, {filter: "offline"})).toEqual([["", ["gone"]]]);
+    expect(shown([{...rows[0], pin: 1}, rows[3]])).toEqual([[pinnedKey, ["old"]], ["", ["new"]]]);
+    expect(shown(rows.slice(0, 2))).toEqual([["Clients", ["old"]], ["", ["gone"]]]);
+  });
+
+  test("their section starts folded; the others start open", () => {
+    const [clients, , resting] = listSections(rows, view);
+    expect([foldedSection(clients, new Set()), foldedSection(resting, new Set())]).toEqual([false, true]);
+    expect([foldedSection(clients, new Set(["Clients"])), foldedSection(resting, new Set([quietKey]))]).toEqual([true, false]);
   });
 });

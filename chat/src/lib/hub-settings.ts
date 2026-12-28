@@ -79,6 +79,7 @@ export type HubSettings = {
   listWidth: number;
   issuesRepo: string;
   issuesAgent: string;
+  assignProject: string;
 };
 export type HubSettingName = keyof HubSettings;
 
@@ -114,6 +115,8 @@ export const hubSettings: {readonly [N in HubSettingName]: Setting<HubSettings[N
   // The agent last picked by hand for an issue, which Assign suggests
   // where a machine runs it; "" for none.
   issuesAgent: {key: "agentapi.hub.issues-agent", parse: (stored) => (stored && /^[\w.-]+$/.test(stored) ? stored : ""), serialize: (value) => value},
+  // The project a task was last handed to (Project.key); "" for none.
+  assignProject: {key: "agentapi.hub.assign-project", parse: (stored) => (stored && /^(group|machine) ./.test(stored) ? stored : ""), serialize: (value) => value},
 };
 
 // readHubSetting is what the browser keeps of a setting, or its default.

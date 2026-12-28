@@ -3,7 +3,7 @@
 import {Button} from "@/components/ui/button";
 import type {HubInstance} from "@/lib/hub";
 import {nothingMatches, stoppedShown} from "@/lib/hub-filter";
-import type {ListOrder} from "@/lib/hub-order";
+import {foldedSection, type ListOrder} from "@/lib/hub-order";
 import {HubMark} from "./brand";
 import {GroupHeader, InstanceRow} from "./instance-row";
 import {pinPlace} from "./list-context";
@@ -17,7 +17,8 @@ export interface HubListProps {
   filters: ListFilters;
   order: ListOrder;
   byMachine: boolean;
-  // collapsed are the sections folded (useCollapsedGroups).
+  // collapsed are the sections folded, or for the agents at rest unfolded
+  // (useCollapsedGroups, foldedSection).
   collapsed: ReadonlySet<string>;
   onToggle: (key: string) => void;
   onRename: (group: string) => void;
@@ -67,7 +68,9 @@ export function HubList({root, filters, order, byMachine, collapsed, onToggle, o
       )}
       {sections.map((section) => {
         // A search or a filter shows every match, folded or not.
-        const folded = !!section.label && !filtered && collapsed.has(section.key);
+        const folded = !filtered && foldedSection(section, collapsed);
+        // The agents at rest say when they last changed and their group.
+        const rows = section.quiet ? "recent" : order;
         // Each section is a block of its own, so its header sticks only
         // while its rows scroll by, and the next header pushes it off.
         return (
@@ -80,9 +83,9 @@ export function HubList({root, filters, order, byMachine, collapsed, onToggle, o
                   // An instance that doesn't name its machine is a row of its
                   // own, and so is a pinned machine's only one in a list of rows.
                   return machine.hostname && (byMachine || machine.instances.length > 1) ? (
-                    <MachineCard key={machine.key} card={`${section.key}\n${machine.key}`} machine={machine} order={pinned ? "groups" : order} selected={selected} pinned={pinned} />
+                    <MachineCard key={machine.key} card={`${section.key}\n${machine.key}`} machine={machine} order={pinned ? "groups" : rows} selected={selected} pinned={pinned} />
                   ) : (
-                    <InstanceRow key={machine.key} instance={machine.instances[0]} order={order} selected={machine.instances[0].id === selected} pinned={pinned} />
+                    <InstanceRow key={machine.key} instance={machine.instances[0]} order={rows} selected={machine.instances[0].id === selected} pinned={pinned} />
                   );
                 })}
               </ul>
@@ -90,7 +93,7 @@ export function HubList({root, filters, order, byMachine, collapsed, onToggle, o
             {!folded && !section.machines && (
               <ul aria-label={section.label || undefined}>
                 {section.instances.map((instance) => (
-                  <InstanceRow key={instance.id} instance={instance} order={order} selected={instance.id === selected} />
+                  <InstanceRow key={instance.id} instance={instance} order={rows} selected={instance.id === selected} />
                 ))}
               </ul>
             )}

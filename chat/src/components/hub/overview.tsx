@@ -1,14 +1,11 @@
 "use client";
 
 import {useMemo} from "react";
-import {ArrowRight, CircleCheck, ClipboardList, Gauge, KeyRound, MessageCircleQuestion, ShieldQuestion, TriangleAlert} from "lucide-react";
-import {AgentMark} from "@/components/agent-mark";
+import {TriangleAlert} from "lucide-react";
 import {displayName, instanceState, type HubBackup, type HubDriftEntry, type HubInstance, type InstanceState} from "@/lib/hub";
 import type {HubFilter} from "@/lib/hub-filter";
 import {formatAge} from "@/lib/format";
 import {activity, formatElapsed} from "@/lib/hub-format";
-import {instanceVersion} from "@/lib/hub-version";
-import {agentCLIVersion} from "@/lib/agent-cli";
 import {providerName} from "@/lib/hub-providers";
 import {useHubSetting} from "@/lib/hub-settings";
 import {currentSpend} from "@/lib/hub-spend";
@@ -16,44 +13,20 @@ import {usesOtherProviders} from "@/lib/provider-usage";
 import {track} from "@/lib/insights";
 import {cn} from "@/lib/utils";
 import {ActivityCard} from "./activity-card";
+import {AgentMeta} from "./agent-meta";
+import {Assign} from "./assign";
 import {DriftCard} from "./drift-card";
 import {TrendsCard} from "./trends-card";
 import {LimitsCard} from "./limits-card";
+import {Inbox} from "./inbox";
 import {InsightsCard} from "./insights-card";
 import {useMachineUsage} from "./use-machine-usage";
 import {useHubTime} from "./clock";
 import {Constellation} from "./brand";
 import {StatusGlyph} from "./status-glyph";
 import {useHubProviders} from "./use-hub-providers";
-import {agentName} from "./instance-row";
 import {JoinMachine} from "./join-machine";
 import {ProvidersCard, SpendCard, TokensCard, VersionsCard, WorkCard, type Fold} from "./overview-cards";
-import {VersionTag} from "./version-tag";
-
-// What a waiting instance asks for: its icon and the word for it.
-function ask(instance: HubInstance): {icon: typeof ShieldQuestion; label: string} {
-  const summary = instance.summary;
-  switch (summary?.attention) {
-    case "login":
-      return {icon: KeyRound, label: "Login"};
-    case "limit":
-      return {icon: Gauge, label: "Usage limit"};
-  }
-  switch (summary?.request?.kind) {
-    case "question":
-      return {icon: MessageCircleQuestion, label: "Question"};
-    case "plan":
-      return {icon: ClipboardList, label: "Plan"};
-    default:
-      return {icon: ShieldQuestion, label: "Approval"};
-  }
-}
-
-// What the card's button says: a request is answered, anything else is
-// looked at.
-function action(instance: HubInstance): string {
-  return instance.summary?.attention === "request" ? "Answer" : "Open";
-}
 
 function greeting(now: number): string {
   const hour = new Date(now).getHours();
@@ -65,37 +38,6 @@ function greeting(now: number): string {
 function Greeting({date = false}: {date?: boolean}) {
   return useHubTime((now) =>
     date ? `${greeting(now)} · ${new Date(now).toLocaleDateString(undefined, {weekday: "long", month: "long", day: "numeric"})}` : greeting(now),
-  );
-}
-
-function Meta({instance, hubVersion}: {instance: HubInstance; hubVersion: string}) {
-  const agent = agentName(instance);
-  const version = instanceVersion(instance);
-  const cliVersion = agentCLIVersion(instance);
-  return (
-    <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-      {instance.agent_type && <AgentMark agentType={instance.agent_type} className="size-3" />}
-      <span className="shrink-0">{agent}</span>
-      {cliVersion && (
-        <span className="shrink-0 tabular-nums" title={`${agent} ${cliVersion}`} data-agent-version>
-          {cliVersion}
-        </span>
-      )}
-      {instance.hostname && (
-        <>
-          <span aria-hidden="true" className="text-muted-foreground/40">·</span>
-          <span className="min-w-0 truncate" data-hub-host>
-            {instance.hostname}
-          </span>
-        </>
-      )}
-      {version && (
-        <>
-          <span aria-hidden="true" className="text-muted-foreground/40">·</span>
-          <VersionTag version={version} hubVersion={hubVersion} lastKnown={instance.connection !== "connected"} />
-        </>
-      )}
-    </span>
   );
 }
 
@@ -114,37 +56,6 @@ function Section({title, count, children}: {title: string; count: number; childr
 const cardClass =
   "group/card hub-rise flex min-w-0 flex-col rounded-2xl border bg-card p-4 text-left shadow-xs outline-none transition-[box-shadow,transform,border-color] hover:-translate-y-0.5 hover:shadow-md focus-visible:ring-[3px] focus-visible:ring-ring/50";
 
-function NeedsCard({instance, hubVersion, onOpen}: {instance: HubInstance; hubVersion: string; onOpen: () => void}) {
-  const {icon: Icon, label} = ask(instance);
-  const since = activity(instance).since;
-  const ago = useHubTime((now) => formatAge(since, now));
-  return (
-    <button type="button" onClick={onOpen} className={cn(cardClass, "border-state-needs/35 hover:border-state-needs/60")}>
-      <span className="flex items-center gap-2">
-        <span className="flex size-7 items-center justify-center rounded-lg bg-state-needs/12 text-state-needs">
-          <Icon className="size-4" aria-hidden="true" />
-        </span>
-        <span className="text-xs font-semibold tracking-wide text-state-needs uppercase">{label}</span>
-        {since && (
-          <span className="ml-auto text-xs text-muted-foreground tabular-nums">
-            {ago === "now" ? "just now" : `waiting ${ago}`}
-          </span>
-        )}
-      </span>
-      <span className="mt-3 line-clamp-2 text-[15px] leading-snug font-medium text-pretty">{activity(instance).text}</span>
-      <span className="mt-auto flex items-end justify-between gap-3 pt-4">
-        <span className="min-w-0">
-          <span className="block truncate text-sm font-medium">{displayName(instance)}</span>
-          <Meta instance={instance} hubVersion={hubVersion} />
-        </span>
-        <span className="flex shrink-0 items-center gap-1 rounded-lg bg-foreground px-3 py-1.5 text-sm font-medium text-background transition-transform group-hover/card:translate-x-0.5">
-          {action(instance)} <ArrowRight className="size-3.5" aria-hidden="true" />
-        </span>
-      </span>
-    </button>
-  );
-}
-
 function WorkingCard({instance, hubVersion, onOpen}: {instance: HubInstance; hubVersion: string; onOpen: () => void}) {
   const doing = activity(instance);
   const elapsed = useHubTime((now) => formatElapsed(doing.since, now));
@@ -157,25 +68,7 @@ function WorkingCard({instance, hubVersion, onOpen}: {instance: HubInstance; hub
       <span className="mt-1.5 line-clamp-2 text-sm text-muted-foreground">{doing.text}</span>
       <span className="hub-shimmer mt-4 block h-1 rounded-full bg-state-working/12" aria-hidden="true" />
       <span className="mt-3">
-        <Meta instance={instance} hubVersion={hubVersion} />
-      </span>
-    </button>
-  );
-}
-
-function FinishedCard({instance, hubVersion, onOpen}: {instance: HubInstance; hubVersion: string; onOpen: () => void}) {
-  const doing = activity(instance);
-  const ago = useHubTime((now) => formatAge(doing.since, now));
-  return (
-    <button type="button" onClick={onOpen} className={cardClass}>
-      <span className="flex items-center gap-2">
-        <CircleCheck className="size-4 text-state-ready" aria-hidden="true" />
-        <span className="min-w-0 truncate text-sm font-medium">{displayName(instance)}</span>
-        <span className="ml-auto shrink-0 text-xs text-muted-foreground tabular-nums">{ago}</span>
-      </span>
-      <span className="mt-2 line-clamp-2 text-sm text-muted-foreground">{doing.text}</span>
-      <span className="mt-3">
-        <Meta instance={instance} hubVersion={hubVersion} />
+        <AgentMeta instance={instance} hubVersion={hubVersion} />
       </span>
     </button>
   );
@@ -217,8 +110,9 @@ const stats: {filter: HubFilter; label: string; tone: string; tint: string; glyp
   {filter: "offline", label: "Offline", tone: "text-state-fault", tint: "bg-state-fault/5 border-state-fault/25", glyph: "unreachable"},
 ];
 
-// Overview is the main pane while no instance is open: what needs you,
-// what runs, and what finished since you last looked.
+// Overview is the main pane while no instance is open: a task to hand out,
+// the inbox (what needs you, and what finished since you last looked), the
+// fleet's figures and what runs.
 export function Overview({
   root,
   instances,
@@ -232,6 +126,7 @@ export function Overview({
   onAdd,
   onForgetStopped,
   onInsightsSettings,
+  tasks,
 }: {
   root: string;
   instances: HubInstance[];
@@ -251,6 +146,9 @@ export function Overview({
   onForgetStopped: () => void;
   // onInsightsSettings opens the hub settings' Insights section.
   onInsightsSettings?: () => void;
+  // tasks is whether the hub keeps task cards; undefined from one that has
+  // none.
+  tasks?: boolean;
 }) {
   // The cards folded, by key; the browser keeps them.
   const [folded, setFolded] = useHubSetting("overviewFolded");
@@ -310,7 +208,10 @@ export function Overview({
         <p className="mt-3 text-[15px] text-muted-foreground">{sub}</p>
         <BackupWarning backup={backup} />
 
-        <div className="mt-8 grid grid-cols-4 items-start gap-3">
+        <Assign root={root} instances={instances} onOpen={onOpen} className="mt-7" />
+        <Inbox root={root} instances={instances} hubVersion={hubVersion} tasks={tasks} onOpen={onOpen} />
+
+        <div className="mt-10 grid grid-cols-4 items-start gap-3">
           {stats.map((stat) => (
             <div key={stat.filter} className="flex min-w-0 flex-col">
               <button
@@ -356,24 +257,10 @@ export function Overview({
         <DriftCard instances={instances} kept={drift} onOpen={onOpen} fold={fold("drift")} />
         <InsightsCard root={root} fold={fold("insights")} onSettings={onInsightsSettings} />
 
-        {needs.length > 0 && (
-          <Section title="Needs you" count={needs.length}>
-            {needs.map((instance) => (
-              <NeedsCard key={instance.id} instance={instance} hubVersion={hubVersion} onOpen={() => onOpen(instance.id)} />
-            ))}
-          </Section>
-        )}
         {working.length > 0 && (
           <Section title="Working" count={working.length}>
             {working.map((instance) => (
               <WorkingCard key={instance.id} instance={instance} hubVersion={hubVersion} onOpen={() => onOpen(instance.id)} />
-            ))}
-          </Section>
-        )}
-        {unread.length > 0 && (
-          <Section title="Finished since you looked" count={unread.length}>
-            {unread.map((instance) => (
-              <FinishedCard key={instance.id} instance={instance} hubVersion={hubVersion} onOpen={() => onOpen(instance.id)} />
             ))}
           </Section>
         )}

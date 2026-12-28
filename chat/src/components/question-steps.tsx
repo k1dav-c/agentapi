@@ -25,11 +25,14 @@ export function QuestionSteps({
   sending,
   onSubmit,
   render,
+  keyboard = true,
 }: {
   request: NativeRequest;
   sending: boolean;
   onSubmit: (response: RequestResponse) => void;
   render: (body: ReactNode, footer: ReactNode) => ReactNode;
+  // The number keys pick its options, and its field takes the focus.
+  keyboard?: boolean;
 }) {
   const questions = request.questions ?? [];
   const [drafts, setDrafts] = useState<Record<string, QuestionDraft>>(() => emptyDrafts(request));
@@ -91,15 +94,15 @@ export function QuestionSteps({
     if (!question.multi_select && !last) goTo(step + 1);
   };
 
-  useNumberKeys(options.length, (index) => pick(options[index].label));
+  useNumberKeys(keyboard ? options.length : 0, (index) => pick(options[index].label));
 
   // A question without options is answered by typing; focus its field,
   // except on touch screens where that would open the keyboard unasked.
   useEffect(() => {
-    if (question && !options.length && window.matchMedia("(pointer: fine)").matches) {
+    if (keyboard && question && !options.length && window.matchMedia("(pointer: fine)").matches) {
       textRef.current?.focus({ preventScroll: true });
     }
-  }, [question, options.length]);
+  }, [keyboard, question, options.length]);
 
   if (!question || !draft) return render(null, null);
   const answered = (index: number) => questionError(questions[index], drafts[questions[index].id]) === null;
@@ -142,7 +145,7 @@ export function QuestionSteps({
                 onClick={() => pick(option.label)}
                 className={`${optionRowClass} ${checked ? "border-state-needs/70 bg-state-needs/10" : TONE_CLASS.neutral}`}
               >
-                <Kbd>{index + 1}</Kbd>
+                {keyboard && <Kbd>{index + 1}</Kbd>}
                 <span className="min-w-0 flex-1">
                   <span className="block [overflow-wrap:anywhere]">{option.label}</span>
                   {option.description && <span className="block text-[11.5px] text-muted-foreground [overflow-wrap:anywhere]">{option.description}</span>}

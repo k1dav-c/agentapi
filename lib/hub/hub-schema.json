@@ -1837,6 +1837,9 @@
           "hub.push_enable",
           "hub.settings_tab",
           "hub.insights_range",
+          "hub.assign",
+          "hub.inbox_open",
+          "hub.inbox_answer",
           "hub.tasks_open",
           "hub.tasks_search",
           "hub.task_open",
@@ -2339,6 +2342,21 @@
             "errors": true,
             "duration": false
           },
+          "hub.assign": {
+            "surfaces": [
+              "hub"
+            ],
+            "results": [
+              "done",
+              "error"
+            ],
+            "variants": [
+              "same",
+              "new"
+            ],
+            "errors": true,
+            "duration": false
+          },
           "hub.card_fold": {
             "surfaces": [
               "hub"
@@ -2388,6 +2406,31 @@
               "set",
               "clear"
             ],
+            "errors": false,
+            "duration": false
+          },
+          "hub.inbox_answer": {
+            "surfaces": [
+              "hub"
+            ],
+            "results": [
+              "done",
+              "error"
+            ],
+            "variants": [
+              "approval",
+              "question",
+              "plan"
+            ],
+            "errors": true,
+            "duration": false
+          },
+          "hub.inbox_open": {
+            "surfaces": [
+              "hub"
+            ],
+            "results": [],
+            "variants": [],
             "errors": false,
             "duration": false
           },

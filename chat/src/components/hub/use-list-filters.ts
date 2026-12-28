@@ -5,6 +5,9 @@ import type {HubInstance} from "@/lib/hub";
 import {agentsIn, countAgents, countFilters, matchesAgents, shownAgents, type HubFilter} from "@/lib/hub-filter";
 import {keepMachines, listSections, type ListOrder, type ListSection} from "@/lib/hub-order";
 import {useHubSetting} from "@/lib/hub-settings";
+import {useNow} from "@/lib/use-elapsed";
+
+const QUIET_MS = 10 * 60_000;
 
 // useListFilters is what the hub's list shows of the instances (all): the
 // state filter, the agents picked (which the browser keeps) and the
@@ -25,9 +28,11 @@ export function useListFilters(all: HubInstance[], {order, byMachine}: {order: L
   // The machines whose agents didn't change stay the same objects, so their
   // cards don't render again (keepMachines).
   const shown = useRef<ListSection[]>([]);
+  // The agents at rest for days are put away; the time needn't be exact.
+  const now = useNow(QUIET_MS);
   const sections = useMemo(
-    () => (shown.current = keepMachines(listSections(all, {filter, agents, query, order, byMachine}), shown.current)),
-    [all, filter, agents, query, order, byMachine],
+    () => (shown.current = keepMachines(listSections(all, {filter, agents, query, order, byMachine, now}), shown.current)),
+    [all, filter, agents, query, order, byMachine, now],
   );
   // showAll takes the filters and the search away.
   const showAll = useCallback(() => {

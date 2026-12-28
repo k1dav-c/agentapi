@@ -1,6 +1,7 @@
 // Where the hub's page is, as the browser's history has it: the agent open
 // beside the list (the address's #id), and whether a page of the hub's own,
-// Issues or Tasks, is open (an agent opened from it keeps it open below).
+// Issues, Tasks or a phone's Inbox, is open (an agent opened from it keeps
+// it open below).
 //
 // Each agent opened is a page of its own in the history, so Back (a
 // phone's back gesture) returns to the agent before, and from the first to
@@ -11,7 +12,7 @@
 // the agents' (#id) keep working; a reload keeps what was open.
 
 // HubPage is a page of the hub's own, in the overview's place.
-export type HubPage = "issues" | "tasks";
+export type HubPage = "issues" | "tasks" | "inbox";
 
 export interface HubRoute {
   // The agent open beside the list, if any.
@@ -20,10 +21,12 @@ export interface HubRoute {
   issues: boolean;
   // The Tasks page is.
   tasks?: boolean;
+  // The Inbox is: what waits for you, where the overview has no room.
+  inbox?: boolean;
 }
 
 // The pages of the history the hub pushes.
-type HubEntry = {hub: HubPage} | {hub: "agent"; depth: number; issues?: true; tasks?: true};
+type HubEntry = {hub: HubPage} | {hub: "agent"; depth: number; issues?: true; tasks?: true; inbox?: true};
 
 export interface RouteWindow {
   history: Pick<History, "state" | "pushState" | "replaceState" | "go" | "back">;
@@ -54,12 +57,12 @@ export function routeOf(state: unknown, hash: string): HubRoute {
   }
   const hub = hubOf(state);
   const open = (page: HubPage) => hub === page || (hub === "agent" && (state as Record<string, unknown>)[page] === true);
-  return {agent, issues: open("issues"), ...(open("tasks") && {tasks: true})};
+  return {agent, issues: open("issues"), ...(open("tasks") && {tasks: true}), ...(open("inbox") && {inbox: true})};
 }
 
 // pageOf is the hub's own page route has open, shown or below the agent.
 function pageOf(route: HubRoute): HubPage | undefined {
-  return route.issues ? "issues" : route.tasks ? "tasks" : undefined;
+  return route.issues ? "issues" : route.tasks ? "tasks" : route.inbox ? "inbox" : undefined;
 }
 
 export interface HubRouter {
@@ -70,7 +73,9 @@ export interface HubRouter {
   // openIssues shows Issues: from an agent opened from it, the page below;
   // from another, past the agents first; in Tasks' place, when that is open.
   openIssues: () => void;
-  // closePage closes Issues or Tasks when it shows (not below an agent).
+  // openInbox shows the Inbox.
+  openInbox: () => void;
+  // closePage closes Issues, Tasks or the Inbox when it shows (not below an agent).
   closePage: () => void;
   // toggleIssues and toggleTasks are the list header's buttons: each closes
   // its page when it shows, shows it otherwise.
@@ -171,6 +176,7 @@ export function createHubRouter(win: RouteWindow): HubRouter {
     },
     select,
     openIssues: () => openPage("issues"),
+    openInbox: () => openPage("inbox"),
     closePage,
     toggleIssues: () => togglePage("issues"),
     toggleTasks: () => togglePage("tasks"),

@@ -26,6 +26,7 @@ import {HubListContext, type HubList as HubListShared, type RowActions} from "./
 import {ListEdge, useListWidth} from "./hub/list-edge";
 import {HubListHeader} from "./hub/list-header";
 import {useListView} from "./hub/list-order";
+import {InboxBar, InboxPage} from "./hub/inbox-page";
 import {Overview} from "./hub/overview";
 import type {SettingsSection} from "./hub/settings";
 import {SignIn} from "./hub/sign-in";
@@ -88,7 +89,7 @@ export function HubView() {
     select(instance);
     setTask({id, startedAt, ask: ++asks.current});
   });
-  const page = route.issues || !!route.tasks;
+  const page = route.issues || !!route.tasks || !!route.inbox;
   const toggleTasks = useStableCallback(() => {
     if (!route.tasks || route.agent) track("hub.tasks_open");
     route.toggleTasks();
@@ -289,6 +290,13 @@ export function HubView() {
             filters={filters}
             view={view}
           />
+          <InboxBar
+            instances={all}
+            onOpen={() => {
+              track("hub.inbox_open");
+              route.openInbox();
+            }}
+          />
           <HubListContext.Provider value={list}>
             <HubList
               root={root}
@@ -349,10 +357,18 @@ export function HubView() {
                 onAdd={() => setAdding(true)}
                 onForgetStopped={() => setForgetting(stopped)}
                 onInsightsSettings={() => setSettings("insights")}
+                tasks={tasks}
               />
             </HubLiveContext.Provider>
           )}
           {/* Kept under an agent opened from it, so Back finds it as it was. */}
+          {route.inbox && (
+            <div className={cn("min-h-0 flex-1", current && "hidden")}>
+              <HubLiveContext.Provider value={live}>
+                <InboxPage root={root} instances={all} hubVersion={hubVersion} tasks={tasks} onOpen={select} onClose={route.closePage} />
+              </HubLiveContext.Provider>
+            </div>
+          )}
           {route.issues && (
             <div className={cn("min-h-0 flex-1", current && "hidden")}>
               <IssuesView
