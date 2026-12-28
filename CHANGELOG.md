@@ -1,5 +1,34 @@
 # Changelog
 
+## Unreleased
+
+### Upgrading
+
+- The hub now keeps the start of your prompts (1 KiB) and the agents' last replies (64 KiB) of every
+  task, in its database and its backups, for everyone signed in to it. This is on by default: Hub
+  settings → Tasks turns it off, and a card can be deleted. Nothing leaves your hub.
+- Cards need this version on both the hub and the instances. A machine that joined before has
+  nothing to set, and tasks from before an instance's update aren't sent.
+- The hub database moves to schema 8 (task cards); the hub copies it first as
+  `hub-<UTC time>-before-v8.db`. A hub before 6.6 refuses the new schema: to go back, restore that
+  copy.
+
+### Features
+
+- Task cards: a Tasks page on the hub (`t`) with a card for each task your agents worked on, kept
+  after the agent, its session or its machine is gone. Search what was asked and answered (Chinese
+  too, from two characters), filter by how it ended, read the whole reply with its cost and errors,
+  review it (accept, needs redo, abandon, with a note), go back to it in its conversation with Show
+  in chat, or delete it, which leaves only when it was deleted. Instances send each task in signed
+  `tasks.batch` events as it starts and ends; what the hub misses waits in the instance's state
+  database and goes once the hub answers again, after a restart too. API: `GET /api/tasks`,
+  `GET` and `DELETE /api/tasks/{id}`, `POST /api/tasks/{id}/review`, `PUT /api/tasks/settings`.
+- The hub's list keeps its name beside the buttons at its default width.
+
+### Internal
+
+- New package `lib/hub/tasks`. The hub's database runs with SQLite's `secure_delete`.
+
 ## v6.5.0
 
 ### Upgrading

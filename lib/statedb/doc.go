@@ -1,7 +1,8 @@
 // Package statedb keeps a native session's conversation in a SQLite file
 // (--state-db) so it survives restarts: messages, rich messages, timeline
-// events, requests, the queue, the tasks, and what resumes the agent's
-// session. It uses modernc.org/sqlite, so builds need no cgo.
+// events, requests, the queue, the tasks, the task cards the hub hasn't
+// taken (outbox.go, which another conversation keeps), and what resumes the
+// agent's session. It uses modernc.org/sqlite, so builds need no cgo.
 //
 // # Storage
 //

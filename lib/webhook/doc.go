@@ -23,8 +23,8 @@
 // [Dispatcher.SendsToHub] says the webhook goes to a hub (signed, with
 // instance.* events); [Dispatcher.Deliver] sends one event at once,
 // outside the queue, and returns the answer: lib/httpapi sends its
-// insights.batch that way, whatever the events chosen, and reads whether
-// the hub takes them.
+// insights.batch and tasks.batch that way, whatever the events chosen, and
+// reads whether the hub takes them.
 //
 // [Dispatcher.Observe] runs an observer only while the webhook sends one of
 // the conversation's events (a hub's webhook sends only instance.*). The

@@ -396,6 +396,7 @@ Tendyard 會把 JSON 事件 POST 到 `--webhook-url`，例如同時監看多個 
 | `message.created` | 你的訊息，或 agent 的最終訊息 | `id`、`role`、`content`（超過 64 KiB 會截斷並標示 `truncated`）、`time` |
 | `tool.completed` | 工具呼叫回傳結果 | `tool_use_id`、`name`、`input`、`result` 和 `is_error`，各截斷至 4 KiB |
 | `insights.batch` | 每 5 分鐘一次，只送給 hub（有簽章且送 `instance.*` 事件的 webhook），不管 `--webhook-events` 怎麼設 | 上次之後計數的[使用情形](hub.zh-TW.md#使用情形)：`rows`，每列有 UTC 日期 `day`、事件 `name` 和它的 `surface`、`device`、`framed`、`agent`、`result`、`variant`、`error`、次數 `count`，有時間長度的事件另有 `sum_ms` 和 `buckets`。不經過佇列送出；hub 回應 `{"enabled"}` |
+| `tasks.batch` | 任務開始或結束後一秒，和 `insights.batch` 一樣只送給 hub | hub 還沒收下的[任務卡片](hub.zh-TW.md#任務)：`tasks`，最多 100 個，每個有 `id`、`started_at`、`ended_at`、`status`、`prompt`、最後的回覆 `reply`（截到 64 KiB，並標上 `reply_cut`）、`errors`、`cost`、`session_id` 和 `session_name`。不經過佇列送出，hub 回應 `{"enabled"}` 之前會重送；回應是 false 時不再送 |
 
 每個事件都會註明它來自哪一個實例，讓一個接收端可以分辨多個實例：
 

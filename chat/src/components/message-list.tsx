@@ -17,6 +17,7 @@ import {JumpButtons} from "./message-list/jump-buttons";
 import {TaskSearchBar} from "./message-list/task-search-bar";
 import {useProgressiveTasks} from "./message-list/use-progressive-tasks";
 import {useKeepPosition} from "./message-list/use-keep-position";
+import {useShowTask} from "./message-list/use-show-task";
 import {useTaskSearch} from "./message-list/use-task-search";
 import {useTranscriptScroll} from "./message-list/use-transcript-scroll";
 
@@ -133,6 +134,15 @@ export default function MessageList({
     scrollArea.addEventListener("scroll", onScroll, {passive: true});
     return () => scrollArea.removeEventListener("scroll", onScroll);
   }, [canLoadEarlier, hold, loadEarlier, scrollArea]);
+
+  // The task the hub asks to show, from its card: every task is drawn, with
+  // no filter, and the list goes to it.
+  const {close: closeSearch} = search;
+  const reveal = useCallback(() => {
+    closeSearch();
+    setShowAllTasks(true);
+  }, [closeSearch]);
+  useShowTask({tasks: timeline.tasks, earlierTasks, loadingEarlier, replaying, loadEarlier, reveal, scrollArea});
 
   const navigateSearchResults = useCallback(
     (direction: -1 | 1) => {

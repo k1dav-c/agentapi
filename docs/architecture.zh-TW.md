@@ -85,7 +85,7 @@ flowchart TB
 | 持久保存 | [`lib/statedb`](../lib/statedb/)（對話）、[`lib/hubdb`](../lib/hubdb/)（hub）、[`lib/writeretry`](../lib/writeretry/)、[`lib/atomicfile`](../lib/atomicfile/)、[`lib/filelock`](../lib/filelock/) |
 | 工作目錄 | [`lib/workspacefs`](../lib/workspacefs/)、[`lib/gitdraft`](../lib/gitdraft/)、[`lib/htmlpreview`](../lib/htmlpreview/)、[`lib/shellterm`](../lib/shellterm/) |
 | Webhook 與介面約定 | [`lib/webhook`](../lib/webhook/)、[`lib/instanceapi`](../lib/instanceapi/)（實例 ↔ hub）、[`lib/hostapi`](../lib/hostapi/)（launcher ↔ hub）、[`lib/handoff`](../lib/handoff/)、[`lib/insights`](../lib/insights/)（使用情形的事件清單和計數；leaf 套件） |
-| Hub | [`lib/hub`](../lib/hub/) 與 [`activity`](../lib/hub/activity/)、[`usage`](../lib/hub/usage/)、[`limits`](../lib/hub/limits/)、[`fleetdrift`](../lib/hub/fleetdrift/)、[`insights`](../lib/hub/insights/)、[`providers`](../lib/hub/providers/)、[`machinekeys`](../lib/hub/machinekeys/)，[`lib/dispatch`](../lib/dispatch/)、[`lib/github`](../lib/github/)、[`lib/webpush`](../lib/webpush/)、[`lib/jsonapi`](../lib/jsonapi/)、[`lib/sse`](../lib/sse/)、[`lib/netguard`](../lib/netguard/)、[`lib/netaddr`](../lib/netaddr/) |
+| Hub | [`lib/hub`](../lib/hub/) 與 [`activity`](../lib/hub/activity/)、[`usage`](../lib/hub/usage/)、[`limits`](../lib/hub/limits/)、[`fleetdrift`](../lib/hub/fleetdrift/)、[`insights`](../lib/hub/insights/)、[`tasks`](../lib/hub/tasks/)、[`providers`](../lib/hub/providers/)、[`machinekeys`](../lib/hub/machinekeys/)，[`lib/dispatch`](../lib/dispatch/)、[`lib/github`](../lib/github/)、[`lib/webpush`](../lib/webpush/)、[`lib/jsonapi`](../lib/jsonapi/)、[`lib/sse`](../lib/sse/)、[`lib/netguard`](../lib/netguard/)、[`lib/netaddr`](../lib/netaddr/) |
 | Launcher | [`lib/host`](../lib/host/) |
 | 主機 | [`lib/userconfig`](../lib/userconfig/)、[`lib/registry`](../lib/registry/)、[`lib/selfupdate`](../lib/selfupdate/)、[`lib/logctx`](../lib/logctx/)、[`lib/util`](../lib/util/) |
 | 內部 | [`internal/version`](../internal/version/)、[`internal/protorecord`](../internal/protorecord/)（錄製的協定 fixture）、[`internal/docscheck`](../internal/docscheck/)、[`internal/changelog`](../internal/changelog/) |
@@ -456,6 +456,12 @@ API 把快照複製回去。實例的 `--state-db` 沒有備份：它只存一�
   （`insights_days`，schema 7），含時間長度的總和與分桶，保留 90 天，另記錄是否開啟（meta 列
   `insights_enabled`）。實例只在記憶體裡保留自己的計數，最多 2,000 個鍵，直到下一個 `insights.batch`
   （每 5 分鐘）和停止時（最多等一秒）；當掉會失去還沒送出的部分，沒有 hub 的實例什麼都不保留。
+- 任務卡片（[`lib/hub/tasks`](../lib/hub/tasks/)）保留每個任務的訊息、回覆、花費和評價（`task_cards`），
+  以及發生過的事（`task_events`，兩者都是 schema 8），直到使用者刪除。卡片的 ID 由實例、任務的開始時間和訊息
+  算出，重送的任務還是同一張卡片；已結束的不會變回執行中，已刪除的也不會復原。是否保留記錄在 meta 列
+  `tasks_enabled`。資料庫開啟 SQLite 的 `secure_delete`，刪除時也會截短 WAL，檔案裡不會留下刪掉的文字。
+  搜尋以 `LIKE` 掃過所有卡片。實例這端（`lib/httpapi` 的 `taskCards`）和 webhook 的觀察者一樣讀取 emitter，
+  並把每張卡片留在自己的狀態資料庫（`task_outbox`），直到 hub 收下任務的結果。
 
 launcher 把 job 存在 `~/.agentapi/jobs.json`，透過 `lib/atomicfile` 整份寫入；檔案損壞或版本不同時
 launcher 會停止。
@@ -671,6 +677,7 @@ hub 的頁面和每個框架裡的聊天介面以視窗訊息溝通（`chat/src/
 | `instance` | hub | `instance`（實例列要顯示的：ID、名稱、狀態、標籤、分頁，以及可省略的 agent、主機、版本、更新、同一台主機的 agent）；`v`、`app`（協定 1） | 0 |
 | `favorites` | hub | `favorites`，全部的我的最愛，給輸入框的 ☆ 用（`components/message-input/favorites-menu.tsx`） | 0（聊天介面 3.5） |
 | `shown` | hub | `shown`：hub 是否正顯示這個框架 | 0（聊天介面 4.5） |
+| `task` | hub | `task`：要顯示的任務，來自它的[卡片](hub.zh-TW.md#任務)（`id` 是它的訊息，`startedAt`，以及每次要求都會增加的 `ask`，重送時只算一次） | 0（聊天介面 6.6） |
 | `back`、`home`、`cancel-update`、`manage-favorites` | 聊天介面 | 無 | 0 |
 | `open` | 聊天介面 | `id`：同一台主機的另一個 agent | 0 |
 

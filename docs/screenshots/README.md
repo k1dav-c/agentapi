@@ -77,6 +77,10 @@ PDF the script writes, two commits and uncommitted changes):
   database before it starts. Today's events are the ones the capture's own clicks send. A few
   features get none, for the card's unused ones.
 
+  The Tasks page's cards are made up too, as the demo's own replies say little: the script writes
+  them into the hub's database before it starts, and the page's list leaves out those the demo
+  agents sent while it ran.
+
 [scripts/capture-dispatch.mjs](../../scripts/capture-dispatch.mjs) runs a real `agentapi hub
 serve` on a scratch home directory: it serves the page, signs the browser in, keeps the favorites
 and two model providers, `gateway` (LiteLLM gateway, three models, a key) and `local` (Local vLLM,
@@ -183,6 +187,8 @@ device scale factor of 1.
 | [hub-settings-machines.png](hub-settings-machines.png) | Hub settings at its Machines tab: that the hub still accepts its shared secret, which one machine uses; two machines with keys of their own, one of which reported its usage, one on the shared secret and one revoked, each with Join code and Revoke…, and New join code |
 | [hub-settings-github.png](hub-settings-github.png) | Hub settings at its GitHub tab: the hub's GitHub App, the accounts it is installed on with their repositories, and Choose repositories, App settings on GitHub, Reconnect and Disconnect |
 | [hub-settings-insights.png](hub-settings-insights.png) | Hub settings at its Insights tab: what the insights keep, what they never keep and where, with the Keep insights switch on |
+| [hub-settings-tasks.png](hub-settings-tasks.png) | Hub settings at its Tasks tab: what a task card keeps, where, what deleting one leaves, with the Keep task cards switch on |
+| [hub-tasks.png](hub-tasks.png) | The hub's Tasks page: a card for each task of the last days with its reply, agent, machine, time and review, and one open beside the list with its reply, cost and what happened to it |
 | [hub-recent.png](hub-recent.png) | The hub's list by the agents' latest changes: the pinned agents, then one list without group headers, the most recent first, and each row's group where it has room |
 | [hub-machines.png](hub-machines.png) | The hub's list By machine in the groups: the pinned agents, then each group with a card per machine: the machine with its version and spend once, a tab per agent with its state's dot, and the picked agent below, one older than the hub |
 | [hub-machines-recent.png](hub-machines-recent.png) | The hub's list By machine in the recent order: the pinned agents, then a card per machine without group headers, the machine of the latest change first, each with the age of that change and the agent that changed last |

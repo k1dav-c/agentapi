@@ -2,7 +2,7 @@
 
 import {useEffect, useRef, useState} from "react";
 import * as TabsPrimitive from "@radix-ui/react-tabs";
-import {ChartNoAxesColumn, Cloud, Github, KeyRound, LogOut, MonitorX, Smartphone, Star} from "lucide-react";
+import {ChartNoAxesColumn, Cloud, Github, KeyRound, ListTodo, LogOut, MonitorX, Smartphone, Star} from "lucide-react";
 import {Button} from "@/components/ui/button";
 import {Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle} from "@/components/ui/dialog";
 import type {HubInstance} from "@/lib/hub";
@@ -15,12 +15,13 @@ import {GitHubSettings} from "./github-settings";
 import {MachinesSettings} from "./machines-settings";
 import {ProvidersSettings} from "./providers-settings";
 import {PushSettings} from "./push-settings";
+import {TasksSettings} from "./tasks/tasks-settings";
 import {SignOutEverywhereDialog} from "./sign-out-everywhere";
 import type {HubPushState} from "./use-push";
 
 // The sections of the hub's settings, each a tab of the dialog; opening it
 // at one shows that one.
-export type SettingsSection = "favorites" | "providers" | "github" | "machines" | "devices" | "insights";
+export type SettingsSection = "favorites" | "providers" | "github" | "machines" | "devices" | "insights" | "tasks";
 
 const sections: {id: SettingsSection; label: string; icon: React.ReactNode}[] = [
   {id: "favorites", label: "Favorites", icon: <Star />},
@@ -29,6 +30,7 @@ const sections: {id: SettingsSection; label: string; icon: React.ReactNode}[] = 
   {id: "machines", label: "Machines", icon: <KeyRound />},
   {id: "devices", label: "Push", icon: <Smartphone />},
   {id: "insights", label: "Insights", icon: <ChartNoAxesColumn />},
+  {id: "tasks", label: "Tasks", icon: <ListTodo />},
 ];
 
 // An editor of a section: whether it is open, and what closes it.
@@ -37,8 +39,9 @@ type Editor = {open: boolean; cancel: () => void};
 // HubSettings is the dialog of the settings kept on the hub, which every
 // browser signed in to it shares: the favorites, the model providers the
 // AgentAPIs that report to it get, the hub's GitHub App, the machines'
-// keys, and the insights' switch (insights, as the stream said; a change
-// goes to onInsightsChanged). section is the
+// keys, and the switches of the insights and the task cards (insights and
+// tasks, as the stream said; a change goes to onInsightsChanged and
+// onTasksChanged). section is the
 // one it opens at; null is closed. activeJobs is how many jobs at work push
 // with the app's tokens; instances, the agents whose use of each provider
 // the Providers section shows; push, the devices the hub pushes to, with
@@ -58,6 +61,8 @@ export function HubSettings({
   onSignOutEverywhere,
   insights,
   onInsightsChanged,
+  tasks,
+  onTasksChanged,
 }: {
   root: string;
   section: SettingsSection | null;
@@ -72,6 +77,8 @@ export function HubSettings({
   onSignOutEverywhere?: () => Promise<void>;
   insights?: boolean;
   onInsightsChanged?: (enabled: boolean) => void;
+  tasks?: boolean;
+  onTasksChanged?: (enabled: boolean) => void;
 }) {
   const [confirmingRevoke, setConfirmingRevoke] = useState(false);
   // The dialog's funnel: done once a setting saved from it.
@@ -138,7 +145,7 @@ export function HubSettings({
                 className="inline-flex h-8 flex-1 items-center justify-center gap-1.5 rounded-lg text-sm font-medium text-muted-foreground outline-none transition-[color,background-color,box-shadow] duration-200 hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/40 data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm dark:data-[state=active]:bg-input/40 [&_svg]:size-3.5"
               >
                 {icon}
-                {/* Six tabs fit a phone by their icons. */}
+                {/* Seven tabs fit a phone by their icons. */}
                 <span className="max-sm:sr-only">{label}</span>
               </TabsPrimitive.Trigger>
             ))}
@@ -213,6 +220,21 @@ export function HubSettings({
                 }}
                 headingRef={(heading) => {
                   headings.current.insights = heading;
+                }}
+              />
+            )}
+          </TabsPrimitive.Content>
+          <TabsPrimitive.Content value="tasks" forceMount className="outline-none data-[state=inactive]:hidden">
+            {seen.has("tasks") && (
+              <TasksSettings
+                root={root}
+                enabled={tasks}
+                onChanged={(enabled) => {
+                  funnel.done();
+                  onTasksChanged?.(enabled);
+                }}
+                headingRef={(heading) => {
+                  headings.current.tasks = heading;
                 }}
               />
             )}

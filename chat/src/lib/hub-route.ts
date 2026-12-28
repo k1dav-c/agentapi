@@ -1,24 +1,29 @@
 // Where the hub's page is, as the browser's history has it: the agent open
-// beside the list (the address's #id), and whether the Issues page is open
-// (an agent opened from it keeps it open below).
+// beside the list (the address's #id), and whether a page of the hub's own,
+// Issues or Tasks, is open (an agent opened from it keeps it open below).
 //
 // Each agent opened is a page of its own in the history, so Back (a
 // phone's back gesture) returns to the agent before, and from the first to
-// the list or to Issues. Closing an agent returns there at once, past them
-// all; home returns to the list and its overview, past Issues too. Issues
-// is a page of its own: Back closes it. The address stays
-// the list's while Issues is open, so the agents' (#id) keep working; a
-// reload keeps what was open.
+// the list or to Issues or Tasks. Closing an agent returns there at once,
+// past them all; home returns to the list and its overview, past Issues or
+// Tasks too. Each of the two is a page of its own, one in the other's
+// place: Back closes it. The address stays the list's while one is open, so
+// the agents' (#id) keep working; a reload keeps what was open.
+
+// HubPage is a page of the hub's own, in the overview's place.
+export type HubPage = "issues" | "tasks";
 
 export interface HubRoute {
   // The agent open beside the list, if any.
   agent: string | undefined;
   // The Issues page is open: shown, or below the agent.
   issues: boolean;
+  // The Tasks page is.
+  tasks?: boolean;
 }
 
 // The pages of the history the hub pushes.
-type HubEntry = {hub: "issues"} | {hub: "agent"; depth: number; issues?: true};
+type HubEntry = {hub: HubPage} | {hub: "agent"; depth: number; issues?: true; tasks?: true};
 
 export interface RouteWindow {
   history: Pick<History, "state" | "pushState" | "replaceState" | "go" | "back">;
@@ -48,7 +53,13 @@ export function routeOf(state: unknown, hash: string): HubRoute {
     agent = hash.slice(1) || undefined;
   }
   const hub = hubOf(state);
-  return {agent, issues: hub === "issues" || (hub === "agent" && (state as {issues?: unknown}).issues === true)};
+  const open = (page: HubPage) => hub === page || (hub === "agent" && (state as Record<string, unknown>)[page] === true);
+  return {agent, issues: open("issues"), ...(open("tasks") && {tasks: true})};
+}
+
+// pageOf is the hub's own page route has open, shown or below the agent.
+function pageOf(route: HubRoute): HubPage | undefined {
+  return route.issues ? "issues" : route.tasks ? "tasks" : undefined;
 }
 
 export interface HubRouter {
@@ -57,15 +68,16 @@ export interface HubRouter {
   // select opens an agent, or closes the one open (undefined).
   select: (id: string | undefined) => void;
   // openIssues shows Issues: from an agent opened from it, the page below;
-  // from another, past the agents first.
+  // from another, past the agents first; in Tasks' place, when that is open.
   openIssues: () => void;
-  // closeIssues closes Issues when it shows (not below an agent).
-  closeIssues: () => void;
-  // toggleIssues is the list header's Issues: closes it when it shows,
-  // shows it otherwise.
+  // closePage closes Issues or Tasks when it shows (not below an agent).
+  closePage: () => void;
+  // toggleIssues and toggleTasks are the list header's buttons: each closes
+  // its page when it shows, shows it otherwise.
   toggleIssues: () => void;
+  toggleTasks: () => void;
   // home returns to the list and its overview: past the agents open and
-  // Issues below them.
+  // Issues or Tasks below them.
   home: () => void;
   // popped is told of each popstate: Back or Forward, or a go of the
   // router's own.
@@ -78,7 +90,7 @@ export function createHubRouter(win: RouteWindow): HubRouter {
   const listeners = new Set<() => void>();
   const update = () => {
     const next = read();
-    if (next.agent === route.agent && next.issues === route.issues) return;
+    if (next.agent === route.agent && pageOf(next) === pageOf(route)) return;
     route = next;
     for (const listener of listeners) listener();
   };
@@ -96,13 +108,21 @@ export function createHubRouter(win: RouteWindow): HubRouter {
     then = next;
     win.history.go(-depth);
   };
-  const showIssues = () => push({hub: "issues"});
+  // showPage shows page with no agent open: in the place of the other.
+  const showPage = (page: HubPage) => {
+    const open = pageOf(route);
+    if (open === page) return;
+    if (!open) return push({hub: page});
+    win.history.replaceState({hub: page} satisfies HubEntry, "", here());
+    update();
+  };
 
   const select = (id: string | undefined) => {
     const depth = agentDepth(win.history.state);
     if (id) {
       if (route.agent === id) return;
-      push({hub: "agent", depth: depth + 1, ...(route.issues && {issues: true as const})}, `#${encodeURIComponent(id)}`);
+      const page = pageOf(route);
+      push({hub: "agent", depth: depth + 1, ...(page && {[page]: true as const})}, `#${encodeURIComponent(id)}`);
     } else if (!route.agent) {
       return;
     } else if (depth > 0) {
@@ -115,21 +135,20 @@ export function createHubRouter(win: RouteWindow): HubRouter {
     }
   };
 
-  const openIssues = () => {
-    if (!route.agent) {
-      if (!route.issues) showIssues();
-      return;
-    }
-    if (route.issues) return select(undefined);
+  const openPage = (page: HubPage) => {
+    if (!route.agent) return showPage(page);
+    if (pageOf(route) === page) return select(undefined);
     const depth = agentDepth(win.history.state);
-    if (depth > 0) return pastAgents(depth, showIssues);
+    if (depth > 0) return pastAgents(depth, () => showPage(page));
     win.history.replaceState(null, "", here());
-    showIssues();
+    update();
+    showPage(page);
   };
 
-  const closeIssues = () => {
-    if (route.issues && !route.agent) win.history.back();
+  const closePage = () => {
+    if (pageOf(route) && !route.agent) win.history.back();
   };
+  const togglePage = (page: HubPage) => (pageOf(route) === page && !route.agent ? closePage() : openPage(page));
 
   const home = () => {
     const depth = agentDepth(win.history.state);
@@ -139,8 +158,8 @@ export function createHubRouter(win: RouteWindow): HubRouter {
       update();
       return;
     }
-    // Issues, shown or below the agents, is one page more.
-    const pages = depth + (route.issues ? 1 : 0);
+    // Issues or Tasks, shown or below the agents, is one page more.
+    const pages = depth + (pageOf(route) ? 1 : 0);
     if (pages > 0) pastAgents(pages);
   };
 
@@ -151,9 +170,10 @@ export function createHubRouter(win: RouteWindow): HubRouter {
       return () => listeners.delete(listener);
     },
     select,
-    openIssues,
-    closeIssues,
-    toggleIssues: () => (route.issues && !route.agent ? closeIssues() : openIssues()),
+    openIssues: () => openPage("issues"),
+    closePage,
+    toggleIssues: () => togglePage("issues"),
+    toggleTasks: () => togglePage("tasks"),
     home,
     popped: () => {
       if (closing) {

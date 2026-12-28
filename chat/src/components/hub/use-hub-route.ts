@@ -11,7 +11,7 @@ const noWindow: RouteWindow = {
 const nowhere: HubRoute = {agent: undefined, issues: false};
 
 // useHubRoute is where the hub's page is (lib/hub-route.ts): the agent open
-// beside the list and whether Issues is open, with the ways to change
+// beside the list and whether Issues or Tasks is open, with the ways to change
 // them, as pages of the browser's history.
 export function useHubRoute(): HubRoute & Omit<HubRouter, "get" | "subscribe" | "popped"> {
   const [router] = useState(() => createHubRouter(typeof window === "undefined" ? noWindow : window));
@@ -20,5 +20,5 @@ export function useHubRoute(): HubRoute & Omit<HubRouter, "get" | "subscribe" | 
     window.addEventListener("popstate", router.popped);
     return () => window.removeEventListener("popstate", router.popped);
   }, [router]);
-  return {...route, select: router.select, openIssues: router.openIssues, closeIssues: router.closeIssues, toggleIssues: router.toggleIssues, home: router.home};
+  return {...route, select: router.select, openIssues: router.openIssues, closePage: router.closePage, toggleIssues: router.toggleIssues, toggleTasks: router.toggleTasks, home: router.home};
 }

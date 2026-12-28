@@ -3,10 +3,11 @@
 import {useCallback, useLayoutEffect, useMemo, useRef, useState} from "react";
 import {chatURL, displayName, type HubInstance} from "@/lib/hub";
 import type {Favorite} from "@/lib/hub-favorites";
+import type {TaskToShow} from "@/lib/hub-frame-messages";
 import {frameOrder, KEPT_FRAMES, KEPT_FRAMES_PHONE, keptFrames, reloadOnShow} from "@/lib/hub-frames";
 import {useMediaQuery} from "@/lib/use-media-query";
 import {cn} from "@/lib/utils";
-import {basePath, FrameFavorites, FrameInfo, FrameShown, InstanceBar} from "./instance-bar";
+import {basePath, FrameFavorites, FrameInfo, FrameShown, FrameTask, InstanceBar} from "./instance-bar";
 import {machineAgents} from "./machine-tabs";
 import {useHubFrame} from "./use-hub-frame";
 
@@ -22,6 +23,7 @@ export function HubFrames({
   hubVersion,
   root,
   favorites,
+  task,
   onBack,
   onHome,
   onOpen,
@@ -33,6 +35,8 @@ export function HubFrames({
   hubVersion: string;
   root: string;
   favorites: Favorite[] | undefined;
+  // The task the open agent's chat is asked to show, from its card.
+  task?: TaskToShow;
   onBack: () => void;
   onHome: () => void;
   // Another agent, from a bar's switch.
@@ -68,6 +72,7 @@ export function HubFrames({
               hubVersion={hubVersion}
               root={root}
               favorites={favorites}
+              task={id === current?.id ? task : undefined}
               register={register}
               reload={reload}
             />
@@ -94,6 +99,7 @@ function KeptFrame({
   hubVersion,
   root,
   favorites,
+  task,
   register,
   reload,
 }: {
@@ -105,6 +111,7 @@ function KeptFrame({
   hubVersion: string;
   root: string;
   favorites: Favorite[] | undefined;
+  task?: TaskToShow;
   register: (instance: string, element: HTMLIFrameElement | null) => void;
   reload: (instance: string) => void;
 }) {
@@ -132,6 +139,7 @@ function KeptFrame({
           <FrameInfo frame={frame} ready={ready} instance={instance} machine={machine} hubVersion={hubVersion} root={root} />
           {favorites && <FrameFavorites frame={frame} ready={ready} favorites={favorites} />}
           <FrameShown frame={frame} ready={ready} shown={shown} />
+          {task && <FrameTask frame={frame} ready={ready} task={task} />}
         </>
       )}
       <iframe

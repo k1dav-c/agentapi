@@ -165,6 +165,25 @@ CREATE INDEX drift_entries_last_seen ON drift_entries (last_seen);`,
 	count INTEGER NOT NULL, sum_ms INTEGER NOT NULL, buckets TEXT NOT NULL,
 	PRIMARY KEY (day, name, surface, device, framed, agent, result, variant, error)
 ) WITHOUT ROWID;`,
+	// The task cards (lib/hub/tasks): each task an instance worked on, with
+	// its prompt and reply, kept until the user deletes it, which empties
+	// the row but for its times; and what happened to each, only ever added
+	// to. Times are Unix milliseconds, 0 for none. Whether the hub keeps
+	// them is the meta row tasks_enabled.
+	`CREATE TABLE task_cards (
+	id TEXT PRIMARY KEY, scope TEXT NOT NULL, instance TEXT NOT NULL, instance_name TEXT NOT NULL, machine TEXT NOT NULL,
+	server_id TEXT NOT NULL DEFAULT '',
+	agent TEXT NOT NULL, directory TEXT NOT NULL, session_id TEXT NOT NULL, session_name TEXT NOT NULL,
+	message_id INTEGER NOT NULL, status TEXT NOT NULL, started_at INTEGER NOT NULL, ended_at INTEGER NOT NULL,
+	prompt TEXT NOT NULL, reply TEXT NOT NULL, reply_cut INTEGER NOT NULL, errors TEXT NOT NULL, cost TEXT NOT NULL,
+	review TEXT NOT NULL DEFAULT '', review_note TEXT NOT NULL DEFAULT '', reviewed_at INTEGER NOT NULL DEFAULT 0,
+	deleted_at INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX task_cards_started ON task_cards (scope, started_at);
+CREATE TABLE task_events (
+	card TEXT NOT NULL, seq INTEGER NOT NULL, at INTEGER NOT NULL, action TEXT NOT NULL, actor TEXT NOT NULL,
+	PRIMARY KEY (card, seq)
+) WITHOUT ROWID;`,
 }
 
 // Schema is the newest schema this hub knows.

@@ -40,6 +40,9 @@ CREATE TABLE IF NOT EXISTS requests (id TEXT PRIMARY KEY, pos INTEGER NOT NULL, 
 CREATE TABLE IF NOT EXISTS queue (pos INTEGER PRIMARY KEY, data TEXT NOT NULL);`},
 	// The tasks: a user's message, by its ID, and the agent's turn on it.
 	{since: "1.0.0", minWriter: 1, sql: `CREATE TABLE IF NOT EXISTS tasks (id INTEGER PRIMARY KEY, seq INTEGER NOT NULL, data TEXT NOT NULL);`},
+	// The task cards the hub hasn't taken yet (instanceapi.TaskCard), by the
+	// key the server gives them. They outlive the conversation.
+	{since: "6.6.0", minWriter: 1, sql: `CREATE TABLE IF NOT EXISTS task_outbox (key TEXT PRIMARY KEY, data TEXT NOT NULL);`},
 }
 
 // migrate runs the migrations the database hasn't had. A database a newer

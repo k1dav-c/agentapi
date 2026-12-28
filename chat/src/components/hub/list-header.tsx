@@ -1,6 +1,6 @@
 "use client";
 
-import {CircleDot, Plus, Search, Settings, X} from "lucide-react";
+import {CircleDot, ListTodo, Plus, Search, Settings, X} from "lucide-react";
 import {ModeToggle} from "@/components/mode-toggle";
 import {Button} from "@/components/ui/button";
 import type {ConnectionStatus} from "@/lib/event-source";
@@ -37,6 +37,10 @@ export interface HubListHeaderProps {
   // issuesNeedYou counts the issues that need you, for the button's badge.
   issuesNeedYou: number;
   onIssues: () => void;
+  // onTasks opens the task cards, or closes them when tasksOpen; undefined
+  // from a hub that has none.
+  tasksOpen: boolean;
+  onTasks?: () => void;
   search: React.RefObject<HTMLInputElement | null>;
   filters: ListFilters;
   view: HubListView;
@@ -52,7 +56,7 @@ export function hubLabel(version: string): string {
 // live, what the agents spent today, notifications, the theme, the
 // settings and Add; the search, the list's order and By machine; and the
 // state and agent chips.
-export function HubListHeader({status, unreachable, hubVersion, spend, alerts, onPushSettings, onSettings, onHome, onAdd, issuesOpen, issuesNeedYou, onIssues, search, filters, view}: HubListHeaderProps) {
+export function HubListHeader({status, unreachable, hubVersion, spend, alerts, onPushSettings, onSettings, onHome, onAdd, issuesOpen, issuesNeedYou, onIssues, tasksOpen, onTasks, search, filters, view}: HubListHeaderProps) {
   const connected = status === "connected";
   const {counts, query, setQuery} = filters;
   return (
@@ -77,34 +81,50 @@ export function HubListHeader({status, unreachable, hubVersion, spend, alerts, o
           <h1 className="min-w-0 flex-1 text-[15px] leading-tight font-semibold tracking-tight">
             <span className="sr-only @[20rem]:not-sr-only">Tendyard Hub</span>
           </h1>
-          <AlertsMenu alerts={alerts} onPushSettings={onPushSettings} />
-          <ModeToggle />
-          <Button
-            variant="ghost"
-            size="icon"
-            className={cn("relative size-9 rounded-full text-muted-foreground", issuesOpen && "bg-accent text-foreground")}
-            aria-label={issuesNeedYou > 0 ? `Issues, ${issuesNeedYou} ${issuesNeedYou === 1 ? "needs" : "need"} you` : "Issues"}
-            aria-pressed={issuesOpen}
-            title="Issues: hand GitHub issues to agents (i)"
-            onClick={onIssues}
-          >
-            <CircleDot className="size-4" />
-            {/* As a group's header counts what needs you. */}
-            {issuesNeedYou > 0 && (
-              <span
-                aria-hidden="true"
-                className="absolute -top-0.5 -right-0.5 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-state-needs px-1 text-[10px] font-semibold text-background tabular-nums ring-2 ring-background"
+          {/* The list's own width has six of them and the name. */}
+          <div className="flex shrink-0 items-center [&_button]:size-8 @[21rem]:[&_button]:size-9">
+            <AlertsMenu alerts={alerts} onPushSettings={onPushSettings} />
+            <ModeToggle />
+            <Button
+              variant="ghost"
+              size="icon"
+              className={cn("relative size-9 rounded-full text-muted-foreground", issuesOpen && "bg-accent text-foreground")}
+              aria-label={issuesNeedYou > 0 ? `Issues, ${issuesNeedYou} ${issuesNeedYou === 1 ? "needs" : "need"} you` : "Issues"}
+              aria-pressed={issuesOpen}
+              title="Issues: hand GitHub issues to agents (i)"
+              onClick={onIssues}
+            >
+              <CircleDot className="size-4" />
+              {/* As a group's header counts what needs you. */}
+              {issuesNeedYou > 0 && (
+                <span
+                  aria-hidden="true"
+                  className="absolute -top-0.5 -right-0.5 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-state-needs px-1 text-[10px] font-semibold text-background tabular-nums ring-2 ring-background"
+                >
+                  {issuesNeedYou}
+                </span>
+              )}
+            </Button>
+            {onTasks && (
+              <Button
+                variant="ghost"
+                size="icon"
+                className={cn("size-9 rounded-full text-muted-foreground", tasksOpen && "bg-accent text-foreground")}
+                aria-label="Tasks"
+                aria-pressed={tasksOpen}
+                title="Tasks: what the agents worked on (t)"
+                onClick={onTasks}
               >
-                {issuesNeedYou}
-              </span>
+                <ListTodo className="size-4" />
+              </Button>
             )}
-          </Button>
-          <Button variant="ghost" size="icon" className="size-9 rounded-full text-muted-foreground" aria-label="Hub settings" title="Hub settings" onClick={onSettings}>
-            <Settings className="size-4" />
-          </Button>
-          <Button variant="outline" size="icon" className="size-9 rounded-full" aria-label="Add agents" title="Add agents" onClick={onAdd}>
-            <Plus className="size-4" />
-          </Button>
+            <Button variant="ghost" size="icon" className="size-9 rounded-full text-muted-foreground" aria-label="Hub settings" title="Hub settings" onClick={onSettings}>
+              <Settings className="size-4" />
+            </Button>
+            <Button variant="outline" size="icon" className="size-9 rounded-full" aria-label="Add agents" title="Add agents" onClick={onAdd}>
+              <Plus className="size-4" />
+            </Button>
+          </div>
         </div>
         <p className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground @[20rem]:pl-[42px]">
           <span aria-hidden="true" className={cn("size-1.5 shrink-0 rounded-full", connected ? "bg-state-ready" : "animate-pulse bg-state-needs")} />

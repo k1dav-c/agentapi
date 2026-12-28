@@ -1556,6 +1556,9 @@
           "removed": {
             "$ref": "#/components/schemas/RemovedEvent"
           },
+          "tasks": {
+            "$ref": "#/components/schemas/TasksState"
+          },
           "usage": {
             "$ref": "#/components/schemas/ChangedEvent"
           }
@@ -1572,7 +1575,8 @@
           "usage",
           "activity",
           "drift",
-          "insights"
+          "insights",
+          "tasks"
         ],
         "type": "object"
       },
@@ -1833,6 +1837,12 @@
           "hub.push_enable",
           "hub.settings_tab",
           "hub.insights_range",
+          "hub.tasks_open",
+          "hub.tasks_search",
+          "hub.task_open",
+          "hub.task_show",
+          "hub.task_review",
+          "hub.task_delete",
           "dialog.open",
           "dialog.end",
           "error.shown",
@@ -2448,7 +2458,76 @@
               "github",
               "machines",
               "devices",
-              "insights"
+              "insights",
+              "tasks"
+            ],
+            "errors": false,
+            "duration": false
+          },
+          "hub.task_delete": {
+            "surfaces": [
+              "hub"
+            ],
+            "results": [
+              "done",
+              "error"
+            ],
+            "variants": [],
+            "errors": true,
+            "duration": false
+          },
+          "hub.task_open": {
+            "surfaces": [
+              "hub"
+            ],
+            "results": [],
+            "variants": [],
+            "errors": false,
+            "duration": false
+          },
+          "hub.task_review": {
+            "surfaces": [
+              "hub"
+            ],
+            "results": [
+              "done",
+              "error"
+            ],
+            "variants": [
+              "accepted",
+              "redo",
+              "abandoned",
+              "clear"
+            ],
+            "errors": true,
+            "duration": false
+          },
+          "hub.task_show": {
+            "surfaces": [
+              "hub"
+            ],
+            "results": [],
+            "variants": [],
+            "errors": false,
+            "duration": false
+          },
+          "hub.tasks_open": {
+            "surfaces": [
+              "hub"
+            ],
+            "results": [],
+            "variants": [],
+            "errors": false,
+            "duration": false
+          },
+          "hub.tasks_search": {
+            "surfaces": [
+              "hub"
+            ],
+            "results": [],
+            "variants": [
+              "text",
+              "status"
             ],
             "errors": false,
             "duration": false
@@ -3914,6 +3993,514 @@
           "cache_write",
           "cache_read",
           "total"
+        ],
+        "type": "object"
+      },
+      "TaskCard": {
+        "additionalProperties": false,
+        "properties": {
+          "cost": {
+            "$ref": "#/components/schemas/TaskCost"
+          },
+          "ended_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "errors": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "prompt": {
+            "type": "string"
+          },
+          "reply": {
+            "type": "string"
+          },
+          "reply_cut": {
+            "type": "boolean"
+          },
+          "session_id": {
+            "type": "string"
+          },
+          "session_name": {
+            "type": "string"
+          },
+          "started_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/TaskStatus"
+          }
+        },
+        "required": [
+          "id",
+          "started_at",
+          "status",
+          "prompt"
+        ],
+        "type": "object"
+      },
+      "TaskCost": {
+        "additionalProperties": false,
+        "properties": {
+          "calls": {
+            "description": "The model calls counted.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "tokens": {
+            "$ref": "#/components/schemas/Tokens"
+          },
+          "usd": {
+            "description": "The API-equivalent cost at list prices.",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "usd",
+          "tokens",
+          "calls"
+        ],
+        "type": "object"
+      },
+      "TaskDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "agent": {
+            "type": "string"
+          },
+          "cost": {
+            "$ref": "#/components/schemas/TaskCost"
+          },
+          "deleted_at": {
+            "description": "When the user deleted the card: nothing else of it is left.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "directory": {
+            "description": "The agent's working directory.",
+            "type": "string"
+          },
+          "ended_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "errors": {
+            "description": "The errors the agent reported.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "events": {
+            "description": "What happened to the card, the earliest first.",
+            "items": {
+              "$ref": "#/components/schemas/TaskEvent"
+            },
+            "type": "array"
+          },
+          "excerpt": {
+            "description": "The start of the reply, or the part of it that has the search's word.",
+            "type": "string"
+          },
+          "gone": {
+            "description": "The task was running when its instance stopped, was forgotten or runs anew: its end is unknown.",
+            "type": "boolean"
+          },
+          "id": {
+            "description": "The card's ID, from the instance, the task's start and its message: a task sent again is the same card.",
+            "type": "string"
+          },
+          "instance": {
+            "description": "The ID of the instance that worked on it; it may be gone.",
+            "type": "string"
+          },
+          "instance_name": {
+            "type": "string"
+          },
+          "machine": {
+            "type": "string"
+          },
+          "message_id": {
+            "description": "The message that started the task, in the instance's conversation; the first is 0.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "prompt": {
+            "description": "The start of the user's message.",
+            "type": "string"
+          },
+          "reply": {
+            "description": "The agent's last message of the task, up to 64 KiB.",
+            "type": "string"
+          },
+          "reply_cut": {
+            "description": "The reply was longer.",
+            "type": "boolean"
+          },
+          "review": {
+            "$ref": "#/components/schemas/TaskReview",
+            "description": "What the user thought of it."
+          },
+          "scope": {
+            "description": "Whose task it is: personal, the hub's user's.",
+            "enum": [
+              "personal"
+            ],
+            "type": "string"
+          },
+          "session_id": {
+            "description": "The agent's session the task is in.",
+            "type": "string"
+          },
+          "session_name": {
+            "type": "string"
+          },
+          "started_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "status": {
+            "description": "As the instance said it last; missing for a deleted card.",
+            "enum": [
+              "running",
+              "completed",
+              "failed",
+              "limited"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "events",
+          "id",
+          "scope",
+          "message_id",
+          "started_at",
+          "prompt"
+        ],
+        "type": "object"
+      },
+      "TaskEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "started",
+              "completed",
+              "failed",
+              "limited",
+              "reviewed",
+              "deleted"
+            ],
+            "type": "string"
+          },
+          "actor": {
+            "description": "The instance's ID, or owner, the hub's user.",
+            "type": "string"
+          },
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "action",
+          "actor"
+        ],
+        "type": "object"
+      },
+      "TaskReview": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "verdict": {
+            "enum": [
+              "accepted",
+              "redo",
+              "abandoned"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "verdict",
+          "at"
+        ],
+        "type": "object"
+      },
+      "TaskReviewBody": {
+        "additionalProperties": false,
+        "properties": {
+          "note": {
+            "maxLength": 2000,
+            "type": "string"
+          },
+          "verdict": {
+            "description": "Empty takes the review back.",
+            "enum": [
+              "accepted",
+              "redo",
+              "abandoned",
+              ""
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "verdict"
+        ],
+        "type": "object"
+      },
+      "TaskStatus": {
+        "enum": [
+          "running",
+          "completed",
+          "failed",
+          "limited"
+        ],
+        "examples": [
+          "running"
+        ],
+        "title": "TaskStatus",
+        "type": "string"
+      },
+      "TaskSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "agent": {
+            "type": "string"
+          },
+          "cost": {
+            "$ref": "#/components/schemas/TaskCost"
+          },
+          "deleted_at": {
+            "description": "When the user deleted the card: nothing else of it is left.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "directory": {
+            "description": "The agent's working directory.",
+            "type": "string"
+          },
+          "ended_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "errors": {
+            "description": "The errors the agent reported.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "excerpt": {
+            "description": "The start of the reply, or the part of it that has the search's word.",
+            "type": "string"
+          },
+          "gone": {
+            "description": "The task was running when its instance stopped, was forgotten or runs anew: its end is unknown.",
+            "type": "boolean"
+          },
+          "id": {
+            "description": "The card's ID, from the instance, the task's start and its message: a task sent again is the same card.",
+            "type": "string"
+          },
+          "instance": {
+            "description": "The ID of the instance that worked on it; it may be gone.",
+            "type": "string"
+          },
+          "instance_name": {
+            "type": "string"
+          },
+          "machine": {
+            "type": "string"
+          },
+          "message_id": {
+            "description": "The message that started the task, in the instance's conversation; the first is 0.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "prompt": {
+            "description": "The start of the user's message.",
+            "type": "string"
+          },
+          "review": {
+            "$ref": "#/components/schemas/TaskReview",
+            "description": "What the user thought of it."
+          },
+          "scope": {
+            "description": "Whose task it is: personal, the hub's user's.",
+            "enum": [
+              "personal"
+            ],
+            "type": "string"
+          },
+          "session_id": {
+            "description": "The agent's session the task is in.",
+            "type": "string"
+          },
+          "session_name": {
+            "type": "string"
+          },
+          "started_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "status": {
+            "description": "As the instance said it last; missing for a deleted card.",
+            "enum": [
+              "running",
+              "completed",
+              "failed",
+              "limited"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "scope",
+          "message_id",
+          "started_at",
+          "prompt"
+        ],
+        "type": "object"
+      },
+      "TasksBatch": {
+        "additionalProperties": false,
+        "properties": {
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/TaskCard"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "tasks"
+        ],
+        "type": "object"
+      },
+      "TasksBody": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "description": "The hub keeps new cards.",
+            "type": "boolean"
+          },
+          "has_more": {
+            "description": "There are more after these (offset).",
+            "type": "boolean"
+          },
+          "tasks": {
+            "description": "The latest started first.",
+            "items": {
+              "$ref": "#/components/schemas/TaskSummary"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "enabled",
+          "tasks",
+          "has_more"
+        ],
+        "type": "object"
+      },
+      "TasksState": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "description": "The hub keeps new cards.",
+            "type": "boolean"
+          },
+          "time": {
+            "description": "When the hub sent it.",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "enabled",
+          "time"
+        ],
+        "type": "object"
+      },
+      "TasksSwitch": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "description": "Keep task cards (the default), or not: off, the hub keeps no new ones and its instances stop sending them; the ones it has stay.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "type": "object"
+      },
+      "Tokens": {
+        "additionalProperties": false,
+        "properties": {
+          "cache_read": {
+            "description": "Input tokens read from the prompt cache.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "cache_write": {
+            "description": "Input tokens written to the prompt cache.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "cache_write_1h": {
+            "description": "Input tokens written to Anthropic's one-hour prompt cache.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "input": {
+            "description": "Uncached input tokens.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "output": {
+            "description": "Output tokens, thinking included.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "input",
+          "cache_read",
+          "cache_write",
+          "output"
         ],
         "type": "object"
       },

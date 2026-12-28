@@ -1,0 +1,310 @@
+"use client";
+
+import {useCallback, useEffect, useRef, useState} from "react";
+import * as DialogPrimitive from "@radix-ui/react-dialog";
+import {ArrowLeft, ListTodo, Search, Settings, X} from "lucide-react";
+import {toast} from "sonner";
+import {Button} from "@/components/ui/button";
+import {getErrorMessage} from "@/lib/error-utils";
+import {formatDateLabel} from "@/lib/format-time";
+import type {HubInstance} from "@/lib/hub";
+import {insightsAgent, noteToastError} from "@/lib/hub-insights";
+import {deleteTask, fetchTask, fetchTasks, reviewTask, taskStatuses, type TaskCardStatus, type TaskDetail, type TaskQuery, type TaskSummary, type TaskVerdict} from "@/lib/hub-tasks";
+import {errorCode, statusOf, track} from "@/lib/insights";
+import {useMediaQuery} from "@/lib/use-media-query";
+import {useStableCallback} from "@/lib/use-stable-callback";
+import {cn} from "@/lib/utils";
+import {useLiveRefresh} from "../live";
+import {ReadError} from "../read-error";
+import {TaskPanel} from "./task-panel";
+import {TaskRow} from "./task-row";
+
+const PAGE = 50;
+// A hub that sends tasks events is the only one with cards; the timer is
+// for a stream that is down.
+const REFRESH_MS = 60_000;
+const SEARCH_DELAY_MS = 250;
+
+// useTasks reads the first count cards of query, again as they change. An
+// answer that comes after a later question's is dropped.
+function useTasks(root: string, query: TaskQuery, count: number) {
+  const [state, setState] = useState<{tasks?: TaskSummary[]; more: boolean; error?: string; query?: TaskQuery}>({more: false});
+  const asked = useRef(0);
+  const load = useCallback(() => {
+    const ask = ++asked.current;
+    fetchTasks(root, query, count)
+      .then((answer) => ask === asked.current && setState({...answer, query}))
+      .catch((error: unknown) => ask === asked.current && setState((last) => ({...last, error: getErrorMessage(error)})));
+  }, [root, query, count]);
+  useLiveRefresh("tasks", load, REFRESH_MS);
+  // put shows a card as the hub answered a change of it.
+  const put = useCallback((task: TaskDetail) => {
+    setState((last) => ({...last, tasks: last.tasks?.map((old) => (old.id === task.id ? {...task, excerpt: old.excerpt} : old))}));
+  }, []);
+  return {...state, load, put};
+}
+
+// TasksView is the hub's Tasks page: a card for each task the agents worked
+// on, the latest first, found by its words and how it ended; one opened
+// shows whole beside the list, over it on a narrow screen. enabled is
+// whether the hub keeps new ones; onOpenTask shows a task in its agent's
+// conversation.
+export function TasksView({
+  root,
+  instances,
+  enabled,
+  onClose,
+  onOpenTask,
+  onSettings,
+}: {
+  root: string;
+  instances: ReadonlyMap<string, HubInstance>;
+  enabled: boolean | undefined;
+  onClose: () => void;
+  onOpenTask: (instance: string, messageID: number, startedAt: string) => void;
+  onSettings: () => void;
+}) {
+  const wide = useMediaQuery("(min-width: 1280px)");
+  const [text, setText] = useState("");
+  const [query, setQuery] = useState<TaskQuery>({q: "", status: ""});
+  const [count, setCount] = useState(PAGE);
+  const {tasks, more, error, load, put, query: shown} = useTasks(root, query, count);
+  const [open, setOpen] = useState<TaskSummary>();
+  const [detail, setDetail] = useState<{task?: TaskDetail; error?: string}>({});
+  const [busy, setBusy] = useState<string>();
+  const list = useRef<HTMLDivElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => heading.current?.focus({preventScroll: true}), []);
+
+  useEffect(() => {
+    const q = text.trim();
+    if (q === query.q) return;
+    const timer = setTimeout(() => {
+      if (q) track("hub.tasks_search", {variant: "text"});
+      setCount(PAGE);
+      setQuery((last) => ({...last, q}));
+    }, SEARCH_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [text, query.q]);
+  const pickStatus = (status: TaskCardStatus | "") => {
+    if (status) track("hub.tasks_search", {variant: "status"});
+    setCount(PAGE);
+    setQuery((last) => ({...last, status}));
+  };
+
+  // The open card is read whole, and again when the list has another of it.
+  const openID = open?.id;
+  const listed = tasks?.find((task) => task.id === openID);
+  const version = JSON.stringify(listed && {...listed, excerpt: undefined});
+  useEffect(() => {
+    if (!openID) return;
+    let live = true;
+    fetchTask(root, openID)
+      .then((task) => live && setDetail({task}))
+      .catch((failure: unknown) => live && setDetail((last) => ({...last, error: getErrorMessage(failure)})));
+    return () => {
+      live = false;
+    };
+  }, [root, openID, version]);
+  const openCard = useStableCallback((task: TaskSummary) => {
+    if (task.id === openID) return close();
+    track("hub.task_open", {agent: insightsAgent(task.agent)});
+    setDetail({});
+    setOpen(task);
+  });
+  const close = () => {
+    const id = openID;
+    setOpen(undefined);
+    // Back to the card it opened from.
+    if (id) requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-task-open="${CSS.escape(id)}"]`)?.focus());
+  };
+
+  // change does one thing to a card and shows what the hub answered.
+  const change = async (id: string, what: string, call: Promise<TaskDetail>) => {
+    setBusy(id);
+    try {
+      const task = await call;
+      put(task);
+      setDetail((last) => (last.task?.id === id ? {task} : last));
+      return true;
+    } catch (failure) {
+      noteToastError(toast.error(what, {description: getErrorMessage(failure)}), failure);
+      return errorCode(statusOf(failure));
+    } finally {
+      setBusy(undefined);
+    }
+  };
+  const review = useStableCallback(async (task: TaskSummary, verdict: TaskVerdict | "", note?: string) => {
+    const result = await change(task.id, "Couldn't keep the review", reviewTask(root, task.id, verdict, verdict && (note ?? task.review?.note)));
+    track("hub.task_review", {variant: verdict || "clear", ...(result === true ? {result: "done"} : {result: "error", error: result})});
+  });
+  const remove = async (task: TaskSummary) => {
+    const result = await change(task.id, "Couldn't delete the task", deleteTask(root, task.id));
+    track("hub.task_delete", result === true ? {result: "done"} : {result: "error", error: result});
+    if (result === true) close();
+  };
+
+  const onKeyDown = (event: React.KeyboardEvent) => {
+    const target = event.target as HTMLElement;
+    if (event.key === "Escape") {
+      event.stopPropagation();
+      if (target.matches("input[type=search]") && text) setText("");
+      else if (openID) close();
+      else onClose();
+      return;
+    }
+    if (event.metaKey || event.ctrlKey || event.altKey || target.closest("input, textarea")) return;
+    const step = event.key === "j" || event.key === "ArrowDown" ? 1 : event.key === "k" || event.key === "ArrowUp" ? -1 : 0;
+    // The arrows scroll the open card.
+    if (!step || target.closest("[data-task-panel]")) return;
+    const cards = [...(list.current?.querySelectorAll<HTMLElement>("[data-task-open]") ?? [])];
+    if (cards.length === 0) return;
+    event.preventDefault();
+    const at = cards.indexOf(target);
+    const next = cards[at === -1 ? (step > 0 ? 0 : cards.length - 1) : Math.min(cards.length - 1, Math.max(0, at + step))];
+    next.focus();
+    next.scrollIntoView({block: "nearest"});
+  };
+
+  const searching = !!(shown?.q || shown?.status);
+  const summary = open && (listed ?? open);
+  const panel = summary && (
+    <TaskPanel
+      key={summary.id}
+      summary={summary}
+      detail={detail.task?.id === summary.id ? detail.task : undefined}
+      error={detail.error}
+      busy={busy === summary.id}
+      onReview={(verdict, note) => void review(summary, verdict, note)}
+      onShow={
+        summary.instance && instances.has(summary.instance)
+          ? () => {
+              track("hub.task_show", {agent: insightsAgent(summary.agent)});
+              onOpenTask(summary.instance!, summary.message_id, summary.started_at);
+            }
+          : undefined
+      }
+      onDelete={() => void remove(summary)}
+      onClose={close}
+    />
+  );
+
+  return (
+    <div className="flex h-full min-h-0" onKeyDown={onKeyDown} data-tasks-view>
+      <div className="min-w-0 flex-1 overflow-y-auto" ref={list}>
+        <header className="sticky top-0 z-20 bg-[color-mix(in_oklch,var(--muted)_45%,var(--background))]/85 px-5 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 backdrop-blur-md md:px-0">
+          <div className="mx-auto flex max-w-4xl items-center gap-2 md:px-10">
+            <Button variant="ghost" size="icon" className="-ml-2 size-9 shrink-0 rounded-full md:hidden" onClick={onClose} aria-label="Back to the list">
+              <ArrowLeft className="size-4" />
+            </Button>
+            <div className="relative min-w-0 flex-1">
+              <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+              <input
+                type="search"
+                value={text}
+                maxLength={200}
+                onChange={(event) => setText(event.target.value)}
+                placeholder="Search what was asked and answered"
+                aria-label="Search the tasks"
+                className="h-10 w-full rounded-xl border bg-card pr-10 pl-9 text-sm outline-none placeholder:text-muted-foreground/80 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40 [&::-webkit-search-cancel-button]:hidden"
+              />
+              {text && (
+                <button
+                  type="button"
+                  onClick={() => setText("")}
+                  aria-label="Clear the search"
+                  className="absolute top-1/2 right-1 flex size-8 -translate-y-1/2 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground"
+                >
+                  <X className="size-4" />
+                </button>
+              )}
+            </div>
+            <Button variant="ghost" size="icon" className="size-9 shrink-0 rounded-full text-muted-foreground" onClick={onSettings} aria-label="Task settings" title="Task settings">
+              <Settings className="size-4" />
+            </Button>
+          </div>
+          <div role="group" aria-label="How they ended" className="mx-auto mt-2.5 flex max-w-4xl gap-1.5 overflow-x-auto md:px-10">
+            {taskStatuses.map(({key, label}) => (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={query.status === key}
+                onClick={() => pickStatus(key)}
+                className={cn(
+                  "h-8 shrink-0 rounded-full border px-3 text-xs font-medium outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/40",
+                  query.status === key ? "border-foreground bg-foreground text-background" : "bg-background text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </header>
+        <div className="mx-auto max-w-4xl px-5 pt-4 pb-20 md:px-10 md:pt-8">
+          <h2 ref={heading} tabIndex={-1} className="text-3xl font-semibold tracking-tight outline-none">
+            Tasks
+          </h2>
+          <p className="mt-1.5 text-[15px] text-muted-foreground">What your agents worked on, kept here after they are gone.</p>
+          {enabled === false && (
+            <p role="status" className="mt-4 rounded-xl border bg-card px-3.5 py-3 text-sm">
+              The hub keeps no new tasks.{" "}
+              <button type="button" onClick={onSettings} className="font-medium underline underline-offset-4">
+                Turn them on
+              </button>
+            </p>
+          )}
+          {error && <ReadError what="Couldn't read the tasks" error={error} onRetry={load} className="mt-4" />}
+          <p className="sr-only" aria-live="polite">
+            {tasks && searching ? `${tasks.length}${more ? " or more" : ""} ${tasks.length === 1 ? "task" : "tasks"} found` : ""}
+          </p>
+          {tasks?.length === 0 && (
+            <div className="mt-16 flex flex-col items-center text-center">
+              <ListTodo className="size-8 text-muted-foreground/60" aria-hidden="true" />
+              <p className="mt-4 text-base font-medium">{searching ? "No task matches" : "No tasks yet"}</p>
+              <p className="mt-1 max-w-sm text-sm text-muted-foreground">
+                {searching
+                  ? "Every word must be in what was asked, the reply, the agent, its directory or machine, or your note."
+                  : "The next task an agent works on shows up here. Agents on Tendyard 6.5 or older need an update first."}
+              </p>
+            </div>
+          )}
+          <ul className="mt-6 space-y-2.5" aria-label="Tasks">
+            {tasks?.map((task, i) => {
+              const day = formatDateLabel(task.started_at);
+              return [
+                (i === 0 || day !== formatDateLabel(tasks[i - 1].started_at)) && (
+                  <li key={`day ${day}`} className="pt-3 font-mono text-[11px] tracking-[0.08em] text-muted-foreground uppercase first:pt-0">
+                    {day}
+                  </li>
+                ),
+                <TaskRow key={task.id} task={task} selected={task.id === openID} busy={busy === task.id} onOpen={openCard} onReview={review} />,
+              ];
+            })}
+          </ul>
+          {more && (
+            <Button variant="outline" size="sm" className="mt-4 rounded-full" onClick={() => setCount((n) => n + PAGE)}>
+              Show more
+            </Button>
+          )}
+        </div>
+      </div>
+      {wide ? (
+        panel && (
+          <aside aria-label="The task" className="w-[460px] shrink-0 border-l bg-background 2xl:w-[540px]">
+            {panel}
+          </aside>
+        )
+      ) : (
+        <DialogPrimitive.Root open={!!summary} onOpenChange={(next) => !next && close()}>
+          <DialogPrimitive.Portal>
+            <DialogPrimitive.Overlay className="fixed inset-0 z-40 hidden bg-black/30 md:block" />
+            <DialogPrimitive.Content aria-describedby={undefined} className="app-frame z-50 bg-background shadow-2xl outline-none md:left-auto md:w-[480px] md:border-l">
+              <DialogPrimitive.Title className="sr-only">The task</DialogPrimitive.Title>
+              {panel}
+            </DialogPrimitive.Content>
+          </DialogPrimitive.Portal>
+        </DialogPrimitive.Root>
+      )}
+    </div>
+  );
+}

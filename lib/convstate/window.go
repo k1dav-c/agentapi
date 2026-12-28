@@ -205,6 +205,32 @@ func (e *EventEmitter) Messages() []conv.Message {
 	return e.messagesWhere(func(int) bool { return true })
 }
 
+// TaskReply returns the reply to the task that started at startedAt with the
+// message id (zero without one yet), and the status with its session, read
+// together; false once the conversation no longer has the task, whose IDs
+// may be another's by then.
+func (e *EventEmitter) TaskReply(id int, startedAt time.Time) (conv.Message, StatusChangeBody, bool) {
+	e.mu.Lock()
+	defer e.unlock()
+	// The latest are asked for.
+	for _, task := range slices.Backward(e.tasks.tasks) {
+		if task.ID != id || !task.StartedAt.Equal(startedAt) {
+			continue
+		}
+		var reply conv.Message
+		if task.ReplyID != nil {
+			for _, msg := range slices.Backward(e.messages) {
+				if msg.Id == *task.ReplyID {
+					reply = msg
+					break
+				}
+			}
+		}
+		return reply, e.statusChangeBody(), true
+	}
+	return conv.Message{}, StatusChangeBody{}, false
+}
+
 // messagesWhere returns the messages whose IDs keep says to.
 func (e *EventEmitter) messagesWhere(keep func(id int) bool) []conv.Message {
 	e.mu.Lock()

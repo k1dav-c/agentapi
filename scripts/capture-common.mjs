@@ -832,6 +832,43 @@ const seedHubInsights = db => {
   }
 };
 
+// seedHubTasks writes the task cards of the last days into the hub's database, as the demo's agents
+// would have sent them: the demo's own replies say little. Each has the instance's name, the agent,
+// its session's title, when it started (hours ago) and how long it took (minutes).
+const demoTasks = [
+  {name: 'billing-service', session: 'Invoice rounding', ago: 1.2, took: 7.4, usd: 0.84, prompt: 'Invoices with a discount are off by a cent. Find out why and fix it.',
+    reply: 'The discount was rounded on **each line**, then the sum again. It is now rounded once, on the total.\n\n- `invoice/total.go`: adds the lines in tenths of a cent and rounds at the end\n- A test with the three invoices from the report, which failed before\n\n```sh\ngo test ./invoice/...\nok  \tbilling/invoice\t0.412s\n```\n\nInvoices sent before keep their totals. Do you want a script that lists the ones that are off?', verdict: 'accepted', note: 'List the old ones next week'},
+  {name: 'checkout-api', session: 'Session expiry', ago: 3.1, took: 12, usd: 1.36, prompt: 'Customers get signed out in the middle of the checkout. Fix the login.',
+    reply: 'The session ended an hour after the **login**, whatever the customer did since. It now ends an hour after their last request.'},
+  {name: 'data-pipeline', session: 'Nightly aggregates', ago: 5.4, took: 21, usd: 2.1, status: 'limited', prompt: 'Rebuild the nightly aggregates for November', reply: 'Rebuilt the 1st to the 17th. The rest waits for the usage limit to reset.'},
+  {name: 'marketing-site', session: 'Launch page', ago: 7.6, took: 4.5, usd: 0.31, verdict: 'redo', note: 'Too long for a phone', prompt: 'Write the copy for the launch page', reply: 'The page has a headline, three benefits and a quote from the beta. The text is in `content/launch.md`.'},
+  {name: 'mobile-app', session: 'Release build', ago: 26, took: 2.2, status: 'failed', errors: ['API Error: 502 Bad Gateway. This is a server-side issue, usually temporary.'], prompt: 'Build the release for the beta testers'},
+  {name: 'design-system', session: 'Button tokens', ago: 28.5, took: 9, usd: 0.47, verdict: 'accepted', prompt: 'Move the button colors into tokens', reply: 'The buttons read their colors from `tokens/button.json`. The docs page lists each token with a swatch.'},
+  {name: 'prototype-2025', session: 'Map view', ago: 51, took: 16, prompt: 'Try the map view with clustered markers', reply: 'Clusters work up to about 5,000 markers. Past that the first render takes over a second.'},
+];
+const seedHubTasks = (db, instancePort) => {
+  const card = db.prepare(`INSERT INTO task_cards (id, scope, instance, instance_name, machine, agent, directory, session_id, session_name, message_id,
+    status, started_at, ended_at, prompt, reply, reply_cut, errors, cost, review, review_note, reviewed_at)
+    VALUES (?, 'personal', ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)`);
+  const event = db.prepare('INSERT INTO task_events (card, seq, at, action, actor) VALUES (?, ?, ?, ?, ?)');
+  for (const [i, task] of demoTasks.entries()) {
+    const at = hubSetup.findIndex(instance => instance.name === task.name);
+    const id = seededTaskID(i);
+    const instance = `${os.hostname()}:${instancePort + at}`;
+    const started = Date.now() - Math.round(task.ago * 3_600_000);
+    const ended = started + Math.round(task.took * 60_000);
+    const reviewed = task.verdict ? ended + 9 * 60_000 : 0;
+    const status = task.status ?? 'completed';
+    const tokens = {input: 1_200, cache_read: Math.round((task.usd ?? 0) * 900_000), cache_write: Math.round((task.usd ?? 0) * 40_000), output: Math.round((task.usd ?? 0) * 12_000)};
+    card.run(id, instance, task.name, hubMachines[task.name], hubSetup[at].type, `/work/${task.name}`, task.session, 2 * i + 1, status, started, ended,
+      task.prompt, task.reply ?? '', task.errors ? JSON.stringify(task.errors) : '', task.usd ? JSON.stringify({usd: task.usd, tokens, calls: 9}) : '',
+      task.verdict ?? '', task.note ?? '', reviewed);
+    const events = [[started, 'started', instance], [ended, status, instance], ...(reviewed ? [[reviewed, 'reviewed', 'owner']] : [])];
+    for (const [seq, [when, action, actor]] of events.entries()) event.run(id, seq + 1, when, action, actor);
+  }
+};
+const seededTaskID = i => `de30${String(i).padStart(28, '0')}`;
+
 export async function startDemoHub({root, env, hubPort, instancePort}) {
   const hubHome = path.join(root, 'hub-home');
   await mkdir(hubHome, {recursive: true});
@@ -859,6 +896,7 @@ export async function startDemoHub({root, env, hubPort, instancePort}) {
     }
     seedLimits(db, seededAt * 1000);
     seedHubInsights(db);
+    seedHubTasks(db, instancePort);
   });
   startProcess('hub', root, hubEnv, ['hub', 'serve', '--bind', '127.0.0.1', '--port', String(hubPort),
     // The shared secret only for the stand-in machine that still signs with it.
@@ -1011,6 +1049,11 @@ export const machinesRoute = async context => {
       if (account.machines?.includes(host)) account.machines = [...new Set(account.instances.map(instance => instance.hostname))].sort();
       account.label = account.label.replace(host, 'dev-1');
     }
+  });
+  // The Tasks page lists the cards seedHubTasks wrote, not those this run's demo agents sent, which
+  // name this machine and a temporary directory.
+  await rewrite(path => path === '/api/tasks', body => {
+    if (body.tasks) body.tasks = body.tasks.filter(task => task.id.startsWith('de30'));
   });
   await rewrite(path => path === '/api/usage/history', body => {
     for (const series of body.series ?? []) {

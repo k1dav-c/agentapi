@@ -46,6 +46,9 @@ export function useHubStream(root: string) {
   // Whether the hub takes insights; undefined until it says (an older hub
   // never does).
   const [insights, setInsights] = useState<boolean | undefined>(undefined);
+  // Whether the hub keeps task cards; undefined until it says (an older hub
+  // never does, and has no Tasks page).
+  const [tasks, setTasks] = useState<boolean | undefined>(undefined);
   // The last session check after the stream failed found the hub
   // unreachable.
   const [unreachable, setUnreachable] = useState(false);
@@ -112,6 +115,11 @@ export function useHubStream(root: string) {
           setLive((previous) => nextLive(previous, "insights"));
           return;
         }
+        if (event.type === "tasks") {
+          setTasks(event.enabled);
+          setLive((previous) => nextLive(previous, "tasks"));
+          return;
+        }
         if (event.type === "instances") setHubVersion(event.hubVersion);
         setInstances((previous) => applyHubEvent(previous, event));
       };
@@ -151,6 +159,8 @@ export function useHubStream(root: string) {
       setInsightsEnabled(enabled);
       setInsights(enabled);
     },
+    tasks,
+    setTasks,
     unreachable,
     status: stream.status,
   };

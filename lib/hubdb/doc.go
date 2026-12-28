@@ -2,7 +2,7 @@
 // everything the hub keeps across restarts. That is the instances and
 // their spans of work, the usage history (with the activity ledger of
 // hubs before 6.2 moved into it), the dispatch's counts, the accounts'
-// usage limits, the webhook delivery IDs, the push
+// usage limits, the insights, the task cards, the webhook delivery IDs, the push
 // devices, the model providers and their prices, the dispatch's machines
 // and jobs, and the GitHub App. lib/hub names the file ([FileName], or
 // <name>.db for --state <name>.json).
@@ -22,7 +22,9 @@
 // and a crash leaves what the last transaction had of every part. A part
 // whose transaction failed is written again a second later (the failure is
 // logged once, through lib/writeretry). [DB.Update] writes at once, for a
-// change the caller answers only once it is kept. [DB.Close] writes what is
+// change the caller answers only once it is kept. [DB.Erase] is an Update
+// that leaves nothing of what it deleted in the files: every write zeroes
+// what it frees (secure_delete), and Erase then truncates the WAL. [DB.Close] writes what is
 // left; [DB.Kill] closes without writing, for tests.
 //
 // Small state kept whole is a versioned document: [DB.Document] returns a

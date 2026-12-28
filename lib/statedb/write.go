@@ -349,8 +349,9 @@ func (d *DB) Reset(epoch string) {
 	kept := d.pending[:0]
 	d.index = make(map[string]int)
 	for _, o := range d.pending {
-		// Keep meta and queue writes; the conversation rows are deleted.
-		if o.key == queueKey || strings.HasPrefix(o.key, metaKeyPrefix) {
+		// Keep meta, queue and outbox writes; the conversation rows are
+		// deleted.
+		if o.key == queueKey || strings.HasPrefix(o.key, metaKeyPrefix) || strings.HasPrefix(o.key, outboxKeyPrefix) {
 			d.index[o.key] = len(kept)
 			kept = append(kept, o)
 		}

@@ -78,7 +78,12 @@ type FavoritesToFrame = {source: "agentapi.hub"; type: "favorites"; favorites: F
 // (or the overview), true again when it shows it; a chat shows until told
 // otherwise. A chat before 4.5 ignores it.
 type ShownToFrame = {source: "agentapi.hub"; type: "shown"; shown: boolean};
-export type ToFrame = InstanceToFrame | FavoritesToFrame | ShownToFrame;
+// task: show the conversation's task that the user's message id started at
+// startedAt; ask counts the asks, so the same one again is another. A chat
+// before 6.6 ignores it.
+export type TaskToShow = {id: number; startedAt: string; ask: number};
+type TaskToFrame = {source: "agentapi.hub"; type: "task"; task: TaskToShow};
+export type ToFrame = InstanceToFrame | FavoritesToFrame | ShownToFrame | TaskToFrame;
 export type FrameAsk = "back" | "home" | "cancel-update" | "manage-favorites";
 // ready: the chat loaded (a reload too), with its protocol and the build
 // it loaded, 0 and "" from a chat before protocol 1.
@@ -101,6 +106,11 @@ export function favoritesToFrame(favorites: Favorite[]): FavoritesToFrame {
 // shownToFrame tells the chat whether the hub shows it.
 export function shownToFrame(shown: boolean): ShownToFrame {
   return {source: SOURCE, type: "shown", shown};
+}
+
+// taskToFrame asks the chat to show a task of its conversation.
+export function taskToFrame({id, startedAt, ask}: TaskToShow): TaskToFrame {
+  return {source: SOURCE, type: "task", task: {id, startedAt, ask}};
 }
 
 export function fromFrame(type: FrameAsk): FromFrame {
@@ -250,6 +260,11 @@ export function parseToFrame(data: unknown): ToFrame | undefined {
     }
     case "shown":
       return typeof message.shown === "boolean" ? shownToFrame(message.shown) : undefined;
+    case "task": {
+      const task = fields(message.task);
+      const startedAt = text(task?.startedAt);
+      return typeof task?.id === "number" && startedAt && typeof task.ask === "number" ? taskToFrame({id: task.id, startedAt, ask: task.ask}) : undefined;
+    }
     default:
       return undefined;
   }

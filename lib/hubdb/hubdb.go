@@ -150,14 +150,16 @@ func OpenWith(path string, opts Options) (*DB, error) {
 // dataSourceName is the SQLite URI of the database at path. The exclusive
 // locking mode comes before WAL, which then keeps its index in memory
 // rather than in a -shm file; synchronous FULL syncs each commit, so a
-// change the hub answered stays after a power loss too.
+// change the hub answered stays after a power loss too; secure_delete
+// overwrites what a change frees, also a row's old place, so that what
+// [DB.Erase] deletes is nowhere in the file.
 func dataSourceName(path string) string {
 	if abs, err := filepath.Abs(path); err == nil {
 		path = abs
 	}
 	// ?, # and % have a meaning in a URI.
 	uri := "file:" + strings.NewReplacer("%", "%25", "?", "%3F", "#", "%23").Replace(path)
-	return uri + "?_pragma=busy_timeout(1000)&_pragma=locking_mode(EXCLUSIVE)&_pragma=journal_mode(WAL)&_pragma=synchronous(FULL)&_pragma=foreign_keys(ON)"
+	return uri + "?_pragma=busy_timeout(1000)&_pragma=locking_mode(EXCLUSIVE)&_pragma=journal_mode(WAL)&_pragma=synchronous(FULL)&_pragma=foreign_keys(ON)&_pragma=secure_delete(ON)"
 }
 
 func isBusy(err error) bool {
@@ -314,6 +316,19 @@ func (d *DB) Update(change func(tx *sql.Tx) error) error {
 	d.writeMu.Lock()
 	defer d.writeMu.Unlock()
 	return d.transact(change)
+}
+
+// Erase is [DB.Update] for a change that deletes what must not stay in the
+// file: SQLite overwrites what it frees (secure_delete), and the write-ahead
+// log, which still has it, is emptied. Snapshots taken before keep it.
+func (d *DB) Erase(change func(tx *sql.Tx) error) error {
+	d.writeMu.Lock()
+	defer d.writeMu.Unlock()
+	if err := d.transact(change); err != nil {
+		return err
+	}
+	_, err := d.sql.Exec("PRAGMA wal_checkpoint(TRUNCATE)")
+	return err
 }
 
 // transact runs change in a transaction. Caller holds d.writeMu.

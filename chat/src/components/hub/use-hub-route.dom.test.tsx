@@ -32,7 +32,7 @@ describe("useHubRoute", () => {
       () =>
         new Promise<void>((resolve) => {
           window.addEventListener("popstate", () => setTimeout(resolve, 0), {once: true});
-          hook.result.current.closeIssues();
+          hook.result.current.closePage();
         }),
     );
     expect(hook.result.current).toMatchObject({agent: undefined, issues: false});

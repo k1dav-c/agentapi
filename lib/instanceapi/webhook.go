@@ -26,6 +26,11 @@ const (
 	// instance.* events with a secret (a hub's), whatever the events
 	// chosen; the hub answers whether it takes them (insights.BatchAnswer).
 	EventInsightsBatch = "insights.batch"
+	// EventTasksBatch carries an instance's tasks (TasksBatch) to its hub as
+	// they start and end, under the same rules; the hub answers whether it
+	// keeps them (TasksAnswer), and the instance sends what the hub didn't
+	// take again.
+	EventTasksBatch = "tasks.batch"
 )
 
 // The headers of a webhook delivery.

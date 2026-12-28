@@ -130,7 +130,7 @@ describe("the hub's route", () => {
     expect(history.at).toBe(1);
     expect(history.url).toBe("/hub/");
     // Esc again closes Issues.
-    router.closeIssues();
+    router.closePage();
     await popped();
     expect(router.get()).toEqual({agent: undefined, issues: false});
   });
@@ -208,6 +208,31 @@ describe("the hub's route", () => {
     router.toggleIssues();
     await popped();
     expect(router.get()).toEqual({agent: undefined, issues: true});
+  });
+
+  test("Tasks is a page like Issues, one in the other's place", async () => {
+    const history = new FakeHistory();
+    let router = history.open();
+    router.toggleTasks();
+    expect(router.get()).toEqual({agent: undefined, issues: false, tasks: true});
+    router.select("a");
+    expect(router.get()).toEqual({agent: "a", issues: false, tasks: true});
+    // A reload keeps it.
+    router = history.open();
+    expect(router.get()).toEqual({agent: "a", issues: false, tasks: true});
+    router.select(undefined);
+    await popped();
+    expect(router.get()).toEqual({agent: undefined, issues: false, tasks: true});
+    router.toggleIssues();
+    expect(router.get()).toEqual({agent: undefined, issues: true});
+    router.select("a");
+    // From an agent opened from Issues: past it, in Issues' place.
+    router.toggleTasks();
+    await popped();
+    expect(router.get()).toEqual({agent: undefined, issues: false, tasks: true});
+    router.home();
+    await popped();
+    expect(router.get()).toEqual({agent: undefined, issues: false});
   });
 
   test("a bookmark of an agent: closing it, or Issues, replaces it with the list", async () => {

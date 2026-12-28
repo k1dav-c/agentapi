@@ -78,6 +78,8 @@ has the complete commit history.
   and opens their chats on a desktop or phone. [Join each machine](docs/api.md#joining-a-hub)
   once with `agentapi hub join`;
   it stays configured after a restart. Favorite prompts are shared across chats opened by the hub.
+- [Task cards](docs/hub.md#tasks) keep what each agent was asked and answered, searchable after the
+  session or the machine is gone, with your review.
 - [Issue dispatch](docs/hub.md#issues) uses the hub's GitHub App to list open issues and assign one
   to Claude Code, Codex, Pi or Antigravity CLI. A [launcher](docs/cli.md#agentapi-host) starts its worktree and agent;
   the agent pushes a branch and opens a PR, reviews return to it, and the hub tracks each job's runs.

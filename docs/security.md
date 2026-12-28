@@ -298,6 +298,13 @@ hub and the instances refuse any event, property or value outside the list, and 
 counts for an instance of another machine. The hub keeps them 90 days and sends them nowhere; its
 settings turn them off.
 
+[Task cards](hub.md#tasks) are text, unlike the insights: each instance sends its hub the start of
+your message and the agent's last reply of every task, with its errors, session, cost and directory, signed
+with its machine's key. They are on by default. The hub keeps them in its database, and in its
+backups, until you delete a card, shows them to everyone signed in, refuses those of another
+machine's instance, and sends them nowhere. A secret in a prompt or a reply is in the card too:
+delete it, or turn the cards off in the hub's settings.
+
 The hub's sign-in has limits of its own. After 10 wrong tokens from one address in 10 minutes, at
 sign-in, as a bearer token or as the dispatch token on `POST /api/dispatch`, the hub refuses that
 address (429), the right token too, until the oldest is 10 minutes old; only a sign-in clears the
@@ -310,7 +317,7 @@ the hub's settings ends every browser's session without changing the token
 The hub's database, `~/.agentapi/hub/hub.db`, keeps the tokens of instances added by hand, the
 launchers' tokens, the GitHub App's private key, the model providers' API keys and the push key
 ([Files](hub.md#files)), and the email addresses of the agents' subscription accounts
-([Usage limits](hub.md#usage-limits)), which it shows signed-in browsers and never logs. The hub creates it 0600 in a 0700 directory. Its daily snapshots in
+([Usage limits](hub.md#usage-limits)) and the [task cards](hub.md#tasks)' prompts and replies, which it shows signed-in browsers and never logs. The hub creates it 0600 in a 0700 directory. Its daily snapshots in
 `~/.agentapi/hub/backups/` hold the same secrets, so the hub writes them 0600 too and creates their
 directory 0700; a `--backup-dir` that exists already keeps its mode
 ([Storage, backup and downgrade](hub.md#storage-backup-and-downgrade)). The database a restore

@@ -1198,6 +1198,46 @@ work time, tokens and elapsed time, and deletes the branch:
 
 ![The cost summary the hub posts on the merged pull request, and the branch it deleted](screenshots/github-pr-cost.png)
 
+<a id="tasks"></a>
+
+### Tasks
+
+![The Tasks page: a card for each task the agents worked on, with its reply, agent, machine and review, and one card open beside the list with Show in chat](screenshots/hub-tasks.png)
+
+The **Tasks** button (or `t`) opens a card for each task your agents worked on, the latest first.
+A card stays after its agent, its session or its machine is gone. The search looks in what was
+asked, the reply, the agent, its session, directory and machine, and your note: every word must be
+there, in any order and any case, and two characters are enough for Chinese. The chips show only
+the tasks that are running, completed, failed or stopped by a usage limit. A running task whose
+instance stopped or was forgotten says **Cut off**.
+
+A card opens beside the list (over it on a narrow screen) with your message, the agent's last
+reply, the errors, the cost, how long it took and when things happened to it:
+
+- **Show in chat** opens the agent at that task, reading the earlier ones first when it must. If
+  the agent has moved to another conversation since, the chat says so; look in its
+  [earlier sessions](agents.md#earlier-sessions).
+- **Accept**, **Needs redo** or **Abandon** is your review, with a note if you like. Press it again
+  to take it back. The first two are on the list's cards too.
+- **Delete…** empties the card for good, the database's file included. Only when it was deleted
+  stays. The [backups](#storage-backup-and-downgrade) taken before keep it until they rotate out,
+  about a month, and the copy an upgrade made until you delete it.
+
+Each instance sends its hub a task as it starts and as it ends, signed like its other events
+(`tasks.batch`), whatever `--webhook-events` says, so a machine that joined before has nothing to
+set. What the hub doesn't take waits in the instance's state database, up to 500 tasks or 16 MiB
+of replies, and goes once the hub answers again, after a restart of the instance too. A task the
+instance's stop cut midway goes as failed, with the reply so far. Tasks from before the instance
+ran 6.6, and those of an earlier session you resume, aren't sent.
+
+![Hub settings at its Tasks tab: what a card keeps, where, what deleting leaves, and the Keep task cards switch, on](screenshots/hub-settings-tasks.png)
+
+A card keeps the first 1 KiB of your message and the first 64 KiB of the reply, so the hub's
+database and its backups hold what you and your agents wrote. Everyone signed in to the hub can
+read it, and nothing goes anywhere else. Cards are on by default; **Tasks** in the hub's settings turns them off: the
+hub then takes no new ones and the instances stop sending, and the ones it has stay until you
+delete them. Cards need Tendyard 6.6 on both the hub and the instance.
+
 <a id="keys-and-notifications"></a>
 
 ### Shortcuts navigate the workspace and alerts flag attention
@@ -1206,6 +1246,7 @@ work time, tokens and elapsed time, and deletes the branch:
 | --- | --- |
 | `/` | Search |
 | `i` | Open [Issues](#issues) |
+| `t` | Open [Tasks](#tasks) |
 | `j`, `k` (or the arrows) | Move between the rows ([By machine](#by-machine): the cards) |
 | ←, → | [By machine](#by-machine): show a card's other agents |
 | `Enter` | Open the row |
@@ -1216,10 +1257,10 @@ On a desktop, drag the list's edge, or focus it and press ← or →, to change 
 browser remembers it, and a double-click on the edge resets it. When the list is narrower than
 the default, its first row keeps the hub's mark and leaves out the name, so its buttons fit.
 
-`/`, `i` and `Esc` work anywhere on the hub's page but in a field; `j`, `k`, the arrows and `p` work with the focus in
+`/`, `i`, `t` and `Esc` work anywhere on the hub's page but in a field; `j`, `k`, the arrows and `p` work with the focus in
 the list or on nothing, so elsewhere the arrows scroll the overview as usual. In Issues, `j` and `k` move between the
 cards, `Enter` opens one, `a` assigns it, `c` opens its chat, `n` opens a new issue and `r` reads
-the issues again. Inside an open chat, keys go to the chat.
+the issues again. In Tasks, `j` and `k` (or the arrows) move between the cards and `Enter` opens one. Inside an open chat, keys go to the chat.
 
 The bell's menu turns on the alerts for an agent that starts needing you: **Notifications**, which the browser shows while the hub's tab is in the
 background (on an https page only), and **Sound**, a short chime while you look away from the
@@ -1709,7 +1750,7 @@ with a key of its own or the shared secret.
 
 | Endpoint | Description |
 | --- | --- |
-| `POST /hooks` | Tendyard webhook events; signed with the machine's key (or, while the hub accepts it, the shared secret), no session needed. An `insights.batch` is answered `{"enabled"}`, whether the hub took its [insights](#insights) |
+| `POST /hooks` | Tendyard webhook events; signed with the machine's key (or, while the hub accepts it, the shared secret), no session needed. An `insights.batch` is answered `{"enabled"}`, whether the hub took its [insights](#insights), and a `tasks.batch` the same, for its [task cards](#tasks) |
 | `POST /api/machines/enroll` | `{"code", "machine", "public_key"}` trades a join code for a machine key: the hub answers its own `public_key` and the key's `fingerprint`, and both sides derive the key (`agentapi hub join --code`). No session needed; 403 for a code that is unknown, used, expired or for another machine |
 | `POST /api/machines/rotate` | `{"machine", "public_key"}`, signed with the machine's current key, gives it a new one, as `enroll` answers (`agentapi hub rotate`) |
 | `GET /api/machines` | The [machines](#machines): `{"machines": [{"name", "state", "fingerprint", "issued_at", "revoked_at", "last_used", "usage_reported_at"}], "shared_secret"}`, `state` `own_key`, `shared_secret` or `revoked`; `shared_secret` is `accepted`, `refused` or `none` (a hub without `--secret`) |
@@ -1733,7 +1774,7 @@ with a key of its own or the shared secret.
 | `POST /api/providers/prices` | Gets OpenRouter's list again and has the providers without models list theirs, then answers as `GET /api/providers`; OpenRouter failing is in `prices.error`. 409 for a hub that doesn't look prices up |
 | `GET /api/providers/openrouter?q=` | The OpenRouter models of the hub's copy whose ID or name has every word of `q`, at most 50: `{"models": [{"id", "name", "price"}], "fetched_at"}` |
 | `POST /api/providers/sync` | A Tendyard instance gets the providers with their keys and their models' prices, sealed with its machine's key: `{"sealed", "nonce", "proof"}`, `proof` binding `sealed` to the request's `nonce`. The request names its `machine`, and is signed with that machine's key as events are, no session needed |
-| `GET /api/events` | Server-sent events: `instances` (all of them and `hub_version`, as `GET /api/instances` has them) and `favorites` (as `GET /api/favorites` has them), then `instance` (one changed what the page shows, or its work time moved by a minute; when it was last heard of counts only while it is offline), `removed` (`{"id"}`), `favorites` (all of them, after a change), `dispatch` (the [issue dispatch's](#issues) machines and jobs, as `GET /api/hosts` and `GET /api/jobs` have them, at first and after each change), `backup` (how the [snapshots of the database](#storage-backup-and-downgrade) go: `last`, and `failing_since` and `error` while they fail, at first and after each snapshot; none with `--backup-interval 0`), `limits`, `usage` and `activity` (`{"time"}`: the [usage limits](#usage-limits), the usage history or the launchers' figures, and the [activity](#activity) changed; read them again. At first, then at most every 10 s, 30 s and a minute, and each hour), `insights` (`{"enabled", "time"}`: whether the hub takes [insights](#insights), at first, after the switch moved, and at most every 30 s after new counts), `drift` (the [protocol drift](#protocol-drift) the hub kept: `entries`, each with `instance_id`, `kind`, `agent`, `version`, `key`, `count`, `first_seen` and `last_seen`, at first and at most every 30 s after a change) and a `heartbeat` every 15 s. A browser that stops reading the stream for 30 s loses it |
+| `GET /api/events` | Server-sent events: `instances` (all of them and `hub_version`, as `GET /api/instances` has them) and `favorites` (as `GET /api/favorites` has them), then `instance` (one changed what the page shows, or its work time moved by a minute; when it was last heard of counts only while it is offline), `removed` (`{"id"}`), `favorites` (all of them, after a change), `dispatch` (the [issue dispatch's](#issues) machines and jobs, as `GET /api/hosts` and `GET /api/jobs` have them, at first and after each change), `backup` (how the [snapshots of the database](#storage-backup-and-downgrade) go: `last`, and `failing_since` and `error` while they fail, at first and after each snapshot; none with `--backup-interval 0`), `limits`, `usage` and `activity` (`{"time"}`: the [usage limits](#usage-limits), the usage history or the launchers' figures, and the [activity](#activity) changed; read them again. At first, then at most every 10 s, 30 s and a minute, and each hour), `insights` (`{"enabled", "time"}`: whether the hub takes [insights](#insights), at first, after the switch moved, and at most every 30 s after new counts), `tasks` (`{"enabled", "time"}`: whether the hub keeps [task cards](#tasks), at first, after the switch moved, and at most every 2 s after a card changed), `drift` (the [protocol drift](#protocol-drift) the hub kept: `entries`, each with `instance_id`, `kind`, `agent`, `version`, `key`, `count`, `first_seen` and `last_seen`, at first and at most every 30 s after a change) and a `heartbeat` every 15 s. A browser that stops reading the stream for 30 s loses it |
 | `GET /api/hosts` | The machines whose launchers report: their agents, repositories, jobs and room, and whether each is `online` |
 | `DELETE /api/hosts/{name}` | Forgets a machine and the launcher token the hub pinned its name to, so a launcher with a new token can join under the name. 409 while the machine is online (`host_online`) or has a job that works (`host_busy`): stop its jobs first; 404 for a machine the hub doesn't have |
 | `POST /api/jobs/clear` | Forgets the ended jobs of `{"keys": [...]}` (at most 1,000): done, or stopped and no longer on their machine; the others stay. Answers `{"cleared": [...]}`, the keys it forgot |
@@ -1750,6 +1791,11 @@ with a key of its own or the shared secret.
 | `GET /api/insights?range=&format=` | The [insights](#insights) of `range` (`7d`, `30d` or `90d`, the last days with today, in UTC; `30d` by default): `{"enabled", "range", "from", "to", "total", "devices", "framing", "features": [{"name", "surface", "count", "phone", "desktop"}], "unused": [{"name", "surface"}], "funnels": [{"dialog", "opened", "done", "cancelled", "failed"}], "waits": [{"kind", "by", "count", "p50_ms", "p90_ms", "approve", "deny", "answer", "cancel"}], "errors": [{"name", "surface", "variant", "error", "count"}], "friction": [{"name", "variant", "error", "count"}]}`. `format=csv` answers every row of the range as CSV: `date`, `event`, `surface`, `device`, `framed`, `agent`, `result`, `variant`, `error`, `count`, `sum_ms`, `p50_ms`, `p90_ms`. 400 for a range or format it doesn't take |
 | `POST /api/insights` | The hub's page's events: `{"events": [{"name", "device", "variant", "result", "error", "agent"}, …]}`, at most 200, each one of the vocabulary's with only what it allows; answers `{"enabled"}`, false when the insights are off (it dropped them). 400 for an event, property or value outside the vocabulary, or a field it doesn't know |
 | `PUT /api/insights/settings` | `{"enabled"}` turns the insights on or off; answers `{"enabled", "time"}` |
+| `GET /api/tasks?q=&status=&instance=&limit=&offset=` | The [task cards](#tasks), the latest started first: `{"enabled", "tasks", "has_more"}`. `q` has the words to find, every one of them (at most 200 characters), `status` is `running`, `completed`, `failed` or `limited`, `instance` an instance's ID, `limit` 1 to 100 (50 by default). Each task has its `id`, `instance`, `instance_name`, `machine`, `agent`, `directory`, `session_id`, `session_name`, `message_id`, `status` (`gone` when its instance no longer runs it), `started_at`, `ended_at`, `prompt`, an `excerpt` of the reply, `errors`, `cost` and `review` |
+| `GET /api/tasks/{id}` | A card whole: as the list has it, with the `reply`, `reply_cut` when it was longer, and `events`, each `{"at", "action", "actor"}`. 404 for one the hub doesn't have |
+| `POST /api/tasks/{id}/review` | `{"verdict", "note"}`, `verdict` `accepted`, `redo` or `abandoned`, or `""` to take the review back; a note has at most 2,000 characters. Answers the card |
+| `DELETE /api/tasks/{id}` | Empties the card; answers what is left of it, with `deleted_at` |
+| `PUT /api/tasks/settings` | `{"enabled"}` has the hub keep new cards or not; answers `{"enabled", "time"}` |
 | `GET /api/usage/machines` | What each machine's launcher last reported ([Spend](#spend)): `{"machines": [{"machine", "reported_at", "scopes": [{"scope", "agent", "directory", "outside", "day_usd", "week_usd", "day_tokens", "week_tokens"}, …]}, …]}`, the scopes with spend or tokens in the last 7 days from reports of the last 15 minutes; `outside` is a scope no Tendyard instance ever reported |
 | `POST /api/usage/report` | A launcher's usage report, signed with its machine's own key (not the shared secret), no session needed: `{"machine", "scopes": [{"scope", "agent", "directory", "day_usd", "week_usd", "day_tokens", "week_tokens", "hours", "days"}, …]}`, `hours` as the summaries' `spend.hours` (48 of them), `days` as `GET /spend/history`'s. A scope's `days` come with `days_from` when the hub asked with `from`. Answers `{"backfill": [{"scope", "from", "before"}, …], "refused": [scope, …]}`: the scopes whose days before `before` the hub wants (with `from`, those of the hours from it: hours it missed), and those it has of another machine. 401 for a signature not of the machine named, 403 for the shared secret, 409 for a copy |
 | `GET /api/push` | The hub's [push](#push) key, which a browser subscribes with: `{"public_key"}` (VAPID, base64url) |
@@ -1838,7 +1884,8 @@ to 6.0 share one schema. Tendyard 6.1 adds tables for the [usage limits](#usage-
 before 6.1 refuses its database, and 6.2 moves the [activity](#activity) into the usage history
 and adds tables for the launchers' figures and the protocol drift, so a hub before 6.2 refuses a
 6.2 database. Tendyard 6.5 adds a table for the [insights](#insights) (schema 7), which a hub before
-6.5 refuses: to go back, [restore](#storage-backup-and-downgrade) the copy the upgrade made
+6.5 refuses, and 6.6 adds the [task cards](#tasks) (schema 8), which a hub before 6.6 refuses: to go
+back, [restore](#storage-backup-and-downgrade) the copy the upgrade made
 (`hub-<UTC time>-before-v<N>.db`), which loses what changed since.
 
 <a id="limits"></a>

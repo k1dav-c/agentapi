@@ -1,4 +1,4 @@
-// The hub page's keys: / searches, i opens Issues, j and k (or the arrows)
+// The hub page's keys: / searches, i opens Issues, t Tasks, j and k (or the arrows)
 // move between the rows, p pins or unpins the row with the focus, Esc
 // clears the search or goes back to the overview. The rows' keys are the list's: they work
 // with the focus in it (data-hub-list) or on nothing, not in the overview,
@@ -10,6 +10,7 @@ export type HubKey =
   | {type: "clear-search"}
   | {type: "overview"}
   | {type: "issues"}
+  | {type: "tasks"}
   | {type: "pin"; id: string}
   | {type: "step"; step: 1 | -1};
 
@@ -41,6 +42,7 @@ export function hubKey(
   if (focus.typing || focus.inMenuOrDialog || event.metaKey || event.ctrlKey || event.altKey) return undefined;
   // From anywhere but a field, a menu or a dialog.
   if (event.key === "i") return focus.menuOrDialogOpen ? undefined : {type: "issues"};
+  if (event.key === "t") return focus.menuOrDialogOpen ? undefined : {type: "tasks"};
   if (!focus.inList && !focus.onBody) return undefined;
   if (event.key === "p") return focus.row ? {type: "pin", id: focus.row} : undefined;
   if (event.key === "j" || event.key === "ArrowDown") return {type: "step", step: 1};
