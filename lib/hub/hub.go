@@ -23,6 +23,7 @@ import (
 	"github.com/coder/agentapi/lib/hub/limits"
 	"github.com/coder/agentapi/lib/hub/machinekeys"
 	"github.com/coder/agentapi/lib/hub/providers"
+	hubtasks "github.com/coder/agentapi/lib/hub/tasks"
 	"github.com/coder/agentapi/lib/hub/usage"
 	"github.com/coder/agentapi/lib/hubdb"
 	"github.com/coder/agentapi/lib/instanceapi"
@@ -117,6 +118,8 @@ type Hub struct {
 	drift    *fleetdrift.Drift
 	// insights are what the pages and instances recorded (lib/hub/insights).
 	insights *hubinsights.Insights
+	// tasks are the cards of what the agents worked on (lib/hub/tasks).
+	tasks *hubtasks.Tasks
 	// live are the topics of the browsers' stream the overview's cards
 	// follow.
 	live      liveTopics
@@ -225,6 +228,10 @@ func newHub(config Config, storage *Storage, client *http.Client) (*Hub, error) 
 	if err != nil {
 		return nil, err
 	}
+	cards, err := hubtasks.New(db)
+	if err != nil {
+		return nil, err
+	}
 	deliveries, err := newDeliveries(db, func() time.Time { return config.Clock.Now() })
 	if err != nil {
 		return nil, err
@@ -256,7 +263,7 @@ func newHub(config Config, storage *Storage, client *http.Client) (*Hub, error) 
 		pushClient = newPushClient()
 	}
 	h := &Hub{
-		config: config, logger: config.Logger, backups: backups, store: st, activity: act, usage: usageHistory, limits: lim, drift: drift, insights: ins, live: newLiveTopics(), providers: providers, machines: machines, client: client,
+		config: config, logger: config.Logger, backups: backups, store: st, activity: act, usage: usageHistory, limits: lim, drift: drift, insights: ins, tasks: cards, live: newLiveTopics(), providers: providers, machines: machines, client: client,
 		clock: config.Clock, deliveries: deliveries, sessions: sessions, signIns: newSignInLimiter(),
 		interfaces: netaddr.Interfaces, watchers: map[string]context.CancelFunc{},
 		streamWriteTimeout: streamWriteTimeout,
@@ -268,6 +275,16 @@ func newHub(config Config, storage *Storage, client *http.Client) (*Hub, error) 
 	h.limits.Notify(h.live.limits.changed)
 	h.drift.Notify(h.live.drift.changed)
 	h.insights.Notify(h.live.insights.changed)
+	h.tasks.Notify(h.live.tasks.changed)
+	// A running task's card says so once its instance's run is over
+	// (instanceGone).
+	st.onChange(func(c change) {
+		stopped := func(i Instance) bool { return i.Connection == instanceapi.ConnectionStopped }
+		if c.kind == changeRemoved || c.kind == changeInstance && c.before != nil &&
+			(stopped(*c.before) != stopped(c.instance) || c.before.ServerID != c.instance.ServerID) {
+			h.live.tasks.changed()
+		}
+	})
 	// What the store's changes set off elsewhere.
 	followUsage(h.usage, st)
 	followLimits(h.limits, st)
@@ -364,6 +381,14 @@ func (h *Hub) Close() error {
 	return err
 }
 
+// instanceGone reports whether the run serverID of the instance id is over:
+// it stopped, the hub forgot it, or another run took its ID.
+func (h *Hub) instanceGone(id, serverID string) bool {
+	instance, ok := h.store.get(id)
+	return !ok || instance.Connection == instanceapi.ConnectionStopped ||
+		(serverID != "" && instance.ServerID != "" && instance.ServerID != serverID)
+}
+
 // tokenFor is the API token the hub sends to instance.
 func (h *Hub) tokenFor(instance Instance) string {
 	if instance.Token != "" {
@@ -449,6 +474,7 @@ func (h *Hub) routes(r chi.Router) {
 		h.usage.Mount(r, h.store.workingNow)
 		h.limits.Mount(r, func() time.Time { return h.clock.Now() })
 		h.insights.Mount(r, func() time.Time { return h.clock.Now() })
+		h.tasks.Mount(r, func() time.Time { return h.clock.Now() }, h.instanceGone)
 		r.Get("/api/push", h.getPush)
 		r.Put("/api/push/subscription", h.putPushSubscription)
 		r.Delete("/api/push/subscription", h.deletePushSubscription)

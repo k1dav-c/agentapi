@@ -1,0 +1,224 @@
+import {afterEach, describe, expect, mock, test} from "bun:test";
+import React, {act} from "react";
+import {withDOM} from "@/test/dom";
+import {json, restoreFetch, routeFetch, type Call} from "@/test/fetch";
+import {button, click, key, mount, settle, type Mounted} from "@/test/render";
+import type {HubInstance} from "@/lib/hub";
+import type {TaskDetail, TaskSummary} from "@/lib/hub-tasks";
+import {recordInsights} from "../insights-recorder";
+import {HubLiveContext, type HubLive} from "../live";
+import {TasksSettings} from "./tasks-settings";
+import {TasksView} from "./tasks-view";
+
+withDOM();
+
+// Radix's dialogs show only with React's layout effect (see
+// issues-view.dom.test.tsx).
+mock.module("@radix-ui/react-use-layout-effect", () => ({useLayoutEffect: React.useLayoutEffect}));
+
+const task = (id: string, over: Partial<TaskSummary> = {}): TaskSummary => ({
+  id,
+  scope: "personal",
+  instance: "dev-a:3284",
+  instance_name: "shop",
+  machine: "dev-a",
+  agent: "claude",
+  directory: "/work/shop",
+  message_id: 7,
+  status: "completed",
+  started_at: "2026-12-28T09:00:00Z",
+  ended_at: "2026-12-28T09:01:30Z",
+  prompt: `Ask ${id}`,
+  excerpt: `Answer ${id}`,
+  ...over,
+});
+const whole = (summary: TaskSummary, over: Partial<TaskDetail> = {}): TaskDetail => ({
+  ...summary,
+  reply: `**Answer** ${summary.id}, in full`,
+  events: [{at: summary.started_at, action: "started", actor: "dev-a:3284"}],
+  ...over,
+});
+const review = (verdict: "accepted" | "redo", note?: string) => ({verdict, at: "2026-12-28T10:00:00Z", ...(note && {note})});
+
+const instances = new Map([["dev-a:3284", {id: "dev-a:3284"} as HubInstance]]);
+let view: Mounted | undefined;
+let recording: ReturnType<typeof recordInsights> | undefined;
+afterEach(async () => {
+  await view?.unmount();
+  view = undefined;
+  recording?.stop();
+  recording = undefined;
+  restoreFetch();
+});
+
+const shown: unknown[][] = [];
+const page = (live: HubLive = {tasks: 0}, enabled = true) => (
+  <HubLiveContext.Provider value={live}>
+    <TasksView root="/hub" instances={instances} enabled={enabled} onClose={() => {}} onOpenTask={(...args) => shown.push(args)} onSettings={() => {}} />
+  </HubLiveContext.Provider>
+);
+const open = async (id: string) => {
+  await click(document.querySelector(`[data-task-open="${id}"]`));
+  await settle();
+};
+const panel = () => document.querySelector<HTMLElement>("[data-task-panel]");
+const typeIn = (input: HTMLInputElement, value: string) =>
+  act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+    input.dispatchEvent(new Event("input", {bubbles: true}));
+  });
+const queries = (calls: Call[]) => calls.filter(({url}) => url.includes("/api/tasks?")).map(({url}) => Object.fromEntries(new URL(url, "http://x").searchParams));
+
+describe("the Tasks page", () => {
+  test("lists the cards, a deleted one as its time only, and one whose agent went as cut off", async () => {
+    routeFetch({
+      "/hub/api/tasks": () =>
+        json({
+          enabled: true,
+          has_more: false,
+          tasks: [task("a", {cost: {usd: 0.42, calls: 1, tokens: {input: 1, output: 1, cache_read: 0, cache_write: 0}}}), task("b", {status: "running", gone: true, ended_at: undefined}), {id: "c", scope: "personal", started_at: "2026-12-28T08:00:00Z", prompt: "", deleted_at: "2026-12-28T09:30:00Z"}],
+        }),
+    });
+    view = await mount(page());
+    await settle();
+    const text = view.container.textContent!;
+    expect(text).toContain("Ask a");
+    expect(text).toContain("Answer a");
+    expect(text).toContain("$0.42");
+    expect(text).toContain("Cut off");
+    expect(view.container.querySelectorAll("[data-task-deleted]")).toHaveLength(1);
+    expect(view.container.querySelectorAll("[data-task-open]")).toHaveLength(2);
+  });
+
+  test("searches after a pause, filters, and reads again as cards change", async () => {
+    recording = recordInsights();
+    const calls = routeFetch({"/hub/api/tasks": () => json({enabled: true, has_more: true, tasks: [task("a")]})});
+    view = await mount(page());
+    await settle();
+    await typeIn(view.container.querySelector<HTMLInputElement>("input[type=search]")!, "登入 ");
+    await act(() => new Promise((resolve) => setTimeout(resolve, 300)));
+    await click(button(view.container, "Failed"));
+    await settle();
+    await click(button(view.container, "Show more"));
+    await settle();
+    await view.rerender(page({tasks: 1}));
+    await settle();
+    expect(queries(calls)).toEqual([
+      {limit: "50", offset: "0"},
+      {limit: "50", offset: "0", q: "登入"},
+      {limit: "50", offset: "0", q: "登入", status: "failed"},
+      {limit: "100", offset: "0", q: "登入", status: "failed"},
+      {limit: "100", offset: "0", q: "登入", status: "failed"},
+    ]);
+    // What was searched for isn't tracked.
+    expect(JSON.stringify(await recording.events())).not.toContain("登入");
+    expect((await recording.events()).map(({name, variant}) => [name, variant])).toEqual([
+      ["hub.tasks_search", "text"],
+      ["hub.tasks_search", "status"],
+    ]);
+  });
+
+  test("another verdict from the list keeps the note", async () => {
+    const calls = routeFetch({
+      "/hub/api/tasks": () => json({enabled: true, has_more: false, tasks: [task("a", {review: review("accepted", "ship it")})]}),
+      "POST /hub/api/tasks/a/review": () => json(whole(task("a", {review: review("redo", "ship it")}))),
+    });
+    view = await mount(page());
+    await settle();
+    await click(view.container.querySelector<HTMLButtonElement>('button[aria-label="Needs redo"]')!);
+    const posted = calls.find(({init}) => init.method === "POST");
+    expect(JSON.parse(String(posted?.init.body))).toEqual({verdict: "redo", note: "ship it"});
+  });
+
+  test("a click reviews a card in the list, and another takes it back", async () => {
+    let now = task("a");
+    const calls = routeFetch({
+      "/hub/api/tasks": () => json({enabled: true, has_more: false, tasks: [now]}),
+      "POST /hub/api/tasks/a/review": ({init}) => {
+        const {verdict} = JSON.parse(String(init.body));
+        now = {...now, review: verdict ? review(verdict) : undefined};
+        return json(whole(now));
+      },
+    });
+    view = await mount(page());
+    await settle();
+    const accept = () => view!.container.querySelector<HTMLButtonElement>('button[aria-label="Accepted"]');
+    await click(accept());
+    await settle();
+    expect(accept()?.getAttribute("aria-pressed")).toBe("true");
+    await click(accept());
+    await settle();
+    expect(accept()?.getAttribute("aria-pressed")).toBe("false");
+    expect(calls.filter(({init}) => init.method === "POST").map(({init}) => JSON.parse(String(init.body)).verdict)).toEqual(["accepted", ""]);
+    expect(panel()).toBeNull();
+  });
+
+  test("a card opened shows whole: its reply, its note, and the way to its conversation", async () => {
+    shown.length = 0;
+    const calls = routeFetch({
+      "/hub/api/tasks": () => json({enabled: true, has_more: false, tasks: [task("a", {review: review("redo", "try again")})]}),
+      "GET /hub/api/tasks/a": () => json(whole(task("a", {review: review("redo", "try again")}))),
+      "POST /hub/api/tasks/a/review": () => json(whole(task("a", {review: review("redo", "try once more")}))),
+    });
+    view = await mount(page());
+    await settle();
+    await open("a");
+    expect(panel()?.querySelector("strong")?.textContent).toBe("Answer");
+    const note = panel()!.querySelector<HTMLInputElement>("form input")!;
+    expect(note.value).toBe("try again");
+    await typeIn(note, "try once more");
+    await click(button(panel()!, "Save"));
+    await settle();
+    const posted = calls.find(({init}) => init.method === "POST");
+    expect(JSON.parse(String(posted?.init.body))).toEqual({verdict: "redo", note: "try once more"});
+    await click(button(panel()!, "Show in chat"));
+    expect(shown).toEqual([["dev-a:3284", 7, "2026-12-28T09:00:00Z"]]);
+    await key("Escape", panel());
+    await settle();
+    expect(panel()).toBeNull();
+  });
+
+  test("deleting asks first, and leaves when it was deleted", async () => {
+    const deleted: TaskDetail = {id: "a", scope: "personal", message_id: 0, started_at: "2026-12-28T09:00:00Z", prompt: "", deleted_at: "2026-12-28T11:00:00Z", events: [{at: "2026-12-28T11:00:00Z", action: "deleted", actor: "owner"}]};
+    const calls = routeFetch({
+      "/hub/api/tasks": () => json({enabled: true, has_more: false, tasks: [task("a")]}),
+      "GET /hub/api/tasks/a": () => json(whole(task("a"))),
+      "DELETE /hub/api/tasks/a": () => json(deleted),
+    });
+    view = await mount(page());
+    await settle();
+    await open("a");
+    await click(button(panel()!, "Delete…"));
+    expect(calls.some(({init}) => init.method === "DELETE")).toBe(false);
+    expect(panel()!.textContent).toContain("Backups keep it for about a month");
+    await click(button(panel()!, "Delete"));
+    await settle();
+    expect(panel()).toBeNull();
+    expect(view.container.querySelectorAll("[data-task-deleted]")).toHaveLength(1);
+    expect(view.container.textContent).not.toContain("Ask a");
+  });
+
+  test("off, empty, and a hub that fails say so", async () => {
+    let fail = false;
+    routeFetch({"/hub/api/tasks": () => (fail ? json({error: "disk full"}, 500) : json({enabled: false, has_more: false, tasks: []}))});
+    view = await mount(page({tasks: 0}, false));
+    await settle();
+    expect(view.container.textContent).toContain("The hub keeps no new tasks");
+    expect(view.container.textContent).toContain("No tasks yet");
+    fail = true;
+    await view.rerender(page({tasks: 1}, false));
+    await settle();
+    expect(view.container.querySelector('[role="alert"]')?.textContent).toContain("disk full");
+  });
+});
+
+test("the settings' switch puts the change to the hub", async () => {
+  const calls = routeFetch({"PUT /hub/api/tasks/settings": () => json({enabled: false, time: "2026-12-28T00:00:00Z"})});
+  const changed: boolean[] = [];
+  view = await mount(<TasksSettings root="/hub" enabled={true} onChanged={(enabled) => changed.push(enabled)} />);
+  expect(view.container.textContent).toContain("up to 64 KiB");
+  await click(view.container.querySelector('[role="switch"]'));
+  await settle();
+  expect(JSON.parse(String(calls[0].init.body))).toEqual({enabled: false});
+  expect(changed).toEqual([false]);
+});

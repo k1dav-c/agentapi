@@ -104,6 +104,8 @@ type Server struct {
 	drift       *driftReporter      // its collector is nil without one
 	// insights counts what the chat and the instance record, for the hub.
 	insights *insightsAPI
+	// taskCards sends the hub the conversation's tasks, for it to keep.
+	taskCards *taskCards
 }
 
 type ServerConfig struct {
@@ -281,6 +283,7 @@ func NewServer(ctx context.Context, config ServerConfig) (*Server, error) {
 		terminal = shellterm.New(shellterm.Config{Dir: config.CWD, Env: terminalEnv(), Logger: logger.With("component", "terminal")})
 	}
 	emitter := newEventEmitter(config, serverID, dispatcher, terminal != nil)
+	started := config.Clock.Now()
 	restored, err := restoreState(config, stateDB, emitter, logger)
 	if err != nil {
 		return nil, err
@@ -361,6 +364,8 @@ func NewServer(ctx context.Context, config ServerConfig) (*Server, error) {
 	s.drift.start(s.shutdownCtx)
 	s.insights.start(s.shutdownCtx)
 	s.observeInsights(s.shutdownCtx)
+	s.taskCards = s.newTaskCards(config, started, logger)
+	s.taskCards.start(s.shutdownCtx)
 	s.sup = s.native.Supervisor()
 	// The updates wait for the agent the same way, and hold its turns.
 	idle := &idleWaiter{emitter: emitter, changes: s.sup.Changes, clock: config.Clock, stopping: shutdownCtx}
@@ -586,9 +591,12 @@ func (s *Server) instanceChanged() {
 func (s *Server) Stop(ctx context.Context) error {
 	var err error
 	s.stopOnce.Do(func() {
-		// What the insights counted since their last batch, for at most
-		// a second.
-		s.insights.flushOnStop(ctx)
+		// What the insights counted since their last batch, and the tasks
+		// the hub hasn't taken, for at most a second.
+		var last sync.WaitGroup
+		last.Go(func() { s.insights.flushOnStop(ctx) })
+		last.Go(func() { s.taskCards.flushOnStop(ctx) })
+		last.Wait()
 		// Tells the webhook's receiver, while it can still be sent.
 		s.webhook.Stop(ctx)
 		if s.registry != nil {

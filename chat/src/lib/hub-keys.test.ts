@@ -26,6 +26,7 @@ describe("hubKey", () => {
   test("i opens Issues from anywhere but a field, a menu or a dialog", () => {
     expect(hubKey(key("i"), elsewhere, "")).toEqual({type: "issues"});
     expect(hubKey(key("i"), onRow, "")).toEqual({type: "issues"});
+    expect(hubKey(key("t"), elsewhere, "")).toEqual({type: "tasks"});
     expect(hubKey(key("i"), {...elsewhere, typing: true}, "")).toBeUndefined();
     expect(hubKey(key("i"), {...elsewhere, menuOrDialogOpen: true}, "")).toBeUndefined();
     expect(hubKey(key("i", {metaKey: true}), elsewhere, "")).toBeUndefined();

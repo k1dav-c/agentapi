@@ -1,7 +1,7 @@
 import {describe, expect, test} from "bun:test";
 import type {HubInstance} from "./hub";
 import {hubInstance} from "./hub-fixtures";
-import {FRAME_PROTOCOL, favoritesToFrame, frameInstance, fromFrame, messageFromFrame, messageFromHub, openFromFrame, parseFromFrame, parseToFrame, readyFromFrame, shownToFrame, toFrame, type FrameInstance} from "./hub-frame-messages";
+import {FRAME_PROTOCOL, favoritesToFrame, frameInstance, fromFrame, messageFromFrame, messageFromHub, openFromFrame, parseFromFrame, parseToFrame, readyFromFrame, shownToFrame, taskToFrame, toFrame, type FrameInstance} from "./hub-frame-messages";
 
 const ORIGIN = "http://hub.test";
 
@@ -181,6 +181,9 @@ describe("shown", () => {
     expect(from(shownToFrame(false))).toEqual({source: "agentapi.hub", type: "shown", shown: false});
     expect(from(shownToFrame(true))).toEqual({source: "agentapi.hub", type: "shown", shown: true});
     expect(from(shownToFrame(false), {})).toBeUndefined();
+    const task = {id: 7, startedAt: "2026-12-28T09:00:00Z", ask: 1};
+    expect(from(taskToFrame(task))).toEqual({source: "agentapi.hub", type: "task", task});
+    expect(parseToFrame({source: "agentapi.hub", type: "task", task: {id: "7", startedAt: "x", ask: 1}})).toBeUndefined();
     for (const shown of ["false", 0, null, undefined]) expect(from({source: "agentapi.hub", type: "shown", shown})).toBeUndefined();
   });
 });

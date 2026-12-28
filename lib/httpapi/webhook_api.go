@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"log/slog"
 	"net"
 	"os"
 	"path/filepath"
@@ -85,6 +86,26 @@ func (s *Server) webhookTaskCost(since time.Time) *webhook.WebhookCost {
 		return nil
 	}
 	return &cost
+}
+
+// newTaskCards returns what sends the hub this server's tasks from since, its
+// start, on.
+func (s *Server) newTaskCards(config ServerConfig, since time.Time, logger *slog.Logger) *taskCards {
+	var store taskCardStore
+	if s.stateDB != nil {
+		store = s.stateDB
+	}
+	var cost func(since time.Time) *instanceapi.TaskCost
+	if s.sessions != nil {
+		cost = func(since time.Time) *instanceapi.TaskCost {
+			c := s.webhookTaskCost(since)
+			if c == nil {
+				return nil
+			}
+			return &instanceapi.TaskCost{USD: c.USD, Tokens: c.Tokens, Calls: c.Calls}
+		}
+	}
+	return newTaskCards(s.webhook, s.emitter, store, cost, since, config.Clock, logger)
 }
 
 type WebhookConfigResponse struct {

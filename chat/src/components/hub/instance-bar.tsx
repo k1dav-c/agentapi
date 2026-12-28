@@ -7,7 +7,7 @@ import {Button} from "@/components/ui/button";
 import {chatURL, displayName, instanceState, stateLabel, type HubInstance} from "@/lib/hub";
 import {instanceVersion} from "@/lib/hub-version";
 import type {Favorite} from "@/lib/hub-favorites";
-import {favoritesToFrame, frameInstance, shownToFrame, toFrame, type MachineAgent} from "@/lib/hub-frame-messages";
+import {favoritesToFrame, frameInstance, shownToFrame, taskToFrame, toFrame, type MachineAgent, type TaskToShow} from "@/lib/hub-frame-messages";
 import {shownUpdate} from "@/lib/hub-update";
 import {agentCLIVersion, cliName, shownAgentUpdate} from "@/lib/agent-cli";
 import {cn} from "@/lib/utils";
@@ -63,6 +63,13 @@ export function FrameFavorites({frame, ready, favorites}: {frame: React.RefObjec
 // whenever that changes and whenever the chat says it is ready.
 export function FrameShown({frame, ready, shown}: {frame: React.RefObject<HTMLIFrameElement | null>; ready: number; shown: boolean}) {
   usePostToFrame(frame, JSON.stringify(shownToFrame(shown)), ready);
+  return null;
+}
+
+// FrameTask asks a kept instance's chat to show a task of its conversation,
+// once it is ready.
+export function FrameTask({frame, ready, task}: {frame: React.RefObject<HTMLIFrameElement | null>; ready: number; task: TaskToShow}) {
+  usePostToFrame(frame, JSON.stringify(taskToFrame(task)), ready);
   return null;
 }
 

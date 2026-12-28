@@ -24,6 +24,8 @@ const (
 	activityEvery = time.Minute
 	driftEvery    = 30 * time.Second
 	insightsEvery = 30 * time.Second
+	// tasksEvery is short: someone may be watching a task end.
+	tasksEvery = 2 * time.Second
 )
 
 // changedEvent is the data of a topic's event: when the hub sent it.
@@ -106,15 +108,18 @@ type liveTopics struct {
 	limits, usage, activity, drift *topic
 	// insights says the insights changed: new figures, or the switch.
 	insights *topic
+	// tasks says a task card changed, their switch, or an instance's run
+	// that may have cut a task off.
+	tasks *topic
 }
 
 func newLiveTopics() liveTopics {
-	return liveTopics{limits: newTopic(limitsEvery), usage: newTopic(usageEvery), activity: newTopic(activityEvery), drift: newTopic(driftEvery), insights: newTopic(insightsEvery)}
+	return liveTopics{limits: newTopic(limitsEvery), usage: newTopic(usageEvery), activity: newTopic(activityEvery), drift: newTopic(driftEvery), insights: newTopic(insightsEvery), tasks: newTopic(tasksEvery)}
 }
 
 // run runs each topic until ctx ends.
 func (l liveTopics) run(ctx context.Context, wg *sync.WaitGroup, clock quartz.Clock) {
-	for name, t := range map[string]*topic{"limits": l.limits, "usage": l.usage, "activity": l.activity, "drift": l.drift, "insights": l.insights} {
+	for name, t := range map[string]*topic{"limits": l.limits, "usage": l.usage, "activity": l.activity, "drift": l.drift, "insights": l.insights, "tasks": l.tasks} {
 		wg.Go(func() { t.run(ctx, clock, name) })
 	}
 }

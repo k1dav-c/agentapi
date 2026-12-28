@@ -13,6 +13,7 @@ import (
 	"time"
 
 	hubinsights "github.com/coder/agentapi/lib/hub/insights"
+	hubtasks "github.com/coder/agentapi/lib/hub/tasks"
 	"github.com/coder/agentapi/lib/hubdb"
 	"github.com/coder/agentapi/lib/insights"
 	"github.com/coder/agentapi/lib/instanceapi"
@@ -240,6 +241,10 @@ func (h *Hub) receiveWebhook(w http.ResponseWriter, r *http.Request) {
 		h.receiveInsights(w, r, event)
 		return
 	}
+	if event.Type == instanceapi.EventTasksBatch {
+		h.receiveTasks(w, r, event)
+		return
+	}
 	if strings.HasPrefix(event.Type, "host.") {
 		// A launcher's (agentapi host): the machine, for the dispatch.
 		// The machine it describes must be the one that signed it.
@@ -309,6 +314,26 @@ func (h *Hub) receiveInsights(w http.ResponseWriter, r *http.Request, event webh
 		return
 	}
 	jsonapi.Write(w, http.StatusOK, insights.BatchAnswer{Enabled: h.insights.Ingest(rows, h.clock.Now())})
+}
+
+// receiveTasks takes an instance's tasks.batch, and answers whether the hub
+// keeps task cards once it has written them; off, it keeps none and the
+// instance stops sending them.
+func (h *Hub) receiveTasks(w http.ResponseWriter, r *http.Request, event webhookEvent) {
+	cards, err := hubtasks.DecodeBatch(event.Data, h.clock.Now())
+	if err != nil {
+		h.logger.Warn("Refused an instance's tasks", "instance", event.Instance.ID, "from", r.RemoteAddr, "error", err)
+		jsonapi.WriteStatus(w, http.StatusBadRequest, "tasks: "+err.Error())
+		return
+	}
+	enabled, err := h.tasks.Take(*event.Instance, event.machine, cards)
+	if err != nil {
+		// The instance sends them again.
+		h.logger.Error("Failed to keep an instance's tasks", "instance", event.Instance.ID, "error", err)
+		jsonapi.WriteStatus(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	jsonapi.Write(w, http.StatusOK, instanceapi.TasksAnswer{Enabled: enabled})
 }
 
 // readEvent reads the body of a webhook delivery: whole, an AgentAPI

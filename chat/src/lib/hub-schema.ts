@@ -518,6 +518,7 @@ export interface components {
             instances: components["schemas"]["InstanceList"];
             limits: components["schemas"]["ChangedEvent"];
             removed: components["schemas"]["RemovedEvent"];
+            tasks: components["schemas"]["TasksState"];
             usage: components["schemas"]["ChangedEvent"];
         };
         /** @description The limits of what the hub takes; the page's generated types have their values (hubLimits). */
@@ -623,7 +624,7 @@ export interface components {
          * @example composer.send
          * @enum {string}
          */
-        InsightsEventName: "composer.send" | "composer.steer" | "composer.attach" | "file.open" | "file.tab_pin" | "file.tab_close" | "preview.open" | "changes.open" | "changes.draft" | "changes.commit" | "diff.note_add" | "terminal.open" | "terminal.paste" | "settings.change" | "sessions.resume" | "copy.markdown" | "usage.open" | "request.answer" | "hub.open_agent" | "hub.update" | "hub.agent_update" | "hub.dispatch_start" | "hub.filter" | "hub.group" | "hub.pin" | "hub.trends_range" | "hub.trends_by" | "hub.limits_expand" | "hub.card_fold" | "hub.push_enable" | "hub.settings_tab" | "hub.insights_range" | "dialog.open" | "dialog.end" | "error.shown" | "request.wait" | "agent.limit_stop" | "agent.turn_failed" | "agent.error" | "agent.restart" | "agent.login_required" | "instance.update" | "agent_cli.update";
+        InsightsEventName: "composer.send" | "composer.steer" | "composer.attach" | "file.open" | "file.tab_pin" | "file.tab_close" | "preview.open" | "changes.open" | "changes.draft" | "changes.commit" | "diff.note_add" | "terminal.open" | "terminal.paste" | "settings.change" | "sessions.resume" | "copy.markdown" | "usage.open" | "request.answer" | "hub.open_agent" | "hub.update" | "hub.agent_update" | "hub.dispatch_start" | "hub.filter" | "hub.group" | "hub.pin" | "hub.trends_range" | "hub.trends_by" | "hub.limits_expand" | "hub.card_fold" | "hub.push_enable" | "hub.settings_tab" | "hub.insights_range" | "hub.tasks_open" | "hub.tasks_search" | "hub.task_open" | "hub.task_show" | "hub.task_review" | "hub.task_delete" | "dialog.open" | "dialog.end" | "error.shown" | "request.wait" | "agent.limit_stop" | "agent.turn_failed" | "agent.error" | "agent.restart" | "agent.login_required" | "instance.update" | "agent_cli.update";
         InsightsFeature: {
             /** Format: int64 */
             count: number;
@@ -1198,6 +1199,219 @@ export interface components {
              */
             total: number;
         };
+        TaskCard: {
+            cost?: components["schemas"]["TaskCost"];
+            /** Format: date-time */
+            ended_at?: string;
+            errors?: string[] | null;
+            /** Format: int64 */
+            id: number;
+            prompt: string;
+            reply?: string;
+            reply_cut?: boolean;
+            session_id?: string;
+            session_name?: string;
+            /** Format: date-time */
+            started_at: string;
+            status: components["schemas"]["TaskStatus"];
+        };
+        TaskCost: {
+            /**
+             * Format: int64
+             * @description The model calls counted.
+             */
+            calls: number;
+            tokens: components["schemas"]["Tokens"];
+            /**
+             * Format: double
+             * @description The API-equivalent cost at list prices.
+             */
+            usd: number;
+        };
+        TaskDetail: {
+            agent?: string;
+            cost?: components["schemas"]["TaskCost"];
+            /**
+             * Format: date-time
+             * @description When the user deleted the card: nothing else of it is left.
+             */
+            deleted_at?: string;
+            /** @description The agent's working directory. */
+            directory?: string;
+            /** Format: date-time */
+            ended_at?: string;
+            /** @description The errors the agent reported. */
+            errors?: string[] | null;
+            /** @description What happened to the card, the earliest first. */
+            events: components["schemas"]["TaskEvent"][];
+            /** @description The start of the reply, or the part of it that has the search's word. */
+            excerpt?: string;
+            /** @description The task was running when its instance stopped, was forgotten or runs anew: its end is unknown. */
+            gone?: boolean;
+            /** @description The card's ID, from the instance, the task's start and its message: a task sent again is the same card. */
+            id: string;
+            /** @description The ID of the instance that worked on it; it may be gone. */
+            instance?: string;
+            instance_name?: string;
+            machine?: string;
+            /**
+             * Format: int64
+             * @description The message that started the task, in the instance's conversation; the first is 0.
+             */
+            message_id: number;
+            /** @description The start of the user's message. */
+            prompt: string;
+            /** @description The agent's last message of the task, up to 64 KiB. */
+            reply?: string;
+            /** @description The reply was longer. */
+            reply_cut?: boolean;
+            /** @description What the user thought of it. */
+            review?: components["schemas"]["TaskReview"];
+            /**
+             * @description Whose task it is: personal, the hub's user's.
+             * @enum {string}
+             */
+            scope: "personal";
+            /** @description The agent's session the task is in. */
+            session_id?: string;
+            session_name?: string;
+            /** Format: date-time */
+            started_at: string;
+            /**
+             * @description As the instance said it last; missing for a deleted card.
+             * @enum {string}
+             */
+            status?: "running" | "completed" | "failed" | "limited";
+        };
+        TaskEvent: {
+            /** @enum {string} */
+            action: "started" | "completed" | "failed" | "limited" | "reviewed" | "deleted";
+            /** @description The instance's ID, or owner, the hub's user. */
+            actor: string;
+            /** Format: date-time */
+            at: string;
+        };
+        TaskReview: {
+            /** Format: date-time */
+            at: string;
+            note?: string;
+            /** @enum {string} */
+            verdict: "accepted" | "redo" | "abandoned";
+        };
+        TaskReviewBody: {
+            note?: string;
+            /**
+             * @description Empty takes the review back.
+             * @enum {string}
+             */
+            verdict: "accepted" | "redo" | "abandoned" | "";
+        };
+        /**
+         * TaskStatus
+         * @example running
+         * @enum {string}
+         */
+        TaskStatus: "running" | "completed" | "failed" | "limited";
+        TaskSummary: {
+            agent?: string;
+            cost?: components["schemas"]["TaskCost"];
+            /**
+             * Format: date-time
+             * @description When the user deleted the card: nothing else of it is left.
+             */
+            deleted_at?: string;
+            /** @description The agent's working directory. */
+            directory?: string;
+            /** Format: date-time */
+            ended_at?: string;
+            /** @description The errors the agent reported. */
+            errors?: string[] | null;
+            /** @description The start of the reply, or the part of it that has the search's word. */
+            excerpt?: string;
+            /** @description The task was running when its instance stopped, was forgotten or runs anew: its end is unknown. */
+            gone?: boolean;
+            /** @description The card's ID, from the instance, the task's start and its message: a task sent again is the same card. */
+            id: string;
+            /** @description The ID of the instance that worked on it; it may be gone. */
+            instance?: string;
+            instance_name?: string;
+            machine?: string;
+            /**
+             * Format: int64
+             * @description The message that started the task, in the instance's conversation; the first is 0.
+             */
+            message_id: number;
+            /** @description The start of the user's message. */
+            prompt: string;
+            /** @description What the user thought of it. */
+            review?: components["schemas"]["TaskReview"];
+            /**
+             * @description Whose task it is: personal, the hub's user's.
+             * @enum {string}
+             */
+            scope: "personal";
+            /** @description The agent's session the task is in. */
+            session_id?: string;
+            session_name?: string;
+            /** Format: date-time */
+            started_at: string;
+            /**
+             * @description As the instance said it last; missing for a deleted card.
+             * @enum {string}
+             */
+            status?: "running" | "completed" | "failed" | "limited";
+        };
+        TasksBatch: {
+            tasks: components["schemas"]["TaskCard"][] | null;
+        };
+        TasksBody: {
+            /** @description The hub keeps new cards. */
+            enabled: boolean;
+            /** @description There are more after these (offset). */
+            has_more: boolean;
+            /** @description The latest started first. */
+            tasks: components["schemas"]["TaskSummary"][];
+        };
+        TasksState: {
+            /** @description The hub keeps new cards. */
+            enabled: boolean;
+            /**
+             * Format: date-time
+             * @description When the hub sent it.
+             */
+            time: string;
+        };
+        TasksSwitch: {
+            /** @description Keep task cards (the default), or not: off, the hub keeps no new ones and its instances stop sending them; the ones it has stay. */
+            enabled: boolean;
+        };
+        Tokens: {
+            /**
+             * Format: int64
+             * @description Input tokens read from the prompt cache.
+             */
+            cache_read: number;
+            /**
+             * Format: int64
+             * @description Input tokens written to the prompt cache.
+             */
+            cache_write: number;
+            /**
+             * Format: int64
+             * @description Input tokens written to Anthropic's one-hour prompt cache.
+             */
+            cache_write_1h?: number;
+            /**
+             * Format: int64
+             * @description Uncached input tokens.
+             */
+            input: number;
+            /**
+             * Format: int64
+             * @description Output tokens, thinking included.
+             */
+            output: number;
+        };
         /**
          * Transport
          * @example native
@@ -1535,7 +1749,13 @@ export const insightsVocabulary = {
   "hub.open_agent": {"surfaces":["hub"],"results":[],"variants":[],"errors":false,"duration":false},
   "hub.pin": {"surfaces":["hub"],"results":[],"variants":["pin","unpin"],"errors":false,"duration":false},
   "hub.push_enable": {"surfaces":["hub"],"results":["done","cancel","error"],"variants":[],"errors":true,"duration":false},
-  "hub.settings_tab": {"surfaces":["hub"],"results":[],"variants":["favorites","providers","github","machines","devices","insights"],"errors":false,"duration":false},
+  "hub.settings_tab": {"surfaces":["hub"],"results":[],"variants":["favorites","providers","github","machines","devices","insights","tasks"],"errors":false,"duration":false},
+  "hub.task_delete": {"surfaces":["hub"],"results":["done","error"],"variants":[],"errors":true,"duration":false},
+  "hub.task_open": {"surfaces":["hub"],"results":[],"variants":[],"errors":false,"duration":false},
+  "hub.task_review": {"surfaces":["hub"],"results":["done","error"],"variants":["accepted","redo","abandoned","clear"],"errors":true,"duration":false},
+  "hub.task_show": {"surfaces":["hub"],"results":[],"variants":[],"errors":false,"duration":false},
+  "hub.tasks_open": {"surfaces":["hub"],"results":[],"variants":[],"errors":false,"duration":false},
+  "hub.tasks_search": {"surfaces":["hub"],"results":[],"variants":["text","status"],"errors":false,"duration":false},
   "hub.trends_by": {"surfaces":["hub"],"results":[],"variants":["agent","machine","provider","model","group"],"errors":false,"duration":false},
   "hub.trends_range": {"surfaces":["hub"],"results":[],"variants":["7d","30d","90d","month","year"],"errors":false,"duration":false},
   "hub.update": {"surfaces":["hub"],"results":["done","error"],"variants":["one","all"],"errors":true,"duration":false},

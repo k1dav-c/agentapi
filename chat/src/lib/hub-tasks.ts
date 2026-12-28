@@ -1,0 +1,96 @@
+// The hub's task cards, for its Tasks page (lib/hub/tasks): each task an
+// agent worked on, with its prompt, reply, cost and review, kept after the
+// agent is gone. What a card says is text the agents wrote.
+
+import type {HubWire} from "./hub";
+import {hubCall} from "./hub-api";
+import {jsonInit, type Fetcher} from "./http";
+
+export type TaskSummary = HubWire["TaskSummary"];
+export type TaskDetail = HubWire["TaskDetail"];
+export type TaskVerdict = HubWire["TaskReview"]["verdict"];
+export type TaskCardStatus = NonNullable<TaskSummary["status"]>;
+
+// The most the hub answers with at once.
+const PAGE = 100;
+
+// taskStatuses are the ways to filter the cards, in the chips' order.
+export const taskStatuses: {key: TaskCardStatus | ""; label: string}[] = [
+  {key: "", label: "All"},
+  {key: "running", label: "Running"},
+  {key: "completed", label: "Completed"},
+  {key: "failed", label: "Failed"},
+  {key: "limited", label: "Limited"},
+];
+
+// taskLabel is how the page names where a card stands: one whose agent
+// stopped midway is Cut off.
+export function taskLabel(task: Pick<TaskSummary, "status" | "gone">): string {
+  if (task.gone) return "Cut off";
+  return taskStatuses.find(({key}) => key && key === task.status)?.label ?? "";
+}
+
+export const verdicts: {key: TaskVerdict; action: string; label: string}[] = [
+  {key: "accepted", action: "Accept", label: "Accepted"},
+  {key: "redo", action: "Needs redo", label: "Needs redo"},
+  {key: "abandoned", action: "Abandon", label: "Abandoned"},
+];
+
+export function verdictLabel(verdict: TaskVerdict): string {
+  return verdicts.find(({key}) => key === verdict)?.label ?? verdict;
+}
+
+// taskSeconds is how long a task took, in whole seconds; undefined while it runs.
+export function taskSeconds(task: Pick<TaskSummary, "started_at" | "ended_at">): number | undefined {
+  if (!task.ended_at) return undefined;
+  const ms = Date.parse(task.ended_at) - Date.parse(task.started_at);
+  return Number.isFinite(ms) ? Math.max(0, Math.round(ms / 1000)) : undefined;
+}
+
+const card = (id: string) => `/api/tasks/${encodeURIComponent(id)}`;
+
+async function detail(answer: Promise<Response>): Promise<TaskDetail> {
+  const body = (await (await answer).json().catch(() => null)) as TaskDetail | null;
+  if (typeof body?.id !== "string") throw new Error("The hub's answer has no task.");
+  return {...body, prompt: body.prompt ?? "", events: body.events ?? []};
+}
+
+export interface TaskQuery {
+  q: string;
+  status: TaskCardStatus | "";
+}
+
+// fetchTasks reads the first count cards of query, the latest first, and
+// whether there are more; it throws ApiError.
+export async function fetchTasks(root: string, {q, status}: TaskQuery, count: number, fetcher?: Fetcher): Promise<{tasks: TaskSummary[]; more: boolean}> {
+  const tasks = new Map<string, TaskSummary>();
+  for (let offset = 0; ; offset += PAGE) {
+    const limit = Math.min(PAGE, count - offset);
+    const query = new URLSearchParams({limit: String(limit), offset: String(offset)});
+    if (q) query.set("q", q);
+    if (status) query.set("status", status);
+    const body = (await (await hubCall(root, fetcher)(`/api/tasks?${query}`)).json().catch(() => null)) as HubWire["TasksBody"] | null;
+    if (!Array.isArray(body?.tasks)) throw new Error("The hub's answer has no tasks.");
+    // One that started meanwhile moves the rest on: the same card twice.
+    for (const task of body.tasks) tasks.set(task.id, task);
+    if (!body.has_more || offset + limit >= count) return {tasks: [...tasks.values()], more: body.has_more};
+  }
+}
+
+export const fetchTask = (root: string, id: string, fetcher?: Fetcher) => detail(hubCall(root, fetcher)(card(id)));
+
+// reviewTask keeps a verdict and its note; "" takes the review back.
+export const reviewTask = (root: string, id: string, verdict: TaskVerdict | "", note = "", fetcher?: Fetcher) =>
+  detail(hubCall(root, fetcher)(`${card(id)}/review`, jsonInit("POST", {verdict, note} satisfies HubWire["TaskReviewBody"])));
+
+// deleteTask empties a card: only when it was deleted stays.
+export const deleteTask = (root: string, id: string, fetcher?: Fetcher) => detail(hubCall(root, fetcher)(card(id), {method: "DELETE"}));
+
+// setTasksSwitch has the hub keep new cards, or not, and returns what it
+// says now.
+export async function setTasksSwitch(root: string, enabled: boolean, fetcher?: Fetcher): Promise<boolean> {
+  const response = await hubCall(root, fetcher)("/api/tasks/settings", jsonInit("PUT", {enabled} satisfies HubWire["TasksSwitch"]));
+  const body = (await response.json().catch(() => null)) as Partial<HubWire["TasksState"]> | null;
+  if (typeof body?.enabled !== "boolean") throw new Error("The hub's answer doesn't say whether it keeps tasks.");
+  return body.enabled;
+}

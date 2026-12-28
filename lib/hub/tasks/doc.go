@@ -1,0 +1,31 @@
+// Package tasks is the hub's record of what its agents worked on: a card
+// for each task (an instruction and the agent's turn on it), with the
+// prompt, the reply, how it ended, what it cost and the user's review. The
+// cards belong to the hub: they outlive the instance, its conversation and
+// the hub's restarts.
+//
+// [Tasks.Take] takes an instance's tasks.batch, which lib/hub reads from a
+// signed webhook event, and answers whether the hub keeps cards; off
+// (PUT /api/tasks/settings), it keeps none and the instances stop sending.
+// A card's ID ([CardID]) comes from the instance, the task's start and its
+// message, never from the sender, so a task sent again is the same card and
+// an instance can only write its own. A card that ended doesn't run again,
+// and one the user deleted stays deleted.
+//
+// The rest is for the hub's page: GET /api/tasks finds cards (every word
+// must be in the prompt, the reply, the names, the directory, the machine
+// or the review's note; a scan, since an index by three characters misses
+// Chinese words of two), GET /api/tasks/{id} has a card whole with its
+// events, POST /api/tasks/{id}/review keeps what the user thought of it,
+// and DELETE /api/tasks/{id} empties it: the text and the names go, from
+// the database's file too ([hubdb.DB.Erase]), and only when it was deleted
+// stays. What a card says is data the agents wrote, never instructions to
+// the hub.
+//
+// The cards live in the hub's database only (lib/hubdb: task_cards,
+// task_events; the switch is the meta row tasks_enabled), written before
+// the hub answers, so the instance forgets a task only once it is kept.
+// Without a database the hub keeps none. Every search is within a scope
+// first; there is one, personal. [Tasks.Notify] tells lib/hub of a change;
+// the function must not block.
+package tasks

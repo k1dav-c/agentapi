@@ -1001,6 +1001,36 @@ PR 合併或關閉時，hub 留言列出這個 job 的花費：各次 run、任�
 
 ![hub 在已合併的 PR 上留的花費彙總，以及它刪除的分支](screenshots/github-pr-cost.png)
 
+<a id="任務"></a>
+
+### 任務
+
+![Tasks 頁面：agent 做過的每個任務各有一張卡片，列出回覆、agent、主機和評價；清單旁打開的一張卡片有 Show in chat](screenshots/hub-tasks.png)
+
+**Tasks** 按鈕（或按 `t`）會列出 agent 做過的每個任務，一個任務一張卡片，最新的在前。agent、工作階段或主機
+不在了，卡片仍然留著。搜尋範圍包括你的訊息、回覆、agent、工作階段、目錄、主機和你的備註：每個詞都要出現，
+順序和大小寫不拘，中文兩個字就能找。上方的按鈕可以只看執行中、完成、失敗，或因用量上限停下的任務。任務還在執行，
+它的實例卻已停止或被移除時，卡片會顯示 **Cut off**。
+
+卡片會在清單旁打開（窄螢幕上蓋住清單），內容有你的訊息、agent 的最後一則回覆、錯誤、花費、用時，以及各個時間點：
+
+- **Show in chat** 開啟 agent 並跳到那個任務，需要時會先讀取更早的任務。如果 agent 之後換了另一段對話，
+  聊天介面會說明，請到[先前的工作階段](agents.zh-TW.md#先前的工作階段)找。
+- **Accept**、**Needs redo**、**Abandon** 是你的評價，可以加上備註；再按一次就取消。清單的卡片上也有前兩個按鈕。
+- **Delete…** 會清空卡片，連資料庫檔案裡的內容也清掉，只留下刪除時間。刪除前的[備份](#儲存備份與降版)仍有內容，
+  要等它們輪替掉（約一個月）；升級時留下的副本則要自己刪除。
+
+每個實例會在任務開始和結束時送給 hub，簽章和其他事件一樣（`tasks.batch`），不受 `--webhook-events` 影響，
+所以先前已加入的主機不必重新設定。hub 沒收下的任務會留在實例的狀態資料庫，最多 500 個任務或 16 MiB 的回覆，
+等 hub 恢復回應再送，實例重新啟動過也一樣。實例停止時做到一半的任務會以失敗送出，附上當時已有的回覆。
+實例升級到 6.6 之前的任務，以及你恢復的舊工作階段裡的任務，都不會送出。
+
+![hub 設定的 Tasks 分頁：卡片會保留什麼、存在哪裡、刪除後留下什麼，以及開啟中的 Keep task cards 開關](screenshots/hub-settings-tasks.png)
+
+卡片保留你的訊息的前 1 KiB 和回覆的前 64 KiB，所以 hub 的資料庫和備份裡會有你和 agent 寫的內容。登入 hub 的人
+都看得到，內容不會送到其他地方。這個功能預設開啟；在 hub 設定的 **Tasks** 可以關閉：hub 不再收新的卡片，實例也停止
+傳送，已有的卡片會留到你刪除為止。hub 和實例都要是 Tendyard 6.6 以上。
+
 <a id="快捷鍵與通知"></a>
 
 ### 快捷鍵切換工作位置，提醒標示待處理事項
@@ -1009,6 +1039,7 @@ PR 合併或關閉時，hub 留言列出這個 job 的花費：各次 run、任�
 | --- | --- |
 | `/` | 搜尋 |
 | `i` | 開啟 [Issues](#issues) |
+| `t` | 開啟[任務](#任務) |
 | `j`、`k`（或方向鍵） | 在各列之間移動（[依主機](#依主機)時是在卡片之間） |
 | ←、→ | [依主機](#依主機)時：換成卡片的其他 agent |
 | `Enter` | 開啟該列 |
@@ -1018,9 +1049,9 @@ PR 合併或關閉時，hub 留言列出這個 job 的花費：各次 run、任�
 在桌面上，拖曳清單的邊緣，或把焦點移到邊緣再按 ← 或 →，可以調整清單的寬度；每個瀏覽器各自記住
 調整後的寬度，在邊緣按兩下則恢復預設。清單窄於預設寬度時，標題列只留下 hub 標誌，把空間讓給按鈕。
 
-`/`、`i` 和 `Esc` 在 hub 頁面上輸入框以外的任何地方都有效；`j`、`k`、方向鍵和 `p` 只在焦點位於清單或沒有焦點時有效，
+`/`、`i`、`t` 和 `Esc` 在 hub 頁面上輸入框以外的任何地方都有效；`j`、`k`、方向鍵和 `p` 只在焦點位於清單或沒有焦點時有效，
 所以在其他地方，方向鍵照常捲動總覽。在 Issues 裡，`j`、`k` 在卡片之間移動，`Enter` 開啟，`a` 交辦，
-`c` 開啟它的聊天介面，`n` 開新 issue，`r` 重新讀取 issue。在開啟的聊天介面裡，按鍵會交給聊天介面。
+`c` 開啟它的聊天介面，`n` 開新 issue，`r` 重新讀取 issue。在 Tasks 裡，`j`、`k`（或方向鍵）在卡片之間移動，`Enter` 開啟。在開啟的聊天介面裡，按鍵會交給聊天介面。
 
 鈴鐺的選單決定有 agent 開始需要你時怎麼提醒你：
 **Notifications** 在 hub 分頁位於背景時由瀏覽器顯示通知（只限 https 頁面）；**Sound** 在你沒在看這個頁面時
@@ -1441,7 +1472,7 @@ Tendyard 也拿到原樣的 `{ip}`，由它們自己填入。`join` 透過登記
 
 | 端點 | 說明 |
 | --- | --- |
-| `POST /hooks` | Tendyard 的 webhook 事件；以主機的金鑰簽章（hub 仍接受時，也可以用共用 secret），不需要登入。`insights.batch` 的回應是 `{"enabled"}`，表示 hub 有沒有收下它的[使用情形](#使用情形) |
+| `POST /hooks` | Tendyard 的 webhook 事件；以主機的金鑰簽章（hub 仍接受時，也可以用共用 secret），不需要登入。`insights.batch` 的回應是 `{"enabled"}`，表示 hub 有沒有收下它的[使用情形](#使用情形)；`tasks.batch` 也一樣，表示有沒有收下[任務卡片](#任務) |
 | `POST /api/machines/enroll` | `{"code", "machine", "public_key"}` 用加入碼換取主機金鑰：hub 回應自己的 `public_key` 和金鑰的 `fingerprint`，兩端各自推導出金鑰（`agentapi hub join --code`）。不需要登入；加入碼不存在、已用過、已過期或屬於別台主機時回 403 |
 | `POST /api/machines/rotate` | `{"machine", "public_key"}`，以主機目前的金鑰簽章，換一把新的，回應和 `enroll` 相同（`agentapi hub rotate`） |
 | `GET /api/machines` | [主機](#主機)：`{"machines": [{"name", "state", "fingerprint", "issued_at", "revoked_at", "last_used", "usage_reported_at"}], "shared_secret"}`，`state` 是 `own_key`、`shared_secret` 或 `revoked`；`shared_secret` 是 `accepted`、`refused` 或 `none`（沒有 `--secret` 的 hub） |
@@ -1465,7 +1496,7 @@ Tendyard 也拿到原樣的 `{ip}`，由它們自己填入。`join` 透過登記
 | `POST /api/providers/prices` | 重新取得 OpenRouter 的清單，並讓沒有定義模型的供應商列出模型，再以 `GET /api/providers` 的格式回應；OpenRouter 失敗時寫在 `prices.error`。不查價格的 hub 回 409 |
 | `GET /api/providers/openrouter?q=` | hub 保存的清單裡，ID 或名稱含有 `q` 每個字的 OpenRouter 模型，最多 50 個：`{"models": [{"id", "name", "price"}], "fetched_at"}` |
 | `POST /api/providers/sync` | Tendyard 取得含金鑰和模型價格的供應商，以所在主機的金鑰加密：`{"sealed", "nonce", "proof"}`，`proof` 把 `sealed` 綁定到請求的 `nonce`。請求寫明它的 `machine`，和事件一樣以那台主機的金鑰簽章，不需要 session |
-| `GET /api/events` | Server-sent events：先送 `instances`（全部實例和 `hub_version`，格式同 `GET /api/instances`）和 `favorites`（格式同 `GET /api/favorites`），再送 `instance`（某個實例有頁面看得到的變動，或工作時間變動滿一分鐘；最後聯絡時間只在它離線時才算）、`removed`（`{"id"}`）、`favorites`（有變動時送出全部）、`dispatch`（[issue 派工](#issues)的主機和 job，格式同 `GET /api/hosts` 和 `GET /api/jobs`，一開始和每次變動時送出）、`backup`（[資料庫快照](#儲存備份與降版)的狀況：`last`，失敗時還有 `failing_since` 和 `error`；一開始和每次快照後送出；`--backup-interval 0` 時不送）、`limits`、`usage` 和 `activity`（`{"time"}`：[用量上限](#用量上限)、用量歷史或 launcher 的數字，以及[活動](#活動)有變動，請重新讀取；一開始送出，之後分別最多每 10 秒、30 秒和一分鐘一次，另外每小時一次）、`insights`（`{"enabled", "time"}`：hub 是否接收[使用情形](#使用情形)；一開始、開關切換後，以及有新計數時最多每 30 秒一次）、`drift`（hub 保留的[協定漂移](#協定漂移)：`entries`，每筆有 `instance_id`、`kind`、`agent`、`version`、`key`、`count`、`first_seen` 和 `last_seen`；一開始送出，有變動時最多每 30 秒一次），以及每 15 秒一次的 `heartbeat`。瀏覽器 30 秒沒有讀取串流，就會失去串流 |
+| `GET /api/events` | Server-sent events：先送 `instances`（全部實例和 `hub_version`，格式同 `GET /api/instances`）和 `favorites`（格式同 `GET /api/favorites`），再送 `instance`（某個實例有頁面看得到的變動，或工作時間變動滿一分鐘；最後聯絡時間只在它離線時才算）、`removed`（`{"id"}`）、`favorites`（有變動時送出全部）、`dispatch`（[issue 派工](#issues)的主機和 job，格式同 `GET /api/hosts` 和 `GET /api/jobs`，一開始和每次變動時送出）、`backup`（[資料庫快照](#儲存備份與降版)的狀況：`last`，失敗時還有 `failing_since` 和 `error`；一開始和每次快照後送出；`--backup-interval 0` 時不送）、`limits`、`usage` 和 `activity`（`{"time"}`：[用量上限](#用量上限)、用量歷史或 launcher 的數字，以及[活動](#活動)有變動，請重新讀取；一開始送出，之後分別最多每 10 秒、30 秒和一分鐘一次，另外每小時一次）、`insights`（`{"enabled", "time"}`：hub 是否接收[使用情形](#使用情形)；一開始、開關切換後，以及有新計數時最多每 30 秒一次）、`tasks`（`{"enabled", "time"}`：hub 是否保留[任務卡片](#任務)；一開始、開關切換後，以及卡片有變動時最多每 2 秒一次）、`drift`（hub 保留的[協定漂移](#協定漂移)：`entries`，每筆有 `instance_id`、`kind`、`agent`、`version`、`key`、`count`、`first_seen` 和 `last_seen`；一開始送出，有變動時最多每 30 秒一次），以及每 15 秒一次的 `heartbeat`。瀏覽器 30 秒沒有讀取串流，就會失去串流 |
 | `GET /api/hosts` | 有 launcher 回報的主機：能跑的 agent、有的 repo、job 與上限，以及是否在線（`online`） |
 | `DELETE /api/hosts/{name}` | 移除主機，以及 hub 為這個主機名稱記下的 launcher token，讓換了 token 的 launcher 能以同一個名稱重新加入。主機在線（`host_online`）或還有進行中的 job（`host_busy`）時回 409，請先停掉它的 job；hub 沒有這台主機時回 404 |
 | `POST /api/jobs/clear` | 移除 `{"keys": [...]}`（最多 1,000 個）中已結束的 job：已完成，或已停止且主機上已經沒有它的；其他的保留。回應 `{"cleared": [...]}`，即實際移除的 key |
@@ -1482,6 +1513,11 @@ Tendyard 也拿到原樣的 `{ip}`，由它們自己填入。`join` 透過登記
 | `GET /api/insights?range=&format=` | `range`（`7d`、`30d` 或 `90d`，含今天在內的最近幾天，UTC；預設 `30d`）的[使用情形](#使用情形)：`{"enabled", "range", "from", "to", "total", "devices", "framing", "features": [{"name", "surface", "count", "phone", "desktop"}], "unused": [{"name", "surface"}], "funnels": [{"dialog", "opened", "done", "cancelled", "failed"}], "waits": [{"kind", "by", "count", "p50_ms", "p90_ms", "approve", "deny", "answer", "cancel"}], "errors": [{"name", "surface", "variant", "error", "count"}], "friction": [{"name", "variant", "error", "count"}]}`。`format=csv` 以 CSV 回傳這段期間的每一列：`date`、`event`、`surface`、`device`、`framed`、`agent`、`result`、`variant`、`error`、`count`、`sum_ms`、`p50_ms`、`p90_ms`。不接受的期間或格式回 400 |
 | `POST /api/insights` | hub 頁面的事件：`{"events": [{"name", "device", "variant", "result", "error", "agent"}, …]}`，最多 200 筆，每筆都必須是清單裡的事件，且只帶它允許的內容；回應 `{"enabled"}`，關閉時為 false（事件已丟棄）。清單以外的事件、屬性或值，或不認得的欄位，回 400 |
 | `PUT /api/insights/settings` | `{"enabled"}` 開啟或關閉使用情形；回應 `{"enabled", "time"}` |
+| `GET /api/tasks?q=&status=&instance=&limit=&offset=` | [任務卡片](#任務)，最近開始的在前：`{"enabled", "tasks", "has_more"}`。`q` 是要找的詞，每個都要符合（最多 200 個字元）；`status` 是 `running`、`completed`、`failed` 或 `limited`；`instance` 是實例的 ID；`limit` 為 1 到 100（預設 50）。每個任務有 `id`、`instance`、`instance_name`、`machine`、`agent`、`directory`、`session_id`、`session_name`、`message_id`、`status`（實例已不在執行它時有 `gone`）、`started_at`、`ended_at`、`prompt`、回覆的節錄 `excerpt`、`errors`、`cost` 和 `review` |
+| `GET /api/tasks/{id}` | 完整的卡片：清單有的欄位，加上 `reply`、回覆更長時的 `reply_cut`，以及 `events`，每筆是 `{"at", "action", "actor"}`。hub 沒有的卡片回 404 |
+| `POST /api/tasks/{id}/review` | `{"verdict", "note"}`，`verdict` 是 `accepted`、`redo` 或 `abandoned`，`""` 則取消評價；備註最多 2,000 個字元。回應卡片 |
+| `DELETE /api/tasks/{id}` | 清空卡片；回應剩下的內容，含 `deleted_at` |
+| `PUT /api/tasks/settings` | `{"enabled"}` 決定 hub 是否保留新的卡片；回應 `{"enabled", "time"}` |
 | `GET /api/usage/machines` | 每台主機的 launcher 最近一次的回報（見[花費](#花費)）：`{"machines": [{"machine", "reported_at", "scopes": [{"scope", "agent", "directory", "outside", "day_usd", "week_usd", "day_tokens", "week_tokens"}, …]}, …]}`，只列最近 15 分鐘內回報、且最近 7 天有花費或 token 的 scope；`outside` 表示從沒有 Tendyard 實例回報過的 scope |
 | `POST /api/usage/report` | launcher 的用量回報，用它的主機自己的金鑰簽章（不接受共用密鑰），不需要登入：`{"machine", "scopes": [{"scope", "agent", "directory", "day_usd", "week_usd", "day_tokens", "week_tokens", "hours", "days"}, …]}`，`hours` 和摘要的 `spend.hours` 相同（48 個），`days` 和 `GET /spend/history` 的相同。hub 以 `from` 要求時，scope 的 `days` 會附上 `days_from`。回傳 `{"backfill": [{"scope", "from", "before"}, …], "refused": [scope, …]}`：hub 想要 `before` 之前那些日子的 scope（有 `from` 時，是從它開始那些小時的日子：hub 漏掉的小時），以及 hub 記在其他主機下的 scope。簽章不是所指主機的回 401，共用密鑰回 403，重送的副本回 409 |
 | `GET /api/push` | hub 的[推播](#推播)金鑰，瀏覽器以它訂閱：`{"public_key"}`（VAPID，base64url） |
@@ -1557,7 +1593,7 @@ systemctl --user start agentapi-hub
 資料庫會讓較舊的 hub 停下。5.17 到 6.0 的 hub 共用同一個 schema。Tendyard 6.1 為[用量上限](#用量上限)新增了
 資料表，所以 6.1 之前的 hub 會拒絕它的資料庫；6.2 把[活動](#活動)併進用量紀錄，又為 launcher 的數字和
 協定漂移新增了資料表，所以 6.2 之前的 hub 會拒絕 6.2 的資料庫；6.5 為 [使用情形](#使用情形) 新增了
-資料表（schema 7），6.5 之前的 hub 會拒絕：要回到舊版，請[還原](#儲存備份與降版)升級時留下的副本
+資料表（schema 7），6.5 之前的 hub 會拒絕；6.6 新增了[任務卡片](#任務)（schema 8），6.6 之前的 hub 會拒絕：要回到舊版，請[還原](#儲存備份與降版)升級時留下的副本
 （`hub-<UTC time>-before-v<N>.db`），之後的變動會遺失。
 
 <a id="限制"></a>

@@ -87,7 +87,7 @@ database is native → observer → emitter → `Persister`.
 | Persistence | [`lib/statedb`](../lib/statedb/) (conversations), [`lib/hubdb`](../lib/hubdb/) (the hub), [`lib/writeretry`](../lib/writeretry/), [`lib/atomicfile`](../lib/atomicfile/), [`lib/filelock`](../lib/filelock/) |
 | Workspace | [`lib/workspacefs`](../lib/workspacefs/), [`lib/gitdraft`](../lib/gitdraft/), [`lib/htmlpreview`](../lib/htmlpreview/), [`lib/shellterm`](../lib/shellterm/) |
 | Webhooks and contracts | [`lib/webhook`](../lib/webhook/), [`lib/instanceapi`](../lib/instanceapi/) (instance ↔ hub), [`lib/hostapi`](../lib/hostapi/) (launcher ↔ hub), [`lib/handoff`](../lib/handoff/), [`lib/insights`](../lib/insights/) (the insights' vocabulary and counting; a leaf package) |
-| Hub | [`lib/hub`](../lib/hub/) with [`activity`](../lib/hub/activity/), [`usage`](../lib/hub/usage/), [`limits`](../lib/hub/limits/), [`fleetdrift`](../lib/hub/fleetdrift/), [`insights`](../lib/hub/insights/), [`providers`](../lib/hub/providers/) and [`machinekeys`](../lib/hub/machinekeys/), [`lib/dispatch`](../lib/dispatch/), [`lib/github`](../lib/github/), [`lib/webpush`](../lib/webpush/), [`lib/jsonapi`](../lib/jsonapi/), [`lib/sse`](../lib/sse/), [`lib/netguard`](../lib/netguard/), [`lib/netaddr`](../lib/netaddr/) |
+| Hub | [`lib/hub`](../lib/hub/) with [`activity`](../lib/hub/activity/), [`usage`](../lib/hub/usage/), [`limits`](../lib/hub/limits/), [`fleetdrift`](../lib/hub/fleetdrift/), [`insights`](../lib/hub/insights/), [`tasks`](../lib/hub/tasks/), [`providers`](../lib/hub/providers/) and [`machinekeys`](../lib/hub/machinekeys/), [`lib/dispatch`](../lib/dispatch/), [`lib/github`](../lib/github/), [`lib/webpush`](../lib/webpush/), [`lib/jsonapi`](../lib/jsonapi/), [`lib/sse`](../lib/sse/), [`lib/netguard`](../lib/netguard/), [`lib/netaddr`](../lib/netaddr/) |
 | Launcher | [`lib/host`](../lib/host/) |
 | Machine | [`lib/userconfig`](../lib/userconfig/), [`lib/registry`](../lib/registry/), [`lib/selfupdate`](../lib/selfupdate/), [`lib/logctx`](../lib/logctx/), [`lib/util`](../lib/util/) |
 | Internal | [`internal/version`](../internal/version/), [`internal/protorecord`](../internal/protorecord/) (recorded protocol fixtures), [`internal/docscheck`](../internal/docscheck/), [`internal/changelog`](../internal/changelog/) |
@@ -467,8 +467,8 @@ every change, so a message that went out or was deleted isn't sent again after a
 [`lib/statedb`](../lib/statedb/) stores a conversation in SQLite (pure-Go `modernc.org/sqlite`,
 so builds need no cgo).
 
-- The tables are `messages`, `rich_messages`, `session_events`, `requests`, `queue`, `tasks` and
-  `meta`. `meta` holds the agent type and working directory, the epoch and seq, the session, the
+- The tables are `messages`, `rich_messages`, `session_events`, `requests`, `queue`, `tasks`,
+  `task_outbox` (the task cards the hub hasn't taken) and `meta`. `meta` holds the agent type and working directory, the epoch and seq, the session, the
   stored conversation state, the webhook settings changed through the API, `seen_at`, and which
   schema may write the file.
 - Writes are queued and flushed every 200 ms in one transaction, so streaming never
@@ -540,6 +540,15 @@ agent's own session logs also keep.
   memory only, at most 2,000 keys, until its next `insights.batch` (every 5 minutes) and as it
   stops (for at most a second); a crash loses what it hadn't sent, and an instance without a hub
   keeps none.
+- The task cards ([`lib/hub/tasks`](../lib/hub/tasks/)) keep each task with its prompt, reply,
+  cost and review (`task_cards`), and what happened to it (`task_events`, both schema 8), until the
+  user deletes it. A card's ID comes from the instance, the task's start and its message, so a task
+  sent twice is one card; an ended card never runs again and a deleted one stays deleted. Whether
+  they are kept is the meta row `tasks_enabled`. The database runs with SQLite's `secure_delete`,
+  and a deletion truncates the WAL, so no deleted text is left in the files. The search is a scan
+  of the cards with `LIKE`. The instance's side (`taskCards` in `lib/httpapi`) reads the emitter
+  like the webhook's observer and keeps each card in its state database (`task_outbox`) until the
+  hub took it ended.
 
 The launcher keeps its jobs in `~/.agentapi/jobs.json`, written whole through `lib/atomicfile`; a
 damaged file or one of another version stops it.
@@ -802,6 +811,7 @@ without `favorites` the composer shows no ☆.
 | `instance` | hub | `instance` (the bar's: ID, name, state, label, tab, and optional agent, host, versions, update, the machine's agents); `v`, `app` (protocol 1) | 0 |
 | `favorites` | hub | `favorites`, all of them, for the composer's ☆ (`components/message-input/favorites-menu.tsx`) | 0 (chat 3.5) |
 | `shown` | hub | `shown`: whether the hub shows the frame | 0 (chat 4.5) |
+| `task` | hub | `task`: the task to show, from its [card](hub.md#tasks) (`id` its message, `startedAt`, and `ask`, which grows with each ask, so one sent again counts once) | 0 (chat 6.6) |
 | `back`, `home`, `cancel-update`, `manage-favorites` | chat | none | 0 |
 | `open` | chat | `id`: another agent of the machine | 0 |
 

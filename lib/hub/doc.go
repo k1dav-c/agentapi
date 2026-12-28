@@ -10,7 +10,7 @@
 // Activity card and year in review that read it (lib/hub/activity), the
 // accounts' usage limits (lib/hub/limits), the protocol drift the
 // instances reported (lib/hub/fleetdrift), the insights the pages and
-// instances recorded (lib/hub/insights), the
+// instances recorded (lib/hub/insights), the task cards (lib/hub/tasks), the
 // model providers (lib/hub/providers) and the machines' keys
 // (lib/hub/machinekeys) are subpackages that take the hub's database, a
 // clock and what they need of the store, not the [Hub]. The
@@ -22,7 +22,8 @@
 //
 // An instance's signed instance.* events at POST /hooks add it and move it
 // (webhook.go). Its insights.batch goes to lib/hub/insights, answered with
-// whether the hub takes insights (receiveInsights). The hub then follows its GET /events?only=summary
+// whether the hub takes insights (receiveInsights), and its tasks.batch to
+// lib/hub/tasks the same way (receiveTasks). The hub then follows its GET /events?only=summary
 // (watch.go). An event must name its run (server_id). It moves an instance
 // only when the hub finds its URL dead (it failed past the connect grace,
 // or another Tendyard answers there), never one the hub is connected or
@@ -52,8 +53,9 @@
 // usage, activity), and the page reads again. The drift topic sends the
 // drift itself, marshalled once per change; the insights topic whether the
 // hub takes insights (after new figures, at most every 30 s, or the
-// switch), which also tells the page whether to send its own. Each stream
-// sends all five at first: a page knows the hub sends them, and one that
+// switch), which also tells the page whether to send its own; the tasks
+// topic the same of the task cards (at most every 2 s). Each stream
+// sends all six at first: a page knows the hub sends them, and one that
 // reconnects reads what it missed.
 // The usage history also takes each launcher's report of its machine
 // (usage_report.go, POST /api/usage/report), signed with the machine's own
@@ -67,7 +69,7 @@
 // a new database next to the JSON files of a hub before 5.17, or next to
 // the hub.db of a 5.17 hub with another --state (checkLegacyFiles). Each
 // part (the store, the usage history, the dispatch's counts, the usage limits, the
-// protocol drift, the insights, the delivery IDs, push,
+// protocol drift, the insights, the task cards, the delivery IDs, push,
 // the dispatch)
 // marks what changed and lib/hubdb writes them together.
 //

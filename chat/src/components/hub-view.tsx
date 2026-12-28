@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import {toast} from "sonner";
 import {Button} from "@/components/ui/button";
 import {hubRoot, type HubInstance} from "@/lib/hub";
+import type {TaskToShow} from "@/lib/hub-frame-messages";
 import type {OpenTarget} from "@/lib/hub-push-browser";
 import {active, rowJobs, type RowJob} from "@/lib/hub-dispatch";
 import {stoppedOf} from "@/lib/hub-filter";
@@ -44,12 +45,13 @@ import {insightsAgent, noteToastError} from "@/lib/hub-insights";
 import {startInsights, track} from "@/lib/insights";
 import {ErrorToastInsights} from "./hub/error-insights";
 
-// Issues and the settings aren't needed for the list's first paint, so
+// Issues, Tasks and the settings aren't needed for the list's first paint, so
 // they load after it, keeping the page's first load small: the settings (a
 // closed dialog until asked for) right after, and Issues when it opens or
 // in the background soon after, so it opens without waiting.
 const loadIssues = () => import("./hub/issues/issues-view").then((module) => module.IssuesView);
 const IssuesView = dynamic(loadIssues, {ssr: false});
+const TasksView = dynamic(() => import("./hub/tasks/tasks-view").then((module) => module.TasksView), {ssr: false});
 const HubSettings = dynamic(() => import("./hub/settings").then((module) => module.HubSettings), {ssr: false});
 
 // HubView is the hub's page: sign in, the instances in a sidebar (what
@@ -57,7 +59,7 @@ const HubSettings = dynamic(() => import("./hub/settings").then((module) => modu
 // the one picked. On a narrow screen the list and the chat take turns.
 export function HubView() {
   const root = useMemo(() => (typeof window === "undefined" ? "" : hubRoot(basePath, window.location.origin)), []);
-  const {session, signedIn, signedOut, retrySession, instances, hubVersion, favorites, setFavorites, dispatch, backup, live, drift, insights, setInsights, unreachable, status} =
+  const {session, signedIn, signedOut, retrySession, instances, hubVersion, favorites, setFavorites, dispatch, backup, live, drift, insights, setInsights, tasks, setTasks, unreachable, status} =
     useHubStream(root);
   // The page's insights go to the hub while signed in (POST /api/insights).
   const signedInNow = session === "signed-in";
@@ -67,14 +69,29 @@ export function HubView() {
   }, [signedInNow, root]);
   useHubUpdated(hubVersion);
   // The agent open beside the list, and whether the Issues view is open
-  // there instead of the overview (or below the agent, opened from it).
+  // there instead of the overview (or below the agent, opened from it), or
+  // the Tasks page.
   const route = useHubRoute();
   const {agent: selected, select: selectRoute} = route;
+  // The task the open agent's chat is asked to show; the next agent opened
+  // forgets it.
+  const [task, setTask] = useState<TaskToShow>();
+  const asks = useRef(0);
   // select opens an agent (hub.open_agent, with its type), or closes the
   // one open.
   const select = useStableCallback((id: string | undefined) => {
     if (id && id !== selected) track("hub.open_agent", {agent: insightsAgent(instances.get(id)?.agent_type)});
+    setTask(undefined);
     selectRoute(id);
+  });
+  const openTask = useStableCallback((instance: string, id: number, startedAt: string) => {
+    select(instance);
+    setTask({id, startedAt, ask: ++asks.current});
+  });
+  const page = route.issues || !!route.tasks;
+  const toggleTasks = useStableCallback(() => {
+    if (!route.tasks || route.agent) track("hub.tasks_open");
+    route.toggleTasks();
   });
   const [adding, setAdding] = useState(false);
   // The issue open in its detail, which a list row's chip opens too.
@@ -158,9 +175,12 @@ export function HubView() {
     query: filters.query,
     onClearSearch: () => filters.setQuery(""),
     // Esc steps back: from an agent opened from Issues to Issues, from
-    // Issues to the overview.
-    onOverview: () => (selected ? select(undefined) : route.closeIssues()),
+    // Issues or Tasks to the overview.
+    onOverview: () => (selected ? select(undefined) : route.closePage()),
     onIssues: route.openIssues,
+    onTasks: () => {
+      if (tasks !== undefined && (!route.tasks || route.agent)) toggleTasks();
+    },
     onPin: (id) => {
       const instance = actions.instance(id);
       if (instance) void actions.setPinned(id, pinOf(instance) === undefined);
@@ -246,7 +266,7 @@ export function HubView() {
         <aside
           id="hub-list"
           style={{"--hub-list-width": `${listWidth.width}px`} as React.CSSProperties}
-          className={cn("relative flex w-full flex-col border-r bg-background md:w-(--hub-list-width) md:shrink-0", current || route.issues ? "hidden md:flex" : "flex")}
+          className={cn("relative flex w-full flex-col border-r bg-background md:w-(--hub-list-width) md:shrink-0", current || page ? "hidden md:flex" : "flex")}
         >
           <HubListHeader
             status={status}
@@ -261,6 +281,8 @@ export function HubView() {
             issuesOpen={route.issues}
             issuesNeedYou={issuesNeedYou}
             onIssues={route.toggleIssues}
+            tasksOpen={!!route.tasks}
+            onTasks={tasks === undefined ? undefined : toggleTasks}
             search={search}
             filters={filters}
             view={view}
@@ -279,24 +301,25 @@ export function HubView() {
             />
           </HubListContext.Provider>
           <p className="hidden border-t px-4 py-2 text-[11px] text-muted-foreground md:block" aria-hidden="true">
-            <kbd className="font-mono">/</kbd> search · <kbd className="font-mono">i</kbd> issues · <kbd className="font-mono">j</kbd> <kbd className="font-mono">k</kbd> move ·{" "}
+            <kbd className="font-mono">/</kbd> search · <kbd className="font-mono">i</kbd> issues · <kbd className="font-mono">t</kbd> tasks · <kbd className="font-mono">j</kbd> <kbd className="font-mono">k</kbd> move ·{" "}
             {view.byMachine && (
               <>
                 <kbd className="font-mono">←</kbd> <kbd className="font-mono">→</kbd> agent ·{" "}
               </>
             )}
-            <kbd className="font-mono">↵</kbd> open · <kbd className="font-mono">p</kbd> pin · <kbd className="font-mono">esc</kbd> overview
+            <kbd className="font-mono">↵</kbd> open · <kbd className="font-mono">p</kbd> pin · <kbd className="font-mono">esc</kbd> home
           </p>
           <ListEdge controls="hub-list" {...listWidth} />
         </aside>
 
-        <section className={cn("relative min-w-0 flex-1 flex-col bg-[color-mix(in_oklch,var(--muted)_45%,var(--background))]", current || route.issues ? "flex" : "hidden md:flex")}>
+        <section className={cn("relative min-w-0 flex-1 flex-col bg-[color-mix(in_oklch,var(--muted)_45%,var(--background))]", current || page ? "flex" : "hidden md:flex")}>
           <HubFrames
             current={current}
             instances={instances}
             hubVersion={hubVersion}
             root={root}
             favorites={favorites}
+            task={task}
             onBack={() => select(undefined)}
             onHome={route.home}
             // Another agent of the open one's machine, from the bar's switch.
@@ -307,7 +330,7 @@ export function HubView() {
             // From the chat's menu of favorites.
             onManageFavorites={() => setSettings("favorites")}
           />
-          {current || route.issues ? null : (
+          {current || page ? null : (
             // The cards read what they show again on the stream's events.
             <HubLiveContext.Provider value={live}>
               <Overview
@@ -335,10 +358,17 @@ export function HubView() {
                 live={dispatch}
                 selectedKey={issueKey}
                 onSelect={setIssueKey}
-                onClose={route.closeIssues}
+                onClose={route.closePage}
                 onOpenChat={select}
                 onGitHubSettings={() => setSettings("github")}
               />
+            </div>
+          )}
+          {route.tasks && (
+            <div className={cn("min-h-0 flex-1", current && "hidden")}>
+              <HubLiveContext.Provider value={live}>
+                <TasksView root={root} instances={instances} enabled={tasks} onClose={route.closePage} onOpenTask={openTask} onSettings={() => setSettings("tasks")} />
+              </HubLiveContext.Provider>
             </div>
           )}
         </section>
@@ -362,6 +392,8 @@ export function HubView() {
           onSignOutEverywhere={signOutEverywhere}
           insights={insights}
           onInsightsChanged={setInsights}
+          tasks={tasks}
+          onTasksChanged={setTasks}
         />
         <ErrorToastInsights />
         <ForgetStopped instances={forgetting} onClose={() => setForgetting(null)} onForget={forgetStopped} />

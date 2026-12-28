@@ -469,6 +469,7 @@ It sends only `run.status_changed` by default. Select events with `--webhook-eve
 | `message.created` | A message of yours or a final message of the agent's | `id`, `role`, `content` (cut at 64 KiB, with `truncated`), `time` |
 | `tool.completed` | A tool call returned | `tool_use_id`, `name`, `input`, `result` and `is_error`, each cut at 4 KiB |
 | `insights.batch` | Every 5 minutes, only to a hub (a signed webhook with `instance.*` events), whatever `--webhook-events` says | The [insights](hub.md#insights) counted since the last one: `rows`, each a UTC `day`, an event `name` with its `surface`, `device`, `framed`, `agent`, `result`, `variant`, `error`, a `count`, and `sum_ms` and `buckets` for a duration. Sent outside the queue; the hub answers `{"enabled"}` |
+| `tasks.batch` | A second after a task starts or ends, only to a hub, as `insights.batch` | The [task cards](hub.md#tasks) the hub hasn't taken: `tasks`, at most 100, each with its `id`, `started_at`, `ended_at`, `status`, `prompt`, the last `reply` (cut at 64 KiB, with `reply_cut`), `errors`, `cost`, `session_id` and `session_name`. Sent outside the queue, and again until the hub answers `{"enabled"}`; none while that is false |
 
 Every event names the instance it comes from, so one receiver can tell many apart:
 

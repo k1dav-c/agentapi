@@ -1013,8 +1013,22 @@ try {
       await settingsDialog.getByRole('switch', {name: 'Keep insights', checked: true}).waitFor();
       await page.waitForTimeout(300);
       await elementShot(page, settingsDialog, 'hub-settings-insights.png');
+      // The task cards' switch, on.
+      await settingsDialog.getByRole('tab', {name: 'Tasks'}).click();
+      await settingsDialog.getByRole('switch', {name: 'Keep task cards', checked: true}).waitFor();
+      await page.waitForTimeout(300);
+      await elementShot(page, settingsDialog, 'hub-settings-tasks.png');
       await page.keyboard.press('Escape');
       await settingsDialog.waitFor({state: 'detached'});
+      // The Tasks page, with the invoices' card open beside the list.
+      const tasksButton = page.getByRole('button', {name: 'Tasks', exact: true});
+      await tasksButton.click();
+      await page.locator('[data-task-open]', {hasText: 'off by a cent'}).click();
+      await page.locator('[data-task-panel]').getByText('Do you want a script').waitFor();
+      await page.waitForTimeout(500);
+      await shot(page, 'hub-tasks.png');
+      await tasksButton.click();
+      await page.locator('[data-tasks-view]').waitFor({state: 'detached'});
       // An instance that waits for an approval, open in the chat.
       await page.getByRole('list', {name: 'Instances'}).getByText('checkout-api').click();
       await page.frameLocator('iframe:not([inert])').getByRole('button', {name: 'Allow'}).first().waitFor();

@@ -13,6 +13,7 @@ export function useHubKeys({
   onClearSearch,
   onOverview,
   onIssues,
+  onTasks,
   onPin,
 }: {
   search: RefObject<HTMLInputElement | null>;
@@ -20,10 +21,11 @@ export function useHubKeys({
   onClearSearch: () => void;
   onOverview: () => void;
   onIssues: () => void;
+  onTasks: () => void;
   // Pins or unpins the row's instance.
   onPin: (id: string) => void;
 }) {
-  const latest = useLatest({query, onClearSearch, onOverview, onIssues, onPin});
+  const latest = useLatest({query, onClearSearch, onOverview, onIssues, onTasks, onPin});
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
@@ -58,6 +60,10 @@ export function useHubKeys({
         case "issues":
           event.preventDefault();
           latest.current.onIssues();
+          return;
+        case "tasks":
+          event.preventDefault();
+          latest.current.onTasks();
           return;
         case "pin":
           event.preventDefault();

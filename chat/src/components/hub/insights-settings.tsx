@@ -3,7 +3,7 @@
 import {useEffect, useState} from "react";
 import {getErrorMessage} from "@/lib/error-utils";
 import {fetchInsights, setInsightsSwitch} from "@/lib/hub-insights";
-import {cn} from "@/lib/utils";
+import {Switch} from "./switch";
 
 // InsightsSettings is the settings' Insights section: what the insights
 // keep, and the switch that turns them off (PUT /api/insights/settings).
@@ -81,26 +81,7 @@ export function InsightsSettingsView({
           <span className="block text-sm font-medium">Keep insights</span>
           <span className="block text-xs text-muted-foreground">Off, the hub and its instances drop them, and pages stop sending.</span>
         </span>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={on}
-          aria-label="Keep insights"
-          disabled={busy || enabled === undefined}
-          onClick={() => onChange(!on)}
-          className={cn(
-            "relative inline-flex h-6 w-10 shrink-0 items-center rounded-full border outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-60 motion-reduce:transition-none",
-            on ? "border-foreground bg-foreground" : "bg-muted",
-          )}
-        >
-          <span
-            aria-hidden="true"
-            className={cn(
-              "inline-block size-4.5 rounded-full bg-background shadow-xs transition-transform motion-reduce:transition-none",
-              on ? "translate-x-[18px]" : "translate-x-[3px]",
-            )}
-          />
-        </button>
+        <Switch label="Keep insights" on={on} disabled={busy || enabled === undefined} onChange={onChange} />
       </label>
       {error && (
         <p role="alert" className="text-sm text-destructive">
