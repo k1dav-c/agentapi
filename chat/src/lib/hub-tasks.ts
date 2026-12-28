@@ -86,11 +86,22 @@ export const reviewTask = (root: string, id: string, verdict: TaskVerdict | "", 
 // deleteTask empties a card: only when it was deleted stays.
 export const deleteTask = (root: string, id: string, fetcher?: Fetcher) => detail(hubCall(root, fetcher)(card(id), {method: "DELETE"}));
 
-// setTasksSwitch has the hub keep new cards, or not, and returns what it
-// says now.
-export async function setTasksSwitch(root: string, enabled: boolean, fetcher?: Fetcher): Promise<boolean> {
-  const response = await hubCall(root, fetcher)("/api/tasks/settings", jsonInit("PUT", {enabled} satisfies HubWire["TasksSwitch"]));
-  const body = (await response.json().catch(() => null)) as Partial<HubWire["TasksState"]> | null;
-  if (typeof body?.enabled !== "boolean") throw new Error("The hub's answer doesn't say whether it keeps tasks.");
-  return body.enabled;
+// TasksState is the hub's switches: whether it keeps new cards, and whether
+// agents on the joined machines may look the cards up (agentapi mcp).
+export interface TasksState {
+  enabled: boolean;
+  agents: boolean;
 }
+
+async function tasksState(answer: Promise<Response>): Promise<TasksState> {
+  const body = (await (await answer).json().catch(() => null)) as Partial<HubWire["TasksState"]> | null;
+  if (typeof body?.enabled !== "boolean") throw new Error("The hub's answer doesn't say whether it keeps tasks.");
+  return {enabled: body.enabled, agents: body.agents === true};
+}
+
+// fetchTasksState reads the switches; setTasksSwitch moves those in change
+// and returns what they say now.
+export const fetchTasksState = (root: string, fetcher?: Fetcher) => tasksState(hubCall(root, fetcher)("/api/tasks?limit=1"));
+
+export const setTasksSwitch = (root: string, change: Partial<TasksState>, fetcher?: Fetcher) =>
+  tasksState(hubCall(root, fetcher)("/api/tasks/settings", jsonInit("PUT", change satisfies HubWire["TasksSwitch"])));

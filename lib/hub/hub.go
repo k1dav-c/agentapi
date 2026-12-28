@@ -418,6 +418,8 @@ func (h *Hub) Handler() http.Handler {
 		r.Post("/hooks", h.receiveWebhook)
 		// Signed with the hub's secret too: an AgentAPI gets the providers.
 		r.Post(provider.SyncPath, h.syncProviders)
+		// An agent looks tasks up, signed with its machine's own key.
+		r.Post(instanceapi.AgentQueryPath, h.queryAgents)
 		// A machine gets its own key: for a join code, or signed with
 		// the key it has.
 		r.Post(instanceapi.EnrollPath, h.enrollMachine)

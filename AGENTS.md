@@ -78,7 +78,7 @@ Each package links to its `doc.go`.
 
 | Package | Role |
 | --- | --- |
-| [`cmd`](cmd/doc.go) | The cobra commands: `server`, `account`, `list`, `hub`, `host`, `restart`, `update` |
+| [`cmd`](cmd/doc.go) | The cobra commands: `server`, `account`, `list`, `hub`, `host`, `mcp`, `restart`, `update` |
 | [`lib/httpapi`](lib/httpapi/doc.go) | The server's HTTP API: routes, the conversation core, the queue, feature modules |
 | [`lib/httpmw`](lib/httpmw/doc.go) | What the server and the hub share: Host and origin checks, gzip, the embedded chat and its CSP |
 | [`lib/convstate`](lib/convstate/doc.go) | The conversation state clients read: the event emitter, tasks, window, summary |
@@ -107,6 +107,7 @@ Each package links to its `doc.go`.
 | [`lib/instanceapi`](lib/instanceapi/doc.go) | The instance ↔ hub contract: summary, webhook envelope and signature, agent types |
 | [`lib/hub`](lib/hub/doc.go) | `agentapi hub serve`, with the subpackages `activity`, `usage`, `limits`, `fleetdrift`, `insights`, `tasks`, `providers` and `machinekeys` |
 | [`lib/insights`](lib/insights/doc.go) | The insights' vocabulary (feature use and friction, no user, no text) and their counting |
+| [`lib/hubmcp`](lib/hubmcp/doc.go) | `agentapi mcp`: the MCP server an agent looks earlier tasks up through |
 | [`lib/hubdb`](lib/hubdb/doc.go) | The hub's SQLite database |
 | [`lib/dispatch`](lib/dispatch/doc.go) | The hub's GitHub issue dispatch |
 | [`lib/github`](lib/github/doc.go) | The hub's GitHub App |

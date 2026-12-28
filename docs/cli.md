@@ -7,7 +7,8 @@ Choose the command by the role you need:
 
 - **Run an agent:** `server` starts its API and chat; `account` manages the accounts Claude Code and
   Codex can switch between.
-- **Coordinate machines:** `hub` monitors instances and dispatches issues; `host` runs the worker launcher.
+- **Coordinate machines:** `hub` monitors instances and dispatches issues; `host` runs the worker launcher;
+  `mcp` lets an agent look earlier tasks up on the hub.
 - **Maintain instances:** `list`, `restart` and `update` inspect or replace running servers.
 
 Each command below lists its flags; [resource measurements](#resource-usage) follow the command reference.
@@ -285,6 +286,22 @@ the hub can [update the Tendyard instances through their API](api.md#updating-th
 `leave` keeps it. `rotate` gives the machine a new key, signed with the old one, which stops working
 at once, and applies it as `join` does; `status` says whether the machine signs with a key of its
 own or the shared secret.
+
+## `agentapi mcp`
+
+An MCP server on stdin and stdout that an agent starts to look up, on the hub its machine joined, what
+the agents of every machine worked on: `search_tasks`, `get_task` and `list_agents`
+([Agents can look earlier tasks up](hub.md#agents-look-tasks-up)). It only reads, takes no flags and
+answers once the user turns on **Let agents look tasks up** in the hub's settings.
+
+```bash
+claude mcp add --scope user tendyard -- agentapi mcp
+codex mcp add tendyard -- agentapi mcp
+```
+
+It reads the hub's address and the machine's key from `~/.agentapi/config.yaml`, which
+`agentapi hub join` wrote, and stops with the reason when the machine hasn't joined a hub or still
+signs with the shared secret. The agent never sees the hub's token.
 
 ## `agentapi host`
 

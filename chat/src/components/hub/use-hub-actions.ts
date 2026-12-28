@@ -31,7 +31,7 @@ export function useHubActions(root: string, instances: ReadonlyMap<string, HubIn
     () => ({
       // The instance by its ID, as the hub said last.
       instance: (id: string) => instancesRef.current.get(id),
-      // Pins an instance below the pinned ones on the hub, or unpins it.
+      // Pins an instance's machine below the pinned ones on the hub, or unpins it.
       setPinned: (id: string, pinned: boolean) => {
         track("hub.pin", {variant: pinned ? "pin" : "unpin"});
         return attempt((name) => `Couldn't ${pinned ? "pin" : "unpin"} ${name}`, id, () => api.changeInstance(id, {pinned}));
@@ -60,7 +60,7 @@ export function useHubActions(root: string, instances: ReadonlyMap<string, HubIn
         else toast.error(title, {description});
         return forgot;
       },
-      // The order of the pinned ones, after id moved.
+      // The order of the pinned machines, an instance of each, after id's moved.
       setPins: (ids: string[], id: string) => attempt((name) => `Couldn't move ${name}`, id, () => api.setPins(ids)),
       // Moves the members of a group to another, with one toast for those
       // the hub refused.

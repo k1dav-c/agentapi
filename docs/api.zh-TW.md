@@ -225,7 +225,7 @@ agentapi hub serve --token "$HUB_TOKEN" --instance-token "$AGENTAPI_TOKEN"
 
 ![hub：左側是所有 agent，右側是需要你處理的總覽，每個請求一張卡片](screenshots/hub-desktop.png)
 
-在桌面或手機開啟 `http://<hub>:3290/`，用 `--token` 登入。清單列出每個實例：釘選的排在最上方，
+在桌面或手機開啟 `http://<hub>:3290/`，用 `--token` 登入。清單列出每個實例：釘選的主機排在最上方，
 其他的則依群組把需要你處理的排前面，也可以改依最近一次變動排序；打開 **By machine**，兩種排序都會把
 同一台主機的 agent 收進一張卡片，每個 agent 一個分頁。
 每個實例顯示它在等什麼（核准或提問、登入、用量限制）、工作中、完成了你還沒看過的任務、閒置、
@@ -235,7 +235,7 @@ agentapi hub serve --token "$HUB_TOKEN" --instance-token "$AGENTAPI_TOKEN"
 - Tendyard 用 [`agentapi hub join`](#加入-hub) 加入：hub 收到它們有簽章的 `instance.*` 事件就會新增實例，
   hub 再以一條連線追蹤每個實例的[摘要串流](#監看多個實例)。`+` 備有讓主機加入的指令，已填好 hub 的位址
   和加入碼，另附給那台主機上 agent 的提示；也可以在那裡輸入網址（和 token）手動加入。每一列的 `⋯`
-  選單可以把實例釘選在最上方、放進自己建立的群組、把它正在等的事
+  選單可以把它的主機釘選在最上方、把實例放進自己建立的群組、把它正在等的事
   靜音到改變為止（例如不打算處理的登入），或移除已停止、連不到的實例。Offline 狀態格和篩選可以一次
   移除所有已停止的實例。
 - 齒輪按鈕會開啟 hub 的設定，可以在那裡保存[我的最愛](hub.zh-TW.md#我的最愛)提示；在 hub 開啟的

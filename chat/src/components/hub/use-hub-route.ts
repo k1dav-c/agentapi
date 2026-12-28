@@ -20,5 +20,5 @@ export function useHubRoute(): HubRoute & Omit<HubRouter, "get" | "subscribe" | 
     window.addEventListener("popstate", router.popped);
     return () => window.removeEventListener("popstate", router.popped);
   }, [router]);
-  return {...route, select: router.select, openIssues: router.openIssues, closePage: router.closePage, toggleIssues: router.toggleIssues, toggleTasks: router.toggleTasks, home: router.home};
+  return {...route, select: router.select, openIssues: router.openIssues, openInbox: router.openInbox, closePage: router.closePage, toggleIssues: router.toggleIssues, toggleTasks: router.toggleTasks, home: router.home};
 }

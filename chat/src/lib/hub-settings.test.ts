@@ -20,6 +20,7 @@ const stored: Record<string, string> = {
   "agentapi.hub.list-width": "420",
   "agentapi.hub.issues-repo": "acme/widget",
   "agentapi.hub.issues-agent": "codex",
+  "agentapi.hub.assign-project": "group Shop",
 };
 
 const read: HubSettings = {
@@ -40,6 +41,7 @@ const read: HubSettings = {
   listWidth: 420,
   issuesRepo: "acme/widget",
   issuesAgent: "codex",
+  assignProject: "group Shop",
 };
 
 const defaults: HubSettings = {
@@ -57,6 +59,7 @@ const defaults: HubSettings = {
   listWidth: 360,
   issuesRepo: "",
   issuesAgent: "",
+  assignProject: "",
 };
 
 const names = Object.keys(hubSettings) as HubSettingName[];

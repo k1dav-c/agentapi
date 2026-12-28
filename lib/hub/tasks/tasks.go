@@ -27,6 +27,8 @@ const (
 	scopePersonal = "personal"
 	// enabledKey is the meta row that says the hub keeps no cards ("0").
 	enabledKey = "tasks_enabled"
+	// agentsKey is the meta row that says agents may look the cards up ("1").
+	agentsKey = "tasks_agents"
 	// The bounds of a card's texts, in bytes.
 	maxPrompt = 4 << 10
 	maxName   = 1 << 10
@@ -64,7 +66,9 @@ type Tasks struct {
 
 	mu      sync.Mutex
 	enabled bool
-	notify  func()
+	// agents: agents on the joined machines may look the cards up.
+	agents bool
+	notify func()
 }
 
 // New returns the task cards db keeps (nil keeps none).
@@ -78,6 +82,10 @@ func New(db *hubdb.DB) (*Tasks, error) {
 		return nil, fmt.Errorf("the hub's database %s: read the task cards' switch: %w", db.Path(), err)
 	}
 	t.enabled = value != "0"
+	if value, err = hubdb.GetMeta(db.SQL(), agentsKey); err != nil {
+		return nil, fmt.Errorf("the hub's database %s: read whether agents may look tasks up: %w", db.Path(), err)
+	}
+	t.agents = value == "1"
 	return t, nil
 }
 
@@ -120,6 +128,34 @@ func (t *Tasks) SetEnabled(enabled bool) error {
 	}
 	t.mu.Lock()
 	t.enabled = enabled
+	t.mu.Unlock()
+	t.changed()
+	return nil
+}
+
+// AgentsMayAsk reports whether agents on the joined machines may look the
+// cards up (agentapi mcp); not unless the user said so.
+func (t *Tasks) AgentsMayAsk() bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.agents
+}
+
+// SetAgents lets the agents on the joined machines look the cards up, or
+// not.
+func (t *Tasks) SetAgents(may bool) error {
+	if t.db == nil {
+		return errors.New("the hub keeps nothing: it has no database")
+	}
+	value := "0"
+	if may {
+		value = "1"
+	}
+	if err := t.db.Update(func(tx *sql.Tx) error { return hubdb.PutMeta(tx, agentsKey, value) }); err != nil {
+		return err
+	}
+	t.mu.Lock()
+	t.agents = may
 	t.mu.Unlock()
 	t.changed()
 	return nil
@@ -319,6 +355,8 @@ type Query struct {
 	// Status, Instance: those alone, when set.
 	Status, Instance string
 	Limit, Offset    int
+	// Kept leaves out the deleted ones.
+	Kept bool
 }
 
 // ParseWords are the words of a search.
@@ -339,6 +377,9 @@ func (t *Tasks) List(q Query) ([]TaskSummary, bool, error) {
 	where, args := "scope = ?", []any{scopePersonal}
 	if q.Status != "" {
 		where, args = where+" AND status = ?", append(args, q.Status)
+	}
+	if q.Kept {
+		where += " AND deleted_at = 0"
 	}
 	if q.Instance != "" {
 		where, args = where+" AND instance = ?", append(args, q.Instance)

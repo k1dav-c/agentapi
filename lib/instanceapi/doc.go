@@ -21,6 +21,8 @@
 //     agentapi hub join (POST [EnrollPath]) or rotate ([RotatePath]), its
 //     [Fingerprint], and [ClaimedMachine], the machine an event's instance
 //     says it is on, whose key the hub checks it with;
+//   - what an agent asks the hub through agentapi mcp ([AgentQuery], signed
+//     with the machine's own key, at [AgentQueryPath]);
 //   - what a hub shows of an instance ([StateOf], [AttentionKey]);
 //   - [MinSupportedVersion], the oldest release the hub, its launchers and
 //     agentapi hub join support as a peer;

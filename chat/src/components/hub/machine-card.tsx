@@ -1,7 +1,7 @@
 "use client";
 
 import {memo, useCallback, useEffect, useId, useRef, useState} from "react";
-import {Folder, Server} from "lucide-react";
+import {Folder, Pin, PinOff, Server} from "lucide-react";
 import {displayName, finishedAt, hasRun, instanceState, stateLabel, usagePercent, type HubInstance} from "@/lib/hub";
 import {formatAge, formatUSDShort} from "@/lib/format";
 import {activity} from "@/lib/hub-format";
@@ -17,7 +17,7 @@ import {useStableCallback} from "@/lib/use-stable-callback";
 import {cn} from "@/lib/utils";
 import {useHubTime} from "./clock";
 import {activityTone, agentName, RowMenu, RowWork, UsageBar} from "./instance-row";
-import {useHubList} from "./list-context";
+import {useHubList, type PinPlace} from "./list-context";
 import {AgentTabMark, shortAgent} from "./machine-tabs";
 import {stateTone} from "./status-glyph";
 import {JobChip} from "./issues/job-chip";
@@ -35,6 +35,9 @@ export interface MachineCardProps {
   order: ListOrder;
   // selected is the instance open beside the list, if any.
   selected?: string;
+  // pinned is the machine's place among the pinned ones, when it is pinned
+  // (pinPlace).
+  pinned?: PinPlace;
 }
 
 // keepPick remembers the tab picked on a card, in the browser, the latest
@@ -85,7 +88,7 @@ function splitHost(hostname: string, prefix: string): {start: string; rest: stri
 // A tab opens its agent; the arrows move between the tabs, and on the panel
 // switch it without opening. What every card shares comes from
 // HubListContext; the start most machines' names share is dimmed.
-export const MachineCard = memo(function MachineCard({card, machine, order, selected}: MachineCardProps) {
+export const MachineCard = memo(function MachineCard({card, machine, order, selected, pinned}: MachineCardProps) {
   const {hubVersion, prefix, actions} = useHubList();
   const {hostname, instances} = machine;
   const version = sharedVersion(instances);
@@ -119,7 +122,7 @@ export const MachineCard = memo(function MachineCard({card, machine, order, sele
   const keys = {ArrowLeft: -1, ArrowRight: 1, Home: "first", End: "last"} as const;
   return (
     <li className="px-2 py-1" data-hub-card>
-      <div className="rounded-xl border bg-card/60">
+      <div className="group/card rounded-xl border bg-card/60">
         <div className="flex min-w-0 items-start gap-2 px-3.5 pt-2.5 text-xs leading-5 text-muted-foreground">
           <Server aria-hidden="true" className="mt-[3px] size-3.5 shrink-0" />
           {/* The name has the line to itself and wraps rather than losing its
@@ -133,6 +136,20 @@ export const MachineCard = memo(function MachineCard({card, machine, order, sele
               {latest}
             </span>
           )}
+          {/* On a touch screen the agent's ⋯ menu has it. */}
+          <button
+            type="button"
+            onClick={() => actions.pin(active, !pinned)}
+            aria-label={`${pinned ? "Unpin" : "Pin"} ${hostname}`}
+            title={pinned ? "Unpin this machine" : "Pin this machine, with all its agents, to the top"}
+            className={cn(
+              "group/pin -mt-0.5 -mr-2 flex size-6 shrink-0 items-center justify-center rounded-md outline-none hover:bg-accent hover:text-foreground focus-visible:opacity-100 focus-visible:ring-[3px] focus-visible:ring-ring/50",
+              !pinned && "opacity-0 group-hover/card:opacity-100 [@media(hover:none)]:hidden",
+            )}
+          >
+            <Pin aria-hidden="true" className={cn("size-3.5", pinned && "fill-current group-hover/pin:hidden")} />
+            {pinned && <PinOff aria-hidden="true" className="hidden size-3.5 group-hover/pin:block" />}
+          </button>
         </div>
         {/* The agents' tabs, and what they share on the right. */}
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-2 pt-1 pb-1">
@@ -203,6 +220,7 @@ export const MachineCard = memo(function MachineCard({card, machine, order, sele
             selected={current.id === selected}
             recent={recent}
             latest={current === instances[0]}
+            pinned={pinned}
             onStep={stepPanel}
           />
         </div>
@@ -224,6 +242,9 @@ interface AgentPanelProps {
   // its group; none for the card's latest, whose age the header shows.
   recent: boolean;
   latest: boolean;
+  // pinned: its machine's place among the pinned ones; it names its group
+  // then too.
+  pinned?: PinPlace;
   // onStep shows the agent of the tab before (-1) or after (1).
   onStep: (by: -1 | 1) => void;
 }
@@ -232,7 +253,7 @@ interface AgentPanelProps {
 // spent and worked, opened as an InstanceRow is, with the same menu. The
 // list's keys step to it as to a row; the left and right arrows show the
 // card's other agents.
-const AgentPanel = memo(function AgentPanel({instance, named, versioned, selected, recent, latest, onStep}: AgentPanelProps) {
+const AgentPanel = memo(function AgentPanel({instance, named, versioned, selected, recent, latest, pinned, onStep}: AgentPanelProps) {
   const {hubVersion, actions} = useHubList();
   const state = instanceState(instance);
   const summary = instance.summary;
@@ -241,7 +262,7 @@ const AgentPanel = memo(function AgentPanel({instance, named, versioned, selecte
   const agent = agentName(instance) || "Agent";
   const doing = activity(instance);
   const ago = useHubTime((now) => (recent && latest ? "" : formatAge(recent ? changedAt(instance) : doing.since, now)));
-  const group = recent ? groupOf(instance) : "";
+  const group = recent || pinned ? groupOf(instance) : "";
   const spend = summary?.spend;
   const lastKnown = instance.connection !== "connected";
   const version = instanceVersion(instance);
@@ -320,7 +341,7 @@ const AgentPanel = memo(function AgentPanel({instance, named, versioned, selecte
             </span>
           )}
         </button>
-        <RowMenu instance={instance} className="size-8" />
+        <RowMenu instance={instance} pinned={pinned} className="size-8" />
         <JobChip instanceID={id} name={displayName(instance)} className="-mt-0.5 pr-2 pb-2 pl-2.5" />
       </div>
     </div>

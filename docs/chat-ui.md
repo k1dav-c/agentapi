@@ -810,7 +810,7 @@ While the keyboard is up, the page ends above it, so the composer and the key ba
 ![The hub on a phone](screenshots/hub-phone.png)
 
 A [hub](api.md#running-a-hub) (`agentapi hub serve`) serves this chat for every instance it
-watches. Its list puts the agents you pin on top, then what needs you first by group or the latest
+watches. Its list puts the machines you pin on top, then what needs you first by group or the latest
 change first; By machine puts each machine's agents in one card, a tab each, in either order. Each state has a glyph of its own, and each row says what the agent waits for (the
 approval's command, the question) or does; search and chips (state, agent) filter the list. On a desktop, an
 overview counts each state and shows what needs you, works or finished since you looked. It totals the
@@ -822,7 +822,7 @@ place. It opens through the hub, which sends the instance's token.
 The gear opens the hub's settings, where you keep the favorite prompts that ☆ in the
 [composer](#the-composer) inserts and the model providers the [model menu](#model-and-reasoning-effort)
 offers.
-`+` adds an instance by its URL and token. Each row's `⋯` menu pins the instance to the top, puts it in a group of your own (the list
+`+` adds an instance by its URL and token. Each row's `⋯` menu pins its machine to the top, puts the instance in a group of your own (the list
 then shows a folding header per group), mutes what it waits for until that changes, or forgets a
 stopped or unreachable one. Rows and group headers show what the agents spent in the last 24 hours
 (hover for 7 days), and rows how long they worked. Each row shows its Tendyard version, marked when

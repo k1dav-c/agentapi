@@ -235,6 +235,20 @@ describe("the hub's route", () => {
     expect(router.get()).toEqual({agent: undefined, issues: false});
   });
 
+  test("the Inbox is a page like them: an agent opened from it returns there", async () => {
+    const history = new FakeHistory();
+    const router = history.open();
+    router.openInbox();
+    expect(router.get()).toEqual({agent: undefined, issues: false, inbox: true});
+    router.select("a");
+    router.select(undefined);
+    await popped();
+    expect(router.get()).toEqual({agent: undefined, issues: false, inbox: true});
+    router.closePage();
+    await popped();
+    expect(router.get()).toEqual({agent: undefined, issues: false});
+  });
+
   test("a bookmark of an agent: closing it, or Issues, replaces it with the list", async () => {
     let history = new FakeHistory("/hub/#a");
     let router = history.open();

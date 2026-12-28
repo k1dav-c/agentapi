@@ -35,8 +35,8 @@ PDF the script writes, two commits and uncommitted changes):
   join code the script asks the hub for, which gives the machine a key of its own,
   posing as Claude Code, Codex, Pi and Antigravity CLI, for the hub: one asks for an approval, one asks questions,
   one needs a login, one hit its usage limit, one works, one finished a task, one is idle, one
-  stopped and one was killed, so the hub can't reach it. Six are in two groups, and two of those
-  are pinned to the top. The one that asks questions can run a binary stamped with an older
+  stopped and one was killed, so the hub can't reach it. Six are in two groups, and a machine
+  with two others is pinned to the top. The one that asks questions can run a binary stamped with an older
   version (`AGENTAPI_OLDER_BINARY`), so that it shows as older than the hub: 6.0.0 beside the
   hub's 6.1.0 in the screenshots. That one and the one that hit its usage limit first get a task
   that makes the demo act out protocol drift (`drift`), for the overview's Protocol drift card, the
@@ -171,15 +171,16 @@ device scale factor of 1.
 | [lineage.png](lineage.png) | The Lineage panel on a subagent |
 | [file-find.png](file-find.png) | The file viewer on a file found below the working directory |
 | [login-card.png](login-card.png) | A login card |
-| [hub-desktop.png](hub-desktop.png) | The hub's overview: how many need you, a tile per state, then the Limits and Spend cards |
+| [hub-desktop.png](hub-desktop.png) | The hub's overview: how many need you, the box to hand out a task, then the Inbox with what needs you |
 | [hub-desktop-dark.png](hub-desktop-dark.png) | The same overview in the dark theme |
+| [hub-assign.png](hub-assign.png) | The overview's box with a task typed in: its project, the agent suggested, what that agent was last on and its permission mode |
 | [hub-instance.png](hub-instance.png) | An agent open beside the list, its approval ready to answer, with its machine's agents in the bar |
 | [composer-favorites.png](composer-favorites.png) | An idle agent open from the hub, the composer's ☆ menu of favorites over a draft |
 | [hub-empty.png](hub-empty.png) | The guide an empty hub shows: the hub's address, the join command and a prompt for an agent on the machine, the join code masked |
 | [hub-sign-in.png](hub-sign-in.png) | Signing in to the hub, beside its picture of agents in their states |
 | [hub-push.png](hub-push.png) | The bell's menu with push on this device: Notifications and Sound, then Push to this device, Send a test and Push settings… |
 | [hub-settings-push.png](hub-settings-push.png) | Hub settings at its Push tab: this device getting finished tasks, following the pinned agents and Client work, with quiet hours, and Sign out of this browser |
-| [hub-list.png](hub-list.png) | The hub's list: two pinned agents, then two groups and Ungrouped, with every state's glyph: approval, question, login, usage limit, working, finished, idle, unreachable, stopped; and each agent's Tendyard version, one older than the hub |
+| [hub-list.png](hub-list.png) | The hub's list: a pinned machine with its two agents, then two groups and Ungrouped, with every state's glyph: approval, question, login, usage limit, working, finished, idle, unreachable, stopped; and each agent's Tendyard version, one older than the hub |
 | [hub-add.png](hub-add.png) | The Add dialog: joining a machine (the hub's address, updates from the hub, the command with a join code and a prompt for an agent, the code masked), or adding an instance by its URL and token |
 | [hub-settings-favorites.png](hub-settings-favorites.png) | Hub settings at its Favorites tab: the favorites, each with its buttons to move, edit and delete it |
 | [hub-settings-providers.png](hub-settings-providers.png) | Hub settings at its Providers tab: two providers, each with its monogram, ID and endpoint, its models, whether it has a key, its usage and its health over the last hour; one with its models' prices from OpenRouter open |
@@ -187,14 +188,15 @@ device scale factor of 1.
 | [hub-settings-machines.png](hub-settings-machines.png) | Hub settings at its Machines tab: that the hub still accepts its shared secret, which one machine uses; two machines with keys of their own, one of which reported its usage, one on the shared secret and one revoked, each with Join code and Revoke…, and New join code |
 | [hub-settings-github.png](hub-settings-github.png) | Hub settings at its GitHub tab: the hub's GitHub App, the accounts it is installed on with their repositories, and Choose repositories, App settings on GitHub, Reconnect and Disconnect |
 | [hub-settings-insights.png](hub-settings-insights.png) | Hub settings at its Insights tab: what the insights keep, what they never keep and where, with the Keep insights switch on |
-| [hub-settings-tasks.png](hub-settings-tasks.png) | Hub settings at its Tasks tab: what a task card keeps, where, what deleting one leaves, with the Keep task cards switch on |
+| [hub-settings-tasks.png](hub-settings-tasks.png) | Hub settings at its Tasks tab: what a task card keeps, where, what deleting one leaves, with the Keep task cards switch on and Let agents look tasks up off |
 | [hub-tasks.png](hub-tasks.png) | The hub's Tasks page: a card for each task of the last days with its reply, agent, machine, time and review, and one open beside the list with its reply, cost and what happened to it |
-| [hub-recent.png](hub-recent.png) | The hub's list by the agents' latest changes: the pinned agents, then one list without group headers, the most recent first, and each row's group where it has room |
-| [hub-machines.png](hub-machines.png) | The hub's list By machine in the groups: the pinned agents, then each group with a card per machine: the machine with its version and spend once, a tab per agent with its state's dot, and the picked agent below, one older than the hub |
-| [hub-machines-recent.png](hub-machines-recent.png) | The hub's list By machine in the recent order: the pinned agents, then a card per machine without group headers, the machine of the latest change first, each with the age of that change and the agent that changed last |
+| [hub-recent.png](hub-recent.png) | The hub's list by the agents' latest changes: the pinned machine, then one list without group headers, the most recent first, and each row's group where it has room |
+| [hub-machines.png](hub-machines.png) | The hub's list By machine in the groups: the pinned machine, then each group with a card per machine: the machine with its version and spend once, a tab per agent with its state's dot, and the picked agent below, one older than the hub |
+| [hub-machines-recent.png](hub-machines-recent.png) | The hub's list By machine in the recent order: the pinned machine, then a card per machine without group headers, the machine of the latest change first, each with the age of that change and the agent that changed last |
 | [hub-wrapped.png](hub-wrapped.png) | The year in review the Activity card opens: a year of the dispatch hub's seeded work, broken down by agent and project, with the dispatch's issues and pull requests |
 | [hub-agent-filter.png](hub-agent-filter.png) | The hub's list filtered by agent and state: Claude Code and Codex, those that need you |
-| [hub-phone.png](hub-phone.png) | The hub's list on a phone: the pinned agents, then the groups |
+| [hub-phone.png](hub-phone.png) | The hub's list on a phone: the Inbox bar, the pinned machine, then the groups |
+| [hub-phone-inbox.png](hub-phone-inbox.png) | The Inbox on a phone: the box to hand out a task, then what needs you, a request with its buttons first |
 | [hub-phone-menu.png](hub-phone-menu.png) | A row's menu on a phone: Pin to top, its group, a new one, and Forget |
 | [hub-muted.png](hub-muted.png) | The list on a phone with an agent's login wait muted |
 | [hub-limits.png](hub-limits.png) | The overview's Limits card: three subscription accounts, the closest to a limit first, one opened to its limits' lines over the last 14 days, and a stale one dimmed |

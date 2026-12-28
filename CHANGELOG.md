@@ -1,5 +1,31 @@
 # Changelog
 
+## Unreleased
+
+### Upgrading
+
+- Pins are by machine. The machine of each agent you pinned is pinned after the update, with all its
+  agents.
+
+### Features
+
+- Inbox: the hub's overview starts with what waits for you on every machine. Answer an approval, a
+  question or a plan in place; accept a finished task, send it back with what should change, or mark
+  it seen. On a phone, the Inbox bar above the list opens it as a page.
+- Hand out a task from the hub: type it, and the hub suggests an idle agent in the project it names (a
+  group, or a machine), with its last task and permission mode. Nothing is sent until you press Send.
+- Agents can look earlier tasks up: `agentapi mcp`, an MCP server with `search_tasks`, `get_task` and
+  `list_agents`, reads the hub's task cards with the machine's own key. Off by default, since every
+  joined machine can then read the cards of all the others: Hub settings → Tasks turns it on and has
+  the commands to add it to Claude Code and Codex. API: `POST /api/agents/query`, and `agents` in
+  `PUT /api/tasks/settings`.
+- Pin a whole machine with all its agents, instead of one agent.
+- The hub's list folds away agents at rest: stopped for a day, or idle or muted for three.
+
+### Internal
+
+- New packages `lib/hubmcp` and `cmd/mcp`.
+
 ## v6.6.0
 
 ### Upgrading

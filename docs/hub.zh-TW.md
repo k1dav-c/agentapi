@@ -7,6 +7,7 @@ hub 把跨主機的 agent 監看、請求回覆與 GitHub issue 派工集中到�
 
 - **連接主機：**每台工作主機加入一次，讓實例向 hub 回報。
 - **監看工作：**清單與總覽顯示狀態、用量、花費，優先列出需要你處理的事。
+- **就地處理：**收件匣集中所有主機上等你的事，可以直接回覆；輸入框可以把新任務交給閒置的 agent。
 - **介入處理：**從桌面或手機開啟實例的聊天介面，傳送訊息或回答請求。
 - **交辦 issue：**Launcher 在工作主機啟動 issue job，Issues 頁追蹤進度。
 
@@ -236,14 +237,13 @@ hub 沒有回應時（它停了，或它前面的 proxy 回了錯誤頁），頁
 
 ### 總覽顯示待處理事項與工作分布
 
-![總覽：需要你處理的數量、每種狀態一格，接著是列出三個帳號的 Limits 卡片和 Spend 卡片](screenshots/hub-desktop.png)
+![總覽：需要你處理的數量、交辦任務的輸入框，接著是列出待處理事項的收件匣](screenshots/hub-desktop.png)
 
-沒有開啟任何 agent 時，右側會顯示有幾個 agent 需要你、各自為了什麼。每種狀態一格（需要你、工作中、
-已完成未讀、離線），點一下就會依該狀態篩選清單，已選的 agent 種類不變（見[下方](#清單)）。下方每個需要你的 agent 各有一張卡片，寫出它在等什麼（核准
-的指令、提問、登入、用量限制）和等了多久，並有 **Answer** 或 **Open** 按鈕。hub 的[備份](#儲存備份與降版)失敗時，
-標題下方會有一行琥珀色文字說明，並附上原因。工作中的 agent 會顯示
-提示和已經跑了多久；你還沒看過的已完成 agent 會顯示標題。狀態格和這些卡片之間是[用量上限](#用量上限)、[花費](#花費)、
-[Token 用量](#token-用量)、[供應商用量](#供應商用量)、[工作時間](#工作時間)、[活動](#活動)和[趨勢](#趨勢)卡片；最下方的[版本](#版本)卡片
+沒有開啟任何 agent 時，右側會顯示有幾個 agent 需要你。標題下方是[交辦任務](#交辦任務)的輸入框和列出待處理事項的
+[收件匣](#收件匣)；hub 的[備份](#儲存備份與降版)失敗時，輸入框上方會有一行琥珀色文字說明，並附上原因。接著每種狀態一格
+（需要你、工作中、已完成未讀、離線），點一下就會依該狀態篩選清單，已選的 agent 種類不變（見[下方](#清單)）。
+再來是[用量上限](#用量上限)、[花費](#花費)、[Token 用量](#token-用量)、[供應商用量](#供應商用量)、[工作時間](#工作時間)、
+[活動](#活動)和[趨勢](#趨勢)卡片，然後是工作中的 agent，附上提示和已經跑了多久；最下方的[版本](#版本)卡片
 統計各 agent 執行的 Tendyard 版本。點卡片標題前的箭頭可以把卡片收合成一行，只留 7 天的數字（活動卡片
 留一年的，趨勢卡片留所選區間的）；瀏覽器會記得你收合了哪些卡片。
 
@@ -252,6 +252,42 @@ hub 沒有回應時（它停了，或它前面的 proxy 回了錯誤頁），頁
 它時才讀取。6.2 之前的 hub 不會通知，卡片就和以前一樣定時讀取。
 
 ![深色主題的總覽](screenshots/hub-desktop-dark.png)
+
+<a id="收件匣"></a>
+
+### 收件匣可以就地處理等你的事
+
+收件匣涵蓋所有主機，分成兩部分：
+
+- **Needs you：**沒有你就無法繼續的 agent，等最久的在前。核准、提問和計畫會完整顯示，可以直接在這裡回覆，和在聊天
+  介面裡一樣；同一個 agent 的下一個請求會接著出現。需要登入、碰到用量上限或 agent 已結束時，會說明發生什麼事，按
+  **Open** 到它的聊天介面處理。
+- **Finished since you looked：**結束後你還沒看過的任務，最新的在前，各自列出你的要求、回覆的開頭（或錯誤）和花費。
+  **Accept** 會把這個評價記在[任務卡片](#任務)上。**Needs redo** 會問你要改什麼，把內容當成下一則訊息送給 agent，
+  同時寫進卡片的備註。**Mark seen** 只把它移出收件匣。三者都會把任務標成已讀，各處同步，和開啟它一樣。
+
+沒有事情等你時，這一區不會出現；[靜音](#靜音)的 agent 也不會列入。回覆的開頭、花費和 **Accept** 都來自任務卡片，
+所以實例要是 Tendyard 6.6 以上，任務卡片也要開著。
+
+在手機上，清單上方的 **Inbox** 列會顯示有幾件事在等，點一下就以整頁開啟收件匣：
+
+![手機上的收件匣：交辦任務的輸入框，接著是一個附有按鈕的核准請求](screenshots/hub-phone-inbox.png)
+
+<a id="交辦任務"></a>
+
+### 交辦任務不必先找 agent
+
+![在輸入框打好的任務，附上專案、建議的 agent、它上次做的事和權限模式](screenshots/hub-assign.png)
+
+在總覽最上方的輸入框寫下要做的事；手機上則在收件匣最上方。專案就是[群組](#群組)，沒有分組的 agent 則以主機為專案。
+輸入框會選內容裡提到的專案，沒提到就用你上次選的，也可以自己改選。接著從專案裡建議一個 agent：閒置的優先，再來是
+已完成未讀的，最後是工作中的；用量上限已用超過 90% 的排在其他 agent 後面，條件相同時，最近工作過的優先。正在等你、
+已停止或連不到的 agent 不會列出。
+
+送出之前，輸入框會寫明交給哪個 agent、在哪台主機、閒置多久、上次在做什麼，以及它的
+[權限模式](chat-ui.zh-TW.md#權限模式)，也可以改選別的 agent。要等讀到權限模式，**Send** 才能按。
+工作中的 agent 會把任務排進佇列（按鈕顯示 **Queue**）。勾選 **In a new conversation** 可以從新對話開始，原本的對話留在
+[先前的工作階段](agents.zh-TW.md#先前的工作階段)。按 `Ctrl+Enter`（`⌘+Enter`）送出。你沒按送出，就不會送出任何內容。
 
 ### 用量上限
 
@@ -591,12 +627,12 @@ Tendyard 無法更新那個 CLI）。
 
 ### 清單提供各 agent 的狀態與操作
 
-![清單會顯示的每種狀態，最上方是兩個釘選的 agent](screenshots/hub-list.png)
+![清單會顯示的每種狀態，最上方是釘選的主機](screenshots/hub-list.png)
 
 每一列顯示 agent 的名稱（`--name`，預設為工作目錄名稱）和 Tendyard 版本（見[版本](#版本)）、它在等
 什麼或在做什麼、多久以前、agent 和主機；也會顯示不是空的佇列、最近 24 小時的花費和工作時間（見
 [花費](#花費)、[工作時間](#工作時間)），以及超過 60% 的用量限制。Tendyard 正在更新或更新失敗時，
-會另起一行顯示（見[從 hub 更新](#從-hub-更新)）。[釘選](#釘選)的 agent 排在最前面，順序由你決定。同一個
+會另起一行顯示（見[從 hub 更新](#從-hub-更新)）。[釘選](#釘選)的主機排在最前面，順序由你決定。同一個
 [群組](#群組)內，各列依下表的狀態順序排列，同狀態再依名稱排序；改用[最近變動](#最近變動)時，
 則先排有過任務的，再依各列最近一次變動排序；打開[依主機](#依主機)時，兩種排序都會把同一台主機的 agent 放在一起。
 每種狀態都有自己的形狀，不靠顏色也看得出來：
@@ -635,12 +671,21 @@ Tendyard 無法更新那個 CLI）。
 每一列的狀態由 hub 判斷。hub 更新後仍開著的舊頁面，遇到不認得的狀態會顯示 Unknown 和問號；重新整理
 頁面即可。
 
+<a id="閒置與已停止"></a>
+
+### 久沒動靜的 agent 會收起來
+
+一段時間沒有新動靜的 agent 會移到清單最後的 **Idle and stopped** 區，這一區預設收合：停止滿一天的，以及閒置或
+[靜音](#靜音)滿三天的。點標題可以展開，瀏覽器會記住。只要有任何變動，agent 就會回到原本的位置。打開
+[依主機](#依主機)時，主機上的 agent 全都沒動靜，才會整台移過去。[釘選](#釘選)的主機不會移過去；篩選或搜尋時，
+符合的 agent 不論在哪一區都會顯示。
+
 ### 群組
 
 ![手機上一列的選單：Pin to top、群組、新群組和 Forget](screenshots/hub-phone-menu.png)
 
 可以依客戶、專案或主機，把實例分成自己的群組。每一列最後的 **⋯** 可以把實例移到某個群組、
-**New group…**（新群組）或 **No group**（不分組）。同一個選單也能釘選（見[釘選的 agent 會留在清單最上方](#釘選)）、靜音
+**New group…**（新群組）或 **No group**（不分組）。同一個選單也能釘選（見[釘選的主機會留在清單最上方](#釘選)）、靜音
 （見[靜音會隱藏提醒，直到 agent 等待的事改變](#靜音)）、更新 Tendyard（見[從 hub 更新](#從-hub-更新)），以及移除已停止的實例
 （見[用網址加入實例，移除不再需要的項目](#加入與移除實例)）。群組保存在 hub 上，所以手機和桌面看到的一樣；實例自己的
 事件不會改動它所屬的群組。hub 拒絕或沒收到的變更（群組、釘選、靜音、移除）不會生效，並以通知
@@ -707,26 +752,29 @@ agent 所屬的群組和它最近一次變動的時間，和最近變動的各�
 但不會開啟，按 `Enter` 才開啟。焦點在分頁上時，← 和 →（以及 `Home`、`End`）在分頁之間移動，按 `Enter`
 開啟。
 
-兩種排序下，[釘選](#釘選)的 agent 都在最上方各自占一列，沒有回報主機的 agent 也自己占一列。篩選和搜尋
+兩種排序下，[釘選](#釘選)的主機都以卡片排在最上方，沒有回報主機的 agent 則自己占一列。篩選和搜尋
 套用在每個 agent 上：卡片只為符合的 agent 顯示分頁，一個都不符合時整張卡片就不顯示；搜尋也會比對主機
 名稱。只有一個 agent 的主機就只有一個分頁。區段標題算的是 agent 數量，不是主機數量。關掉
-**By machine** 時，兩種排序都是每個 agent 一列。
+**By machine** 時，釘選的主機以下，兩種排序都是每個 agent 一列。
 
 <a id="釘選"></a>
 
-### 釘選的 agent 會留在清單最上方
+### 釘選的主機會留在清單最上方
 
-在一列的 **⋯** 選單選 **Pin to top**，就會把這個 agent 固定在清單最上方的 **Pinned** 區，每種排序
-都一樣。新釘選的排在最後。同一個選單的 **Move up**、**Move down** 會讓它越過清單上顯示的上一個或
-下一個釘選 agent，**Unpin** 則取消釘選。按 `p` 可以釘選或取消釘選焦點所在的那一列。
+在 agent 的 **⋯** 選單選 **Pin machine to top**，就會把它的主機連同上面所有的 agent 固定在清單最上方的
+**Pinned** 區，每種排序都一樣；[主機卡片](#依主機)上的圖釘按鈕也有同樣的作用。之後在這台主機上啟動的 agent
+會一起釘選。新釘選的排在最後。同一個選單的 **Move up**、**Move down** 會讓主機越過清單上顯示的上一台或
+下一台釘選主機，**Unpin machine** 則取消釘選。按 `p` 可以釘選或取消釘選焦點所在那一列的主機。沒有回報
+主機的 agent 則單獨釘選。
 
-釘選的 agent 只出現在這一區，不會在它的群組、它主機的卡片或下方最近變動的清單裡重複出現；打開[依主機](#依主機)
-時也各自占一列。這一列的名稱後面有圖釘圖示，有空間時也會標出所屬的群組。
-這一區的標題顯示 agent 數量和需要你處理的數量，也能像群組一樣收合。下方其餘的部分也會加上標題：各個群組和 **Ungrouped**，或是 **Recent changes**。篩選和搜尋對釘選的 agent
-同樣有效：不符合的會隱藏，一個都不剩時，這一區就會消失。
+釘選的主機只出現在這一區，不會在 agent 的群組或下方最近變動的清單裡重複出現。有好幾個 agent 的主機會顯示成
+一張卡片，每個 agent 一個分頁，[依主機](#依主機)關掉時也一樣；只有一個 agent 的主機這時是一列，名稱後面有圖釘圖示。
+兩者都會標出 agent 所屬的群組。這一區的標題顯示 agent 數量和需要你處理的數量，也能像群組一樣收合。下方其餘的部分也會加上標題：
+各個群組和 **Ungrouped**，或是 **Recent changes**。篩選和搜尋對釘選的主機同樣有效：不符合的 agent 會隱藏，一個都不剩時，這一區就會消失。
 
 釘選和群組一樣保存在 hub 上，所以每個瀏覽器看到的釘選和順序都相同。釘選、取消釘選和調整順序都不算
-[最近變動](#最近變動)。移除 agent 時，釘選會一起刪除。
+[最近變動](#最近變動)。移除主機上最後一個 agent 時，釘選會一起刪除。6.7 之前的 hub 是逐一釘選 agent：更新後，
+原本釘選的 agent 所在的主機會變成釘選。
 
 <a id="靜音"></a>
 
@@ -1025,11 +1073,40 @@ PR 合併或關閉時，hub 留言列出這個 job 的花費：各次 run、任�
 等 hub 恢復回應再送，實例重新啟動過也一樣。實例停止時做到一半的任務會以失敗送出，附上當時已有的回覆。
 實例升級到 6.6 之前的任務，以及你恢復的舊工作階段裡的任務，都不會送出。
 
-![hub 設定的 Tasks 分頁：卡片會保留什麼、存在哪裡、刪除後留下什麼，以及開啟中的 Keep task cards 開關](screenshots/hub-settings-tasks.png)
+![hub 設定的 Tasks 分頁：卡片會保留什麼、存在哪裡、刪除後留下什麼，開啟中的 Keep task cards，以及關閉中的 Let agents look tasks up](screenshots/hub-settings-tasks.png)
 
 卡片保留你的訊息的前 1 KiB 和回覆的前 64 KiB，所以 hub 的資料庫和備份裡會有你和 agent 寫的內容。登入 hub 的人
-都看得到，內容不會送到其他地方。這個功能預設開啟；在 hub 設定的 **Tasks** 可以關閉：hub 不再收新的卡片，實例也停止
+都看得到；除非你[讓 agent 查詢任務](#讓-agent-查詢任務)，內容不會送到其他地方。這個功能預設開啟；在 hub 設定的 **Tasks** 可以關閉：hub 不再收新的卡片，實例也停止
 傳送，已有的卡片會留到你刪除為止。hub 和實例都要是 Tendyard 6.6 以上。
+
+<a id="讓-agent-查詢任務"></a>
+
+### agent 可以查詢過去的任務
+
+agent 可以自己搜尋任務卡片，所以你可以直接說「照上週在 billing-service 的做法」，不必複製任何內容。查詢透過
+[`agentapi mcp`](cli.zh-TW.md#agentapi-mcp) 這個唯讀的 MCP server：
+
+| 工具 | agent 會拿到 |
+| --- | --- |
+| `search_tasks` | 符合關鍵字或狀態的任務，一次 20 個：要求、回覆的開頭、agent、主機、花費和你的評價 |
+| `get_task` | 一個任務，含回覆的前 16 KiB、錯誤和經過 |
+| `list_agents` | 所有 agent：名稱、主機、目錄、群組、狀態和上次在做的事 |
+
+這個功能預設關閉，因為開啟後，每台已加入的主機都能讀到其他主機的卡片。開啟方式：
+
+1. 在 hub 設定的 **Tasks** 打開 **Let agents look tasks up**。
+2. 在要使用的每台主機上，替你用的 agent 加入這個 server，做一次就好：
+
+   ```bash
+   claude mcp add --scope user tendyard -- agentapi mcp
+   codex mcp add tendyard -- agentapi mcp
+   ```
+
+3. 重新啟動 agent。
+
+主機以[自己的金鑰](#主機)查詢：仍以共用 secret 簽章的主機會被拒絕，要[重新加入](#讓主機改用自己的金鑰)才行。刪除的卡片
+查不到；關掉開關，所有主機會立刻停用。查到的內容是使用者和 agent 寫的文字，server 會告訴 agent 把它當成資料，不要當成
+指令；但和 agent 讀到的任何文字一樣，仍有可能誤導它。
 
 <a id="快捷鍵與通知"></a>
 
@@ -1043,7 +1120,7 @@ PR 合併或關閉時，hub 留言列出這個 job 的花費：各次 run、任�
 | `j`、`k`（或方向鍵） | 在各列之間移動（[依主機](#依主機)時是在卡片之間） |
 | ←、→ | [依主機](#依主機)時：換成卡片的其他 agent |
 | `Enter` | 開啟該列 |
-| `p` | 釘選或取消釘選該列（見[釘選的 agent 會留在清單最上方](#釘選)） |
+| `p` | 釘選或取消釘選該列的主機（見[釘選的主機會留在清單最上方](#釘選)） |
 | `Esc` | 清除搜尋，或往回一層：從 Issues 開啟的 agent 回到 Issues，再回到總覽 |
 
 在桌面上，拖曳清單的邊緣，或把焦點移到邊緣再按 ← 或 →，可以調整清單的寬度；每個瀏覽器各自記住
@@ -1100,7 +1177,7 @@ agent 開始需要你 5 秒後，hub 才推播，而且那時它還在等才送�
 - **Finished tasks**：除了需要你的事，每個完成的任務也送一則。
 - **Issues**：[issue](#issues) 的 PR 開出時，以及它的 job 失敗或完成時，各送一則。點通知會在 Issues
   開啟那個 issue。
-- **Agents**：要收哪些群組的 agent，**Pinned** 是釘選的 agent，**Ungrouped** 是沒有群組的；都沒選時，
+- **Agents**：要收哪些群組的 agent，**Pinned** 是釘選主機上的 agent，**Ungrouped** 是沒有群組的；都沒選時，
   收所有 agent。已經沒有 agent 的群組（改了名或清空了）不算數，所以只剩這種群組的裝置，又會收所有
   agent。Issues 的推播不受它影響。
 - **Quiet hours**：一天中的一段時間，這段時間不推播到這台裝置，時區是開啟時瀏覽器的時區。落在這段時間的
@@ -1482,12 +1559,12 @@ Tendyard 也拿到原樣的 `{ip}`，由它們自己填入。`join` 透過登記
 | `POST /api/session` | `{"token": …}` 登入並設定 session cookie |
 | `DELETE /api/session` | 登出；帶著 `{"endpoint"}`（瀏覽器的推播 endpoint）時，hub 也會停止[推播](#推播)到它 |
 | `POST /api/session/revoke-all` | [登出所有瀏覽器](#sign-out-everywhere)，包括呼叫者，並停止推播到這些 session 續期的裝置：`{"authenticated", "ended_devices"}`（只有以 bearer token 帶 hub token 的呼叫者 `authenticated` 仍是 true，bearer token 照常有效）。`--no-token` 的 hub 回 409 |
-| `GET /api/instances` | 所有實例：各自是誰、摘要、連線、列表上顯示的狀態（`state`：`needs-you`、`working`、`unread`、`idle`、`muted`、`connecting`、`unreachable` 或 `stopped`）、這一列顯示的內容最近一次變動的時間（`changed_at`，RFC 3339；見[最近變動](#最近變動)），在釘選的實例中排第幾（`pin`，從 1 開始；沒有釘選就沒有這個欄位），以及 hub 看到它工作了多久（`work`：已結束區段在回應當下的 `last_24h_seconds` 和 `last_7d_seconds`，工作中時另有 `working_since`；見[工作時間](#工作時間)）；另外附上 hub 自己的版本（`hub_version`） |
+| `GET /api/instances` | 所有實例：各自是誰、摘要、連線、列表上顯示的狀態（`state`：`needs-you`、`working`、`unread`、`idle`、`muted`、`connecting`、`unreachable` 或 `stopped`）、這一列顯示的內容最近一次變動的時間（`changed_at`，RFC 3339；見[最近變動](#最近變動)），它的主機在釘選的主機中排第幾（`pin`，從 1 開始，同一台主機的實例都相同；沒有釘選就沒有這個欄位），以及 hub 看到它工作了多久（`work`：已結束區段在回應當下的 `last_24h_seconds` 和 `last_7d_seconds`，工作中時另有 `working_since`；見[工作時間](#工作時間)）；另外附上 hub 自己的版本（`hub_version`） |
 | `POST /api/instances` | `{"url": …, "token": …}` 以網址加入實例 |
-| `PATCH /api/instances/{id}` | `{"group": …}` 把實例放進群組，`""` 為不分組；`{"muted": true}` 把它目前在等的事靜音到改變為止（沒有在等時回 409），`false` 結束靜音；`{"pinned": true}` 把它釘選在已釘選的實例後面，`false` 取消釘選 |
-| `DELETE /api/instances/{id}` | 移除實例，釘選也一併刪除 |
-| `POST /api/instances/forget` | `{"ids": […]}` 一次移除清單中此刻 `state` 為 `stopped` 的實例，釘選也一併刪除；回應列出實際移除的實例（`{"ids": […]}`）。沒有停止或 hub 沒有的實例維持原狀。每移除一個就送出一次 `removed` 事件 |
-| `PUT /api/pins` | `{"ids": […]}` 由上而下排定釘選實例的順序。必須列出每個釘選的實例各一次，不能有其他實例；不符合時回 409，並在 `ids` 附上目前釘選實例的順序，例如這段期間有人釘選、取消釘選或移除了實例；hub 沒有的實例回 404 |
+| `PATCH /api/instances/{id}` | `{"group": …}` 把實例放進群組，`""` 為不分組；`{"muted": true}` 把它目前在等的事靜音到改變為止（沒有在等時回 409），`false` 結束靜音；`{"pinned": true}` 把它的主機連同所有實例釘選在已釘選的主機後面，`false` 取消釘選 |
+| `DELETE /api/instances/{id}` | 移除實例；釘選主機的最後一個實例移除時，釘選也一併刪除 |
+| `POST /api/instances/forget` | `{"ids": […]}` 一次移除清單中此刻 `state` 為 `stopped` 的實例；回應列出實際移除的實例（`{"ids": […]}`）。沒有停止或 hub 沒有的實例維持原狀。每移除一個就送出一次 `removed` 事件 |
+| `PUT /api/pins` | `{"ids": […]}` 由上而下排定釘選主機的順序，每台主機以它的一個或多個實例表示。必須列出每台釘選的主機，不能有其他主機；不符合時回 409，並在 `ids` 附上目前釘選實例的順序，例如這段期間有人釘選、取消釘選或移除了實例；hub 沒有的實例回 404 |
 | `GET /api/favorites` | [我的最愛](#我的最愛)，依排列順序：`{"favorites": [{"id", "title", "text"}, …]}`；沒有標題的項目沒有 `title` |
 | `PUT /api/favorites` | `{"favorites": […]}` 依這個順序整份取代。最多 100 項；標題最多 100 字、只能一行；內容不能空白，最多 20,000 字；ID 為 1 到 64 個英文字母、數字、`-` 或 `_`，不能重複。沒有 ID 的項目由 hub 指定一個；回應是 hub 保存後的清單。hub 不接受的清單回 400，什麼都不改 |
 | `GET /api/providers` | [模型供應商](#模型供應商)，不含金鑰，以及清單的 revision：`{"revision", "providers": [{"id", "name", "base_url", "anthropic_base_url", "models": [{"id", "name"}], "has_key", "openrouter", "model_prices"}, …], "prices"}`。revision 是不透明的 token。`openrouter` 是替各模型選的價格，以模型 ID 為鍵：OpenRouter 模型 ID，或 `none`。`model_prices` 列出每個模型（有定義的模型，否則是供應商在上次更新時列出的，再加上有選價格的）：`{"model", "name", "choice", "openrouter", "openrouter_name", "price"}`，`choice` 是 `auto`、`chosen` 或 `none`，`price` 是 `{"input", "output", "cache_read", "cache_write", "source"}`，單位是每百萬 token 的美元，沒有價格時省略。`prices` 是 `{"enabled", "fetched_at", "models", "error"}`：hub 是否查價格、上次取得 OpenRouter 清單的時間、清單有幾個模型，以及上次失敗的原因 |
@@ -1513,11 +1590,12 @@ Tendyard 也拿到原樣的 `{ip}`，由它們自己填入。`join` 透過登記
 | `GET /api/insights?range=&format=` | `range`（`7d`、`30d` 或 `90d`，含今天在內的最近幾天，UTC；預設 `30d`）的[使用情形](#使用情形)：`{"enabled", "range", "from", "to", "total", "devices", "framing", "features": [{"name", "surface", "count", "phone", "desktop"}], "unused": [{"name", "surface"}], "funnels": [{"dialog", "opened", "done", "cancelled", "failed"}], "waits": [{"kind", "by", "count", "p50_ms", "p90_ms", "approve", "deny", "answer", "cancel"}], "errors": [{"name", "surface", "variant", "error", "count"}], "friction": [{"name", "variant", "error", "count"}]}`。`format=csv` 以 CSV 回傳這段期間的每一列：`date`、`event`、`surface`、`device`、`framed`、`agent`、`result`、`variant`、`error`、`count`、`sum_ms`、`p50_ms`、`p90_ms`。不接受的期間或格式回 400 |
 | `POST /api/insights` | hub 頁面的事件：`{"events": [{"name", "device", "variant", "result", "error", "agent"}, …]}`，最多 200 筆，每筆都必須是清單裡的事件，且只帶它允許的內容；回應 `{"enabled"}`，關閉時為 false（事件已丟棄）。清單以外的事件、屬性或值，或不認得的欄位，回 400 |
 | `PUT /api/insights/settings` | `{"enabled"}` 開啟或關閉使用情形；回應 `{"enabled", "time"}` |
-| `GET /api/tasks?q=&status=&instance=&limit=&offset=` | [任務卡片](#任務)，最近開始的在前：`{"enabled", "tasks", "has_more"}`。`q` 是要找的詞，每個都要符合（最多 200 個字元）；`status` 是 `running`、`completed`、`failed` 或 `limited`；`instance` 是實例的 ID；`limit` 為 1 到 100（預設 50）。每個任務有 `id`、`instance`、`instance_name`、`machine`、`agent`、`directory`、`session_id`、`session_name`、`message_id`、`status`（實例已不在執行它時有 `gone`）、`started_at`、`ended_at`、`prompt`、回覆的節錄 `excerpt`、`errors`、`cost` 和 `review` |
+| `GET /api/tasks?q=&status=&instance=&limit=&offset=` | [任務卡片](#任務)，最近開始的在前：`{"enabled", "agents", "tasks", "has_more"}`，`agents` 表示 [agent 能不能查詢](#讓-agent-查詢任務)。`q` 是要找的詞，每個都要符合（最多 200 個字元）；`status` 是 `running`、`completed`、`failed` 或 `limited`；`instance` 是實例的 ID；`limit` 為 1 到 100（預設 50）。每個任務有 `id`、`instance`、`instance_name`、`machine`、`agent`、`directory`、`session_id`、`session_name`、`message_id`、`status`（實例已不在執行它時有 `gone`）、`started_at`、`ended_at`、`prompt`、回覆的節錄 `excerpt`、`errors`、`cost` 和 `review` |
 | `GET /api/tasks/{id}` | 完整的卡片：清單有的欄位，加上 `reply`、回覆更長時的 `reply_cut`，以及 `events`，每筆是 `{"at", "action", "actor"}`。hub 沒有的卡片回 404 |
 | `POST /api/tasks/{id}/review` | `{"verdict", "note"}`，`verdict` 是 `accepted`、`redo` 或 `abandoned`，`""` 則取消評價；備註最多 2,000 個字元。回應卡片 |
 | `DELETE /api/tasks/{id}` | 清空卡片；回應剩下的內容，含 `deleted_at` |
-| `PUT /api/tasks/settings` | `{"enabled"}` 決定 hub 是否保留新的卡片；回應 `{"enabled", "time"}` |
+| `PUT /api/tasks/settings` | `{"enabled"}` 決定 hub 是否保留新的卡片，`{"agents"}` 決定 [agent 能不能查詢](#讓-agent-查詢任務)；沒給的維持不變。回應 `{"enabled", "agents", "time"}` |
+| `POST /api/agents/query` | [`agentapi mcp`](cli.zh-TW.md#agentapi-mcp) 的查詢：`{"machine", "tool"}`，`tool` 是 `search_tasks`（`query`、`status`、`offset`）、`get_task`（`id`）或 `list_agents`，以主機自己的金鑰簽章，不需要登入。回應多張卡片、一張卡片或 `{"agents"}`；簽章錯誤回 401，使用共用 secret 或不開放 agent 查詢時回 403，已刪除的卡片回 410 |
 | `GET /api/usage/machines` | 每台主機的 launcher 最近一次的回報（見[花費](#花費)）：`{"machines": [{"machine", "reported_at", "scopes": [{"scope", "agent", "directory", "outside", "day_usd", "week_usd", "day_tokens", "week_tokens"}, …]}, …]}`，只列最近 15 分鐘內回報、且最近 7 天有花費或 token 的 scope；`outside` 表示從沒有 Tendyard 實例回報過的 scope |
 | `POST /api/usage/report` | launcher 的用量回報，用它的主機自己的金鑰簽章（不接受共用密鑰），不需要登入：`{"machine", "scopes": [{"scope", "agent", "directory", "day_usd", "week_usd", "day_tokens", "week_tokens", "hours", "days"}, …]}`，`hours` 和摘要的 `spend.hours` 相同（48 個），`days` 和 `GET /spend/history` 的相同。hub 以 `from` 要求時，scope 的 `days` 會附上 `days_from`。回傳 `{"backfill": [{"scope", "from", "before"}, …], "refused": [scope, …]}`：hub 想要 `before` 之前那些日子的 scope（有 `from` 時，是從它開始那些小時的日子：hub 漏掉的小時），以及 hub 記在其他主機下的 scope。簽章不是所指主機的回 401，共用密鑰回 403，重送的副本回 409 |
 | `GET /api/push` | hub 的[推播](#推播)金鑰，瀏覽器以它訂閱：`{"public_key"}`（VAPID，base64url） |

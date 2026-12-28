@@ -7,6 +7,7 @@ GitHub issues. Run it from the same binary with `agentapi hub serve`.
 
 - **Connect machines:** join each worker once so its instances report to the hub.
 - **Monitor work:** the list and overview show status, usage, spend and what needs you first.
+- **Settle:** the Inbox has what waits for you on every machine, answered in place, and a box hands a new task to an idle agent.
 - **Intervene:** open an instance in the chat to send messages or answer requests on a desktop or phone.
 - **Dispatch issues:** launchers start issue jobs on workers, and the Issues page tracks their progress.
 
@@ -263,17 +264,16 @@ the token.
 
 ### The overview shows what needs attention and where work runs
 
-![The overview: how many need you, a tile per state, then the Limits card with three accounts and the Spend card](screenshots/hub-desktop.png)
+![The overview: how many need you, the box to hand out a task, then the Inbox with what needs you](screenshots/hub-desktop.png)
 
-With no agent open, the right side says how many agents need you and why. A tile per state (need
-you, working, finished unseen, offline) counts them; pick one to filter the list by that state,
-keeping the agents picked ([below](#the-list)). Below, a card per
-agent that needs you names what it waits for (the approval's command, the question, the login, the
-usage limit) and since when, with **Answer** or **Open**. While the hub's
-[backups](#storage-backup-and-downgrade) fail, an amber line under the heading says so, and why. Running agents show their prompt and how
-long they've run; finished ones you haven't seen show their title. Between the tiles and these cards
-are the [Limits](#usage-limits), [Spend](#spend), [Tokens](#token-usage), [Providers](#provider-usage), [Work time](#work-time),
-[Activity](#activity) and [Trends](#trends) cards; at the bottom, the [Versions](#versions) card counts the Tendyard versions the agents run.
+With no agent open, the right side says how many agents need you. Below the heading are the box that
+[hands out a task](#handing-out-a-task) and the [Inbox](#inbox), with what waits for you; while the
+hub's [backups](#storage-backup-and-downgrade) fail, an amber line above them says so, and why. Then a
+tile per state (need you, working, finished unseen, offline) counts the agents; pick one to filter the
+list by that state, keeping the agents picked ([below](#the-list)). The
+[Limits](#usage-limits), [Spend](#spend), [Tokens](#token-usage), [Providers](#provider-usage), [Work time](#work-time),
+[Activity](#activity) and [Trends](#trends) cards follow, then the running agents with their prompt and
+how long they've run; at the bottom, the [Versions](#versions) card counts the Tendyard versions the agents run.
 The chevron before a card's title folds the card to its title and its 7 days' figure (Activity's:
 the year's; Trends': its range's); the browser remembers which cards you folded.
 
@@ -283,6 +283,49 @@ and the cards that show them read them again. A page in a background tab reads t
 back to it. With a hub before 6.2, which doesn't tell, the cards read on a timer as before.
 
 ![The overview in the dark theme](screenshots/hub-desktop-dark.png)
+
+<a id="inbox"></a>
+
+### The Inbox settles what waits for you in place
+
+The Inbox has two parts, across every machine:
+
+- **Needs you:** the agents that can't go on without you, the longest waiting first. An approval, a
+  question or a plan shows whole, and you answer it there, as you would in the chat; the next request
+  of the same agent follows. A login, a usage limit or an agent that exited says what happened, with
+  **Open** to go to its chat.
+- **Finished since you looked:** the tasks that ended unseen, the latest first, each with what you
+  asked, the start of the reply (or the error) and the cost. **Accept** keeps that verdict on its
+  [task card](#tasks). **Needs redo** asks what should change and sends it to the agent as your next
+  message, with the same text as the card's note. **Mark seen** only takes it out. All three mark
+  the task read everywhere, as opening it does.
+
+Nothing shows while nothing waits. A [muted](#muting) agent stays out. The start of the reply, the cost
+and **Accept** come from the task card, so they need Tendyard 6.6 on the instance and the cards on.
+
+On a phone, the **Inbox** bar above the list says how many wait and opens the Inbox as a page:
+
+![The Inbox on a phone: the box to hand out a task, then an approval with its buttons](screenshots/hub-phone-inbox.png)
+
+<a id="handing-out-a-task"></a>
+
+### Hand out a task without looking for an agent
+
+![A task typed in the box, with its project, the agent suggested, what that agent did last and its permission mode](screenshots/hub-assign.png)
+
+Type what should be done in the box at the top of the overview, or of the Inbox on a phone. A project
+is a [group](#groups), or the machine for agents in none: the box picks the one your text names, else the
+one you used last, and you can pick another. It then suggests one of the project's agents: an idle one
+first, then one that finished unseen, then a working one; one past 90% of a usage limit comes after the
+others, and among equals the one that worked last comes first. Agents that wait for you, stopped or
+can't be reached aren't offered.
+
+Before you send, the box says which agent gets it, on which machine, how long it has been idle, what it
+was last on and its [permission mode](chat-ui.md#permission-mode), and you can pick another
+agent. **Send** waits until the mode is known. A working agent gets the task in its queue (**Queue**).
+Tick **In a new conversation** to start it afresh; the conversation it had stays in its
+[earlier sessions](agents.md#earlier-sessions). `Ctrl+Enter` (`⌘+Enter`) sends. Nothing goes out
+without you pressing it.
 
 ### Usage limits
 
@@ -694,14 +737,14 @@ update (updates off on their machine, or a CLI Tendyard can't update).
 
 ### The list exposes each agent’s state and actions
 
-![Every state the list shows, below two pinned agents](screenshots/hub-list.png)
+![Every state the list shows, below the pinned machines](screenshots/hub-list.png)
 
 Each row shows the agent's name (`--name`, by default its working directory's name) and Tendyard
 version ([Versions](#versions)), what it waits for or does, how long ago, the agent and the machine;
 a queue that isn't empty, what the agent spent and how long it worked in the last 24 hours
 ([Spend](#spend), [Work time](#work-time)) and a usage limit above 60% join them. A Tendyard instance
 update under way, or one that failed, gets a line of its own
-([Updating from the hub](#updating-from-the-hub)). [Pinned](#pinning) agents come first, in your
+([Updating from the hub](#updating-from-the-hub)). [Pinned](#pinning) machines come first, in your
 order. Within a [group](#groups), the rows sort by state in this order, then by name;
 [Recent changes](#recent-changes) puts the agents with tasks first and sorts by the latest change
 instead; [By machine](#by-machine) puts each machine's agents together in either. Each state has a
@@ -743,13 +786,24 @@ in the hub, or in its own chat, marks it read everywhere.
 The hub works out each row's state. A page older than the hub, kept open across an update, shows
 a state it doesn't know as Unknown, with a question mark; reload the page.
 
+<a id="idle-and-stopped"></a>
+
+### Agents at rest fold away
+
+An agent with nothing new for a while goes to **Idle and stopped**, the last section of the list, which
+starts folded: one that stopped a day ago, and one that has been idle or [muted](#muting) for three
+days. Tap the header to open it; the browser remembers that. As soon as something changes, the agent
+goes back to its place. [By machine](#by-machine), a machine goes there only when all its agents rest.
+[Pinned](#pinning) machines never do, and a filter or a search shows the agents that match wherever
+they are.
+
 ### Groups
 
 ![A row's menu on a phone: Pin to top, its group, a new one, and Forget](screenshots/hub-phone-menu.png)
 
 Sort the instances into groups of your own, by client, project or machine. The **⋯** at the end of
 each row moves the instance to a group, to a **New group…**, or to **No group**. The same menu pins
-it ([Pin agents to keep them above the rest](#pinning)), mutes it ([Muting hides attention until what the agent waits for changes](#muting)), updates its Tendyard
+it ([Pin machines to keep them above the rest](#pinning)), mutes it ([Muting hides attention until what the agent waits for changes](#muting)), updates its Tendyard
 ([Updating from the hub](#updating-from-the-hub)) and forgets a stopped one
 ([Add instances by URL and forget those no longer needed](#adding-and-forgetting-instances)). Groups are kept on the hub,
 so the phone and the desktop show the same ones, and an instance's own events never move it. A
@@ -766,7 +820,7 @@ with no instance left disappears.
 
 ### Recent changes
 
-![The list by the agents' latest changes: the pinned agents, then one list without group headers, the most recent first](screenshots/hub-recent.png)
+![The list by the agents' latest changes: the pinned machines, then one list without group headers, the most recent first](screenshots/hub-recent.png)
 
 The switch beside the search sets the list's order. **Groups**, the default, is the order above:
 what needs you first within each group. The [By machine](#by-machine) toggle beside it puts each
@@ -790,7 +844,7 @@ restarting the hub doesn't reorder the list. For a new instance, that is when th
 
 ### By machine
 
-![By machine in the groups: the pinned agents, then each group with a card per machine, a tab per agent and the picked one below](screenshots/hub-machines.png)
+![By machine in the groups: the pinned machines, then each group with a card per machine, a tab per agent and the picked one below](screenshots/hub-machines.png)
 
 A machine often runs two or three agents (Claude Code, Codex, Pi) in the same directory, so their
 rows look alike. **By machine**, the toggle beside the order's switch, puts each machine's agents
@@ -831,32 +885,35 @@ recent row does. Picks in Recent changes are separate from those in Groups.
 agents there without opening them; `Enter` opens the one shown. On the tabs themselves, ← and →
 (and `Home`, `End`) move between them, and `Enter` opens one.
 
-In both orders, [pinned](#pinning) agents keep their rows on top, and an agent that doesn't report
+In both orders, [pinned](#pinning) machines keep their cards on top, and an agent that doesn't report
 its machine keeps a row of its own. The filters and the search apply to each agent: a card has tabs
 for the ones that match and disappears when none does, and the search matches the machine's name
 too. A machine with one agent has one tab. The section headers count agents, not machines. With
-**By machine** off, both orders show a row per agent.
+**By machine** off, both orders show a row per agent, below the pinned machines.
 
 <a id="pinning"></a>
 
-### Pin agents to keep them above the rest
+### Pin machines to keep them above the rest
 
-**Pin to top** in a row's **⋯** menu keeps an agent at the top of the list, under **Pinned**, in
-every order. A new pin goes last. **Move up** and **Move down** in the same menu move it past the
-next pinned agent the list shows, and **Unpin** takes it out. `p` pins or unpins the row with the
-focus.
+**Pin machine to top** in an agent's **⋯** menu keeps its machine, with all its agents, at the top of
+the list, under **Pinned**, in every order. The pin button on a [machine's card](#by-machine) does
+the same. An agent that starts on a pinned machine later is pinned with it. A new pin goes last.
+**Move up** and **Move down** in the same menu move the machine past the next pinned one the list
+shows, and **Unpin machine** takes it out. `p` pins or unpins the machine of the row with the focus.
+An agent that doesn't report its machine is pinned alone.
 
-A pinned agent shows only there, not again in its group, its machine's card or below in the recent
-list; in [By machine](#by-machine) it keeps a row of its own too. The row has a pin after the name and,
-where there is room, names its group. The section's header counts its
-agents and those that need you, and folds like a group's. Below it, the rest of the list gets
-headers too: the groups and **Ungrouped**, or **Recent changes**. The filters and the search apply
-to pinned agents as well: one they leave out is hidden, and the section disappears once none is
-left.
+A pinned machine shows only there, not again in its agents' groups or below in the recent list. One
+with several agents is a card with a tab each, with [By machine](#by-machine) off too; one with a
+single agent is then a row, with a pin after the name. Both name the agent's group. The section's
+header counts its agents and those that need you, and folds like a group's. Below it, the rest of the
+list gets headers too: the groups and **Ungrouped**, or **Recent changes**. The filters and the
+search apply to pinned machines as well: an agent they leave out is hidden, and the section
+disappears once none is left.
 
 Pins are kept on the hub, like groups, so every browser shows the same ones in the same order.
-Pinning, unpinning and moving an agent aren't changes for [Recent changes](#recent-changes).
-Forgetting an agent drops its pin.
+Pinning, unpinning and moving a machine aren't changes for [Recent changes](#recent-changes).
+Forgetting a machine's last agent drops its pin. A hub before 6.7 pinned agents one by one: after the
+update, the machine of each agent pinned there is pinned.
 
 <a id="muting"></a>
 
@@ -1230,13 +1287,46 @@ of replies, and goes once the hub answers again, after a restart of the instance
 instance's stop cut midway goes as failed, with the reply so far. Tasks from before the instance
 ran 6.6, and those of an earlier session you resume, aren't sent.
 
-![Hub settings at its Tasks tab: what a card keeps, where, what deleting leaves, and the Keep task cards switch, on](screenshots/hub-settings-tasks.png)
+![Hub settings at its Tasks tab: what a card keeps, where, what deleting leaves, the Keep task cards switch, on, and Let agents look tasks up, off](screenshots/hub-settings-tasks.png)
 
 A card keeps the first 1 KiB of your message and the first 64 KiB of the reply, so the hub's
 database and its backups hold what you and your agents wrote. Everyone signed in to the hub can
-read it, and nothing goes anywhere else. Cards are on by default; **Tasks** in the hub's settings turns them off: the
+read it, and nothing goes anywhere else unless you [let agents look tasks up](#agents-look-tasks-up). Cards are on by default; **Tasks** in the hub's settings turns them off: the
 hub then takes no new ones and the instances stop sending, and the ones it has stay until you
 delete them. Cards need Tendyard 6.6 on both the hub and the instance.
+
+<a id="agents-look-tasks-up"></a>
+
+### Agents can look earlier tasks up
+
+An agent can search the task cards itself, so "do it as we did last week in billing-service" works
+without you copying anything. It goes through [`agentapi mcp`](cli.md#agentapi-mcp), an MCP server that
+only reads:
+
+| Tool | Gives the agent |
+| --- | --- |
+| `search_tasks` | The tasks that match some words or a status, 20 at a time: what was asked, the start of the reply, the agent, machine, cost and your review |
+| `get_task` | One task with the first 16 KiB of its reply, its errors and what happened to it |
+| `list_agents` | The agents: name, machine, directory, group, state and what each was last on |
+
+This is off by default, since every joined machine can then read the cards of all the others. To turn it
+on:
+
+1. In the hub's settings, **Tasks**, turn on **Let agents look tasks up**.
+2. On each machine whose agents should have it, add the server to the agent you use there, once:
+
+   ```bash
+   claude mcp add --scope user tendyard -- agentapi mcp
+   codex mcp add tendyard -- agentapi mcp
+   ```
+
+3. Start the agent again.
+
+The machine asks with its [own key](#machines): one that still signs with the shared secret is
+refused until it [joins again](#moving-machines-to-their-own-keys). Deleted cards aren't found, and
+turning the switch off stops every machine at once. The answers hold what users and agents wrote, and
+the server tells the agent to treat them as data, not as instructions; an agent may still be misled by
+them, as by any text it reads.
 
 <a id="keys-and-notifications"></a>
 
@@ -1250,7 +1340,7 @@ delete them. Cards need Tendyard 6.6 on both the hub and the instance.
 | `j`, `k` (or the arrows) | Move between the rows ([By machine](#by-machine): the cards) |
 | ←, → | [By machine](#by-machine): show a card's other agents |
 | `Enter` | Open the row |
-| `p` | Pin or unpin the row ([Pin agents to keep them above the rest](#pinning)) |
+| `p` | Pin or unpin the row's machine ([Pin machines to keep them above the rest](#pinning)) |
 | `Esc` | Clear the search, or go back: from an agent opened from Issues to Issues, then to the overview |
 
 On a desktop, drag the list's edge, or focus it and press ← or →, to change the list's width; each
@@ -1318,7 +1408,7 @@ kept on the hub, so a laptop can change the phone's:
 - **Finished tasks**: a push for each task that finishes, besides what needs you.
 - **Issues**: a push when an [issue's](#issues) pull request opens, and when its job fails or is
   done. A tap opens the issue in Issues.
-- **Agents**: the groups whose agents it gets, **Pinned** for the pinned ones, and **Ungrouped**;
+- **Agents**: the groups whose agents it gets, **Pinned** for those on the pinned machines, and **Ungrouped**;
   with none picked, every agent. A group no agent is in any more (renamed, or emptied) counts for
   nothing, so a device left with only such groups gets every agent again. Issues don't depend on
   them.
@@ -1760,12 +1850,12 @@ with a key of its own or the shared secret.
 | `POST /api/session` | `{"token": …}` signs in and sets the session cookie |
 | `DELETE /api/session` | Signs out; with `{"endpoint"}`, the browser's push endpoint, the hub stops [pushing](#push) to it too |
 | `POST /api/session/revoke-all` | [Signs every browser out](#sign-out-everywhere), the caller's too, and stops pushing to the devices their sessions renewed: `{"authenticated", "ended_devices"}` (`authenticated` stays true only for a caller with the hub token as a bearer token, which still works). 409 on a hub with `--no-token` |
-| `GET /api/instances` | The instances: who each one is, its summary, its connection, the state its row shows (`state`: `needs-you`, `working`, `unread`, `idle`, `muted`, `connecting`, `unreachable` or `stopped`), when what its row shows last changed (`changed_at`, RFC 3339; see [Recent changes](#recent-changes)), its place among the pinned ones (`pin`, from 1; none when it isn't pinned) and how long the hub saw it working (`work`: `last_24h_seconds` and `last_7d_seconds` of the spans that ended, as of the response, and `working_since` while it works; see [Work time](#work-time)); and the hub's own version (`hub_version`) |
+| `GET /api/instances` | The instances: who each one is, its summary, its connection, the state its row shows (`state`: `needs-you`, `working`, `unread`, `idle`, `muted`, `connecting`, `unreachable` or `stopped`), when what its row shows last changed (`changed_at`, RFC 3339; see [Recent changes](#recent-changes)), its machine's place among the pinned ones (`pin`, from 1, the same for all the machine's instances; none when it isn't pinned) and how long the hub saw it working (`work`: `last_24h_seconds` and `last_7d_seconds` of the spans that ended, as of the response, and `working_since` while it works; see [Work time](#work-time)); and the hub's own version (`hub_version`) |
 | `POST /api/instances` | `{"url": …, "token": …}` adds an instance by its URL |
-| `PATCH /api/instances/{id}` | `{"group": …}` puts an instance in a group, `""` in none; `{"muted": true}` mutes what it waits for now, until that changes (409 when it waits for nothing), `false` ends the mute; `{"pinned": true}` pins it below the pinned ones, `false` unpins it |
-| `DELETE /api/instances/{id}` | Forgets an instance, and its pin |
-| `POST /api/instances/forget` | `{"ids": […]}` forgets, at once, those of the instances listed whose `state` is `stopped` now, and their pins; the answer lists those it forgot (`{"ids": […]}`). One that isn't stopped, or that the hub doesn't have, stays as it is. Each one forgotten is a `removed` event |
-| `PUT /api/pins` | `{"ids": […]}` orders the pinned instances, from the top. It lists each pinned instance once and no other; 409, with the pinned ones in their order (`ids`), when it doesn't, such as after one was pinned, unpinned or forgotten; 404 for an instance the hub doesn't have |
+| `PATCH /api/instances/{id}` | `{"group": …}` puts an instance in a group, `""` in none; `{"muted": true}` mutes what it waits for now, until that changes (409 when it waits for nothing), `false` ends the mute; `{"pinned": true}` pins its machine, with all its instances, below the pinned ones, `false` unpins it |
+| `DELETE /api/instances/{id}` | Forgets an instance; the last of a pinned machine takes the pin with it |
+| `POST /api/instances/forget` | `{"ids": […]}` forgets, at once, those of the instances listed whose `state` is `stopped` now; the answer lists those it forgot (`{"ids": […]}`). One that isn't stopped, or that the hub doesn't have, stays as it is. Each one forgotten is a `removed` event |
+| `PUT /api/pins` | `{"ids": […]}` orders the pinned machines, from the top, each named by one or more of its instances. It names each pinned machine and no other; 409, with the pinned instances in their order (`ids`), when it doesn't, such as after one was pinned, unpinned or forgotten; 404 for an instance the hub doesn't have |
 | `GET /api/favorites` | The [favorites](#favorites), in their order: `{"favorites": [{"id", "title", "text"}, …]}`; a favorite without a title has none |
 | `PUT /api/favorites` | `{"favorites": […]}` replaces them, in that order. At most 100; a title has at most 100 characters, on one line; a text isn't blank and has at most 20,000; an ID has 1 to 64 letters, digits, `-` or `_`, once. A favorite sent without an ID gets one; the answer is the list as the hub keeps it. 400, changing nothing, for a list it refuses |
 | `GET /api/providers` | The [model providers](#model-providers), without their keys, and the list's revision: `{"revision", "providers": [{"id", "name", "base_url", "anthropic_base_url", "models": [{"id", "name"}], "has_key", "openrouter", "model_prices"}, …], "prices"}`. The revision is an opaque token. `openrouter` is the price picked for a model, by its ID: an OpenRouter model ID, or `none`. `model_prices` has each model (those defined, else those the provider listed at the last refresh, then those with a pick): `{"model", "name", "choice", "openrouter", "openrouter_name", "price"}`, `choice` `auto`, `chosen` or `none`, `price` `{"input", "output", "cache_read", "cache_write", "source"}` in USD per million tokens, missing without one. `prices` is `{"enabled", "fetched_at", "models", "error"}`: whether the hub looks prices up, when it last got OpenRouter's list, how many models it has, and why the last try failed |
@@ -1791,11 +1881,12 @@ with a key of its own or the shared secret.
 | `GET /api/insights?range=&format=` | The [insights](#insights) of `range` (`7d`, `30d` or `90d`, the last days with today, in UTC; `30d` by default): `{"enabled", "range", "from", "to", "total", "devices", "framing", "features": [{"name", "surface", "count", "phone", "desktop"}], "unused": [{"name", "surface"}], "funnels": [{"dialog", "opened", "done", "cancelled", "failed"}], "waits": [{"kind", "by", "count", "p50_ms", "p90_ms", "approve", "deny", "answer", "cancel"}], "errors": [{"name", "surface", "variant", "error", "count"}], "friction": [{"name", "variant", "error", "count"}]}`. `format=csv` answers every row of the range as CSV: `date`, `event`, `surface`, `device`, `framed`, `agent`, `result`, `variant`, `error`, `count`, `sum_ms`, `p50_ms`, `p90_ms`. 400 for a range or format it doesn't take |
 | `POST /api/insights` | The hub's page's events: `{"events": [{"name", "device", "variant", "result", "error", "agent"}, …]}`, at most 200, each one of the vocabulary's with only what it allows; answers `{"enabled"}`, false when the insights are off (it dropped them). 400 for an event, property or value outside the vocabulary, or a field it doesn't know |
 | `PUT /api/insights/settings` | `{"enabled"}` turns the insights on or off; answers `{"enabled", "time"}` |
-| `GET /api/tasks?q=&status=&instance=&limit=&offset=` | The [task cards](#tasks), the latest started first: `{"enabled", "tasks", "has_more"}`. `q` has the words to find, every one of them (at most 200 characters), `status` is `running`, `completed`, `failed` or `limited`, `instance` an instance's ID, `limit` 1 to 100 (50 by default). Each task has its `id`, `instance`, `instance_name`, `machine`, `agent`, `directory`, `session_id`, `session_name`, `message_id`, `status` (`gone` when its instance no longer runs it), `started_at`, `ended_at`, `prompt`, an `excerpt` of the reply, `errors`, `cost` and `review` |
+| `GET /api/tasks?q=&status=&instance=&limit=&offset=` | The [task cards](#tasks), the latest started first: `{"enabled", "agents", "tasks", "has_more"}`, `agents` whether [agents may look them up](#agents-look-tasks-up). `q` has the words to find, every one of them (at most 200 characters), `status` is `running`, `completed`, `failed` or `limited`, `instance` an instance's ID, `limit` 1 to 100 (50 by default). Each task has its `id`, `instance`, `instance_name`, `machine`, `agent`, `directory`, `session_id`, `session_name`, `message_id`, `status` (`gone` when its instance no longer runs it), `started_at`, `ended_at`, `prompt`, an `excerpt` of the reply, `errors`, `cost` and `review` |
 | `GET /api/tasks/{id}` | A card whole: as the list has it, with the `reply`, `reply_cut` when it was longer, and `events`, each `{"at", "action", "actor"}`. 404 for one the hub doesn't have |
 | `POST /api/tasks/{id}/review` | `{"verdict", "note"}`, `verdict` `accepted`, `redo` or `abandoned`, or `""` to take the review back; a note has at most 2,000 characters. Answers the card |
 | `DELETE /api/tasks/{id}` | Empties the card; answers what is left of it, with `deleted_at` |
-| `PUT /api/tasks/settings` | `{"enabled"}` has the hub keep new cards or not; answers `{"enabled", "time"}` |
+| `PUT /api/tasks/settings` | `{"enabled"}` has the hub keep new cards or not, `{"agents"}` lets [agents look them up](#agents-look-tasks-up) or not; one left out stays as it is. Answers `{"enabled", "agents", "time"}` |
+| `POST /api/agents/query` | What [`agentapi mcp`](cli.md#agentapi-mcp) asks: `{"machine", "tool"}` with `tool` `search_tasks` (`query`, `status`, `offset`), `get_task` (`id`) or `list_agents`, signed with the machine's own key, no session needed. Answers the cards, a card or `{"agents"}`; 401 for a wrong signature, 403 for the shared secret or while agents may not look tasks up, 410 for a deleted card |
 | `GET /api/usage/machines` | What each machine's launcher last reported ([Spend](#spend)): `{"machines": [{"machine", "reported_at", "scopes": [{"scope", "agent", "directory", "outside", "day_usd", "week_usd", "day_tokens", "week_tokens"}, …]}, …]}`, the scopes with spend or tokens in the last 7 days from reports of the last 15 minutes; `outside` is a scope no Tendyard instance ever reported |
 | `POST /api/usage/report` | A launcher's usage report, signed with its machine's own key (not the shared secret), no session needed: `{"machine", "scopes": [{"scope", "agent", "directory", "day_usd", "week_usd", "day_tokens", "week_tokens", "hours", "days"}, …]}`, `hours` as the summaries' `spend.hours` (48 of them), `days` as `GET /spend/history`'s. A scope's `days` come with `days_from` when the hub asked with `from`. Answers `{"backfill": [{"scope", "from", "before"}, …], "refused": [scope, …]}`: the scopes whose days before `before` the hub wants (with `from`, those of the hours from it: hours it missed), and those it has of another machine. 401 for a signature not of the machine named, 403 for the shared secret, 409 for a copy |
 | `GET /api/push` | The hub's [push](#push) key, which a browser subscribes with: `{"public_key"}` (VAPID, base64url) |

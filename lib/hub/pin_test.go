@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -22,9 +23,10 @@ import (
 // is the event's ID.
 func heartbeat(t *testing.T, hubURL, id, delivery string) {
 	t.Helper()
+	machine, _, _ := strings.Cut(id, ":")
 	event := map[string]any{
 		"id": delivery, "type": "instance.heartbeat", "created_at": time.Now(),
-		"instance": map[string]any{"id": id, "server_id": "s-" + id, "url": "http://127.0.0.1:1", "agent_type": "claude"},
+		"instance": map[string]any{"id": id, "hostname": machine, "server_id": "s-" + id, "url": "http://127.0.0.1:1", "agent_type": "claude"},
 	}
 	require.Equal(t, http.StatusNoContent, postEvent(t, hubURL, event, hubSecret, time.Now()))
 }
@@ -132,6 +134,34 @@ func TestHubPins(t *testing.T) {
 	assert.Equal(t, map[string]int{"dev-1:3284": 0, "dev-3:3284": 1}, pins(t, again))
 	heartbeat(t, again, "dev-2:3284", "p10")
 	assert.Equal(t, map[string]int{"dev-1:3284": 0, "dev-2:3284": 0, "dev-3:3284": 1}, pins(t, again), "forgotten, it comes back unpinned")
+}
+
+// A pin is a machine's: every instance on it shares it, one that joins
+// later too, until the machine is unpinned or its last instance forgotten.
+func TestHubPinsWholeMachines(t *testing.T) {
+	hubURL := startHubWith(t, hub.Config{}, false).URL
+	for n, id := range []string{"dev-1:3284", "dev-1:3285", "dev-2:3284", "dev-3:3284"} {
+		heartbeat(t, hubURL, id, fmt.Sprintf("m%d", n))
+	}
+	pin := func(id string, pinned bool) {
+		t.Helper()
+		require.Equal(t, http.StatusOK, request(t, http.MethodPatch, instancePath(hubURL, id), hubToken, map[string]bool{"pinned": pinned}, nil))
+	}
+	pin("dev-1:3285", true)
+	pin("dev-2:3284", true)
+	assert.Equal(t, map[string]int{"dev-1:3284": 1, "dev-1:3285": 1, "dev-2:3284": 2, "dev-3:3284": 0}, pins(t, hubURL))
+	heartbeat(t, hubURL, "dev-1:3286", "m9")
+	assert.Equal(t, 1, pins(t, hubURL)["dev-1:3286"], "one that joins a pinned machine")
+
+	// Any instance names its machine in the order.
+	code, order := putPins(t, hubURL, map[string][]string{"ids": {"dev-2:3284", "dev-1:3286"}})
+	require.Equal(t, http.StatusOK, code)
+	assert.Equal(t, []string{"dev-2:3284", "dev-1:3284", "dev-1:3285", "dev-1:3286"}, order)
+
+	require.Equal(t, http.StatusNoContent, request(t, http.MethodDelete, instancePath(hubURL, "dev-1:3285"), hubToken, nil, nil))
+	assert.Equal(t, 2, pins(t, hubURL)["dev-1:3284"], "the rest of the machine stays pinned")
+	pin("dev-1:3286", false)
+	assert.Equal(t, map[string]int{"dev-1:3284": 0, "dev-1:3286": 0, "dev-2:3284": 1, "dev-3:3284": 0}, pins(t, hubURL), "the whole machine")
 }
 
 // The browsers' stream has each instance's pin, and an event for each

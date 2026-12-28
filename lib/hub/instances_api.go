@@ -141,15 +141,17 @@ type instanceChange struct {
 	// Muted mutes what it waits for now, until that changes; false ends
 	// the mute.
 	Muted *bool `json:"muted,omitempty"`
-	// Pinned pins it below the pinned ones; false unpins it.
+	// Pinned pins its machine, every instance on it, below the pinned
+	// ones; false unpins it.
 	Pinned *bool `json:"pinned,omitempty"`
 }
 
 // updateInstance changes what the hub's page sets on an instance (PATCH
 // /api/instances/{id}): {"group": "..."} puts it in a group, "" in none;
 // {"muted": true} mutes what it waits for now, until that changes, and
-// {"muted": false} ends the mute; {"pinned": true} pins it below the
-// pinned ones, and {"pinned": false} unpins it.
+// {"muted": false} ends the mute; {"pinned": true} pins its machine,
+// every instance on it, below the pinned ones, and {"pinned": false} unpins
+// it.
 func (h *Hub) updateInstance(w http.ResponseWriter, r *http.Request) {
 	var body instanceChange
 	if err := jsonapi.ReadLimit(w, r, &body, 4<<10); err != nil || (body.Group == nil && body.Muted == nil && body.Pinned == nil) {
@@ -212,15 +214,15 @@ type pinsConflict struct {
 	IDs []string `json:"ids" nullable:"false"`
 }
 
-// setPins orders the instances pinned to the top of the hub's page (PUT
-// /api/pins): {"ids": [...]} lists each of them once, from the top. One
-// the hub doesn't have is 404; a list that isn't exactly the pinned ones
-// (one was pinned, unpinned or forgotten since) is 409, with the pinned
-// ones in their order.
+// setPins orders the machines pinned to the top of the hub's page (PUT
+// /api/pins): {"ids": [...]} names each of them by an instance on it, or
+// more, from the top. An instance the hub doesn't have is 404; a list that
+// isn't of exactly the pinned machines (one was pinned, unpinned or
+// forgotten since) is 409, with the pinned instances in their order.
 func (h *Hub) setPins(w http.ResponseWriter, r *http.Request) {
 	var body pinsBody
 	if err := jsonapi.ReadLimit(w, r, &body, 64<<10); err != nil || body.IDs == nil {
-		jsonapi.WriteStatus(w, http.StatusBadRequest, "send {\"ids\": [...]}: the pinned instances, from the top")
+		jsonapi.WriteStatus(w, http.StatusBadRequest, "send {\"ids\": [...]}: an instance of each pinned machine, from the top")
 		return
 	}
 	listed := make(map[string]bool, len(body.IDs))

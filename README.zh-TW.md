@@ -69,6 +69,9 @@ Tendyard 在 [`k1dav-c/agentapi`](https://github.com/k1dav-c/agentapi) 開發；
   重新啟動後仍保留設定；hub 開啟的
   聊天介面可共用我的最愛提示。
 - [任務卡片](docs/hub.zh-TW.md#任務)保留每個 agent 收到的要求和回覆，工作階段或主機不在了也找得到，還能加上評價。
+  你允許後，agent 可以透過 MCP [查詢這些卡片](docs/hub.zh-TW.md#讓-agent-查詢任務)。
+- hub 的[收件匣](docs/hub.zh-TW.md#收件匣)集中所有主機的核准、提問和已完成的任務，可以就地處理；輸入框可以把
+  [新任務交給](docs/hub.zh-TW.md#交辦任務)閒置的 agent。
 - [Issue 派工](docs/hub.zh-TW.md#issues)透過 hub 的 GitHub App 列出 open issue，交給 Claude Code、
   Codex、Pi 或 Antigravity CLI。[Launcher](docs/cli.zh-TW.md#agentapi-host) 建立 worktree 並啟動 agent；agent 推送分支與
   開 PR，review 回到同一個 agent，hub 追蹤各 job 的 run。
