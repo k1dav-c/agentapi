@@ -120,6 +120,8 @@ type ServerConfig struct {
 	InitialPromptSent func()
 	Clock             quartz.Clock
 	CWD               string // Working directory (used by Codex resolver)
+	// ReportGitRepos tells the hub the git repositories around CWD.
+	ReportGitRepos bool
 	// Webhook sends an event whenever the agent status changes.
 	Webhook webhook.Config
 	// Name is what clients call this AgentAPI (GET /summary, webhook
@@ -366,6 +368,9 @@ func NewServer(ctx context.Context, config ServerConfig) (*Server, error) {
 	s.observeInsights(s.shutdownCtx)
 	s.taskCards = s.newTaskCards(config, started, logger)
 	s.taskCards.start(s.shutdownCtx)
+	if config.Native.Factory != nil {
+		(&gitRepoReporter{sender: dispatcher, dir: config.CWD, off: !config.ReportGitRepos, clock: config.Clock, logger: logger}).start(s.shutdownCtx)
+	}
 	s.sup = s.native.Supervisor()
 	// The updates wait for the agent the same way, and hold its turns.
 	idle := &idleWaiter{emitter: emitter, changes: s.sup.Changes, clock: config.Clock, stopping: shutdownCtx}

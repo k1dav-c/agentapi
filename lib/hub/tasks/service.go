@@ -24,6 +24,7 @@ var WireTypes = []reflect.Type{
 	reflect.TypeFor[TaskReviewBody](),
 	reflect.TypeFor[TasksSwitch](),
 	reflect.TypeFor[TasksState](),
+	reflect.TypeFor[SimilarBody](),
 	reflect.TypeFor[instanceapi.TasksBatch](),
 }
 
@@ -158,6 +159,14 @@ func (t *Tasks) Mount(r chi.Router, now func() time.Time, gone func(instance, se
 			body.Tasks[i].MarkGone(gone)
 		}
 		jsonapi.Write(w, http.StatusOK, body)
+	})
+	r.Get("/api/tasks/similar", func(w http.ResponseWriter, r *http.Request) {
+		similar, err := t.Similar(r.URL.Query().Get("text"))
+		if err != nil {
+			WriteError(w, err)
+			return
+		}
+		jsonapi.Write(w, http.StatusOK, SimilarBody{Tasks: similar})
 	})
 	r.Put("/api/tasks/settings", func(w http.ResponseWriter, r *http.Request) {
 		var change TasksSwitch

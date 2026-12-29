@@ -1507,6 +1507,52 @@
         ],
         "type": "object"
       },
+      "GitRepo": {
+        "additionalProperties": false,
+        "properties": {
+          "branch": {
+            "description": "The branch checked out; missing for a detached HEAD.",
+            "type": "string"
+          },
+          "host": {
+            "description": "The origin's host, such as github.com.",
+            "type": "string"
+          },
+          "name": {
+            "description": "The origin's owner and name (acme/api), without its URL's credentials.",
+            "type": "string"
+          },
+          "path": {
+            "description": "Where it is on the machine; of several worktrees, the one last used.",
+            "type": "string"
+          },
+          "used_at": {
+            "description": "When git last changed the checkout: a commit, a checkout, a staged file.",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "path"
+        ],
+        "type": "object"
+      },
+      "GitReposReport": {
+        "additionalProperties": false,
+        "properties": {
+          "repos": {
+            "items": {
+              "$ref": "#/components/schemas/GitRepo"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "repos"
+        ],
+        "type": "object"
+      },
       "HeartbeatEvent": {
         "additionalProperties": false,
         "properties": {
@@ -3873,6 +3919,64 @@
         ],
         "type": "object"
       },
+      "Repo": {
+        "additionalProperties": false,
+        "properties": {
+          "branch": {
+            "description": "The branch checked out; missing for a detached HEAD.",
+            "type": "string"
+          },
+          "host": {
+            "description": "The origin's host, such as github.com.",
+            "type": "string"
+          },
+          "instances": {
+            "description": "The IDs of the instances that have it.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "machine": {
+            "type": "string"
+          },
+          "name": {
+            "description": "The origin's owner and name (acme/api), without its URL's credentials.",
+            "type": "string"
+          },
+          "path": {
+            "description": "Where it is on the machine; of several worktrees, the one last used.",
+            "type": "string"
+          },
+          "used_at": {
+            "description": "When git last changed the checkout: a commit, a checkout, a staged file.",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "instances",
+          "name",
+          "path"
+        ],
+        "type": "object"
+      },
+      "ReposBody": {
+        "additionalProperties": false,
+        "properties": {
+          "repos": {
+            "description": "The last used first.",
+            "items": {
+              "$ref": "#/components/schemas/Repo"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "repos"
+        ],
+        "type": "object"
+      },
       "RevokeSessionsBody": {
         "additionalProperties": false,
         "properties": {
@@ -3991,6 +4095,50 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "SimilarBody": {
+        "additionalProperties": false,
+        "properties": {
+          "tasks": {
+            "description": "The task most like the text of each instance that had one, the most like it first.",
+            "items": {
+              "$ref": "#/components/schemas/SimilarTask"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "tasks"
+        ],
+        "type": "object"
+      },
+      "SimilarTask": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "instance": {
+            "description": "The instance that worked on it.",
+            "type": "string"
+          },
+          "prompt": {
+            "description": "The start of what was asked.",
+            "type": "string"
+          },
+          "score": {
+            "description": "How much of the text it has, from 0 to 1.",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "instance",
+          "prompt",
+          "score"
+        ],
         "type": "object"
       },
       "Source": {

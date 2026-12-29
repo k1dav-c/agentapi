@@ -64,6 +64,8 @@ type serverOptions struct {
 	// allowUpdate lets API clients update AgentAPI (POST /update) and the
 	// agent's CLI (POST /agent/update).
 	allowUpdate bool
+	// reportGitRepos tells the hub which git repositories are here.
+	reportGitRepos bool
 }
 
 // flagSource is where the options are read from: the viper the flags are
@@ -98,13 +100,14 @@ func loadServerOptions(flags flagSource, args []string) (serverOptions, error) {
 		// One setting in the config file serves every server of the user,
 		// each with its own file (also pidFile). Unset, it is
 		// defaultStateDB, once the agent type is known.
-		stateDB:     stateDBSetting(flags, port),
-		terminal:    flags.GetBool(FlagTerminal),
-		policy:      native.Policy{AutoContinue: flags.GetBool(FlagAutoContinue), AccountAutoSwitch: flags.GetBool(FlagAccountAutoSwitch)},
-		prices:      expandHome(flags.GetString(FlagPrices)),
-		name:        flags.GetString(FlagName),
-		registryDir: expandHome(flags.GetString(FlagRegistryDir)),
-		allowUpdate: flags.GetBool(FlagAllowUpdate),
+		stateDB:        stateDBSetting(flags, port),
+		terminal:       flags.GetBool(FlagTerminal),
+		policy:         native.Policy{AutoContinue: flags.GetBool(FlagAutoContinue), AccountAutoSwitch: flags.GetBool(FlagAccountAutoSwitch)},
+		prices:         expandHome(flags.GetString(FlagPrices)),
+		name:           flags.GetString(FlagName),
+		registryDir:    expandHome(flags.GetString(FlagRegistryDir)),
+		allowUpdate:    flags.GetBool(FlagAllowUpdate),
+		reportGitRepos: flags.GetBool(FlagReportGitRepos),
 		webhook: webhook.Config{
 			URL:             flags.GetString(FlagWebhookURL),
 			Timeout:         flags.GetDuration(FlagWebhookTimeout),

@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 
+	"github.com/coder/agentapi/lib/hub/repos"
 	hubtasks "github.com/coder/agentapi/lib/hub/tasks"
 	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/jsonapi"
@@ -83,10 +84,27 @@ func (h *Hub) queryAgents(w http.ResponseWriter, r *http.Request) {
 		jsonapi.Write(w, http.StatusOK, card)
 	case instanceapi.ToolListAgents:
 		list := instanceapi.AgentList{Agents: []instanceapi.AgentInfo{}}
+		found := h.repos.List(h.machineOf)
+		if query.Repo != "" {
+			found = repos.Find(found, query.Repo)
+		}
+		// Where each agent has the repository asked for.
+		directory := map[string]string{}
+		for _, repo := range found {
+			list.Repos = append(list.Repos, instanceapi.MachineRepo{Name: repo.Name, Machine: repo.Machine, Directory: repo.Path, Branch: repo.Branch, UsedAt: repo.UsedAt})
+			for _, id := range repo.Instances {
+				if query.Repo != "" && directory[id] == "" {
+					directory[id] = repo.Path
+				}
+			}
+		}
 		for _, i := range h.store.list() {
+			if query.Repo != "" && directory[i.ID] == "" {
+				continue
+			}
 			info := instanceapi.AgentInfo{
 				ID: i.ID, Name: i.Name, Agent: i.AgentType, Machine: i.Hostname, Directory: i.CWD, Group: i.Group,
-				State: i.State, ChangedAt: i.ChangedAt,
+				State: i.State, ChangedAt: i.ChangedAt, RepoDirectory: directory[i.ID],
 			}
 			if i.Summary != nil {
 				info.Title = i.Summary.Title

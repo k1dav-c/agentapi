@@ -56,6 +56,7 @@ const (
 	FlagBind                   = "bind"
 	FlagLogLevel               = "log-level"
 	FlagAllowUpdate            = "allow-update"
+	FlagReportGitRepos         = "report-git-repos"
 )
 
 func CreateServerCmd() *cobra.Command {
@@ -159,5 +160,6 @@ func serverFlagSpecs() []flagSpec {
 		{FlagBind, "", "", "Address to listen on: an IP address or hostname without a port (e.g. 127.0.0.1 or ::1). Empty (default) listens on all interfaces", "string"},
 		{FlagLogLevel, "", "info", "Least important level to log: " + logctx.LevelNames, "string"},
 		{FlagAllowUpdate, "", false, "Let API clients, such as a hub, update AgentAPI to the latest release (POST /update), which then restarts in place, and update the agent's CLI (POST /agent/update), which restarts the agent; for AgentAPI, the program's directory must be writable by the user AgentAPI runs as", "bool"},
+		{FlagReportGitRepos, "", true, "Tell the hub this AgentAPI joined which git repositories are around the working directory and up to three levels below it (the origin's owner and name, the path, the branch and when it was last used; no file contents, no credentials), so tasks and agents find who has one", "bool"},
 	}
 }

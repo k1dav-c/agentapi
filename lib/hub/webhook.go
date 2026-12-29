@@ -13,6 +13,7 @@ import (
 	"time"
 
 	hubinsights "github.com/coder/agentapi/lib/hub/insights"
+	"github.com/coder/agentapi/lib/hub/repos"
 	hubtasks "github.com/coder/agentapi/lib/hub/tasks"
 	"github.com/coder/agentapi/lib/hubdb"
 	"github.com/coder/agentapi/lib/insights"
@@ -245,6 +246,10 @@ func (h *Hub) receiveWebhook(w http.ResponseWriter, r *http.Request) {
 		h.receiveTasks(w, r, event)
 		return
 	}
+	if event.Type == instanceapi.EventGitRepos {
+		h.receiveRepos(w, r, event)
+		return
+	}
 	if strings.HasPrefix(event.Type, "host.") {
 		// A launcher's (agentapi host): the machine, for the dispatch.
 		// The machine it describes must be the one that signed it.
@@ -314,6 +319,23 @@ func (h *Hub) receiveInsights(w http.ResponseWriter, r *http.Request, event webh
 		return
 	}
 	jsonapi.Write(w, http.StatusOK, insights.BatchAnswer{Enabled: h.insights.Ingest(rows, h.clock.Now())})
+}
+
+// receiveRepos takes the git repositories an instance has (git.repos). One
+// the hub doesn't know yet sends them again.
+func (h *Hub) receiveRepos(w http.ResponseWriter, r *http.Request, event webhookEvent) {
+	list, err := repos.Decode(event.Data)
+	if err != nil {
+		h.logger.Warn("Refused an instance's git repositories", "instance", event.Instance.ID, "from", r.RemoteAddr, "error", err)
+		jsonapi.WriteStatus(w, http.StatusBadRequest, "git repositories: "+err.Error())
+		return
+	}
+	if _, ok := h.store.get(event.Instance.ID); !ok {
+		jsonapi.WriteStatus(w, http.StatusNotFound, "the hub doesn't know the instance yet")
+		return
+	}
+	h.repos.Take(event.Instance.ID, list)
+	jsonapi.Write(w, http.StatusOK, struct{}{})
 }
 
 // receiveTasks takes an instance's tasks.batch, and answers whether the hub

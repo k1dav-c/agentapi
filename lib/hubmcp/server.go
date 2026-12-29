@@ -88,9 +88,16 @@ var tools = []object{
 		"annotations": readOnly("Read a task"),
 	},
 	{
-		"name":        instanceapi.ToolListAgents,
-		"description": "List the user's coding agents: the name, agent, machine, directory and group of each, whether it works, waits for the user or is idle, and what it was last on. " + dataNote,
-		"inputSchema": object{"type": "object", "properties": object{}, "additionalProperties": false},
+		"name": instanceapi.ToolListAgents,
+		"description": "List the user's coding agents: the name, agent, machine, directory and group of each, whether it works, waits for the user or is idle, and what it was last on; " +
+			"and the git repositories their machines have, with the directory and branch of each. To find who can work on a repository, give repo. " + dataNote,
+		"inputSchema": object{
+			"type": "object",
+			"properties": object{
+				"repo": object{"type": "string", "description": "Only the agents whose machine has this git repository, by its origin (acme/api) or name (api); each then says where (repo_directory)."},
+			},
+			"additionalProperties": false,
+		},
 		"annotations": readOnly("List agents"),
 	},
 }
@@ -185,6 +192,7 @@ func readCall(params json.RawMessage) (instanceapi.AgentQuery, error) {
 			Status string `json:"status"`
 			Offset int    `json:"offset"`
 			ID     string `json:"id"`
+			Repo   string `json:"repo"`
 		} `json:"arguments"`
 	}
 	if err := json.Unmarshal(params, &call); err != nil {
@@ -200,7 +208,7 @@ func readCall(params json.RawMessage) (instanceapi.AgentQuery, error) {
 		}
 		return instanceapi.AgentQuery{Tool: call.Name, ID: args.ID}, nil
 	case instanceapi.ToolListAgents:
-		return instanceapi.AgentQuery{Tool: call.Name}, nil
+		return instanceapi.AgentQuery{Tool: call.Name, Repo: args.Repo}, nil
 	}
 	return instanceapi.AgentQuery{}, fmt.Errorf("no tool %q", call.Name)
 }

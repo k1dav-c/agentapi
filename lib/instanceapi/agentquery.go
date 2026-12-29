@@ -29,6 +29,8 @@ type AgentQuery struct {
 	Offset int    `json:"offset,omitempty"`
 	// ID is get_task's.
 	ID string `json:"id,omitempty"`
+	// Repo is list_agents': only the agents that have the repository.
+	Repo string `json:"repo,omitempty"`
 }
 
 // AgentInfo is an agent as list_agents says it: who and where it is, and
@@ -43,9 +45,23 @@ type AgentInfo struct {
 	State     State     `json:"state"`
 	Title     string    `json:"title,omitempty"`
 	ChangedAt time.Time `json:"changed_at,omitzero"`
+	// RepoDirectory is where the agent has the repository asked for.
+	RepoDirectory string `json:"repo_directory,omitempty"`
+}
+
+// MachineRepo is a git repository on a machine, as list_agents says it.
+type MachineRepo struct {
+	Name      string    `json:"name"`
+	Machine   string    `json:"machine,omitempty"`
+	Directory string    `json:"directory"`
+	Branch    string    `json:"branch,omitempty"`
+	UsedAt    time.Time `json:"used_at,omitzero"`
 }
 
 // AgentList is the answer to list_agents.
 type AgentList struct {
 	Agents []AgentInfo `json:"agents"`
+	// Repos are the git repositories the agents' machines have, the last
+	// used first; with a repository asked for, only that one.
+	Repos []MachineRepo `json:"repos,omitempty"`
 }

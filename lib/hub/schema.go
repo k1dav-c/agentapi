@@ -19,6 +19,7 @@ import (
 	"github.com/coder/agentapi/lib/hub/limits"
 	"github.com/coder/agentapi/lib/hub/machinekeys"
 	"github.com/coder/agentapi/lib/hub/providers"
+	"github.com/coder/agentapi/lib/hub/repos"
 	hubtasks "github.com/coder/agentapi/lib/hub/tasks"
 	"github.com/coder/agentapi/lib/hub/usage"
 	"github.com/coder/agentapi/lib/insights"
@@ -82,7 +83,7 @@ var wireTypes = slices.Concat([]reflect.Type{
 	reflect.TypeFor[dispatch.IssuesBody](),
 	reflect.TypeFor[dispatch.CreateIssueRequest](),
 	reflect.TypeFor[dispatch.CreateIssueResponse](),
-}, providers.WireTypes, activity.WireTypes, usage.WireTypes, limits.WireTypes, fleetdrift.WireTypes, machinekeys.WireTypes, hubinsights.WireTypes, hubtasks.WireTypes)
+}, providers.WireTypes, activity.WireTypes, usage.WireTypes, limits.WireTypes, fleetdrift.WireTypes, machinekeys.WireTypes, hubinsights.WireTypes, hubtasks.WireTypes, repos.WireTypes)
 
 // schemaPrefixes name the types of the dispatch's packages, and Web
 // Push's, apart from the hub's, whose names they share (hostapi.JobInfo

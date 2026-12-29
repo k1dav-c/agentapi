@@ -502,6 +502,24 @@ export interface components {
         GitHubUser: {
             login: string;
         };
+        GitRepo: {
+            /** @description The branch checked out; missing for a detached HEAD. */
+            branch?: string;
+            /** @description The origin's host, such as github.com. */
+            host?: string;
+            /** @description The origin's owner and name (acme/api), without its URL's credentials. */
+            name: string;
+            /** @description Where it is on the machine; of several worktrees, the one last used. */
+            path: string;
+            /**
+             * Format: date-time
+             * @description When git last changed the checkout: a commit, a checkout, a staged file.
+             */
+            used_at?: string;
+        };
+        GitReposReport: {
+            repos: components["schemas"]["GitRepo"][];
+        };
         HeartbeatEvent: {
             /** Format: date-time */
             time: string;
@@ -1117,6 +1135,28 @@ export interface components {
         RemovedEvent: {
             id: string;
         };
+        Repo: {
+            /** @description The branch checked out; missing for a detached HEAD. */
+            branch?: string;
+            /** @description The origin's host, such as github.com. */
+            host?: string;
+            /** @description The IDs of the instances that have it. */
+            instances: string[];
+            machine?: string;
+            /** @description The origin's owner and name (acme/api), without its URL's credentials. */
+            name: string;
+            /** @description Where it is on the machine; of several worktrees, the one last used. */
+            path: string;
+            /**
+             * Format: date-time
+             * @description When git last changed the checkout: a commit, a checkout, a staged file.
+             */
+            used_at?: string;
+        };
+        ReposBody: {
+            /** @description The last used first. */
+            repos: components["schemas"]["Repo"][];
+        };
         RevokeSessionsBody: {
             authenticated: boolean;
             /**
@@ -1159,6 +1199,22 @@ export interface components {
         SignOutBody: {
             /** @description This browser's push endpoint: the hub stops pushing to it. */
             endpoint?: string;
+        };
+        SimilarBody: {
+            /** @description The task most like the text of each instance that had one, the most like it first. */
+            tasks: components["schemas"]["SimilarTask"][];
+        };
+        SimilarTask: {
+            id: string;
+            /** @description The instance that worked on it. */
+            instance: string;
+            /** @description The start of what was asked. */
+            prompt: string;
+            /**
+             * Format: double
+             * @description How much of the text it has, from 0 to 1.
+             */
+            score: number;
         };
         /**
          * Source

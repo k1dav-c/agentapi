@@ -23,6 +23,7 @@ import (
 	"github.com/coder/agentapi/lib/hub/limits"
 	"github.com/coder/agentapi/lib/hub/machinekeys"
 	"github.com/coder/agentapi/lib/hub/providers"
+	"github.com/coder/agentapi/lib/hub/repos"
 	hubtasks "github.com/coder/agentapi/lib/hub/tasks"
 	"github.com/coder/agentapi/lib/hub/usage"
 	"github.com/coder/agentapi/lib/hubdb"
@@ -120,6 +121,8 @@ type Hub struct {
 	insights *hubinsights.Insights
 	// tasks are the cards of what the agents worked on (lib/hub/tasks).
 	tasks *hubtasks.Tasks
+	// repos are the git repositories the instances have (lib/hub/repos).
+	repos *repos.Repos
 	// live are the topics of the browsers' stream the overview's cards
 	// follow.
 	live      liveTopics
@@ -232,6 +235,10 @@ func newHub(config Config, storage *Storage, client *http.Client) (*Hub, error) 
 	if err != nil {
 		return nil, err
 	}
+	gitRepos, err := repos.New(db)
+	if err != nil {
+		return nil, err
+	}
 	deliveries, err := newDeliveries(db, func() time.Time { return config.Clock.Now() })
 	if err != nil {
 		return nil, err
@@ -263,7 +270,7 @@ func newHub(config Config, storage *Storage, client *http.Client) (*Hub, error) 
 		pushClient = newPushClient()
 	}
 	h := &Hub{
-		config: config, logger: config.Logger, backups: backups, store: st, activity: act, usage: usageHistory, limits: lim, drift: drift, insights: ins, tasks: cards, live: newLiveTopics(), providers: providers, machines: machines, client: client,
+		config: config, logger: config.Logger, backups: backups, store: st, activity: act, usage: usageHistory, limits: lim, drift: drift, insights: ins, tasks: cards, repos: gitRepos, live: newLiveTopics(), providers: providers, machines: machines, client: client,
 		clock: config.Clock, deliveries: deliveries, sessions: sessions, signIns: newSignInLimiter(),
 		interfaces: netaddr.Interfaces, watchers: map[string]context.CancelFunc{},
 		streamWriteTimeout: streamWriteTimeout,
@@ -283,6 +290,11 @@ func newHub(config Config, storage *Storage, client *http.Client) (*Hub, error) 
 		if c.kind == changeRemoved || c.kind == changeInstance && c.before != nil &&
 			(stopped(*c.before) != stopped(c.instance) || c.before.ServerID != c.instance.ServerID) {
 			h.live.tasks.changed()
+		}
+	})
+	st.onChange(func(c change) {
+		if c.kind == changeRemoved {
+			h.repos.Forget(c.instance.ID)
 		}
 	})
 	// What the store's changes set off elsewhere.
@@ -374,7 +386,7 @@ func (h *Hub) maintain(ctx context.Context) {
 // opened it. Call it once the hub stops, after Run returned.
 func (h *Hub) Close() error {
 	// The store first: the spans of work it ends go to the usage history.
-	err := errors.Join(h.store.close(), h.activity.Close(), h.usage.Close(), h.limits.Close(), h.drift.Close(), h.insights.Close(), h.deliveries.close(), h.push.devices.close())
+	err := errors.Join(h.store.close(), h.activity.Close(), h.usage.Close(), h.limits.Close(), h.drift.Close(), h.insights.Close(), h.repos.Close(), h.deliveries.close(), h.push.devices.close())
 	if h.ownStorage != nil {
 		err = errors.Join(err, h.ownStorage.Close())
 	}
@@ -387,6 +399,13 @@ func (h *Hub) instanceGone(id, serverID string) bool {
 	instance, ok := h.store.get(id)
 	return !ok || instance.Connection == instanceapi.ConnectionStopped ||
 		(serverID != "" && instance.ServerID != "" && instance.ServerID != serverID)
+}
+
+// machineOf is the machine of the instance id; false for one the hub
+// doesn't know.
+func (h *Hub) machineOf(id string) (string, bool) {
+	instance, ok := h.store.get(id)
+	return instance.Hostname, ok
 }
 
 // tokenFor is the API token the hub sends to instance.
@@ -477,6 +496,7 @@ func (h *Hub) routes(r chi.Router) {
 		h.limits.Mount(r, func() time.Time { return h.clock.Now() })
 		h.insights.Mount(r, func() time.Time { return h.clock.Now() })
 		h.tasks.Mount(r, func() time.Time { return h.clock.Now() }, h.instanceGone)
+		h.repos.Mount(r, h.machineOf)
 		r.Get("/api/push", h.getPush)
 		r.Put("/api/push/subscription", h.putPushSubscription)
 		r.Delete("/api/push/subscription", h.deletePushSubscription)
