@@ -101,8 +101,8 @@ export function ProvidersSettings({
   };
   return (
     <section aria-labelledby="hub-settings-providers" className="space-y-4">
-      <div className="flex items-start gap-3">
-        <div className="min-w-0 flex-1">
+      <div className="flex flex-wrap items-start justify-end gap-x-3 gap-y-2 sm:flex-nowrap">
+        <div className="min-w-0 flex-1 max-sm:basis-full">
           <h3 id="hub-settings-providers" ref={headingRef} tabIndex={-1} className="flex items-baseline gap-2 text-base font-semibold outline-none">
             Providers
             {list.length > 0 && (

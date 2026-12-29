@@ -203,7 +203,7 @@ function DeviceCard({device, here, groups, now, onChange, onRemove}: {device: Pu
               aria-label="Quiet from"
               defaultValue={quiet.start}
               onBlur={(event) => event.target.value && event.target.value !== quiet.start && onChange({quiet_hours: {...quiet, start: event.target.value}})}
-              className="h-8 rounded-md border bg-background px-2"
+              className="h-8 min-w-0 rounded-md border bg-background px-2"
             />
             <span className="text-muted-foreground">to</span>
             <input
@@ -211,7 +211,7 @@ function DeviceCard({device, here, groups, now, onChange, onRemove}: {device: Pu
               aria-label="Quiet until"
               defaultValue={quiet.end}
               onBlur={(event) => event.target.value && event.target.value !== quiet.end && onChange({quiet_hours: {...quiet, end: event.target.value}})}
-              className="h-8 rounded-md border bg-background px-2"
+              className="h-8 min-w-0 rounded-md border bg-background px-2"
             />
             <span className="text-xs text-muted-foreground">{quiet.time_zone}</span>
           </div>
@@ -231,8 +231,8 @@ export function deviceStatus(device: PushDevice, now: number): string {
 function Check({checked, onChange, label}: {checked: boolean; onChange: (checked: boolean) => void; label: React.ReactNode}) {
   return (
     <label className="flex cursor-pointer items-center gap-2 text-sm">
-      <input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} className="size-4 accent-foreground" />
-      <span className="inline-flex items-center gap-1.5">{label}</span>
+      <input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} className="size-4 shrink-0 accent-foreground" />
+      <span className="inline-flex min-w-0 items-center gap-1.5">{label}</span>
     </label>
   );
 }

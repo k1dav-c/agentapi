@@ -319,7 +319,8 @@ this order:
 2. the group or machine it names;
 3. the repository it names without the owner (`api`);
 4. the project of the agent that did the most similar task before, by the words of the
-   [task cards](#tasks), once you stop typing for a moment;
+   [task cards](#tasks), once you stop typing for a moment: one you accepted counts more, and one that
+   needs redo or was abandoned doesn't count;
 5. the project you used last.
 
 You can pick another. It then suggests one of the project's agents: an idle one first, then one that
@@ -1318,7 +1319,10 @@ reply, the errors, the cost, how long it took and when things happened to it:
   the agent has moved to another conversation since, the chat says so; look in its
   [earlier sessions](agents.md#earlier-sessions).
 - **Accept**, **Needs redo** or **Abandon** is your review, with a note if you like. Press it again
-  to take it back. The first two are on the list's cards too, by name.
+  to take it back. The first two are on the list's cards too, by name. **Needs redo** asks what should
+  change, as in the [Inbox](#inbox), and sends it to the agent as your next message, with the same text as
+  the note. When the agent is gone, can't be reached or has another conversation open, nothing is sent:
+  the card only keeps the verdict, and the page says why. **Accept** and **Abandon** send nothing.
 - **Delete…** empties the card for good, the database's file included. Only when it was deleted
   stays. The [backups](#storage-backup-and-downgrade) taken before keep it until they rotate out,
   about a month, and the copy an upgrade made until you delete it.
@@ -1931,7 +1935,7 @@ with a key of its own or the shared secret.
 | `POST /api/tasks/{id}/review` | `{"verdict", "note"}`, `verdict` `accepted`, `redo` or `abandoned`, or `""` to take the review back; a note has at most 2,000 characters. Answers the card |
 | `DELETE /api/tasks/{id}` | Empties the card; answers what is left of it, with `deleted_at` |
 | `PUT /api/tasks/settings` | `{"enabled"}` has the hub keep new cards or not, `{"agents"}` lets [agents look them up](#agents-look-tasks-up) or not; one left out stays as it is. Answers `{"enabled", "agents", "time"}` |
-| `GET /api/tasks/similar?text=` | For each instance that worked on something like `text`, its [task](#tasks) most like it: `{"tasks": [{"id", "instance", "prompt", "score"}]}`, `score` the share of the text's words it has, the rare ones counting more, from 0 to 1; the most like it first |
+| `GET /api/tasks/similar?text=` | For each instance that worked on something like `text`, its [task](#tasks) most like it: `{"tasks": [{"id", "instance", "prompt", "score"}]}`, `score` the share of the text's words it has, the rare ones counting more, from 0 to 1, and a quarter more for a task you accepted; the most like it first, without those to redo or abandoned |
 | `GET /api/repos` | The [git repositories](#git-repositories) of the machines, the last used first: `{"repos": [{"name", "host", "path", "branch", "used_at", "machine", "instances"}]}`, `instances` the IDs of those that have it |
 | `POST /api/agents/query` | What [`agentapi mcp`](cli.md#agentapi-mcp) asks: `{"machine", "tool"}` with `tool` `search_tasks` (`query`, `status`, `offset`), `get_task` (`id`) or `list_agents` (`repo`), signed with the machine's own key, no session needed. Answers the cards, a card or `{"agents"}`; 401 for a wrong signature, 403 for the shared secret or while agents may not look tasks up, 410 for a deleted card |
 | `GET /api/usage/machines` | What each machine's launcher last reported ([Spend](#spend)): `{"machines": [{"machine", "reported_at", "scopes": [{"scope", "agent", "directory", "outside", "day_usd", "week_usd", "day_tokens", "week_tokens"}, …]}, …]}`, the scopes with spend or tokens in the last 7 days from reports of the last 15 minutes; `outside` is a scope no Tendyard instance ever reported |

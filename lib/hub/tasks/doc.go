@@ -24,7 +24,7 @@
 //
 // GET /api/tasks/similar ([Tasks.Similar]) says which instances worked on
 // something like a text, by the words they share, the rare ones counting
-// more; the page's box for a new task suggests their agents.
+// more, one the user accepted too, without those to redo or abandoned; the page's box for a new task suggests their agents.
 //
 // An agent finds and reads cards too, through agentapi mcp and lib/hub's
 // queryAgents, only while the user lets it ([Tasks.AgentsMayAsk], off until

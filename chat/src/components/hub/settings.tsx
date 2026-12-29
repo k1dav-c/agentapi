@@ -90,6 +90,7 @@ export function HubSettings({
     providers: useRef<Editor | null>(null),
   };
   const headings = useRef<Partial<Record<SettingsSection, HTMLHeadingElement | null>>>({});
+  const scroller = useRef<HTMLDivElement>(null);
   const [shown, setShown] = useState<SettingsSection>(section ?? "favorites");
   // The Providers and GitHub sections read the hub: only once they show,
   // again each time the dialog opens.
@@ -108,12 +109,15 @@ export function HubSettings({
   // The tab shown, each time it changes while the dialog is open.
   const opened = section !== null;
   useEffect(() => {
+    if (scroller.current) scroller.current.scrollTop = 0;
     if (opened) track("hub.settings_tab", {variant: shown});
   }, [opened, shown]);
   return (
     <Dialog open={section !== null} onOpenChange={(open) => !open && onClose()}>
       <DialogContent
-        className="max-h-[90dvh] grid-cols-[minmax(0,1fr)] overflow-y-auto sm:max-w-2xl"
+        // A phone's whole screen; the title, the tabs and × stay while a
+        // section scrolls.
+        className="flex max-h-[90dvh] flex-col gap-0 overflow-hidden p-0 max-sm:top-0 max-sm:left-0 max-sm:h-dvh max-sm:max-h-none max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:border-0 max-sm:[&>[data-slot=dialog-close]]:top-[max(1rem,env(safe-area-inset-top))] sm:max-w-2xl"
         onOpenAutoFocus={(event) => {
           const heading = section ? headings.current[section] : null;
           if (!heading) return;
@@ -132,129 +136,133 @@ export function HubSettings({
           if (editors.favorites.current?.open || editors.providers.current?.open) event.preventDefault();
         }}
       >
-        <DialogHeader>
-          <DialogTitle>Hub settings</DialogTitle>
-          <DialogDescription>Kept on the hub: every browser signed in to it has the same.</DialogDescription>
-        </DialogHeader>
-        <TabsPrimitive.Root value={shown} onValueChange={(value) => show(value as SettingsSection)} className="min-w-0 space-y-5">
-          <TabsPrimitive.List aria-label="Settings" className="relative flex gap-1 rounded-xl bg-muted p-1">
-            {sections.map(({id, label, icon}) => (
-              <TabsPrimitive.Trigger
-                key={id}
-                value={id}
-                className="inline-flex h-8 flex-1 items-center justify-center gap-1.5 rounded-lg text-sm font-medium text-muted-foreground outline-none transition-[color,background-color,box-shadow] duration-200 hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/40 data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm dark:data-[state=active]:bg-input/40 [&_svg]:size-3.5"
-              >
-                {icon}
-                {/* Seven tabs fit a phone by their icons. */}
-                <span className="max-sm:sr-only">{label}</span>
-              </TabsPrimitive.Trigger>
-            ))}
-          </TabsPrimitive.List>
-          {/* They stay mounted: a half-written favorite outlives a look at GitHub. */}
-          <TabsPrimitive.Content value="favorites" forceMount className="outline-none data-[state=inactive]:hidden">
-            <FavoritesSettings
-              root={root}
-              favorites={favorites}
-              onSaved={(saved) => {
-                funnel.done();
-                onFavoritesSaved(saved);
-              }}
-              editor={editors.favorites}
-              headingRef={(heading) => {
-                headings.current.favorites = heading;
-              }}
-            />
-          </TabsPrimitive.Content>
-          <TabsPrimitive.Content value="providers" forceMount className="outline-none data-[state=inactive]:hidden">
-            {seen.has("providers") && (
-              <ProvidersSettings
-                root={root}
-                instances={instances}
-                editor={editors.providers}
-                headingRef={(heading) => {
-                  headings.current.providers = heading;
-                }}
-              />
-            )}
-          </TabsPrimitive.Content>
-          <TabsPrimitive.Content value="github" forceMount className="outline-none data-[state=inactive]:hidden">
-            {seen.has("github") && (
-              <GitHubSettings
-                root={root}
-                activeJobs={activeJobs}
-                headingRef={(heading) => {
-                  headings.current.github = heading;
-                }}
-              />
-            )}
-          </TabsPrimitive.Content>
-          <TabsPrimitive.Content value="machines" forceMount className="outline-none data-[state=inactive]:hidden">
-            {seen.has("machines") && (
-              <MachinesSettings
-                root={root}
-                headingRef={(heading) => {
-                  headings.current.machines = heading;
-                }}
-              />
-            )}
-          </TabsPrimitive.Content>
-          <TabsPrimitive.Content value="devices" forceMount className="outline-none data-[state=inactive]:hidden">
-            {seen.has("devices") && push && (
-              <PushSettings
-                push={push}
-                groups={groups}
-                headingRef={(heading) => {
-                  headings.current.devices = heading;
-                }}
-              />
-            )}
-          </TabsPrimitive.Content>
-          <TabsPrimitive.Content value="insights" forceMount className="outline-none data-[state=inactive]:hidden">
-            {seen.has("insights") && (
-              <InsightsSettings
-                root={root}
-                enabled={insights}
-                onChanged={(enabled) => {
-                  funnel.done();
-                  onInsightsChanged?.(enabled);
-                }}
-                headingRef={(heading) => {
-                  headings.current.insights = heading;
-                }}
-              />
-            )}
-          </TabsPrimitive.Content>
-          <TabsPrimitive.Content value="tasks" forceMount className="outline-none data-[state=inactive]:hidden">
-            {seen.has("tasks") && (
-              <TasksSettings
-                root={root}
-                enabled={tasks}
-                onChanged={(enabled) => {
-                  funnel.done();
-                  onTasksChanged?.(enabled);
-                }}
-                headingRef={(heading) => {
-                  headings.current.tasks = heading;
-                }}
-              />
-            )}
-          </TabsPrimitive.Content>
-        </TabsPrimitive.Root>
-        {(onSignOut || onSignOutEverywhere) && (
-          // Signing out stops the pushes to this browser too.
-          <div className="flex flex-wrap justify-end gap-1 border-t pt-4">
-            {onSignOutEverywhere && (
-              <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => setConfirmingRevoke(true)}>
-                <MonitorX /> Sign out everywhere…
-              </Button>
-            )}
-            {onSignOut && (
-              <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={onSignOut}>
-                <LogOut /> Sign out of this browser
-              </Button>
-            )}
+        <TabsPrimitive.Root value={shown} onValueChange={(value) => show(value as SettingsSection)} className="flex min-h-0 min-w-0 flex-col max-sm:flex-1">
+          <div className="shrink-0 space-y-4 px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-3 sm:px-6 sm:pt-6">
+            <DialogHeader className="text-left">
+              <DialogTitle>Hub settings</DialogTitle>
+              <DialogDescription className="max-sm:sr-only">Kept on the hub: every browser signed in to it has the same.</DialogDescription>
+            </DialogHeader>
+            <TabsPrimitive.List aria-label="Settings" className="relative flex gap-1 rounded-xl bg-muted p-1">
+              {sections.map(({id, label, icon}) => (
+                <TabsPrimitive.Trigger
+                  key={id}
+                  value={id}
+                  className="inline-flex h-8 flex-1 items-center sm:flex-auto justify-center gap-1.5 rounded-lg text-sm font-medium text-muted-foreground outline-none transition-[color,background-color,box-shadow] duration-200 hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/40 data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm dark:data-[state=active]:bg-input/40 [&_svg]:size-3.5"
+                >
+                  {icon}
+                  {/* Seven tabs fit a phone by their icons. */}
+                  <span className="max-sm:sr-only">{label}</span>
+                </TabsPrimitive.Trigger>
+              ))}
+            </TabsPrimitive.List>
           </div>
-        )}
+          <div ref={scroller} className="min-h-0 space-y-5 overflow-y-auto overscroll-contain px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] max-sm:flex-1 sm:px-6 sm:pb-6" data-settings-scroll>
+            {/* They stay mounted: a half-written favorite outlives a look at GitHub. */}
+            <TabsPrimitive.Content value="favorites" forceMount className="outline-none data-[state=inactive]:hidden">
+              <FavoritesSettings
+                root={root}
+                favorites={favorites}
+                onSaved={(saved) => {
+                  funnel.done();
+                  onFavoritesSaved(saved);
+                }}
+                editor={editors.favorites}
+                headingRef={(heading) => {
+                  headings.current.favorites = heading;
+                }}
+              />
+            </TabsPrimitive.Content>
+            <TabsPrimitive.Content value="providers" forceMount className="outline-none data-[state=inactive]:hidden">
+              {seen.has("providers") && (
+                <ProvidersSettings
+                  root={root}
+                  instances={instances}
+                  editor={editors.providers}
+                  headingRef={(heading) => {
+                    headings.current.providers = heading;
+                  }}
+                />
+              )}
+            </TabsPrimitive.Content>
+            <TabsPrimitive.Content value="github" forceMount className="outline-none data-[state=inactive]:hidden">
+              {seen.has("github") && (
+                <GitHubSettings
+                  root={root}
+                  activeJobs={activeJobs}
+                  headingRef={(heading) => {
+                    headings.current.github = heading;
+                  }}
+                />
+              )}
+            </TabsPrimitive.Content>
+            <TabsPrimitive.Content value="machines" forceMount className="outline-none data-[state=inactive]:hidden">
+              {seen.has("machines") && (
+                <MachinesSettings
+                  root={root}
+                  headingRef={(heading) => {
+                    headings.current.machines = heading;
+                  }}
+                />
+              )}
+            </TabsPrimitive.Content>
+            <TabsPrimitive.Content value="devices" forceMount className="outline-none data-[state=inactive]:hidden">
+              {seen.has("devices") && push && (
+                <PushSettings
+                  push={push}
+                  groups={groups}
+                  headingRef={(heading) => {
+                    headings.current.devices = heading;
+                  }}
+                />
+              )}
+            </TabsPrimitive.Content>
+            <TabsPrimitive.Content value="insights" forceMount className="outline-none data-[state=inactive]:hidden">
+              {seen.has("insights") && (
+                <InsightsSettings
+                  root={root}
+                  enabled={insights}
+                  onChanged={(enabled) => {
+                    funnel.done();
+                    onInsightsChanged?.(enabled);
+                  }}
+                  headingRef={(heading) => {
+                    headings.current.insights = heading;
+                  }}
+                />
+              )}
+            </TabsPrimitive.Content>
+            <TabsPrimitive.Content value="tasks" forceMount className="outline-none data-[state=inactive]:hidden">
+              {seen.has("tasks") && (
+                <TasksSettings
+                  root={root}
+                  enabled={tasks}
+                  onChanged={(enabled) => {
+                    funnel.done();
+                    onTasksChanged?.(enabled);
+                  }}
+                  headingRef={(heading) => {
+                    headings.current.tasks = heading;
+                  }}
+                />
+              )}
+            </TabsPrimitive.Content>
+          {(onSignOut || onSignOutEverywhere) && (
+            // Signing out stops the pushes to this browser too.
+            <div className="flex flex-wrap justify-end gap-1 border-t pt-4">
+              {onSignOutEverywhere && (
+                <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => setConfirmingRevoke(true)}>
+                  <MonitorX /> Sign out everywhere…
+                </Button>
+              )}
+              {onSignOut && (
+                <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={onSignOut}>
+                  <LogOut /> Sign out of this browser
+                </Button>
+              )}
+            </div>
+          )}
+          </div>
+        </TabsPrimitive.Root>
         {onSignOutEverywhere && (
           <SignOutEverywhereDialog open={confirmingRevoke} onClose={() => setConfirmingRevoke(false)} onConfirm={onSignOutEverywhere} />
         )}

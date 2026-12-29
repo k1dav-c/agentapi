@@ -1212,7 +1212,7 @@ export interface components {
             prompt: string;
             /**
              * Format: double
-             * @description How much of the text it has, from 0 to 1.
+             * @description How much of the text it has, from 0 to 1; a quarter more for a task the user accepted.
              */
             score: number;
         };

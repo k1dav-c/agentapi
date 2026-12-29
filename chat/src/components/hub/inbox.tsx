@@ -1,8 +1,7 @@
 "use client";
 
-import {useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode} from "react";
+import {useCallback, useEffect, useRef, useState, type ReactNode} from "react";
 import {ArrowRight, Check, CircleCheck, Eye, Gauge, KeyRound, LoaderCircle, PowerOff, RotateCcw} from "lucide-react";
-import TextareaAutosize from "react-textarea-autosize";
 import {toast} from "sonner";
 import {RequestForm} from "@/components/request-form";
 import {Button} from "@/components/ui/button";
@@ -13,15 +12,15 @@ import {displayName, type HubInstance} from "@/lib/hub";
 import {activity} from "@/lib/hub-format";
 import {cardOf, inboxOf} from "@/lib/hub-inbox";
 import {noteToastError} from "@/lib/hub-insights";
-import {fetchTasks, reviewTask, type TaskSummary, type TaskVerdict} from "@/lib/hub-tasks";
+import {fetchTasks, noteOf, reviewTask, type TaskSummary, type TaskVerdict} from "@/lib/hub-tasks";
 import {proxiedURL} from "@/lib/hub-updatable";
 import {errorCode, statusOf, track} from "@/lib/insights";
-import {isImeComposing} from "@/lib/keys";
 import {pendingRequests, type NativeRequest, type RequestResponse} from "@/lib/native-requests";
 import {cn} from "@/lib/utils";
 import {AgentMeta} from "./agent-meta";
 import {useHubTime} from "./clock";
 import {useLiveRefresh} from "./live";
+import {RedoForm} from "./redo-form";
 import {TaskGlyph} from "./tasks/task-row";
 
 // The finished tasks shown before Show more.
@@ -221,7 +220,6 @@ function FinishedItem({root, instance, hubVersion, card, onOpen}: ItemProps & {c
   const done = activity(instance);
   const name = displayName(instance);
   const [redo, setRedo] = useState(false);
-  const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const api = createChatAPI(proxiedURL(root, instance.id, ""));
 
@@ -245,10 +243,7 @@ function FinishedItem({root, instance, hubVersion, card, onOpen}: ItemProps & {c
     await work();
     setBusy(false);
   };
-  const sendBack = (event?: FormEvent) => {
-    event?.preventDefault();
-    const change = text.trim();
-    if (!change) return;
+  const sendBack = (change: string) => {
     void run(async () => {
       try {
         await api.sendMessage(change);
@@ -257,10 +252,8 @@ function FinishedItem({root, instance, hubVersion, card, onOpen}: ItemProps & {c
         return;
       }
       setRedo(false);
-      setText("");
       toast.success(`Sent to ${name}`);
-      // A note is at most 2000 characters; the message has it all.
-      await settle("redo", [...change].slice(0, 2000).join(""));
+      await settle("redo", noteOf(change));
     });
   };
 
@@ -278,34 +271,7 @@ function FinishedItem({root, instance, hubVersion, card, onOpen}: ItemProps & {c
       <p className="mt-2.5 line-clamp-2 text-sm font-medium [overflow-wrap:anywhere]">{task?.prompt || done.text}</p>
       {reply && <p className={cn("mt-1 line-clamp-3 text-[13px] [overflow-wrap:anywhere] text-muted-foreground", failure && "text-state-fault")}>{reply}</p>}
       {redo ? (
-        <form onSubmit={sendBack} className="mt-3 grid gap-2">
-          <TextareaAutosize
-            autoFocus
-            minRows={2}
-            maxRows={8}
-            value={text}
-            disabled={busy}
-            onChange={(event) => setText(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && !isImeComposing(event)) sendBack(event);
-              if (event.key === "Escape") {
-                event.stopPropagation();
-                setRedo(false);
-              }
-            }}
-            aria-label={`What ${name} should change`}
-            placeholder="What should change? It goes to the agent."
-            className="w-full resize-none rounded-lg border bg-background px-2.5 py-2 text-base leading-6 outline-none focus:border-ring focus:ring-2 focus:ring-ring/20 sm:text-sm sm:leading-5"
-          />
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => setRedo(false)}>
-              Cancel
-            </Button>
-            <Button type="submit" size="sm" disabled={busy || !text.trim()}>
-              Send back
-            </Button>
-          </div>
-        </form>
+        <RedoForm name={name} busy={busy} onSend={sendBack} onCancel={() => setRedo(false)} className="mt-3" />
       ) : (
         <div className="mt-3 flex flex-wrap items-center gap-2">
           {card && (

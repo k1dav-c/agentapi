@@ -37,6 +37,7 @@ export function TaskPanel({
   error,
   busy,
   onReview,
+  redo,
   onShow,
   onDelete,
   onClose,
@@ -46,6 +47,8 @@ export function TaskPanel({
   error?: string;
   busy: boolean;
   onReview: (verdict: TaskVerdict | "", note?: string) => void;
+  // redo is the form that asks what to redo, while it does.
+  redo?: React.ReactNode;
   // onShow opens the task in its agent's conversation; undefined when the
   // hub no longer has the agent.
   onShow?: () => void;
@@ -122,6 +125,7 @@ export function TaskPanel({
               }} />;
             })}
           </div>
+          {redo && <div className="mt-3">{redo}</div>}
           {task.review && (
             <form
               className="mt-2.5 flex gap-2"

@@ -284,7 +284,8 @@ hub 沒有回應時（它停了，或它前面的 proxy 回了錯誤頁），頁
 1. 內容裡連同擁有者一起提到的 repo（`acme/api`）；
 2. 內容裡提到的群組或主機；
 3. 內容裡只提到名稱的 repo（`api`）；
-4. 做過最相似任務的 agent 所屬的專案，依[任務卡片](#任務)的用詞比對，停止輸入片刻後才會查；
+4. 做過最相似任務的 agent 所屬的專案，依[任務卡片](#任務)的用詞比對，停止輸入片刻後才會查。你接受過的
+   任務比重較高，標為需要重做或放棄的不列入；
 5. 你上次選的專案。
 
 也可以自己改選。接著從專案裡建議一個 agent：閒置的優先，再來是已完成未讀的，最後是工作中的；用量上限已用超過 90% 的
@@ -1101,6 +1102,8 @@ PR 合併或關閉時，hub 留言列出這個 job 的花費：各次 run、任�
 - **Show in chat** 開啟 agent 並跳到那個任務，需要時會先讀取更早的任務。如果 agent 之後換了另一段對話，
   聊天介面會說明，請到[先前的工作階段](agents.zh-TW.md#先前的工作階段)找。
 - **Accept**、**Needs redo**、**Abandon** 是你的評價，可以加上備註；再按一次就取消。清單的卡片上也有前兩個按鈕，寫著名稱。
+  **Needs redo** 和[收件匣](#收件匣)一樣會問你要改什麼，把內容當成下一則訊息送給 agent，同時寫進備註。agent 已不在、
+  連不到，或開著另一段對話時，不會送出任何內容，只記下評價，頁面會說明原因。**Accept** 和 **Abandon** 不會送出任何內容。
 - **Delete…** 會清空卡片，連資料庫檔案裡的內容也清掉，只留下刪除時間。刪除前的[備份](#儲存備份與降版)仍有內容，
   要等它們輪替掉（約一個月）；升級時留下的副本則要自己刪除。
 
@@ -1634,7 +1637,7 @@ Tendyard 也拿到原樣的 `{ip}`，由它們自己填入。`join` 透過登記
 | `POST /api/tasks/{id}/review` | `{"verdict", "note"}`，`verdict` 是 `accepted`、`redo` 或 `abandoned`，`""` 則取消評價；備註最多 2,000 個字元。回應卡片 |
 | `DELETE /api/tasks/{id}` | 清空卡片；回應剩下的內容，含 `deleted_at` |
 | `PUT /api/tasks/settings` | `{"enabled"}` 決定 hub 是否保留新的卡片，`{"agents"}` 決定 [agent 能不能查詢](#讓-agent-查詢任務)；沒給的維持不變。回應 `{"enabled", "agents", "time"}` |
-| `GET /api/tasks/similar?text=` | 做過類似 `text` 的每個實例，各列出最相似的一個[任務](#任務)：`{"tasks": [{"id", "instance", "prompt", "score"}]}`，`score` 是它含有多少 `text` 的用詞，少見的詞比重較高，從 0 到 1；最相似的在前 |
+| `GET /api/tasks/similar?text=` | 做過類似 `text` 的每個實例，各列出最相似的一個[任務](#任務)：`{"tasks": [{"id", "instance", "prompt", "score"}]}`，`score` 是它含有多少 `text` 的用詞，少見的詞比重較高，從 0 到 1，你接受過的任務再加四分之一；最相似的在前，不含需要重做或放棄的 |
 | `GET /api/repos` | 各主機的 [git repo](#git-repo)，最近使用的在前：`{"repos": [{"name", "host", "path", "branch", "used_at", "machine", "instances"}]}`，`instances` 是有它的實例 ID |
 | `POST /api/agents/query` | [`agentapi mcp`](cli.zh-TW.md#agentapi-mcp) 的查詢：`{"machine", "tool"}`，`tool` 是 `search_tasks`（`query`、`status`、`offset`）、`get_task`（`id`）或 `list_agents`（`repo`），以主機自己的金鑰簽章，不需要登入。回應多張卡片、一張卡片或 `{"agents"}`；簽章錯誤回 401，使用共用 secret 或不開放 agent 查詢時回 403，已刪除的卡片回 410 |
 | `GET /api/usage/machines` | 每台主機的 launcher 最近一次的回報（見[花費](#花費)）：`{"machines": [{"machine", "reported_at", "scopes": [{"scope", "agent", "directory", "outside", "day_usd", "week_usd", "day_tokens", "week_tokens"}, …]}, …]}`，只列最近 15 分鐘內回報、且最近 7 天有花費或 token 的 scope；`outside` 表示從沒有 Tendyard 實例回報過的 scope |

@@ -34,7 +34,6 @@ func TestSimilar(t *testing.T) {
 		out := [][2]string{}
 		for _, s := range found {
 			assert.Greater(t, s.Score, 0.0)
-			assert.LessOrEqual(t, s.Score, 1.0001)
 			out = append(out, [2]string{s.Instance, s.Prompt})
 		}
 		return out
@@ -50,4 +49,16 @@ func TestSimilar(t *testing.T) {
 	err = tasks.Delete(found[0].ID, start)
 	require.NoError(t, err)
 	assert.Equal(t, [][2]string{{"a", "Raise the checkout timeout"}}, similar("raise the checkout timeout again"))
+
+	// The user's review: of two as much like it, the one accepted goes
+	// first, and one to redo isn't suggested.
+	from("d", card(1, "Raise the checkout timeout", "Done"))
+	text := "raise the checkout timeout again"
+	require.Equal(t, [][2]string{{"a", "Raise the checkout timeout"}, {"d", "Raise the checkout timeout"}}, similar(text))
+	found, err = tasks.Similar(text)
+	require.NoError(t, err)
+	require.NoError(t, tasks.Review(found[1].ID, "accepted", "", start))
+	assert.Equal(t, [][2]string{{"d", "Raise the checkout timeout"}, {"a", "Raise the checkout timeout"}}, similar(text))
+	require.NoError(t, tasks.Review(found[1].ID, "redo", "", start))
+	assert.Equal(t, [][2]string{{"a", "Raise the checkout timeout"}}, similar(text))
 }

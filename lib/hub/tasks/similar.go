@@ -19,6 +19,8 @@ const (
 	// like it, and minShared how many of its words.
 	minSimilar = 0.3
 	minShared  = 2
+	// accepted is how much more a task the user accepted counts.
+	accepted = 1.25
 )
 
 // common are the words any task may have, which say nothing of what it is
@@ -37,8 +39,8 @@ type SimilarTask struct {
 	Instance string `json:"instance" doc:"The instance that worked on it."`
 	Prompt   string `json:"prompt" doc:"The start of what was asked."`
 	// Score is the share of the text's words the task has, the rare ones
-	// counting more.
-	Score float64 `json:"score" doc:"How much of the text it has, from 0 to 1."`
+	// counting more, and more for a task the user accepted.
+	Score float64 `json:"score" doc:"How much of the text it has, from 0 to 1; a quarter more for a task the user accepted."`
 }
 
 // SimilarBody is GET /api/tasks/similar.
@@ -48,7 +50,8 @@ type SimilarBody struct {
 
 // Similar returns, for each instance that worked on something like text, the
 // task most like it: one that has enough of the words, those few tasks have
-// counting more.
+// counting more. A task the user accepted goes before one as much like it,
+// and one to redo or abandoned isn't among them.
 func (t *Tasks) Similar(text string) ([]SimilarTask, error) {
 	found := []SimilarTask{}
 	wanted := terms(text)
@@ -56,13 +59,13 @@ func (t *Tasks) Similar(text string) ([]SimilarTask, error) {
 		return found, nil
 	}
 	type card struct {
-		id, instance, prompt string
-		terms                map[string]bool
+		id, instance, prompt, review string
+		terms                        map[string]bool
 	}
 	var cards []card
-	if err := hubdb.Each(t.db.SQL(), "SELECT id, instance, prompt FROM task_cards WHERE scope = ? AND deleted_at = 0 AND instance != '' ORDER BY started_at DESC, id LIMIT ?", func(scan func(...any) error) error {
+	if err := hubdb.Each(t.db.SQL(), "SELECT id, instance, prompt, review FROM task_cards WHERE scope = ? AND deleted_at = 0 AND review NOT IN ('redo', 'abandoned') AND instance != '' ORDER BY started_at DESC, id LIMIT ?", func(scan func(...any) error) error {
 		var c card
-		if err := scan(&c.id, &c.instance, &c.prompt); err != nil {
+		if err := scan(&c.id, &c.instance, &c.prompt, &c.review); err != nil {
 			return err
 		}
 		cards = append(cards, c)
@@ -96,6 +99,9 @@ func (t *Tasks) Similar(text string) ([]SimilarTask, error) {
 		share /= whole
 		if shared < minShared || share < minSimilar {
 			continue
+		}
+		if c.review == "accepted" {
+			share *= accepted
 		}
 		// The latest first: an earlier one takes its place only when it is
 		// more like it.

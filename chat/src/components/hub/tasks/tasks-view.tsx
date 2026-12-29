@@ -5,11 +5,13 @@ import * as DialogPrimitive from "@radix-ui/react-dialog";
 import {ListTodo, Search, Settings, X} from "lucide-react";
 import {toast} from "sonner";
 import {Button} from "@/components/ui/button";
+import {createChatAPI} from "@/lib/chat-api";
 import {getErrorMessage} from "@/lib/error-utils";
 import {formatDateLabel} from "@/lib/format-time";
 import type {HubInstance} from "@/lib/hub";
 import {insightsAgent, noteToastError} from "@/lib/hub-insights";
-import {deleteTask, fetchTask, fetchTasks, reviewTask, taskStatuses, type TaskCardStatus, type TaskDetail, type TaskQuery, type TaskSummary, type TaskVerdict} from "@/lib/hub-tasks";
+import {deleteTask, fetchTask, fetchTasks, noteOf, reviewTask, taskStatuses, whyNotSent, type TaskCardStatus, type TaskDetail, type TaskQuery, type TaskSummary, type TaskVerdict} from "@/lib/hub-tasks";
+import {proxiedURL} from "@/lib/hub-updatable";
 import {errorCode, statusOf, track} from "@/lib/insights";
 import {useMediaQuery} from "@/lib/use-media-query";
 import {useStableCallback} from "@/lib/use-stable-callback";
@@ -17,6 +19,7 @@ import {cn} from "@/lib/utils";
 import {useLiveRefresh} from "../live";
 import {PageFrame} from "../page-frame";
 import {ReadError} from "../read-error";
+import {RedoForm} from "../redo-form";
 import {TaskPanel} from "./task-panel";
 import {TaskRow} from "./task-row";
 
@@ -135,10 +138,43 @@ export function TasksView({
       setBusy(undefined);
     }
   };
-  const review = useStableCallback(async (task: TaskSummary, verdict: TaskVerdict | "", note?: string) => {
+  const keep = async (task: TaskSummary, verdict: TaskVerdict | "", note?: string) => {
     const result = await change(task.id, "Couldn't keep the review", reviewTask(root, task.id, verdict, verdict && (note ?? task.review?.note)));
     track("hub.task_review", {variant: verdict || "clear", ...(result === true ? {result: "done"} : {result: "error", error: result})});
-  });
+    return result === true;
+  };
+  // review keeps a verdict. Needs redo asks first what to change, on the
+  // card or in the panel it was pressed in, for the agent to do it; when
+  // the agent can't be told, only the verdict is kept, and the page says so.
+  const [redoing, setRedoing] = useState<{id: string; panel: boolean}>();
+  const review = async (task: TaskSummary, verdict: TaskVerdict | "", panel: boolean, note?: string) => {
+    setRedoing(undefined);
+    if (verdict !== "redo" || task.review?.verdict === "redo") return void (await keep(task, verdict, note));
+    setBusy(task.id);
+    const why = await whyNotSent(root, task, task.instance ? instances.get(task.instance) : undefined);
+    setBusy(undefined);
+    if (!why) return setRedoing({id: task.id, panel});
+    if (await keep(task, verdict, note)) toast.info("Kept as Needs redo, not sent", {description: `Nothing went out: ${why}.`});
+  };
+  const reviewRow = useStableCallback((task: TaskSummary, verdict: TaskVerdict | "") => void review(task, verdict, false));
+  const sendBack = async (task: TaskSummary, change: string) => {
+    const name = task.instance_name || task.instance!;
+    setBusy(task.id);
+    try {
+      const {queued} = await createChatAPI(proxiedURL(root, task.instance!, "")).sendMessage(change);
+      toast.success(queued ? `Queued for ${name}` : `Sent to ${name}`);
+    } catch (failure) {
+      setBusy(undefined);
+      noteToastError(toast.error(`Couldn't send it to ${name}`, {description: getErrorMessage(failure)}), failure);
+      return;
+    }
+    setRedoing(undefined);
+    await keep(task, "redo", noteOf(change));
+  };
+  const redoForm = (task: TaskSummary, panel: boolean) =>
+    redoing?.id === task.id && redoing.panel === panel ? (
+      <RedoForm name={task.instance_name || task.instance!} busy={busy === task.id} onSend={(change) => void sendBack(task, change)} onCancel={() => setRedoing(undefined)} />
+    ) : undefined;
   const remove = async (task: TaskSummary) => {
     const result = await change(task.id, "Couldn't delete the task", deleteTask(root, task.id));
     track("hub.task_delete", result === true ? {result: "done"} : {result: "error", error: result});
@@ -176,7 +212,8 @@ export function TasksView({
       detail={detail.task?.id === summary.id ? detail.task : undefined}
       error={detail.error}
       busy={busy === summary.id}
-      onReview={(verdict, note) => void review(summary, verdict, note)}
+      onReview={(verdict, note) => void review(summary, verdict, true, note)}
+      redo={redoForm(summary, true)}
       onShow={
         summary.instance && instances.has(summary.instance)
           ? () => {
@@ -277,7 +314,9 @@ export function TasksView({
                     {day}
                   </li>
                 ),
-                <TaskRow key={task.id} task={task} selected={task.id === openID} busy={busy === task.id} onOpen={openCard} onReview={review} />,
+                <TaskRow key={task.id} task={task} selected={task.id === openID} busy={busy === task.id} onOpen={openCard} onReview={reviewRow}>
+                  {redoForm(task, false)}
+                </TaskRow>,
               ];
             })}
           </ul>
