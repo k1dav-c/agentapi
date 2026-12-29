@@ -61,7 +61,7 @@ const HubSettings = dynamic(() => import("./hub/settings").then((module) => modu
 // time, with the pages in a bar below.
 export function HubView() {
   const root = useMemo(() => (typeof window === "undefined" ? "" : hubRoot(basePath, window.location.origin)), []);
-  const {session, signedIn, signedOut, retrySession, instances, hubVersion, favorites, setFavorites, dispatch, backup, live, drift, insights, setInsights, tasks, setTasks, unreachable, status} =
+  const {session, signedIn, signedOut, retrySession, instances, hubVersion, favorites, setFavorites, dispatch, backup, logins, live, drift, insights, setInsights, tasks, setTasks, unreachable, status} =
     useHubStream(root);
   // The page's insights go to the hub while signed in (POST /api/insights).
   const signedInNow = session === "signed-in";
@@ -339,7 +339,7 @@ export function HubView() {
           {inbox && (
             <div className={cn("min-h-0 flex-1", current && "hidden")}>
               <HubLiveContext.Provider value={live}>
-                <InboxPage root={root} instances={all} hubVersion={hubVersion} backup={backup} tasks={tasks} onOpen={select} onUsage={() => openPage("usage")} onAdd={() => setAdding(true)} />
+                <InboxPage root={root} instances={all} hubVersion={hubVersion} backup={backup} logins={logins} onAccounts={() => setSettings("accounts")} tasks={tasks} onOpen={select} onUsage={() => openPage("usage")} onAdd={() => setAdding(true)} />
               </HubLiveContext.Provider>
             </div>
           )}

@@ -17,6 +17,7 @@ import (
 	"github.com/coder/agentapi/lib/hub/fleetdrift"
 	hubinsights "github.com/coder/agentapi/lib/hub/insights"
 	"github.com/coder/agentapi/lib/hub/limits"
+	"github.com/coder/agentapi/lib/hub/logins"
 	"github.com/coder/agentapi/lib/hub/machinekeys"
 	"github.com/coder/agentapi/lib/hub/providers"
 	"github.com/coder/agentapi/lib/hub/repos"
@@ -83,7 +84,7 @@ var wireTypes = slices.Concat([]reflect.Type{
 	reflect.TypeFor[dispatch.IssuesBody](),
 	reflect.TypeFor[dispatch.CreateIssueRequest](),
 	reflect.TypeFor[dispatch.CreateIssueResponse](),
-}, providers.WireTypes, activity.WireTypes, usage.WireTypes, limits.WireTypes, fleetdrift.WireTypes, machinekeys.WireTypes, hubinsights.WireTypes, hubtasks.WireTypes, repos.WireTypes)
+}, providers.WireTypes, activity.WireTypes, usage.WireTypes, limits.WireTypes, logins.WireTypes, fleetdrift.WireTypes, machinekeys.WireTypes, hubinsights.WireTypes, hubtasks.WireTypes, repos.WireTypes)
 
 // schemaPrefixes name the types of the dispatch's packages, and Web
 // Push's, apart from the hub's, whose names they share (hostapi.JobInfo
@@ -121,6 +122,8 @@ var hubLimits = []struct {
 	{"max_favorite_text", maxFavoriteText, "The longest favorite text, in characters."},
 	{"max_favorite_id", maxFavoriteID, "The longest favorite ID."},
 	{"max_providers", providers.MaxProviders, "The most model providers the hub keeps."},
+	{"max_logins", logins.MaxLogins, "The most login tokens the hub keeps."},
+	{"max_login_name", logins.MaxName, "The longest name of a login token, in characters."},
 	{"max_group_name", maxGroupName, "The longest group name, in characters."},
 	{"min_instance_version", instanceapi.MinSupportedVersion, "The oldest Tendyard release the hub supports on an instance; the page marks an older one unsupported."},
 }

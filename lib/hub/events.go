@@ -8,6 +8,7 @@ import (
 	"github.com/coder/agentapi/lib/dispatch"
 	"github.com/coder/agentapi/lib/hub/fleetdrift"
 	hubinsights "github.com/coder/agentapi/lib/hub/insights"
+	"github.com/coder/agentapi/lib/hub/logins"
 	hubtasks "github.com/coder/agentapi/lib/hub/tasks"
 	"github.com/coder/agentapi/lib/sse"
 )
@@ -65,6 +66,10 @@ type hubEvents struct {
 	// every 2 s after a card changed or the switch moved: the Tasks page
 	// reads again. A hub before 6.6 sends none, and the page has no Tasks.
 	Tasks hubtasks.TasksState `json:"tasks"`
+	// Logins are the login tokens with a last day, whole, at first and
+	// after each change, for the page's reminder; a hub before 6.10 sends
+	// none, and the page has no Accounts.
+	Logins logins.LoginsState `json:"logins"`
 }
 
 // streamEvents sends the browser the instances and the hub's version
@@ -160,6 +165,9 @@ func (h *Hub) streamEvents(w http.ResponseWriter, r *http.Request) {
 	tasksCh, cancelTasks := h.live.tasks.subscribe()
 	defer cancelTasks()
 	sendTasks := func() bool { return send("tasks", h.tasks.State(h.clock.Now())) }
+	loginsCh, cancelLogins := h.live.logins.subscribe()
+	defer cancelLogins()
+	sendLogins := func() bool { return send("logins", h.logins.State()) }
 	sendChanged := func(event string) bool { return send(event, changedEvent{Time: h.clock.Now()}) }
 	sendDrift := func() bool {
 		data, err := h.drift.JSON()
@@ -170,7 +178,7 @@ func (h *Hub) streamEvents(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if !sendDrift() || !sendInsights() || !sendTasks() {
+	if !sendDrift() || !sendInsights() || !sendTasks() || !sendLogins() {
 		return
 	}
 	heartbeat := h.clock.NewTicker(hubHeartbeat, "hub", "browser heartbeat")
@@ -213,6 +221,10 @@ func (h *Hub) streamEvents(w http.ResponseWriter, r *http.Request) {
 			}
 		case <-tasksCh:
 			if !sendTasks() {
+				return
+			}
+		case <-loginsCh:
+			if !sendLogins() {
 				return
 			}
 		case event, ok := <-ch:

@@ -535,6 +535,7 @@ export interface components {
             instance: components["schemas"]["Instance"];
             instances: components["schemas"]["InstanceList"];
             limits: components["schemas"]["ChangedEvent"];
+            logins: components["schemas"]["LoginsState"];
             removed: components["schemas"]["RemovedEvent"];
             tasks: components["schemas"]["TasksState"];
             usage: components["schemas"]["ChangedEvent"];
@@ -566,6 +567,16 @@ export interface components {
              * @constant
              */
             max_group_name: 40;
+            /**
+             * @description The longest name of a login token, in characters.
+             * @constant
+             */
+            max_login_name: 60;
+            /**
+             * @description The most login tokens the hub keeps.
+             * @constant
+             */
+            max_logins: 50;
             /**
              * @description The most model providers the hub keeps.
              * @constant
@@ -832,6 +843,57 @@ export interface components {
          * @enum {string}
          */
         LauncherJobState: "starting" | "running" | "restarting" | "failed" | "stopping";
+        LoginChange: {
+            /**
+             * @description The agent it logs in; PUT can't change it.
+             * @enum {string}
+             */
+            agent: "claude" | "codex";
+            /** @description The last day the token works (YYYY-MM-DD); missing for unknown. */
+            expires_on?: string;
+            /** @description The machines that get it, which must have a key of their own. */
+            machines: string[];
+            name: string;
+            /** @description The token, which no answer returns; with PUT, missing keeps the one the hub has. White space in it, as a terminal's line breaks, is dropped. */
+            token?: string;
+        };
+        LoginExpiry: {
+            /** @enum {string} */
+            agent: "claude" | "codex";
+            expires_on: string;
+            id: string;
+            name: string;
+        };
+        LoginMachine: {
+            name: string;
+            /**
+             * Format: date-time
+             * @description When a Tendyard on the machine last got the token, since the hub started; missing until one did.
+             */
+            taken_at?: string;
+        };
+        LoginView: {
+            /**
+             * @description The agent it logs in.
+             * @enum {string}
+             */
+            agent: "claude" | "codex";
+            /** @description The last day the token works (YYYY-MM-DD, UTC), as the user entered it; the hub gives it to no machine after that. */
+            expires_on?: string;
+            id: string;
+            /** @description The machines that get it, by name. */
+            machines: components["schemas"]["LoginMachine"][];
+            /** @description What the user calls it, such as the account it is of. */
+            name: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        LoginsBody: {
+            logins: components["schemas"]["LoginView"][];
+        };
+        LoginsState: {
+            expiring: components["schemas"]["LoginExpiry"][];
+        };
         MachineStatus: {
             fingerprint?: string;
             /** Format: date-time */
@@ -1816,6 +1878,8 @@ export const hubLimits = {
   max_favorite_title: 100,
   max_favorites: 100,
   max_group_name: 40,
+  max_login_name: 60,
+  max_logins: 50,
   max_providers: 50,
   min_instance_version: "5.20.0",
 } as const satisfies components["schemas"]["HubLimits"];
@@ -1858,7 +1922,7 @@ export const insightsVocabulary = {
   "hub.open_agent": {"surfaces":["hub"],"results":[],"variants":[],"errors":false,"duration":false},
   "hub.pin": {"surfaces":["hub"],"results":[],"variants":["pin","unpin"],"errors":false,"duration":false},
   "hub.push_enable": {"surfaces":["hub"],"results":["done","cancel","error"],"variants":[],"errors":true,"duration":false},
-  "hub.settings_tab": {"surfaces":["hub"],"results":[],"variants":["favorites","providers","github","machines","devices","insights","tasks"],"errors":false,"duration":false},
+  "hub.settings_tab": {"surfaces":["hub"],"results":[],"variants":["favorites","providers","github","machines","devices","insights","tasks","accounts"],"errors":false,"duration":false},
   "hub.task_delete": {"surfaces":["hub"],"results":["done","error"],"variants":[],"errors":true,"duration":false},
   "hub.task_open": {"surfaces":["hub"],"results":[],"variants":[],"errors":false,"duration":false},
   "hub.task_review": {"surfaces":["hub"],"results":["done","error"],"variants":["accepted","redo","abandoned","clear"],"errors":true,"duration":false},

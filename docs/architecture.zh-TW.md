@@ -81,11 +81,11 @@ flowchart TB
 | 對話狀態 | [`lib/convstate`](../lib/convstate/)（emitter）、[`lib/conversation`](../lib/conversation/)、[`lib/transcript`](../lib/transcript/)、[`lib/agentstate`](../lib/agentstate/)（native agent 回報的值；末端套件） |
 | Agent | [`lib/native`](../lib/native/) 和每個 adapter 各一個套件（`claude`、`codex`、`pi`、`agy`、`demo`），以及 [`agentio`](../lib/native/agentio/)、[`jsonrpc`](../lib/native/jsonrpc/)、[`procutil`](../lib/native/procutil/)、[`nativetest`](../lib/native/nativetest/) |
 | 工作階段與花費 | [`lib/agentlog`](../lib/agentlog/)（每個 agent 一種紀錄格式）、[`lib/sessions`](../lib/sessions/)、[`lib/pricing`](../lib/pricing/)、[`lib/drift`](../lib/drift/)（協定漂移） |
-| 供應商與帳號 | [`lib/provider`](../lib/provider/)、[`lib/providerproxy`](../lib/providerproxy/)、[`lib/providerlog`](../lib/providerlog/)、[`lib/accounts`](../lib/accounts/)、[`lib/agenthome`](../lib/agenthome/)、[`lib/procenv`](../lib/procenv/) |
+| 供應商與帳號 | [`lib/provider`](../lib/provider/)、[`lib/hublogin`](../lib/hublogin/)（hub 的登入 token）、[`lib/hubsync`](../lib/hubsync/)（兩者如何從 hub 取得）、[`lib/providerproxy`](../lib/providerproxy/)、[`lib/providerlog`](../lib/providerlog/)、[`lib/accounts`](../lib/accounts/)、[`lib/agenthome`](../lib/agenthome/)、[`lib/procenv`](../lib/procenv/) |
 | 持久保存 | [`lib/statedb`](../lib/statedb/)（對話）、[`lib/hubdb`](../lib/hubdb/)（hub）、[`lib/writeretry`](../lib/writeretry/)、[`lib/atomicfile`](../lib/atomicfile/)、[`lib/filelock`](../lib/filelock/) |
 | 工作目錄 | [`lib/workspacefs`](../lib/workspacefs/)、[`lib/gitdraft`](../lib/gitdraft/)、[`lib/gitrepos`](../lib/gitrepos/)、[`lib/htmlpreview`](../lib/htmlpreview/)、[`lib/shellterm`](../lib/shellterm/) |
 | Webhook 與介面約定 | [`lib/webhook`](../lib/webhook/)、[`lib/instanceapi`](../lib/instanceapi/)（實例 ↔ hub）、[`lib/hostapi`](../lib/hostapi/)（launcher ↔ hub）、[`lib/handoff`](../lib/handoff/)、[`lib/insights`](../lib/insights/)（使用情形的事件清單和計數；leaf 套件） |
-| Hub | [`lib/hub`](../lib/hub/) 與 [`activity`](../lib/hub/activity/)、[`usage`](../lib/hub/usage/)、[`limits`](../lib/hub/limits/)、[`fleetdrift`](../lib/hub/fleetdrift/)、[`insights`](../lib/hub/insights/)、[`tasks`](../lib/hub/tasks/)、[`repos`](../lib/hub/repos/)、[`providers`](../lib/hub/providers/)、[`machinekeys`](../lib/hub/machinekeys/)，[`lib/dispatch`](../lib/dispatch/)、[`lib/github`](../lib/github/)、[`lib/webpush`](../lib/webpush/)、[`lib/jsonapi`](../lib/jsonapi/)、[`lib/sse`](../lib/sse/)、[`lib/netguard`](../lib/netguard/)、[`lib/netaddr`](../lib/netaddr/) |
+| Hub | [`lib/hub`](../lib/hub/) 與 [`activity`](../lib/hub/activity/)、[`usage`](../lib/hub/usage/)、[`limits`](../lib/hub/limits/)、[`fleetdrift`](../lib/hub/fleetdrift/)、[`insights`](../lib/hub/insights/)、[`tasks`](../lib/hub/tasks/)、[`repos`](../lib/hub/repos/)、[`providers`](../lib/hub/providers/)、[`logins`](../lib/hub/logins/)、[`machinekeys`](../lib/hub/machinekeys/)，[`lib/dispatch`](../lib/dispatch/)、[`lib/github`](../lib/github/)、[`lib/webpush`](../lib/webpush/)、[`lib/jsonapi`](../lib/jsonapi/)、[`lib/sse`](../lib/sse/)、[`lib/netguard`](../lib/netguard/)、[`lib/netaddr`](../lib/netaddr/) |
 | Launcher | [`lib/host`](../lib/host/) |
 | 主機 | [`lib/userconfig`](../lib/userconfig/)、[`lib/registry`](../lib/registry/)、[`lib/selfupdate`](../lib/selfupdate/)、[`lib/logctx`](../lib/logctx/)、[`lib/util`](../lib/util/) |
 | 內部 | [`internal/version`](../internal/version/)、[`internal/protorecord`](../internal/protorecord/)（錄製的協定 fixture）、[`internal/docscheck`](../internal/docscheck/)、[`internal/changelog`](../internal/changelog/) |
@@ -594,6 +594,9 @@ diff 和「變更」分頁（[`lib/gitdraft`](../lib/gitdraft/)）從不執行 r
   回傳金鑰；同步只回應以主機金鑰（或共用 secret）簽章的請求，並以從它衍生的金鑰用 AES-256-GCM 加密。
   每台加入的主機都拿得到每一把金鑰。agent 永遠拿不到金鑰：它帶著這個行程的 token，透過供應商代理呼叫供應商。
   同一個使用者底下的行程可以讀到這個 token，在 Tendyard 執行期間使用代理，但看不到金鑰。
+- hub 派送的登入 token（[`lib/hub/logins`](../lib/hub/logins/)、[`lib/hublogin`](../lib/hublogin/)）用同樣的方式傳送
+  （[`lib/hubsync`](../lib/hubsync/)），但有兩點不同：只有選給這個 token 的主機，以自己的金鑰簽章才拿得到；而且 agent
+  確實會在環境變數裡拿到它。只有 CLI 說沒有自己的登入時才會用。
 - 上層 agent 工作階段會為它執行的指令設定環境變數（包含機密資訊）；agent 不會繼承這些變數，也不會拿到
   Tendyard 的機密：API token、webhook 與 hub 的 secret 和 token（[`lib/procenv`](../lib/procenv/)）。
 

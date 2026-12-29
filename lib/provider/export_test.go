@@ -1,6 +1,11 @@
 package provider
 
-import "time"
+import (
+	"encoding/base64"
+	"time"
+
+	"github.com/coder/agentapi/lib/hubsync"
+)
 
 // SetNow sets the clock of s's model lists.
 func (s *Source) SetNow(now func() time.Time) {
@@ -12,9 +17,5 @@ func (s *Source) SetNow(now func() time.Time) {
 // OpenRaw decrypts data, what Seal sealed decoded from base64, into its
 // JSON.
 func OpenRaw(secret string, data []byte) ([]byte, error) {
-	aead, err := newAEAD(secret)
-	if err != nil {
-		return nil, err
-	}
-	return aead.Open(nil, data[:aead.NonceSize()], data[aead.NonceSize():], nil)
+	return hubsync.Open(secret, sealInfo, base64.StdEncoding.EncodeToString(data))
 }

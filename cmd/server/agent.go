@@ -17,6 +17,7 @@ import (
 	"github.com/coder/agentapi/lib/filelock"
 	"github.com/coder/agentapi/lib/gitdraft"
 	"github.com/coder/agentapi/lib/httpapi"
+	"github.com/coder/agentapi/lib/hublogin"
 	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/native"
 	"github.com/coder/agentapi/lib/native/demo"
@@ -45,6 +46,9 @@ type runningAgent struct {
 	// accounts are the accounts the agent can switch between (Claude
 	// Code, Codex); nil for the others.
 	accounts httpapi.Accounts
+	// hubLogin has the hub's login token for an agent without a login of
+	// its own (Claude Code, Codex); nil for the others.
+	hubLogin *hublogin.Source
 	// drift collects what the agent's CLI sends and its logs hold that
 	// AgentAPI doesn't understand.
 	drift *drift.Collector
@@ -62,9 +66,10 @@ func startAgent(opts serverOptions, cwd string, logger *slog.Logger) (*runningAg
 			Version: agentVersion(opts.agent, logger),
 			Update:  agentUpdate(opts.agentType, opts.agent, logger),
 		},
-		gitDraft: gitDraftAgent(opts.agentType, opts.agent),
+		hubLogin: hublogin.NewSource(opts.agentType, nil),
 		drift:    drift.New(nil),
 	}
+	agent.gitDraft = gitDraftAgent(opts.agentType, opts.agent, agent.hubLogin.Env)
 	if agentSpecs[opts.agentType].providers {
 		agent.providers = provider.NewSource(userConfigPath(viper.GetViper()), nil)
 		agent.proxy = providerproxy.New(agent.providers, providerproxy.Options{Logger: logger})
@@ -74,11 +79,12 @@ func startAgent(opts serverOptions, cwd string, logger *slog.Logger) (*runningAg
 		agent.accounts = accountSource{store: store, logger: logger}
 	}
 	config := nativeAdapterConfig{
-		Program: opts.agent,
-		Args:    opts.agentArgs,
-		CWD:     cwd,
-		Logger:  logger,
-		Drift:   agent.drift,
+		HubLogin: agent.hubLogin,
+		Program:  opts.agent,
+		Args:     opts.agentArgs,
+		CWD:      cwd,
+		Logger:   logger,
+		Drift:    agent.drift,
 	}
 	if agent.proxy != nil {
 		config.ProviderProxy = agent.proxy
@@ -95,16 +101,17 @@ func startAgent(opts serverOptions, cwd string, logger *slog.Logger) (*runningAg
 // descriptions for the agent: its CLI, the program the adapter runs (a
 // wrapper must pass the arguments on), run headless (`claude -p`, `codex
 // exec`); a canned draft for native-demo; nil for the agents without a
-// headless mode Tendyard drives (Pi, Antigravity CLI).
-func gitDraftAgent(agentType instanceapi.AgentType, program string) gitdraft.Agent {
+// headless mode Tendyard drives (Pi, Antigravity CLI). It runs on the
+// hub's login token when the agent does.
+func gitDraftAgent(agentType instanceapi.AgentType, program string, login func() []string) gitdraft.Agent {
 	if program == demo.Program {
 		return gitdraft.Demo()
 	}
 	switch agentType {
 	case instanceapi.AgentTypeClaude:
-		return gitdraft.Claude(program)
+		return gitdraft.Claude(program, login)
 	case instanceapi.AgentTypeCodex:
-		return gitdraft.Codex(program)
+		return gitdraft.Codex(program, login)
 	case instanceapi.AgentTypePi, instanceapi.AgentTypeAgy, instanceapi.AgentTypeCustom:
 	}
 	return nil

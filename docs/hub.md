@@ -1011,7 +1011,7 @@ for the task ([Updating from the hub](#updating-from-the-hub)).
 
 Favorites are prompts you send often, kept on the hub. The gear in the header opens **Hub
 settings** at its **Favorites** tab (the others are [Providers](#model-providers),
-[GitHub](#github-settings), [Machines](#machines), [Push](#push) and [Insights](#insights)), which lists them, and adds, edits, deletes and moves them up and
+[Accounts](#login-tokens), [GitHub](#github-settings), [Machines](#machines), [Push](#push) and [Insights](#insights)), which lists them, and adds, edits, deletes and moves them up and
 down. Each has a prompt of up to 20,000 characters and an optional title of up to 100; without a
 title, its first line names it. The hub keeps up to 100. A change is saved at once, and every page
 signed in to the hub shows it, so your phone and desktop have the same favorites. **Undo** brings
@@ -1080,6 +1080,40 @@ last refresh failed, if it did; the hub then keeps the prices it had.
 
 Every machine that joined the hub gets the keys: anyone with a machine's key can. Give the hub only
 keys you would give each of those machines, and each agent that runs on the provider.
+
+### Login tokens
+
+![Hub settings at its Accounts tab: a Claude Code token two machines took, and a Codex token that expires in 41 days](screenshots/hub-settings-accounts.png)
+
+Machines without a browser are tedious to log in, one terminal at a time. The **Accounts** tab of
+**Hub settings** does it once: make a login token on your own computer, enter it, and pick the
+machines that get it. None is picked until you pick it. Within a minute, an agent there that waits
+for a login starts by itself.
+
+- **Claude Code:** `claude setup-token` prints a token that works for a year. It needs a Pro, Max, Team
+  or Enterprise plan. On it, Claude Code has no claude.ai connectors or Remote Control, and may not
+  report the account's [usage limits](#usage-limits).
+- **Codex:** create a Codex access token in ChatGPT. ChatGPT Business and Enterprise workspaces have
+  them, once an owner allows it. You choose how long it works.
+
+The agent's own login always comes first: Tendyard asks the CLI, and uses the token only when the CLI
+says it isn't logged in. Only the `default` [account](agents.md#accounts) uses it; an account you
+added waits for its own login. A machine takes one token per agent.
+
+Enter the last day the token works, as the hub can't read it from the token. The Inbox reminds you from
+five days before; after that day the hub no longer gives it out. To replace a token, edit its entry and
+enter the new one. A token that Anthropic or OpenAI refuses shows on the agent as **didn't accept the
+login token**, and is tried again after 5 minutes, or once you replaced it.
+
+Taking a machine off, or deleting the entry, stops the hub giving the token out. An agent that already
+runs on it keeps it until it restarts, and the token itself still works: if it leaked, revoke it at
+Anthropic or OpenAI.
+
+Only a machine with [a key of its own](#machines) can be picked, because any machine with the shared
+secret could ask in another's name. Revoking a machine's key takes its tokens away too. The token
+crosses the network sealed with the machine's key, as the [providers](#model-providers) do, and the
+hub's pages and API never show it again. The agent that runs on it can read it, unlike a provider's
+key: pick only machines whose agents you trust with the account.
 
 <a id="machines"></a>
 
@@ -1576,7 +1610,7 @@ right is forgotten, it closes.
 | Value | Who holds it | What it does |
 | --- | --- | --- |
 | Hub token (`--token`) | You, and the hub | Signs a browser in to the hub |
-| Machine key (`agentapi hub join --code`) | The hub, and that machine's config file | Signs the machine's events, provider sync and launcher requests, so only your machines add instances, each in its own name; gets the [model providers](#model-providers) and their keys |
+| Machine key (`agentapi hub join --code`) | The hub, and that machine's config file | Signs the machine's events, provider sync and launcher requests, so only your machines add instances, each in its own name; gets the [model providers](#model-providers) and their keys, and the [login tokens](#login-tokens) picked for it |
 | Shared secret (`--secret`, deprecated) | The hub, and the config file of each machine that joined a hub set up before 6.1 | Signs for a machine without a key of its own, until the hub runs with `--refuse-shared-secret` ([Moving machines to their own keys](#moving-machines-to-their-own-keys)) |
 | Instance token (`--instance-token`, or one per added instance) | The hub, and the Tendyard instances | Lets the hub call the Tendyard instances; browsers never get it |
 
@@ -1938,7 +1972,11 @@ with a key of its own or the shared secret.
 | `POST /api/providers/prices` | Gets OpenRouter's list again and has the providers without models list theirs, then answers as `GET /api/providers`; OpenRouter failing is in `prices.error`. 409 for a hub that doesn't look prices up |
 | `GET /api/providers/openrouter?q=` | The OpenRouter models of the hub's copy whose ID or name has every word of `q`, at most 50: `{"models": [{"id", "name", "price"}], "fetched_at"}` |
 | `POST /api/providers/sync` | A Tendyard instance gets the providers with their keys and their models' prices, sealed with its machine's key: `{"sealed", "nonce", "proof"}`, `proof` binding `sealed` to the request's `nonce`. The request names its `machine`, and is signed with that machine's key as events are, no session needed |
-| `GET /api/events` | Server-sent events: `instances` (all of them and `hub_version`, as `GET /api/instances` has them) and `favorites` (as `GET /api/favorites` has them), then `instance` (one changed what the page shows, or its work time moved by a minute; when it was last heard of counts only while it is offline), `removed` (`{"id"}`), `favorites` (all of them, after a change), `dispatch` (the [issue dispatch's](#issues) machines and jobs, as `GET /api/hosts` and `GET /api/jobs` have them, at first and after each change), `backup` (how the [snapshots of the database](#storage-backup-and-downgrade) go: `last`, and `failing_since` and `error` while they fail, at first and after each snapshot; none with `--backup-interval 0`), `limits`, `usage` and `activity` (`{"time"}`: the [usage limits](#usage-limits), the usage history or the launchers' figures, and the [activity](#activity) changed; read them again. At first, then at most every 10 s, 30 s and a minute, and each hour), `insights` (`{"enabled", "time"}`: whether the hub takes [insights](#insights), at first, after the switch moved, and at most every 30 s after new counts), `tasks` (`{"enabled", "time"}`: whether the hub keeps [task cards](#tasks), at first, after the switch moved, and at most every 2 s after a card changed), `drift` (the [protocol drift](#protocol-drift) the hub kept: `entries`, each with `instance_id`, `kind`, `agent`, `version`, `key`, `count`, `first_seen` and `last_seen`, at first and at most every 30 s after a change) and a `heartbeat` every 15 s. A browser that stops reading the stream for 30 s loses it |
+| `GET /api/logins` | The [login tokens](#login-tokens), without the tokens: `{"logins": [{"id", "name", "agent", "expires_on", "machines": [{"name", "taken_at"}], "updated_at"}]}`. `taken_at` is when a Tendyard on the machine last got it, since the hub started |
+| `POST /api/logins` | `{"name", "agent", "token", "expires_on", "machines"}` keeps a token for `claude` or `codex`; `expires_on` (`YYYY-MM-DD`) may be missing. 400 for an API key, a login file, or a machine without a key of its own; 409 for a machine that has another token of the agent |
+| `PUT /api/logins/{id}`, `DELETE /api/logins/{id}` | Changes it, with the fields of `POST` (without `token` the hub keeps the one it has; the agent can't change), or deletes it |
+| `POST /api/logins/sync` | A Tendyard instance gets its machine's login tokens, sealed as the providers' sync is. Only a request signed with the machine's own key gets any, not one with the shared secret |
+| `GET /api/events` | Server-sent events: `instances` (all of them and `hub_version`, as `GET /api/instances` has them) and `favorites` (as `GET /api/favorites` has them), then `instance` (one changed what the page shows, or its work time moved by a minute; when it was last heard of counts only while it is offline), `removed` (`{"id"}`), `favorites` (all of them, after a change), `dispatch` (the [issue dispatch's](#issues) machines and jobs, as `GET /api/hosts` and `GET /api/jobs` have them, at first and after each change), `backup` (how the [snapshots of the database](#storage-backup-and-downgrade) go: `last`, and `failing_since` and `error` while they fail, at first and after each snapshot; none with `--backup-interval 0`), `limits`, `usage` and `activity` (`{"time"}`: the [usage limits](#usage-limits), the usage history or the launchers' figures, and the [activity](#activity) changed; read them again. At first, then at most every 10 s, 30 s and a minute, and each hour), `insights` (`{"enabled", "time"}`: whether the hub takes [insights](#insights), at first, after the switch moved, and at most every 30 s after new counts), `tasks` (`{"enabled", "time"}`: whether the hub keeps [task cards](#tasks), at first, after the switch moved, and at most every 2 s after a card changed), `logins` (`{"expiring": [{"id", "name", "agent", "expires_on"}]}`: the [login tokens](#login-tokens) with a last day, at first and after each change), `drift` (the [protocol drift](#protocol-drift) the hub kept: `entries`, each with `instance_id`, `kind`, `agent`, `version`, `key`, `count`, `first_seen` and `last_seen`, at first and at most every 30 s after a change) and a `heartbeat` every 15 s. A browser that stops reading the stream for 30 s loses it |
 | `GET /api/hosts` | The machines whose launchers report: their agents, repositories, jobs and room, and whether each is `online` |
 | `DELETE /api/hosts/{name}` | Forgets a machine and the launcher token the hub pinned its name to, so a launcher with a new token can join under the name. 409 while the machine is online (`host_online`) or has a job that works (`host_busy`): stop its jobs first; 404 for a machine the hub doesn't have |
 | `POST /api/jobs/clear` | Forgets the ended jobs of `{"keys": [...]}` (at most 1,000): done, or stopped and no longer on their machine; the others stay. Answers `{"cleared": [...]}`, the keys it forgot |
@@ -1979,7 +2017,7 @@ with a key of its own or the shared secret.
 Browser API routes need the session cookie or `Authorization: Bearer <hub token>`;
 `/api/session` handles sign-in. After 10 wrong tokens from one address in 10 minutes, a sign-in or
 a request with a bearer token from it is 429, with `Retry-After`, whatever token it sends; a wrong
-bearer token on `/api/dispatch` (neither the dispatch token nor the hub token) counts too. Machine requests to `/hooks`, `/api/providers/sync`,
+bearer token on `/api/dispatch` (neither the dispatch token nor the hub token) counts too. Machine requests to `/hooks`, `/api/providers/sync`, `/api/logins/sync`,
 `/api/machines/rotate` and `/api/github/token` use the machine's signature instead; the token request also needs the launcher’s host token.
 `/api/machines/enroll` needs a join code.
 `/api/dispatch` also accepts the dispatch token. Instance tokens never appear in any response.
@@ -1996,6 +2034,7 @@ A refused or failed request answers `{"code": …, "message": …, "error": …}
 | `~/.agentapi/hub/hub.db` | `agentapi hub serve` | The hub's SQLite database (0600, with `hub.db-wal` beside it while the hub runs; `<name>.db` for `--state <name>.json`): the instances the hub knows, their groups and pins, when each last changed, the spans each worked in the last 7 days, the URL where the hub last read each one's summary, and tokens of the ones added by hand; the [favorites](#favorites); the [usage history](#trends): each scope's spend by provider and model and each instance's work, hour by hour (UTC) for a year and a day and by UTC day for two years, with the [activity](#activity) a hub before 6.2 kept; the dispatch's counts for the year in review; the subscription accounts' [usage limits](#usage-limits), with their email addresses and 30 days of samples; the [insights](#insights)' counts by UTC day for 90 days, and whether they are on; the delivery IDs of the events whose signature still holds; the [issue dispatch's](#issues) machines with their launchers' tokens and its jobs; the GitHub App and its private key; the [model providers](#model-providers) and their keys; the [machines'](#machines) keys and the join codes' hashes; the [push](#push) key (VAPID) and devices; and the copy of OpenRouter's prices |
 | `~/.agentapi/hub/backups/` | `agentapi hub serve` | Snapshots of the hub's database, `hub-<UTC time>.db`, and the copies before a schema migration, `hub-<UTC time>-before-v<N>.db` (0600, in a 0700 directory), with the same secrets ([Storage, backup and downgrade](#storage-backup-and-downgrade)) |
 | `~/.agentapi/hub-providers.json` | `agentapi server` | On each machine, beside its config file: the providers the hub last answered, sealed with the machine's key, which stand in at the next start until the hub answers |
+| `~/.agentapi/hub-logins.json` | `agentapi server` | On each machine, beside its config file: the [login tokens](#login-tokens) the hub last gave it, sealed with the machine's key |
 
 ### Storage, backup and downgrade
 

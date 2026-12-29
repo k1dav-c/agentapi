@@ -2,13 +2,14 @@
 
 import {useEffect, useRef, useState} from "react";
 import * as TabsPrimitive from "@radix-ui/react-tabs";
-import {ChartNoAxesColumn, Cloud, Github, KeyRound, ListTodo, LogOut, MonitorX, Smartphone, Star} from "lucide-react";
+import {ChartNoAxesColumn, Cloud, Github, KeyRound, ListTodo, LogOut, MonitorX, Smartphone, Star, UserRound} from "lucide-react";
 import {Button} from "@/components/ui/button";
 import {Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle} from "@/components/ui/dialog";
 import type {HubInstance} from "@/lib/hub";
 import type {Favorite} from "@/lib/hub-favorites";
 import {useDialogFunnel} from "@/lib/insights-dialog";
 import {track} from "@/lib/insights";
+import {AccountsSettings} from "./accounts-settings";
 import {FavoritesSettings} from "./favorites-settings";
 import {InsightsSettings} from "./insights-settings";
 import {GitHubSettings} from "./github-settings";
@@ -21,11 +22,12 @@ import type {HubPushState} from "./use-push";
 
 // The sections of the hub's settings, each a tab of the dialog; opening it
 // at one shows that one.
-export type SettingsSection = "favorites" | "providers" | "github" | "machines" | "devices" | "insights" | "tasks";
+export type SettingsSection = "favorites" | "providers" | "accounts" | "github" | "machines" | "devices" | "insights" | "tasks";
 
 const sections: {id: SettingsSection; label: string; icon: React.ReactNode}[] = [
   {id: "favorites", label: "Favorites", icon: <Star />},
   {id: "providers", label: "Providers", icon: <Cloud />},
+  {id: "accounts", label: "Accounts", icon: <UserRound />},
   {id: "github", label: "GitHub", icon: <Github />},
   {id: "machines", label: "Machines", icon: <KeyRound />},
   {id: "devices", label: "Push", icon: <Smartphone />},
@@ -38,7 +40,7 @@ type Editor = {open: boolean; cancel: () => void};
 
 // HubSettings is the dialog of the settings kept on the hub, which every
 // browser signed in to it shares: the favorites, the model providers the
-// AgentAPIs that report to it get, the hub's GitHub App, the machines'
+// AgentAPIs that report to it get, the machines' login tokens, the hub's GitHub App, the machines'
 // keys, and the switches of the insights and the task cards (insights and
 // tasks, as the stream said; a change goes to onInsightsChanged and
 // onTasksChanged). section is the
@@ -83,11 +85,12 @@ export function HubSettings({
   const [confirmingRevoke, setConfirmingRevoke] = useState(false);
   // The dialog's funnel: done once a setting saved from it.
   const funnel = useDialogFunnel("hub_settings", section !== null);
-  // The favorites' and the providers' editors: Escape closes the one of the
+  // The favorites', the providers' and the accounts' editors: Escape closes the one of the
   // section shown.
   const editors = {
     favorites: useRef<Editor | null>(null),
     providers: useRef<Editor | null>(null),
+    accounts: useRef<Editor | null>(null),
   };
   const headings = useRef<Partial<Record<SettingsSection, HTMLHeadingElement | null>>>({});
   const scroller = useRef<HTMLDivElement>(null);
@@ -127,13 +130,13 @@ export function HubSettings({
         // Escape closes the editor first, then the dialog; a click outside
         // leaves an open editor be.
         onEscapeKeyDown={(event) => {
-          const editor = shown === "favorites" || shown === "providers" ? editors[shown].current : null;
+          const editor = shown === "favorites" || shown === "providers" || shown === "accounts" ? editors[shown].current : null;
           if (!editor?.open) return;
           event.preventDefault();
           editor.cancel();
         }}
         onInteractOutside={(event) => {
-          if (editors.favorites.current?.open || editors.providers.current?.open) event.preventDefault();
+          if (Object.values(editors).some((editor) => editor.current?.open)) event.preventDefault();
         }}
       >
         <TabsPrimitive.Root value={shown} onValueChange={(value) => show(value as SettingsSection)} className="flex min-h-0 min-w-0 flex-col max-sm:flex-1">
@@ -149,8 +152,8 @@ export function HubSettings({
                   value={id}
                   className="inline-flex h-8 flex-1 items-center sm:flex-auto justify-center gap-1.5 rounded-lg text-sm font-medium text-muted-foreground outline-none transition-[color,background-color,box-shadow] duration-200 hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/40 data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm dark:data-[state=active]:bg-input/40 [&_svg]:size-3.5"
                 >
-                  {icon}
-                  {/* Seven tabs fit a phone by their icons. */}
+                  {/* Eight tabs fit a phone by their icons, a wider dialog by their labels. */}
+                  <span className="contents sm:hidden">{icon}</span>
                   <span className="max-sm:sr-only">{label}</span>
                 </TabsPrimitive.Trigger>
               ))}
@@ -180,6 +183,18 @@ export function HubSettings({
                   editor={editors.providers}
                   headingRef={(heading) => {
                     headings.current.providers = heading;
+                  }}
+                />
+              )}
+            </TabsPrimitive.Content>
+            <TabsPrimitive.Content value="accounts" forceMount className="outline-none data-[state=inactive]:hidden">
+              {seen.has("accounts") && (
+                <AccountsSettings
+                  root={root}
+                  editor={editors.accounts}
+                  onSaved={funnel.done}
+                  headingRef={(heading) => {
+                    headings.current.accounts = heading;
                   }}
                 />
               )}

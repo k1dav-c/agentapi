@@ -8,6 +8,7 @@
 import type {components} from "./api-schema";
 import {parseFavorites, type Favorite} from "./hub-favorites";
 import type {components as hubSchema} from "./hub-schema";
+import type {LoginExpiry} from "./hub-logins";
 
 // HubWire are the hub's wire types, generated from its schema
 // (lib/hub/hub-schema.json, by make gen and bun run gen:api).
@@ -157,6 +158,7 @@ export const hubEventNames = [
   "drift",
   "insights",
   "tasks",
+  "logins",
 ] as const satisfies readonly HubEventName[];
 
 // HubTopic is what of the pages' cards a hub's event says changed: the
@@ -178,7 +180,8 @@ export const hubTopics = ["limits", "usage", "activity", "insights", "tasks"] as
 // at first, after the switch moved and at most every 30 s after new
 // figures (an older hub sends none); tasks, whether the hub keeps task
 // cards, at first and at most every 2 s after one changed or the switch
-// moved (a hub before 6.6 sends none).
+// moved (a hub before 6.6 sends none); logins, the login tokens with a last
+// day, whole, at first and as they change (a hub before 6.10 sends none).
 export type HubEvent =
   | {type: "instances"; instances: HubInstance[]; hubVersion: string}
   | {type: "instance"; instance: HubInstance}
@@ -191,7 +194,8 @@ export type HubEvent =
   | {type: "activity"}
   | {type: "drift"; entries: HubDriftEntry[]}
   | {type: "insights"; enabled: boolean}
-  | {type: "tasks"; enabled: boolean};
+  | {type: "tasks"; enabled: boolean}
+  | {type: "logins"; logins: LoginExpiry[]};
 
 // HubDriftEntry is an instance's protocol drift of one key that the hub
 // kept, its runs added up. Its kind stays a string: a newer AgentAPI may add
@@ -260,6 +264,10 @@ export function parseHubEvent(type: HubEventName, data: string): HubEvent | unde
       const {entries} = parsed as Partial<Record<keyof HubWire["FleetDrift"], unknown>>;
       if (!Array.isArray(entries)) return undefined;
       return {type, entries: objectsWith<HubDriftEntry>(entries, "instance_id").filter((e) => typeof e.key === "string" && typeof e.agent === "string" && typeof e.count === "number")};
+    }
+    case "logins": {
+      const {expiring} = parsed as Partial<Record<keyof HubWire["LoginsState"], unknown>>;
+      return Array.isArray(expiring) ? {type, logins: objectsWith<LoginExpiry>(expiring, "id").filter((login) => typeof login.expires_on === "string")} : undefined;
     }
     case "insights":
     case "tasks": {

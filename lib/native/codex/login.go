@@ -1,14 +1,17 @@
 package codex
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/coder/agentapi/lib/agentstate"
-	"github.com/coder/agentapi/lib/native/agentio"
 	"github.com/coder/agentapi/lib/native"
+	"github.com/coder/agentapi/lib/native/agentio"
+	"github.com/coder/agentapi/lib/native/procutil"
 )
 
 // loginHint tells the user how to log Codex in. AgentAPI usually runs on a
@@ -24,7 +27,48 @@ var loginHint = agentstate.LoginRequired{
 // loginHint is loginHint for the account the adapter starts the agent
 // on.
 func (a *Adapter) loginHint() agentstate.LoginRequired {
-	return a.account.Login(loginHint, "CODEX_HOME")
+	hint := a.account.Login(loginHint, "CODEX_HOME")
+	if a.hubLogin != nil {
+		hint = native.RefusedHubLogin(hint, a.hubLogin)
+	}
+	return hint
+}
+
+// loginStatusTimeout bounds `codex login status`.
+const loginStatusTimeout = 10 * time.Second
+
+// runLoginStatus runs `codex login status`.
+func runLoginStatus(ctx context.Context, c procutil.Command) (stdout, stderr []byte, err error) {
+	return procutil.OutputStderr(ctx, c, 64<<10)
+}
+
+// hubLoginEnv is the variable of the hub's login token, for a Codex that
+// has no login of its own: none without a token, on a model provider, or
+// unless `codex login status` clearly says it isn't logged in (it exits
+// with 1 and says so on stderr). app-server's own answer to account/read
+// comes too late: it reads the token when it starts.
+func (a *Adapter) hubLoginEnv(ctx context.Context) []string {
+	a.cfg.HubLogin.Using(nil)
+	if a.launch != nil {
+		return nil
+	}
+	login, refused := a.account.HubLogin(a.cfg.HubLogin)
+	if login == nil {
+		a.hubLogin = refused
+		return nil
+	}
+	checkCtx, cancel := context.WithTimeout(ctx, loginStatusTimeout)
+	defer cancel()
+	stdout, stderr, err := a.cfg.LoginStatus(checkCtx, procutil.Command{
+		Program: a.cfg.Program, Args: []string{"login", "status"}, Env: a.env(nil), Dir: a.cwd(),
+	})
+	if err == nil || !bytes.Contains(append(stdout, stderr...), []byte("Not logged in")) {
+		return nil
+	}
+	a.hubLogin = login
+	a.cfg.HubLogin.Using(login)
+	a.log.Info("Codex isn't logged in on this machine; starting it on the hub's login token", "token", login.Name)
+	return login.Env()
 }
 
 // checkLogin asks app-server for its account. No account where the model
@@ -49,9 +93,14 @@ func (a *Adapter) checkLogin(ctx context.Context) error {
 	loggedIn := len(resp.Account) > 0 && string(resp.Account) != "null"
 	a.log.Debug("Codex account", "logged_in", loggedIn, "requires_openai_auth", resp.RequiresOpenaiAuth)
 	if !loggedIn && resp.RequiresOpenaiAuth {
+		a.cfg.HubLogin.Refused(a.hubLogin)
 		return &native.LoginRequiredError{Login: a.loginHint()}
 	}
-	if identity := accountIdentity(resp, a.drift); identity != nil {
+	identity := accountIdentity(resp, a.drift)
+	if identity == nil {
+		identity = native.HubLoginIdentity("codex", a.hubLogin)
+	}
+	if identity != nil {
 		_ = a.inLoop(ctx, func() { a.loop.setIdentity(identity) })
 	}
 	return nil
@@ -181,5 +230,6 @@ func (s *loopState) reportLogin(t *turnState) {
 		}
 		t.loginReported = true
 	}
+	s.a.cfg.HubLogin.Refused(s.a.hubLogin)
 	s.sink().LoginRequired(s.a.loginHint())
 }

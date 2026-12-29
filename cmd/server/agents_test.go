@@ -89,9 +89,9 @@ func TestIsCLI(t *testing.T) {
 // native-demo with a canned draft; the others can't.
 func TestGitDraftAgent(t *testing.T) {
 	t.Parallel()
-	assert.Equal(t, gitdraft.Claude("/bin/claude"), gitDraftAgent(instanceapi.AgentTypeClaude, "/bin/claude"))
-	assert.Equal(t, gitdraft.Codex("codex"), gitDraftAgent(instanceapi.AgentTypeCodex, "codex"))
-	assert.Equal(t, gitdraft.Demo(), gitDraftAgent(instanceapi.AgentTypeClaude, demo.Program))
-	assert.Nil(t, gitDraftAgent(instanceapi.AgentTypePi, "pi"))
-	assert.Nil(t, gitDraftAgent(instanceapi.AgentTypeAgy, "agy"))
+	assert.Equal(t, gitdraft.Claude("/bin/claude", nil), gitDraftAgent(instanceapi.AgentTypeClaude, "/bin/claude", nil))
+	assert.Equal(t, gitdraft.Codex("codex", nil), gitDraftAgent(instanceapi.AgentTypeCodex, "codex", nil))
+	assert.Equal(t, gitdraft.Demo(), gitDraftAgent(instanceapi.AgentTypeClaude, demo.Program, nil))
+	assert.Nil(t, gitDraftAgent(instanceapi.AgentTypePi, "pi", nil))
+	assert.Nil(t, gitDraftAgent(instanceapi.AgentTypeAgy, "agy", nil))
 }

@@ -112,6 +112,10 @@ func (h *Hub) revokeMachine(w http.ResponseWriter, r *http.Request) {
 		h.logger.Error("Failed to revoke a machine", "machine", name, "error", err)
 		jsonapi.WriteStatus(w, http.StatusInternalServerError, "failed to revoke the machine")
 	default:
+		// Whoever joins under its name later gets none of its tokens.
+		if err := h.logins.Forget(name); err != nil {
+			h.logger.Error("Failed to take the login tokens from a revoked machine", "machine", name, "error", err)
+		}
 		w.WriteHeader(http.StatusNoContent)
 	}
 }

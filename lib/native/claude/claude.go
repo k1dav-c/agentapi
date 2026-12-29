@@ -15,6 +15,7 @@ import (
 
 	"github.com/coder/agentapi/lib/agentstate"
 	"github.com/coder/agentapi/lib/drift"
+	"github.com/coder/agentapi/lib/hublogin"
 	"github.com/coder/agentapi/lib/native"
 	"github.com/coder/agentapi/lib/native/agentio"
 	"github.com/coder/agentapi/lib/native/procutil"
@@ -58,6 +59,9 @@ type Config struct {
 	// ProviderProxy is where Claude Code calls a model provider; without
 	// one it can't run on any.
 	ProviderProxy native.ProviderProxy
+	// HubLogin has the hub's login token, which Claude Code starts on when
+	// it has no login of its own; nil has none.
+	HubLogin *hublogin.Source
 }
 
 // NewFactory returns a factory for Claude Code adapters. It fails for
@@ -171,6 +175,9 @@ type Adapter struct {
 	sessionID string
 	// account is the account Claude Code runs on, nil without accounts.
 	account *native.AccountRun
+	// hubLogin is the hub's login token the CLI runs on, or the one
+	// Anthropic refused; nil on a login of its own. Start sets it.
+	hubLogin *hublogin.Login
 
 	// host runs the CLI and the read loop.
 	host   *agentio.Host
@@ -302,7 +309,7 @@ func (a *Adapter) Start(ctx context.Context, sink native.Sink) error {
 	// a restart closed the adapter meanwhile. On a provider, the proxy has
 	// its key.
 	if a.launch == nil {
-		if err := a.checkLogin(ctx, cmd.Env); err != nil {
+		if err := a.signIn(ctx, &cmd); err != nil {
 			return err
 		}
 	}
@@ -335,6 +342,9 @@ func (a *Adapter) Start(ctx context.Context, sink native.Sink) error {
 	a.log.Info("Claude Code is ready", "version", info.Version, "permission_mode", info.PermissionMode)
 
 	identity := accountIdentity(info.Account, cmd.Env)
+	if identity == nil {
+		identity = native.HubLoginIdentity("claude", a.hubLogin)
+	}
 	a.mu.Lock()
 	a.started = true
 	a.identity = identity

@@ -25,6 +25,7 @@ import (
 	"github.com/coder/agentapi/lib/drift"
 	"github.com/coder/agentapi/lib/gitdraft"
 	"github.com/coder/agentapi/lib/httpmw"
+	"github.com/coder/agentapi/lib/hublogin"
 	"github.com/coder/agentapi/lib/insights"
 	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/logctx"
@@ -213,6 +214,10 @@ type NativeConfig struct {
 	// that AgentAPI doesn't understand (the summary's drift, GET /drift);
 	// the adapter reports to it too. Nil collects nothing.
 	Drift *drift.Collector
+	// HubLogin has the hub's login token for an agent without a login of
+	// its own (Claude Code, Codex: lib/hublogin), which the server keeps
+	// the hub's; nil for the others.
+	HubLogin *hublogin.Source
 	// Policy is the conversation's: whether it continues a turn a usage
 	// limit stopped, and how long it waits before it tries a failed turn
 	// again or starts an agent that exited again.
@@ -416,7 +421,13 @@ func NewServer(ctx context.Context, config ServerConfig) (*Server, error) {
 
 	// Without a factory (--print-openapi) no agent runs.
 	if config.Native.Factory != nil {
-		s.providers.syncHub(s.shutdownCtx, config.Webhook, func() { s.leaveHubProviders(config.Native.Providers) })
+		// Side by side: a hub that can't be reached holds each for 5 s.
+		var synced sync.WaitGroup
+		synced.Go(func() {
+			s.providers.syncHub(s.shutdownCtx, config.Webhook, func() { s.leaveHubProviders(config.Native.Providers) })
+		})
+		synced.Go(func() { s.syncHubLogin(config) })
+		synced.Wait()
 		s.native.Start(ctx)
 		go s.agentCLI.readVersion(s.shutdownCtx)
 		s.startMessageQueue()
