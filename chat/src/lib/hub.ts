@@ -159,7 +159,7 @@ export const hubEventNames = [
   "tasks",
 ] as const satisfies readonly HubEventName[];
 
-// HubTopic is what of the overview's cards a hub's event says changed: the
+// HubTopic is what of the pages' cards a hub's event says changed: the
 // accounts' limits, the usage history and the launchers' figures, the
 // activity, the insights, or the task cards. The cards, and the Tasks page,
 // read it again (useLiveRefresh).

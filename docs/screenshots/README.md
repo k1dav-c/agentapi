@@ -8,7 +8,7 @@ views show real work on github.com. They support the [chat UI guide](../chat-ui.
 - **GitHub results:** the public demo repository supplies the issue, review and merged-PR views.
 
 Chromium captured the views from Tendyard 6.1.0, built from source with `make build VERSION=6.1.0`
-and serving the production chat UI and API. `capture-docs.mjs` captures the chat and the hub's list and overview.
+and serving the production chat UI and API. `capture-docs.mjs` captures the chat and the hub's list, Inbox, Tasks and Usage.
 `capture-dispatch.mjs` captures Issues, an issue's chat, GitHub App setup, Activity, GitHub and
 Providers settings, and the model menu with the hub's providers.
 
@@ -39,13 +39,13 @@ PDF the script writes, two commits and uncommitted changes):
   with two others is pinned to the top. The one that asks questions can run a binary stamped with an older
   version (`AGENTAPI_OLDER_BINARY`), so that it shows as older than the hub: 6.0.0 beside the
   hub's 6.1.0 in the screenshots. That one and the one that hit its usage limit first get a task
-  that makes the demo act out protocol drift (`drift`), for the overview's Protocol drift card, the
+  that makes the demo act out protocol drift (`drift`), for the Usage page's Protocol drift card, the
   rows' marks and the Session tab's note. The hub starts on a file that says how long each instance
   worked over the last week, as a hub that watched them would keep it, since a demo doesn't run
   for hours. A second, empty hub shows the guide for the first agents. The instances all run on
   one machine, so the hub's page gets them as if they ran on three, named `dev-1` to `dev-3`: the
   script renames each one's machine in the hub's events before the page reads them. The rows, the
-  By machine views, the overview's cards and the switch of a machine's agents show these names.
+  By machine views, the Usage page's cards and the switch of a machine's agents show these names.
   Hub settings → Machines names this machine `dev-1` too, beside three stand-ins the script adds
   through the hub's API: `dev-2` joins with a join code and signs a test event with its own key,
   `dev-3` signs one with the hub's shared secret, which the hub still accepts (deprecated), and
@@ -86,7 +86,7 @@ serve` on a scratch home directory: it serves the page, signs the browser in, ke
 and two model providers, `gateway` (LiteLLM gateway, three models, a key) and `local` (Local vLLM,
 one model), priced from an OpenRouter list the script writes as the hub's copy, and reads a GitHub
 App the script writes (a key made on the spot, `acme-agents`, installed on the organization `acme`
-with selected repositories and on a user, `dave`). The overview's Activity card reads the hub's own
+with selected repositories and on a user, `dave`). The Usage page's Activity card reads the hub's own
 `/api/activity`, from the usage history the script writes into the hub's database before the hub
 starts: a year of work and spend, hour by hour, mostly on weekdays, more of it lately, with two
 weeks off, shared between ten instances on `dev-1`, an agent in a project each, and the dispatch's
@@ -151,7 +151,6 @@ device scale factor of 1.
 | [mermaid-preview.png](mermaid-preview.png) | A message's mermaid block opened in its preview, fitted to the window |
 | [file-diff.png](file-diff.png) | The uncommitted changes to `README.md` |
 | [file-pdf.png](file-pdf.png) | The preview of a PDF, `docs/release-1.1.0.pdf`, zoomed out to show its first page |
-| [file-tabs.png](file-tabs.png) | The file viewer's tabs: `styles.css` pinned, `README.md` kept, `docs/README.md` in the preview tab in italics, the two READMEs told apart by their directories, and the preview tab's menu |
 | [file-notes.png](file-notes.png) | Notes on the changes to `README.md`: one saved on line 3, one being written on lines 20-22, and the notes panel |
 | [notes-dock.png](notes-dock.png) | The card above the composer while two notes wait, with Review and Send notes |
 | [account-menu.png](account-menu.png) | Claude Code's model menu with its Account section: `default` chosen, `personal` not signed in and `work` limited until its usage limit resets |
@@ -171,9 +170,10 @@ device scale factor of 1.
 | [lineage.png](lineage.png) | The Lineage panel on a subagent |
 | [file-find.png](file-find.png) | The file viewer on a file found below the working directory |
 | [login-card.png](login-card.png) | A login card |
-| [hub-desktop.png](hub-desktop.png) | The hub's overview: how many need you, the box to hand out a task, then the Inbox with what needs you |
-| [hub-desktop-dark.png](hub-desktop-dark.png) | The same overview in the dark theme |
-| [hub-assign.png](hub-assign.png) | The overview's box with a task typed in: its project, the agent suggested, what that agent was last on and its permission mode |
+| [hub-desktop.png](hub-desktop.png) | The hub's Inbox beside the list: the row of pages, how many need you, the box to hand out a task, an account at its limit, then what needs you |
+| [hub-desktop-dark.png](hub-desktop-dark.png) | The same Inbox in the dark theme |
+| [hub-usage.png](hub-usage.png) | The hub's Usage page: the Limits card, then Spend |
+| [hub-assign.png](hub-assign.png) | The Inbox's box with a task typed in that names the git repository `acme/release-tools`: the agent that has it, what it was last on, its permission mode, and where the repository is |
 | [hub-instance.png](hub-instance.png) | An agent open beside the list, its approval ready to answer, with its machine's agents in the bar |
 | [composer-favorites.png](composer-favorites.png) | An idle agent open from the hub, the composer's ☆ menu of favorites over a draft |
 | [hub-empty.png](hub-empty.png) | The guide an empty hub shows: the hub's address, the join command and a prompt for an agent on the machine, the join code masked |
@@ -195,20 +195,20 @@ device scale factor of 1.
 | [hub-machines-recent.png](hub-machines-recent.png) | The hub's list By machine in the recent order: the pinned machine, then a card per machine without group headers, the machine of the latest change first, each with the age of that change and the agent that changed last |
 | [hub-wrapped.png](hub-wrapped.png) | The year in review the Activity card opens: a year of the dispatch hub's seeded work, broken down by agent and project, with the dispatch's issues and pull requests |
 | [hub-agent-filter.png](hub-agent-filter.png) | The hub's list filtered by agent and state: Claude Code and Codex, those that need you |
-| [hub-phone.png](hub-phone.png) | The hub's list on a phone: the Inbox bar, the pinned machine, then the groups |
-| [hub-phone-inbox.png](hub-phone-inbox.png) | The Inbox on a phone: the box to hand out a task, then what needs you, a request with its buttons first |
+| [hub-phone.png](hub-phone.png) | The hub's list on a phone, the Agents page: the pinned machine, then the groups, with the bar of pages at the bottom |
+| [hub-phone-inbox.png](hub-phone-inbox.png) | The Inbox on a phone: the box to hand out a task, then what needs you, a request with its buttons first, and the bar of pages at the bottom |
 | [hub-phone-menu.png](hub-phone-menu.png) | A row's menu on a phone: Pin to top, its group, a new one, and Forget |
 | [hub-muted.png](hub-muted.png) | The list on a phone with an agent's login wait muted |
-| [hub-limits.png](hub-limits.png) | The overview's Limits card: three subscription accounts, the closest to a limit first, one opened to its limits' lines over the last 14 days, and a stale one dimmed |
-| [hub-spend.png](hub-spend.png) | The overview's Spend card: the last 24 hours and 7 days, how many agents report spend and how many spent this week, the agents that spent the most with their machines, and each machine, `dev-2` with all its sessions |
-| [hub-tokens.png](hub-tokens.png) | The overview's Tokens card: the last 24 hours and 7 days, how many agents report tokens and how many used some this week, by kind, the agents that used the most, each group and each machine, `dev-2` with all its sessions |
-| [hub-work.png](hub-work.png) | The overview's Work time card: the last 24 hours and 7 days, the agents that worked the most, each group and each machine |
-| [hub-activity.png](hub-activity.png) | The overview's Activity card: each day of the last year shaded by work time, a day's tooltip with its work time, tokens and spend |
-| [hub-trends.png](hub-trends.png) | The overview's Trends card: each day's cost over 30 days stacked by agent, two directories outside Tendyard among them, a day's tooltip, the legend and the year's heatmap |
+| [hub-limits.png](hub-limits.png) | The Usage page's Limits card: three subscription accounts, the closest to a limit first, one opened to its limits' lines over the last 14 days, and a stale one dimmed |
+| [hub-spend.png](hub-spend.png) | The Usage page's Spend card: the last 24 hours and 7 days, how many agents report spend and how many spent this week, the agents that spent the most with their machines, and each machine, `dev-2` with all its sessions |
+| [hub-tokens.png](hub-tokens.png) | The Usage page's Tokens card: the last 24 hours and 7 days, how many agents report tokens and how many used some this week, by kind, the agents that used the most, each group and each machine, `dev-2` with all its sessions |
+| [hub-work.png](hub-work.png) | The Usage page's Work time card: the last 24 hours and 7 days, the agents that worked the most, each group and each machine |
+| [hub-activity.png](hub-activity.png) | The Usage page's Activity card: each day of the last year shaded by work time, a day's tooltip with its work time, tokens and spend |
+| [hub-trends.png](hub-trends.png) | The Usage page's Trends card: each day's cost over 30 days stacked by agent, two directories outside Tendyard among them, a day's tooltip, the legend and the year's heatmap |
 | [hub-trends-dark.png](hub-trends-dark.png) | The same Trends card in the dark theme |
-| [hub-drift.png](hub-drift.png) | The overview's Protocol drift card: by agent and CLI version, what the CLIs sent that this Tendyard doesn't understand, which agents see it and how often |
-| [hub-insights.png](hub-insights.png) | The overview's Insights card over 30 days: the most used features of the chat and the hub's page split by phone and desktop, the ones nobody used, how the dialogs ended, how long approvals, questions and plans waited by the device that answered, the top errors and the agents' friction |
-| [hub-versions.png](hub-versions.png) | The overview's Versions card: how many agents run each instance version, on which machines, and how to update the older ones |
+| [hub-drift.png](hub-drift.png) | The Usage page's Protocol drift card: by agent and CLI version, what the CLIs sent that this Tendyard doesn't understand, which agents see it and how often |
+| [hub-insights.png](hub-insights.png) | The Usage page's Insights card over 30 days: the most used features of the chat and the hub's page split by phone and desktop, the ones nobody used, how the dialogs ended, how long approvals, questions and plans waited by the device that answered, the top errors and the agents' friction |
+| [hub-versions.png](hub-versions.png) | The Usage page's Versions card: how many agents run each instance version, on which machines, and how to update the older ones |
 | [hub-phone-chat.png](hub-phone-chat.png) | An instance open from the hub on a phone, with the way back to the list and its machine's agents |
 
 The GIFs use a 1100 × 720 window, or 390 × 844 for the phone view. A blue dot marks the pointer and

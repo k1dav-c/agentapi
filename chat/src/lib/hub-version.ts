@@ -84,7 +84,7 @@ export function versionTitle(version: string, hubVersion: string | undefined, la
   }
 }
 
-// A version the instances run, as the overview counts them.
+// A version the instances run, as the Usage page counts them.
 export interface VersionCount {
   // version is as the instances say it; "" for those that don't.
   version: string;

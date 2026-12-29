@@ -1,6 +1,6 @@
 "use client";
 
-// The overview's Limits card: every subscription account the agents run
+// The Usage page's Limits card: every subscription account the agents run
 // on, side by side, with each of its usage limits as a bar (GET
 // /api/accounts/limits), the closest to full first. Opening an account
 // shows each window's line over the last 14 days (GET

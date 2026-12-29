@@ -37,7 +37,7 @@ export function useHubStream(root: string) {
   // How the snapshots of the hub's database go; undefined until the hub
   // says (a hub that takes none never does).
   const [backup, setBackup] = useState<HubBackup | undefined>(undefined);
-  // The counts of the overview's topics' events, which its cards read
+  // The counts of the pages' topics' events, which its cards read
   // again on (HubLiveContext); empty from a hub before 6.2.
   const [live, setLive] = useState<HubLive>({});
   // The protocol drift the hub kept; undefined from a hub before 6.2,

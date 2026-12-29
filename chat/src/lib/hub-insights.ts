@@ -1,4 +1,4 @@
-// The hub's insights for the overview's Insights card (GET /api/insights):
+// The hub's insights for the Usage page's Insights card (GET /api/insights):
 // which features the pages used in a range, which they never did, how the
 // dialogs ended, how long approvals, questions and plans waited, the
 // errors the pages showed and what the instances saw of their agents; the
@@ -111,6 +111,8 @@ const eventLabels: Record<string, string> = {
   "hub.settings_tab": "Hub settings tab",
   "hub.insights_range": "Insights range",
   "hub.tasks_open": "Tasks page",
+  "hub.issues_open": "Issues page",
+  "hub.usage_open": "Usage page",
   "hub.tasks_search": "Search the tasks",
   "hub.task_open": "Open a task card",
   "hub.task_show": "Show a task in its chat",

@@ -223,7 +223,7 @@ workspace），並透過私有網路（例如你自己的 VPN）連到它和各�
 agentapi hub serve --token "$HUB_TOKEN" --instance-token "$AGENTAPI_TOKEN"
 ```
 
-![hub：左側是所有 agent，右側是需要你處理的總覽，每個請求一張卡片](screenshots/hub-desktop.png)
+![hub：左側是所有 agent，右側是收件匣，需要你處理的每個請求一張卡片](screenshots/hub-desktop.png)
 
 在桌面或手機開啟 `http://<hub>:3290/`，用 `--token` 登入。清單列出每個實例：釘選的主機排在最上方，
 其他的則依群組把需要你處理的排前面，也可以改依最近一次變動排序；打開 **By machine**，兩種排序都會把
@@ -253,7 +253,7 @@ agentapi hub serve --token "$HUB_TOKEN" --instance-token "$AGENTAPI_TOKEN"
   它們的網址；事件能做什麼，見 [hub 指南](hub.zh-TW.md#token-與安全性)。
 - hub 連不到、又錯過三次 heartbeat（預設 3 分鐘）的實例，例如 workspace 被強制關掉的，視為已停止；
   它下一次送 heartbeat 時就會回來。
-- 總覽加總所有 agent 最近 24 小時和 7 天的花費、token 和工作時間；[活動](hub.zh-TW.md#活動)卡片
+- [Usage 頁](hub.zh-TW.md#用量頁)加總所有 agent 最近 24 小時和 7 天的花費、token 和工作時間；[活動](hub.zh-TW.md#活動)卡片
   像 GitHub 的貢獻圖一樣，依工作時間、token 或花費替最近一年的每一天上色。[趨勢](hub.zh-TW.md#趨勢)卡片
   顯示最多一年內每天的花費或 token，可依 agent、主機、供應商、模型或群組分開，資料來自 hub 保留兩年的
   用量紀錄。每張卡片都能收合成一行。
@@ -265,7 +265,7 @@ agentapi hub serve --token "$HUB_TOKEN" --instance-token "$AGENTAPI_TOKEN"
   把 `HTTP_PROXY`（`https://` 的實例還要 `HTTPS_PROXY`）設成它的 SOCKS5 proxy，例如 `socks5://127.0.0.1:1055`，
   hub 才連得到實例；hub 不讀 `ALL_PROXY`。
 - hub 提供的是自己版本的聊天介面：hub 和實例請使用相同的 Tendyard 版本。比 hub 舊的實例會在清單上
-  標出來，總覽也會依版本統計，並說明怎麼更新。
+  標出來，Usage 頁也會依版本統計，並說明怎麼更新。
 
 <a id="加入-hub"></a>
 
@@ -397,6 +397,7 @@ Tendyard 會把 JSON 事件 POST 到 `--webhook-url`，例如同時監看多個 
 | `tool.completed` | 工具呼叫回傳結果 | `tool_use_id`、`name`、`input`、`result` 和 `is_error`，各截斷至 4 KiB |
 | `insights.batch` | 每 5 分鐘一次，只送給 hub（有簽章且送 `instance.*` 事件的 webhook），不管 `--webhook-events` 怎麼設 | 上次之後計數的[使用情形](hub.zh-TW.md#使用情形)：`rows`，每列有 UTC 日期 `day`、事件 `name` 和它的 `surface`、`device`、`framed`、`agent`、`result`、`variant`、`error`、次數 `count`，有時間長度的事件另有 `sum_ms` 和 `buckets`。不經過佇列送出；hub 回應 `{"enabled"}` |
 | `tasks.batch` | 任務開始或結束後一秒，和 `insights.batch` 一樣只送給 hub | hub 還沒收下的[任務卡片](hub.zh-TW.md#任務)：`tasks`，最多 100 個，每個有 `id`、`started_at`、`ended_at`、`status`、`prompt`、最後的回覆 `reply`（截到 64 KiB，並標上 `reply_cut`）、`errors`、`cost`、`session_id` 和 `session_name`。不經過佇列送出，hub 回應 `{"enabled"}` 之前會重送；回應是 false 時不再送 |
+| `git.repos` | 啟動 10 秒後，之後每 10 分鐘一次，和 `insights.batch` 一樣只送給 hub；`--report-git-repos=false` 時只送一次空的 | 工作目錄附近的 [git repo](hub.zh-TW.md#git-repo)：`repos`，最多 200 個，最近使用的在前，每個有 `name`（origin 的擁有者和名稱）、`host`、`path`、`branch` 和 `used_at`。不經過佇列送出，hub 沒收下時一分鐘後重送 |
 
 每個事件都會註明它來自哪一個實例，讓一個接收端可以分辨多個實例：
 

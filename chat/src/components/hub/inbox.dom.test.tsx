@@ -8,7 +8,7 @@ import type {HubInstance} from "@/lib/hub";
 import {recordInsights} from "./insights-recorder";
 import {Assign} from "./assign";
 import {Inbox} from "./inbox";
-import {InboxBar} from "./inbox-page";
+import {HubNav} from "./page-frame";
 
 withDOM();
 
@@ -174,10 +174,25 @@ describe("Inbox", () => {
     await settle();
     expect(sent(calls)).toEqual([["POST", "/i/dev:2/tasks/seen", undefined]]);
   });
+});
 
-  test("the bar over a phone's list counts what waits", async () => {
-    view = await mount(<InboxBar instances={[waiting(), finished]} onOpen={() => {}} />);
-    expect(view.container.textContent).toBe("Inbox1 needs you · 1 finished");
+describe("HubNav", () => {
+  test("names every page, counts what waits, and says which shows", async () => {
+    const opened: string[] = [];
+    view = await mount(<HubNav place="top" page="tasks" needYou={{inbox: 2, issues: 1}} onOpen={(page) => opened.push(page)} />);
+    const items = [...view.container.querySelectorAll("button")];
+    expect(items.map((item) => item.getAttribute("aria-label"))).toEqual(["Inbox, 2 need you", "Tasks", "Issues, 1 needs you", "Usage"]);
+    expect(items.map((item) => item.getAttribute("aria-current"))).toEqual([null, "page", null, null]);
+    await click(items[3]);
+    expect(opened).toEqual(["usage"]);
+  });
+
+  test("a phone's bar has the agents; beside the list, the Inbox shows for them", async () => {
+    view = await mount(<HubNav place="bottom" page="agents" needYou={{}} onOpen={() => {}} />);
+    expect(view.container.querySelector("[aria-current=page]")!.textContent).toBe("Agents");
+    await view.unmount();
+    view = await mount(<HubNav place="top" page="agents" needYou={{}} onOpen={() => {}} />);
+    expect(view.container.querySelector("[aria-current=page]")!.textContent).toBe("Inbox");
   });
 });
 
@@ -193,7 +208,7 @@ describe("Assign", () => {
   test("a task that names a project says who gets it and what it may do, then sends it there", async () => {
     const calls = routeFetch({[`GET ${at("a", "/settings")}`]: settings("bypass"), [`POST ${at("a", "/message")}`]: () => json({ok: true, queued: false})});
     view = await mount(box());
-    expect(button(view.container, "Send")).toBeUndefined();
+    expect(button(view.container, "Send")!.disabled).toBe(true);
     await type(view.container.querySelector("textarea")!, "Fix the cart of shop");
     await settle();
     expect(view.container.querySelector("[data-assign-target]")!.textContent).toContain("Claude Code on m1 · Idle");
@@ -231,5 +246,42 @@ describe("Assign", () => {
     await click(button(view.container, "Send"));
     await settle();
     expect(sent(calls).map(([method, path]) => `${method} ${path}`)).toEqual(["DELETE /i/c/messages", "POST /i/c/message"]);
+  });
+
+  test("a repository named finds the agent that has it, and tells it where, unless told not to", async () => {
+    const calls = routeFetch({
+      "GET /api/repos": () => json({repos: [{name: "acme/feed", path: "/w/feed", instances: ["c"]}]}),
+      [`GET ${at("c", "/settings")}`]: settings("ask"),
+      [`POST ${at("c", "/message")}`]: () => json({ok: true, queued: false}),
+    });
+    view = await mount(box());
+    await settle();
+    const post = async (untick: boolean) => {
+      await type(view!.container.querySelector("textarea")!, "Speed up the feed");
+      await settle();
+      const told = view!.container.querySelector("[data-assign-clone]")!;
+      expect(told.textContent).toBe("Tell it where acme/feed is: /w/feed");
+      if (untick) await click(told.querySelector("input"));
+      await click(button(view!.container, "Send"));
+      await settle();
+    };
+    await post(false);
+    await post(true);
+    expect(sent(calls).map(([, , body]) => (body as {content: string}).content)).toEqual(["Speed up the feed\n\nThe repository acme/feed is at /w/feed.", "Speed up the feed"]);
+  });
+
+  test("a task that names nothing goes to the agent that did something like it", async () => {
+    routeFetch({
+      "GET /api/repos": () => json({repos: []}),
+      "GET /api/tasks/similar": () => json({tasks: [{id: "t1", instance: "c", prompt: "Fix the RSS dates", score: 0.6}]}),
+      [`GET ${at("c", "/settings")}`]: settings("ask"),
+    });
+    view = await mount(box());
+    await type(view.container.querySelector("textarea")!, "The RSS dates are off");
+    expect(view.container.querySelector("[data-assign-target]")).toBeNull();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 600)));
+    await settle();
+    expect(view.container.querySelector("[data-assign-target]")!.textContent).toMatch(/^Claude Code on m2 · Idle.* · worked on “Fix the RSS dates”/);
+    await type(view.container.querySelector("textarea")!, "");
   });
 });

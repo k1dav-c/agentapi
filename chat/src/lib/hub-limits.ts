@@ -61,6 +61,21 @@ export function accountUsed(account: AccountLimits, now: number): number {
   return account.windows.reduce((fullest, window) => Math.max(fullest, windowUsed(window, now)), 0);
 }
 
+// NEAR_LIMIT is how much of a window is used when an account is about to
+// run into its limit.
+export const NEAR_LIMIT = 90;
+
+// nearLimit is the accounts about to run into a limit, or past it, each
+// with its fullest window, the fullest first; not those nobody has seen
+// lately.
+export function nearLimit(accounts: AccountLimits[], now: number): {account: AccountLimits; window: AccountLimitWindow; used: number}[] {
+  return sortAccounts(accounts, now).flatMap((account) => {
+    const window = account.stale ? undefined : sortWindows(account.windows, now)[0];
+    const used = window ? windowUsed(window, now) : 0;
+    return window && used >= NEAR_LIMIT ? [{account, window, used}] : [];
+  });
+}
+
 // sortAccounts puts the accounts closest to a limit first, the stale ones
 // last, as of now.
 export function sortAccounts(accounts: AccountLimits[], now: number): AccountLimits[] {

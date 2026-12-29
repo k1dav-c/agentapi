@@ -75,7 +75,7 @@ export type MachineAgent = {
 type InstanceToFrame = {source: "agentapi.hub"; type: "instance"; v: number; app: string; instance: FrameInstance};
 type FavoritesToFrame = {source: "agentapi.hub"; type: "favorites"; favorites: Favorite[]};
 // shown: false while the hub keeps the chat loaded behind another agent's
-// (or the overview), true again when it shows it; a chat shows until told
+// (or a page), true again when it shows it; a chat shows until told
 // otherwise. A chat before 4.5 ignores it.
 type ShownToFrame = {source: "agentapi.hub"; type: "shown"; shown: boolean};
 // task: show the conversation's task that the user's message id started at

@@ -2,8 +2,10 @@
 // agent worked on, with its prompt, reply, cost and review, kept after the
 // agent is gone. What a card says is text the agents wrote.
 
-import type {HubWire} from "./hub";
+import {createChatAPI} from "./chat-api";
+import type {HubInstance, HubWire} from "./hub";
 import {hubCall} from "./hub-api";
+import {proxiedURL} from "./hub-updatable";
 import {jsonInit, type Fetcher} from "./http";
 
 export type TaskSummary = HubWire["TaskSummary"];
@@ -38,6 +40,24 @@ export const verdicts: {key: TaskVerdict; action: string; label: string}[] = [
 
 export function verdictLabel(verdict: TaskVerdict): string {
   return verdicts.find(({key}) => key === verdict)?.label ?? verdict;
+}
+
+// noteOf is what a card's note keeps of a message: 2000 characters.
+export const noteOf = (text: string) => [...text].slice(0, 2000).join("");
+
+// whyNotSent says why a task can't go back to its agent: the agent is gone,
+// can't be reached, or has another conversation open than the task's;
+// undefined when it can. agent is the task's, as the hub has it.
+export async function whyNotSent(root: string, task: TaskSummary, agent: HubInstance | undefined): Promise<string | undefined> {
+  if (!agent) return "its agent is gone";
+  if (agent.connection !== "connected") return "its agent can't be reached";
+  if (!task.session_id) return "the hub doesn't know which conversation it was in";
+  try {
+    const {change} = await createChatAPI(proxiedURL(root, agent.id, "")).readStatus();
+    if (change.agent_session_id !== task.session_id) return "its agent has another conversation open";
+  } catch {
+    return "its agent can't be reached";
+  }
 }
 
 // taskSeconds is how long a task took, in whole seconds; undefined while it runs.

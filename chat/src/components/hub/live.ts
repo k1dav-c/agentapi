@@ -1,6 +1,6 @@
 "use client";
 
-// The overview's cards follow the hub's stream instead of a timer: each of
+// The pages' cards follow the hub's stream instead of a timer: each of
 // the hub's limits, usage and activity events moves its topic's count on
 // (useHubStream), and a card reads what it shows again when its topic's
 // count moves (useLiveRefresh). The first event of a stream says the hub
@@ -23,7 +23,7 @@ export function nextLive(live: HubLive, topic: HubTopic): HubLive {
   return {...live, [topic]: count === undefined ? 0 : count + 1};
 }
 
-// HubLiveContext has the overview's cards the counts; without it (a test, a
+// HubLiveContext has the Usage page's cards the counts; without it (a test, a
 // card elsewhere), they read on their timers.
 export const HubLiveContext = createContext<HubLive | undefined>(undefined);
 

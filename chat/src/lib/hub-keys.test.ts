@@ -27,6 +27,7 @@ describe("hubKey", () => {
     expect(hubKey(key("i"), elsewhere, "")).toEqual({type: "issues"});
     expect(hubKey(key("i"), onRow, "")).toEqual({type: "issues"});
     expect(hubKey(key("t"), elsewhere, "")).toEqual({type: "tasks"});
+    expect(hubKey(key("u"), elsewhere, "")).toEqual({type: "usage"});
     expect(hubKey(key("i"), {...elsewhere, typing: true}, "")).toBeUndefined();
     expect(hubKey(key("i"), {...elsewhere, menuOrDialogOpen: true}, "")).toBeUndefined();
     expect(hubKey(key("i", {metaKey: true}), elsewhere, "")).toBeUndefined();
@@ -35,7 +36,7 @@ describe("hubKey", () => {
   test("/ searches and Esc goes back from anywhere but a field", () => {
     expect(hubKey(key("/"), elsewhere, "")).toEqual({type: "search"});
     expect(hubKey(key("/"), {...elsewhere, typing: true}, "")).toBeUndefined();
-    expect(hubKey(key("Escape"), elsewhere, "")).toEqual({type: "overview"});
+    expect(hubKey(key("Escape"), elsewhere, "")).toEqual({type: "home"});
     expect(hubKey(key("Escape"), {...elsewhere, typing: true, inSearch: true}, "build")).toEqual({type: "clear-search"});
     expect(hubKey(key("Escape"), {...elsewhere, menuOrDialogOpen: true}, "")).toBeUndefined();
   });

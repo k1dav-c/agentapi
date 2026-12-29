@@ -1,4 +1,4 @@
-// The hub's usage history (GET /api/usage/history) for the overview's
+// The hub's usage history (GET /api/usage/history) for the Usage page's
 // Trends card: what the agents spent and the tokens they used each day of
 // a range, split by agent, machine, provider, model or group, the year as
 // a heatmap, and the range's cache hit rate. The hub keeps it for two

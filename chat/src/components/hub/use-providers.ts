@@ -11,7 +11,7 @@ import {useHubProviders} from "./use-hub-providers";
 
 // useProviders is the data side of the settings' Providers section: the
 // hub's providers, read when it shows (the list read before showing
-// meanwhile, while the overview keeps one), whole-list saves and the
+// meanwhile, while the Usage page keeps one), whole-list saves and the
 // prices' refresh, whose answers are the list the page shows.
 export function useProviders(root: string) {
   const api = useMemo(() => createHubAPI(root), [root]);

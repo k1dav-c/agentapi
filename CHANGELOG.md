@@ -1,5 +1,38 @@
 # Changelog
 
+## Unreleased
+
+### Upgrading
+
+- The file viewer shows one file at a time again: the tabs of several open files are gone.
+- Instances tell their hub which git repositories are around their working directory: the origin's owner
+  and name, the path, the branch and when it was last used, never file contents or credentials.
+  `--report-git-repos=false` (or `report-git-repos: false` in `~/.agentapi/config.yaml`) turns it off.
+
+### Features
+
+- The hub's pages have names and one layout: Inbox (the home), Tasks, Issues and Usage in a row above the
+  page, all with the same title, width and margins. On a phone they are in a bar at the bottom, with the
+  list of agents as one of them, and the hub opens at the Inbox.
+- Usage is a page of its own (`u`) with the limits, spend, tokens, work time, activity, trends, drift,
+  insights and versions; on a phone too. The Inbox says in one line when an account is near a limit. The
+  tiles that counted each state are gone; the list's filters have the counts.
+- Hand out a task by its git repository: name one (`acme/api`, or `api`), and the hub picks an agent
+  whose machine has it and tells the agent where it is. API: the webhook event `git.repos` and
+  `GET /api/repos`. Agents find each other by one with `list_agents` (`agentapi mcp`).
+- A task that names no project goes to the agent that did the most similar one before, by the words of
+  the task cards, those you accepted first and without those to redo; nothing is sent until you press Send. API: `GET /api/tasks/similar`.
+- **Needs redo** on the Tasks page asks what should change and sends it to the agent, as the Inbox does.
+  When the agent is gone or has another conversation open, only the verdict is kept, and the page says
+  so. The buttons on the cards show their names.
+- The file viewer copies a file's whole text with one button.
+
+### Fixes
+
+- On a phone, the hub's settings fill the screen, with the tabs and × in place while a section scrolls. A
+  machine's long name no longer squeezes its state into a column of letters, and the text over the
+  providers has its whole width.
+
 ## v6.7.0
 
 ### Upgrading

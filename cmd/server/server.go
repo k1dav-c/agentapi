@@ -129,6 +129,7 @@ func serverConfig(opts serverOptions, agent *runningAgent, stateDB *statedb.DB, 
 		RegistryDir:       opts.registryDir,
 		// SIGUSR2 (handleSignals).
 		RestartsInPlace: runtime.GOOS != "windows",
+		ReportGitRepos:  opts.reportGitRepos,
 		Update:          httpapi.UpdateConfig{Allowed: opts.allowUpdate},
 	}
 	if self != nil {

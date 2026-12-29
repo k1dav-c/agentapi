@@ -40,7 +40,8 @@ const whole = (summary: TaskSummary, over: Partial<TaskDetail> = {}): TaskDetail
 });
 const review = (verdict: "accepted" | "redo", note?: string) => ({verdict, at: "2026-12-28T10:00:00Z", ...(note && {note})});
 
-const instances = new Map([["dev-a:3284", {id: "dev-a:3284"} as HubInstance]]);
+const agent = (connection: HubInstance["connection"]) => new Map([["dev-a:3284", {id: "dev-a:3284", connection} as HubInstance]]);
+const gone = agent("unreachable");
 let view: Mounted | undefined;
 let recording: ReturnType<typeof recordInsights> | undefined;
 afterEach(async () => {
@@ -52,7 +53,7 @@ afterEach(async () => {
 });
 
 const shown: unknown[][] = [];
-const page = (live: HubLive = {tasks: 0}, enabled = true) => (
+const page = (live: HubLive = {tasks: 0}, enabled = true, instances = gone) => (
   <HubLiveContext.Provider value={live}>
     <TasksView root="/hub" instances={instances} enabled={enabled} onClose={() => {}} onOpenTask={(...args) => shown.push(args)} onSettings={() => {}} />
   </HubLiveContext.Provider>
@@ -125,9 +126,50 @@ describe("the Tasks page", () => {
     });
     view = await mount(page());
     await settle();
-    await click(view.container.querySelector<HTMLButtonElement>('button[aria-label="Needs redo"]')!);
+    await click(button(view.container, "Needs redo"));
     const posted = calls.find(({init}) => init.method === "POST");
     expect(JSON.parse(String(posted?.init.body))).toEqual({verdict: "redo", note: "ship it"});
+  });
+
+  test("Needs redo asks what to change, sends it to the agent and keeps it as the note", async () => {
+    const calls = routeFetch({
+      "/hub/api/tasks": () => json({enabled: true, has_more: false, tasks: [task("a", {session_id: "s1"})]}),
+      "GET /hub/i/dev-a%3A3284/status": () => json({status: "stable", agent_type: "claude", agent_session_id: "s1"}),
+      "POST /hub/i/dev-a%3A3284/message": () => json({ok: true, queued: false}),
+      "POST /hub/api/tasks/a/review": () => json(whole(task("a", {session_id: "s1", review: review("redo", "Use tenths")}))),
+    });
+    view = await mount(page({tasks: 0}, true, agent("connected")));
+    await settle();
+    await click(button(view.container, "Needs redo"));
+    await settle();
+    // Nothing yet but the question.
+    expect(calls.some(({init}) => init.method === "POST")).toBe(false);
+    const field = view.container.querySelector<HTMLTextAreaElement>('textarea[aria-label="What shop should change"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(field, "Use tenths");
+      field.dispatchEvent(new Event("input", {bubbles: true}));
+    });
+    await click(button(view.container, "Send back"));
+    await settle();
+    expect(calls.filter(({init}) => init.method === "POST").map(({init}) => JSON.parse(String(init.body)))).toEqual([
+      {content: "Use tenths", type: "user"},
+      {verdict: "redo", note: "Use tenths"},
+    ]);
+    expect(view.container.querySelector("textarea")).toBeNull();
+  });
+
+  test("Needs redo only keeps the verdict when the agent has another conversation open", async () => {
+    const calls = routeFetch({
+      "/hub/api/tasks": () => json({enabled: true, has_more: false, tasks: [task("a", {session_id: "s1"})]}),
+      "GET /hub/i/dev-a%3A3284/status": () => json({status: "stable", agent_type: "claude", agent_session_id: "s2"}),
+      "POST /hub/api/tasks/a/review": () => json(whole(task("a", {session_id: "s1", review: review("redo")}))),
+    });
+    view = await mount(page({tasks: 0}, true, agent("connected")));
+    await settle();
+    await click(button(view.container, "Needs redo"));
+    await settle();
+    expect(calls.filter(({init}) => init.method === "POST").map(({url}) => url)).toEqual(["/hub/api/tasks/a/review"]);
+    expect(view.container.querySelector("textarea")).toBeNull();
   });
 
   test("a click reviews a card in the list, and another takes it back", async () => {
@@ -142,7 +184,7 @@ describe("the Tasks page", () => {
     });
     view = await mount(page());
     await settle();
-    const accept = () => view!.container.querySelector<HTMLButtonElement>('button[aria-label="Accepted"]');
+    const accept = () => button(view!.container, "Accepted") ?? button(view!.container, "Accept");
     await click(accept());
     await settle();
     expect(accept()?.getAttribute("aria-pressed")).toBe("true");

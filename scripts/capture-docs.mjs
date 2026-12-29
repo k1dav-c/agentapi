@@ -540,7 +540,6 @@ try {
     const files = await openPage(browser, demo.base);
     const fileButton = name => files.getByRole('button', {name: `Open file: ${name}`, exact: true}).last();
     const dialog = files.getByRole('dialog').last();
-    const fileTab = name => dialog.getByRole('tablist', {name: 'Open files'}).getByRole('tab', {name: new RegExp(`^${name.replace(/[.]/g, '\\.')}\\b`)});
     // The PDF's preview, zoomed out from the viewer's width so its first page shows whole.
     await fileButton('docs/release-1.1.0.pdf').click();
     await dialog.getByRole('tab', {name: 'Preview', exact: true}).click();
@@ -548,35 +547,10 @@ try {
     for (let i = 0; i < 2; i++) await dialog.getByRole('button', {name: 'Zoom out'}).click();
     await files.waitForTimeout(1500);
     await elementShot(files, dialog, 'file-pdf.png');
-    // Tabs: the PDF kept, styles.css pinned, README.md kept, and docs/README.md in the preview tab,
-    // the two READMEs told apart by their directories.
-    await fileTab('release-1.1.0.pdf').dblclick();
     await files.keyboard.press('Escape');
-    await fileButton('styles.css').click();
-    await dialog.getByRole('button', {name: 'Pin styles.css'}).click();
-    await files.keyboard.press('Escape');
-    await fileButton('README.md').click();
-    await fileTab('README.md').first().dblclick();
-    await files.keyboard.press('Escape');
-    await fileButton('docs/README.md').click();
-    const previewTab = dialog.getByRole('tab', {name: 'README.md (docs), preview', exact: true});
-    await previewTab.waitFor();
-    await files.waitForTimeout(800);
-    // The preview tab's menu, from the keyboard, so it opens below the tab.
-    await previewTab.focus();
-    await files.keyboard.press('Shift+F10');
-    const tabMenu = files.getByRole('menu');
-    await tabMenu.getByRole('menuitem', {name: 'Keep open'}).waitFor();
-    await settle(files);
-    const dialogBox = await dialog.boundingBox();
-    const menuBox = await tabMenu.boundingBox();
-    await save(files, 'file-tabs.png', {clip: {x: dialogBox.x, y: dialogBox.y, width: dialogBox.width,
-      height: Math.min(dialogBox.height, menuBox.y + menuBox.height + 40 - dialogBox.y)}});
-    await files.keyboard.press('Escape');
-    await tabMenu.waitFor({state: 'detached'});
     // Notes on the changes to README.md: one on its new opening line, and one being written on its
     // Deploy section, with the notes panel open.
-    await dialog.getByRole('tab', {name: 'README.md (.)', exact: true}).click();
+    await fileButton('README.md').click();
     await dialog.getByRole('tab', {name: 'Diff', exact: true}).click();
     const noteLine = n => dialog.locator(`[data-note-line="${n}"]`).first();
     const noteBox = dialog.getByPlaceholder('What should the agent change here?');
@@ -848,6 +822,13 @@ try {
     if (init) await context.addInitScript(...init);
     await context.addInitScript(machinesScript, hubMachines);
     await machinesRoute(context);
+    // The repositories where a developer has them, not in this script's directory.
+    await context.route('**/api/repos', async route => {
+      const response = await route.fetch();
+      const body = await response.json();
+      for (const repo of body.repos ?? []) repo.path = repo.path.replace(/^.*\/workspaces\//, '/home/dev/');
+      await route.fulfill({response, json: body});
+    });
     const page = await context.newPage();
     page.setDefaultTimeout(20_000);
     await page.goto(`${url}/`);
@@ -855,7 +836,9 @@ try {
     if (signIn) {
       await page.getByLabel('Hub token').fill(hubToken);
       await page.getByRole('button', {name: 'Sign in'}).click();
-      if (url === hubAPI) await page.getByRole('list', {name: 'Instances'}).getByText('Approval', {exact: true}).first().waitFor();
+      // A phone starts at the Inbox, the list a page away.
+      if (url === hubAPI && options.isMobile) await page.locator('[data-inbox-item]').first().waitFor();
+      else if (url === hubAPI) await page.getByRole('list', {name: 'Instances'}).getByText('Approval', {exact: true}).first().waitFor();
       else await page.getByRole('heading', {name: 'Connect your first agent'}).waitFor();
     }
     return page;
@@ -912,7 +895,13 @@ try {
     await page.context().close();
   }
 
-  // The overview, light and dark, while one agent works.
+  // openUsage shows the hub's Usage page, from the row over the page or a phone's Inbox.
+  const openUsage = async page => {
+    await page.getByRole('button', {name: 'Usage', exact: true}).click();
+    await page.locator('section[aria-labelledby="hub-limits"]').waitFor();
+  };
+
+  // The Inbox, light and dark, while one agent works.
   for (const theme of ['light', 'dark']) {
     // Again for the dark one if the light one's cards took longer than the work.
     if ((await hub.instances['billing-service'].status()).status === 'stable') await hub.startWork();
@@ -921,15 +910,21 @@ try {
     await page.waitForTimeout(800);
     await shot(page, theme === 'light' ? 'hub-desktop.png' : 'hub-desktop-dark.png');
     if (theme === 'light') {
-      // A task to hand out: the project it names, the agent suggested there and what it may do.
+      // A task to hand out: the git repository it names, the agent that has it and what it may do.
       const assign = page.locator('[data-assign]');
       const task = assign.getByRole('textbox', {name: 'Hand a task to an agent'});
-      await task.fill('Update the changelog of the Internal tools for the last three releases');
+      await task.fill('Update the changelog of release-tools for the last three releases');
+      await assign.locator('[data-assign-clone]').waitFor();
       await assign.locator('[data-assign-target]').waitFor();
       await assign.locator('button[type="submit"]:enabled').waitFor();
       await page.waitForTimeout(300);
       await elementShot(page, assign, 'hub-assign.png');
       await task.fill('');
+    }
+    await openUsage(page);
+    if (theme === 'light') {
+      await page.waitForTimeout(800);
+      await shot(page, 'hub-usage.png');
     }
     // The Trends card: 30 days of cost by agent, the weeks before the hub ran backfilled from the
     // agents' logs and dev-2's launcher, with a day's tooltip.
@@ -965,7 +960,7 @@ try {
       await page.waitForTimeout(300);
       await elementShot(page, page.locator('aside'), 'hub-list.png');
       await page.setViewportSize(desktop.viewport);
-      // The AgentAPI versions they run: the overview's last card.
+      // The AgentAPI versions they run: the Usage page's last card.
       await elementShot(page, page.locator('section[aria-labelledby="hub-versions"]'), 'hub-versions.png');
       // The protocol drift two of them acted out: the card below Activity.
       // Both keys of each, as the summaries bring them; the hub's drift event comes at most every
@@ -978,7 +973,7 @@ try {
       await insightsCard.getByRole('radiogroup', {name: 'Insights range'}).getByRole('radio', {name: '30 d'}).click();
       await insightsCard.getByRole('table', {name: 'How long requests waited'}).waitFor();
       await insightsCard.getByRole('list', {name: 'Features never used'}).waitFor();
-      // Taller than the window: a taller window for it, as the overview scrolls inside the page.
+      // Taller than the window: a taller window for it, as the page scrolls inside the page.
       await page.setViewportSize({width: 1440, height: 1700});
       await page.waitForTimeout(300);
       await elementShot(page, insightsCard, 'hub-insights.png');
@@ -1036,14 +1031,13 @@ try {
       await page.keyboard.press('Escape');
       await settingsDialog.waitFor({state: 'detached'});
       // The Tasks page, with the invoices' card open beside the list.
-      const tasksButton = page.getByRole('button', {name: 'Tasks', exact: true});
-      await tasksButton.click();
+      await page.getByRole('button', {name: 'Tasks', exact: true}).click();
       await page.locator('[data-task-open]', {hasText: 'off by a cent'}).click();
       await page.locator('[data-task-panel]').getByText('Do you want a script').waitFor();
       await page.waitForTimeout(500);
       await shot(page, 'hub-tasks.png');
-      await tasksButton.click();
-      await page.locator('[data-tasks-view]').waitFor({state: 'detached'});
+      await page.keyboard.press('Escape');
+      await page.locator('[data-task-panel]').waitFor({state: 'detached'});
       // An instance that waits for an approval, open in the chat.
       await page.getByRole('list', {name: 'Instances'}).getByText('checkout-api').click();
       await page.frameLocator('iframe:not([inert])').getByRole('button', {name: 'Allow'}).first().waitFor();
@@ -1063,7 +1057,7 @@ try {
     await page.context().close();
   }
 
-  // The list by machine, and the overview's cards with each machine's figures, while the agent
+  // The list by machine, and the Usage page's cards with each machine's figures, while the agent
   // works again.
   if ((await hub.instances['billing-service'].status()).status === 'stable') await hub.startWork();
   const byMachine = await openHub(desktop);
@@ -1079,7 +1073,8 @@ try {
   await byMachine.waitForTimeout(800);
   await elementShot(byMachine, byMachine.locator('aside'), 'hub-machines-recent.png');
   await machinesOrder.getByRole('button', {name: 'Groups'}).click();
-  // What the agents spent: the overview's card.
+  // What the agents spent: the Usage page's card.
+  await openUsage(byMachine);
   await elementShot(byMachine, byMachine.locator('section[aria-labelledby="hub-spend"]'), 'hub-spend.png');
   // The tokens of the same calls: the card below it.
   await elementShot(byMachine, byMachine.locator('section[aria-labelledby="hub-tokens"]'), 'hub-tokens.png');
@@ -1109,16 +1104,16 @@ try {
   await shot(empty, 'hub-empty.png');
   await empty.context().close();
 
-  // A phone: the list, a row's menu, then the chat with the way back.
+  // A phone: the Inbox, with a request answered there without opening its agent; the list, a row's
+  // menu, then the chat with the way back.
   const hubPhonePage = await openHub(hubPhoneOptions);
-  await shot(hubPhonePage, 'hub-phone.png');
-  // The Inbox on the phone: a request answered there, without opening its agent.
-  await tap(hubPhonePage, hubPhonePage.locator('[data-inbox-bar]'));
   await hubPhonePage.getByRole('button', {name: 'Allow'}).first().waitFor();
   await hubPhonePage.waitForTimeout(500);
   await shot(hubPhonePage, 'hub-phone-inbox.png');
-  await tap(hubPhonePage, hubPhonePage.getByRole('button', {name: 'Back to the list'}));
-  await hubPhonePage.locator('[data-inbox-bar]').waitFor();
+  await tap(hubPhonePage, hubPhonePage.getByRole('button', {name: 'Agents', exact: true}));
+  await hubPhonePage.getByRole('list', {name: 'Instances'}).getByText('checkout-api').waitFor();
+  await hubPhonePage.waitForTimeout(300);
+  await shot(hubPhonePage, 'hub-phone.png');
   await tap(hubPhonePage, hubPhonePage.getByRole('button', {name: 'Actions for prototype-2025'}));
   await hubPhonePage.getByRole('menuitem', {name: 'Forget'}).waitFor();
   await shot(hubPhonePage, 'hub-phone-menu.png');
@@ -1143,6 +1138,7 @@ try {
 
   // On a phone: answer the approval from the hub, and the row stops asking for you.
   const hubGif = await openHub(hubPhoneOptions, {pointer: true});
+  await tap(hubGif, hubGif.getByRole('button', {name: 'Agents', exact: true}));
   await recordGif(hubGif, 'demo-hub.gif', async () => {
     await hubGif.waitForTimeout(600);
     await tap(hubGif, hubGif.getByRole('list', {name: 'Instances'}).getByText('checkout-api'));
@@ -1151,7 +1147,7 @@ try {
     await hubGif.waitForTimeout(700);
     await tap(hubGif, allow);
     await hubGif.waitForTimeout(1500);
-    await tap(hubGif, hubGif.frameLocator('iframe:not([inert])').getByRole('button', {name: 'Back to Agents'}));
+    await tap(hubGif, hubGif.frameLocator('iframe:not([inert])').getByRole('button', {name: 'Back', exact: true}));
     await hubGif.getByRole('list', {name: 'Instances'}).getByText('checkout-api').waitFor();
     await hubGif.waitForTimeout(1200);
   });

@@ -1,5 +1,5 @@
 {
-  "captured_at": "2026-12-28T16:30:40.000Z",
+  "captured_at": "2026-12-29T04:32:12.106Z",
   "agentapi_version": "6.1.0",
   "agents": [
     "native-demo",
@@ -51,7 +51,6 @@
     "mermaid-preview.png",
     "file-mermaid.png",
     "file-pdf.png",
-    "file-tabs.png",
     "file-notes.png",
     "notes-dock.png",
     "demo-task.gif",
@@ -73,6 +72,7 @@
     "hub-settings-push.png",
     "hub-desktop.png",
     "hub-assign.png",
+    "hub-usage.png",
     "hub-trends.png",
     "hub-limits.png",
     "hub-list.png",
@@ -98,8 +98,8 @@
     "hub-work.png",
     "session-drift.png",
     "hub-empty.png",
-    "hub-phone.png",
     "hub-phone-inbox.png",
+    "hub-phone.png",
     "hub-phone-menu.png",
     "hub-muted.png",
     "hub-phone-chat.png",

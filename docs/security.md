@@ -305,6 +305,13 @@ backups, until you delete a card, shows them to everyone signed in, refuses thos
 machine's instance, and sends them nowhere. A secret in a prompt or a reply is in the card too:
 delete it, or turn the cards off in the hub's settings.
 
+Each instance also tells its hub which [git repositories](hub.md#git-repositories) are around its working
+directory, up to three levels below it: the origin's owner and name and its host, the path, the branch
+and when the checkout was last used. It reads git's own files and runs no git, sends no file contents and
+no credentials of the URL, and signs the report like its other events. The hub shows them to everyone
+signed in and to agents allowed to look tasks up, so a private repository's name can be read on every
+machine then. `--report-git-repos=false` turns it off.
+
 Agents can [look the cards up](hub.md#agents-look-tasks-up) through `agentapi mcp` only once you turn
 that on in the hub's settings; it is off by default, because it widens who reads them: any process that
 can read a joined machine's key can then read what was said on every machine. The hub answers only a

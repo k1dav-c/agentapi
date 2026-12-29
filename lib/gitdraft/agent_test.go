@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -29,7 +30,12 @@ func fakeCLI(t *testing.T, body string) (program, dir string) {
 		`env > "` + dir + `/env"` + "\n" +
 		`cat > "` + dir + `/stdin"` + "\n" +
 		body + "\n"
-	require.NoError(t, os.WriteFile(program, []byte(script), 0o700))
+	// A parallel test that forks while the script is open for writing leaves
+	// it open in its child, and Linux doesn't run it until then (ETXTBSY).
+	syscall.ForkLock.RLock()
+	err := os.WriteFile(program, []byte(script), 0o700)
+	syscall.ForkLock.RUnlock()
+	require.NoError(t, err)
 	return program, dir
 }
 

@@ -92,7 +92,7 @@ export function boardCards(issues: ReadonlyMap<string, GitHubIssue[]>, jobs: Dis
 }
 
 // SectionID is one of the board's sections, in the order they show: what
-// needs you first, as on the hub's overview.
+// needs you first, as in the hub's list.
 export type SectionID = "attention" | "working" | "todo" | "done";
 
 export const sections: {id: SectionID; title: string}[] = [
@@ -143,7 +143,7 @@ export function stageCounts(cards: Card[]): Record<Stage | "waiting", number> {
 }
 
 // needsYou counts the jobs that need you, of every repository: failed, in
-// review, or with an agent that waits on you; the Issues button's badge.
+// review, or with an agent that waits on you; the navigation's count.
 export function needsYou(jobs: DispatchJob[], instances?: ReadonlyMap<string, HubInstance>): number {
   return boardCards(new Map(), jobs, "", instances).filter((card) => sectionOf(card) === "attention").length;
 }

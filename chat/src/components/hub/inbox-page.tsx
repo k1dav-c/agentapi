@@ -1,60 +1,107 @@
 "use client";
 
-import {useEffect, useRef} from "react";
-import {ArrowLeft, ChevronRight, Inbox as InboxIcon} from "lucide-react";
+import {ChevronRight, Gauge} from "lucide-react";
 import {Button} from "@/components/ui/button";
-import type {HubInstance} from "@/lib/hub";
+import {instanceState, type HubBackup, type HubInstance} from "@/lib/hub";
 import {inboxOf} from "@/lib/hub-inbox";
+import {nearLimit} from "@/lib/hub-limits";
+import {formatResetIn} from "@/lib/usage";
 import {cn} from "@/lib/utils";
 import {Assign} from "./assign";
+import {BackupWarning} from "./backup-warning";
+import {Constellation} from "./brand";
+import {useHubTime} from "./clock";
 import {Inbox, type InboxProps} from "./inbox";
+import {useAccountLimits} from "./limits-card";
+import {Onboarding} from "./onboarding";
+import {PageFrame} from "./page-frame";
 
-// InboxBar opens the Inbox from the list on a narrow screen, which has no
-// overview beside it: what waits, counted, or that a task can be handed out
-// there.
-export function InboxBar({instances, onOpen}: {instances: HubInstance[]; onOpen: () => void}) {
+// InboxPage is the hub's home: a task to hand out, what waits for you and
+// what finished since you last looked. What the agents used is on Usage; a
+// line here says when an account nears a limit.
+export function InboxPage({
+  instances,
+  backup,
+  onUsage,
+  onAdd,
+  ...inbox
+}: Omit<InboxProps, "instances"> & {
+  instances: HubInstance[];
+  // backup is how the hub's snapshots of its database go, shown when they
+  // fail.
+  backup?: HubBackup;
+  onUsage: () => void;
+  onAdd: () => void;
+}) {
+  if (instances.length === 0) {
+    return (
+      <PageFrame title="Connect your first agent" note="Each machine joins once. Its agents show up here and stay after restarts.">
+        <BackupWarning backup={backup} />
+        <Onboarding root={inbox.root} onAdd={onAdd} />
+      </PageFrame>
+    );
+  }
   const {waiting, finished} = inboxOf(instances);
-  if (instances.length === 0) return null;
-  const says = [waiting.length > 0 && `${waiting.length} ${waiting.length === 1 ? "needs" : "need"} you`, finished.length > 0 && `${finished.length} finished`].filter(Boolean).join(" · ");
+  const count = (state: string) => instances.filter((instance) => instanceState(instance) === state).length;
+  const working = count("working");
+  const note = [
+    waiting.length > 0 && `${waiting.length} ${waiting.length === 1 ? "needs" : "need"} you`,
+    finished.length > 0 && `${finished.length} finished`,
+    working > 0 && `${working} working`,
+    `${instances.length} ${instances.length === 1 ? "agent" : "agents"} in all`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
   return (
-    <button
-      type="button"
-      onClick={onOpen}
-      className={cn(
-        "flex min-h-11 w-full items-center gap-2.5 border-b px-4 text-left text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset md:hidden",
-        waiting.length > 0 && "bg-state-needs/8",
-      )}
-      data-inbox-bar
+    <PageFrame
+      title="Inbox"
+      note={note}
+      actions={
+        // A phone's bar has no room for Usage.
+        <Button variant="ghost" size="sm" className="shrink-0 text-muted-foreground md:hidden" onClick={onUsage}>
+          <Gauge className="size-4" aria-hidden="true" /> Usage
+        </Button>
+      }
     >
-      <InboxIcon className={cn("size-4 shrink-0 text-muted-foreground", waiting.length > 0 && "text-state-needs")} aria-hidden="true" />
-      <span className="font-medium">Inbox</span>
-      <span className="min-w-0 flex-1 truncate text-muted-foreground">{says || "Hand a task to an agent"}</span>
-      <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-    </button>
+      <BackupWarning backup={backup} />
+      <Assign root={inbox.root} instances={instances} onOpen={inbox.onOpen} />
+      <LimitLine root={inbox.root} onUsage={onUsage} />
+      <Inbox instances={instances} {...inbox} />
+      {waiting.length + finished.length === 0 && (
+        <div className="mt-14 flex flex-col items-center text-center">
+          <Constellation className="w-48 opacity-80" />
+          <p className="mt-6 text-sm text-muted-foreground">Nothing waits for you.</p>
+        </div>
+      )}
+    </PageFrame>
   );
 }
 
-// InboxPage is the Inbox as a page of its own, with the box that hands out
-// a task: what the overview shows at its top, for a phone.
-export function InboxPage({instances, onClose, ...inbox}: Omit<InboxProps, "instances"> & {instances: HubInstance[]; onClose: () => void}) {
-  const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => heading.current?.focus({preventScroll: true}), []);
-  const {waiting, finished} = inboxOf(instances);
+// The time to the minute: what the line shows changes no faster.
+const minute = (now: number) => Math.floor(now / 60_000) * 60_000;
+
+// LimitLine says which account is about to run into a usage limit, and how
+// many more are; Usage has them all. Nothing while none is.
+function LimitLine({root, onUsage}: {root: string; onUsage: () => void}) {
+  const {accounts} = useAccountLimits(root);
+  const now = useHubTime(minute) || Date.now();
+  const near = nearLimit(accounts ?? [], now);
+  if (near.length === 0) return null;
+  const [{account, window, used}] = near;
+  const reset = formatResetIn(window.resets_at, now);
   return (
-    <div className="flex h-full flex-col">
-      <header className="flex items-center gap-2 border-b bg-background px-2 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2">
-        <Button variant="ghost" size="icon" className="size-10" aria-label="Back to the list" onClick={onClose}>
-          <ArrowLeft className="size-5" />
-        </Button>
-        <h2 ref={heading} tabIndex={-1} className="text-base font-semibold outline-none">
-          Inbox
-        </h2>
-      </header>
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pt-3 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
-        <Assign root={inbox.root} instances={instances} onOpen={inbox.onOpen} />
-        <Inbox instances={instances} {...inbox} />
-        {waiting.length + finished.length === 0 && <p className="mt-10 text-center text-sm text-muted-foreground">Nothing waits for you.</p>}
-      </div>
-    </div>
+    <button
+      type="button"
+      onClick={onUsage}
+      className="mt-3 flex min-h-10 w-full items-center gap-2.5 rounded-xl border border-status-warning/30 bg-status-warning/8 px-3.5 py-2 text-left text-sm outline-none transition-colors hover:bg-status-warning/14 focus-visible:ring-[3px] focus-visible:ring-ring/50"
+      data-limit-line
+    >
+      <Gauge className={cn("size-4 shrink-0", used >= 100 ? "text-destructive" : "text-status-warning")} aria-hidden="true" />
+      <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+        <span className="font-medium">{account.label}</span> {used >= 100 ? "reached its limit" : `has used ${Math.floor(used)}% of its limit`} ({window.label}
+        {reset && `, resets ${reset}`}){near.length > 1 && `, and ${near.length - 1} more near ${near.length === 2 ? "its" : "their"} limit`}
+      </span>
+      <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+    </button>
   );
 }

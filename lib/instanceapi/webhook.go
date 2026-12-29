@@ -31,6 +31,11 @@ const (
 	// keeps them (TasksAnswer), and the instance sends what the hub didn't
 	// take again.
 	EventTasksBatch = "tasks.batch"
+	// EventGitRepos carries the git repositories an instance found on its
+	// machine (GitReposReport), under the same rules, unless
+	// --report-git-repos is off: then it is sent once without any, so the
+	// hub forgets those of before. A hub that keeps them answers 200.
+	EventGitRepos = "git.repos"
 )
 
 // The headers of a webhook delivery.

@@ -59,12 +59,15 @@ export const TaskRow = memo(function TaskRow({
   busy,
   onOpen,
   onReview,
+  children,
 }: {
   task: TaskSummary;
   selected: boolean;
   busy: boolean;
   onOpen: (task: TaskSummary) => void;
   onReview: (task: TaskSummary, verdict: TaskVerdict | "") => void;
+  // children is what the card asks for: what to redo.
+  children?: React.ReactNode;
 }) {
   const ago = useHubTime((now) => formatAgo(task.deleted_at ?? task.started_at, now));
   if (task.deleted_at) {
@@ -103,8 +106,8 @@ export const TaskRow = memo(function TaskRow({
           {(failure || task.excerpt) && (
             <p className={cn("mt-1 line-clamp-2 text-[13px] break-words text-muted-foreground", failure && "text-state-fault")}>{failure || task.excerpt}</p>
           )}
-          <div className="mt-2.5 flex items-center gap-2">
-            <p className="flex min-w-0 flex-1 items-center gap-1.5 text-xs text-muted-foreground">
+          <div className="mt-2.5 flex items-center gap-2 max-sm:flex-wrap">
+            <p className="flex min-w-0 flex-1 items-center max-sm:basis-full gap-1.5 text-xs text-muted-foreground">
               {task.agent && <AgentMark agentType={task.agent} className="size-3 shrink-0" />}
               <span className="min-w-0 truncate">
                 <span className="font-medium text-foreground/80">{task.instance_name || task.instance}</span>
@@ -118,12 +121,13 @@ export const TaskRow = memo(function TaskRow({
             </p>
             {(task.status !== "running" || task.gone) && (
               <div className="relative z-10 flex shrink-0 gap-1.5">
-                {task.review?.verdict === "abandoned" && <VerdictButton verdict="abandoned" on busy={busy} onReview={(verdict) => onReview(task, verdict)} />}
-                <VerdictButton verdict="accepted" on={task.review?.verdict === "accepted"} busy={busy} onReview={(verdict) => onReview(task, verdict)} />
-                <VerdictButton verdict="redo" on={task.review?.verdict === "redo"} busy={busy} onReview={(verdict) => onReview(task, verdict)} />
+                {task.review?.verdict === "abandoned" && <VerdictButton verdict="abandoned" label={verdictLabel("abandoned")} on busy={busy} onReview={(verdict) => onReview(task, verdict)} />}
+                <VerdictButton verdict="accepted" label={task.review?.verdict === "accepted" ? verdictLabel("accepted") : "Accept"} on={task.review?.verdict === "accepted"} busy={busy} onReview={(verdict) => onReview(task, verdict)} />
+                <VerdictButton verdict="redo" label={verdictLabel("redo")} on={task.review?.verdict === "redo"} busy={busy} onReview={(verdict) => onReview(task, verdict)} />
               </div>
             )}
           </div>
+          {children && <div className="relative z-10 mt-3">{children}</div>}
         </div>
       </div>
     </li>

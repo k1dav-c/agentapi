@@ -8,7 +8,7 @@ import {HubMark} from "./brand";
 import {GroupHeader, InstanceRow} from "./instance-row";
 import {pinPlace} from "./list-context";
 import {MachineCard} from "./machine-card";
-import {Onboarding} from "./overview";
+import {Onboarding} from "./onboarding";
 import {useRowFocusRestore} from "./use-row-focus-restore";
 import type {ListFilters} from "./use-list-filters";
 

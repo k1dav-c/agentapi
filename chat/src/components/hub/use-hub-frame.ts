@@ -15,7 +15,7 @@ import {useLatest} from "@/lib/use-stable-callback";
 // instance again: readies counts them by instance, for the kept frames,
 // whichever shows. The rest asks for what a person did in the chat, so
 // only the open one's count: the bar's back arrow (a phone's) asks to go
-// back (onBack), and its × for the overview (onHome); the bar's switch asks
+// back (onBack), and its × for the Inbox (onHome); the bar's switch asks
 // to open another agent of the machine (onOpen), its update chip to cancel
 // the update (onCancelUpdate), and the composer's menu of favorites to
 // manage them (onManageFavorites). builds holds the Tendyard build each

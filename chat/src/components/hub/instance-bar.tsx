@@ -73,7 +73,7 @@ export function FrameTask({frame, ready, task}: {frame: React.RefObject<HTMLIFra
   return null;
 }
 
-// InstanceBar heads the open instance: back to the list or overview, what
+// InstanceBar heads the open instance: back to the page it was opened from, what
 // it is and does, the other agents of its machine (machine; onOpen opens
 // one), and its own chat in a tab of its own.
 export function InstanceBar({
@@ -90,7 +90,7 @@ export function InstanceBar({
   hubVersion: string;
   root: string;
   onBack: () => void;
-  // onHome is the ×: the overview, past Issues too.
+  // onHome is the ×: the Inbox, past the page below too.
   onHome: () => void;
   onOpen: (id: string) => void;
 }) {
@@ -102,10 +102,10 @@ export function InstanceBar({
   const agentUpdate = shownAgentUpdate(instance);
   return (
     <div className="box-content flex h-12 shrink-0 items-center gap-1 border-b bg-background px-1.5 pt-[env(safe-area-inset-top)] sm:h-14 md:gap-2 md:px-3">
-      <Button variant="ghost" size="icon" className="size-10 shrink-0 rounded-full md:hidden" onClick={onBack} aria-label="Back to Agents">
+      <Button variant="ghost" size="icon" className="size-10 shrink-0 rounded-full md:hidden" onClick={onBack} aria-label="Back">
         <ArrowLeft className="size-5" />
       </Button>
-      <Button variant="ghost" size="icon" className="hidden size-9 rounded-full md:inline-flex" onClick={onHome} aria-label="Back to the overview" title="Back to the overview">
+      <Button variant="ghost" size="icon" className="hidden size-9 rounded-full md:inline-flex" onClick={onHome} aria-label="Back to the Inbox" title="Back to the Inbox">
         <X className="size-4" />
       </Button>
       <StatusGlyph state={state} className="ml-1 hidden sm:block" />

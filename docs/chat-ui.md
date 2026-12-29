@@ -459,34 +459,8 @@ for you to choose from.
 
 ![Opening index.html and its preview, then the diff of README.md](screenshots/demo-files.gif)
 
-<a id="file-tabs"></a>
-
-### Tabs keep the files you opened
-
-Each file opened gets a tab at the top of the viewer, as in VS Code. A tab shows the file's name,
-with as much of its directory as tells two tabs of the same name apart; its tooltip has the path.
-A tab keeps its view (File, Preview or Diff), its line and the tool call's change while you look at
-another, and switching back doesn't read the file again. Opening a file that has a tab shows that
-tab and reads the file again, at the new line if the link has one.
-
-![The file viewer's tabs: styles.css pinned, README.md kept, docs/README.md in the preview tab in italics, the two READMEs told apart by their directories, and the preview tab's menu](screenshots/file-tabs.png)
-
-A file opens in the preview tab, whose name is in italics: the next file opened takes its place.
-Double-click the tab, pin it, choose **Keep open** in its menu or write a note on the file to keep
-it. A pinned tab moves to the left and shows a pin in place of its ×; click the pin to unpin it.
-
-Pin a tab with its pin button (on the tab shown, and on another when the pointer is over it),
-Alt+Shift+P, or its menu: right-click the tab, long-press it on a touch screen, press Shift+F10, or
-use the **⋯** button at the end of the tabs, which acts on the tab shown. The menu also closes the
-tab, the others, those to its right, or all of them; the last three leave pinned tabs open. A tab
-also closes with its ×, a middle-click, Delete or Alt+Shift+W. The arrow keys, Home and End move
-between the tabs. Closing the last tab closes the viewer.
-
-Closing the viewer keeps the tabs: the next file you open shows them again. They are kept in the
-browser for each server, so a reload keeps them too, without the tool calls' changes. A tab whose
-file is gone shows that the file wasn't found. Up to 12 tabs that aren't pinned stay open; past
-that, the one shown longest ago closes. On a phone the tabs scroll sideways, and the tab shown
-scrolls into view.
+The viewer shows one file at a time. Opening another, from the chat or from a link in a Markdown
+preview, takes the first one's place, and opening a file again reads it again.
 
 <a id="the-file"></a>
 
@@ -495,7 +469,8 @@ scrolls into view.
 ![The file viewer on index.html, with line numbers and syntax highlighting](screenshots/file-viewer.png)
 
 **File** shows the file with line numbers and syntax highlighting, up to 1 MiB (`GET /files/content`).
-A line number starts a [note](#notes-on-the-changes) on that line.
+A line number starts a [note](#notes-on-the-changes) on that line. **Copy** copies the file's whole
+text, without the line numbers; on a preview it copies the file's source.
 
 <a id="the-preview"></a>
 
@@ -812,8 +787,8 @@ While the keyboard is up, the page ends above it, so the composer and the key ba
 A [hub](api.md#running-a-hub) (`agentapi hub serve`) serves this chat for every instance it
 watches. Its list puts the machines you pin on top, then what needs you first by group or the latest
 change first; By machine puts each machine's agents in one card, a tab each, in either order. Each state has a glyph of its own, and each row says what the agent waits for (the
-approval's command, the question) or does; search and chips (state, agent) filter the list. On a desktop, an
-overview counts each state and shows what needs you, works or finished since you looked. It totals the
+approval's command, the question) or does; search and chips (state, agent) filter the list. Its
+[Inbox](hub.md#inbox) shows what needs you or finished since you looked, and [Usage](hub.md#usage-page) totals the
 spend, tokens and work time of the last 24 hours and 7 days, by group and by machine, and what went to each model provider. Picking an agent opens it in this chat
 beside the list (or instead of it on a phone, with a back button), under one bar: the hub's, with
 the chat's own buttons in it, and a button for each other agent of its machine, which opens it in
@@ -826,7 +801,7 @@ offers.
 then shows a folding header per group), mutes what it waits for until that changes, or forgets a
 stopped or unreachable one. Rows and group headers show what the agents spent in the last 24 hours
 (hover for 7 days), and rows how long they worked. Each row shows its Tendyard version, marked when
-it is older than the hub's, and a card of the overview counts the versions. The [hub guide](hub.md) covers setup, groups
+it is older than the hub's, and a card on Usage counts the versions. The [hub guide](hub.md) covers setup, groups
 and every state in detail.
 
 <a id="connection-and-caching"></a>

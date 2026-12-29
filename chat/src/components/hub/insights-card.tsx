@@ -1,6 +1,6 @@
 "use client";
 
-// The overview's Insights card: which features the chat and this page got
+// The Usage page's Insights card: which features the chat and this page got
 // used for in a range, and which never; how the dialogs ended; how long
 // approvals, questions and plans waited for an answer; the errors the
 // pages showed and what the instances saw of their agents (GET

@@ -1,6 +1,6 @@
 "use client";
 
-// The overview's Trends card: what the agents spent, or the tokens they
+// The Usage page's Trends card: what the agents spent, or the tokens they
 // used, each day of a range as stacked bars split by agent, machine,
 // provider, model or group (GET /api/usage/history), the range's cache
 // hit rate and work time, the last year as a heatmap, and the range as CSV.

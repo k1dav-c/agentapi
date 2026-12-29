@@ -139,13 +139,13 @@ function MachineRow({
     machine.usage_reported_at && `usage reported ${dateTime(machine.usage_reported_at)}`,
   ].filter(Boolean);
   return (
-    <li className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
+    <li className="flex flex-col gap-x-3 gap-y-1 px-3 py-2.5 sm:flex-row sm:items-center sm:py-2">
       <div className="min-w-0 flex-1">
-        <p className="flex items-center gap-2 text-sm font-medium [overflow-wrap:anywhere]">
-          {machine.name}
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium">
+          <span className="min-w-0 [overflow-wrap:anywhere]">{machine.name}</span>
           <span
             className={cn(
-              "rounded-full px-2 py-0.5 text-[11px] font-medium",
+              "shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium whitespace-nowrap",
               machine.state === "own_key" && "bg-state-ready/15 text-state-ready",
               machine.state === "shared_secret" && "bg-state-needs/15 text-state-needs",
               machine.state === "revoked" && "bg-muted text-muted-foreground",
@@ -154,11 +154,11 @@ function MachineRow({
             {machineStateLabel(machine.state)}
           </span>
         </p>
-        {details.length > 0 && <p className="text-xs text-muted-foreground">{details.join(" · ")}</p>}
+        {details.length > 0 && <p className="mt-0.5 text-xs text-muted-foreground [overflow-wrap:anywhere]">{details.join(" · ")}</p>}
       </div>
       {confirming ? (
-        <div className="flex items-center gap-1">
-          <span className="text-xs">Refuse {machine.name} from now on?</span>
+        <div className="flex flex-wrap items-center justify-end gap-1 sm:max-w-1/2">
+          <span className="min-w-0 flex-1 basis-40 text-xs [overflow-wrap:anywhere]">Refuse {machine.name} from now on?</span>
           <Button type="button" variant="destructive" size="sm" onClick={() => void onRevoke()}>
             Revoke
           </Button>
@@ -167,7 +167,7 @@ function MachineRow({
           </Button>
         </div>
       ) : (
-        <div className="flex items-center gap-1">
+        <div className="flex shrink-0 items-center gap-1 max-sm:-ml-3">
           <Button type="button" variant="ghost" size="sm" onClick={onNewCode}>
             Join code
           </Button>

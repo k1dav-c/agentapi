@@ -44,7 +44,7 @@ function windowOf(frame: HTMLIFrameElement): FakeWindow {
 const frames = (container: HTMLElement) => [...container.querySelectorAll<HTMLIFrameElement>("iframe")];
 const frameOf = (container: HTMLElement, id: string) => container.querySelector<HTMLIFrameElement>(`iframe[data-instance="${id}"]`)!;
 // The hub's own bar, which heads an agent until its chat draws one.
-const hubBar = (container: HTMLElement) => container.querySelector('[aria-label="Back to Agents"]');
+const hubBar = (container: HTMLElement) => container.querySelector('[aria-label="Back"]');
 
 // post is the chat in id's frame posting message to the hub.
 const post = (container: HTMLElement, id: string, message: FromFrame) =>

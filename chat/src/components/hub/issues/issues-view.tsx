@@ -2,7 +2,7 @@
 
 import {useCallback, useEffect, useMemo, useRef, useState} from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import {ArrowLeft, Plus, RefreshCw, Settings2, TriangleAlert} from "lucide-react";
+import {Plus, RefreshCw, Settings2, TriangleAlert} from "lucide-react";
 import {Button} from "@/components/ui/button";
 import type {DispatchBoard, HubInstance} from "@/lib/hub";
 import {clearable, jobCost, type DispatchHost} from "@/lib/hub-dispatch";
@@ -11,6 +11,7 @@ import {prefersReducedMotion} from "@/lib/reduced-motion";
 import {useMediaQuery} from "@/lib/use-media-query";
 import {cn} from "@/lib/utils";
 import {Constellation} from "../brand";
+import {PageFrame} from "../page-frame";
 import {ReadError} from "../read-error";
 import {sectionClass} from "../styles";
 import {ClearJobsDialog} from "./clear-jobs-dialog";
@@ -48,7 +49,7 @@ function Skeleton({rows = 3}: {rows?: number}) {
 }
 
 // IssuesView is the hub's issue dispatch as a page of its own, beside the
-// list where the overview is: the board of a repository's issues (or all
+// list: the board of a repository's issues (or all
 // of them) by stage, what needs you first; one tap assigns an issue to the
 // agent and machine it suggests; an issue opens into its detail, a panel
 // beside the board on a wide screen and a sheet over it on a narrow one.
@@ -262,32 +263,32 @@ export function IssuesView({
 
   return (
     <div className="flex h-full min-h-0" onKeyDown={onKeyDown} data-issues-view>
-      <div className="min-w-0 flex-1 overflow-y-auto" ref={board}>
-        <header className="sticky top-0 z-20 border-b border-transparent bg-[color-mix(in_oklch,var(--muted)_45%,var(--background))]/85 px-5 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 backdrop-blur-md md:px-0">
-          {/* As wide as the overview it replaces (max-w-6xl px-10). */}
-          <div className="mx-auto flex max-w-6xl items-center gap-2 md:px-10">
-            <Button variant="ghost" size="icon" className="-ml-2 size-9 shrink-0 rounded-full md:hidden" onClick={onClose} aria-label="Back to the list">
-              <ArrowLeft className="size-4" />
-            </Button>
-            {connected && <ScopeMenu repos={repoNames} recent={recentRepos} jobs={d.jobs} scope={d.scope} onScope={d.setScope} onGitHubSettings={onGitHubSettings} />}
-            <span className="flex-1" />
-            <Button variant="ghost" size="icon" className="size-9 shrink-0 rounded-full text-muted-foreground" onClick={dispatch.refresh} aria-label="Read the issues again" title="Read again (r)">
-              <RefreshCw className={cn("size-4", d.reading && "animate-spin")} />
-            </Button>
-            {connected && (
-              <Button size="sm" className="h-9 shrink-0 rounded-full px-3.5" onClick={() => setNewIssue(true)} title="New issue (n)">
-                <Plus className="size-4" /> <span className="max-sm:sr-only">New issue</span>
-              </Button>
-            )}
-          </div>
-        </header>
-
-        <div className="mx-auto max-w-6xl px-5 pt-5 pb-20 md:px-10 md:pt-12">
-          <p className="flex flex-wrap items-center gap-x-1 text-sm text-muted-foreground">
-            Issues
+      <PageFrame
+        scroller={board}
+        heading={title}
+        title="Issues"
+        note={
+          loading ? (
+            "Reading the board…"
+          ) : firstRun ? (
+            "Connect GitHub, and every open issue is one tap from an agent on one of your machines."
+          ) : (
+            <>
+              <span className={cn(sectionCounts.attention > 0 && "font-medium text-state-needs")}>{headline(sectionCounts)}</span>
+              {sub && ` · ${sub}`}
+              {spend > 0 && (
+                <>
+                  {" · "}
+                  <Money usd={spend} /> spent
+                </>
+              )}
+            </>
+          )
+        }
+        actions={
+          <>
             {status?.connected && status.slug && (
-              <>
-                <span aria-hidden="true">·</span>
+              <span className="hidden min-w-0 text-sm text-muted-foreground sm:block" title={(status.installations ?? []).length > 0 ? `On ${(status.installations ?? []).map((i) => i.account).join(", ")}` : undefined}>
                 {onGitHubSettings ? (
                   <button
                     type="button"
@@ -302,48 +303,31 @@ export function IssuesView({
                 ) : (
                   <span className="font-mono text-[13px]">{status.slug}</span>
                 )}
-                {(status.installations ?? []).length > 0 && <span>on {(status.installations ?? []).map((i) => i.account).join(", ")}</span>}
-              </>
+              </span>
             )}
-          </p>
-          <h2
-            ref={title}
-            tabIndex={-1}
-            className={cn("mt-1.5 text-3xl font-semibold tracking-tight text-balance outline-none md:text-4xl", sectionCounts.attention > 0 && "text-state-needs")}
-          >
-            {loading ? "Issues" : firstRun ? "Hand issues to your agents" : headline(sectionCounts)}
-          </h2>
-          <p className="mt-2 min-h-[1.5em] text-[15px] text-muted-foreground">
-            {loading ? (
-              "Reading the board…"
-            ) : firstRun ? (
-              "Connect GitHub, and every open issue is one tap from an agent on one of your machines."
-            ) : sub || spend > 0 ? (
-              <>
-                {sub}
-                {spend > 0 && (
-                  <>
-                    {sub && " · "}
-                    <Money usd={spend} /> spent
-                  </>
-                )}
-              </>
-            ) : (
-              "Assign an issue and its agent shows up here."
+            <Button variant="ghost" size="icon" className="size-9 shrink-0 rounded-full text-muted-foreground" onClick={dispatch.refresh} aria-label="Read the issues again" title="Read again (r)">
+              <RefreshCw className={cn("size-4", d.reading && "animate-spin")} />
+            </Button>
+            {connected && (
+              <Button size="sm" className="h-9 shrink-0 rounded-full px-3.5" onClick={() => setNewIssue(true)} title="New issue (n)">
+                <Plus className="size-4" /> <span className="max-sm:sr-only">New issue</span>
+              </Button>
             )}
-          </p>
-
+          </>
+        }
+        bar={connected && <ScopeMenu repos={repoNames} recent={recentRepos} jobs={d.jobs} scope={d.scope} onScope={d.setScope} onGitHubSettings={onGitHubSettings} />}
+      >
           {d.github.state === "error" && (
-            <ReadError what="Couldn't read the hub's GitHub setup" error={getErrorMessage(d.github.error)} onRetry={() => void d.retryGitHub()} className="mt-5 py-2.5" />
+            <ReadError what="Couldn't read the hub's GitHub setup" error={getErrorMessage(d.github.error)} onRetry={() => void d.retryGitHub()} className="mb-4 py-2.5" />
           )}
 
           {loading ? (
-            <div className="mt-8 space-y-8">
+            <div className="space-y-8">
               <div className="h-[92px] animate-pulse rounded-2xl border bg-card" />
               <Skeleton />
             </div>
           ) : firstRun ? (
-            <div className="mt-8 space-y-4">
+            <div className="space-y-4">
               <ConnectGitHub root={root} />
               {/* The machines, so one offline can be forgotten before GitHub is set up. */}
               {hosts.length > 0 && <MachinesStrip hosts={hosts} jobs={d.jobs} onForget={d.actions.forgetHost} />}
@@ -351,7 +335,7 @@ export function IssuesView({
             </div>
           ) : (
             <>
-              <div className="mt-7 space-y-3">
+              <div className="space-y-3">
                 <PipelineRail counts={counts} onJump={jump} />
                 {hosts.length > 0 && <MachinesStrip hosts={hosts} jobs={d.jobs} onForget={d.actions.forgetHost} />}
               </div>
@@ -388,7 +372,7 @@ export function IssuesView({
                   if (list.length === 0 && !reading && failed.length === 0) return null;
                   const shown = id === "done" && !allDone ? list.slice(0, doneShown) : list;
                   return (
-                    <section key={id} id={`issues-${id}`} aria-labelledby={`issues-${id}-title`} className="mt-10 scroll-mt-20">
+                    <section key={id} id={`issues-${id}`} aria-labelledby={`issues-${id}-title`} className="mt-10 scroll-mt-16">
                       <h3 id={`issues-${id}-title`} data-flip={`section ${id}`} className={cn("flex items-center gap-2", sectionClass, id === "attention" && "text-state-needs")}>
                         {sectionTitle}
                         <span className="tabular-nums opacity-60">{list.length}</span>
@@ -443,8 +427,7 @@ export function IssuesView({
             <kbd className="font-mono">j</kbd> <kbd className="font-mono">k</kbd> move · <kbd className="font-mono">↵</kbd> open · <kbd className="font-mono">a</kbd> assign ·{" "}
             <kbd className="font-mono">c</kbd> chat · <kbd className="font-mono">n</kbd> new issue · <kbd className="font-mono">r</kbd> read again · <kbd className="font-mono">esc</kbd> back
           </p>
-        </div>
-      </div>
+      </PageFrame>
 
       {wide ? (
         selected && (

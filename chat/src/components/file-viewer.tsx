@@ -1,44 +1,12 @@
 "use client";
 
-import {useEffect, useMemo, useState, type ReactNode} from "react";
+import {useEffect, useMemo, useRef, useState, type ReactNode} from "react";
 import dynamic from "next/dynamic";
-import {FileViewerContext, type FileViewer} from "./file-viewer-context";
+import {FileViewerContext, type FileViewer, type FileViewerRequest} from "./file-viewer-context";
 import {ReviewNotesProvider} from "./review-notes";
 import {useChatSelector} from "./chat-provider";
-import {
-  activateTab,
-  closeAllTabs,
-  closeOtherTabs,
-  closeTab,
-  closeTabsToTheRight,
-  emptyTabs,
-  keepTab,
-  openTab,
-  parseStoredTabs,
-  resolveTab,
-  serializeTabs,
-  setTabView,
-  tabsStorageKey,
-  togglePin,
-  type FileTabs,
-  type FileView,
-} from "@/lib/file-tabs";
-import {usePersisted} from "@/lib/use-persisted";
 import {previewKind} from "@/lib/file-preview";
 import {track, type InsightsProps} from "@/lib/insights";
-
-// What the file viewer does to its tabs.
-export interface FileTabActions {
-  activate: (id: string) => void;
-  keep: (id: string) => void;
-  togglePin: (id: string) => void;
-  close: (id: string) => void;
-  closeOthers: (id: string) => void;
-  closeToTheRight: (id: string) => void;
-  closeAll: () => void;
-  setView: (id: string, view: FileView) => void;
-  resolve: (id: string, relative: string) => void;
-}
 
 // openedAs is how a file opened shows, for the insights: its changes, or
 // what kind of file it is.
@@ -57,52 +25,35 @@ const FileViewerDialog = dynamic(loadDialog, {ssr: false});
 
 // Lets anything in the chat open a file the agent works on: its contents
 // and its changes (useFileViewer().open), and holds the notes the user
-// writes on them (useReviewNotes). Each file opened is a tab of the
-// viewer (lib/file-tabs), kept for the server in localStorage.
+// writes on them (useReviewNotes). The viewer shows one file at a time.
 export function FileViewerProvider({children}: {children: ReactNode}) {
   const scope = useChatSelector((chat) => chat.storageScope);
-  const [tabs, setTabs] = useState<FileTabs>(emptyTabs);
+  const [request, setRequest] = useState<(FileViewerRequest & {id: number}) | null>(null);
   const [open, setOpen] = useState(false);
-  // The dialog mounts at the first open, and stays for its closing.
-  const [opened, setOpened] = useState(false);
-  const [notesOpen, setNotesOpen] = useState(false);
-  usePersisted(tabsStorageKey(scope), tabs, serializeTabs, (stored) => setTabs(stored ? parseStoredTabs(stored) : emptyTabs));
-
+  const nextID = useRef(0);
   const viewer = useMemo<FileViewer>(
     () => ({
-      open: ({path, line, change, tab, requestedPath, notes, preview, replaces}) => {
-        // Opening a file that has a tab reads it again: files change
-        // while the agent works.
-        setTabs((current) => openTab(current, {path, line, change, view: tab, requestedPath, preview, replaces}));
+      open: (next) => {
+        // Every open is a new request, so the dialog reads the file again:
+        // files change while the agent works.
+        nextID.current += 1;
+        setRequest({...next, id: nextID.current});
         // The file found for one that wasn't there was counted as that one.
-        if (!replaces) track("file.open", {variant: openedAs(path, Boolean(change) || tab === "diff")});
-        setNotesOpen(Boolean(notes));
+        if (!next.replaces) track("file.open", {variant: openedAs(next.path, Boolean(next.change) || next.tab === "diff")});
         setOpen(true);
-        setOpened(true);
       },
     }),
     [],
   );
-  const actions = useMemo<FileTabActions>(
-    () => ({
-      activate: (id) => setTabs((current) => activateTab(current, id)),
-      keep: (id) => setTabs((current) => keepTab(current, id)),
-      togglePin: (id) => setTabs((current) => togglePin(current, id)),
-      close: (id) => setTabs((current) => closeTab(current, id)),
-      closeOthers: (id) => setTabs((current) => closeOtherTabs(current, id)),
-      closeToTheRight: (id) => setTabs((current) => closeTabsToTheRight(current, id)),
-      closeAll: () => setTabs((current) => closeAllTabs(current)),
-      setView: (id, view) => setTabs((current) => setTabView(current, id, view)),
-      resolve: (id, relative) => setTabs((current) => resolveTab(current, id, relative)),
-    }),
-    [],
-  );
 
-  // Closing the last tab closes the viewer.
-  const empty = tabs.tabs.length === 0;
+  // The viewer had tabs until v6.7, kept under this key.
   useEffect(() => {
-    if (empty) setOpen(false);
-  }, [empty]);
+    try {
+      localStorage.removeItem(`agentapi.chat.file-tabs:${scope}`);
+    } catch {
+      // No storage: nothing was kept.
+    }
+  }, [scope]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => void loadDialog().catch(() => undefined), 3000);
@@ -113,16 +64,7 @@ export function FileViewerProvider({children}: {children: ReactNode}) {
     <FileViewerContext.Provider value={viewer}>
       <ReviewNotesProvider>
         {children}
-        {opened && !empty && (
-          <FileViewerDialog
-            tabs={tabs}
-            actions={actions}
-            open={open}
-            onOpenChange={setOpen}
-            notesOpen={notesOpen}
-            onNotesOpenChange={setNotesOpen}
-          />
-        )}
+        {request && <FileViewerDialog request={request} open={open} onOpenChange={setOpen} />}
       </ReviewNotesProvider>
     </FileViewerContext.Provider>
   );

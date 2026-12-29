@@ -639,7 +639,6 @@ const chatUse = [
   ['file.open', {variant: 'diff'}, 5.5, 0.2],
   ['file.open', {variant: 'image'}, 0.9, 0.3],
   ['file.open', {variant: 'pdf'}, 0.25, 0.3],
-  ['file.tab_close', {}, 3.5, 0.05],
   ['preview.open', {variant: 'html'}, 1.1, 0.2],
   ['preview.open', {variant: 'mermaid'}, 0.5, 0.3],
   ['changes.open', {}, 4.5, 0.25],
@@ -942,6 +941,13 @@ export async function startDemoHub({root, env, hubPort, instancePort}) {
     const dir = path.join(root, 'workspaces', instance.name);
     await mkdir(dir, {recursive: true});
     if (instance.calls) await seedClaudeLog(hubHome, dir, instance.calls);
+    // A git repository in its directory, which it reports to the hub.
+    if (instance.name === 'design-system') {
+      const git = path.join(dir, 'release-tools', '.git');
+      await mkdir(git, {recursive: true});
+      await writeFile(path.join(git, 'HEAD'), 'ref: refs/heads/main\n');
+      await writeFile(path.join(git, 'config'), '[remote "origin"]\n\turl = https://github.com/acme/release-tools.git\n');
+    }
     startServer(instance.name, dir, hubEnv, ['--port', String(instancePort + i), '--type', instance.type, '--', 'native-demo'],
       instance.older ? olderBinary : binary);
     instances[instance.name] = client(`http://127.0.0.1:${instancePort + i}`);

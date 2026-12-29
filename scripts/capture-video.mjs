@@ -395,6 +395,10 @@ try {
   // A phone: the hub's agent that waits for an approval, allowed, and back to the list.
   const phonePage = await newPage(phoneBrowser, phoneOptions, [[machinesScript, hubMachines]]);
   await signIn(phonePage);
+  // A phone starts at the Inbox; the list is the Agents page.
+  await phonePage.locator('[data-inbox-item]').first().waitFor();
+  await phonePage.getByRole('button', {name: 'Agents', exact: true}).click();
+  await phonePage.getByRole('list', {name: 'Instances'}).getByText('checkout-api').waitFor();
   await recordScene(phonePage, scene('phone'), frames, async () => {
     await phonePage.waitForTimeout(800);
     await tap(phonePage, phonePage.getByRole('list', {name: 'Instances'}).getByText('checkout-api'));
@@ -403,7 +407,7 @@ try {
     await phonePage.waitForTimeout(1000);
     await tap(phonePage, allow);
     await phonePage.waitForTimeout(1600);
-    await tap(phonePage, phonePage.frameLocator('iframe:not([inert])').getByRole('button', {name: 'Back to Agents'}));
+    await tap(phonePage, phonePage.frameLocator('iframe:not([inert])').getByRole('button', {name: 'Back', exact: true}));
     await phonePage.getByRole('list', {name: 'Instances'}).getByText('checkout-api').waitFor();
     await phonePage.waitForTimeout(1400);
   });

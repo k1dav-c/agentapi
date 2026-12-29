@@ -20,14 +20,14 @@ const go = (delta: number) =>
 describe("useHubRoute", () => {
   test("follows the browser's history: Back from an agent opened from Issues is Issues", async () => {
     const hook = await renderHook(() => useHubRoute(), {});
-    expect(hook.result.current.issues).toBe(false);
-    await act(async () => hook.result.current.openIssues());
+    expect(hook.result.current.page).toBeUndefined();
+    await act(async () => hook.result.current.open("issues"));
     await act(async () => hook.result.current.select("pve~a"));
     expect(location.hash).toBe("#pve~a");
-    expect(hook.result.current).toMatchObject({agent: "pve~a", issues: true});
+    expect(hook.result.current).toMatchObject({agent: "pve~a", page: "issues"});
 
     await go(-1);
-    expect(hook.result.current).toMatchObject({agent: undefined, issues: true});
+    expect(hook.result.current).toMatchObject({agent: undefined, page: "issues"});
     await act(
       () =>
         new Promise<void>((resolve) => {
@@ -35,7 +35,7 @@ describe("useHubRoute", () => {
           hook.result.current.closePage();
         }),
     );
-    expect(hook.result.current).toMatchObject({agent: undefined, issues: false});
+    expect(hook.result.current).toMatchObject({agent: undefined});
     await hook.unmount();
   });
 });

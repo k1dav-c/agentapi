@@ -8,8 +8,9 @@
 //     the agent CLI's version and update ([AgentCLI]) and its protocol
 //     drift (agentstate.DriftEntry, from lib/drift);
 //   - the envelope of its webhook events ([WebhookEvent], with
-//     [EventInsightsBatch], the insights it sends a hub, and
-//     [EventTasksBatch], its [TaskCard]s) and their
+//     [EventInsightsBatch], the insights it sends a hub,
+//     [EventTasksBatch], its [TaskCard]s, and [EventGitRepos], the
+//     [GitRepo]s around it) and their
 //     signature: [Sign] is the hex HMAC-SHA256 of "<timestamp>.<body>"
 //     keyed with the secret, and [Verify] refuses one more than [MaxSkew]
 //     (10 minutes) away from now. [SignRequest] signs any request that
