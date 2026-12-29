@@ -65,7 +65,7 @@ func (h *Hub) queryAgents(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		for i := range found.Tasks {
-			found.Tasks[i].MarkGone(h.instanceGone)
+			found.Tasks[i].MarkGone(h.taskInstances(), h.clock.Now())
 		}
 		jsonapi.Write(w, http.StatusOK, found)
 	case instanceapi.ToolGetTask:
@@ -79,7 +79,7 @@ func (h *Hub) queryAgents(w http.ResponseWriter, r *http.Request) {
 			hubtasks.WriteError(w, err)
 			return
 		}
-		card.MarkGone(h.instanceGone)
+		card.MarkGone(h.taskInstances(), h.clock.Now())
 		card.CutReply(agentReply)
 		jsonapi.Write(w, http.StatusOK, card)
 	case instanceapi.ToolListAgents:

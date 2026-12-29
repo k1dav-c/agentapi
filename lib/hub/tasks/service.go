@@ -22,6 +22,7 @@ var WireTypes = []reflect.Type{
 	reflect.TypeFor[TasksBody](),
 	reflect.TypeFor[TaskDetail](),
 	reflect.TypeFor[TaskReviewBody](),
+	reflect.TypeFor[TaskHandOut](),
 	reflect.TypeFor[TasksSwitch](),
 	reflect.TypeFor[TasksState](),
 	reflect.TypeFor[SimilarBody](),
@@ -48,9 +49,9 @@ type TaskSummary struct {
 	SessionID    string                `json:"session_id,omitempty" doc:"The agent's session the task is in."`
 	SessionName  string                `json:"session_name,omitempty"`
 	MessageID    int                   `json:"message_id" doc:"The message that started the task, in the instance's conversation; the first is 0."`
-	Status       string                `json:"status,omitempty" enum:"running,completed,failed,limited" doc:"As the instance said it last; missing for a deleted card."`
+	Status       string                `json:"status,omitempty" enum:"queued,running,completed,failed,limited" doc:"As the instance said it last; queued, one the user handed out that its agent hasn't started; missing for a deleted card."`
 	// Gone: the hub knows of no instance still at work on it.
-	Gone      bool                  `json:"gone,omitempty" doc:"The task was running when its instance stopped, was forgotten or runs anew: its end is unknown."`
+	Gone      bool                  `json:"gone,omitempty" doc:"The task was running when its instance stopped, was forgotten or runs anew: its end is unknown. Of a queued one: the agent doesn't have it (any more), neither in its queue nor started."`
 	StartedAt time.Time             `json:"started_at"`
 	EndedAt   *time.Time            `json:"ended_at,omitempty"`
 	Prompt    string                `json:"prompt" doc:"The start of the user's message."`
@@ -59,8 +60,33 @@ type TaskSummary struct {
 	Cost      *instanceapi.TaskCost `json:"cost,omitempty"`
 	Review    *TaskReview           `json:"review,omitempty" doc:"What the user thought of it."`
 	DeletedAt *time.Time            `json:"deleted_at,omitempty" doc:"When the user deleted the card: nothing else of it is left."`
+	HandedAt  *time.Time            `json:"handed_at,omitempty" doc:"When the user handed it out from the hub's page; missing for one asked in the agent's own chat."`
+	RedoOf    string                `json:"redo_of,omitempty" doc:"The ID of the card this one does again."`
+	Rounds    []TaskRound           `json:"rounds,omitempty" doc:"The card and those that do it again, the first round first; missing for one done once."`
 	// serverID is the run of the instance that last told of it.
 	serverID string
+	// thread is the first card of its rounds, empty for the first itself.
+	thread string
+}
+
+// TaskRound is one of the cards of a task done again.
+type TaskRound struct {
+	ID        string      `json:"id"`
+	Status    string      `json:"status" enum:"queued,running,completed,failed,limited"`
+	Gone      bool        `json:"gone,omitempty" doc:"As the card's."`
+	StartedAt time.Time   `json:"started_at"`
+	Prompt    string      `json:"prompt" doc:"The start of what was asked in this round."`
+	Review    *TaskReview `json:"review,omitempty"`
+	USD       float64     `json:"usd,omitempty" doc:"What the round cost, at list prices."`
+
+	instance, serverID string
+}
+
+// TaskHandOut is POST /api/tasks: a task the page is about to send an agent.
+type TaskHandOut struct {
+	Instance string `json:"instance" doc:"The ID of the instance it goes to."`
+	Prompt   string `json:"prompt" doc:"The message, as it is sent."`
+	RedoOf   string `json:"redo_of,omitempty" doc:"The ID of the card it does again."`
 }
 
 // TaskReview is a card's review.
@@ -73,7 +99,7 @@ type TaskReview struct {
 // TaskEvent is something that happened to a card.
 type TaskEvent struct {
 	At     time.Time `json:"at"`
-	Action string    `json:"action" enum:"started,completed,failed,limited,reviewed,deleted"`
+	Action string    `json:"action" enum:"sent,started,completed,failed,limited,reviewed,deleted"`
 	Actor  string    `json:"actor" doc:"The instance's ID, or owner, the hub's user."`
 }
 
@@ -119,10 +145,36 @@ func (t *Tasks) State(now time.Time) TasksState {
 	return TasksState{Enabled: t.Enabled(), Agents: t.AgentsMayAsk(), Time: now}
 }
 
-// MarkGone says that a running card's agent is gone, as gone has it of an
-// instance and its run.
-func (s *TaskSummary) MarkGone(gone func(instance, serverID string) bool) {
-	s.Gone = s.Status == string(instanceapi.TaskStatusRunning) && gone(s.Instance, s.serverID)
+// Instances is what the cards need to know of the hub's instances.
+type Instances struct {
+	// Find returns the instance id as its events have it, and its machine;
+	// false for one that sends the hub no tasks.
+	Find func(id string) (instance instanceapi.WebhookInstance, machine string, ok bool)
+	// Gone reports whether an instance's run (its server ID) is over.
+	Gone func(id, serverID string) bool
+	// Idle reports whether an instance has nothing queued and works on
+	// nothing, or is gone: a task it was sent and never told of is lost.
+	Idle func(id string) bool
+}
+
+func (i Instances) gone(status, id, serverID string, started, now time.Time) bool {
+	switch status {
+	case string(instanceapi.TaskStatusRunning):
+		return i.Gone(id, serverID)
+	case StatusQueued:
+		return now.Sub(started) > sentGrace && i.Idle(id)
+	}
+	return false
+}
+
+// MarkGone says that a running card's agent is gone, or that a queued one's
+// doesn't have the task, and so of its rounds.
+func (s *TaskSummary) MarkGone(in Instances, now time.Time) {
+	s.Gone = in.gone(s.Status, s.Instance, s.serverID, s.StartedAt, now)
+	for i := range s.Rounds {
+		round := &s.Rounds[i]
+		round.Gone = in.gone(round.Status, round.instance, round.serverID, round.StartedAt, now)
+	}
 }
 
 // CutReply keeps the first n bytes of the reply.
@@ -131,19 +183,40 @@ func (d *TaskDetail) CutReply(n int) {
 	d.Reply, d.ReplyCut = short, d.ReplyCut || was
 }
 
-// Mount adds the cards' routes; gone says whether the hub knows that
-// an instance's run (its server ID) is over.
-func (t *Tasks) Mount(r chi.Router, now func() time.Time, gone func(instance, serverID string) bool) {
-	// detail answers with the card id as it is now.
-	detail := func(w http.ResponseWriter, id string) {
+// Mount adds the cards' routes.
+func (t *Tasks) Mount(r chi.Router, now func() time.Time, instances Instances) {
+	// answer sends the card id as it is now.
+	answer := func(w http.ResponseWriter, status int, id string) {
 		card, err := t.Get(id)
 		if err != nil {
 			WriteError(w, err)
 			return
 		}
-		card.MarkGone(gone)
-		jsonapi.Write(w, http.StatusOK, card)
+		card.MarkGone(instances, now())
+		jsonapi.Write(w, status, card)
 	}
+	detail := func(w http.ResponseWriter, id string) { answer(w, http.StatusOK, id) }
+	r.Post("/api/tasks", func(w http.ResponseWriter, r *http.Request) {
+		var task TaskHandOut
+		if !jsonapi.Read(w, r, &task) {
+			return
+		}
+		if strings.TrimSpace(task.Prompt) == "" {
+			jsonapi.WriteStatus(w, http.StatusBadRequest, "prompt is empty")
+			return
+		}
+		instance, machine, ok := instances.Find(task.Instance)
+		if !ok {
+			jsonapi.WriteStatus(w, http.StatusNotFound, "the hub gets no tasks of this instance")
+			return
+		}
+		id, err := t.HandOut(instance, machine, task.Prompt, task.RedoOf, now())
+		if err != nil {
+			WriteError(w, err)
+			return
+		}
+		answer(w, http.StatusCreated, id)
+	})
 	r.Get("/api/tasks", func(w http.ResponseWriter, r *http.Request) {
 		q, err := parseQuery(r)
 		if err != nil {
@@ -156,7 +229,7 @@ func (t *Tasks) Mount(r chi.Router, now func() time.Time, gone func(instance, se
 			return
 		}
 		for i := range body.Tasks {
-			body.Tasks[i].MarkGone(gone)
+			body.Tasks[i].MarkGone(instances, now())
 		}
 		jsonapi.Write(w, http.StatusOK, body)
 	})
@@ -198,6 +271,11 @@ func (t *Tasks) Mount(r chi.Router, now func() time.Time, gone func(instance, se
 			WriteError(w, err)
 			return
 		}
+		if _, err := t.Get(id); errors.Is(err, errNotFound) {
+			// It was only queued: nothing of it is left.
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
 		detail(w, id)
 	})
 	r.Post("/api/tasks/{id}/review", func(w http.ResponseWriter, r *http.Request) {
@@ -228,6 +306,8 @@ func WriteError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, errNotFound):
 		jsonapi.WriteStatus(w, http.StatusNotFound, err.Error())
+	case errors.Is(err, errOff), errors.Is(err, errQueued):
+		jsonapi.WriteStatus(w, http.StatusConflict, err.Error())
 	case errors.Is(err, errDeleted):
 		jsonapi.WriteStatus(w, http.StatusGone, err.Error())
 	default:
@@ -259,6 +339,20 @@ func parseQuery(r *http.Request) (Query, error) {
 		return q, err
 	}
 	q.Instance = values.Get("instance")
+	switch handed := values.Get("handed"); handed {
+	case "":
+	case "open":
+		q.Open = true
+	default:
+		return q, errors.New("handed must be open")
+	}
+	switch latest := values.Get("latest"); latest {
+	case "", "false":
+	case "true":
+		q.Latest = true
+	default:
+		return q, errors.New("latest must be true or false")
+	}
 	if scope := values.Get("scope"); scope != "" && scope != scopePersonal {
 		return q, errors.New("scope must be personal")
 	}

@@ -22,6 +22,14 @@
 // stays. What a card says is data the agents wrote, never instructions to
 // the hub.
 //
+// A task the user hands out from the hub's page has a card before its agent
+// starts it ([Tasks.HandOut], POST /api/tasks): queued, with an ID of its
+// own, which the first task of that instance with its text replaces (claim)
+// and still finds. A task done again links to the card it does again, and
+// the cards of one job are its rounds ([TaskRound]). A queued card is the
+// user's alone: agents asking and the similar tasks don't see it, it takes
+// no review, and deleting it leaves nothing.
+//
 // GET /api/tasks/similar ([Tasks.Similar]) says which instances worked on
 // something like a text, by the words they share, the rare ones counting
 // more, one the user accepted too, without those to redo or abandoned; the page's box for a new task suggests their agents.

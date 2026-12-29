@@ -2627,7 +2627,8 @@
             "results": [],
             "variants": [
               "text",
-              "status"
+              "status",
+              "handed"
             ],
             "errors": false,
             "duration": false
@@ -4329,8 +4330,13 @@
             "type": "string"
           },
           "gone": {
-            "description": "The task was running when its instance stopped, was forgotten or runs anew: its end is unknown.",
+            "description": "The task was running when its instance stopped, was forgotten or runs anew: its end is unknown. Of a queued one: the agent doesn't have it (any more), neither in its queue nor started.",
             "type": "boolean"
+          },
+          "handed_at": {
+            "description": "When the user handed it out from the hub's page; missing for one asked in the agent's own chat.",
+            "format": "date-time",
+            "type": "string"
           },
           "id": {
             "description": "The card's ID, from the instance, the task's start and its message: a task sent again is the same card.",
@@ -4355,6 +4361,10 @@
             "description": "The start of the user's message.",
             "type": "string"
           },
+          "redo_of": {
+            "description": "The ID of the card this one does again.",
+            "type": "string"
+          },
           "reply": {
             "description": "The agent's last message of the task, up to 64 KiB.",
             "type": "string"
@@ -4366,6 +4376,16 @@
           "review": {
             "$ref": "#/components/schemas/TaskReview",
             "description": "What the user thought of it."
+          },
+          "rounds": {
+            "description": "The card and those that do it again, the first round first; missing for one done once.",
+            "items": {
+              "$ref": "#/components/schemas/TaskRound"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "scope": {
             "description": "Whose task it is: personal, the hub's user's.",
@@ -4386,8 +4406,9 @@
             "type": "string"
           },
           "status": {
-            "description": "As the instance said it last; missing for a deleted card.",
+            "description": "As the instance said it last; queued, one the user handed out that its agent hasn't started; missing for a deleted card.",
             "enum": [
+              "queued",
               "running",
               "completed",
               "failed",
@@ -4411,6 +4432,7 @@
         "properties": {
           "action": {
             "enum": [
+              "sent",
               "started",
               "completed",
               "failed",
@@ -4433,6 +4455,28 @@
           "at",
           "action",
           "actor"
+        ],
+        "type": "object"
+      },
+      "TaskHandOut": {
+        "additionalProperties": false,
+        "properties": {
+          "instance": {
+            "description": "The ID of the instance it goes to.",
+            "type": "string"
+          },
+          "prompt": {
+            "description": "The message, as it is sent.",
+            "type": "string"
+          },
+          "redo_of": {
+            "description": "The ID of the card it does again.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "instance",
+          "prompt"
         ],
         "type": "object"
       },
@@ -4481,6 +4525,51 @@
         },
         "required": [
           "verdict"
+        ],
+        "type": "object"
+      },
+      "TaskRound": {
+        "additionalProperties": false,
+        "properties": {
+          "gone": {
+            "description": "As the card's.",
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "prompt": {
+            "description": "The start of what was asked in this round.",
+            "type": "string"
+          },
+          "review": {
+            "$ref": "#/components/schemas/TaskReview"
+          },
+          "started_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "queued",
+              "running",
+              "completed",
+              "failed",
+              "limited"
+            ],
+            "type": "string"
+          },
+          "usd": {
+            "description": "What the round cost, at list prices.",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "started_at",
+          "prompt"
         ],
         "type": "object"
       },
@@ -4534,8 +4623,13 @@
             "type": "string"
           },
           "gone": {
-            "description": "The task was running when its instance stopped, was forgotten or runs anew: its end is unknown.",
+            "description": "The task was running when its instance stopped, was forgotten or runs anew: its end is unknown. Of a queued one: the agent doesn't have it (any more), neither in its queue nor started.",
             "type": "boolean"
+          },
+          "handed_at": {
+            "description": "When the user handed it out from the hub's page; missing for one asked in the agent's own chat.",
+            "format": "date-time",
+            "type": "string"
           },
           "id": {
             "description": "The card's ID, from the instance, the task's start and its message: a task sent again is the same card.",
@@ -4560,9 +4654,23 @@
             "description": "The start of the user's message.",
             "type": "string"
           },
+          "redo_of": {
+            "description": "The ID of the card this one does again.",
+            "type": "string"
+          },
           "review": {
             "$ref": "#/components/schemas/TaskReview",
             "description": "What the user thought of it."
+          },
+          "rounds": {
+            "description": "The card and those that do it again, the first round first; missing for one done once.",
+            "items": {
+              "$ref": "#/components/schemas/TaskRound"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "scope": {
             "description": "Whose task it is: personal, the hub's user's.",
@@ -4583,8 +4691,9 @@
             "type": "string"
           },
           "status": {
-            "description": "As the instance said it last; missing for a deleted card.",
+            "description": "As the instance said it last; queued, one the user handed out that its agent hasn't started; missing for a deleted card.",
             "enum": [
+              "queued",
               "running",
               "completed",
               "failed",

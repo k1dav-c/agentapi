@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+### Upgrading
+
+- The hub's database moves to schema 9, which a hub before 6.9 refuses. To go back, restore the copy the
+  upgrade makes. Only the hub needs this release; the instances stay as they are.
+
+### Features
+
+- Follow the tasks you handed out: **Handed out** on the Tasks page has each task you sent from the hub
+  until you accept or abandon it, from its place in the agent's queue on. A card says when its agent
+  waits for your answer, and when the agent never got to the task; **Withdraw…** takes a queued one out of
+  the agent's queue. API: `POST /api/tasks`, and `handed=open` in `GET /api/tasks`.
+- A task sent back with **Needs redo** is one card with its rounds: what you asked in each, your review
+  and what all of them cost. API: `redo_of` and `rounds` in the cards, and `latest=true` in
+  `GET /api/tasks`.
+
 ## v6.8.0
 
 ### Upgrading

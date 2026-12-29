@@ -551,6 +551,13 @@ agent's own session logs also keep.
   of the cards with `LIKE`. The instance's side (`taskCards` in `lib/httpapi`) reads the emitter
   like the webhook's observer and keeps each card in its state database (`task_outbox`) until the
   hub took it ended.
+- A task handed out from the hub's page has its card before it is sent: the page posts it to
+  `/api/tasks`, which keeps a row with the status `queued` (`handoff.go`, schema 9), then sends the
+  message itself, and takes the card back when that fails. The hub sends the instance no reference:
+  the first task of that instance with the same text takes the queued row's place, its time and its
+  link to the card it does again (`redo_of`; `thread` is the first card of the rounds). So it works with
+  instances of any release that sends cards. The price is that a text changed in the agent's queue isn't
+  recognized: the queued card says **Not started** once the agent is idle with an empty queue.
 - An agent asks for the cards through `agentapi mcp` ([`lib/hubmcp`](../lib/hubmcp/)), a stdio MCP
   server that posts an `instanceapi.AgentQuery` to `POST /api/agents/query`, signed with the machine's
   own key. The hub answers it (`queryAgents` in `lib/hub`) while the meta row `tasks_agents` says so.

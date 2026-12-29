@@ -1302,8 +1302,13 @@ export interface components {
             events: components["schemas"]["TaskEvent"][];
             /** @description The start of the reply, or the part of it that has the search's word. */
             excerpt?: string;
-            /** @description The task was running when its instance stopped, was forgotten or runs anew: its end is unknown. */
+            /** @description The task was running when its instance stopped, was forgotten or runs anew: its end is unknown. Of a queued one: the agent doesn't have it (any more), neither in its queue nor started. */
             gone?: boolean;
+            /**
+             * Format: date-time
+             * @description When the user handed it out from the hub's page; missing for one asked in the agent's own chat.
+             */
+            handed_at?: string;
             /** @description The card's ID, from the instance, the task's start and its message: a task sent again is the same card. */
             id: string;
             /** @description The ID of the instance that worked on it; it may be gone. */
@@ -1317,12 +1322,16 @@ export interface components {
             message_id: number;
             /** @description The start of the user's message. */
             prompt: string;
+            /** @description The ID of the card this one does again. */
+            redo_of?: string;
             /** @description The agent's last message of the task, up to 64 KiB. */
             reply?: string;
             /** @description The reply was longer. */
             reply_cut?: boolean;
             /** @description What the user thought of it. */
             review?: components["schemas"]["TaskReview"];
+            /** @description The card and those that do it again, the first round first; missing for one done once. */
+            rounds?: components["schemas"]["TaskRound"][] | null;
             /**
              * @description Whose task it is: personal, the hub's user's.
              * @enum {string}
@@ -1334,18 +1343,26 @@ export interface components {
             /** Format: date-time */
             started_at: string;
             /**
-             * @description As the instance said it last; missing for a deleted card.
+             * @description As the instance said it last; queued, one the user handed out that its agent hasn't started; missing for a deleted card.
              * @enum {string}
              */
-            status?: "running" | "completed" | "failed" | "limited";
+            status?: "queued" | "running" | "completed" | "failed" | "limited";
         };
         TaskEvent: {
             /** @enum {string} */
-            action: "started" | "completed" | "failed" | "limited" | "reviewed" | "deleted";
+            action: "sent" | "started" | "completed" | "failed" | "limited" | "reviewed" | "deleted";
             /** @description The instance's ID, or owner, the hub's user. */
             actor: string;
             /** Format: date-time */
             at: string;
+        };
+        TaskHandOut: {
+            /** @description The ID of the instance it goes to. */
+            instance: string;
+            /** @description The message, as it is sent. */
+            prompt: string;
+            /** @description The ID of the card it does again. */
+            redo_of?: string;
         };
         TaskReview: {
             /** Format: date-time */
@@ -1361,6 +1378,23 @@ export interface components {
              * @enum {string}
              */
             verdict: "accepted" | "redo" | "abandoned" | "";
+        };
+        TaskRound: {
+            /** @description As the card's. */
+            gone?: boolean;
+            id: string;
+            /** @description The start of what was asked in this round. */
+            prompt: string;
+            review?: components["schemas"]["TaskReview"];
+            /** Format: date-time */
+            started_at: string;
+            /** @enum {string} */
+            status: "queued" | "running" | "completed" | "failed" | "limited";
+            /**
+             * Format: double
+             * @description What the round cost, at list prices.
+             */
+            usd?: number;
         };
         /**
          * TaskStatus
@@ -1384,8 +1418,13 @@ export interface components {
             errors?: string[] | null;
             /** @description The start of the reply, or the part of it that has the search's word. */
             excerpt?: string;
-            /** @description The task was running when its instance stopped, was forgotten or runs anew: its end is unknown. */
+            /** @description The task was running when its instance stopped, was forgotten or runs anew: its end is unknown. Of a queued one: the agent doesn't have it (any more), neither in its queue nor started. */
             gone?: boolean;
+            /**
+             * Format: date-time
+             * @description When the user handed it out from the hub's page; missing for one asked in the agent's own chat.
+             */
+            handed_at?: string;
             /** @description The card's ID, from the instance, the task's start and its message: a task sent again is the same card. */
             id: string;
             /** @description The ID of the instance that worked on it; it may be gone. */
@@ -1399,8 +1438,12 @@ export interface components {
             message_id: number;
             /** @description The start of the user's message. */
             prompt: string;
+            /** @description The ID of the card this one does again. */
+            redo_of?: string;
             /** @description What the user thought of it. */
             review?: components["schemas"]["TaskReview"];
+            /** @description The card and those that do it again, the first round first; missing for one done once. */
+            rounds?: components["schemas"]["TaskRound"][] | null;
             /**
              * @description Whose task it is: personal, the hub's user's.
              * @enum {string}
@@ -1412,10 +1455,10 @@ export interface components {
             /** Format: date-time */
             started_at: string;
             /**
-             * @description As the instance said it last; missing for a deleted card.
+             * @description As the instance said it last; queued, one the user handed out that its agent hasn't started; missing for a deleted card.
              * @enum {string}
              */
-            status?: "running" | "completed" | "failed" | "limited";
+            status?: "queued" | "running" | "completed" | "failed" | "limited";
         };
         TasksBatch: {
             tasks: components["schemas"]["TaskCard"][] | null;
@@ -1821,7 +1864,7 @@ export const insightsVocabulary = {
   "hub.task_review": {"surfaces":["hub"],"results":["done","error"],"variants":["accepted","redo","abandoned","clear"],"errors":true,"duration":false},
   "hub.task_show": {"surfaces":["hub"],"results":[],"variants":[],"errors":false,"duration":false},
   "hub.tasks_open": {"surfaces":["hub"],"results":[],"variants":[],"errors":false,"duration":false},
-  "hub.tasks_search": {"surfaces":["hub"],"results":[],"variants":["text","status"],"errors":false,"duration":false},
+  "hub.tasks_search": {"surfaces":["hub"],"results":[],"variants":["text","status","handed"],"errors":false,"duration":false},
   "hub.trends_by": {"surfaces":["hub"],"results":[],"variants":["agent","machine","provider","model","group"],"errors":false,"duration":false},
   "hub.trends_range": {"surfaces":["hub"],"results":[],"variants":["7d","30d","90d","month","year"],"errors":false,"duration":false},
   "hub.update": {"surfaces":["hub"],"results":["done","error"],"variants":["one","all"],"errors":true,"duration":false},

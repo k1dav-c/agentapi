@@ -336,6 +336,9 @@ Tick **In a new conversation** to start it afresh; the conversation it had stays
 [earlier sessions](agents.md#earlier-sessions). `Ctrl+Enter` (`⌘+Enter`) sends. Nothing goes out
 without you pressing it.
 
+The task is then on [Tasks](#tasks) under **Handed out**, from its place in the agent's queue until you
+accept or abandon it.
+
 <a id="git-repositories"></a>
 
 #### The hub knows which machine has a git repository
@@ -1309,8 +1312,9 @@ work time, tokens and elapsed time, and deletes the branch:
 A card stays after its agent, its session or its machine is gone. The search looks in what was
 asked, the reply, the agent, its session, directory and machine, and your note: every word must be
 there, in any order and any case, and two characters are enough for Chinese. The chips show only
-the tasks that are running, completed, failed or stopped by a usage limit. A running task whose
-instance stopped or was forgotten says **Cut off**.
+the tasks you [handed out](#follow-handed-out-tasks), or those that are running, completed, failed or
+stopped by a usage limit. A running task whose instance stopped or was forgotten says **Cut off**, and
+one whose agent asks you something says **Waits for your answer**.
 
 A card opens beside the list (over it on a narrow screen) with your message, the agent's last
 reply, the errors, the cost, how long it took and when things happened to it:
@@ -1326,6 +1330,27 @@ reply, the errors, the cost, how long it took and when things happened to it:
 - **Delete…** empties the card for good, the database's file included. Only when it was deleted
   stays. The [backups](#storage-backup-and-downgrade) taken before keep it until they rotate out,
   about a month, and the copy an upgrade made until you delete it.
+
+<a id="follow-handed-out-tasks"></a>
+
+#### Follow the tasks you handed out
+
+**Handed out** shows the tasks you sent from the hub, with the Inbox's [box](#handing-out-a-task) or with
+**Needs redo**, that you neither accepted nor abandoned yet. What you ask in an agent's own chat has a card
+too, but isn't among them.
+
+- A task has its card from the moment you send it. While it waits in the agent's queue it says so, and
+  **Withdraw…** takes it out of that queue and off the page. Once the agent starts it, the card goes on
+  as any other.
+- **Not started** means that the agent is idle, or gone, and never told the hub of the task: someone
+  took it out of the queue or changed its text there, or the agent restarted. Send it again, or
+  withdraw the card. It takes a minute to show.
+- A task you send back is one card with its rounds: what you asked first, what you asked last, which
+  round it is and what all of them cost. Open it for each round, with its reply and your review. A search
+  finds the rounds one by one. When you accept the last round, the task leaves **Handed out**.
+
+The hub knows a task it sent by its agent and its text, so the instances need nothing newer than 6.6. Tasks
+you handed out before the hub ran 6.9 aren't among them.
 
 Each instance sends its hub a task as it starts and as it ends, signed like its other events
 (`tasks.batch`), whatever `--webhook-events` says, so a machine that joined before has nothing to
@@ -1930,10 +1955,11 @@ with a key of its own or the shared secret.
 | `GET /api/insights?range=&format=` | The [insights](#insights) of `range` (`7d`, `30d` or `90d`, the last days with today, in UTC; `30d` by default): `{"enabled", "range", "from", "to", "total", "devices", "framing", "features": [{"name", "surface", "count", "phone", "desktop"}], "unused": [{"name", "surface"}], "funnels": [{"dialog", "opened", "done", "cancelled", "failed"}], "waits": [{"kind", "by", "count", "p50_ms", "p90_ms", "approve", "deny", "answer", "cancel"}], "errors": [{"name", "surface", "variant", "error", "count"}], "friction": [{"name", "variant", "error", "count"}]}`. `format=csv` answers every row of the range as CSV: `date`, `event`, `surface`, `device`, `framed`, `agent`, `result`, `variant`, `error`, `count`, `sum_ms`, `p50_ms`, `p90_ms`. 400 for a range or format it doesn't take |
 | `POST /api/insights` | The hub's page's events: `{"events": [{"name", "device", "variant", "result", "error", "agent"}, …]}`, at most 200, each one of the vocabulary's with only what it allows; answers `{"enabled"}`, false when the insights are off (it dropped them). 400 for an event, property or value outside the vocabulary, or a field it doesn't know |
 | `PUT /api/insights/settings` | `{"enabled"}` turns the insights on or off; answers `{"enabled", "time"}` |
-| `GET /api/tasks?q=&status=&instance=&limit=&offset=` | The [task cards](#tasks), the latest started first: `{"enabled", "agents", "tasks", "has_more"}`, `agents` whether [agents may look them up](#agents-look-tasks-up). `q` has the words to find, every one of them (at most 200 characters), `status` is `running`, `completed`, `failed` or `limited`, `instance` an instance's ID, `limit` 1 to 100 (50 by default). Each task has its `id`, `instance`, `instance_name`, `machine`, `agent`, `directory`, `session_id`, `session_name`, `message_id`, `status` (`gone` when its instance no longer runs it), `started_at`, `ended_at`, `prompt`, an `excerpt` of the reply, `errors`, `cost` and `review` |
+| `GET /api/tasks?q=&status=&instance=&handed=&latest=&limit=&offset=` | The [task cards](#tasks), the latest started first: `{"enabled", "agents", "tasks", "has_more"}`, `agents` whether [agents may look them up](#agents-look-tasks-up). `q` has the words to find, every one of them (at most 200 characters), `status` is `running`, `completed`, `failed` or `limited`, `instance` an instance's ID, `handed=open` those [handed out](#follow-handed-out-tasks) and neither accepted nor abandoned, `latest=true` leaves out those a later round did again, `limit` 1 to 100 (50 by default). Each task has its `id`, `instance`, `instance_name`, `machine`, `agent`, `directory`, `session_id`, `session_name`, `message_id`, `status` (also `queued`, handed out and not started; `gone` when its instance no longer runs it, or doesn't have the queued one), `started_at`, `ended_at`, `prompt`, an `excerpt` of the reply, `errors`, `cost`, `review`, `handed_at`, `redo_of` and, for one done again, its `rounds`, each `{"id", "status", "gone", "started_at", "prompt", "review", "usd"}` |
+| `POST /api/tasks` | `{"instance", "prompt", "redo_of"}` keeps a `queued` card for a task you are about to send the instance (`POST /i/{id}/message`, with the same text), `redo_of` the card it does again, if any. It sends nothing itself. 201 with the card; its `id` finds the task's card after it started too. 404 for an instance whose tasks the hub doesn't get, 409 while the cards are off |
 | `GET /api/tasks/{id}` | A card whole: as the list has it, with the `reply`, `reply_cut` when it was longer, and `events`, each `{"at", "action", "actor"}`. 404 for one the hub doesn't have |
-| `POST /api/tasks/{id}/review` | `{"verdict", "note"}`, `verdict` `accepted`, `redo` or `abandoned`, or `""` to take the review back; a note has at most 2,000 characters. Answers the card |
-| `DELETE /api/tasks/{id}` | Empties the card; answers what is left of it, with `deleted_at` |
+| `POST /api/tasks/{id}/review` | `{"verdict", "note"}`, `verdict` `accepted`, `redo` or `abandoned`, or `""` to take the review back; a note has at most 2,000 characters. Answers the card; 409 for a queued one |
+| `DELETE /api/tasks/{id}` | Empties the card; answers what is left of it, with `deleted_at`. A queued one goes whole (204), and stays in the agent's queue |
 | `PUT /api/tasks/settings` | `{"enabled"}` has the hub keep new cards or not, `{"agents"}` lets [agents look them up](#agents-look-tasks-up) or not; one left out stays as it is. Answers `{"enabled", "agents", "time"}` |
 | `GET /api/tasks/similar?text=` | For each instance that worked on something like `text`, its [task](#tasks) most like it: `{"tasks": [{"id", "instance", "prompt", "score"}]}`, `score` the share of the text's words it has, the rare ones counting more, from 0 to 1, and a quarter more for a task you accepted; the most like it first, without those to redo or abandoned |
 | `GET /api/repos` | The [git repositories](#git-repositories) of the machines, the last used first: `{"repos": [{"name", "host", "path", "branch", "used_at", "machine", "instances"}]}`, `instances` the IDs of those that have it |
@@ -2026,8 +2052,8 @@ to 6.0 share one schema. Tendyard 6.1 adds tables for the [usage limits](#usage-
 before 6.1 refuses its database, and 6.2 moves the [activity](#activity) into the usage history
 and adds tables for the launchers' figures and the protocol drift, so a hub before 6.2 refuses a
 6.2 database. Tendyard 6.5 adds a table for the [insights](#insights) (schema 7), which a hub before
-6.5 refuses, and 6.6 adds the [task cards](#tasks) (schema 8), which a hub before 6.6 refuses: to go
-back, [restore](#storage-backup-and-downgrade) the copy the upgrade made
+6.5 refuses, and 6.6 adds the [task cards](#tasks) (schema 8), which a hub before 6.6 refuses. 6.9 adds who handed a task out and
+its rounds to them (schema 9), which a hub before 6.9 refuses: to go back, [restore](#storage-backup-and-downgrade) the copy the upgrade made
 (`hub-<UTC time>-before-v<N>.db`), which loses what changed since.
 
 <a id="limits"></a>

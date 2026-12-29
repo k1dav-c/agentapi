@@ -463,6 +463,11 @@ API 把快照複製回去。實例的 `--state-db` 沒有備份：它只存一�
   `tasks_enabled`。資料庫開啟 SQLite 的 `secure_delete`，刪除時也會截短 WAL，檔案裡不會留下刪掉的文字。
   搜尋以 `LIKE` 掃過所有卡片。實例這端（`lib/httpapi` 的 `taskCards`）和 webhook 的觀察者一樣讀取 emitter，
   並把每張卡片留在自己的狀態資料庫（`task_outbox`），直到 hub 收下任務的結果。
+- 從 hub 頁面交辦的任務，送出前就有卡片：頁面先送到 `/api/tasks`，留下一列狀態為 `queued` 的紀錄（`handoff.go`，
+  schema 9），再自己送出訊息；送不出去時就把卡片收回。hub 不會傳任何參照給實例：該實例第一個內容相同的任務會取代
+  排隊中的那一列，沿用它的時間，以及它要重做哪張卡片（`redo_of`；`thread` 是各輪的第一張）。所以只要是會送出卡片的
+  版本都能用。代價是在 agent 的佇列裡改過內容的任務認不出來：等 agent 閒置、佇列也空了，排隊中的卡片會顯示
+  **Not started**。
 - agent 透過 `agentapi mcp`（[`lib/hubmcp`](../lib/hubmcp/)）查詢卡片。它是走 stdio 的 MCP server，把
   `instanceapi.AgentQuery` 以主機自己的金鑰簽章後送到 `POST /api/agents/query`；meta 列 `tasks_agents` 開啟時，
   hub 才會回應（`lib/hub` 的 `queryAgents`）。

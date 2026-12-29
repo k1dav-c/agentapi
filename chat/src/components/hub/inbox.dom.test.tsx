@@ -134,6 +134,7 @@ describe("Inbox", () => {
     const calls = routeFetch({
       "GET /api/tasks": () => json({enabled: true, tasks: [card], has_more: false}),
       "POST /api/tasks/c1/review": () => json({...card, events: []}),
+      "POST /api/tasks": () => json({...card, id: "q1", status: "queued", events: []}, 201),
       [`POST ${at("dev:2", "/message")}`]: () => json({ok: true, queued: false}),
       [`POST ${at("dev:2", "/tasks/seen")}`]: () => json({}),
     });
@@ -144,6 +145,7 @@ describe("Inbox", () => {
     await click(button(view.container, "Send back"));
     await settle();
     expect(sent(calls)).toEqual([
+      ["POST", "/api/tasks", {instance: "dev:2", prompt: "Keep the dates", redo_of: "c1"}],
       ["POST", "/i/dev:2/message", {content: "Keep the dates", type: "user"}],
       ["POST", "/api/tasks/c1/review", {verdict: "redo", note: "Keep the dates"}],
       ["POST", "/i/dev:2/tasks/seen", undefined],
@@ -153,6 +155,8 @@ describe("Inbox", () => {
   test("a message that doesn't get there reviews nothing and keeps the text", async () => {
     const calls = routeFetch({
       "GET /api/tasks": () => json({enabled: true, tasks: [card], has_more: false}),
+      "POST /api/tasks": () => json({...card, id: "q1", status: "queued", events: []}, 201),
+      "DELETE /api/tasks/q1": () => new Response(null, {status: 204}),
       [`POST ${at("dev:2", "/message")}`]: () => json({detail: "stopping"}, 503),
     });
     view = await mount(inbox([finished]));
@@ -161,7 +165,8 @@ describe("Inbox", () => {
     await type(view.container.querySelector("textarea")!, "Keep the dates");
     await click(button(view.container, "Send back"));
     await settle();
-    expect(sent(calls)).toHaveLength(1);
+    // Nor does its card stay.
+    expect(sent(calls).map(([method, path]) => `${method} ${path}`)).toEqual(["POST /api/tasks", "POST /i/dev:2/message", "DELETE /api/tasks/q1"]);
     expect(view.container.querySelector("textarea")!.value).toBe("Keep the dates");
   });
 
@@ -203,10 +208,11 @@ describe("Assign", () => {
     hubInstance("c", {name: "blog", hostname: "m2", group: "Blog", agent_type: "claude"}),
   ];
   const settings = (permission_mode: string) => () => json({settings: {permission_mode}, options: {}});
+  const kept = () => json({id: "q1", status: "queued", events: []}, 201);
   const box = () => <Assign root="" instances={agents} onOpen={() => {}} />;
 
   test("a task that names a project says who gets it and what it may do, then sends it there", async () => {
-    const calls = routeFetch({[`GET ${at("a", "/settings")}`]: settings("bypass"), [`POST ${at("a", "/message")}`]: () => json({ok: true, queued: false})});
+    const calls = routeFetch({"POST /api/tasks": kept, [`GET ${at("a", "/settings")}`]: settings("bypass"), [`POST ${at("a", "/message")}`]: () => json({ok: true, queued: false})});
     view = await mount(box());
     expect(button(view.container, "Send")!.disabled).toBe(true);
     await type(view.container.querySelector("textarea")!, "Fix the cart of shop");
@@ -215,7 +221,10 @@ describe("Assign", () => {
     expect(view.container.querySelector("[data-assign-target]")!.textContent).toContain("Bypass: Tools run without asking.");
     await click(button(view.container, "Send"));
     await settle();
-    expect(sent(calls)).toEqual([["POST", "/i/a/message", {content: "Fix the cart of shop", type: "user"}]]);
+    expect(sent(calls)).toEqual([
+      ["POST", "/api/tasks", {instance: "a", prompt: "Fix the cart of shop"}],
+      ["POST", "/i/a/message", {content: "Fix the cart of shop", type: "user"}],
+    ]);
     expect(view.container.querySelector("textarea")!.value).toBe("");
   });
 
@@ -236,6 +245,8 @@ describe("Assign", () => {
   test("in a new conversation, the agent starts anew before the task goes", async () => {
     const calls = routeFetch({
       [`GET ${at("c", "/settings")}`]: settings("ask"),
+      // A hub that keeps no cards doesn't keep the task from going.
+      "POST /api/tasks": () => json({error: "the hub keeps no tasks"}, 409),
       [`DELETE ${at("c", "/messages")}`]: () => json({ok: true}),
       [`POST ${at("c", "/message")}`]: () => json({ok: true, queued: true}),
     });
@@ -245,13 +256,14 @@ describe("Assign", () => {
     await click(view.container.querySelector("input[type=checkbox]"));
     await click(button(view.container, "Send"));
     await settle();
-    expect(sent(calls).map(([method, path]) => `${method} ${path}`)).toEqual(["DELETE /i/c/messages", "POST /i/c/message"]);
+    expect(sent(calls).map(([method, path]) => `${method} ${path}`)).toEqual(["DELETE /i/c/messages", "POST /api/tasks", "POST /i/c/message"]);
   });
 
   test("a repository named finds the agent that has it, and tells it where, unless told not to", async () => {
     const calls = routeFetch({
       "GET /api/repos": () => json({repos: [{name: "acme/feed", path: "/w/feed", instances: ["c"]}]}),
       [`GET ${at("c", "/settings")}`]: settings("ask"),
+      "POST /api/tasks": kept,
       [`POST ${at("c", "/message")}`]: () => json({ok: true, queued: false}),
     });
     view = await mount(box());
@@ -267,7 +279,7 @@ describe("Assign", () => {
     };
     await post(false);
     await post(true);
-    expect(sent(calls).map(([, , body]) => (body as {content: string}).content)).toEqual(["Speed up the feed\n\nThe repository acme/feed is at /w/feed.", "Speed up the feed"]);
+    expect(sent(calls).filter(([, path]) => path === "/i/c/message").map(([, , body]) => (body as {content: string}).content)).toEqual(["Speed up the feed\n\nThe repository acme/feed is at /w/feed.", "Speed up the feed"]);
   });
 
   test("a task that names nothing goes to the agent that did something like it", async () => {

@@ -105,7 +105,7 @@ describe("the Tasks page", () => {
     await view.rerender(page({tasks: 1}));
     await settle();
     expect(queries(calls)).toEqual([
-      {limit: "50", offset: "0"},
+      {limit: "50", offset: "0", latest: "true"},
       {limit: "50", offset: "0", q: "登入"},
       {limit: "50", offset: "0", q: "登入", status: "failed"},
       {limit: "100", offset: "0", q: "登入", status: "failed"},
@@ -135,6 +135,7 @@ describe("the Tasks page", () => {
     const calls = routeFetch({
       "/hub/api/tasks": () => json({enabled: true, has_more: false, tasks: [task("a", {session_id: "s1"})]}),
       "GET /hub/i/dev-a%3A3284/status": () => json({status: "stable", agent_type: "claude", agent_session_id: "s1"}),
+      "POST /hub/api/tasks": () => json(whole(task("q", {status: "queued", redo_of: "a"})), 201),
       "POST /hub/i/dev-a%3A3284/message": () => json({ok: true, queued: false}),
       "POST /hub/api/tasks/a/review": () => json(whole(task("a", {session_id: "s1", review: review("redo", "Use tenths")}))),
     });
@@ -152,6 +153,7 @@ describe("the Tasks page", () => {
     await click(button(view.container, "Send back"));
     await settle();
     expect(calls.filter(({init}) => init.method === "POST").map(({init}) => JSON.parse(String(init.body)))).toEqual([
+      {instance: "dev-a:3284", prompt: "Use tenths", redo_of: "a"},
       {content: "Use tenths", type: "user"},
       {verdict: "redo", note: "Use tenths"},
     ]);
@@ -238,6 +240,108 @@ describe("the Tasks page", () => {
     expect(panel()).toBeNull();
     expect(view.container.querySelectorAll("[data-task-deleted]")).toHaveLength(1);
     expect(view.container.textContent).not.toContain("Ask a");
+  });
+
+  test("handed-out tasks have a filter; one queued can be withdrawn from its agent, not reviewed", async () => {
+    recording = recordInsights();
+    let tasks = [task("q", {status: "queued", ended_at: undefined, excerpt: undefined, prompt: "Go"})];
+    const calls = routeFetch({
+      "/hub/api/tasks": () => json({enabled: true, has_more: false, tasks}),
+      "GET /hub/api/tasks/q": () => json(whole(tasks[0], {reply: undefined})),
+      "GET /hub/i/dev-a%3A3284/queue": () => json({messages: [{id: 4, content: "Go on"}, {id: 5, content: "Go"}]}),
+      "DELETE /hub/i/dev-a%3A3284/queue/5": () => json({ok: true}),
+      "DELETE /hub/api/tasks/q": () => {
+        tasks = [];
+        return new Response(null, {status: 204});
+      },
+    });
+    view = await mount(page({tasks: 0}, true, agent("connected")));
+    await settle();
+    await click(button(view.container, "Handed out"));
+    await settle();
+    expect(queries(calls).at(-1)).toEqual({limit: "50", offset: "0", latest: "true", handed: "open"});
+    expect((await recording.events()).map(({name, variant}) => [name, variant])).toEqual([["hub.tasks_search", "handed"]]);
+    expect(view.container.textContent).toContain("In its agent's queue");
+    expect(button(view.container, "Accept")).toBeUndefined();
+    await open("q");
+    expect(button(panel()!, "Show in chat")).toBeUndefined();
+    await click(button(panel()!, "Withdraw…"));
+    await click(button(panel()!, "Withdraw"));
+    await settle();
+    expect(calls.filter(({init}) => init.method === "DELETE").map(({url}) => url)).toEqual(["/hub/i/dev-a%3A3284/queue/5", "/hub/api/tasks/q"]);
+    expect(panel()).toBeNull();
+    expect(view.container.textContent).toContain("Nothing handed out waits");
+  });
+
+  test("one no longer in the queue isn't withdrawn, and one its agent doesn't have says so", async () => {
+    let gone = false;
+    const queued = () => task("q", {status: "queued", gone, ended_at: undefined, prompt: "Go"});
+    const calls = routeFetch({
+      "/hub/api/tasks": () => json({enabled: true, has_more: false, tasks: [queued()]}),
+      "GET /hub/api/tasks/q": () => json(whole(queued())),
+      "GET /hub/i/dev-a%3A3284/queue": () => json({messages: []}),
+      "DELETE /hub/api/tasks/q": () => new Response(null, {status: 204}),
+    });
+    view = await mount(page({tasks: 0}, true, agent("connected")));
+    await settle();
+    await open("q");
+    await click(button(panel()!, "Withdraw…"));
+    await click(button(panel()!, "Withdraw"));
+    await settle();
+    expect(calls.some(({init}) => init.method === "DELETE")).toBe(false);
+    gone = true;
+    await view.rerender(page({tasks: 1}, true, agent("connected")));
+    await settle();
+    expect(view.container.textContent).toContain("Not started");
+    await click(button(panel()!, "Withdraw"));
+    await settle();
+    expect(calls.filter(({init}) => init.method === "DELETE").map(({url}) => url)).toEqual(["/hub/api/tasks/q"]);
+  });
+
+  test("a queued card open becomes the task's once it starts", async () => {
+    let now = task("q", {status: "queued", ended_at: undefined, prompt: "Go"});
+    routeFetch({
+      "/hub/api/tasks": () => json({enabled: true, has_more: false, tasks: [now]}),
+      "GET /hub/api/tasks/q": () => json(whole(now)),
+      "GET /hub/api/tasks/a": () => json(whole(now)),
+    });
+    view = await mount(page());
+    await settle();
+    await open("q");
+    now = task("a", {status: "completed", prompt: "Go"});
+    await view.rerender(page({tasks: 1}));
+    await settle();
+    expect(panel()?.textContent).toContain("Completed");
+    expect(document.querySelector('[data-task-open="a"]')?.getAttribute("aria-current")).toBe("true");
+  });
+
+  test("a task done again is one card with its rounds and what they cost; a running one says it waits for you", async () => {
+    const rounds = [
+      {id: "a", status: "completed", prompt: "Fix the login", started_at: "2026-12-28T09:00:00Z", review: review("redo", "The test too"), usd: 0.25},
+      {id: "b", status: "running", prompt: "The test too", started_at: "2026-12-28T09:10:00Z", usd: 0.5},
+    ] as TaskSummary["rounds"];
+    const last = task("b", {status: "running", ended_at: undefined, prompt: "The test too", redo_of: "a", rounds});
+    routeFetch({
+      "/hub/api/tasks": () => json({enabled: true, has_more: false, tasks: [last]}),
+      "GET /hub/api/tasks/b": () => json(whole(last)),
+      "GET /hub/api/tasks/a": () => json(whole(task("a", {prompt: "Fix the login", rounds, review: review("redo", "The test too")}))),
+    });
+    const asks = new Map([["dev-a:3284", {id: "dev-a:3284", connection: "connected", state: "needs-you", summary: {task: {id: 7}}} as unknown as HubInstance]]);
+    view = await mount(page({tasks: 0}, true, asks));
+    await settle();
+    const text = view.container.textContent!;
+    expect(document.querySelector("[data-task-open]")?.textContent).toContain("Fix the login");
+    expect(document.querySelector("[data-task-redo]")?.textContent).toBe("Then: The test too");
+    expect(text).toContain("Round 2 of 2");
+    expect(text).toContain("$0.75 in all");
+    expect(text).toContain("Waits for your answer");
+    await open("b");
+    const list = panel()!.querySelectorAll<HTMLButtonElement>('section[aria-label="Rounds"] button');
+    expect(list).toHaveLength(2);
+    expect(list[0].textContent).toContain("Needs redo");
+    await click(list[0]);
+    await settle();
+    expect(panel()?.querySelector('section[aria-label="What was asked"]')?.textContent).toContain("Fix the login");
   });
 
   test("off, empty, and a hub that fails say so", async () => {

@@ -190,7 +190,7 @@ var Vocabulary = []Def{
 	{Name: "hub.tasks_open", Surfaces: hub, Doc: "The Tasks page opened."},
 	{Name: "hub.issues_open", Surfaces: hub, Doc: "The Issues page opened."},
 	{Name: "hub.usage_open", Surfaces: hub, Doc: "The Usage page opened."},
-	{Name: "hub.tasks_search", Surfaces: hub, Doc: "The task cards searched, or filtered by how they ended; never what for.", Variants: []string{"text", "status"}},
+	{Name: "hub.tasks_search", Surfaces: hub, Doc: "The task cards searched, or filtered by how they ended or to those handed out; never what for.", Variants: []string{"text", "status", "handed"}},
 	{Name: "hub.task_open", Surfaces: hub, Doc: "A task card opened.", Agent: true},
 	{Name: "hub.task_show", Surfaces: hub, Doc: "A task shown in its agent's conversation, from its card.", Agent: true},
 	{Name: "hub.task_review", Surfaces: hub, Doc: "A task card reviewed, or its review taken back.", Variants: []string{"accepted", "redo", "abandoned", "clear"}, Results: doneErr, Errors: true},

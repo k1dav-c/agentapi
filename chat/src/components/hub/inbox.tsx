@@ -12,7 +12,7 @@ import {displayName, type HubInstance} from "@/lib/hub";
 import {activity} from "@/lib/hub-format";
 import {cardOf, inboxOf} from "@/lib/hub-inbox";
 import {noteToastError} from "@/lib/hub-insights";
-import {fetchTasks, noteOf, reviewTask, type TaskSummary, type TaskVerdict} from "@/lib/hub-tasks";
+import {fetchTasks, handOut, noteOf, reviewTask, type TaskSummary, type TaskVerdict} from "@/lib/hub-tasks";
 import {proxiedURL} from "@/lib/hub-updatable";
 import {errorCode, statusOf, track} from "@/lib/insights";
 import {pendingRequests, type NativeRequest, type RequestResponse} from "@/lib/native-requests";
@@ -246,7 +246,7 @@ function FinishedItem({root, instance, hubVersion, card, onOpen}: ItemProps & {c
   const sendBack = (change: string) => {
     void run(async () => {
       try {
-        await api.sendMessage(change);
+        await handOut(root, instance.id, change, card?.id);
       } catch (error) {
         failed(`Couldn't send it to ${name}`, error);
         return;

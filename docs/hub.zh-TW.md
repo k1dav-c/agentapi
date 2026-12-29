@@ -297,6 +297,8 @@ hub 沒有回應時（它停了，或它前面的 proxy 回了錯誤頁），頁
 工作中的 agent 會把任務排進佇列（按鈕顯示 **Queue**）。勾選 **In a new conversation** 可以從新對話開始，原本的對話留在
 [先前的工作階段](agents.zh-TW.md#先前的工作階段)。按 `Ctrl+Enter`（`⌘+Enter`）送出。你沒按送出，就不會送出任何內容。
 
+送出後，任務會列在 [Tasks](#任務) 的 **Handed out**，從排進 agent 的佇列開始，直到你接受或放棄它。
+
 <a id="git-repo"></a>
 
 #### hub 知道哪台主機有哪個 git repo
@@ -1094,8 +1096,8 @@ PR 合併或關閉時，hub 留言列出這個 job 的花費：各次 run、任�
 
 頁面上方那一列的 **Tasks**（或按 `t`）會列出 agent 做過的每個任務，一個任務一張卡片，最新的在前。agent、工作階段或主機
 不在了，卡片仍然留著。搜尋範圍包括你的訊息、回覆、agent、工作階段、目錄、主機和你的備註：每個詞都要出現，
-順序和大小寫不拘，中文兩個字就能找。上方的按鈕可以只看執行中、完成、失敗，或因用量上限停下的任務。任務還在執行，
-它的實例卻已停止或被移除時，卡片會顯示 **Cut off**。
+順序和大小寫不拘，中文兩個字就能找。上方的按鈕可以只看你[交辦的](#追蹤交辦的任務)，或執行中、完成、失敗、因用量上限停下的任務。
+任務還在執行，它的實例卻已停止或被移除時，卡片會顯示 **Cut off**；agent 有事問你時，會顯示 **Waits for your answer**。
 
 卡片會在清單旁打開（窄螢幕上蓋住清單），內容有你的訊息、agent 的最後一則回覆、錯誤、花費、用時，以及各個時間點：
 
@@ -1106,6 +1108,22 @@ PR 合併或關閉時，hub 留言列出這個 job 的花費：各次 run、任�
   連不到，或開著另一段對話時，不會送出任何內容，只記下評價，頁面會說明原因。**Accept** 和 **Abandon** 不會送出任何內容。
 - **Delete…** 會清空卡片，連資料庫檔案裡的內容也清掉，只留下刪除時間。刪除前的[備份](#儲存備份與降版)仍有內容，
   要等它們輪替掉（約一個月）；升級時留下的副本則要自己刪除。
+
+<a id="追蹤交辦的任務"></a>
+
+#### 追蹤交辦的任務
+
+**Handed out** 列出你從 hub 送出、還沒接受也沒放棄的任務，包括用收件匣的[輸入框](#交辦任務)交辦的，和按 **Needs redo**
+送回去的。直接在 agent 的聊天介面提出的要求也有卡片，但不列在這裡。
+
+- 任務一送出就有卡片。還在 agent 的佇列裡等候時，卡片會註明；**Withdraw…** 會把任務從佇列撤回，卡片也一併移除。
+  agent 開始做之後，就和其他卡片一樣。
+- **Not started** 表示 agent 閒置或已不在，卻從沒告訴 hub 它做過這個任務：可能有人把它從佇列刪掉、改了內容，或 agent
+  重新啟動過。請重新送出，或撤回卡片。這個狀態要一分鐘後才會顯示。
+- 送回去重做的任務，各輪合成一張卡片：列出你最初的要求、最近一次的要求、現在是第幾輪，以及全部花費。打開卡片可以看
+  每一輪的回覆和你的評價；搜尋則會逐輪列出。接受最後一輪之後，任務就會離開 **Handed out**。
+
+hub 依 agent 和內容認出自己送出的任務，所以實例只要 6.6 以上。hub 升級到 6.9 之前交辦的任務不會列入。
 
 每個實例會在任務開始和結束時送給 hub，簽章和其他事件一樣（`tasks.batch`），不受 `--webhook-events` 影響，
 所以先前已加入的主機不必重新設定。hub 沒收下的任務會留在實例的狀態資料庫，最多 500 個任務或 16 MiB 的回覆，
@@ -1632,10 +1650,11 @@ Tendyard 也拿到原樣的 `{ip}`，由它們自己填入。`join` 透過登記
 | `GET /api/insights?range=&format=` | `range`（`7d`、`30d` 或 `90d`，含今天在內的最近幾天，UTC；預設 `30d`）的[使用情形](#使用情形)：`{"enabled", "range", "from", "to", "total", "devices", "framing", "features": [{"name", "surface", "count", "phone", "desktop"}], "unused": [{"name", "surface"}], "funnels": [{"dialog", "opened", "done", "cancelled", "failed"}], "waits": [{"kind", "by", "count", "p50_ms", "p90_ms", "approve", "deny", "answer", "cancel"}], "errors": [{"name", "surface", "variant", "error", "count"}], "friction": [{"name", "variant", "error", "count"}]}`。`format=csv` 以 CSV 回傳這段期間的每一列：`date`、`event`、`surface`、`device`、`framed`、`agent`、`result`、`variant`、`error`、`count`、`sum_ms`、`p50_ms`、`p90_ms`。不接受的期間或格式回 400 |
 | `POST /api/insights` | hub 頁面的事件：`{"events": [{"name", "device", "variant", "result", "error", "agent"}, …]}`，最多 200 筆，每筆都必須是清單裡的事件，且只帶它允許的內容；回應 `{"enabled"}`，關閉時為 false（事件已丟棄）。清單以外的事件、屬性或值，或不認得的欄位，回 400 |
 | `PUT /api/insights/settings` | `{"enabled"}` 開啟或關閉使用情形；回應 `{"enabled", "time"}` |
-| `GET /api/tasks?q=&status=&instance=&limit=&offset=` | [任務卡片](#任務)，最近開始的在前：`{"enabled", "agents", "tasks", "has_more"}`，`agents` 表示 [agent 能不能查詢](#讓-agent-查詢任務)。`q` 是要找的詞，每個都要符合（最多 200 個字元）；`status` 是 `running`、`completed`、`failed` 或 `limited`；`instance` 是實例的 ID；`limit` 為 1 到 100（預設 50）。每個任務有 `id`、`instance`、`instance_name`、`machine`、`agent`、`directory`、`session_id`、`session_name`、`message_id`、`status`（實例已不在執行它時有 `gone`）、`started_at`、`ended_at`、`prompt`、回覆的節錄 `excerpt`、`errors`、`cost` 和 `review` |
+| `GET /api/tasks?q=&status=&instance=&handed=&latest=&limit=&offset=` | [任務卡片](#任務)，最近開始的在前：`{"enabled", "agents", "tasks", "has_more"}`，`agents` 表示 [agent 能不能查詢](#讓-agent-查詢任務)。`q` 是要找的詞，每個都要符合（最多 200 個字元）；`status` 是 `running`、`completed`、`failed` 或 `limited`；`instance` 是實例的 ID；`handed=open` 只列[交辦的](#追蹤交辦的任務)、還沒接受也沒放棄的任務；`latest=true` 略過已有下一輪重做的；`limit` 為 1 到 100（預設 50）。每個任務有 `id`、`instance`、`instance_name`、`machine`、`agent`、`directory`、`session_id`、`session_name`、`message_id`、`status`（另有 `queued`，表示已交辦但還沒開始；實例已不在執行它，或沒有這個排隊中的任務時有 `gone`）、`started_at`、`ended_at`、`prompt`、回覆的節錄 `excerpt`、`errors`、`cost`、`review`、`handed_at`、`redo_of`，重做過的還有各輪的 `rounds`，每筆是 `{"id", "status", "gone", "started_at", "prompt", "review", "usd"}` |
+| `POST /api/tasks` | `{"instance", "prompt", "redo_of"}` 為即將送給實例的任務（`POST /i/{id}/message`，內容相同）保留一張 `queued` 卡片，`redo_of` 是它要重做的卡片（可省略）。這個呼叫本身不會送出任何內容。回 201 和卡片；任務開始後，用同一個 `id` 仍找得到它的卡片。hub 收不到該實例的任務時回 404，任務卡片關閉時回 409 |
 | `GET /api/tasks/{id}` | 完整的卡片：清單有的欄位，加上 `reply`、回覆更長時的 `reply_cut`，以及 `events`，每筆是 `{"at", "action", "actor"}`。hub 沒有的卡片回 404 |
-| `POST /api/tasks/{id}/review` | `{"verdict", "note"}`，`verdict` 是 `accepted`、`redo` 或 `abandoned`，`""` 則取消評價；備註最多 2,000 個字元。回應卡片 |
-| `DELETE /api/tasks/{id}` | 清空卡片；回應剩下的內容，含 `deleted_at` |
+| `POST /api/tasks/{id}/review` | `{"verdict", "note"}`，`verdict` 是 `accepted`、`redo` 或 `abandoned`，`""` 則取消評價；備註最多 2,000 個字元。回應卡片；排隊中的卡片回 409 |
+| `DELETE /api/tasks/{id}` | 清空卡片；回應剩下的內容，含 `deleted_at`。排隊中的卡片會整張移除（204），但任務仍在 agent 的佇列裡 |
 | `PUT /api/tasks/settings` | `{"enabled"}` 決定 hub 是否保留新的卡片，`{"agents"}` 決定 [agent 能不能查詢](#讓-agent-查詢任務)；沒給的維持不變。回應 `{"enabled", "agents", "time"}` |
 | `GET /api/tasks/similar?text=` | 做過類似 `text` 的每個實例，各列出最相似的一個[任務](#任務)：`{"tasks": [{"id", "instance", "prompt", "score"}]}`，`score` 是它含有多少 `text` 的用詞，少見的詞比重較高，從 0 到 1，你接受過的任務再加四分之一；最相似的在前，不含需要重做或放棄的 |
 | `GET /api/repos` | 各主機的 [git repo](#git-repo)，最近使用的在前：`{"repos": [{"name", "host", "path", "branch", "used_at", "machine", "instances"}]}`，`instances` 是有它的實例 ID |
@@ -1715,7 +1734,7 @@ systemctl --user start agentapi-hub
 資料庫會讓較舊的 hub 停下。5.17 到 6.0 的 hub 共用同一個 schema。Tendyard 6.1 為[用量上限](#用量上限)新增了
 資料表，所以 6.1 之前的 hub 會拒絕它的資料庫；6.2 把[活動](#活動)併進用量紀錄，又為 launcher 的數字和
 協定漂移新增了資料表，所以 6.2 之前的 hub 會拒絕 6.2 的資料庫；6.5 為 [使用情形](#使用情形) 新增了
-資料表（schema 7），6.5 之前的 hub 會拒絕；6.6 新增了[任務卡片](#任務)（schema 8），6.6 之前的 hub 會拒絕：要回到舊版，請[還原](#儲存備份與降版)升級時留下的副本
+資料表（schema 7），6.5 之前的 hub 會拒絕；6.6 新增了[任務卡片](#任務)（schema 8），6.6 之前的 hub 會拒絕；6.9 又記下任務是不是你交辦的和它的各輪（schema 9），6.9 之前的 hub 會拒絕：要回到舊版，請[還原](#儲存備份與降版)升級時留下的副本
 （`hub-<UTC time>-before-v<N>.db`），之後的變動會遺失。
 
 <a id="限制"></a>
