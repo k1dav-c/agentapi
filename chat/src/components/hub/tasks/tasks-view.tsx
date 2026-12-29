@@ -5,13 +5,11 @@ import * as DialogPrimitive from "@radix-ui/react-dialog";
 import {ListTodo, Search, Settings, X} from "lucide-react";
 import {toast} from "sonner";
 import {Button} from "@/components/ui/button";
-import {createChatAPI} from "@/lib/chat-api";
 import {getErrorMessage} from "@/lib/error-utils";
 import {formatDateLabel} from "@/lib/format-time";
 import type {HubInstance} from "@/lib/hub";
 import {insightsAgent, noteToastError} from "@/lib/hub-insights";
-import {deleteTask, fetchTask, fetchTasks, noteOf, reviewTask, taskStatuses, whyNotSent, type TaskCardStatus, type TaskDetail, type TaskQuery, type TaskSummary, type TaskVerdict} from "@/lib/hub-tasks";
-import {proxiedURL} from "@/lib/hub-updatable";
+import {deleteTask, fetchTask, fetchTasks, handOut, noteOf, reviewTask, taskStatuses, waitsForYou, whyNotSent, withdraw, type TaskDetail, type TaskFilter, type TaskQuery, type TaskSummary, type TaskVerdict} from "@/lib/hub-tasks";
 import {errorCode, statusOf, track} from "@/lib/insights";
 import {useMediaQuery} from "@/lib/use-media-query";
 import {useStableCallback} from "@/lib/use-stable-callback";
@@ -90,8 +88,8 @@ export function TasksView({
     }, SEARCH_DELAY_MS);
     return () => clearTimeout(timer);
   }, [text, query.q]);
-  const pickStatus = (status: TaskCardStatus | "") => {
-    if (status) track("hub.tasks_search", {variant: "status"});
+  const pickStatus = (status: TaskFilter) => {
+    if (status) track("hub.tasks_search", {variant: status === "open" ? "handed" : "status"});
     setCount(PAGE);
     setQuery((last) => ({...last, status}));
   };
@@ -104,7 +102,12 @@ export function TasksView({
     if (!openID) return;
     let live = true;
     fetchTask(root, openID)
-      .then((task) => live && setDetail({task}))
+      .then((task) => {
+        if (!live) return;
+        // A queued one started: it is the card of its agent's task now.
+        if (task.id !== openID) setOpen(task);
+        setDetail({task});
+      })
       .catch((failure: unknown) => live && setDetail((last) => ({...last, error: getErrorMessage(failure)})));
     return () => {
       live = false;
@@ -116,6 +119,15 @@ export function TasksView({
     setDetail({});
     setOpen(task);
   });
+  // openRound goes to another round of the open card.
+  const openRound = (id: string) => {
+    fetchTask(root, id)
+      .then((task) => {
+        setDetail({task});
+        setOpen(task);
+      })
+      .catch((failure: unknown) => noteToastError(toast.error("Couldn't open the round", {description: getErrorMessage(failure)}), failure));
+  };
   const close = () => {
     const id = openID;
     setOpen(undefined);
@@ -124,12 +136,12 @@ export function TasksView({
   };
 
   // change does one thing to a card and shows what the hub answered.
-  const change = async (id: string, what: string, call: Promise<TaskDetail>) => {
+  const change = async (id: string, what: string, call: Promise<TaskDetail | undefined>) => {
     setBusy(id);
     try {
       const task = await call;
-      put(task);
-      setDetail((last) => (last.task?.id === id ? {task} : last));
+      if (task) put(task);
+      if (task) setDetail((last) => (last.task?.id === id ? {task} : last));
       return true;
     } catch (failure) {
       noteToastError(toast.error(what, {description: getErrorMessage(failure)}), failure);
@@ -161,7 +173,7 @@ export function TasksView({
     const name = task.instance_name || task.instance!;
     setBusy(task.id);
     try {
-      const {queued} = await createChatAPI(proxiedURL(root, task.instance!, "")).sendMessage(change);
+      const {queued} = await handOut(root, task.instance!, change, task.id);
       toast.success(queued ? `Queued for ${name}` : `Sent to ${name}`);
     } catch (failure) {
       setBusy(undefined);
@@ -176,6 +188,19 @@ export function TasksView({
       <RedoForm name={task.instance_name || task.instance!} busy={busy === task.id} onSend={(change) => void sendBack(task, change)} onCancel={() => setRedoing(undefined)} />
     ) : undefined;
   const remove = async (task: TaskSummary) => {
+    if (task.status === "queued") {
+      setBusy(task.id);
+      try {
+        await withdraw(root, task);
+        close();
+        load();
+      } catch (failure) {
+        noteToastError(toast.error("Couldn't withdraw the task", {description: getErrorMessage(failure)}), failure);
+      } finally {
+        setBusy(undefined);
+      }
+      return;
+    }
     const result = await change(task.id, "Couldn't delete the task", deleteTask(root, task.id));
     track("hub.task_delete", result === true ? {result: "done"} : {result: "error", error: result});
     if (result === true) close();
@@ -214,8 +239,10 @@ export function TasksView({
       busy={busy === summary.id}
       onReview={(verdict, note) => void review(summary, verdict, true, note)}
       redo={redoForm(summary, true)}
+      waits={waitsForYou(summary, summary.instance ? instances.get(summary.instance) : undefined)}
+      onRound={openRound}
       onShow={
-        summary.instance && instances.has(summary.instance)
+        summary.status !== "queued" && summary.instance && instances.has(summary.instance)
           ? () => {
               track("hub.task_show", {agent: insightsAgent(summary.agent)});
               onOpenTask(summary.instance!, summary.message_id, summary.started_at);
@@ -263,7 +290,7 @@ export function TasksView({
                 </button>
               )}
             </div>
-          <div role="group" aria-label="How they ended" className="flex gap-1.5 overflow-x-auto">
+          <div role="group" aria-label="Which tasks" className="flex gap-1.5 overflow-x-auto">
             {taskStatuses.map(({key, label}) => (
               <button
                 key={key}
@@ -297,9 +324,11 @@ export function TasksView({
           {tasks?.length === 0 && (
             <div className="mt-16 flex flex-col items-center text-center">
               <ListTodo className="size-8 text-muted-foreground/60" aria-hidden="true" />
-              <p className="mt-4 text-base font-medium">{searching ? "No task matches" : "No tasks yet"}</p>
+              <p className="mt-4 text-base font-medium">{shown?.status === "open" && !shown.q ? "Nothing handed out waits" : searching ? "No task matches" : "No tasks yet"}</p>
               <p className="mt-1 max-w-sm text-sm text-muted-foreground">
-                {searching
+                {shown?.status === "open" && !shown.q
+                  ? "A task you send from the Inbox's box, or send back with Needs redo, stays here until you accept or abandon it."
+                  : searching
                   ? "Every word must be in what was asked, the reply, the agent, its directory or machine, or your note."
                   : "The next task an agent works on shows up here. Agents on Tendyard 6.5 or older need an update first."}
               </p>
@@ -314,7 +343,7 @@ export function TasksView({
                     {day}
                   </li>
                 ),
-                <TaskRow key={task.id} task={task} selected={task.id === openID} busy={busy === task.id} onOpen={openCard} onReview={reviewRow}>
+                <TaskRow key={task.id} task={task} selected={task.id === openID} busy={busy === task.id} waits={waitsForYou(task, task.instance ? instances.get(task.instance) : undefined)} onOpen={openCard} onReview={reviewRow}>
                   {redoForm(task, false)}
                 </TaskRow>,
               ];

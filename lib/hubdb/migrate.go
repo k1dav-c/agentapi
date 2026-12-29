@@ -184,6 +184,18 @@ CREATE TABLE task_events (
 	card TEXT NOT NULL, seq INTEGER NOT NULL, at INTEGER NOT NULL, action TEXT NOT NULL, actor TEXT NOT NULL,
 	PRIMARY KEY (card, seq)
 ) WITHOUT ROWID;`,
+	// The tasks the user handed out from the hub's page (lib/hub/tasks): when
+	// (0 for one asked in the agent's own chat), the ID the card had while it
+	// waited in the agent's queue (status queued), the card it does again,
+	// and the first card of those rounds.
+	`ALTER TABLE task_cards ADD COLUMN handed_at INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE task_cards ADD COLUMN handoff TEXT NOT NULL DEFAULT '';
+ALTER TABLE task_cards ADD COLUMN redo_of TEXT NOT NULL DEFAULT '';
+ALTER TABLE task_cards ADD COLUMN thread TEXT NOT NULL DEFAULT '';
+CREATE INDEX task_cards_queued ON task_cards (instance) WHERE status = 'queued';
+CREATE INDEX task_cards_handoff ON task_cards (handoff) WHERE handoff != '';
+CREATE INDEX task_cards_redo_of ON task_cards (redo_of) WHERE redo_of != '';
+CREATE INDEX task_cards_thread ON task_cards (thread) WHERE thread != '';`,
 }
 
 // Schema is the newest schema this hub knows.

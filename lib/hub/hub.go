@@ -401,6 +401,28 @@ func (h *Hub) instanceGone(id, serverID string) bool {
 		(serverID != "" && instance.ServerID != "" && instance.ServerID != serverID)
 }
 
+// taskInstances is what the task cards need to know of the instances.
+func (h *Hub) taskInstances() hubtasks.Instances {
+	return hubtasks.Instances{
+		Find: func(id string) (instanceapi.WebhookInstance, string, bool) {
+			i, ok := h.store.get(id)
+			if !ok || i.Source != SourceWebhook {
+				return instanceapi.WebhookInstance{}, "", false
+			}
+			return instanceapi.WebhookInstance{ID: i.ID, Name: i.Name, Hostname: i.Hostname, CWD: i.CWD, AgentType: i.AgentType}, i.Hostname, true
+		},
+		Gone: h.instanceGone,
+		Idle: func(id string) bool {
+			i, ok := h.store.get(id)
+			if !ok || i.Connection == instanceapi.ConnectionStopped {
+				return true
+			}
+			return i.Connection == instanceapi.ConnectionConnected && i.Summary != nil &&
+				i.Summary.QueuedMessages == 0 && i.Summary.Status == instanceapi.AgentStatusStable
+		},
+	}
+}
+
 // machineOf is the machine of the instance id; false for one the hub
 // doesn't know.
 func (h *Hub) machineOf(id string) (string, bool) {
@@ -495,7 +517,7 @@ func (h *Hub) routes(r chi.Router) {
 		h.usage.Mount(r, h.store.workingNow)
 		h.limits.Mount(r, func() time.Time { return h.clock.Now() })
 		h.insights.Mount(r, func() time.Time { return h.clock.Now() })
-		h.tasks.Mount(r, func() time.Time { return h.clock.Now() }, h.instanceGone)
+		h.tasks.Mount(r, func() time.Time { return h.clock.Now() }, h.taskInstances())
 		h.repos.Mount(r, h.machineOf)
 		r.Get("/api/push", h.getPush)
 		r.Put("/api/push/subscription", h.putPushSubscription)

@@ -8,7 +8,7 @@ import {knownAgentName} from "@/lib/agents";
 import {formatDuration} from "@/lib/clock";
 import {formatTokens, formatUSD} from "@/lib/format";
 import {formatTimeAndDay} from "@/lib/hub-format";
-import {taskLabel, taskSeconds, verdicts, type TaskDetail, type TaskSummary, type TaskVerdict} from "@/lib/hub-tasks";
+import {roundOf, taskLabel, taskSeconds, verdictLabel, verdicts, type TaskDetail, type TaskSummary, type TaskVerdict} from "@/lib/hub-tasks";
 import {cn} from "@/lib/utils";
 import {useHubTime} from "../clock";
 import {sectionClass} from "../styles";
@@ -20,6 +20,7 @@ const noImage = () => undefined;
 const relative = (ref: string) => !/^[a-z][a-z0-9+.-]*:/i.test(ref);
 
 const actions: Record<TaskDetail["events"][number]["action"], string> = {
+  sent: "Handed out",
   started: "Started",
   completed: "Completed",
   failed: "Failed",
@@ -38,6 +39,8 @@ export function TaskPanel({
   busy,
   onReview,
   redo,
+  waits,
+  onRound,
   onShow,
   onDelete,
   onClose,
@@ -49,6 +52,10 @@ export function TaskPanel({
   onReview: (verdict: TaskVerdict | "", note?: string) => void;
   // redo is the form that asks what to redo, while it does.
   redo?: React.ReactNode;
+  // waits: its agent asks the user something.
+  waits?: boolean;
+  // onRound opens another round of it.
+  onRound: (id: string) => void;
   // onShow opens the task in its agent's conversation; undefined when the
   // hub no longer has the agent.
   onShow?: () => void;
@@ -70,12 +77,14 @@ export function TaskPanel({
     ["Took", seconds === undefined ? undefined : formatDuration(seconds)],
     ["Cost", cost && `${formatUSD(cost.usd)} · ${formatTokens(tokens ?? 0)} tokens`],
   ];
+  const queued = task.status === "queued";
+  const round = roundOf(task);
   const savedNote = task.review?.note ?? "";
   return (
     <div className="flex h-full flex-col" data-task-panel>
       <header className="flex items-center gap-2 border-b px-5 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3">
         <TaskGlyph task={task} />
-        <p className="min-w-0 flex-1 truncate text-sm font-medium">{taskLabel(task) || "Deleted"}</p>
+        <p className="min-w-0 flex-1 truncate text-sm font-medium">{waits ? "Waits for your answer" : taskLabel(task) || "Deleted"}</p>
         {onShow && (
           <Button variant="outline" size="sm" className="rounded-full" onClick={onShow}>
             <MessageSquare /> Show in chat
@@ -90,6 +99,41 @@ export function TaskPanel({
           <h3 className={sectionClass}>Asked</h3>
           <p className="mt-1.5 text-[15px] break-words whitespace-pre-wrap">{task.prompt || "(no text)"}</p>
         </section>
+        {queued && (
+          <p className="text-sm text-muted-foreground">
+            {task.gone
+              ? "Its agent has it neither in its queue nor started: it was taken out or changed there, or the agent stopped. Send it again, or withdraw it."
+              : "It waits in its agent's queue."}
+          </p>
+        )}
+        {round && (
+          <section aria-label="Rounds">
+            <h3 className={sectionClass}>Rounds{round.usd > 0 && <span className="tracking-normal normal-case"> · {formatUSD(round.usd)} in all</span>}</h3>
+            <ol className="mt-1.5 space-y-1">
+              {task.rounds!.map((one, i) => (
+                <li key={one.id}>
+                  <button
+                    type="button"
+                    aria-current={one.id === task.id || undefined}
+                    disabled={one.id === task.id}
+                    onClick={() => onRound(one.id)}
+                    className="flex w-full items-start gap-2.5 rounded-lg border px-3 py-2 text-left text-sm outline-none enabled:hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/40 aria-[current]:border-foreground/30 aria-[current]:bg-muted/50"
+                  >
+                    <TaskGlyph task={one} className="mt-0.5" />
+                    <span className="min-w-0 flex-1">
+                      <span className="line-clamp-2 break-words">
+                        {i + 1}. {one.prompt || "(no text)"}
+                      </span>
+                      <span className="text-xs text-muted-foreground">
+                        {[taskLabel(one), one.review && verdictLabel(one.review.verdict), one.usd && formatUSD(one.usd)].filter(Boolean).join(" · ")}
+                      </span>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ol>
+          </section>
+        )}
         {error && (
           <p role="alert" className="text-sm text-state-fault">
             Couldn&apos;t read the task: {error}
@@ -114,7 +158,7 @@ export function TaskPanel({
             {detail?.reply_cut && <p className="mt-2 text-xs text-muted-foreground">The reply was longer: the card keeps its first 64 KiB.</p>}
           </section>
         )}
-        <section aria-label="Your review">
+        {!queued && <section aria-label="Your review">
           <h3 className={sectionClass}>Review</h3>
           <div className="mt-2 flex flex-wrap gap-2">
             {verdicts.map(({key, action, label}) => {
@@ -149,7 +193,7 @@ export function TaskPanel({
               )}
             </form>
           )}
-        </section>
+        </section>}
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm">
           {facts.map(([name, value]) =>
             value ? (
@@ -178,17 +222,19 @@ export function TaskPanel({
         <div className={cn("flex flex-wrap items-center gap-2 border-t pt-4", !confirming && "justify-end")}>
           {confirming ? (
             <>
-              <p className="min-w-0 flex-1 basis-56 text-sm">Delete what this card says? Only when it was deleted stays. Backups keep it for about a month.</p>
+              <p className="min-w-0 flex-1 basis-56 text-sm">
+                {queued ? "Withdraw the task? It leaves its agent's queue, and this card goes." : "Delete what this card says? Only when it was deleted stays. Backups keep it for about a month."}
+              </p>
               <Button variant="ghost" size="sm" onClick={() => setConfirming(false)}>
                 Cancel
               </Button>
               <Button variant="destructive" size="sm" disabled={busy} onClick={onDelete}>
-                Delete
+                {queued ? "Withdraw" : "Delete"}
               </Button>
             </>
           ) : (
             <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => setConfirming(true)}>
-              <Trash2 /> Delete…
+              <Trash2 /> {queued ? "Withdraw…" : "Delete…"}
             </Button>
           )}
         </div>

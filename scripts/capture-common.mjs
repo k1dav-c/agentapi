@@ -840,15 +840,16 @@ const demoTasks = [
   {name: 'checkout-api', session: 'Session expiry', ago: 3.1, took: 12, usd: 1.36, prompt: 'Customers get signed out in the middle of the checkout. Fix the login.',
     reply: 'The session ended an hour after the **login**, whatever the customer did since. It now ends an hour after their last request.'},
   {name: 'data-pipeline', session: 'Nightly aggregates', ago: 5.4, took: 21, usd: 2.1, status: 'limited', prompt: 'Rebuild the nightly aggregates for November', reply: 'Rebuilt the 1st to the 17th. The rest waits for the usage limit to reset.'},
-  {name: 'marketing-site', session: 'Launch page', ago: 7.6, took: 4.5, usd: 0.31, verdict: 'redo', note: 'Too long for a phone', prompt: 'Write the copy for the launch page', reply: 'The page has a headline, three benefits and a quote from the beta. The text is in `content/launch.md`.'},
+  {name: 'marketing-site', session: 'Launch page', ago: 7.6, took: 4.5, usd: 0.31, verdict: 'redo', note: 'Too long for a phone', handed: true, prompt: 'Write the copy for the launch page', reply: 'The page has a headline, three benefits and a quote from the beta. The text is in `content/launch.md`.'},
+  {name: 'marketing-site', session: 'Launch page', ago: 2.2, took: 2.5, usd: 0.12, handed: true, redoOf: 3, prompt: 'Too long for a phone', reply: 'Each benefit is one line now, and the quote moved below the button.'},
   {name: 'mobile-app', session: 'Release build', ago: 26, took: 2.2, status: 'failed', errors: ['API Error: 502 Bad Gateway. This is a server-side issue, usually temporary.'], prompt: 'Build the release for the beta testers'},
   {name: 'design-system', session: 'Button tokens', ago: 28.5, took: 9, usd: 0.47, verdict: 'accepted', prompt: 'Move the button colors into tokens', reply: 'The buttons read their colors from `tokens/button.json`. The docs page lists each token with a swatch.'},
   {name: 'prototype-2025', session: 'Map view', ago: 51, took: 16, prompt: 'Try the map view with clustered markers', reply: 'Clusters work up to about 5,000 markers. Past that the first render takes over a second.'},
 ];
 const seedHubTasks = (db, instancePort) => {
   const card = db.prepare(`INSERT INTO task_cards (id, scope, instance, instance_name, machine, agent, directory, session_id, session_name, message_id,
-    status, started_at, ended_at, prompt, reply, reply_cut, errors, cost, review, review_note, reviewed_at)
-    VALUES (?, 'personal', ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)`);
+    status, started_at, ended_at, prompt, reply, reply_cut, errors, cost, review, review_note, reviewed_at, handed_at, redo_of, thread)
+    VALUES (?, 'personal', ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?)`);
   const event = db.prepare('INSERT INTO task_events (card, seq, at, action, actor) VALUES (?, ?, ?, ?, ?)');
   for (const [i, task] of demoTasks.entries()) {
     const at = hubSetup.findIndex(instance => instance.name === task.name);
@@ -861,8 +862,8 @@ const seedHubTasks = (db, instancePort) => {
     const tokens = {input: 1_200, cache_read: Math.round((task.usd ?? 0) * 900_000), cache_write: Math.round((task.usd ?? 0) * 40_000), output: Math.round((task.usd ?? 0) * 12_000)};
     card.run(id, instance, task.name, hubMachines[task.name], hubSetup[at].type, `/work/${task.name}`, task.session, 2 * i + 1, status, started, ended,
       task.prompt, task.reply ?? '', task.errors ? JSON.stringify(task.errors) : '', task.usd ? JSON.stringify({usd: task.usd, tokens, calls: 9}) : '',
-      task.verdict ?? '', task.note ?? '', reviewed);
-    const events = [[started, 'started', instance], [ended, status, instance], ...(reviewed ? [[reviewed, 'reviewed', 'owner']] : [])];
+      task.verdict ?? '', task.note ?? '', reviewed, task.handed ? started : 0, ...Array(2).fill(task.redoOf === undefined ? '' : seededTaskID(task.redoOf)));
+    const events = [...(task.handed ? [[started, 'sent', 'owner']] : []), [started, 'started', instance], [ended, status, instance], ...(reviewed ? [[reviewed, 'reviewed', 'owner']] : [])];
     for (const [seq, [when, action, actor]] of events.entries()) event.run(id, seq + 1, when, action, actor);
   }
 };

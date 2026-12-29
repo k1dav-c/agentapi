@@ -13,6 +13,7 @@ import {cloneFor, fetchRepos, fetchSimilar, namedRepo, projectsOf, suggested, wi
 import {insightsAgent, noteToastError} from "@/lib/hub-insights";
 import {changedAt} from "@/lib/hub-order";
 import {useHubSetting} from "@/lib/hub-settings";
+import {handOut} from "@/lib/hub-tasks";
 import {proxiedURL} from "@/lib/hub-updatable";
 import {errorCode, statusOf, track} from "@/lib/insights";
 import {isImeComposing} from "@/lib/keys";
@@ -74,11 +75,10 @@ export function Assign({root, instances, onOpen, className}: {root: string; inst
     if (!agent || !project || !typed || settings === undefined || sending) return;
     setSending(true);
     const name = displayName(agent);
-    const api = createChatAPI(proxiedURL(root, agent.id, ""));
     const variant = startNew ? "new" : "same";
     try {
-      if (startNew) await api.deleteMessages();
-      const {queued} = await api.sendMessage(where && untold !== where.repo ? withClone(text.trim(), where.repo, where.path) : text.trim());
+      if (startNew) await createChatAPI(proxiedURL(root, agent.id, "")).deleteMessages();
+      const {queued, untracked} = await handOut(root, agent.id, where && untold !== where.repo ? withClone(text.trim(), where.repo, where.path) : text.trim());
       track("hub.assign", {agent: insightsAgent(agent.agent_type), variant, result: "done"});
       setText("");
       setPicked({});
@@ -86,7 +86,7 @@ export function Assign({root, instances, onOpen, className}: {root: string; inst
       setUntold(undefined);
       setLast(project.key);
       toast.success(queued ? `Queued for ${name}` : `Sent to ${name}`, {
-        description: `${agentName(agent)}${agent.hostname ? ` on ${agent.hostname}` : ""}`,
+        description: `${agentName(agent)}${agent.hostname ? ` on ${agent.hostname}` : ""}${untracked ? `. Not on Tasks until it starts: ${untracked}` : ""}`,
         action: {label: "Open", onClick: () => onOpen(agent.id)},
       });
     } catch (error) {

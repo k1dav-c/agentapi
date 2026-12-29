@@ -63,7 +63,7 @@ func (t *Tasks) Similar(text string) ([]SimilarTask, error) {
 		terms                        map[string]bool
 	}
 	var cards []card
-	if err := hubdb.Each(t.db.SQL(), "SELECT id, instance, prompt, review FROM task_cards WHERE scope = ? AND deleted_at = 0 AND review NOT IN ('redo', 'abandoned') AND instance != '' ORDER BY started_at DESC, id LIMIT ?", func(scan func(...any) error) error {
+	if err := hubdb.Each(t.db.SQL(), "SELECT id, instance, prompt, review FROM task_cards WHERE scope = ? AND deleted_at = 0 AND review NOT IN ('redo', 'abandoned') AND instance != '' AND status != 'queued' ORDER BY started_at DESC, id LIMIT ?", func(scan func(...any) error) error {
 		var c card
 		if err := scan(&c.id, &c.instance, &c.prompt, &c.review); err != nil {
 			return err

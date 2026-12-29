@@ -44,6 +44,7 @@ const (
 
 // The actions of a card's events.
 const (
+	actionSent     = "sent"
 	actionStarted  = "started"
 	actionReviewed = "reviewed"
 	actionDeleted  = "deleted"
@@ -285,6 +286,9 @@ ON CONFLICT (id) DO UPDATE SET server_id = excluded.server_id, instance_name = e
 		return false, err
 	}
 	if !known {
+		if err := claim(tx, id, instance.ID, c); err != nil {
+			return false, err
+		}
 		if err := addEvent(tx, id, c.StartedAt, actionStarted, instance.ID); err != nil {
 			return false, err
 		}
@@ -320,18 +324,21 @@ func fromMillis(ms int64) *time.Time {
 
 // cardColumns are a card's columns, as scanCard reads them.
 const cardColumns = `id, scope, instance, instance_name, machine, agent, directory, session_id, session_name, message_id, status,
-	started_at, ended_at, prompt, reply, reply_cut, errors, cost, review, review_note, reviewed_at, deleted_at, server_id`
+	started_at, ended_at, prompt, reply, reply_cut, errors, cost, review, review_note, reviewed_at, deleted_at, server_id,
+	handed_at, redo_of, thread`
 
 func scanCard(scan func(...any) error) (TaskDetail, error) {
 	var c TaskDetail
 	var agent, status, errs, cost, verdict, note string
-	var started, ended, reviewed, deleted int64
+	var started, ended, reviewed, deleted, handed int64
 	if err := scan(&c.ID, &c.Scope, &c.Instance, &c.InstanceName, &c.Machine, &agent, &c.Directory, &c.SessionID, &c.SessionName, &c.MessageID, &status,
-		&started, &ended, &c.Prompt, &c.Reply, &c.ReplyCut, &errs, &cost, &verdict, &note, &reviewed, &deleted, &c.serverID); err != nil {
+		&started, &ended, &c.Prompt, &c.Reply, &c.ReplyCut, &errs, &cost, &verdict, &note, &reviewed, &deleted, &c.serverID,
+		&handed, &c.RedoOf, &c.thread); err != nil {
 		return c, err
 	}
 	c.Agent, c.Status = instanceapi.AgentType(agent), status
 	c.StartedAt, c.EndedAt, c.DeletedAt = time.UnixMilli(started).UTC(), fromMillis(ended), fromMillis(deleted)
+	c.HandedAt = fromMillis(handed)
 	if errs != "" {
 		if err := json.Unmarshal([]byte(errs), &c.Errors); err != nil {
 			return c, err
@@ -355,8 +362,13 @@ type Query struct {
 	// Status, Instance: those alone, when set.
 	Status, Instance string
 	Limit, Offset    int
-	// Kept leaves out the deleted ones.
+	// Kept leaves out the deleted ones, and those no agent started yet.
 	Kept bool
+	// Open: those the user handed out and neither accepted nor abandoned
+	// yet, alone; a card done again gives way to the one that does it.
+	Open bool
+	// Latest leaves out the cards a later round did again.
+	Latest bool
 }
 
 // ParseWords are the words of a search.
@@ -379,7 +391,13 @@ func (t *Tasks) List(q Query) ([]TaskSummary, bool, error) {
 		where, args = where+" AND status = ?", append(args, q.Status)
 	}
 	if q.Kept {
-		where += " AND deleted_at = 0"
+		where, args = where+" AND deleted_at = 0 AND status != ?", append(args, StatusQueued)
+	}
+	if q.Open {
+		where += " AND handed_at != 0 AND deleted_at = 0 AND review NOT IN ('accepted', 'abandoned')"
+	}
+	if q.Open || q.Latest {
+		where += " AND NOT EXISTS (SELECT 1 FROM task_cards later WHERE later.redo_of = task_cards.id)"
 	}
 	if q.Instance != "" {
 		where, args = where+" AND instance = ?", append(args, q.Instance)
@@ -411,6 +429,9 @@ func (t *Tasks) List(q Query) ([]TaskSummary, bool, error) {
 	// Not while the rows are read: that holds the database's connection.
 	for i := range list {
 		list[i].Excerpt = excerpt(replies[i], q.Words)
+	}
+	if err := t.addRounds(list); err != nil {
+		return nil, false, err
 	}
 	return list, more, nil
 }
@@ -483,11 +504,12 @@ func indexRunes(text, word []rune) int {
 }
 
 // Get returns the card id with its events; errNotFound when there is none.
+// The ID a card had while it was queued finds it once it started, too.
 func (t *Tasks) Get(id string) (TaskDetail, error) {
 	if t.db == nil {
 		return TaskDetail{}, errNotFound
 	}
-	c, err := scanCard(t.db.SQL().QueryRow("SELECT "+cardColumns+" FROM task_cards WHERE scope = ? AND id = ?", scopePersonal, id).Scan)
+	c, err := scanCard(t.db.SQL().QueryRow("SELECT "+cardColumns+" FROM task_cards WHERE scope = ? AND (id = ? OR (handoff = ? AND handoff != ''))", scopePersonal, id, id).Scan)
 	if errors.Is(err, sql.ErrNoRows) {
 		return c, errNotFound
 	}
@@ -504,10 +526,15 @@ func (t *Tasks) Get(id string) (TaskDetail, error) {
 		e.At = time.UnixMilli(at).UTC()
 		c.Events = append(c.Events, e)
 		return nil
-	}, id)
+	}, c.ID)
 	if err != nil {
 		return c, fmt.Errorf("read the task's events: %w", err)
 	}
+	one := []TaskSummary{c.TaskSummary}
+	if err := t.addRounds(one); err != nil {
+		return c, err
+	}
+	c.TaskSummary = one[0]
 	return c, nil
 }
 
@@ -517,7 +544,10 @@ func (t *Tasks) Review(id, verdict, note string, now time.Time) error {
 	if verdict == "" {
 		note = ""
 	}
-	err := t.change(id, t.dbUpdate, func(tx *sql.Tx) error {
+	err := t.change(id, t.dbUpdate, func(tx *sql.Tx, queued bool) error {
+		if queued {
+			return errQueued
+		}
 		at := now.UnixMilli()
 		if verdict == "" {
 			at = 0
@@ -535,12 +565,16 @@ func (t *Tasks) Review(id, verdict, note string, now time.Time) error {
 }
 
 // Delete empties the card id: only its ID and when it was deleted stay, so
-// the instance that sends it again doesn't bring it back.
+// the instance that sends it again doesn't bring it back. One that is still
+// queued goes whole: no instance knows of it.
 func (t *Tasks) Delete(id string, now time.Time) error {
-	err := t.change(id, t.dbErase, func(tx *sql.Tx) error {
+	err := t.change(id, t.dbErase, func(tx *sql.Tx, queued bool) error {
+		if queued {
+			return dropCard(tx, id)
+		}
 		if _, err := tx.Exec(`UPDATE task_cards SET instance = '', instance_name = '', machine = '', agent = '', directory = '', session_id = '', session_name = '',
 	message_id = 0, status = '', ended_at = 0, prompt = '', reply = '', reply_cut = 0, errors = '', cost = '',
-	review = '', review_note = '', reviewed_at = 0, deleted_at = ? WHERE id = ?`, now.UnixMilli(), id); err != nil {
+	review = '', review_note = '', reviewed_at = 0, handed_at = 0, handoff = '', redo_of = '', thread = '', deleted_at = ? WHERE id = ?`, now.UnixMilli(), id); err != nil {
 			return err
 		}
 		if _, err := tx.Exec("DELETE FROM task_events WHERE card = ?", id); err != nil {
@@ -559,14 +593,15 @@ func (t *Tasks) dbUpdate(change func(*sql.Tx) error) error { return t.db.Update(
 func (t *Tasks) dbErase(change func(*sql.Tx) error) error  { return t.db.Erase(change) }
 
 // change runs with on the card id, which must be there and not deleted, in
-// a transaction of write.
-func (t *Tasks) change(id string, write func(func(*sql.Tx) error) error, with func(*sql.Tx) error) error {
+// a transaction of write; with learns whether the card is queued.
+func (t *Tasks) change(id string, write func(func(*sql.Tx) error) error, with func(tx *sql.Tx, queued bool) error) error {
 	if t.db == nil {
 		return errNotFound
 	}
 	return write(func(tx *sql.Tx) error {
 		var deleted int64
-		err := tx.QueryRow("SELECT deleted_at FROM task_cards WHERE scope = ? AND id = ?", scopePersonal, id).Scan(&deleted)
+		var status string
+		err := tx.QueryRow("SELECT deleted_at, status FROM task_cards WHERE scope = ? AND id = ?", scopePersonal, id).Scan(&deleted, &status)
 		switch {
 		case errors.Is(err, sql.ErrNoRows):
 			return errNotFound
@@ -575,6 +610,6 @@ func (t *Tasks) change(id string, write func(func(*sql.Tx) error) error, with fu
 		case deleted != 0:
 			return errDeleted
 		}
-		return with(tx)
+		return with(tx, status == StatusQueued)
 	})
 }

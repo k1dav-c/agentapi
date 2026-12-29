@@ -158,7 +158,7 @@ func TestReviewAndDelete(t *testing.T) {
 	changes := 0
 	tasks.Notify(func() { changes++ })
 	r := chi.NewRouter()
-	tasks.Mount(r, func() time.Time { return start.Add(time.Hour) }, func(string, string) bool { return true })
+	tasks.Mount(r, func() time.Time { return start.Add(time.Hour) }, Instances{Gone: func(string, string) bool { return true }})
 	secret := card(1, "use the key hunter2-hunter2", "Used hunter2-hunter2.")
 	take(t, tasks, secret, card(2, "still at it", ""))
 	id := CardID(instance.ID, secret.StartedAt, 1)
