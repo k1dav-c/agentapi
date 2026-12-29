@@ -8,7 +8,7 @@ import (
 	"github.com/coder/quartz"
 )
 
-// The overview's cards read what they show from the hub's API (the
+// The Usage page's cards read what they show from the hub's API (the
 // limits, the usage history, the activity) and follow its changes through
 // the browsers' stream: a topic's event says the topic changed, at most
 // once per its interval, however often it does, and the cards read it again.

@@ -123,7 +123,7 @@ type Hub struct {
 	tasks *hubtasks.Tasks
 	// repos are the git repositories the instances have (lib/hub/repos).
 	repos *repos.Repos
-	// live are the topics of the browsers' stream the overview's cards
+	// live are the topics of the browsers' stream the Usage page's cards
 	// follow.
 	live      liveTopics
 	sightings *sightings

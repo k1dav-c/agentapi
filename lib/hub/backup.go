@@ -7,7 +7,7 @@ import (
 )
 
 // backupStatus is the backup event of the browser's stream: how the
-// snapshots of the hub's database go, which the overview shows when they
+// snapshots of the hub's database go, which the Inbox shows when they
 // fail.
 type backupStatus struct {
 	// Last is when the last snapshot that succeeded was taken; absent

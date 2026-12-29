@@ -10,7 +10,8 @@
 // Activity card and year in review that read it (lib/hub/activity), the
 // accounts' usage limits (lib/hub/limits), the protocol drift the
 // instances reported (lib/hub/fleetdrift), the insights the pages and
-// instances recorded (lib/hub/insights), the task cards (lib/hub/tasks), the
+// instances recorded (lib/hub/insights), the task cards (lib/hub/tasks), the git
+// repositories the instances reported (lib/hub/repos), the
 // model providers (lib/hub/providers) and the machines' keys
 // (lib/hub/machinekeys) are subpackages that take the hub's database, a
 // clock and what they need of the store, not the [Hub]. The
@@ -23,7 +24,8 @@
 // An instance's signed instance.* events at POST /hooks add it and move it
 // (webhook.go). Its insights.batch goes to lib/hub/insights, answered with
 // whether the hub takes insights (receiveInsights), and its tasks.batch to
-// lib/hub/tasks the same way (receiveTasks). An agent on a joined machine
+// lib/hub/tasks the same way (receiveTasks); its git.repos to lib/hub/repos
+// (receiveRepos), 404 until the hub knows the instance. An agent on a joined machine
 // asks for the cards at POST /api/agents/query (agent_query.go). The hub then follows its GET /events?only=summary
 // (watch.go). An event must name its run (server_id). It moves an instance
 // only when the hub finds its URL dead (it failed past the connect grace,
@@ -45,7 +47,7 @@
 // (maintain) refreshes the work times and the machines that went offline,
 // prunes the drift, and on each new hour tells the browsers' topics.
 //
-// The overview's cards follow the browsers' stream instead of a timer
+// The Usage page's cards follow the browsers' stream instead of a timer
 // (live.go): the activity, the usage history and the limits call a
 // function (Notify) after a change their answers show, which pokes a topic
 // without blocking; each topic's goroutine broadcasts at once after a quiet
@@ -70,7 +72,7 @@
 // a new database next to the JSON files of a hub before 5.17, or next to
 // the hub.db of a 5.17 hub with another --state (checkLegacyFiles). Each
 // part (the store, the usage history, the dispatch's counts, the usage limits, the
-// protocol drift, the insights, the task cards, the delivery IDs, push,
+// protocol drift, the insights, the task cards, the git repositories, the delivery IDs, push,
 // the dispatch)
 // marks what changed and lib/hubdb writes them together.
 //
@@ -78,7 +80,7 @@
 // --backup-interval is 0), [Hub.Run] snapshots the database when it starts
 // and every interval, into backups next to it by default (hubdb.Backups).
 // The browsers' stream sends how that goes (the backup event, backup.go)
-// at first and after each snapshot; the overview warns while it fails.
+// at first and after each snapshot; the Inbox warns while it fails.
 // agentapi hub restore (cmd/hub) puts a snapshot back with hubdb.Restore.
 //
 // # Locking

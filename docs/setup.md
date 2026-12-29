@@ -338,7 +338,7 @@ Issues ([Issues](hub.md#issues)). Reviews then don't come back to the agent by t
 - **Hub:** `agentapi update` on the hub machine, then restart its service
   (`systemctl --user restart agentapi-hub`). Update the hub before the workers: newer instances
   may need the newer hub, as for model providers.
-- **Instances:** the overview's Versions card updates the machines joined with `--allow-update`,
+- **Instances:** the Usage page's Versions card updates the machines joined with `--allow-update`,
   each once its agent is idle ([Updating from the hub](hub.md#updating-from-the-hub)). Elsewhere, run
   `agentapi update --restart` on the machine.
 - **Launchers:** after `agentapi update`, `systemctl --user restart agentapi-host`. Its jobs keep

@@ -23,7 +23,7 @@ export function nextLive(live: HubLive, topic: HubTopic): HubLive {
   return {...live, [topic]: count === undefined ? 0 : count + 1};
 }
 
-// HubLiveContext has the overview's cards the counts; without it (a test, a
+// HubLiveContext has the Usage page's cards the counts; without it (a test, a
 // card elsewhere), they read on their timers.
 export const HubLiveContext = createContext<HubLive | undefined>(undefined);
 

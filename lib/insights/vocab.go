@@ -180,7 +180,7 @@ var Vocabulary = []Def{
 	{Name: "hub.trends_range", Surfaces: hub, Doc: "The Trends card's range changed.", Variants: []string{"7d", "30d", "90d", "month", "year"}},
 	{Name: "hub.trends_by", Surfaces: hub, Doc: "What splits the Trends card's bars changed.", Variants: []string{"agent", "machine", "provider", "model", "group"}},
 	{Name: "hub.limits_expand", Surfaces: hub, Doc: "An account's history opened on the Usage limits card."},
-	{Name: "hub.card_fold", Surfaces: hub, Doc: "An overview card folded or unfolded.", Variants: []string{"fold", "unfold"}},
+	{Name: "hub.card_fold", Surfaces: hub, Doc: "A card of the Usage page folded or unfolded.", Variants: []string{"fold", "unfold"}},
 	{Name: "hub.push_enable", Surfaces: hub, Doc: "Push notifications turned on in this browser.", Results: funnel, Errors: true},
 	{Name: "hub.settings_tab", Surfaces: hub, Doc: "A tab of the hub's settings shown.", Variants: []string{"favorites", "providers", "github", "machines", "devices", "insights", "tasks"}},
 	{Name: "hub.insights_range", Surfaces: hub, Doc: "The Insights card's range changed.", Variants: []string{"7d", "30d", "90d"}},

@@ -266,7 +266,7 @@ hub's API.
 agentapi hub serve --token "$HUB_TOKEN" --instance-token "$AGENTAPI_TOKEN"
 ```
 
-![The hub: every agent on the left, and an overview of what needs you, with a card per request](screenshots/hub-desktop.png)
+![The hub: every agent on the left, and the Inbox with what needs you, a card per request](screenshots/hub-desktop.png)
 
 Open `http://<hub>:3290/` on a desktop or a phone and sign in with `--token`. The list shows every
 instance: the machines you pinned on top, then those that need you first by group, or the latest change
@@ -304,7 +304,7 @@ one to open it in the chat. On a phone the list and the chat take turns.
   [hub guide](hub.md#tokens-and-security) for what one can do.
 - An instance the hub can't reach that also missed three heartbeats (3 minutes by default), such
   as one whose workspace was killed, counts as stopped; its next heartbeat brings it back.
-- The overview adds up the agents' spend, tokens and work time over the last 24 hours and 7 days,
+- The [Usage page](hub.md#usage-page) adds up the agents' spend, tokens and work time over the last 24 hours and 7 days,
   and its [Activity](hub.md#activity) card shades each day of the last year by work time,
   tokens or spend, as GitHub draws contributions. Its [Trends](hub.md#trends) card has the cost or
   tokens of each day of up to a year, split by agent, machine, provider, model or group, from a
@@ -320,7 +320,7 @@ one to open it in the chat. On a phone the list and the chat take turns.
   `HTTPS_PROXY` for `https://` instances) to its SOCKS5 proxy, such as `socks5://127.0.0.1:1055`;
   the hub doesn't read `ALL_PROXY`.
 - The hub serves the chat of its own version: run the same Tendyard version on the hub and the
-  instances. A row marks an instance older than the hub, and the overview counts the versions and
+  instances. A row marks an instance older than the hub, and the Usage page counts the versions and
   says how to update the older ones.
 
 <a id="joining-a-hub"></a>
@@ -470,6 +470,7 @@ It sends only `run.status_changed` by default. Select events with `--webhook-eve
 | `tool.completed` | A tool call returned | `tool_use_id`, `name`, `input`, `result` and `is_error`, each cut at 4 KiB |
 | `insights.batch` | Every 5 minutes, only to a hub (a signed webhook with `instance.*` events), whatever `--webhook-events` says | The [insights](hub.md#insights) counted since the last one: `rows`, each a UTC `day`, an event `name` with its `surface`, `device`, `framed`, `agent`, `result`, `variant`, `error`, a `count`, and `sum_ms` and `buckets` for a duration. Sent outside the queue; the hub answers `{"enabled"}` |
 | `tasks.batch` | A second after a task starts or ends, only to a hub, as `insights.batch` | The [task cards](hub.md#tasks) the hub hasn't taken: `tasks`, at most 100, each with its `id`, `started_at`, `ended_at`, `status`, `prompt`, the last `reply` (cut at 64 KiB, with `reply_cut`), `errors`, `cost`, `session_id` and `session_name`. Sent outside the queue, and again until the hub answers `{"enabled"}`; none while that is false |
+| `git.repos` | 10 seconds after the start, then every 10 minutes, only to a hub, as `insights.batch`; `--report-git-repos=false` sends one without any | The [git repositories](hub.md#git-repositories) around the working directory: `repos`, at most 200, the last used first, each with its `name` (the origin's owner and name), `host`, `path`, `branch` and `used_at`. Sent outside the queue, and again a minute after a hub that didn't take it |
 
 Every event names the instance it comes from, so one receiver can tell many apart:
 

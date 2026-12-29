@@ -313,7 +313,7 @@ GitHub 的 Settings → Actions → Runners 會顯示這台 runner 為 Idle。�
 
 - **hub：**在 hub 主機執行 `agentapi update`，再重啟服務（`systemctl --user restart agentapi-hub`）。
   先更新 hub 再更新工作主機：較新的實例可能需要較新的 hub，例如模型供應商。
-- **實例：**總覽的 Versions 卡片可以更新以 `--allow-update` 加入的主機，各自等 agent 空閒時進行
+- **實例：**Usage 頁的 Versions 卡片可以更新以 `--allow-update` 加入的主機，各自等 agent 空閒時進行
   （[從 hub 更新](hub.zh-TW.md#從-hub-更新)）。其他主機在本機執行 `agentapi update --restart`。
 - **launcher：**`agentapi update` 之後執行 `systemctl --user restart agentapi-host`。它的 job 會繼續執行，
   由新的 launcher 接手。

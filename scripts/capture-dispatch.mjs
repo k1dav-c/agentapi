@@ -1,6 +1,6 @@
 /**
  * Captures the documentation screenshots of the hub's Issues page (the issue dispatch), an issue's
- * agent open in the hub's chat, the page that creates the hub's GitHub App, the overview's Activity
+ * agent open in the hub's chat, the page that creates the hub's GitHub App, the Usage page's Activity
  * card, the hub's GitHub and Providers settings, and the chat's model menu with the hub's providers,
  * in docs/screenshots/. See docs/screenshots/README.md.
  *
@@ -8,7 +8,7 @@
  * browser in, keeps the favorites and the model providers (put through its API, priced from an
  * OpenRouter list the script writes as the hub's copy), reads its GitHub App from a
  * github-app.json the script writes (a key made here, installed on `acme` and on `dave`), answers
- * the overview's Activity card and the year in review from a year of work the script writes into
+ * the Usage page's Activity card and the year in review from a year of work the script writes into
  * its usage history (hub.db), and at the end forgets the app (Disconnect) to serve /github/connect as a hub without one. What would
  * need machines, agents and GitHub is fixed data, fed to the page:
  *
@@ -641,7 +641,8 @@ const openHub = async (browser, options, {names = {}, withJobs = true, github = 
   await page.evaluate(() => document.fonts.ready);
   await page.getByLabel('Hub token').fill(hubToken);
   await page.getByRole('button', {name: 'Sign in'}).click();
-  await page.getByRole('list', {name: 'Instances'}).getByText('acme/api#7').first().waitFor();
+  // A phone starts at the Inbox, the list a page away.
+  await (options.isMobile ? page.locator('[data-assign]') : page.getByRole('list', {name: 'Instances'}).getByText('acme/api#7').first()).waitFor();
   return page;
 };
 
@@ -652,7 +653,7 @@ const openIssues = async (page, {connected = true} = {}) => {
     await page.getByRole('list', {name: 'To do'}).getByText('Rate-limit the webhook endpoint').waitFor();
     await page.getByRole('list', {name: 'Needs you'}).getByText('Paginate /v1/orders and return the total').waitFor();
   } else {
-    await page.getByRole('heading', {name: 'Hand issues to your agents'}).waitFor();
+    await page.getByText('Connect GitHub, and every open issue is one tap').waitFor();
   }
   await page.waitForTimeout(600);
 };
@@ -724,7 +725,8 @@ try {
   // The board: what needs you first, the machines, and the list's rows of the jobs' agents.
   const page = await openHub(browser, desktop);
 
-  // The overview's Activity: a year of days shaded by work time, a day's tooltip with its figures.
+  // The Usage page's Activity: a year of days shaded by work time, a day's tooltip with its figures.
+  await page.getByRole('button', {name: 'Usage', exact: true}).click();
   const activityCard = page.locator('section[aria-labelledby="hub-activity"]');
   await activityCard.getByRole('grid').waitFor();
   await activityCard.scrollIntoViewIfNeeded();

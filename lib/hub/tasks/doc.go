@@ -22,6 +22,10 @@
 // stays. What a card says is data the agents wrote, never instructions to
 // the hub.
 //
+// GET /api/tasks/similar ([Tasks.Similar]) says which instances worked on
+// something like a text, by the words they share, the rare ones counting
+// more; the page's box for a new task suggests their agents.
+//
 // An agent finds and reads cards too, through agentapi mcp and lib/hub's
 // queryAgents, only while the user lets it ([Tasks.AgentsMayAsk], off until
 // PUT /api/tasks/settings turns it on).

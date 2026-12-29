@@ -83,9 +83,9 @@ flowchart TB
 | 工作階段與花費 | [`lib/agentlog`](../lib/agentlog/)（每個 agent 一種紀錄格式）、[`lib/sessions`](../lib/sessions/)、[`lib/pricing`](../lib/pricing/)、[`lib/drift`](../lib/drift/)（協定漂移） |
 | 供應商與帳號 | [`lib/provider`](../lib/provider/)、[`lib/providerproxy`](../lib/providerproxy/)、[`lib/providerlog`](../lib/providerlog/)、[`lib/accounts`](../lib/accounts/)、[`lib/agenthome`](../lib/agenthome/)、[`lib/procenv`](../lib/procenv/) |
 | 持久保存 | [`lib/statedb`](../lib/statedb/)（對話）、[`lib/hubdb`](../lib/hubdb/)（hub）、[`lib/writeretry`](../lib/writeretry/)、[`lib/atomicfile`](../lib/atomicfile/)、[`lib/filelock`](../lib/filelock/) |
-| 工作目錄 | [`lib/workspacefs`](../lib/workspacefs/)、[`lib/gitdraft`](../lib/gitdraft/)、[`lib/htmlpreview`](../lib/htmlpreview/)、[`lib/shellterm`](../lib/shellterm/) |
+| 工作目錄 | [`lib/workspacefs`](../lib/workspacefs/)、[`lib/gitdraft`](../lib/gitdraft/)、[`lib/gitrepos`](../lib/gitrepos/)、[`lib/htmlpreview`](../lib/htmlpreview/)、[`lib/shellterm`](../lib/shellterm/) |
 | Webhook 與介面約定 | [`lib/webhook`](../lib/webhook/)、[`lib/instanceapi`](../lib/instanceapi/)（實例 ↔ hub）、[`lib/hostapi`](../lib/hostapi/)（launcher ↔ hub）、[`lib/handoff`](../lib/handoff/)、[`lib/insights`](../lib/insights/)（使用情形的事件清單和計數；leaf 套件） |
-| Hub | [`lib/hub`](../lib/hub/) 與 [`activity`](../lib/hub/activity/)、[`usage`](../lib/hub/usage/)、[`limits`](../lib/hub/limits/)、[`fleetdrift`](../lib/hub/fleetdrift/)、[`insights`](../lib/hub/insights/)、[`tasks`](../lib/hub/tasks/)、[`providers`](../lib/hub/providers/)、[`machinekeys`](../lib/hub/machinekeys/)，[`lib/dispatch`](../lib/dispatch/)、[`lib/github`](../lib/github/)、[`lib/webpush`](../lib/webpush/)、[`lib/jsonapi`](../lib/jsonapi/)、[`lib/sse`](../lib/sse/)、[`lib/netguard`](../lib/netguard/)、[`lib/netaddr`](../lib/netaddr/) |
+| Hub | [`lib/hub`](../lib/hub/) 與 [`activity`](../lib/hub/activity/)、[`usage`](../lib/hub/usage/)、[`limits`](../lib/hub/limits/)、[`fleetdrift`](../lib/hub/fleetdrift/)、[`insights`](../lib/hub/insights/)、[`tasks`](../lib/hub/tasks/)、[`repos`](../lib/hub/repos/)、[`providers`](../lib/hub/providers/)、[`machinekeys`](../lib/hub/machinekeys/)，[`lib/dispatch`](../lib/dispatch/)、[`lib/github`](../lib/github/)、[`lib/webpush`](../lib/webpush/)、[`lib/jsonapi`](../lib/jsonapi/)、[`lib/sse`](../lib/sse/)、[`lib/netguard`](../lib/netguard/)、[`lib/netaddr`](../lib/netaddr/) |
 | Launcher | [`lib/host`](../lib/host/) |
 | 主機 | [`lib/userconfig`](../lib/userconfig/)、[`lib/registry`](../lib/registry/)、[`lib/selfupdate`](../lib/selfupdate/)、[`lib/logctx`](../lib/logctx/)、[`lib/util`](../lib/util/) |
 | 內部 | [`internal/version`](../internal/version/)、[`internal/protorecord`](../internal/protorecord/)（錄製的協定 fixture）、[`internal/docscheck`](../internal/docscheck/)、[`internal/changelog`](../internal/changelog/) |
@@ -94,7 +94,7 @@ flowchart TB
 內部的 import 只有一個方向，從指令指向末端套件：
 
 - `cmd/server` → `lib/httpapi` → `lib/convstate`、`lib/webhook`、`lib/native`、`lib/statedb`、
-  `lib/httpmw`、`lib/workspacefs`、`lib/gitdraft`。只有伺服器會用到 `lib/native`。
+  `lib/httpmw`、`lib/workspacefs`、`lib/gitdraft`、`lib/gitrepos`。只有伺服器會用到 `lib/native`。
 - `lib/convstate`、`lib/webhook` → `lib/instanceapi` → `lib/agentstate` → `lib/util`。native
   adapter 和 `lib/statedb` 也依賴 `lib/agentstate`，彼此不互相依賴。
 - `lib/statedb`、`lib/hubdb` 和 `lib/webhook` → `lib/writeretry`，它不 import 這個 repo 的任何套件。
@@ -466,6 +466,9 @@ API 把快照複製回去。實例的 `--state-db` 沒有備份：它只存一�
 - agent 透過 `agentapi mcp`（[`lib/hubmcp`](../lib/hubmcp/)）查詢卡片。它是走 stdio 的 MCP server，把
   `instanceapi.AgentQuery` 以主機自己的金鑰簽章後送到 `POST /api/agents/query`；meta 列 `tasks_agents` 開啟時，
   hub 才會回應（`lib/hub` 的 `queryAgents`）。
+- git repo（[`lib/hub/repos`](../lib/hub/repos/)）是每個實例最近一次的 `git.repos`，存成一份有版本的文件。實例讀取 git
+  自己的檔案找出它們（[`lib/gitrepos`](../lib/gitrepos/)），不執行 git，也不保留任何東西。頁面的交辦輸入框在瀏覽器裡
+  比對這些 repo（`chat/src/lib/hub-assign.ts`），並向 hub 查詢類似的任務（`lib/hub/tasks` 的 `Similar`）。
 
 launcher 把 job 存在 `~/.agentapi/jobs.json`，透過 `lib/atomicfile` 整份寫入；檔案損壞或版本不同時
 launcher 會停止。
@@ -662,7 +665,7 @@ Tendyard 從另一個 agent 工作階段中啟動時，會先清除繼承的工�
 - `/chat/hub/` 是 hub 的頁面，由 `agentapi hub serve` 以同一份建置提供。它在框架裡開啟每個 agent 的
   聊天介面（`/chat/embed?hub=1`），並保留最近開過的 agent 的框架（4 個，手機上 2 個），隱藏起來。隱藏的
   聊天介面不會把任務標為已看，也不發出提醒，並在 3 秒後暫停串流（在背景分頁則是 30 秒），免得這些框架
-  用光瀏覽器連到 hub 的連線。hub 的清單、徽章和提醒來自它自己的 `/api/events`，不是來自框架。總覽的卡片也一樣：
+  用光瀏覽器連到 hub 的連線。hub 的清單、徽章和提醒來自它自己的 `/api/events`，不是來自框架。Usage 頁的卡片也一樣：
   hub 合併後送出的 `limits`、`usage` 和 `activity` 事件（`lib/hub/live.go`）讓卡片重新讀取數字，`drift`
   則帶著 hub 保留的協定漂移；hub 不送這些事件時，卡片改為定時讀取。
 

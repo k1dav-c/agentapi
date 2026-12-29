@@ -85,9 +85,9 @@ database is native → observer → emitter → `Persister`.
 | Sessions and cost | [`lib/agentlog`](../lib/agentlog/) (one log format per agent), [`lib/sessions`](../lib/sessions/), [`lib/pricing`](../lib/pricing/), [`lib/drift`](../lib/drift/) (protocol drift) |
 | Providers and accounts | [`lib/provider`](../lib/provider/), [`lib/providerproxy`](../lib/providerproxy/), [`lib/providerlog`](../lib/providerlog/), [`lib/accounts`](../lib/accounts/), [`lib/agenthome`](../lib/agenthome/), [`lib/procenv`](../lib/procenv/) |
 | Persistence | [`lib/statedb`](../lib/statedb/) (conversations), [`lib/hubdb`](../lib/hubdb/) (the hub), [`lib/writeretry`](../lib/writeretry/), [`lib/atomicfile`](../lib/atomicfile/), [`lib/filelock`](../lib/filelock/) |
-| Workspace | [`lib/workspacefs`](../lib/workspacefs/), [`lib/gitdraft`](../lib/gitdraft/), [`lib/htmlpreview`](../lib/htmlpreview/), [`lib/shellterm`](../lib/shellterm/) |
+| Workspace | [`lib/workspacefs`](../lib/workspacefs/), [`lib/gitdraft`](../lib/gitdraft/), [`lib/gitrepos`](../lib/gitrepos/), [`lib/htmlpreview`](../lib/htmlpreview/), [`lib/shellterm`](../lib/shellterm/) |
 | Webhooks and contracts | [`lib/webhook`](../lib/webhook/), [`lib/instanceapi`](../lib/instanceapi/) (instance ↔ hub), [`lib/hostapi`](../lib/hostapi/) (launcher ↔ hub), [`lib/handoff`](../lib/handoff/), [`lib/insights`](../lib/insights/) (the insights' vocabulary and counting; a leaf package) |
-| Hub | [`lib/hub`](../lib/hub/) with [`activity`](../lib/hub/activity/), [`usage`](../lib/hub/usage/), [`limits`](../lib/hub/limits/), [`fleetdrift`](../lib/hub/fleetdrift/), [`insights`](../lib/hub/insights/), [`tasks`](../lib/hub/tasks/), [`providers`](../lib/hub/providers/) and [`machinekeys`](../lib/hub/machinekeys/), [`lib/dispatch`](../lib/dispatch/), [`lib/github`](../lib/github/), [`lib/webpush`](../lib/webpush/), [`lib/jsonapi`](../lib/jsonapi/), [`lib/sse`](../lib/sse/), [`lib/netguard`](../lib/netguard/), [`lib/netaddr`](../lib/netaddr/) |
+| Hub | [`lib/hub`](../lib/hub/) with [`activity`](../lib/hub/activity/), [`usage`](../lib/hub/usage/), [`limits`](../lib/hub/limits/), [`fleetdrift`](../lib/hub/fleetdrift/), [`insights`](../lib/hub/insights/), [`tasks`](../lib/hub/tasks/), [`repos`](../lib/hub/repos/), [`providers`](../lib/hub/providers/) and [`machinekeys`](../lib/hub/machinekeys/), [`lib/dispatch`](../lib/dispatch/), [`lib/github`](../lib/github/), [`lib/webpush`](../lib/webpush/), [`lib/jsonapi`](../lib/jsonapi/), [`lib/sse`](../lib/sse/), [`lib/netguard`](../lib/netguard/), [`lib/netaddr`](../lib/netaddr/) |
 | Launcher | [`lib/host`](../lib/host/) |
 | Machine | [`lib/userconfig`](../lib/userconfig/), [`lib/registry`](../lib/registry/), [`lib/selfupdate`](../lib/selfupdate/), [`lib/logctx`](../lib/logctx/), [`lib/util`](../lib/util/) |
 | Internal | [`internal/version`](../internal/version/), [`internal/protorecord`](../internal/protorecord/) (recorded protocol fixtures), [`internal/docscheck`](../internal/docscheck/), [`internal/changelog`](../internal/changelog/) |
@@ -96,7 +96,7 @@ database is native → observer → emitter → `Persister`.
 The internal imports point one way, from the commands to the leaves:
 
 - `cmd/server` → `lib/httpapi` → `lib/convstate`, `lib/webhook`, `lib/native`, `lib/statedb`,
-  `lib/httpmw`, `lib/workspacefs`, `lib/gitdraft`. Only the server reaches `lib/native`.
+  `lib/httpmw`, `lib/workspacefs`, `lib/gitdraft`, `lib/gitrepos`. Only the server reaches `lib/native`.
 - `lib/convstate`, `lib/webhook` → `lib/instanceapi` → `lib/agentstate` → `lib/util`. The native
   adapters and `lib/statedb` also depend on `lib/agentstate`, not on each other.
 - `lib/statedb`, `lib/hubdb` and `lib/webhook` → `lib/writeretry`, which imports no package of the
@@ -554,6 +554,11 @@ agent's own session logs also keep.
 - An agent asks for the cards through `agentapi mcp` ([`lib/hubmcp`](../lib/hubmcp/)), a stdio MCP
   server that posts an `instanceapi.AgentQuery` to `POST /api/agents/query`, signed with the machine's
   own key. The hub answers it (`queryAgents` in `lib/hub`) while the meta row `tasks_agents` says so.
+- The git repositories ([`lib/hub/repos`](../lib/hub/repos/)) are each instance's last `git.repos`, one
+  versioned document. The instance finds them by reading git's own files ([`lib/gitrepos`](../lib/gitrepos/)),
+  runs no git and keeps nothing. The page's hand-out box matches them in the browser
+  (`chat/src/lib/hub-assign.ts`), and asks the hub for the tasks like the one typed (`Similar` in
+  `lib/hub/tasks`).
 
 The launcher keeps its jobs in `~/.agentapi/jobs.json`, written whole through `lib/atomicfile`; a
 damaged file or one of another version stops it.
@@ -794,7 +799,7 @@ chat's code layout is in [chat/README.md](../chat/README.md#the-code-separates-r
   last agents opened (4, 2 on a phone), hidden. A hidden chat neither marks its tasks seen nor
   alerts, and suspends its streams after 3 seconds (30 seconds in a background tab), so the frames
   don't use up the browser's connections to the hub. The hub's list, badges and alerts come from
-  its own `/api/events`, not from the frames. So do the overview's cards: the stream's `limits`,
+  its own `/api/events`, not from the frames. So do the Usage page's cards: the stream's `limits`,
   `usage` and `activity` events, coalesced by the hub (`lib/hub/live.go`), have them read their
   figures again, and `drift` carries the protocol drift the hub kept; with a hub that sends none,
   the cards read on a timer.

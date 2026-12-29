@@ -2,7 +2,7 @@
 // by model provider and model, and how long each instance worked, kept in
 // the hub's database for two years (731 days). It is the hub's one record
 // of them: it serves GET /api/usage/history, as JSON or CSV, for the
-// overview's Trends card, and lib/hub/activity reads it ([Usage.Days],
+// Usage page's Trends card, and lib/hub/activity reads it ([Usage.Days],
 // [Usage.Breakdown]) for the Activity card and the year in review.
 //
 // # Recording

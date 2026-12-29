@@ -4,7 +4,8 @@
 //
 // [Serve] speaks JSON-RPC, a message per line, as MCP's stdio transport
 // does, one request at a time. Its three tools only read: search_tasks,
-// get_task and list_agents. Each is an instanceapi.AgentQuery that [Client]
+// get_task and list_agents, which finds the agents that have a git
+// repository too. Each is an instanceapi.AgentQuery that [Client]
 // posts to the hub, signed with the machine's own key from
 // ~/.agentapi/config.yaml: the agent never sees the hub's token, and the key
 // only signs. The hub answers only while its user lets agents look tasks up

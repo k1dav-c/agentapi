@@ -96,11 +96,12 @@ Each package links to its `doc.go`.
 | [`lib/webhook`](lib/webhook/doc.go) | Webhook delivery and the observer that feeds it |
 | [`lib/workspacefs`](lib/workspacefs/doc.go) | The file viewer's reads of the working directory |
 | [`lib/gitdraft`](lib/gitdraft/doc.go) | The Changes tab: uncommitted changes and drafted messages |
+| [`lib/gitrepos`](lib/gitrepos/doc.go) | The git repositories around a directory, for the hub |
 | [`lib/shellterm`](lib/shellterm/doc.go) | The shared shell terminal |
 | [`lib/htmlpreview`](lib/htmlpreview/doc.go) | An HTML file as a self-contained page, for the preview |
 | [`lib/handoff`](lib/handoff/doc.go) | The human reply protocol's types |
 | [`lib/instanceapi`](lib/instanceapi/doc.go) | The instance ↔ hub contract: summary, webhook envelope and signature, agent types |
-| [`lib/hub`](lib/hub/doc.go) | `agentapi hub serve`, with the subpackages `activity`, `usage`, `limits`, `fleetdrift`, `insights`, `tasks`, `providers` and `machinekeys` |
+| [`lib/hub`](lib/hub/doc.go) | `agentapi hub serve`, with the subpackages `activity`, `usage`, `limits`, `fleetdrift`, `insights`, `tasks`, `repos`, `providers` and `machinekeys` |
 | [`lib/insights`](lib/insights/doc.go) | The insights' vocabulary (feature use and friction, no user, no text) and their counting |
 | [`lib/hubmcp`](lib/hubmcp/doc.go) | `agentapi mcp`: the MCP server an agent looks earlier tasks up through |
 | [`lib/hubdb`](lib/hubdb/doc.go) | The hub's SQLite database |

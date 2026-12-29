@@ -6,8 +6,8 @@ The hub gives you one workspace to monitor agents across machines, answer reques
 GitHub issues. Run it from the same binary with `agentapi hub serve`.
 
 - **Connect machines:** join each worker once so its instances report to the hub.
-- **Monitor work:** the list and overview show status, usage, spend and what needs you first.
-- **Settle:** the Inbox has what waits for you on every machine, answered in place, and a box hands a new task to an idle agent.
+- **Monitor work:** the list shows each agent's state with what needs you first, and the Usage page the limits, spend and work time.
+- **Settle:** the Inbox has what waits for you on every machine, answered in place, and a box hands a new task to an idle agent, found by its project or git repository.
 - **Intervene:** open an instance in the chat to send messages or answer requests on a desktop or phone.
 - **Dispatch issues:** launchers start issue jobs on workers, and the Issues page tracks their progress.
 
@@ -141,7 +141,7 @@ WantedBy=default.target
 
 After an update, restart the hub this way too (`systemctl --user restart agentapi-hub`). The
 Tendyard instances restart in place with `agentapi update --restart` or
-[`agentapi restart`](cli.md#agentapi-restart); the hub isn't one of them. The overview's
+[`agentapi restart`](cli.md#agentapi-restart); the hub isn't one of them. The Usage page's
 [Versions](#versions) card shows the Tendyard instances still on an older version, and updates those whose
 machine allows it.
 
@@ -262,27 +262,23 @@ the token.
 
 <a id="the-overview"></a>
 
-### The overview shows what needs attention and where work runs
+### Four pages: the Inbox, Tasks, Issues and Usage
 
-![The overview: how many need you, the box to hand out a task, then the Inbox with what needs you](screenshots/hub-desktop.png)
+![The hub's Inbox: how many need you, the box to hand out a task, a line on an account near its limit, then what needs you](screenshots/hub-desktop.png)
 
-With no agent open, the right side says how many agents need you. Below the heading are the box that
-[hands out a task](#handing-out-a-task) and the [Inbox](#inbox), with what waits for you; while the
-hub's [backups](#storage-backup-and-downgrade) fail, an amber line above them says so, and why. Then a
-tile per state (need you, working, finished unseen, offline) counts the agents; pick one to filter the
-list by that state, keeping the agents picked ([below](#the-list)). The
-[Limits](#usage-limits), [Spend](#spend), [Tokens](#token-usage), [Providers](#provider-usage), [Work time](#work-time),
-[Activity](#activity) and [Trends](#trends) cards follow, then the running agents with their prompt and
-how long they've run; at the bottom, the [Versions](#versions) card counts the Tendyard versions the agents run.
-The chevron before a card's title folds the card to its title and its 7 days' figure (Activity's:
-the year's; Trends': its range's); the browser remembers which cards you folded.
+The list of agents is on the left, and beside it one of the hub's pages, named in the row above it:
 
-The cards follow the hub's stream rather than a timer: when the limits, the usage or the activity
-change, the hub tells the page (at most every 10 s, 30 s and a minute, and each hour, for a new day),
-and the cards that show them read them again. A page in a background tab reads them once you come
-back to it. With a hub before 6.2, which doesn't tell, the cards read on a timer as before.
+- **[Inbox](#inbox)**, the hub's home: the box that [hands out a task](#handing-out-a-task), then what
+  waits for you.
+- **[Tasks](#tasks)**: what the agents worked on.
+- **[Issues](#issues)**: the GitHub issues and the agents on them.
+- **[Usage](#usage-page)**: limits, spend, tokens and work time.
 
-![The overview in the dark theme](screenshots/hub-desktop-dark.png)
+A count beside a name says how many things need you there. An agent you open takes the page's place;
+**×** goes back to the Inbox. On a phone the pages are in a bar at the bottom
+([below](#on-a-phone)).
+
+![The Inbox in the dark theme](screenshots/hub-desktop-dark.png)
 
 <a id="inbox"></a>
 
@@ -303,7 +299,9 @@ The Inbox has two parts, across every machine:
 Nothing shows while nothing waits. A [muted](#muting) agent stays out. The start of the reply, the cost
 and **Accept** come from the task card, so they need Tendyard 6.6 on the instance and the cards on.
 
-On a phone, the **Inbox** bar above the list says how many wait and opens the Inbox as a page:
+Above it, one line says when an account has used 80% of a usage limit, or reached it, and opens
+[Usage](#usage-page); an amber line says when the hub's [backups](#storage-backup-and-downgrade) fail,
+and why. On a phone, the hub opens at the Inbox:
 
 ![The Inbox on a phone: the box to hand out a task, then an approval with its buttons](screenshots/hub-phone-inbox.png)
 
@@ -311,27 +309,73 @@ On a phone, the **Inbox** bar above the list says how many wait and opens the In
 
 ### Hand out a task without looking for an agent
 
-![A task typed in the box, with its project, the agent suggested, what that agent did last and its permission mode](screenshots/hub-assign.png)
+![A task typed in the box that names a git repository: the agent that has it, what that agent did last, its permission mode and where the repository is](screenshots/hub-assign.png)
 
-Type what should be done in the box at the top of the overview, or of the Inbox on a phone. A project
-is a [group](#groups), or the machine for agents in none: the box picks the one your text names, else the
-one you used last, and you can pick another. It then suggests one of the project's agents: an idle one
-first, then one that finished unseen, then a working one; one past 90% of a usage limit comes after the
-others, and among equals the one that worked last comes first. Agents that wait for you, stopped or
-can't be reached aren't offered.
+Type what should be done in the box at the top of the Inbox. A project is a [group](#groups), the machine
+for agents in none, or a [git repository](#git-repositories) on one of the machines. The box picks, in
+this order:
 
-Before you send, the box says which agent gets it, on which machine, how long it has been idle, what it
-was last on and its [permission mode](chat-ui.md#permission-mode), and you can pick another
+1. the repository your text names with its owner (`acme/api`);
+2. the group or machine it names;
+3. the repository it names without the owner (`api`);
+4. the project of the agent that did the most similar task before, by the words of the
+   [task cards](#tasks), once you stop typing for a moment;
+5. the project you used last.
+
+You can pick another. It then suggests one of the project's agents: an idle one first, then one that
+finished unseen, then a working one; one past 90% of a usage limit comes after the others. Among equals,
+one that has the repository you named comes first, then one that did a similar task, then the one that
+worked last. Agents that wait for you, stopped or can't be reached aren't offered. The hub does this by
+counting words and states; no model reads your text before the agent does.
+
+Before you send, the box says which agent gets it, on which machine, how long it has been idle, the
+similar task it worked on or else its last one, and its [permission mode](chat-ui.md#permission-mode), and you can pick another
 agent. **Send** waits until the mode is known. A working agent gets the task in its queue (**Queue**).
 Tick **In a new conversation** to start it afresh; the conversation it had stays in its
 [earlier sessions](agents.md#earlier-sessions). `Ctrl+Enter` (`⌘+Enter`) sends. Nothing goes out
 without you pressing it.
 
+<a id="git-repositories"></a>
+
+#### The hub knows which machine has a git repository
+
+Each instance tells its hub which git repositories it can reach: the one its working directory is in,
+and those up to three levels below it. When the agent you hand a task to doesn't work in the repository
+you named, the box adds a line to your message with where it is on that machine (`The repository acme/api
+is at /home/dev/api.`); untick **Tell it where … is** to leave it out. An agent that
+[looks tasks up](#agents-look-tasks-up) can ask which agent has a repository too.
+
+The report has a repository's owner and name from its `origin`, the host, the path, the branch and when
+git last changed the checkout. It never has file contents, nor the URL's user and password; a
+repository without an `origin` is left out, and several worktrees of one count as one. It goes a few
+seconds after the instance starts and is looked at again every 10 minutes, signed like the other events,
+to a hub only. `--report-git-repos=false`, or `report-git-repos: false` in
+[`~/.agentapi/config.yaml`](cli.md#agentapi-server), turns it off for the machine's instances, and the
+hub forgets what they said. It needs Tendyard 6.8 on both the hub and the instance.
+
+<a id="usage-page"></a>
+
+### Usage counts what the agents used
+
+![The Usage page: the Limits card, then what the agents spent](screenshots/hub-usage.png)
+
+**Usage** in the row above the page, or `u`, opens it; on a phone, the button at the top of the Inbox does. Its cards
+are [Limits](#usage-limits), [Spend](#spend), [Tokens](#token-usage), [Providers](#provider-usage),
+[Work time](#work-time), [Activity](#activity), [Trends](#trends), [Protocol drift](#protocol-drift)
+and [Insights](#insights), and at the bottom [Versions](#versions). The chevron before a card's title
+folds the card to its title and its 7 days' figure (Activity's: the year's; Trends': its range's); the
+browser remembers which cards you folded.
+
+The cards follow the hub's stream rather than a timer: when the limits, the usage or the activity
+change, the hub tells the page (at most every 10 s, 30 s and a minute, and each hour, for a new day),
+and the cards that show them read them again. A page in a background tab reads them once you come
+back to it. With a hub before 6.2, which doesn't tell, the cards read on a timer as before.
+
 ### Usage limits
 
 ![The Limits card: three subscription accounts, the closest to a limit first; team@example.com opened to its 5-hour and weekly limits over the last 14 days, and an account last seen two days ago, dimmed](screenshots/hub-limits.png)
 
-The **Limits** card, right below the tiles, puts every subscription account the agents run on side
+The **Limits** card, the first on Usage, puts every subscription account the agents run on side
 by side: one row per account, named by its email address (else its organization), with its agent,
 its plan, which agents use it (`3 agents on 2 machines`, and the [Tendyard accounts](agents.md#accounts)
 it runs as), and each of its usage limits as a bar with how much is used and when it resets
@@ -370,7 +414,7 @@ subscription doesn't charge. Claude Code, Codex and Pi have it; Antigravity CLI 
 show none.
 
 A row shows its agent's last 24 hours (`$110/24h`), a group header its group's, and the top of the
-list all of them; hover for the 7 days too. On a desktop the overview has a **Spend** card: the 24
+list all of them; hover for the 7 days too. Usage has a **Spend** card: the 24
 hours and 7 days of every agent that reports it, the five that spent the most this week, and
 **By machine**, each machine's figures once the agents run on more than one. Under its title it
 says how many of the agents report spend, $0 included, and how many of those spent this week, each
@@ -393,7 +437,7 @@ such a machine the rows can add up to more than the totals; the card says so und
 keeps each launcher's latest figures in its database while they count (15 minutes), so a hub that
 restarts shows the **all sessions** rows at once instead of after the next report.
 
-The overview's tables name each agent's machine after its name, since agents on different machines
+The cards' tables name each agent's machine after its name, since agents on different machines
 often share a name (their home directory's). **By machine** puts the most this week first and leaves
 out the machines with none. With more than eight, the seven with the most show and the rest add up
 in one row (**Other 9 machines**). Agents that don't report their machine add up under
@@ -416,7 +460,7 @@ provider with calls in the last 7 days, its `provider` (`default` for the agent'
 toward the provider its log names; a Claude Code call toward the provider Tendyard last recorded
 its session on (`~/.agentapi/provider-ledger.jsonl`).
 
-Below Spend, the overview's **Tokens** card has the 24 hours and 7 days of every agent that reports
+Below Spend, the **Tokens** card has the 24 hours and 7 days of every agent that reports
 them, by kind, the five that used the most this week, each group's when there are groups, and each
 machine's when there are several. They add up as the spend does: each scope once, connected agents only. The
 card says how many agents report them and how many used some this week. Counts are short (`950`,
@@ -426,7 +470,7 @@ hover a row's spend for its last 24 hours of tokens.
 ### Provider usage
 
 Below Tokens, once some agent has used a [model provider](#model-providers) besides its own in the
-last 7 days, the overview's **Providers** card has each provider's 24 hours and 7 days, from
+last 7 days, the **Providers** card has each provider's 24 hours and 7 days, from
 `spend.providers`: the agents' own as **Own provider**, the others by the name the hub keeps for
 them, else by ID (one defined only in a machine's config file). Each figure is the cost over the
 tokens; a gateway's models often have no known price, so a provider whose calls cost nothing but
@@ -447,7 +491,7 @@ drops ends the count at the last event it sent; a hub that stops ends it then. T
 again from its next summary.
 
 A row shows its agent's last 24 hours after the spend, with a timer (`2.3h`), unless it shows a
-usage limit; hover for the 7 days too. Below Tokens and Providers, the overview's **Work time** card has the 24
+usage limit; hover for the 7 days too. Below Tokens and Providers, the **Work time** card has the 24
 hours and 7 days of all the agents, the five that worked the most this week, each group's when there
 are groups, and each machine's when there are several. Figures are rounded down: minutes under an hour (`45m`), tenths of an hour under
 ten (`2.3h`), then hours (`31h`). Unlike spend, every agent counts, stopped ones too: the time is
@@ -460,7 +504,7 @@ page adds the span going on.
 
 ![Each day of the last year shaded by work time, a day's tooltip with its work time, tokens and spend](screenshots/hub-activity.png)
 
-Below Work time, the overview's **Activity** card is a heatmap of the last year, as GitHub draws
+Below Work time, the **Activity** card is a heatmap of the last year, as GitHub draws
 contributions: a column per week, Sunday on top, today in the last column, a month's name above the
 week it starts in. Each day's square is shaded by **Work time**, **Tokens** or **Spend**, whichever
 you pick above the card (the browser remembers it): five shades, none for a day without any, then
@@ -517,7 +561,7 @@ that started later. A hub without work in the year says so instead of a card of 
 
 ![The Trends card: what the agents spent each day of the last 30 days, stacked by agent with two series of sessions outside Tendyard, a day's tooltip, the legend and the last year as a heatmap](screenshots/hub-trends.png)
 
-Below Activity, the overview's **Trends** card shows what the agents spent, or the tokens they used,
+Below Activity, the **Trends** card shows what the agents spent, or the tokens they used,
 each day of a range: the last **7 d**, **30 d** or **90 d**, this **Month** or this **Year**, with
 **Cost** or **Tokens** picked beside it. Each day is a bar, stacked by **Agent**, **Machine**,
 **Provider**, **Model** or **Group** (the browser remembers the three picks). The seven series with
@@ -572,13 +616,12 @@ the group its agent is in now.
 ![The Protocol drift card: by agent and CLI version, the keys the CLIs sent that this Tendyard doesn't understand, the agents that see each and how often](screenshots/hub-drift.png)
 
 When an agent's CLI sends something its Tendyard doesn't understand, or its session logs hold it
-([protocol drift](agents.md#protocol-drift)), the overview shows a **Protocol drift** card below
-Activity. It groups what the instances' summaries report by agent and CLI version, newest first.
+([protocol drift](agents.md#protocol-drift)), Usage shows a **Protocol drift** card below
+Trends. It groups what the instances' summaries report by agent and CLI version, newest first.
 Each key has its kind (**Unknown type**, **Changed field**, **Log record**, ...), the agents that
 see it (the first three open them) and how often they saw it in all, over the last 30 days. A row whose agent has drift
 has a small plug mark after its CLI version, which says how many keys it has. The card folds like
-the others and is gone while no agent has drift; on a phone, where the overview doesn't show,
-the rows' marks still do.
+the others and is gone while no agent has drift.
 
 Drift that shows on many agents right after a CLI update is the first sign that the CLI changed its
 protocol: check for a newer Tendyard, or report it. An instance forgets its drift when it restarts,
@@ -648,7 +691,7 @@ agent the hub doesn't follow right now (stopped, unreachable, connecting) shows 
 last, dimmed and unmarked. After an update and a restart, the row shows the new version as soon as
 the instance is back.
 
-At the bottom of the overview, the **Versions** card counts the agents the hub follows by version,
+At the bottom of Usage, the **Versions** card counts the agents the hub follows by version,
 with their machines, and says how many run an older version than the hub. Below, it counts the
 agents' CLIs by agent type and version ([Updating the agents' CLIs](#updating-the-agents-clis)).
 
@@ -923,7 +966,7 @@ update, the machine of each agent pinned there is pinned.
 
 An agent may wait for something you won't do soon, such as a login on a machine you don't use it
 on. **Mute until it changes** in its **⋯** menu takes it out of what needs you: it stops counting
-in **Need you**, the group's badge, the tab and the overview, and sends no notification. The row
+in **Need you**, the group's badge, the tab and the Inbox, and sends no notification. The row
 stays, grey, with a struck-through bell and what it waits for. The mute lasts as long as that
 does: once the agent logs in, or asks something else (another request, a usage limit), it counts
 again. **Unmute** in the same menu ends it sooner. Mutes are kept on the hub, like groups.
@@ -950,11 +993,11 @@ page (**Reload**); until you do, each chat kept from before loads the new releas
 open it, and the one you are looking at stays as it is, draft and all, until you switch away and
 back.
 
-**New tab** opens the chat on its own, and **×** goes back to the overview, past Issues too when you
+**New tab** opens the chat on its own, and **×** goes back to the Inbox, past Issues too when you
 opened the agent from there; **Esc** steps back one level (from an agent opened from Issues, to
-Issues). The hub's mark at the top of the list also goes back to the overview from anywhere. Each
+Issues). The hub's mark at the top of the list also goes back to the Inbox from anywhere. Each
 agent you open is a page in the browser's history, so Back returns to the agent before it, and from
-the first to the list or the overview; **×** returns to the overview at once, past them all. The URL keeps the agent (`#<id>`), so a reload or a bookmark
+the first to the page you came from; **×** returns to the Inbox at once, past them all. The URL keeps the agent (`#<id>`), so a reload or a bookmark
 comes back to it. A Tendyard instance update under way shows in the bar too, with **Cancel** while it waits
 for the task ([Updating from the hub](#updating-from-the-hub)).
 
@@ -1105,10 +1148,10 @@ organization.
 
 **Issues** hands GitHub issues to agents on your machines, through the hub's
 [issue dispatch](specs/issue-dispatch.zh-TW.md) (in Traditional Chinese; the
-[flow](specs/issue-dispatch-flow.zh-TW.md) has the pictures). ◎ in the header, or `i`, opens it in
-place of the overview; the badge on ◎ counts the issues that need you: a failed job, a pull
-request in review, an agent that waits on you. ◎ again, `Esc` or the back arrow on a phone closes
-it.
+[flow](specs/issue-dispatch-flow.zh-TW.md) has the pictures). **Issues** in the row above the
+page (on a phone, the bar at the bottom), or `i`, opens it; the count beside the name is of the issues
+that need you: a failed job, a pull request in review, an agent that waits on you. `Esc` goes back to
+the Inbox.
 
 The page puts the issues of the repositories it shows on one board. The headline says what needs
 you, and the line under it counts the stages. The bar under them shows how many issues are at
@@ -1261,7 +1304,7 @@ work time, tokens and elapsed time, and deletes the branch:
 
 ![The Tasks page: a card for each task the agents worked on, with its reply, agent, machine and review, and one card open beside the list with Show in chat](screenshots/hub-tasks.png)
 
-The **Tasks** button (or `t`) opens a card for each task your agents worked on, the latest first.
+**Tasks** in the row above the page (or `t`) has a card for each task your agents worked on, the latest first.
 A card stays after its agent, its session or its machine is gone. The search looks in what was
 asked, the reply, the agent, its session, directory and machine, and your note: every word must be
 there, in any order and any case, and two characters are enough for Chinese. The chips show only
@@ -1275,7 +1318,7 @@ reply, the errors, the cost, how long it took and when things happened to it:
   the agent has moved to another conversation since, the chat says so; look in its
   [earlier sessions](agents.md#earlier-sessions).
 - **Accept**, **Needs redo** or **Abandon** is your review, with a note if you like. Press it again
-  to take it back. The first two are on the list's cards too.
+  to take it back. The first two are on the list's cards too, by name.
 - **Delete…** empties the card for good, the database's file included. Only when it was deleted
   stays. The [backups](#storage-backup-and-downgrade) taken before keep it until they rotate out,
   about a month, and the copy an upgrade made until you delete it.
@@ -1307,7 +1350,7 @@ only reads:
 | --- | --- |
 | `search_tasks` | The tasks that match some words or a status, 20 at a time: what was asked, the start of the reply, the agent, machine, cost and your review |
 | `get_task` | One task with the first 16 KiB of its reply, its errors and what happened to it |
-| `list_agents` | The agents: name, machine, directory, group, state and what each was last on |
+| `list_agents` | The agents: name, machine, directory, group, state and what each was last on, and the machines' [git repositories](#git-repositories); with `repo`, only the agents that have it, with where |
 
 This is off by default, since every joined machine can then read the cards of all the others. To turn it
 on:
@@ -1337,18 +1380,19 @@ them, as by any text it reads.
 | `/` | Search |
 | `i` | Open [Issues](#issues) |
 | `t` | Open [Tasks](#tasks) |
+| `u` | Open [Usage](#usage-page) |
 | `j`, `k` (or the arrows) | Move between the rows ([By machine](#by-machine): the cards) |
 | ←, → | [By machine](#by-machine): show a card's other agents |
 | `Enter` | Open the row |
 | `p` | Pin or unpin the row's machine ([Pin machines to keep them above the rest](#pinning)) |
-| `Esc` | Clear the search, or go back: from an agent opened from Issues to Issues, then to the overview |
+| `Esc` | Clear the search, or go back: from an agent opened from Issues to Issues, then to the Inbox |
 
 On a desktop, drag the list's edge, or focus it and press ← or →, to change the list's width; each
 browser remembers it, and a double-click on the edge resets it. When the list is narrower than
 the default, its first row keeps the hub's mark and leaves out the name, so its buttons fit.
 
-`/`, `i`, `t` and `Esc` work anywhere on the hub's page but in a field; `j`, `k`, the arrows and `p` work with the focus in
-the list or on nothing, so elsewhere the arrows scroll the overview as usual. In Issues, `j` and `k` move between the
+`/`, `i`, `t`, `u` and `Esc` work anywhere on the hub's page but in a field; `j`, `k`, the arrows and `p` work with the focus in
+the list or on nothing, so elsewhere the arrows scroll the page as usual. In Issues, `j` and `k` move between the
 cards, `Enter` opens one, `a` assigns it, `c` opens its chat, `n` opens a new issue and `r` reads
 the issues again. In Tasks, `j` and `k` (or the arrows) move between the cards and `Enter` opens one. Inside an open chat, keys go to the chat.
 
@@ -1360,14 +1404,16 @@ only [push](#push) reaches you.
 
 <a id="on-a-phone"></a>
 
-### Phone views alternate between the list and chat
+### A phone has the pages in a bar at the bottom
 
-| The list | An instance |
+| The agents | An instance |
 | --- | --- |
 | ![The hub's list on a phone](screenshots/hub-phone.png) | ![An instance open on a phone](screenshots/hub-phone-chat.png) |
 
-On a narrow screen the list and the chat take turns; the back arrow at the top, or the phone's
-back gesture, goes back to the list. The chat keeps the screen for the conversation: one bar above
+On a narrow screen the hub opens at the [Inbox](#inbox), and the bar at the bottom goes between **Inbox**,
+**Tasks**, **Issues** and **Agents**, the list; [Usage](#usage-page) is at the top of the Inbox. An
+agent you open takes the whole screen; the back arrow at the top, or the phone's back gesture, goes back
+to where you opened it. The chat keeps the screen for the conversation: one bar above
 it, with only the marks of the machine's other agents, and the composer one row, with ☆ for the
 [favorites](#favorites) beside ⋯. Answering an approval from the phone:
 
@@ -1488,9 +1534,8 @@ or stopping; the hub just finds it reachable or not.
 The **⋯** menu of a stopped or unreachable row has **Forget**, which removes it from the hub. An
 instance that joined with its webhook comes back the next time it starts.
 
-To forget every stopped agent at once, such as the test Tendyard instances a run left behind, use **Forget N
-stopped** under the overview's Offline tile, or, on a phone, pick the Offline filter: the top of the
-list says how many of the agents it shows stopped, with **Forget all**. A dialog lists them by name
+To forget every stopped agent at once, such as the test Tendyard instances a run left behind, pick
+the Offline filter: the top of the list says how many of the agents it shows stopped, with **Forget all**. A dialog lists them by name
 and machine before the hub forgets them. Only stopped agents go; unreachable ones stay, since they
 may come back on their own, and one that started again meanwhile is kept. If the agent open on the
 right is forgotten, it closes.
@@ -1671,7 +1716,7 @@ keys:
 | A row says **Update failed** | Checking or downloading the release failed, or the new version wouldn't start with this instance's settings | Hover it, or open **Update Tendyard…**, for the error; then try again. The instance keeps its program meanwhile ([Updating from the hub](#updating-from-the-hub)) |
 | The hub doesn't start: `instances.json was written by Tendyard 5.16 or older` (or another of its files, or `hub.db … written by Tendyard 5.17`) | The directory has a hub's files from before its database, which this hub doesn't import | Start Tendyard 5.24 on it once, which imports them, then this one ([Storage, backup and downgrade](#storage-backup-and-downgrade)); or move the file aside to start empty |
 | The hub doesn't start: `hub.db … of a newer hub` | A newer hub wrote the database | Run the newer hub ([Storage, backup and downgrade](#storage-backup-and-downgrade)) |
-| The overview says the hub's database isn't backed up | The snapshots fail: the error says why, such as a full disk or a `--backup-dir` the hub can't write | Free space or fix the directory; the hub tries again within the hour, and the line goes once a snapshot succeeds |
+| The Inbox says the hub's database isn't backed up | The snapshots fail: the error says why, such as a full disk or a `--backup-dir` the hub can't write | Free space or fix the directory; the hub tries again within the hour, and the line goes once a snapshot succeeds |
 | The hub doesn't start: `needs a migration from schema … its copy before it failed, so it isn't migrated` | A new version changes the schema, and the copy of the database before it couldn't be written to the backups' directory | Fix the directory (space, permissions, `--backup-dir`) and start again; `--backup-interval 0` migrates without a copy |
 | `agentapi hub restore` says the database `is in use by another hub: stop the hub first` | The hub runs | Stop it (`systemctl --user stop agentapi-hub`), restore, start it again |
 | The hub doesn't start: `hub.db is in use by another hub` (or `<name>.db`) | Another hub runs with the same `--state` | Stop the other hub, or give this one a `--state` of its own, such as `--state ~/.agentapi/hub/test.json` |
@@ -1840,7 +1885,7 @@ with a key of its own or the shared secret.
 
 | Endpoint | Description |
 | --- | --- |
-| `POST /hooks` | Tendyard webhook events; signed with the machine's key (or, while the hub accepts it, the shared secret), no session needed. An `insights.batch` is answered `{"enabled"}`, whether the hub took its [insights](#insights), and a `tasks.batch` the same, for its [task cards](#tasks) |
+| `POST /hooks` | Tendyard webhook events; signed with the machine's key (or, while the hub accepts it, the shared secret), no session needed. An `insights.batch` is answered `{"enabled"}`, whether the hub took its [insights](#insights), and a `tasks.batch` the same, for its [task cards](#tasks). A `git.repos` replaces what the instance said of its [git repositories](#git-repositories); 404 until the hub knows the instance |
 | `POST /api/machines/enroll` | `{"code", "machine", "public_key"}` trades a join code for a machine key: the hub answers its own `public_key` and the key's `fingerprint`, and both sides derive the key (`agentapi hub join --code`). No session needed; 403 for a code that is unknown, used, expired or for another machine |
 | `POST /api/machines/rotate` | `{"machine", "public_key"}`, signed with the machine's current key, gives it a new one, as `enroll` answers (`agentapi hub rotate`) |
 | `GET /api/machines` | The [machines](#machines): `{"machines": [{"name", "state", "fingerprint", "issued_at", "revoked_at", "last_used", "usage_reported_at"}], "shared_secret"}`, `state` `own_key`, `shared_secret` or `revoked`; `shared_secret` is `accepted`, `refused` or `none` (a hub without `--secret`) |
@@ -1886,7 +1931,9 @@ with a key of its own or the shared secret.
 | `POST /api/tasks/{id}/review` | `{"verdict", "note"}`, `verdict` `accepted`, `redo` or `abandoned`, or `""` to take the review back; a note has at most 2,000 characters. Answers the card |
 | `DELETE /api/tasks/{id}` | Empties the card; answers what is left of it, with `deleted_at` |
 | `PUT /api/tasks/settings` | `{"enabled"}` has the hub keep new cards or not, `{"agents"}` lets [agents look them up](#agents-look-tasks-up) or not; one left out stays as it is. Answers `{"enabled", "agents", "time"}` |
-| `POST /api/agents/query` | What [`agentapi mcp`](cli.md#agentapi-mcp) asks: `{"machine", "tool"}` with `tool` `search_tasks` (`query`, `status`, `offset`), `get_task` (`id`) or `list_agents`, signed with the machine's own key, no session needed. Answers the cards, a card or `{"agents"}`; 401 for a wrong signature, 403 for the shared secret or while agents may not look tasks up, 410 for a deleted card |
+| `GET /api/tasks/similar?text=` | For each instance that worked on something like `text`, its [task](#tasks) most like it: `{"tasks": [{"id", "instance", "prompt", "score"}]}`, `score` the share of the text's words it has, the rare ones counting more, from 0 to 1; the most like it first |
+| `GET /api/repos` | The [git repositories](#git-repositories) of the machines, the last used first: `{"repos": [{"name", "host", "path", "branch", "used_at", "machine", "instances"}]}`, `instances` the IDs of those that have it |
+| `POST /api/agents/query` | What [`agentapi mcp`](cli.md#agentapi-mcp) asks: `{"machine", "tool"}` with `tool` `search_tasks` (`query`, `status`, `offset`), `get_task` (`id`) or `list_agents` (`repo`), signed with the machine's own key, no session needed. Answers the cards, a card or `{"agents"}`; 401 for a wrong signature, 403 for the shared secret or while agents may not look tasks up, 410 for a deleted card |
 | `GET /api/usage/machines` | What each machine's launcher last reported ([Spend](#spend)): `{"machines": [{"machine", "reported_at", "scopes": [{"scope", "agent", "directory", "outside", "day_usd", "week_usd", "day_tokens", "week_tokens"}, …]}, …]}`, the scopes with spend or tokens in the last 7 days from reports of the last 15 minutes; `outside` is a scope no Tendyard instance ever reported |
 | `POST /api/usage/report` | A launcher's usage report, signed with its machine's own key (not the shared secret), no session needed: `{"machine", "scopes": [{"scope", "agent", "directory", "day_usd", "week_usd", "day_tokens", "week_tokens", "hours", "days"}, …]}`, `hours` as the summaries' `spend.hours` (48 of them), `days` as `GET /spend/history`'s. A scope's `days` come with `days_from` when the hub asked with `from`. Answers `{"backfill": [{"scope", "from", "before"}, …], "refused": [scope, …]}`: the scopes whose days before `before` the hub wants (with `from`, those of the hours from it: hours it missed), and those it has of another machine. 401 for a signature not of the machine named, 403 for the shared secret, 409 for a copy |
 | `GET /api/push` | The hub's [push](#push) key, which a browser subscribes with: `{"public_key"}` (VAPID, base64url) |
@@ -1952,7 +1999,7 @@ changes the database's schema, the hub also copies it as it was, `hub-<UTC time>
 (`N` the new schema), and doesn't start if that copy fails, unless backups are off. Rotation never
 removes these copies, one per upgrade that changes the schema; delete old ones by hand. A snapshot that fails (a
 full disk, a directory the hub can't write) is logged and tried again after a minute, doubling up to
-an hour; until one succeeds, the overview says the database isn't backed up, and why. Copy the
+an hour; until one succeeds, the Inbox says the database isn't backed up, and why. Copy the
 `backups` directory off the machine to survive a lost disk.
 
 **Restore** a snapshot with the hub stopped:

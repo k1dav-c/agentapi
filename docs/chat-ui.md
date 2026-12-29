@@ -787,8 +787,8 @@ While the keyboard is up, the page ends above it, so the composer and the key ba
 A [hub](api.md#running-a-hub) (`agentapi hub serve`) serves this chat for every instance it
 watches. Its list puts the machines you pin on top, then what needs you first by group or the latest
 change first; By machine puts each machine's agents in one card, a tab each, in either order. Each state has a glyph of its own, and each row says what the agent waits for (the
-approval's command, the question) or does; search and chips (state, agent) filter the list. On a desktop, an
-overview counts each state and shows what needs you, works or finished since you looked. It totals the
+approval's command, the question) or does; search and chips (state, agent) filter the list. Its
+[Inbox](hub.md#inbox) shows what needs you or finished since you looked, and [Usage](hub.md#usage-page) totals the
 spend, tokens and work time of the last 24 hours and 7 days, by group and by machine, and what went to each model provider. Picking an agent opens it in this chat
 beside the list (or instead of it on a phone, with a back button), under one bar: the hub's, with
 the chat's own buttons in it, and a button for each other agent of its machine, which opens it in
@@ -801,7 +801,7 @@ offers.
 then shows a folding header per group), mutes what it waits for until that changes, or forgets a
 stopped or unreachable one. Rows and group headers show what the agents spent in the last 24 hours
 (hover for 7 days), and rows how long they worked. Each row shows its Tendyard version, marked when
-it is older than the hub's, and a card of the overview counts the versions. The [hub guide](hub.md) covers setup, groups
+it is older than the hub's, and a card on Usage counts the versions. The [hub guide](hub.md) covers setup, groups
 and every state in detail.
 
 <a id="connection-and-caching"></a>

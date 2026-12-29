@@ -822,6 +822,13 @@ try {
     if (init) await context.addInitScript(...init);
     await context.addInitScript(machinesScript, hubMachines);
     await machinesRoute(context);
+    // The repositories where a developer has them, not in this script's directory.
+    await context.route('**/api/repos', async route => {
+      const response = await route.fetch();
+      const body = await response.json();
+      for (const repo of body.repos ?? []) repo.path = repo.path.replace(/^.*\/workspaces\//, '/home/dev/');
+      await route.fulfill({response, json: body});
+    });
     const page = await context.newPage();
     page.setDefaultTimeout(20_000);
     await page.goto(`${url}/`);
@@ -829,7 +836,9 @@ try {
     if (signIn) {
       await page.getByLabel('Hub token').fill(hubToken);
       await page.getByRole('button', {name: 'Sign in'}).click();
-      if (url === hubAPI) await page.getByRole('list', {name: 'Instances'}).getByText('Approval', {exact: true}).first().waitFor();
+      // A phone starts at the Inbox, the list a page away.
+      if (url === hubAPI && options.isMobile) await page.locator('[data-inbox-item]').first().waitFor();
+      else if (url === hubAPI) await page.getByRole('list', {name: 'Instances'}).getByText('Approval', {exact: true}).first().waitFor();
       else await page.getByRole('heading', {name: 'Connect your first agent'}).waitFor();
     }
     return page;
@@ -901,10 +910,11 @@ try {
     await page.waitForTimeout(800);
     await shot(page, theme === 'light' ? 'hub-desktop.png' : 'hub-desktop-dark.png');
     if (theme === 'light') {
-      // A task to hand out: the project it names, the agent suggested there and what it may do.
+      // A task to hand out: the git repository it names, the agent that has it and what it may do.
       const assign = page.locator('[data-assign]');
       const task = assign.getByRole('textbox', {name: 'Hand a task to an agent'});
-      await task.fill('Update the changelog of the Internal tools for the last three releases');
+      await task.fill('Update the changelog of release-tools for the last three releases');
+      await assign.locator('[data-assign-clone]').waitFor();
       await assign.locator('[data-assign-target]').waitFor();
       await assign.locator('button[type="submit"]:enabled').waitFor();
       await page.waitForTimeout(300);

@@ -74,6 +74,7 @@ public-url: http://dev-1.vpn:{port}
 | `--public-url` | | 可以連到這個實例的網址，會放在 `GET /summary` 和每個 webhook 事件中；`{port}` 和 `{hostname}` 會填入，`{ip}` 則填入這台主機通往 webhook 網址那條路由上的 IPv4 位址（沒有 webhook 網址或找不到這條路由時，取第一個私有網路位址，其次是 CGNAT 位址），執行期間最多每 30 秒重新查詢一次；查不到時沿用上一個位址 |
 | `--config` | `~/.agentapi/config.yaml` | 設定檔：以旗標名稱設定，優先順序低於旗標和環境變數 |
 | `--allow-update` | `false` | 讓 API 用戶端（例如 hub）把 Tendyard 更新到最新發行版，再原地重新啟動，也能更新 agent 的 CLI，再在原本的工作階段上重新啟動 agent；見[透過 API 更新](api.zh-TW.md#透過-api-更新)與[更新 agent CLI](api.zh-TW.md#更新-agent-cli) |
+| `--report-git-repos` | `true` | 告訴這個 Tendyard 加入的 hub，工作目錄所在和往下三層以內有哪些 git repo：擁有者和名稱、路徑、分支和最近使用的時間，不含檔案內容；見 [git repo](hub.zh-TW.md#git-repo) |
 | `--webhook-timeout` | `10s` | 每次傳送的逾時時間 |
 | `--webhook-max-attempts` | `3` | 傳送的嘗試次數 |
 | `--webhook-payload-template` | | POST 內容的 Go `text/template` 範本 |
@@ -252,7 +253,7 @@ hub 沒收下就停止；hub 還沒啟動時，可以用 `--no-check` 略過。�
 
 ## `agentapi mcp`
 
-由 agent 啟動、走 stdin 和 stdout 的 MCP server，讓它在主機加入的 hub 上，查詢所有主機的 agent 做過什麼：
+由 agent 啟動、走 stdin 和 stdout 的 MCP server，讓它在主機加入的 hub 上，查詢所有主機的 agent 做過什麼、哪個 agent 有某個 git repo：
 `search_tasks`、`get_task` 和 `list_agents`（見[agent 可以查詢過去的任務](hub.zh-TW.md#讓-agent-查詢任務)）。它只能讀取，
 沒有旗標；要先在 hub 設定打開 **Let agents look tasks up** 才會回應。
 

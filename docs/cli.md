@@ -82,6 +82,7 @@ public-url: http://dev-1.vpn:{port}
 | `--public-url` | | URL this instance is reached at, in `GET /summary` and every webhook event; `{port}` and `{hostname}` are filled in, and `{ip}` with the machine's IPv4 address on the route to the webhook URL (without one, its first private, then CGNAT, address), looked up again at most every 30 seconds while it runs; when none is found the last one stays |
 | `--config` | `~/.agentapi/config.yaml` | Settings file: flags by name, below flags and variables |
 | `--allow-update` | `false` | Let API clients, such as the hub, update Tendyard to the latest release, which then restarts in place, and update the agent's CLI, which restarts the agent on its session; see [Updating through the API](api.md#updating-through-the-api) and [the agent CLI](api.md#updating-the-agent-cli) |
+| `--report-git-repos` | `true` | Tell the hub this Tendyard joined which git repositories are around the working directory and up to three levels below it: owner and name, path, branch and when it was last used, no file contents; see [git repositories](hub.md#git-repositories) |
 | `--webhook-timeout` | `10s` | Timeout of each delivery attempt |
 | `--webhook-max-attempts` | `3` | Delivery attempts |
 | `--webhook-payload-template` | | Go `text/template` for the POST body |
@@ -290,7 +291,7 @@ own or the shared secret.
 ## `agentapi mcp`
 
 An MCP server on stdin and stdout that an agent starts to look up, on the hub its machine joined, what
-the agents of every machine worked on: `search_tasks`, `get_task` and `list_agents`
+the agents of every machine worked on and which agent has a git repository: `search_tasks`, `get_task` and `list_agents`
 ([Agents can look earlier tasks up](hub.md#agents-look-tasks-up)). It only reads, takes no flags and
 answers once the user turns on **Let agents look tasks up** in the hub's settings.
 

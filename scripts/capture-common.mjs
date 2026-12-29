@@ -941,6 +941,13 @@ export async function startDemoHub({root, env, hubPort, instancePort}) {
     const dir = path.join(root, 'workspaces', instance.name);
     await mkdir(dir, {recursive: true});
     if (instance.calls) await seedClaudeLog(hubHome, dir, instance.calls);
+    // A git repository in its directory, which it reports to the hub.
+    if (instance.name === 'design-system') {
+      const git = path.join(dir, 'release-tools', '.git');
+      await mkdir(git, {recursive: true});
+      await writeFile(path.join(git, 'HEAD'), 'ref: refs/heads/main\n');
+      await writeFile(path.join(git, 'config'), '[remote "origin"]\n\turl = https://github.com/acme/release-tools.git\n');
+    }
     startServer(instance.name, dir, hubEnv, ['--port', String(instancePort + i), '--type', instance.type, '--', 'native-demo'],
       instance.older ? olderBinary : binary);
     instances[instance.name] = client(`http://127.0.0.1:${instancePort + i}`);

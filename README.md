@@ -82,7 +82,8 @@ has the complete commit history.
   session or the machine is gone, with your review. Agents can
   [look them up](docs/hub.md#agents-look-tasks-up) over MCP once you allow it.
 - The hub's [Inbox](docs/hub.md#inbox) has the approvals, questions and finished tasks of every
-  machine, settled in place, and a box [hands a new task](docs/hub.md#handing-out-a-task) to an idle agent.
+  machine, settled in place, and a box [hands a new task](docs/hub.md#handing-out-a-task) to an idle agent that
+  has the project or the git repository you name.
 - [Issue dispatch](docs/hub.md#issues) uses the hub's GitHub App to list open issues and assign one
   to Claude Code, Codex, Pi or Antigravity CLI. A [launcher](docs/cli.md#agentapi-host) starts its worktree and agent;
   the agent pushes a branch and opens a PR, reviews return to it, and the hub tracks each job's runs.

@@ -6,8 +6,8 @@ hub 把跨主機的 agent 監看、請求回覆與 GitHub issue 派工集中到�
 使用同一個執行檔的 `agentapi hub serve` 即可啟動。
 
 - **連接主機：**每台工作主機加入一次，讓實例向 hub 回報。
-- **監看工作：**清單與總覽顯示狀態、用量、花費，優先列出需要你處理的事。
-- **就地處理：**收件匣集中所有主機上等你的事，可以直接回覆；輸入框可以把新任務交給閒置的 agent。
+- **監看工作：**清單顯示每個 agent 的狀態，需要你處理的排最前面；Usage 頁顯示用量上限、花費和工作時間。
+- **就地處理：**收件匣集中所有主機上等你的事，可以直接回覆；輸入框可以把新任務交給閒置的 agent，依專案或 git repo 找到它。
 - **介入處理：**從桌面或手機開啟實例的聊天介面，傳送訊息或回答請求。
 - **交辦 issue：**Launcher 在工作主機啟動 issue job，Issues 頁追蹤進度。
 
@@ -129,7 +129,7 @@ WantedBy=default.target
 
 更新之後，hub 也用同樣的方式重新啟動（`systemctl --user restart agentapi-hub`）。Tendyard 可以用
 `agentapi update --restart` 或 [`agentapi restart`](cli.zh-TW.md#agentapi-restart) 原地重新
-啟動，hub 不在其中。哪些 Tendyard 還停在舊版，總覽的[版本](#版本)卡片會列出來；主機允許的話，
+啟動，hub 不在其中。哪些 Tendyard 還停在舊版，Usage 頁的[版本](#版本)卡片會列出來；主機允許的話，
 也能從那裡直接更新。
 
 <a id="3-讓每台主機的-agentapi-加入"></a>
@@ -235,23 +235,21 @@ hub 沒有回應時（它停了，或它前面的 proxy 回了錯誤頁），頁
 
 <a id="總覽"></a>
 
-### 總覽顯示待處理事項與工作分布
+### 四個頁面：收件匣、Tasks、Issues、Usage
 
-![總覽：需要你處理的數量、交辦任務的輸入框，接著是列出待處理事項的收件匣](screenshots/hub-desktop.png)
+![hub 的收件匣：需要你處理的數量、交辦任務的輸入框、一行接近上限的帳號提示，接著是待處理事項](screenshots/hub-desktop.png)
 
-沒有開啟任何 agent 時，右側會顯示有幾個 agent 需要你。標題下方是[交辦任務](#交辦任務)的輸入框和列出待處理事項的
-[收件匣](#收件匣)；hub 的[備份](#儲存備份與降版)失敗時，輸入框上方會有一行琥珀色文字說明，並附上原因。接著每種狀態一格
-（需要你、工作中、已完成未讀、離線），點一下就會依該狀態篩選清單，已選的 agent 種類不變（見[下方](#清單)）。
-再來是[用量上限](#用量上限)、[花費](#花費)、[Token 用量](#token-用量)、[供應商用量](#供應商用量)、[工作時間](#工作時間)、
-[活動](#活動)和[趨勢](#趨勢)卡片，然後是工作中的 agent，附上提示和已經跑了多久；最下方的[版本](#版本)卡片
-統計各 agent 執行的 Tendyard 版本。點卡片標題前的箭頭可以把卡片收合成一行，只留 7 天的數字（活動卡片
-留一年的，趨勢卡片留所選區間的）；瀏覽器會記得你收合了哪些卡片。
+左側是 agent 清單，旁邊是 hub 的其中一個頁面，頁面上方那一列寫著各頁的名稱：
 
-這些卡片跟著 hub 的串流更新，不靠計時器：用量上限、用量或活動有變動時，hub 會通知頁面（分別最多每 10 秒、
-30 秒和一分鐘一次，另外每小時一次，以便換日），顯示它們的卡片就會重新讀取。背景分頁中的頁面會在你回到
-它時才讀取。6.2 之前的 hub 不會通知，卡片就和以前一樣定時讀取。
+- **[Inbox](#收件匣)**：hub 的首頁，先是[交辦任務](#交辦任務)的輸入框，再來是等你處理的事。
+- **[Tasks](#任務)**：agent 做過的任務。
+- **[Issues](#issues)**：GitHub issue，以及處理它們的 agent。
+- **[Usage](#用量頁)**：用量上限、花費、token 和工作時間。
 
-![深色主題的總覽](screenshots/hub-desktop-dark.png)
+名稱旁的數字是那一頁有幾件事需要你。開啟 agent 時，它會占用頁面的位置；按 **×** 回到收件匣。手機上，這些頁面在
+畫面底部的一列（見[下方](#在手機上)）。
+
+![深色主題的收件匣](screenshots/hub-desktop-dark.png)
 
 <a id="收件匣"></a>
 
@@ -269,7 +267,8 @@ hub 沒有回應時（它停了，或它前面的 proxy 回了錯誤頁），頁
 沒有事情等你時，這一區不會出現；[靜音](#靜音)的 agent 也不會列入。回覆的開頭、花費和 **Accept** 都來自任務卡片，
 所以實例要是 Tendyard 6.6 以上，任務卡片也要開著。
 
-在手機上，清單上方的 **Inbox** 列會顯示有幾件事在等，點一下就以整頁開啟收件匣：
+收件匣上方，有帳號用到用量上限的 80% 或已到上限時，會有一行提示，點一下就開啟 [Usage](#用量頁)；hub 的
+[備份](#儲存備份與降版)失敗時，會有一行琥珀色文字說明，並附上原因。在手機上，hub 一開啟就是收件匣：
 
 ![手機上的收件匣：交辦任務的輸入框，接著是一個附有按鈕的核准請求](screenshots/hub-phone-inbox.png)
 
@@ -277,23 +276,61 @@ hub 沒有回應時（它停了，或它前面的 proxy 回了錯誤頁），頁
 
 ### 交辦任務不必先找 agent
 
-![在輸入框打好的任務，附上專案、建議的 agent、它上次做的事和權限模式](screenshots/hub-assign.png)
+![在輸入框打好的任務提到一個 git repo：有這個 repo 的 agent、它上次做的事、權限模式，以及 repo 的位置](screenshots/hub-assign.png)
 
-在總覽最上方的輸入框寫下要做的事；手機上則在收件匣最上方。專案就是[群組](#群組)，沒有分組的 agent 則以主機為專案。
-輸入框會選內容裡提到的專案，沒提到就用你上次選的，也可以自己改選。接著從專案裡建議一個 agent：閒置的優先，再來是
-已完成未讀的，最後是工作中的；用量上限已用超過 90% 的排在其他 agent 後面，條件相同時，最近工作過的優先。正在等你、
-已停止或連不到的 agent 不會列出。
+在收件匣最上方的輸入框寫下要做的事。專案可以是[群組](#群組)、主機（沒有分組的 agent），或某台主機上的
+[git repo](#git-repo)。輸入框依這個順序選擇：
 
-送出之前，輸入框會寫明交給哪個 agent、在哪台主機、閒置多久、上次在做什麼，以及它的
+1. 內容裡連同擁有者一起提到的 repo（`acme/api`）；
+2. 內容裡提到的群組或主機；
+3. 內容裡只提到名稱的 repo（`api`）；
+4. 做過最相似任務的 agent 所屬的專案，依[任務卡片](#任務)的用詞比對，停止輸入片刻後才會查；
+5. 你上次選的專案。
+
+也可以自己改選。接著從專案裡建議一個 agent：閒置的優先，再來是已完成未讀的，最後是工作中的；用量上限已用超過 90% 的
+排在其他 agent 後面。條件相同時，有你提到的 repo 的優先，再來是做過類似任務的，最後是最近工作過的。正在等你、
+已停止或連不到的 agent 不會列出。hub 只比對用詞和狀態；在 agent 收到之前，沒有任何模型會讀你的內容。
+
+送出之前，輸入框會寫明交給哪個 agent、在哪台主機、閒置多久、做過哪個類似任務（沒有的話則是上次在做什麼），以及它的
 [權限模式](chat-ui.zh-TW.md#權限模式)，也可以改選別的 agent。要等讀到權限模式，**Send** 才能按。
 工作中的 agent 會把任務排進佇列（按鈕顯示 **Queue**）。勾選 **In a new conversation** 可以從新對話開始，原本的對話留在
 [先前的工作階段](agents.zh-TW.md#先前的工作階段)。按 `Ctrl+Enter`（`⌘+Enter`）送出。你沒按送出，就不會送出任何內容。
+
+<a id="git-repo"></a>
+
+#### hub 知道哪台主機有哪個 git repo
+
+每個實例會告訴 hub 它碰得到哪些 git repo：工作目錄所在的那一個，以及往下三層以內的。你提到某個 repo，而收到任務的
+agent 不在裡面工作時，輸入框會在訊息後面加一行，寫明它在那台主機上的位置（`The repository acme/api is at
+/home/dev/api.`）；取消勾選 **Tell it where … is** 就不會加。能[查詢任務](#讓-agent-查詢任務)的 agent，也可以問
+哪個 agent 有某個 repo。
+
+回報的內容有 `origin` 的擁有者和名稱、主機名稱、路徑、分支，以及 git 上次更動這份 checkout 的時間；絕不包含檔案內容，
+也不含網址裡的帳號密碼。沒有 `origin` 的 repo 不列入，同一個 repo 的多個 worktree 算成一個。實例啟動幾秒後送出，之後每
+10 分鐘再看一次，簽章和其他事件一樣，而且只送給 hub。加上 `--report-git-repos=false`，或在
+[`~/.agentapi/config.yaml`](cli.zh-TW.md#agentapi-server) 寫 `report-git-repos: false`，就會關閉這台主機上實例的回報，
+hub 也會忘掉它們說過的內容。hub 和實例都要是 Tendyard 6.8 以上。
+
+<a id="用量頁"></a>
+
+### Usage 統計 agent 用了多少
+
+![Usage 頁：Limits 卡片，接著是 agent 的花費](screenshots/hub-usage.png)
+
+按頁面上方那一列的 **Usage** 或按 `u` 開啟；手機上則按收件匣上方的按鈕。頁面上的卡片依序是[用量上限](#用量上限)、
+[花費](#花費)、[Token 用量](#token-用量)、[供應商用量](#供應商用量)、[工作時間](#工作時間)、[活動](#活動)、
+[趨勢](#趨勢)、[協定漂移](#協定漂移)和[使用情形](#使用情形)，最下方是[版本](#版本)。點卡片標題前的箭頭可以把卡片
+收合成一行，只留 7 天的數字（活動卡片留一年的，趨勢卡片留所選區間的）；瀏覽器會記得你收合了哪些卡片。
+
+這些卡片跟著 hub 的串流更新，不靠計時器：用量上限、用量或活動有變動時，hub 會通知頁面（分別最多每 10 秒、
+30 秒和一分鐘一次，另外每小時一次，以便換日），顯示它們的卡片就會重新讀取。背景分頁中的頁面會在你回到
+它時才讀取。6.2 之前的 hub 不會通知，卡片就和以前一樣定時讀取。
 
 ### 用量上限
 
 ![Limits 卡片：三個訂閱帳號，最接近上限的排前面；team@example.com 展開成它的 5 小時與每週上限最近 14 天的走勢線，另一個帳號兩天前最後出現，顯示為淡色](screenshots/hub-limits.png)
 
-狀態格正下方的 **Limits** 卡片，把 agent 使用的每個訂閱帳號並排列出：每個帳號一列，以電子郵件地址
+Usage 的第一張卡片 **Limits**，把 agent 使用的每個訂閱帳號並排列出：每個帳號一列，以電子郵件地址
 （沒有的話用組織）命名，附上它的 agent、方案、哪些 agent 在用它（`3 agents on 2 machines`，以及它使用的
 [Tendyard 帳號](agents.zh-TW.md#帳號)），並把每項用量上限畫成一條長條，顯示用了多少、何時重置
 （`resets in 2h 10m`）。長條的顏色和聊天介面的用量圓環相同：達到 80% 或 agent 說快到上限時為琥珀色，
@@ -324,7 +361,7 @@ hub 沒有回應時（它停了，或它前面的 proxy 回了錯誤頁），頁
 `native-demo` 不會顯示。
 
 每一列顯示它最近 24 小時的花費（`$110/24h`），群組標題顯示群組的合計，清單頂端顯示全部的合計；
-滑鼠移上去還會看到 7 天的金額。桌面版的總覽有一張 **Spend** 卡片：所有回報花費的 agent 最近 24 小時
+滑鼠移上去還會看到 7 天的金額。Usage 有一張 **Spend** 卡片：所有回報花費的 agent 最近 24 小時
 和 7 天的合計、這週花最多的五個，以及 agent 分散在不只一台主機時的 **By machine**（各主機的小計）。
 卡片標題下方會寫出有幾個 agent 回報花費（包括 $0 的），以及其中幾個這週有花費；同一個目錄只算一次，
 和表格列出的一致（`5 of 9 agents report spend; 3 spent this week`）。hub 目前沒在追蹤的 agent、
@@ -343,7 +380,7 @@ scope 仍只算一次，用 agent 的數字。卡片的合計和其他表格仍�
 超過合計；卡片會在表格下方說明。hub 會把每個 launcher 最新的數字存在資料庫裡，在它們有效的期間（15 分鐘）
 保留，所以 hub 重新啟動後，**all sessions** 那幾列會立刻出現，不必等下一次回報。
 
-不同主機上的 agent 常常同名（都是家目錄的名稱），所以總覽的表格會在每個 agent 的名稱後面標出主機。
+不同主機上的 agent 常常同名（都是家目錄的名稱），所以卡片的表格會在每個 agent 的名稱後面標出主機。
 **By machine** 把這週最多的排前面，這週為零的主機不列出。超過八台時，只列出最多的七台，其餘的加總成
 一列（**Other 9 machines**）。沒有回報主機的 agent 合計在 **Not reported**。
 
@@ -362,7 +399,7 @@ scope 仍只算一次，用 agent 的數字。卡片的合計和其他表格仍�
 `week_tokens`，這週花最多的排最前面。Codex 的呼叫算在 log 寫明的供應商；Claude Code 的呼叫算在 Tendyard
 最後記錄該 session 所用的供應商（`~/.agentapi/provider-ledger.jsonl`）。
 
-總覽在 Spend 下方有一張 **Tokens** 卡片：所有回報 token 的 agent 最近 24 小時和 7 天的合計、各類別、
+Spend 下方有一張 **Tokens** 卡片：所有回報 token 的 agent 最近 24 小時和 7 天的合計、各類別、
 這週用最多的五個、有群組時各群組的小計，以及有多台主機時各主機的小計。
 加總方式和花費相同：每個 scope 只算一次，也只算已連線的 agent。卡片會寫出有幾個 agent 回報，以及其中
 幾個這週有用到 token。數字以簡短的
@@ -371,7 +408,7 @@ scope 仍只算一次，用 agent 的數字。卡片的合計和其他表格仍�
 
 ### 供應商用量
 
-最近 7 天內有 agent 用過自己以外的[模型供應商](#模型供應商)時，總覽在 Tokens 下方會有一張 **Providers**
+最近 7 天內有 agent 用過自己以外的[模型供應商](#模型供應商)時，Tokens 下方會有一張 **Providers**
 卡片，依 `spend.providers` 列出每個供應商最近 24 小時和 7 天的數字：agent 自己的寫成 **Own provider**，
 其他的用 hub 保存的名稱，找不到時（只定義在某台主機設定檔裡的供應商）用 ID。每格上面是金額、下面是
 token；gateway 的模型常常沒有已知價格，所以呼叫沒有金額卻用了 token 的供應商會寫 **no price**，而不是
@@ -389,7 +426,7 @@ agent 那一列顯示工作中（`working`）時，hub 就替它計時：從開�
 一個事件；hub 停止時，計時停在那一刻。agent 從下一份摘要起重新計時。
 
 每一列在花費後面以計時器圖示顯示最近 24 小時的工作時間（`2.3h`），顯示用量限制時則不顯示；滑鼠移上去
-還會看到 7 天的數字。總覽在 Tokens 和 Providers 下方有一張 **Work time** 卡片：所有 agent 最近 24 小時和 7 天的合計、
+還會看到 7 天的數字。Tokens 和 Providers 下方有一張 **Work time** 卡片：所有 agent 最近 24 小時和 7 天的合計、
 這週工作最久的五個、有群組時各群組的小計，以及有多台主機時各主機的小計。
 數字一律無條件捨去：不到一小時以分鐘表示（`45m`），不到十小時以
 0.1 小時表示（`2.3h`），再長就以小時表示（`31h`）。和花費不同，每個 agent 都算，已停止的也算：
@@ -401,7 +438,7 @@ hub 把最近 7 天的工作區段存在檔案裡，送出的是它們的合計�
 
 ![最近一年每一天依工作時間上色，某一天的提示顯示它的工作時間、token 和花費](screenshots/hub-activity.png)
 
-總覽在 Work time 下方有一張 **Activity** 卡片，像 GitHub 的貢獻圖一樣畫出最近一年：一週一欄，
+Work time 下方有一張 **Activity** 卡片，像 GitHub 的貢獻圖一樣畫出最近一年：一週一欄，
 星期日在最上面，今天在最後一欄，月份名稱標在該月第一週的上方。每天一格，依卡片上方選的
 **Work time**、**Tokens** 或 **Spend** 上色（瀏覽器會記得你選的）：共五種深淺，沒有任何數字的一天
 最淡，其餘的日子依數字大小分成四等份，各一種顏色，所以某一天特別忙也不會讓其他天看不出差別。
@@ -446,7 +483,7 @@ Activity 卡片的上色選項旁有 **Your <year>** 按鈕，會把這一年整
 
 ![Trends 卡片：最近 30 天 agent 每天的花費，依 agent 分段堆疊，其中兩個系列是在 Tendyard 之外執行的工作階段；某一天的提示、圖例，以及最近一年的熱度圖](screenshots/hub-trends.png)
 
-總覽在 Activity 下方有一張 **Trends** 卡片，顯示一段區間內 agent 每天的花費或 token 用量：最近
+Activity 下方有一張 **Trends** 卡片，顯示一段區間內 agent 每天的花費或 token 用量：最近
 **7 d**、**30 d**、**90 d**，本月（**Month**）或今年（**Year**），旁邊可選 **Cost** 或 **Tokens**。
 每天一根長條，依 **Agent**、**Machine**、**Provider**、**Model** 或 **Group** 分段堆疊（瀏覽器會記得
 這三個選擇）。區間內花費最多的七個系列各有一種顏色，不論選哪種量測順序都一樣；其餘的加總成灰色的
@@ -491,12 +528,11 @@ agent 在它主機上的名稱；依群組分段時，是它的 agent 目前所�
 ![Protocol drift 卡片：依 agent 和 CLI 版本列出 CLI 送出、這個 Tendyard 看不懂的鍵，以及看到它的 agent 和次數](screenshots/hub-drift.png)
 
 agent 的 CLI 送出它的 Tendyard 看不懂的內容，或工作階段紀錄檔中有這類內容時
-（[協定漂移](agents.zh-TW.md#協定漂移)），總覽會在「活動」下方顯示 **Protocol drift** 卡片。
+（[協定漂移](agents.zh-TW.md#協定漂移)），Usage 會在「趨勢」下方顯示 **Protocol drift** 卡片。
 它把各實例摘要回報的漂移依 agent 和 CLI 版本分組，新版本在前。每個 key 會列出類型
 （**Unknown type**、**Changed field**、**Log record** 等）、看到它的 agent（前三個可以直接開啟），
 以及最近 30 天內總共出現的次數。agent 有漂移的那一列，會在 CLI 版本後面加上一個小插頭圖示，滑鼠移上去可以
-看到有幾個 key。這張卡片和其他卡片一樣可以收合，沒有任何 agent 有漂移時不會出現；手機上不顯示
-總覽，但清單每一列的圖示仍會顯示。
+看到有幾個 key。這張卡片和其他卡片一樣可以收合，沒有任何 agent 有漂移時不會出現。
 
 CLI 更新後，很多 agent 同時出現漂移，通常表示這個 CLI 改了協定：請檢查有沒有較新的 Tendyard，
 或回報這個問題。實例重新啟動後會清掉它的漂移紀錄，但 hub 會把每個實例回報過的內容存在資料庫裡：
@@ -552,7 +588,7 @@ hub 設定裡的 **Insights** 可以關閉它（預設開啟）。關閉時，hu
 時，也不會標記任何實例。hub 目前沒在追蹤的 agent（已停止、連不到或連線中）以淡色顯示它最後一次
 執行的版本，不加標記。更新並重新啟動之後，Tendyard 一回來，那一列就會顯示新版本。
 
-總覽最下方的 **Versions** 卡片依版本統計 hub 正在追蹤的 agent 和它們所在的主機，並寫出有幾個比
+Usage 最下方的 **Versions** 卡片依版本統計 hub 正在追蹤的 agent 和它們所在的主機，並寫出有幾個比
 hub 舊。下方再依 agent 類型和版本統計各 agent 的 CLI（見[更新 agent 的 CLI](#更新-agent-的-cli)）。
 
 #### 從 hub 更新
@@ -784,7 +820,7 @@ agent 所屬的群組和它最近一次變動的時間，和最近變動的各�
 
 agent 可能在等一件你短期內不會處理的事，例如在一台你不會用它的主機上等登入。在它的 **⋯** 選單選
 **Mute until it changes**，就會把它移出需要你處理的項目：不再計入 **Need you**、群組徽章、分頁標題
-和總覽，也不發通知。這一列仍然保留，以灰色和劃掉的鈴鐺顯示它在等什麼。靜音只維持到這件事改變為止：
+和收件匣，也不發通知。這一列仍然保留，以灰色和劃掉的鈴鐺顯示它在等什麼。靜音只維持到這件事改變為止：
 agent 登入了，或改為等別的事（另一個請求、用量限制），就會重新計入。同一個選單的 **Unmute** 可以
 提早結束靜音。和群組一樣，靜音保存在 hub 上。
 
@@ -805,9 +841,9 @@ hub 會讓最近開啟的幾個 agent 保持載入（四個，手機上兩個）
 頁面開著時 hub 若以另一個版本重新啟動，會跳出提示，讓你重新載入頁面（**Reload**）；在那之前，先前保留的
 每個聊天介面會在你下次開啟時載入新版本，正在看的那個則維持原樣（草稿也還在），等你切走再切回來才重新載入。
 
-**New tab** 會單獨開啟聊天介面，**×** 會回到總覽，從 Issues 開啟的 agent 也會越過 Issues 直接回到總覽；
-**Esc** 則是往回一層（從 Issues 開啟的 agent 會先回到 Issues）。清單最上方的 hub 標誌在任何地方都能回到總覽。每開啟一個 agent 都會在
-瀏覽紀錄新增一頁，所以「上一頁」會回到前一個 agent，從第一個再往前才回到清單或總覽；**×** 則會越過這些頁面，直接回到總覽。網址會記住目前的 agent（`#<id>`），重新整理或從書籤開啟都會回到同一個。
+**New tab** 會單獨開啟聊天介面，**×** 會回到收件匣，從 Issues 開啟的 agent 也會越過 Issues 直接回到收件匣；
+**Esc** 則是往回一層（從 Issues 開啟的 agent 會先回到 Issues）。清單最上方的 hub 標誌在任何地方都能回到收件匣。每開啟一個 agent 都會在
+瀏覽紀錄新增一頁，所以「上一頁」會回到前一個 agent，從第一個再往前則回到你開啟它的頁面；**×** 會越過這些頁面，直接回到收件匣。網址會記住目前的 agent（`#<id>`），重新整理或從書籤開啟都會回到同一個。
 Tendyard 正在更新時，上方那一列也會顯示進度，還在等任務結束時附有 **Cancel**（見[從 hub 更新](#從-hub-更新)）。
 
 ### 我的最愛
@@ -926,9 +962,9 @@ GitHub 會拒絕它推送修改 `.github/workflows/` 的提交，所以 job 也�
 ![Issues：依階段排列的看板，需要你處理的排最前面](screenshots/dispatch-issues.png)
 
 **Issues** 把 GitHub issue 交給你各台主機上的 agent，背後是 hub 的
-[issue 派工](specs/issue-dispatch.zh-TW.md)（[流程圖解](specs/issue-dispatch-flow.zh-TW.md)）。按標題列
-的 ◎ 或 `i`，會在總覽的位置開啟它；◎ 上的數字是需要你處理的 issue 數：失敗的 job、等你 review 的
-PR，以及在等你回應的 agent。再按一次 ◎、按 `Esc`，或在手機上按返回箭頭就會關閉。
+[issue 派工](specs/issue-dispatch.zh-TW.md)（[流程圖解](specs/issue-dispatch-flow.zh-TW.md)）。按頁面上方那一列
+（手機上是畫面底部那一列）的 **Issues** 或按 `i` 開啟；名稱旁的數字是需要你處理的 issue 數：失敗的 job、等你 review 的
+PR，以及在等你回應的 agent。按 `Esc` 回到收件匣。
 
 這一頁把目前範圍內各 repo 的 issue 放在同一個看板上。大標題說明有多少需要你處理，下一行是各階段的
 數量。再下面的長條依比例顯示 To do、In progress、In review、Done 各有幾個 issue；In progress 另外標出
@@ -1055,7 +1091,7 @@ PR 合併或關閉時，hub 留言列出這個 job 的花費：各次 run、任�
 
 ![Tasks 頁面：agent 做過的每個任務各有一張卡片，列出回覆、agent、主機和評價；清單旁打開的一張卡片有 Show in chat](screenshots/hub-tasks.png)
 
-**Tasks** 按鈕（或按 `t`）會列出 agent 做過的每個任務，一個任務一張卡片，最新的在前。agent、工作階段或主機
+頁面上方那一列的 **Tasks**（或按 `t`）會列出 agent 做過的每個任務，一個任務一張卡片，最新的在前。agent、工作階段或主機
 不在了，卡片仍然留著。搜尋範圍包括你的訊息、回覆、agent、工作階段、目錄、主機和你的備註：每個詞都要出現，
 順序和大小寫不拘，中文兩個字就能找。上方的按鈕可以只看執行中、完成、失敗，或因用量上限停下的任務。任務還在執行，
 它的實例卻已停止或被移除時，卡片會顯示 **Cut off**。
@@ -1064,7 +1100,7 @@ PR 合併或關閉時，hub 留言列出這個 job 的花費：各次 run、任�
 
 - **Show in chat** 開啟 agent 並跳到那個任務，需要時會先讀取更早的任務。如果 agent 之後換了另一段對話，
   聊天介面會說明，請到[先前的工作階段](agents.zh-TW.md#先前的工作階段)找。
-- **Accept**、**Needs redo**、**Abandon** 是你的評價，可以加上備註；再按一次就取消。清單的卡片上也有前兩個按鈕。
+- **Accept**、**Needs redo**、**Abandon** 是你的評價，可以加上備註；再按一次就取消。清單的卡片上也有前兩個按鈕，寫著名稱。
 - **Delete…** 會清空卡片，連資料庫檔案裡的內容也清掉，只留下刪除時間。刪除前的[備份](#儲存備份與降版)仍有內容，
   要等它們輪替掉（約一個月）；升級時留下的副本則要自己刪除。
 
@@ -1090,7 +1126,7 @@ agent 可以自己搜尋任務卡片，所以你可以直接說「照上週在 b
 | --- | --- |
 | `search_tasks` | 符合關鍵字或狀態的任務，一次 20 個：要求、回覆的開頭、agent、主機、花費和你的評價 |
 | `get_task` | 一個任務，含回覆的前 16 KiB、錯誤和經過 |
-| `list_agents` | 所有 agent：名稱、主機、目錄、群組、狀態和上次在做的事 |
+| `list_agents` | 所有 agent：名稱、主機、目錄、群組、狀態和上次在做的事，以及各主機的 [git repo](#git-repo)；帶 `repo` 時只列出有它的 agent，並附上位置 |
 
 這個功能預設關閉，因為開啟後，每台已加入的主機都能讀到其他主機的卡片。開啟方式：
 
@@ -1117,17 +1153,18 @@ agent 可以自己搜尋任務卡片，所以你可以直接說「照上週在 b
 | `/` | 搜尋 |
 | `i` | 開啟 [Issues](#issues) |
 | `t` | 開啟[任務](#任務) |
+| `u` | 開啟 [Usage](#用量頁) |
 | `j`、`k`（或方向鍵） | 在各列之間移動（[依主機](#依主機)時是在卡片之間） |
 | ←、→ | [依主機](#依主機)時：換成卡片的其他 agent |
 | `Enter` | 開啟該列 |
 | `p` | 釘選或取消釘選該列的主機（見[釘選的主機會留在清單最上方](#釘選)） |
-| `Esc` | 清除搜尋，或往回一層：從 Issues 開啟的 agent 回到 Issues，再回到總覽 |
+| `Esc` | 清除搜尋，或往回一層：從 Issues 開啟的 agent 回到 Issues，再回到收件匣 |
 
 在桌面上，拖曳清單的邊緣，或把焦點移到邊緣再按 ← 或 →，可以調整清單的寬度；每個瀏覽器各自記住
 調整後的寬度，在邊緣按兩下則恢復預設。清單窄於預設寬度時，標題列只留下 hub 標誌，把空間讓給按鈕。
 
-`/`、`i`、`t` 和 `Esc` 在 hub 頁面上輸入框以外的任何地方都有效；`j`、`k`、方向鍵和 `p` 只在焦點位於清單或沒有焦點時有效，
-所以在其他地方，方向鍵照常捲動總覽。在 Issues 裡，`j`、`k` 在卡片之間移動，`Enter` 開啟，`a` 交辦，
+`/`、`i`、`t`、`u` 和 `Esc` 在 hub 頁面上輸入框以外的任何地方都有效；`j`、`k`、方向鍵和 `p` 只在焦點位於清單或沒有焦點時有效，
+所以在其他地方，方向鍵照常捲動頁面。在 Issues 裡，`j`、`k` 在卡片之間移動，`Enter` 開啟，`a` 交辦，
 `c` 開啟它的聊天介面，`n` 開新 issue，`r` 重新讀取 issue。在 Tasks 裡，`j`、`k`（或方向鍵）在卡片之間移動，`Enter` 開啟。在開啟的聊天介面裡，按鍵會交給聊天介面。
 
 鈴鐺的選單決定有 agent 開始需要你時怎麼提醒你：
@@ -1137,13 +1174,15 @@ agent 可以自己搜尋任務卡片，所以你可以直接說「照上週在 b
 
 <a id="在手機上"></a>
 
-### 手機介面在清單與聊天之間切換
+### 手機上的頁面在畫面底部
 
-| 清單 | 實例 |
+| Agents | 實例 |
 | --- | --- |
 | ![手機上的 hub 清單](screenshots/hub-phone.png) | ![在手機上開啟的實例](screenshots/hub-phone-chat.png) |
 
-在窄螢幕上，清單和聊天介面輪流顯示；上方的返回箭頭或手機的「上一頁」手勢都會回到清單。聊天介面
+在窄螢幕上，hub 一開啟就是[收件匣](#收件匣)，畫面底部那一列可以切換 **Inbox**、**Tasks**、**Issues** 和 **Agents**
+（agent 清單）；[Usage](#用量頁) 在收件匣最上方。開啟的 agent 會占滿整個畫面，上方的返回箭頭或手機的「上一頁」手勢
+會回到你開啟它的地方。聊天介面
 把螢幕留給對話：上方只有一列，同一台主機的其他 agent 只顯示圖示，輸入框也只占一行，[我的最愛](#我的最愛)的 ☆ 就在 ⋯ 旁邊。在手機上回覆核准：
 
 ![在手機上透過 hub 回覆核准](screenshots/demo-hub.gif)
@@ -1244,8 +1283,8 @@ agent 要重新啟動一次。Tendyard 自己的聊天介面也有針對它所�
 已停止或連不到的那一列，**⋯** 選單裡有 **Forget**，可以把它從 hub 移除。用 webhook 加入的實例，
 下次啟動時會再出現。
 
-要一次移除所有已停止的 agent（例如測試跑完留下的 Tendyard），可以按總覽「Offline」格下方的
-**Forget N stopped**；在手機上則選 Offline 篩選，清單最上方會寫出目前顯示的 agent 中有幾個已停止，並有
+要一次移除所有已停止的 agent（例如測試跑完留下的 Tendyard），請選 Offline 篩選，
+清單最上方會寫出目前顯示的 agent 中有幾個已停止，並有
 **Forget all**。hub 移除前會先開對話框，列出每個 agent 的名稱和主機。只會移除已停止的 agent；連不到的
 可能自己恢復，所以會留著，這段期間又啟動的也會保留。右側開著的 agent 若移除了，也會一併關閉。
 
@@ -1400,7 +1439,7 @@ agent 要重新啟動一次。Tendyard 自己的聊天介面也有針對它所�
 | 那一列顯示 **Update failed** | 檢查或下載新版時出錯，或新版無法以這個實例的設定啟動 | 滑鼠移上去，或開啟 **Update Tendyard…** 查看錯誤，再試一次。實例會保留原本的程式（見[從 hub 更新](#從-hub-更新)） |
 | hub 無法啟動：`instances.json was written by Tendyard 5.16 or older`（或它的其他檔案，或 `hub.db … written by Tendyard 5.17`） | 目錄裡有資料庫之前的 hub 的檔案，這個 hub 不匯入它們 | 先用 Tendyard 5.24 在那裡啟動一次讓它匯入，再換成這個 hub（見[儲存、備份與降版](#儲存備份與降版)）；或把檔案移到一旁，從空的狀態開始 |
 | hub 無法啟動：`hub.db … of a newer hub` | 資料庫是較新的 hub 寫的 | 改用較新的 hub（見[儲存、備份與降版](#儲存備份與降版)） |
-| 總覽顯示 hub 的資料庫沒有備份 | 快照失敗：錯誤訊息會說明原因，例如磁碟滿了，或 hub 無法寫入 `--backup-dir` | 清出空間或修正目錄；hub 會在一小時內重試，快照成功後這行就會消失 |
+| 收件匣顯示 hub 的資料庫沒有備份 | 快照失敗：錯誤訊息會說明原因，例如磁碟滿了，或 hub 無法寫入 `--backup-dir` | 清出空間或修正目錄；hub 會在一小時內重試，快照成功後這行就會消失 |
 | hub 無法啟動：`needs a migration from schema … its copy before it failed, so it isn't migrated` | 新版本會變更 schema，但遷移前的資料庫副本無法寫入備份目錄 | 修正目錄（空間、權限、`--backup-dir`）後再啟動；`--backup-interval 0` 則不留副本直接遷移 |
 | `agentapi hub restore` 顯示資料庫 `is in use by another hub: stop the hub first` | hub 正在執行 | 停掉 hub（`systemctl --user stop agentapi-hub`），還原後再啟動 |
 | hub 無法啟動：`hub.db is in use by another hub`（或 `<name>.db`） | 另一個 hub 正在用同一個 `--state` | 停掉另一個 hub，或給這個 hub 自己的 `--state`，例如 `--state ~/.agentapi/hub/test.json` |
@@ -1549,7 +1588,7 @@ Tendyard 也拿到原樣的 `{ip}`，由它們自己填入。`join` 透過登記
 
 | 端點 | 說明 |
 | --- | --- |
-| `POST /hooks` | Tendyard 的 webhook 事件；以主機的金鑰簽章（hub 仍接受時，也可以用共用 secret），不需要登入。`insights.batch` 的回應是 `{"enabled"}`，表示 hub 有沒有收下它的[使用情形](#使用情形)；`tasks.batch` 也一樣，表示有沒有收下[任務卡片](#任務) |
+| `POST /hooks` | Tendyard 的 webhook 事件；以主機的金鑰簽章（hub 仍接受時，也可以用共用 secret），不需要登入。`insights.batch` 的回應是 `{"enabled"}`，表示 hub 有沒有收下它的[使用情形](#使用情形)；`tasks.batch` 也一樣，表示有沒有收下[任務卡片](#任務)。`git.repos` 會取代這個實例之前回報的 [git repo](#git-repo)；hub 還不認識這個實例時回 404 |
 | `POST /api/machines/enroll` | `{"code", "machine", "public_key"}` 用加入碼換取主機金鑰：hub 回應自己的 `public_key` 和金鑰的 `fingerprint`，兩端各自推導出金鑰（`agentapi hub join --code`）。不需要登入；加入碼不存在、已用過、已過期或屬於別台主機時回 403 |
 | `POST /api/machines/rotate` | `{"machine", "public_key"}`，以主機目前的金鑰簽章，換一把新的，回應和 `enroll` 相同（`agentapi hub rotate`） |
 | `GET /api/machines` | [主機](#主機)：`{"machines": [{"name", "state", "fingerprint", "issued_at", "revoked_at", "last_used", "usage_reported_at"}], "shared_secret"}`，`state` 是 `own_key`、`shared_secret` 或 `revoked`；`shared_secret` 是 `accepted`、`refused` 或 `none`（沒有 `--secret` 的 hub） |
@@ -1595,7 +1634,9 @@ Tendyard 也拿到原樣的 `{ip}`，由它們自己填入。`join` 透過登記
 | `POST /api/tasks/{id}/review` | `{"verdict", "note"}`，`verdict` 是 `accepted`、`redo` 或 `abandoned`，`""` 則取消評價；備註最多 2,000 個字元。回應卡片 |
 | `DELETE /api/tasks/{id}` | 清空卡片；回應剩下的內容，含 `deleted_at` |
 | `PUT /api/tasks/settings` | `{"enabled"}` 決定 hub 是否保留新的卡片，`{"agents"}` 決定 [agent 能不能查詢](#讓-agent-查詢任務)；沒給的維持不變。回應 `{"enabled", "agents", "time"}` |
-| `POST /api/agents/query` | [`agentapi mcp`](cli.zh-TW.md#agentapi-mcp) 的查詢：`{"machine", "tool"}`，`tool` 是 `search_tasks`（`query`、`status`、`offset`）、`get_task`（`id`）或 `list_agents`，以主機自己的金鑰簽章，不需要登入。回應多張卡片、一張卡片或 `{"agents"}`；簽章錯誤回 401，使用共用 secret 或不開放 agent 查詢時回 403，已刪除的卡片回 410 |
+| `GET /api/tasks/similar?text=` | 做過類似 `text` 的每個實例，各列出最相似的一個[任務](#任務)：`{"tasks": [{"id", "instance", "prompt", "score"}]}`，`score` 是它含有多少 `text` 的用詞，少見的詞比重較高，從 0 到 1；最相似的在前 |
+| `GET /api/repos` | 各主機的 [git repo](#git-repo)，最近使用的在前：`{"repos": [{"name", "host", "path", "branch", "used_at", "machine", "instances"}]}`，`instances` 是有它的實例 ID |
+| `POST /api/agents/query` | [`agentapi mcp`](cli.zh-TW.md#agentapi-mcp) 的查詢：`{"machine", "tool"}`，`tool` 是 `search_tasks`（`query`、`status`、`offset`）、`get_task`（`id`）或 `list_agents`（`repo`），以主機自己的金鑰簽章，不需要登入。回應多張卡片、一張卡片或 `{"agents"}`；簽章錯誤回 401，使用共用 secret 或不開放 agent 查詢時回 403，已刪除的卡片回 410 |
 | `GET /api/usage/machines` | 每台主機的 launcher 最近一次的回報（見[花費](#花費)）：`{"machines": [{"machine", "reported_at", "scopes": [{"scope", "agent", "directory", "outside", "day_usd", "week_usd", "day_tokens", "week_tokens"}, …]}, …]}`，只列最近 15 分鐘內回報、且最近 7 天有花費或 token 的 scope；`outside` 表示從沒有 Tendyard 實例回報過的 scope |
 | `POST /api/usage/report` | launcher 的用量回報，用它的主機自己的金鑰簽章（不接受共用密鑰），不需要登入：`{"machine", "scopes": [{"scope", "agent", "directory", "day_usd", "week_usd", "day_tokens", "week_tokens", "hours", "days"}, …]}`，`hours` 和摘要的 `spend.hours` 相同（48 個），`days` 和 `GET /spend/history` 的相同。hub 以 `from` 要求時，scope 的 `days` 會附上 `days_from`。回傳 `{"backfill": [{"scope", "from", "before"}, …], "refused": [scope, …]}`：hub 想要 `before` 之前那些日子的 scope（有 `from` 時，是從它開始那些小時的日子：hub 漏掉的小時），以及 hub 記在其他主機下的 scope。簽章不是所指主機的回 401，共用密鑰回 403，重送的副本回 409 |
 | `GET /api/push` | hub 的[推播](#推播)金鑰，瀏覽器以它訂閱：`{"public_key"}`（VAPID，base64url） |
@@ -1652,7 +1693,7 @@ hub 寫入中取得的一致副本（SQLite 的 `VACUUM INTO`），要嘛完整�
 hub 也會先把原本的資料庫複製成 `hub-<UTC 時間>-before-v<N>.db`（`N` 是新的 schema），複製失敗就不啟動，
 除非備份已關閉。輪替永遠不會刪除這些副本，每次變更 schema 的升級留一份；舊的請手動刪除。
 快照失敗（磁碟滿了、hub 無法寫入目錄）時會記錄在 log，一分鐘後重試，間隔每次加倍、最長一小時；在成功之前，
-總覽會顯示資料庫沒有備份，以及原因。要撐過硬碟故障，請把 `backups` 目錄複製到別台機器。
+收件匣會顯示資料庫沒有備份，以及原因。要撐過硬碟故障，請把 `backups` 目錄複製到別台機器。
 
 **還原**快照時先停掉 hub：
 

@@ -48,7 +48,7 @@ type hubEvents struct {
 	// Limits, Usage and Activity say that the accounts' limits, the usage
 	// history (or the launchers' figures) and the activity changed: at
 	// first, then at most every 10 s, 30 s and a minute, and on each hour.
-	// The overview's cards read them again; a hub before 6.2 sends none,
+	// The Usage page's cards read them again; a hub before 6.2 sends none,
 	// and the cards read them on a timer.
 	Limits   changedEvent `json:"limits"`
 	Usage    changedEvent `json:"usage"`
@@ -72,7 +72,7 @@ type hubEvents struct {
 // instance, with the instance, removed, with its ID, or favorites, with
 // all of them; with the dispatch, its machines and jobs (dispatch) at
 // first and after each change; with backups, how they go (backup) at
-// first and after each snapshot; that the overview's limits, usage and
+// first and after each snapshot; that the Usage page's limits, usage and
 // activity changed (limits, usage, activity), the drift (drift) and
 // whether the hub takes insights (insights) and keeps task cards (tasks),
 // at first and as they change (live.go).
@@ -142,7 +142,7 @@ func (h *Hub) streamEvents(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	// The overview's topics; their first events say that the hub sends
+	// The Usage page's topics; their first events say that the hub sends
 	// them (a page reads on a timer without), and have a page that
 	// reconnects read again what it missed. A page before 6.2 doesn't
 	// listen for them.
