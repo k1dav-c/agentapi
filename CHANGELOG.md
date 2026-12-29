@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v6.10.1
 
 ### Fixes
 
