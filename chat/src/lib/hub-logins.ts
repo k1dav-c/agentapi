@@ -4,8 +4,9 @@
 // The hub never answers a token.
 
 import type {HubWire} from "./hub";
+import {hubCall} from "./hub-api";
 import {hubLimits} from "./hub-schema";
-import {call, jsonInit, type Fetcher} from "./http";
+import {jsonInit, type Fetcher} from "./http";
 
 export type HubLogin = HubWire["LoginView"];
 export type LoginAgent = HubLogin["agent"];
@@ -15,22 +16,21 @@ export type LoginChange = HubWire["LoginChange"];
 export const maxLogins = hubLimits.max_logins;
 export const maxLoginName = hubLimits.max_login_name;
 
-const words = {unanswered: "The hub didn't answer.", refused: (status: number) => `The hub answered ${status}.`};
-const session: RequestInit = {credentials: "same-origin", cache: "no-store"};
+const fresh: RequestInit = {cache: "no-store"};
 
-export async function fetchLogins(root: string, fetcher: Fetcher = fetch): Promise<HubLogin[]> {
-  const body = (await (await call(fetcher, `${root}/api/logins`, session, words)).json()) as Partial<HubWire["LoginsBody"]>;
+export async function fetchLogins(root: string, fetcher?: Fetcher): Promise<HubLogin[]> {
+  const body = (await (await hubCall(root, fetcher)("/api/logins", fresh)).json()) as Partial<HubWire["LoginsBody"]>;
   return Array.isArray(body.logins) ? body.logins : [];
 }
 
 // saveLogin changes the login id, or adds one without it.
-export async function saveLogin(root: string, id: string | undefined, change: LoginChange, fetcher: Fetcher = fetch): Promise<HubLogin> {
-  const url = id ? `${root}/api/logins/${encodeURIComponent(id)}` : `${root}/api/logins`;
-  return (await (await call(fetcher, url, {...session, ...jsonInit(id ? "PUT" : "POST", change)}, words)).json()) as HubLogin;
+export async function saveLogin(root: string, id: string | undefined, change: LoginChange, fetcher?: Fetcher): Promise<HubLogin> {
+  const path = id ? `/api/logins/${encodeURIComponent(id)}` : "/api/logins";
+  return (await (await hubCall(root, fetcher)(path, {...fresh, ...jsonInit(id ? "PUT" : "POST", change)})).json()) as HubLogin;
 }
 
-export async function deleteLogin(root: string, id: string, fetcher: Fetcher = fetch): Promise<void> {
-  await call(fetcher, `${root}/api/logins/${encodeURIComponent(id)}`, {...session, method: "DELETE"}, words);
+export async function deleteLogin(root: string, id: string, fetcher?: Fetcher): Promise<void> {
+  await hubCall(root, fetcher)(`/api/logins/${encodeURIComponent(id)}`, {...fresh, method: "DELETE"});
 }
 
 const day = 24 * 60 * 60_000;

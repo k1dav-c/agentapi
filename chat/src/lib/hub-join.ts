@@ -4,6 +4,8 @@
 // there.
 
 import type {HubWire} from "./hub";
+import {hubCall} from "./hub-api";
+import {jsonInit, type Fetcher} from "./http";
 
 // JoinURL is a URL machines join the hub by, with the interface of its
 // address on the hub's machine; none for the address the hub binds.
@@ -16,9 +18,8 @@ export type JoinInfo = Pick<HubWire["JoinInfo"], "urls">;
 
 // fetchJoinInfo asks the hub where machines reach it, each time the page
 // shows the steps.
-export async function fetchJoinInfo(root: string, fetcher: typeof fetch = fetch): Promise<JoinInfo> {
-  const response = await fetcher(`${root}/api/join`, {credentials: "same-origin", cache: "no-store"});
-  if (!response.ok) throw new Error(`The hub answered ${response.status}.`);
+export async function fetchJoinInfo(root: string, fetcher?: Fetcher): Promise<JoinInfo> {
+  const response = await hubCall(root, fetcher)("/api/join", {cache: "no-store"});
   const body = (await response.json()) as {urls?: unknown};
   const urls = Array.isArray(body.urls) ? body.urls.filter((u): u is JoinURL => typeof u?.url === "string" && u.url !== "") : [];
   return {urls};
@@ -29,15 +30,8 @@ export async function fetchJoinInfo(root: string, fetcher: typeof fetch = fetch)
 export type JoinCode = HubWire["JoinCodeBody"];
 
 // newJoinCode has the hub make a join code, for machine alone when set.
-export async function newJoinCode(root: string, machine?: string, fetcher: typeof fetch = fetch): Promise<JoinCode> {
-  const response = await fetcher(`${root}/api/machines/join-codes`, {
-    method: "POST",
-    credentials: "same-origin",
-    cache: "no-store",
-    headers: {"Content-Type": "application/json"},
-    body: JSON.stringify(machine ? {machine} : {}),
-  });
-  if (!response.ok) throw new Error(`The hub answered ${response.status}.`);
+export async function newJoinCode(root: string, machine?: string, fetcher?: Fetcher): Promise<JoinCode> {
+  const response = await hubCall(root, fetcher)("/api/machines/join-codes", {...jsonInit("POST", machine ? {machine} : {}), cache: "no-store"});
   const body = (await response.json()) as Partial<JoinCode>;
   if (typeof body.code !== "string" || body.code === "") throw new Error("The hub made no join code.");
   return {code: body.code, machine: body.machine, expires_at: String(body.expires_at ?? "")};

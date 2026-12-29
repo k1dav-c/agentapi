@@ -29,8 +29,8 @@ describe("fetchJoinInfo", () => {
     expect(asked).toBe("http://hub:3290/api/join");
   });
 
-  test("an error, when the hub refuses", async () => {
-    await expect(fetchJoinInfo("", answer(401, {error: "sign in to the hub"}))).rejects.toThrow("401");
+  test("the hub's reason, when it refuses", async () => {
+    await expect(fetchJoinInfo("", answer(401, {error: "sign in to the hub"}))).rejects.toThrow("sign in to the hub");
   });
 });
 
@@ -46,7 +46,7 @@ describe("newJoinCode", () => {
     expect(asked?.body).toBe(JSON.stringify({machine: "dev-1"}));
   });
 
-  test("an error, when the hub refuses", async () => {
+  test("an error, when the hub refuses without saying why", async () => {
     const fetcher = (async () => new Response("{}", {status: 401})) as unknown as typeof fetch;
     await expect(newJoinCode("", undefined, fetcher)).rejects.toThrow("401");
   });

@@ -5,14 +5,15 @@
 // machine's By machine row, so each scope still counts once.
 
 import type {HubWire} from "./hub";
+import {hubCall} from "./hub-api";
+import type {Fetcher} from "./http";
 
 export type MachineUsage = HubWire["MachineUsage"];
 export type MachineUsageScope = HubWire["MachineUsageScope"];
 
 // fetchMachineUsage reads the launchers' reports.
-export async function fetchMachineUsage(root: string, fetcher: typeof fetch = fetch): Promise<MachineUsage[]> {
-  const response = await fetcher(`${root}/api/usage/machines`, {credentials: "same-origin", cache: "no-store"});
-  if (!response.ok) throw new Error(`The hub answered ${response.status}.`);
+export async function fetchMachineUsage(root: string, fetcher?: Fetcher): Promise<MachineUsage[]> {
+  const response = await hubCall(root, fetcher)("/api/usage/machines", {cache: "no-store"});
   const body = (await response.json()) as Partial<HubWire["MachineUsageBody"]>;
   return Array.isArray(body.machines) ? body.machines : [];
 }
