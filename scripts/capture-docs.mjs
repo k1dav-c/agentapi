@@ -540,7 +540,6 @@ try {
     const files = await openPage(browser, demo.base);
     const fileButton = name => files.getByRole('button', {name: `Open file: ${name}`, exact: true}).last();
     const dialog = files.getByRole('dialog').last();
-    const fileTab = name => dialog.getByRole('tablist', {name: 'Open files'}).getByRole('tab', {name: new RegExp(`^${name.replace(/[.]/g, '\\.')}\\b`)});
     // The PDF's preview, zoomed out from the viewer's width so its first page shows whole.
     await fileButton('docs/release-1.1.0.pdf').click();
     await dialog.getByRole('tab', {name: 'Preview', exact: true}).click();
@@ -548,35 +547,10 @@ try {
     for (let i = 0; i < 2; i++) await dialog.getByRole('button', {name: 'Zoom out'}).click();
     await files.waitForTimeout(1500);
     await elementShot(files, dialog, 'file-pdf.png');
-    // Tabs: the PDF kept, styles.css pinned, README.md kept, and docs/README.md in the preview tab,
-    // the two READMEs told apart by their directories.
-    await fileTab('release-1.1.0.pdf').dblclick();
     await files.keyboard.press('Escape');
-    await fileButton('styles.css').click();
-    await dialog.getByRole('button', {name: 'Pin styles.css'}).click();
-    await files.keyboard.press('Escape');
-    await fileButton('README.md').click();
-    await fileTab('README.md').first().dblclick();
-    await files.keyboard.press('Escape');
-    await fileButton('docs/README.md').click();
-    const previewTab = dialog.getByRole('tab', {name: 'README.md (docs), preview', exact: true});
-    await previewTab.waitFor();
-    await files.waitForTimeout(800);
-    // The preview tab's menu, from the keyboard, so it opens below the tab.
-    await previewTab.focus();
-    await files.keyboard.press('Shift+F10');
-    const tabMenu = files.getByRole('menu');
-    await tabMenu.getByRole('menuitem', {name: 'Keep open'}).waitFor();
-    await settle(files);
-    const dialogBox = await dialog.boundingBox();
-    const menuBox = await tabMenu.boundingBox();
-    await save(files, 'file-tabs.png', {clip: {x: dialogBox.x, y: dialogBox.y, width: dialogBox.width,
-      height: Math.min(dialogBox.height, menuBox.y + menuBox.height + 40 - dialogBox.y)}});
-    await files.keyboard.press('Escape');
-    await tabMenu.waitFor({state: 'detached'});
     // Notes on the changes to README.md: one on its new opening line, and one being written on its
     // Deploy section, with the notes panel open.
-    await dialog.getByRole('tab', {name: 'README.md (.)', exact: true}).click();
+    await fileButton('README.md').click();
     await dialog.getByRole('tab', {name: 'Diff', exact: true}).click();
     const noteLine = n => dialog.locator(`[data-note-line="${n}"]`).first();
     const noteBox = dialog.getByPlaceholder('What should the agent change here?');

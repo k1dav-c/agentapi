@@ -639,7 +639,6 @@ const chatUse = [
   ['file.open', {variant: 'diff'}, 5.5, 0.2],
   ['file.open', {variant: 'image'}, 0.9, 0.3],
   ['file.open', {variant: 'pdf'}, 0.25, 0.3],
-  ['file.tab_close', {}, 3.5, 0.05],
   ['preview.open', {variant: 'html'}, 1.1, 0.2],
   ['preview.open', {variant: 'mermaid'}, 0.5, 0.3],
   ['changes.open', {}, 4.5, 0.25],

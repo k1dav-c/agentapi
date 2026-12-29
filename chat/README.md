@@ -127,8 +127,8 @@ the hub above.
   `message-list/` the transcript; `hub-view.tsx` with `hub/` the hub's page.
 - `session-settings.tsx` is the composer's permission mode, model and effort menus; the model menu
   lists the agent's accounts when it has more than one (`lib/session-settings.ts`).
-- `file-viewer.tsx` holds the file viewer's state and opens `file-viewer-dialog.tsx`: its tabs
-  (`file-tabs.tsx`, `lib/file-tabs.ts`), the PDF preview (`pdf-preview.tsx`, `lib/pdf.ts`) and
+- `file-viewer.tsx` holds the file the viewer shows and opens `file-viewer-dialog.tsx`: the PDF
+  preview (`pdf-preview.tsx`, `lib/pdf.ts`) and
   notes on a file's lines (`line-notes.tsx`, `review-notes.tsx`, `lib/review-notes.ts`), which go
   to the agent as one message. `explorer.tsx` is the Explorer; its Changes tab is
   `git-changes.tsx` with `lib/git-changes.ts`.
@@ -164,8 +164,7 @@ immediately, then fetches changes; saves write only changed messages. Caches exp
 without use or past 10,000 records, and beyond 100 servers or 50,000 records in all, the least
 recently used go; a hub opens each instance as a server of its own.
 
-Drafts, failed messages, dismissed notices, the file viewer's tabs and notes on the changes stay
-in localStorage. If the chat crashes, the error
+Drafts, failed messages, dismissed notices and notes on the changes stay in localStorage. If the chat crashes, the error
 screen shows the error and offers to clear that server's cached conversation and reload.
 
 <a id="interface-screenshots"></a>

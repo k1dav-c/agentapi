@@ -151,7 +151,6 @@ device scale factor of 1.
 | [mermaid-preview.png](mermaid-preview.png) | A message's mermaid block opened in its preview, fitted to the window |
 | [file-diff.png](file-diff.png) | The uncommitted changes to `README.md` |
 | [file-pdf.png](file-pdf.png) | The preview of a PDF, `docs/release-1.1.0.pdf`, zoomed out to show its first page |
-| [file-tabs.png](file-tabs.png) | The file viewer's tabs: `styles.css` pinned, `README.md` kept, `docs/README.md` in the preview tab in italics, the two READMEs told apart by their directories, and the preview tab's menu |
 | [file-notes.png](file-notes.png) | Notes on the changes to `README.md`: one saved on line 3, one being written on lines 20-22, and the notes panel |
 | [notes-dock.png](notes-dock.png) | The card above the composer while two notes wait, with Review and Send notes |
 | [account-menu.png](account-menu.png) | Claude Code's model menu with its Account section: `default` chosen, `personal` not signed in and `work` limited until its usage limit resets |
