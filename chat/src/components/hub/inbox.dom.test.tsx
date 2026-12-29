@@ -247,4 +247,41 @@ describe("Assign", () => {
     await settle();
     expect(sent(calls).map(([method, path]) => `${method} ${path}`)).toEqual(["DELETE /i/c/messages", "POST /i/c/message"]);
   });
+
+  test("a repository named finds the agent that has it, and tells it where, unless told not to", async () => {
+    const calls = routeFetch({
+      "GET /api/repos": () => json({repos: [{name: "acme/feed", path: "/w/feed", instances: ["c"]}]}),
+      [`GET ${at("c", "/settings")}`]: settings("ask"),
+      [`POST ${at("c", "/message")}`]: () => json({ok: true, queued: false}),
+    });
+    view = await mount(box());
+    await settle();
+    const post = async (untick: boolean) => {
+      await type(view!.container.querySelector("textarea")!, "Speed up the feed");
+      await settle();
+      const told = view!.container.querySelector("[data-assign-clone]")!;
+      expect(told.textContent).toBe("Tell it where acme/feed is: /w/feed");
+      if (untick) await click(told.querySelector("input"));
+      await click(button(view!.container, "Send"));
+      await settle();
+    };
+    await post(false);
+    await post(true);
+    expect(sent(calls).map(([, , body]) => (body as {content: string}).content)).toEqual(["Speed up the feed\n\nThe repository acme/feed is at /w/feed.", "Speed up the feed"]);
+  });
+
+  test("a task that names nothing goes to the agent that did something like it", async () => {
+    routeFetch({
+      "GET /api/repos": () => json({repos: []}),
+      "GET /api/tasks/similar": () => json({tasks: [{id: "t1", instance: "c", prompt: "Fix the RSS dates", score: 0.6}]}),
+      [`GET ${at("c", "/settings")}`]: settings("ask"),
+    });
+    view = await mount(box());
+    await type(view.container.querySelector("textarea")!, "The RSS dates are off");
+    expect(view.container.querySelector("[data-assign-target]")).toBeNull();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 600)));
+    await settle();
+    expect(view.container.querySelector("[data-assign-target]")!.textContent).toMatch(/^Claude Code on m2 · Idle.* · worked on “Fix the RSS dates”/);
+    await type(view.container.querySelector("textarea")!, "");
+  });
 });

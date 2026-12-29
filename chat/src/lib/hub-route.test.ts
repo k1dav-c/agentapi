@@ -23,8 +23,6 @@ describe("routeOf", () => {
     // The Inbox was a page of its own on a phone until v6.7.
     expect(routeOf({hub: "inbox"}, "")).toEqual({agent: undefined});
     // A bookmark, and an address that doesn't decode.
-    // The Inbox was a page of its own on a phone until v6.7.
-    expect(routeOf({hub: "inbox"}, "")).toEqual({agent: undefined});
     expect(routeOf(null, "#a")).toEqual({agent: "a"});
     expect(routeOf(null, "#%E0")).toEqual({agent: "%E0"});
   });

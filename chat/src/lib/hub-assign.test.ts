@@ -1,5 +1,5 @@
 import {describe, expect, test} from "bun:test";
-import {namedProject, projectsOf} from "./hub-assign";
+import {cloneFor, namedProject, namedRepo, projectsOf, suggested, type Repo, type SimilarTask} from "./hub-assign";
 import {hubInstance, summary} from "./hub-fixtures";
 import type {HubInstance} from "./hub";
 
@@ -53,5 +53,48 @@ describe("namedProject", () => {
   test("not a part of another word", () => {
     expect(named("make users happy")).toBeUndefined();
     expect(named("the application")).toBeUndefined();
+  });
+});
+
+describe("git repositories", () => {
+  const repo = (name: string, path: string, ...instances: string[]): Repo => ({name, path, instances});
+  const repos = [repo("acme/api", "/w/api-2", "a", "b"), repo("acme/api", "/w/api", "a", "b"), repo("acme/api-docs", "/w/docs", "c"), repo("acme/api", "/srv/api", "gone")];
+  const agents = [agent("a", {group: "Shop", changed_at: "2026-12-28T09:00:00Z"}), agent("b", {group: "Shop", cwd: "/w/api/cmd"}), agent("c", {group: "Blog"})];
+
+  test("one is a project of the agents that have it, the one working in it first", () => {
+    const projects = projectsOf(agents, {repos});
+    expect(projects.map(({key, agents}) => [key, agents.map(({id}) => id)])).toEqual([
+      ["group Blog", ["c"]],
+      ["group Shop", ["a", "b"]],
+      ["repo acme/api", ["b", "a"]],
+      ["repo acme/api-docs", ["c"]],
+    ]);
+  });
+
+  test("the clone an agent works in, else the last used", () => {
+    expect(cloneFor(repos, "acme/api", agents[1])).toEqual({path: "/w/api", inside: true});
+    expect(cloneFor(repos, "acme/api", agents[0])).toEqual({path: "/w/api-2", inside: false});
+    expect(cloneFor(repos, "acme/api", agents[2])).toBeUndefined();
+  });
+
+  test("a task names one with its owner or without", () => {
+    expect(namedRepo("fix ACME/api please", repos)).toEqual({name: "acme/api", whole: true});
+    expect(namedRepo("修api-docs的連結", repos)).toEqual({name: "acme/api-docs", whole: false});
+    expect(namedRepo("rapid fixes", repos)).toBeUndefined();
+  });
+
+  test("the owner and name go before a group, the name alone after; a group's agents with it first", () => {
+    const pick = (text: string, similar: SimilarTask[] = []) => {
+      const named = namedRepo(text, repos);
+      const project = suggested(text, projectsOf(agents, {repos, named: named?.name, similar}), named, similar);
+      return project && [project.key, project.agents[0].id];
+    };
+    expect(pick("shop: fix acme/api")).toEqual(["repo acme/api", "b"]);
+    expect(pick("shop: fix the api")).toEqual(["group Shop", "b"]);
+    expect(pick("fix the api")).toEqual(["repo acme/api", "b"]);
+    expect(pick("fix the feed")).toBeUndefined();
+    const did = (instance: string, score: number): SimilarTask => ({id: instance, instance, prompt: "p", score});
+    expect(pick("fix the feed", [did("gone", 1), did("c", 0.5)])).toEqual(["group Blog", "c"]);
+    expect(pick("shop: the cart", [did("b", 0.5)])).toEqual(["group Shop", "b"]);
   });
 });

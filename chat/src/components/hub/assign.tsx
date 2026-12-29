@@ -9,7 +9,7 @@ import {createChatAPI, type AgentSettings} from "@/lib/chat-api";
 import {getErrorMessage} from "@/lib/error-utils";
 import {formatAge} from "@/lib/format";
 import {displayName, instanceState, stateLabel, type HubInstance} from "@/lib/hub";
-import {namedProject, projectsOf} from "@/lib/hub-assign";
+import {cloneFor, fetchRepos, fetchSimilar, namedRepo, projectsOf, suggested, withClone, type Project, type Repo, type SimilarTask} from "@/lib/hub-assign";
 import {insightsAgent, noteToastError} from "@/lib/hub-insights";
 import {changedAt} from "@/lib/hub-order";
 import {useHubSetting} from "@/lib/hub-settings";
@@ -27,8 +27,14 @@ let draft = "";
 const selectClass =
   "h-9 min-w-0 max-w-full rounded-lg border bg-background px-2 text-base outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40 sm:text-sm";
 
+// REPOS_EVERY_MS is how often the repositories are read again, and
+// SIMILAR_AFTER_MS how long typing rests before earlier tasks are asked for.
+const REPOS_EVERY_MS = 60_000;
+const SIMILAR_AFTER_MS = 500;
+
 // Assign hands a task to an agent without looking for one: type it, and the
-// project it names (or the last one picked) has an idle agent suggested.
+// project or git repository it names (or else that of an agent that did
+// something like it, or the last one picked) has an idle agent suggested.
 // Which one, on what machine and what it may do is shown before anything is
 // sent, and another can be picked.
 export function Assign({root, instances, onOpen, className}: {root: string; instances: HubInstance[]; onOpen: (id: string) => void; className?: string}) {
@@ -38,14 +44,26 @@ export function Assign({root, instances, onOpen, className}: {root: string; inst
   // Picked by hand for this task, over what is suggested.
   const [picked, setPicked] = useState<{project?: string; agent?: string}>({});
   const [fresh, setFresh] = useState(false);
+  // The repository whose place isn't told for this task.
+  const [untold, setUntold] = useState<string>();
   const [sending, setSending] = useState(false);
   const label = useId();
-  const projects = projectsOf(instances);
   const typed = text.trim() !== "";
+  const repos = useRepos(root);
+  const similar = useSimilar(root, text.trim());
+  const named = namedRepo(text, repos);
+  const projects = projectsOf(instances, {repos, named: named?.name, similar});
   const project =
-    projects.find(({key}) => key === picked.project) ?? namedProject(text, projects) ?? projects.find(({key}) => key === last) ?? (projects.length === 1 ? projects[0] : undefined);
+    projects.find(({key}) => key === picked.project) ??
+    suggested(text, projects, named, similar) ??
+    projects.find(({key}) => key === last) ??
+    (projects.length === 1 ? projects[0] : undefined);
   const agent = project?.agents.find(({id}) => id === picked.agent) ?? project?.agents[0];
   const settings = useAgentSettings(root, typed ? agent?.id : undefined);
+  // Where the repository is there, for the agent that doesn't work in it.
+  const repo = project?.repo ?? named?.name;
+  const clone = agent && repo ? cloneFor(repos, repo, agent) : undefined;
+  const where = repo && clone && !clone.inside ? {repo, path: clone.path} : undefined;
   const busy = !!agent && instanceState(agent) === "working";
   const startNew = fresh && !busy;
   if (projects.length === 0) return null;
@@ -60,11 +78,12 @@ export function Assign({root, instances, onOpen, className}: {root: string; inst
     const variant = startNew ? "new" : "same";
     try {
       if (startNew) await api.deleteMessages();
-      const {queued} = await api.sendMessage(text.trim());
+      const {queued} = await api.sendMessage(where && untold !== where.repo ? withClone(text.trim(), where.repo, where.path) : text.trim());
       track("hub.assign", {agent: insightsAgent(agent.agent_type), variant, result: "done"});
       setText("");
       setPicked({});
       setFresh(false);
+      setUntold(undefined);
       setLast(project.key);
       toast.success(queued ? `Queued for ${name}` : `Sent to ${name}`, {
         description: `${agentName(agent)}${agent.hostname ? ` on ${agent.hostname}` : ""}`,
@@ -101,7 +120,7 @@ export function Assign({root, instances, onOpen, className}: {root: string; inst
       />
       {!typed && (
         <div className="mt-2 flex items-center gap-2">
-          <p className="min-w-0 flex-1 px-1.5 text-xs text-muted-foreground">Name a project, and one of its agents is picked. You see which before it goes.</p>
+          <p className="min-w-0 flex-1 px-1.5 text-xs text-muted-foreground">Name a project or a git repository, and one of its agents is picked. You see which before it goes.</p>
           <Button type="submit" size="sm" className="h-9" disabled>
             <Send className="size-3.5" aria-hidden="true" />
             Send
@@ -113,11 +132,12 @@ export function Assign({root, instances, onOpen, className}: {root: string; inst
           <div className="flex flex-wrap items-center gap-2">
             <select aria-label="Project" value={project?.key ?? ""} disabled={sending} onChange={(event) => setPicked({project: event.target.value})} className={selectClass}>
               {!project && <option value="">Pick a project</option>}
-              {projects.map(({key, label}) => (
-                <option key={key} value={key}>
-                  {label}
-                </option>
-              ))}
+              <ProjectOptions projects={projects.filter(({repo}) => !repo)} />
+              {projects.some(({repo}) => repo) && (
+                <optgroup label="Git repositories">
+                  <ProjectOptions projects={projects.filter(({repo}) => repo)} />
+                </optgroup>
+              )}
             </select>
             {project && agent && (
               <select aria-label="Agent" value={agent.id} disabled={sending} onChange={(event) => setPicked({project: project.key, agent: event.target.value})} className={selectClass}>
@@ -134,7 +154,15 @@ export function Assign({root, instances, onOpen, className}: {root: string; inst
               {sending ? "Sending…" : busy ? "Queue" : "Send"}
             </Button>
           </div>
-          {agent && <Target agent={agent} settings={settings} />}
+          {agent && <Target agent={agent} settings={settings} did={similar.find(({instance}) => instance === agent.id)?.prompt} />}
+          {where && (
+            <label className="flex w-fit max-w-full items-start gap-2 text-xs text-muted-foreground" data-assign-clone>
+              <input type="checkbox" checked={untold !== where.repo} disabled={sending} onChange={(event) => setUntold(event.target.checked ? undefined : where.repo)} className="size-4 shrink-0 accent-foreground" />
+              <span className="min-w-0 break-words">
+                Tell it where {where.repo} is: <span className="font-mono">{where.path}</span>
+              </span>
+            </label>
+          )}
           {agent && (
             <label className={cn("flex w-fit items-center gap-2 text-xs text-muted-foreground", busy && "opacity-60")}>
               <input type="checkbox" checked={startNew} disabled={busy || sending} onChange={(event) => setFresh(event.target.checked)} className="size-4 accent-foreground" />
@@ -148,18 +176,19 @@ export function Assign({root, instances, onOpen, className}: {root: string; inst
 }
 
 // Target says who gets the task before it is sent: the agent, how long it
-// has been in its state, its last task, and what it may do without asking.
-function Target({agent, settings}: {agent: HubInstance; settings?: AgentSettings | null}) {
+// has been in its state, the task like this one it did or else its last,
+// and what it may do without asking.
+function Target({agent, settings, did}: {agent: HubInstance; settings?: AgentSettings | null; did?: string}) {
   const state = stateLabel(agent);
   const ago = useHubTime((now) => formatAge(changedAt(agent), now));
-  const title = agent.summary?.title;
+  const title = did || agent.summary?.title;
   const mode = settings && modeMeta(settings.permission_mode);
   return (
     <p className="px-0.5 text-xs text-muted-foreground" data-assign-target>
       <span className="font-medium text-foreground">{agentName(agent) || "Agent"}</span>
       {agent.hostname && ` on ${agent.hostname}`} · {state}
       {ago && ` ${ago}`}
-      {title && <> · last on “{title.length > 60 ? `${title.slice(0, 60)}…` : title}”</>}
+      {title && <> · {did ? "worked on" : "last on"} “{title.length > 60 ? `${title.slice(0, 60)}…` : title}”</>}
       {mode && (
         <>
           {" · "}
@@ -171,6 +200,54 @@ function Target({agent, settings}: {agent: HubInstance; settings?: AgentSettings
       {settings === null && " · its permission mode isn't known"}
     </p>
   );
+}
+
+const ProjectOptions = ({projects}: {projects: Project[]}) =>
+  projects.map(({key, label}) => (
+    <option key={key} value={key}>
+      {label}
+    </option>
+  ));
+
+// useRepos reads the repositories of the hub's machines, now and then again;
+// none while the hub doesn't say.
+function useRepos(root: string): Repo[] {
+  const [repos, setRepos] = useState<Repo[]>([]);
+  useEffect(() => {
+    let live = true;
+    const read = () =>
+      void fetchRepos(root)
+        .then((next) => live && setRepos(next))
+        .catch(() => {});
+    read();
+    const timer = window.setInterval(read, REPOS_EVERY_MS);
+    return () => {
+      live = false;
+      window.clearInterval(timer);
+    };
+  }, [root]);
+  return repos;
+}
+
+// useSimilar asks for the earlier tasks like text once typing rests; what it
+// said of the text before stays until then.
+function useSimilar(root: string, text: string): SimilarTask[] {
+  const [similar, setSimilar] = useState<SimilarTask[]>([]);
+  useEffect(() => {
+    let live = true;
+    const timer = window.setTimeout(
+      () =>
+        void (text ? fetchSimilar(root, text) : Promise.resolve([]))
+          .then((next) => live && setSimilar(next))
+          .catch(() => live && setSimilar([])),
+      text ? SIMILAR_AFTER_MS : 0,
+    );
+    return () => {
+      live = false;
+      window.clearTimeout(timer);
+    };
+  }, [root, text]);
+  return similar;
 }
 
 // useAgentSettings reads an agent's settings; undefined until it answers,
