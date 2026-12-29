@@ -1,8 +1,9 @@
 "use client";
 
 import {Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type SyntheticEvent} from "react";
-import {Eye, FileDiff, FileQuestion, FileText, GitCompare, ImageOff, MessageSquareText, RefreshCw, X} from "lucide-react";
+import {Check, Copy, Eye, FileDiff, FileQuestion, FileText, GitCompare, ImageOff, MessageSquareText, RefreshCw, X} from "lucide-react";
 import {Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle} from "./ui/dialog";
+import {toast} from "sonner";
 import {Tabs, TabsContent, TabsList, TabsTrigger} from "./ui/tabs";
 import {Button} from "./ui/button";
 import {useChatActions} from "./chat-provider";
@@ -24,6 +25,7 @@ import {highlightCode, languageForPath, type CodeToken} from "@/lib/code-highlig
 import {cn} from "@/lib/utils";
 import {track} from "@/lib/insights";
 import {useLoaded, type Loaded} from "@/lib/use-loaded";
+import {useCopy} from "@/lib/use-copy";
 import {activeTab, type FileTab, type FileTabs} from "@/lib/file-tabs";
 import {formatBytes} from "@/lib/format-size";
 
@@ -188,7 +190,8 @@ function FileViewerBody({
   const noteCount = reviewNotes?.notes.length ?? 0;
 
   // Each tab reads its part when it is first shown.
-  const needsFile = tab === "file" || (tab === "preview" && textPreview);
+  // Copy has the file's text at hand on a preview that is made of it, too.
+  const needsFile = tab === "file" || (tab === "preview" && kind !== "pdf");
   useEffect(() => {
     if (needsFile && file === null) loadFile();
   }, [needsFile, file, loadFile]);
@@ -278,7 +281,7 @@ function FileViewerBody({
       )}
       <div className="flex min-h-0 flex-1">
         <Tabs value={tab} onValueChange={(value) => setTab(value as FileViewerTab)} className={cn("min-h-0 min-w-0 flex-1 gap-0", notesOpen && "max-sm:hidden")}>
-          <div className="shrink-0 border-b px-3 py-2 sm:px-4">
+          <div className="flex shrink-0 items-center gap-2 border-b px-3 py-2 sm:px-4">
             <TabsList className={cn("grid w-full sm:inline-flex sm:w-auto", hasPreview ? "grid-cols-3" : "grid-cols-2")}>
               <TabsTrigger value="file" className="sm:px-4">
                 <FileText />
@@ -295,6 +298,7 @@ function FileViewerBody({
                 Diff
               </TabsTrigger>
             </TabsList>
+            {tab !== "diff" && file?.state === "ready" && !file.data.binary && file.data.content && <CopyFile file={file.data} />}
           </div>
           <TabsContent value="file" className={panelClass}>
             <FilePane
@@ -320,6 +324,32 @@ function FileViewerBody({
         {notesOpen && reviewNotes && <ReviewNotesPanel path={shownPath} onClose={() => setNotesOpen(false)} className="w-full sm:w-80 sm:shrink-0 sm:border-l" />}
       </div>
     </>
+  );
+}
+
+// CopyFile copies the file's whole text, on a preview its source. A diff
+// has a copy button per part instead.
+export function CopyFile({file}: {file: FileContent}) {
+  const {copied, copy} = useCopy();
+  return (
+    <Button
+      type="button"
+      size="sm"
+      variant="outline"
+      className="ml-auto h-9 shrink-0"
+      title={file.truncated ? "Copy the first 1 MiB of the file" : "Copy the file's text"}
+      aria-label={copied ? "Copied the file's text" : "Copy the file's text"}
+      onClick={async () => {
+        if (!(await copy(file.content))) {
+          toast.error("Could not copy the file's text", {description: "Clipboard access may be blocked in this browser context."});
+        } else if (file.truncated) {
+          toast.info("Copied the first 1 MiB", {description: `The file has ${formatBytes(file.size)}.`});
+        }
+      }}
+    >
+      {copied ? <Check /> : <Copy />}
+      <span className="max-sm:sr-only">{copied ? "Copied" : "Copy"}</span>
+    </Button>
   );
 }
 
