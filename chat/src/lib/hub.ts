@@ -6,7 +6,7 @@
 // hub-spend, hub-work and hub-version.
 
 import type {components} from "./api-schema";
-import {parseFavorites, type Favorite} from "./hub-favorites";
+import {parseFavorites} from "./hub-favorites";
 import type {components as hubSchema} from "./hub-schema";
 import type {LoginExpiry} from "./hub-logins";
 
@@ -142,61 +142,6 @@ export function needsYou(instances: Iterable<HubInstance>): number {
   return count;
 }
 
-// HubEventName is an event of the hub's stream (/api/events); the page
-// listens for these, not the heartbeat.
-export type HubEventName = Exclude<keyof HubWire["HubEvents"], "heartbeat">;
-export const hubEventNames = [
-  "instances",
-  "instance",
-  "removed",
-  "favorites",
-  "dispatch",
-  "backup",
-  "limits",
-  "usage",
-  "activity",
-  "drift",
-  "insights",
-  "tasks",
-  "logins",
-] as const satisfies readonly HubEventName[];
-
-// HubTopic is what of the pages' cards a hub's event says changed: the
-// accounts' limits, the usage history and the launchers' figures, the
-// activity, the insights, or the task cards. The cards, and the Tasks page,
-// read it again (useLiveRefresh).
-export type HubTopic = "limits" | "usage" | "activity" | "insights" | "tasks";
-export const hubTopics = ["limits", "usage", "activity", "insights", "tasks"] as const satisfies readonly HubTopic[];
-
-// HubEvent is an event of the stream as the page reads it. The first,
-// instances, also has the hub's own version (hubVersion), which the page
-// compares the instances' with; favorites has all of them, on every change
-// (a hub before 3.5 sends none); dispatch, the issue dispatch's machines
-// and jobs, whole, on every change; backup, how the snapshots of the hub's
-// database go, after each one (a hub that takes none sends none); limits,
-// usage and activity, that what those cards show changed, at first and as
-// it changes; drift, the protocol drift the hub kept, whole (a hub before
-// 6.2 sends none of these four); insights, whether the hub takes insights,
-// at first, after the switch moved and at most every 30 s after new
-// figures (an older hub sends none); tasks, whether the hub keeps task
-// cards, at first and at most every 2 s after one changed or the switch
-// moved (a hub before 6.6 sends none); logins, the login tokens with a last
-// day, whole, at first and as they change (a hub before 6.10 sends none).
-export type HubEvent =
-  | {type: "instances"; instances: HubInstance[]; hubVersion: string}
-  | {type: "instance"; instance: HubInstance}
-  | {type: "removed"; id: string}
-  | {type: "favorites"; favorites: Favorite[]}
-  | {type: "dispatch"; board: DispatchBoard}
-  | {type: "backup"; backup: HubBackup}
-  | {type: "limits"}
-  | {type: "usage"}
-  | {type: "activity"}
-  | {type: "drift"; entries: HubDriftEntry[]}
-  | {type: "insights"; enabled: boolean}
-  | {type: "tasks"; enabled: boolean}
-  | {type: "logins"; logins: LoginExpiry[]};
-
 // HubDriftEntry is an instance's protocol drift of one key that the hub
 // kept, its runs added up. Its kind stays a string: a newer AgentAPI may add
 // kinds.
@@ -221,6 +166,89 @@ function isInstance(value: unknown): value is HubInstance {
   return !!value && typeof value === "object" && typeof (value as {id?: unknown}).id === "string" && (value as {id: string}).id !== "";
 }
 
+// Fields are what an event's data may have: a newer or older hub's may
+// miss any, or have others.
+type Fields<T> = Partial<Record<keyof T, unknown>>;
+
+const text = (value: unknown) => (typeof value === "string" && value ? value : undefined);
+
+// An event that says a switch's state (and that figures changed).
+const enabledOf = ({enabled}: Fields<HubWire["InsightsState"]>) => (typeof enabled === "boolean" ? {enabled} : undefined);
+
+// hubEventParsers are the events of the hub's stream (GET /api/events) the
+// page listens for, by name, with how each one's data is read: undefined
+// when it isn't what that event has. HubEvent and hubEventNames follow from
+// it, so a new event is an entry here, and one in the hub's newLiveTopics
+// (lib/hub/live.go) and hubEvents (lib/hub/events.go); in hubTopics too, if
+// a card reads something again on it. An older hub sends only those it
+// knows.
+const hubEventParsers = {
+  // The instances, at first, with the hub's own version, which the page
+  // compares the instances' with; then each change: an instance, or the ID
+  // of one the hub forgot.
+  instances: (body: Fields<HubWire["InstanceList"]>) =>
+    Array.isArray(body.instances) ? {instances: body.instances.filter(isInstance), hubVersion: text(body.hub_version) ?? ""} : undefined,
+  instance: (body: unknown) => (isInstance(body) ? {instance: body} : undefined),
+  removed: (body: Fields<HubWire["RemovedEvent"]>) => {
+    const id = text(body.id);
+    return id ? {id} : undefined;
+  },
+  // All of the favorites, on every change (since 3.5).
+  favorites: (body: Fields<HubWire["FavoritesBody"]>) => {
+    const favorites = parseFavorites(body.favorites);
+    return favorites ? {favorites} : undefined;
+  },
+  // The issue dispatch's machines and jobs, whole, on every change.
+  dispatch: (body: Fields<HubWire["DispatchBoard"]>): {board: DispatchBoard} => ({
+    board: {jobs: objectsWith(body.jobs, "key"), hosts: objectsWith(body.hosts, "hostname")},
+  }),
+  // How the snapshots of the hub's database go, after each one (a hub that
+  // takes none sends none).
+  backup: (body: Fields<HubBackup>): {backup: HubBackup} => ({
+    backup: {last: text(body.last), failing_since: text(body.failing_since), error: text(body.error)},
+  }),
+  // What the Usage page's cards show changed, at first and as it changes
+  // (since 6.2, like drift).
+  limits: () => ({}),
+  usage: () => ({}),
+  activity: () => ({}),
+  // The protocol drift the hub kept, whole.
+  drift: ({entries}: Fields<HubWire["FleetDrift"]>) =>
+    Array.isArray(entries)
+      ? {entries: objectsWith<HubDriftEntry>(entries, "instance_id").filter((e) => typeof e.key === "string" && typeof e.agent === "string" && typeof e.count === "number")}
+      : undefined,
+  // Whether the hub takes insights: at first, after the switch moved and at
+  // most every 30 s after new figures (since 6.5).
+  insights: enabledOf,
+  // Whether the hub keeps task cards: at first and at most every 2 s after
+  // one changed or the switch moved (since 6.6).
+  tasks: enabledOf,
+  // The login tokens with a last day, whole, at first and as they change
+  // (since 6.10).
+  logins: ({expiring}: Fields<HubWire["LoginsState"]>) =>
+    Array.isArray(expiring) ? {logins: objectsWith<LoginExpiry>(expiring, "id").filter((login) => typeof login.expires_on === "string")} : undefined,
+} satisfies Record<Exclude<keyof HubWire["HubEvents"], "heartbeat">, (body: never) => object | undefined>;
+
+export type HubEventName = keyof typeof hubEventParsers;
+export const hubEventNames = Object.keys(hubEventParsers) as HubEventName[];
+
+// HubEventOf is the event named N as the page reads it, and HubEvent any
+// of them.
+export type HubEventOf<N extends HubEventName> = N extends HubEventName ? {type: N} & NonNullable<ReturnType<(typeof hubEventParsers)[N]>> : never;
+export type HubEvent = HubEventOf<HubEventName>;
+
+// HubTopic is what of the pages' cards a hub's event says changed: the
+// accounts' limits, the usage history and the launchers' figures, the
+// activity, the insights, or the task cards. The cards, and the Tasks page,
+// read it again (useLiveRefresh).
+export const hubTopics = ["limits", "usage", "activity", "insights", "tasks"] as const satisfies readonly HubEventName[];
+export type HubTopic = (typeof hubTopics)[number];
+
+// topicOf is the topic an event moves on, if any.
+export function topicOf(name: HubEventName): HubTopic | undefined {
+  return hubTopics.find((topic) => topic === name);
+}
+
 // parseHubEvent reads the data of the stream's event type: undefined when
 // it isn't what that event has (it doesn't parse, or misses its fields).
 export function parseHubEvent(type: HubEventName, data: string): HubEvent | undefined {
@@ -231,54 +259,12 @@ export function parseHubEvent(type: HubEventName, data: string): HubEvent | unde
     return undefined;
   }
   if (!parsed || typeof parsed !== "object") return undefined;
-  switch (type) {
-    case "instances": {
-      const body = parsed as Partial<Record<keyof HubWire["InstanceList"], unknown>>;
-      if (!Array.isArray(body.instances)) return undefined;
-      return {type, instances: body.instances.filter(isInstance), hubVersion: typeof body.hub_version === "string" ? body.hub_version : ""};
-    }
-    case "instance":
-      return isInstance(parsed) ? {type, instance: parsed} : undefined;
-    case "removed": {
-      const {id} = parsed as Partial<Record<keyof HubWire["RemovedEvent"], unknown>>;
-      return typeof id === "string" && id ? {type, id} : undefined;
-    }
-    case "favorites": {
-      const favorites = parseFavorites((parsed as Partial<Record<keyof HubWire["FavoritesBody"], unknown>>).favorites);
-      return favorites ? {type, favorites} : undefined;
-    }
-    case "dispatch": {
-      const body = parsed as Partial<Record<keyof HubWire["DispatchBoard"], unknown>>;
-      return {type, board: {jobs: objectsWith(body.jobs, "key"), hosts: objectsWith(body.hosts, "hostname")}};
-    }
-    case "backup": {
-      const body = parsed as Partial<Record<keyof HubBackup, unknown>>;
-      const text = (value: unknown) => (typeof value === "string" && value ? value : undefined);
-      return {type, backup: {last: text(body.last), failing_since: text(body.failing_since), error: text(body.error)}};
-    }
-    case "limits":
-    case "usage":
-    case "activity":
-      return {type};
-    case "drift": {
-      const {entries} = parsed as Partial<Record<keyof HubWire["FleetDrift"], unknown>>;
-      if (!Array.isArray(entries)) return undefined;
-      return {type, entries: objectsWith<HubDriftEntry>(entries, "instance_id").filter((e) => typeof e.key === "string" && typeof e.agent === "string" && typeof e.count === "number")};
-    }
-    case "logins": {
-      const {expiring} = parsed as Partial<Record<keyof HubWire["LoginsState"], unknown>>;
-      return Array.isArray(expiring) ? {type, logins: objectsWith<LoginExpiry>(expiring, "id").filter((login) => typeof login.expires_on === "string")} : undefined;
-    }
-    case "insights":
-    case "tasks": {
-      const {enabled} = parsed as Partial<Record<keyof HubWire["InsightsState"], unknown>>;
-      return typeof enabled === "boolean" ? {type, enabled} : undefined;
-    }
-  }
+  const event = (hubEventParsers[type] as (body: unknown) => object | undefined)(parsed);
+  return event && ({type, ...event} as HubEvent);
 }
 
 // applyHubEvent returns the instances by ID after event.
-export function applyHubEvent(instances: ReadonlyMap<string, HubInstance>, event: Extract<HubEvent, {type: "instances" | "instance" | "removed"}>): Map<string, HubInstance> {
+export function applyHubEvent(instances: ReadonlyMap<string, HubInstance>, event: HubEventOf<"instances" | "instance" | "removed">): Map<string, HubInstance> {
   switch (event.type) {
     case "instances":
       return new Map(event.instances.map((instance) => [instance.id, instance]));

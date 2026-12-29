@@ -147,9 +147,9 @@ func TestSignedRoutes(t *testing.T) {
 	}
 	for route, want := range routes {
 		for name, by := range map[string]struct{ machine, key string }{
-			"a wrong key":                              {"dev-a", "wrong"},
-			"no signature":                             {"dev-a", ""},
-			"another machine's key":                    {"dev-a", keyB},
+			"a wrong key":           {"dev-a", "wrong"},
+			"no signature":          {"dev-a", ""},
+			"another machine's key": {"dev-a", keyB},
 			"the shared secret for a machine with one": {"dev-a", secret},
 			"a revoked machine's key":                  {"dev-revoked", keyRevoked},
 			"the shared secret for a revoked machine":  {"dev-revoked", secret},

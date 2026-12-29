@@ -147,39 +147,20 @@ func (h *Hub) streamEvents(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	// The Usage page's topics; their first events say that the hub sends
-	// them (a page reads on a timer without), and have a page that
-	// reconnects read again what it missed. A page before 6.2 doesn't
-	// listen for them.
-	limitsCh, cancelLimits := h.live.limits.subscribe()
-	defer cancelLimits()
-	usageCh, cancelUsage := h.live.usage.subscribe()
-	defer cancelUsage()
-	activityCh, cancelActivity := h.live.activity.subscribe()
-	defer cancelActivity()
-	driftCh, cancelDrift := h.live.drift.subscribe()
-	defer cancelDrift()
-	insightsCh, cancelInsights := h.live.insights.subscribe()
-	defer cancelInsights()
-	sendInsights := func() bool { return send("insights", h.insights.State(h.clock.Now())) }
-	tasksCh, cancelTasks := h.live.tasks.subscribe()
-	defer cancelTasks()
-	sendTasks := func() bool { return send("tasks", h.tasks.State(h.clock.Now())) }
-	loginsCh, cancelLogins := h.live.logins.subscribe()
-	defer cancelLogins()
-	sendLogins := func() bool { return send("logins", h.logins.State()) }
-	sendChanged := func(event string) bool { return send(event, changedEvent{Time: h.clock.Now()}) }
-	sendDrift := func() bool {
-		data, err := h.drift.JSON()
-		return err == nil && sendRaw("drift", data)
+	// The topics (live.go); their first events say that the hub sends them
+	// (a page reads on a timer without), and have a page that reconnects
+	// read again what it missed. An older page doesn't listen for the newer
+	// ones.
+	live, unfollow := h.live.follow()
+	defer unfollow()
+	sendTopic := func(t *topic) bool {
+		data, err := t.data()
+		return err == nil && sendRaw(t.name, data)
 	}
-	for _, event := range []string{"limits", "usage", "activity"} {
-		if !sendChanged(event) {
+	for _, t := range h.live {
+		if !sendTopic(t) {
 			return
 		}
-	}
-	if !sendDrift() || !sendInsights() || !sendTasks() || !sendLogins() {
-		return
 	}
 	heartbeat := h.clock.NewTicker(hubHeartbeat, "hub", "browser heartbeat")
 	defer heartbeat.Stop()
@@ -199,33 +180,12 @@ func (h *Hub) streamEvents(w http.ResponseWriter, r *http.Request) {
 			if !sendBoard(h.config.Dispatch) {
 				return
 			}
-		case <-limitsCh:
-			if !sendChanged("limits") {
-				return
-			}
-		case <-usageCh:
-			if !sendChanged("usage") {
-				return
-			}
-		case <-activityCh:
-			if !sendChanged("activity") {
-				return
-			}
-		case <-driftCh:
-			if !sendDrift() {
-				return
-			}
-		case <-insightsCh:
-			if !sendInsights() {
-				return
-			}
-		case <-tasksCh:
-			if !sendTasks() {
-				return
-			}
-		case <-loginsCh:
-			if !sendLogins() {
-				return
+		case <-live.wake:
+			due := live.take()
+			for _, t := range h.live {
+				if _, ok := due[t]; ok && !sendTopic(t) {
+					return
+				}
 			}
 		case event, ok := <-ch:
 			if !ok {
