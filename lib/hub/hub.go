@@ -125,8 +125,7 @@ type Hub struct {
 	tasks *hubtasks.Tasks
 	// repos are the git repositories the instances have (lib/hub/repos).
 	repos *repos.Repos
-	// live are the topics of the browsers' stream the Usage page's cards
-	// follow.
+	// live are the topics of the browsers' stream (live.go).
 	live      liveTopics
 	sightings *sightings
 	providers *providers.Service
@@ -277,29 +276,12 @@ func newHub(config Config, storage *Storage, client *http.Client) (*Hub, error) 
 		pushClient = newPushClient()
 	}
 	h := &Hub{
-		config: config, logger: config.Logger, backups: backups, store: st, activity: act, usage: usageHistory, limits: lim, drift: drift, insights: ins, tasks: cards, repos: gitRepos, live: newLiveTopics(), providers: providers, logins: tokens, machines: machines, client: client,
+		config: config, logger: config.Logger, backups: backups, store: st, activity: act, usage: usageHistory, limits: lim, drift: drift, insights: ins, tasks: cards, repos: gitRepos, providers: providers, logins: tokens, machines: machines, client: client,
 		clock: config.Clock, deliveries: deliveries, sessions: sessions, signIns: newSignInLimiter(),
 		interfaces: netaddr.Interfaces, watchers: map[string]context.CancelFunc{},
 		streamWriteTimeout: streamWriteTimeout,
 	}
-	// What the browsers' streams tell of, besides the store's changes.
-	h.activity.Notify(h.live.activity.changed)
-	// The Activity card and the year in review read the usage history.
-	h.usage.Notify(func() { h.live.usage.changed(); h.live.activity.changed() })
-	h.limits.Notify(h.live.limits.changed)
-	h.drift.Notify(h.live.drift.changed)
-	h.insights.Notify(h.live.insights.changed)
-	h.tasks.Notify(h.live.tasks.changed)
-	h.logins.Notify(h.live.logins.changed)
-	// A running task's card says so once its instance's run is over
-	// (instanceGone).
-	st.onChange(func(c change) {
-		stopped := func(i Instance) bool { return i.Connection == instanceapi.ConnectionStopped }
-		if c.kind == changeRemoved || c.kind == changeInstance && c.before != nil &&
-			(stopped(*c.before) != stopped(c.instance) || c.before.ServerID != c.instance.ServerID) {
-			h.live.tasks.changed()
-		}
-	})
+	h.live = h.newLiveTopics()
 	st.onChange(func(c change) {
 		if c.kind == changeRemoved {
 			h.repos.Forget(c.instance.ID)
@@ -380,7 +362,7 @@ func (h *Hub) maintain(ctx context.Context) {
 			if next := now.Truncate(time.Hour); !next.Equal(hour) {
 				// A new hour, maybe a new day where the browser is.
 				hour = next
-				h.live.timeChanged()
+				h.live.hourBegan()
 			}
 			if d := h.config.Dispatch; d != nil {
 				d.CheckOnline()

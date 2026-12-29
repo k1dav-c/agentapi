@@ -3,7 +3,6 @@ package hub
 import (
 	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
 
 	"github.com/coder/agentapi/lib/hub/repos"
@@ -27,9 +26,8 @@ const (
 // doesn't do. It answers only while the user lets agents look tasks up,
 // since a machine then reads what was said on all the others.
 func (h *Hub) queryAgents(w http.ResponseWriter, r *http.Request) {
-	body, err := io.ReadAll(io.LimitReader(r.Body, 16<<10))
-	if err != nil {
-		jsonapi.WriteStatus(w, http.StatusBadRequest, "unreadable request")
+	body, ok := readSignedBody(w, r, 16<<10)
+	if !ok {
 		return
 	}
 	var query instanceapi.AgentQuery
@@ -37,14 +35,7 @@ func (h *Hub) queryAgents(w http.ResponseWriter, r *http.Request) {
 		jsonapi.WriteStatus(w, http.StatusBadRequest, `send {"machine": ..., "tool": ...}`)
 		return
 	}
-	signer, err := h.machines.Verify(query.Machine, r.Header, body)
-	if err != nil {
-		h.refusedSignature(r, err)
-		jsonapi.WriteStatus(w, http.StatusUnauthorized, "invalid signature: "+err.Error())
-		return
-	}
-	if signer.Shared {
-		jsonapi.WriteStatus(w, http.StatusForbidden, "the machine signs with the hub's shared secret: join it again with a join code, so it has a key of its own")
+	if !h.signedByOwnKey(w, r, query.Machine, body, "the machine signs with the hub's shared secret: join it again with a join code, so it has a key of its own") {
 		return
 	}
 	if !h.tasks.AgentsMayAsk() {

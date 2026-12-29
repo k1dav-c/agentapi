@@ -47,19 +47,19 @@
 // (maintain) refreshes the work times and the machines that went offline,
 // prunes the drift, and on each new hour tells the browsers' topics.
 //
-// The Usage page's cards follow the browsers' stream instead of a timer
-// (live.go): the activity, the usage history and the limits call a
+// The page's cards follow the browsers' stream instead of a timer
+// (live.go, whose newLiveTopics lists the topics): the hub's parts call a
 // function (Notify) after a change their answers show, which pokes a topic
-// without blocking; each topic's goroutine broadcasts at once after a quiet
-// interval, then at most once per interval (10 s, 30 s, a minute), the
-// changes meanwhile as one; each stream sends the topic's event (limits,
-// usage, activity), and the page reads again. The drift topic sends the
-// drift itself, marshalled once per change; the insights topic whether the
-// hub takes insights (after new figures, at most every 30 s, or the
-// switch), which also tells the page whether to send its own; the tasks
-// topic the same of the task cards (at most every 2 s). Each stream
-// sends all six at first: a page knows the hub sends them, and one that
-// reconnects reads what it missed.
+// without blocking; each topic's goroutine broadcasts at once after a
+// quiet interval, then at most once per interval (2 s to a minute), the
+// changes meanwhile as one; each stream sends the topic's event. The
+// limits, usage and activity events only say so, and the page reads again.
+// The drift event is the drift itself, marshalled once per change; the
+// insights and tasks events say whether the hub takes insights and keeps
+// task cards (the first also tells the page whether to send its own),
+// besides that they changed; the logins event has the login tokens with a
+// last day. Each stream sends them all at first: a page knows the hub
+// sends them, and one that reconnects reads what it missed.
 // The usage history also takes each launcher's report of its machine
 // (usage_report.go, POST /api/usage/report), signed with the machine's own
 // key, with the scopes the connected instances report (liveScopes).
@@ -92,20 +92,20 @@
 // # Trust
 //
 // Requests signed instead of sent with a session (/hooks, POST
-// /api/providers/sync and /api/logins/sync, a launcher's token request, a key's rotation) are
-// checked with the key of the machine they claim (lib/hub/machinekeys,
-// [Config].Machines): an event's instance (instanceapi.ClaimedMachine),
-// the sync's machine, the token request's hostname. A machine without a
-// key of its own may sign with the shared secret ([Config].Secret) unless
-// [Config].RefuseSharedSecret. An event for an instance the hub knows on
-// another machine is refused (receiveWebhook), and so is a launcher's
-// event that describes another machine. The syncs' answers are sealed with
-// the key that signed them; the login tokens go only to a machine that
-// signed with its own. machines_api.go has the machines' routes:
-// enroll (a join code), rotate, and the signed-in list, join codes and
-// revoke. Each webhook delivery ID is taken once while its signature
-// holds, and the IDs survive a restart. These routes get 10 seconds to
-// send their body (boundBodyRead).
+// /api/providers/sync and /api/logins/sync, a launcher's token request, a
+// key's rotation) are checked with the key of the machine they claim
+// (signed.go, with lib/hub/machinekeys, [Config].Machines): an event's
+// instance (instanceapi.ClaimedMachine), the sync's machine, the token
+// request's hostname. A machine without a key of its own may sign with the
+// shared secret ([Config].Secret) unless [Config].RefuseSharedSecret. An
+// event for an instance the hub knows on another machine is refused
+// (receiveWebhook), and so is a launcher's event that describes another
+// machine. The syncs' answers are sealed with the key that signed them;
+// the login tokens go only to a machine that signed with its own.
+// machines_api.go has the machines' routes: enroll (a join code), rotate,
+// and the signed-in list, join codes and revoke. Each webhook delivery ID
+// is taken once while its signature holds, and the IDs survive a restart.
+// These routes get 10 seconds to send their body (boundBodyRead).
 //
 // The hub sends an instance's token only to a URL from a signed event or
 // one a signed-in user added (tokenFor: the instance's own token, its

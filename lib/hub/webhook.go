@@ -96,17 +96,6 @@ type webhookEvent struct {
 	machine string
 }
 
-// refusedSignature logs a request refused for its signature, at most once
-// a minute.
-func (h *Hub) refusedSignature(r *http.Request, reason error) {
-	if ok, suppressed := h.badSignatures.allow(h.clock.Now(), badSignatureLogEvery); ok {
-		h.logger.Warn("Refused a request with an invalid or missing signature, one more than 10 minutes off, or not of the machine it names",
-			"reason", reason, "from", r.RemoteAddr, "path", r.URL.Path,
-			"instance", r.Header.Get(instanceapi.HeaderInstance), "event", r.Header.Get(instanceapi.HeaderEvent),
-			"refused_since_last_logged", suppressed)
-	}
-}
-
 // deliveries remembers the IDs of the events the hub took, each until its
 // signature no longer holds: a copy of one is refused until then. It keeps
 // them in the database, so a hub that restarts still refuses a copy of an
@@ -374,8 +363,7 @@ func (h *Hub) readEvent(w http.ResponseWriter, r *http.Request) (webhookEvent, b
 	if err := json.Unmarshal(body, &event); err != nil || event.Instance == nil || event.Instance.ID == "" {
 		// Signed, it is something else; else the signature is what's
 		// wrong.
-		if _, err := h.machines.VerifyAny(r.Header, body); err != nil {
-			h.refusedSignature(r, err)
+		if _, err := h.verifyAny(r, body); err != nil {
 			http.Error(w, "invalid or missing signature", http.StatusUnauthorized)
 			return webhookEvent{}, false
 		}
@@ -389,10 +377,9 @@ func (h *Hub) readEvent(w http.ResponseWriter, r *http.Request) (webhookEvent, b
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return webhookEvent{}, false
 	}
-	signer, err := h.machines.Verify(machine, r.Header, body)
+	signer, err := h.verify(r, machine, body)
 	if err != nil {
 		// A wrong --secret or key on the instance's side shows here.
-		h.refusedSignature(r, err)
 		http.Error(w, "invalid or missing signature: "+err.Error(), http.StatusUnauthorized)
 		return webhookEvent{}, false
 	}

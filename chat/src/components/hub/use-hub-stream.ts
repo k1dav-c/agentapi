@@ -1,18 +1,8 @@
 "use client";
 
-import {useEffect, useState} from "react";
-import {
-  applyHubEvent,
-  hubEventNames,
-  parseHubEvent,
-  type DispatchBoard,
-  type HubBackup,
-  type HubDriftEntry,
-  type HubEventName,
-  type HubInstance,
-} from "@/lib/hub";
+import {useCallback, useEffect, useState} from "react";
+import {applyHubEvent, hubEventNames, parseHubEvent, topicOf, type HubEventName, type HubEventOf, type HubInstance} from "@/lib/hub";
 import type {Favorite} from "@/lib/hub-favorites";
-import type {LoginExpiry} from "@/lib/hub-logins";
 import {checkHubSession, type HubSession} from "@/lib/hub-session";
 import {setInsightsEnabled} from "@/lib/insights";
 import {getReconnectDelay} from "@/lib/reconnect";
@@ -21,6 +11,10 @@ import {nextLive, type HubLive} from "./live";
 
 // The hub sends a heartbeat every 15 s.
 const STALE_STREAM_MS = 45_000;
+
+// Latest is the last of each event that carries what it is about whole; the
+// others are the instances' and those that only say something changed.
+type Latest = {[N in Exclude<HubEventName, "instances" | "instance" | "removed" | "limits" | "usage" | "activity">]?: HubEventOf<N>};
 
 // useHubStream keeps the hub page signed in and in step with the hub:
 // whether this browser is signed in (undefined until the hub says), the
@@ -31,26 +25,16 @@ export function useHubStream(root: string) {
   const [session, setSession] = useState<HubSession | undefined>(undefined);
   const [instances, setInstances] = useState<Map<string, HubInstance>>(new Map());
   const [hubVersion, setHubVersion] = useState("");
-  const [favorites, setFavorites] = useState<Favorite[] | undefined>(undefined);
-  // The issue dispatch's machines and jobs; undefined until the hub sends
-  // them.
-  const [dispatch, setDispatch] = useState<DispatchBoard | undefined>(undefined);
-  // How the snapshots of the hub's database go; undefined until the hub
-  // says (a hub that takes none never does).
-  const [logins, setLogins] = useState<LoginExpiry[] | undefined>(undefined);
-  const [backup, setBackup] = useState<HubBackup | undefined>(undefined);
+  const [latest, setLatest] = useState<Latest>({});
   // The counts of the pages' topics' events, which its cards read
   // again on (HubLiveContext); empty from a hub before 6.2.
   const [live, setLive] = useState<HubLive>({});
-  // The protocol drift the hub kept; undefined from a hub before 6.2,
-  // whose Protocol drift card reads the instances' summaries.
-  const [drift, setDrift] = useState<HubDriftEntry[] | undefined>(undefined);
-  // Whether the hub takes insights; undefined until it says (an older hub
-  // never does).
-  const [insights, setInsights] = useState<boolean | undefined>(undefined);
-  // Whether the hub keeps task cards; undefined until it says (an older hub
-  // never does, and has no Tasks page).
-  const [tasks, setTasks] = useState<boolean | undefined>(undefined);
+  const setFavorites = useCallback((favorites: Favorite[]) => setLatest((previous) => ({...previous, favorites: {type: "favorites", favorites}})), []);
+  const setInsights = useCallback((enabled: boolean) => {
+    setInsightsEnabled(enabled);
+    setLatest((previous) => ({...previous, insights: {type: "insights", enabled}}));
+  }, []);
+  const setTasks = useCallback((enabled: boolean) => setLatest((previous) => ({...previous, tasks: {type: "tasks", enabled}})), []);
   // The last session check after the stream failed found the hub
   // unreachable.
   const [unreachable, setUnreachable] = useState(false);
@@ -88,46 +72,27 @@ export function useHubStream(root: string) {
       const on = (type: HubEventName) => (message: MessageEvent<string>) => {
         const event = parseHubEvent(type, message.data);
         if (!event) return;
-        if (event.type === "favorites") {
-          setFavorites(event.favorites);
-          return;
+        const topic = topicOf(event.type);
+        if (topic) setLive((previous) => nextLive(previous, topic));
+        switch (event.type) {
+          case "instances":
+            setHubVersion(event.hubVersion);
+            setInstances((previous) => applyHubEvent(previous, event));
+            return;
+          case "instance":
+          case "removed":
+            setInstances((previous) => applyHubEvent(previous, event));
+            return;
+          case "limits":
+          case "usage":
+          case "activity":
+            return;
+          case "insights":
+            // The page's tracker stops, or starts again, as the hub says.
+            setInsightsEnabled(event.enabled);
+            break;
         }
-        if (event.type === "dispatch") {
-          setDispatch(event.board);
-          return;
-        }
-        if (event.type === "backup") {
-          setBackup(event.backup);
-          return;
-        }
-        if (event.type === "limits" || event.type === "usage" || event.type === "activity") {
-          const topic = event.type;
-          setLive((previous) => nextLive(previous, topic));
-          return;
-        }
-        if (event.type === "drift") {
-          setDrift(event.entries);
-          return;
-        }
-        if (event.type === "insights") {
-          // The page's tracker stops, or starts again, as the hub says;
-          // the Insights card reads again.
-          setInsightsEnabled(event.enabled);
-          setInsights(event.enabled);
-          setLive((previous) => nextLive(previous, "insights"));
-          return;
-        }
-        if (event.type === "tasks") {
-          setTasks(event.enabled);
-          setLive((previous) => nextLive(previous, "tasks"));
-          return;
-        }
-        if (event.type === "logins") {
-          setLogins(event.logins);
-          return;
-        }
-        if (event.type === "instances") setHubVersion(event.hubVersion);
-        setInstances((previous) => applyHubEvent(previous, event));
+        setLatest((previous) => ({...previous, [event.type]: event}));
       };
       return Object.fromEntries(hubEventNames.map((type) => [type, on(type)]));
     },
@@ -150,23 +115,27 @@ export function useHubStream(root: string) {
     retrySession: () => setSessionAttempt((n) => n + 1),
     instances,
     hubVersion,
-    favorites,
-    // The favorites as the hub answered a change, before its stream tells
-    // of it.
-    setFavorites,
-    dispatch,
-    backup,
-    logins,
+    // Each undefined until the hub says, which an older one, or one
+    // without the feature, never does.
+    favorites: latest.favorites?.favorites,
+    // The issue dispatch's machines and jobs.
+    dispatch: latest.dispatch?.board,
+    // How the snapshots of the hub's database go.
+    backup: latest.backup?.backup,
+    // The login tokens with a last day.
+    logins: latest.logins?.logins,
     live,
-    drift,
-    insights,
-    // The switch as the hub answered a change, before its stream tells of
-    // it.
-    setInsights: (enabled: boolean) => {
-      setInsightsEnabled(enabled);
-      setInsights(enabled);
-    },
-    tasks,
+    // The protocol drift the hub kept; without it, the Protocol drift card
+    // reads the instances' summaries.
+    drift: latest.drift?.entries,
+    // Whether the hub takes insights.
+    insights: latest.insights?.enabled,
+    // Whether the hub keeps task cards; without it, there is no Tasks page.
+    tasks: latest.tasks?.enabled,
+    // The favorites and the switches as the hub answered a change, before
+    // its stream tells of it.
+    setFavorites,
+    setInsights,
     setTasks,
     unreachable,
     status: stream.status,

@@ -264,7 +264,11 @@ func TestMaintenanceWithoutBrowsers(t *testing.T) {
 
 	// The stop told the task cards' topic, whose timer would fall before the
 	// ticks.
-	<-h.live.tasks.poke
+	for _, topic := range h.live {
+		if topic.name == "tasks" {
+			<-topic.poke
+		}
+	}
 	ticker := clock.Trap().NewTicker("hub", "maintenance")
 	defer ticker.Close()
 	ctx, cancel := context.WithCancel(t.Context())

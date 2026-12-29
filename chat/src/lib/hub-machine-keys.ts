@@ -3,22 +3,22 @@
 // still sign with the hub's shared secret, and the revoked ones.
 
 import type {HubWire} from "./hub";
+import {hubCall} from "./hub-api";
+import type {Fetcher} from "./http";
 
 export type MachineStatus = HubWire["MachineStatus"];
 export type MachinesBody = HubWire["MachinesBody"];
 
 // fetchMachines reads the machines.
-export async function fetchMachines(root: string, fetcher: typeof fetch = fetch): Promise<MachinesBody> {
-  const response = await fetcher(`${root}/api/machines`, {credentials: "same-origin", cache: "no-store"});
-  if (!response.ok) throw new Error(`The hub answered ${response.status}.`);
+export async function fetchMachines(root: string, fetcher?: Fetcher): Promise<MachinesBody> {
+  const response = await hubCall(root, fetcher)("/api/machines", {cache: "no-store"});
   const body = (await response.json()) as Partial<MachinesBody>;
   return {machines: Array.isArray(body.machines) ? body.machines : [], shared_secret: body.shared_secret ?? "none"};
 }
 
 // revokeMachine has the hub refuse a machine from now on.
-export async function revokeMachine(root: string, name: string, fetcher: typeof fetch = fetch): Promise<void> {
-  const response = await fetcher(`${root}/api/machines/${encodeURIComponent(name)}/revoke`, {method: "POST", credentials: "same-origin"});
-  if (!response.ok) throw new Error(`The hub answered ${response.status}.`);
+export async function revokeMachine(root: string, name: string, fetcher?: Fetcher): Promise<void> {
+  await hubCall(root, fetcher)(`/api/machines/${encodeURIComponent(name)}/revoke`, {method: "POST"});
 }
 
 // sharedSecretNote says what the hub does with its shared secret.

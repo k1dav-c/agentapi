@@ -5,6 +5,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -29,8 +30,8 @@ func received(ch <-chan struct{}) bool {
 // as one, at most once per interval.
 func TestTopicCoalesces(t *testing.T) {
 	clock := quartz.NewMock(t)
-	topic := newTopic(10 * time.Second)
-	sub, cancel := topic.subscribe()
+	topic := newTopic("test", 10*time.Second, nil)
+	follower, cancel := liveTopics{topic}.follow()
 	defer cancel()
 	ctx, stop := context.WithTimeout(context.Background(), 10*time.Second)
 	var wg sync.WaitGroup
@@ -40,29 +41,43 @@ func TestTopicCoalesces(t *testing.T) {
 	}()
 	trap := clock.Trap().NewTimer("hub", "live")
 	defer trap.Close()
-	wg.Go(func() { topic.run(ctx, clock, "test") })
+	wg.Go(func() { topic.run(ctx, clock) })
 
 	topic.changed()
 	call := trap.MustWait(ctx)
 	call.Release()
-	require.True(t, received(sub), "the first at once")
+	require.True(t, received(follower.wake), "the first at once")
 
 	for range 5 {
 		topic.changed()
 	}
 	clock.Advance(9 * time.Second).MustWait(ctx)
-	assert.False(t, received(sub), "not within the interval")
+	assert.False(t, received(follower.wake), "not within the interval")
 	clock.Advance(time.Second).MustWait(ctx)
 	trap.MustWait(ctx).Release()
-	assert.True(t, received(sub), "the five as one, once the interval passed")
-	assert.False(t, received(sub))
+	assert.True(t, received(follower.wake), "the five as one, once the interval passed")
+	assert.False(t, received(follower.wake))
 
 	// Quiet: nothing more, and the next change goes at once.
 	clock.Advance(10 * time.Second).MustWait(ctx)
-	assert.False(t, received(sub))
+	assert.False(t, received(follower.wake))
 	topic.changed()
 	trap.MustWait(ctx).Release()
-	assert.True(t, received(sub))
+	assert.True(t, received(follower.wake))
+}
+
+// The schema, which the page's types come from, has every topic's event.
+func TestTopicsAreInTheSchema(t *testing.T) {
+	h, err := New(Config{NoToken: true, Secret: "s"})
+	require.NoError(t, err)
+	events := map[string]bool{}
+	for field := range reflect.TypeFor[hubEvents]().Fields() {
+		events[field.Tag.Get("json")] = true
+	}
+	require.NotEmpty(t, h.live)
+	for _, topic := range h.live {
+		assert.True(t, events[topic.name], "hubEvents has no %s", topic.name)
+	}
 }
 
 // A browser's stream says at first that the usage, the limits and the
@@ -139,7 +154,7 @@ func TestStreamTellsOfUsageChanges(t *testing.T) {
 	case <-time.After(100 * time.Millisecond):
 	}
 	// The heartbeats come every 15 s meanwhile.
-	for range usageEvery / hubHeartbeat {
+	for range 30 * time.Second / hubHeartbeat {
 		clock.Advance(hubHeartbeat).MustWait(ctx)
 	}
 	trap.MustWait(ctx).Release()

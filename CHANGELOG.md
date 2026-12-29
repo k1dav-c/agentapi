@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Fixes
+
+- The hub's page says why the hub refused a join code, a revoke or the list of machines, instead of only
+  the answer's status.
+
 ## v6.10.0
 
 ### Features
