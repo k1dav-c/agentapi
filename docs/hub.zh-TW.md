@@ -854,7 +854,7 @@ Tendyard 正在更新時，上方那一列也會顯示進度，還在等任務�
 ![Hub settings：我的最愛，每一項都有自己的按鈕](screenshots/hub-settings-favorites.png)
 
 我的最愛是你常送出的提示，保存在 hub 上。標題列的齒輪按鈕會開啟 **Hub settings** 的
-**Favorites** 分頁（其他分頁是 [Providers](#模型供應商)、[GitHub](#github-設定)、[Machines](#主機)、[Push](#推播) 和 [Insights](#使用情形)），列出所有項目，可以新增、編輯、刪除和上下移動。每一項有一段最多 20,000 字的提示，
+**Favorites** 分頁（其他分頁是 [Providers](#模型供應商)、[Accounts](#登入憑證)、[GitHub](#github-設定)、[Machines](#主機)、[Push](#推播) 和 [Insights](#使用情形)），列出所有項目，可以新增、編輯、刪除和上下移動。每一項有一段最多 20,000 字的提示，
 以及最多 100 字、可省略的標題；沒有標題時，以提示的第一行當名稱。hub 最多保存 100 項。每次修改都
 會立即儲存，登入這個 hub 的每個頁面也會跟著更新，所以手機和桌機看到的我的最愛都一樣。**Undo** 可以
 救回最後刪除的那一項。在編輯區裡，⌘/Ctrl+Enter 儲存，**Esc** 取消。
@@ -910,6 +910,34 @@ hub 用 OpenRouter 的牌價替供應商的模型定價（[價格](providers.zh-
 
 每台加入 hub 的主機都拿得到這些金鑰：有任何一台主機金鑰的人都能取得。存到 hub 的金鑰，必須是你願意交給
 每一台這類主機、也願意交給每個用這個供應商的 agent 的金鑰。
+
+### 登入憑證
+
+![Hub settings 的 Accounts 分頁：一個 Claude Code token，兩台主機已取得；一個 Codex token，41 天後到期](screenshots/hub-settings-accounts.png)
+
+沒有瀏覽器的主機要一台一台開終端機登入，很麻煩。**Hub settings** 的 **Accounts** 分頁讓你只做一次：
+在自己的電腦產生登入 token，輸入到這裡，再選擇哪些主機可以拿到。預設一台都不選。一分鐘內，那些主機上
+正在等待登入的 agent 就會自己啟動。
+
+- **Claude Code：**`claude setup-token` 會印出有效一年的 token，需要 Pro、Max、Team 或 Enterprise 方案。
+  用這種 token 時，Claude Code 沒有 claude.ai 連接器和 Remote Control，也可能不會回報帳號的
+  [用量上限](#用量上限)。
+- **Codex：**在 ChatGPT 建立 Codex access token。ChatGPT Business 和 Enterprise 工作區才有，而且要擁有者
+  先允許。有效多久由你決定。
+
+agent 自己的登入永遠優先：Tendyard 會先問 CLI，只有 CLI 說尚未登入時才用這個 token。只有 `default`
+[帳號](agents.zh-TW.md#帳號)會用；你另外新增的帳號仍然等待自己的登入。一台主機上，每種 agent 只能拿一個 token。
+
+hub 無法從 token 看出期限，所以要填入它有效的最後一天。到期前五天起，收件匣會提醒你；過了那一天，hub 就不再派送。
+要更換 token，編輯那一項並輸入新的。Anthropic 或 OpenAI 拒絕 token 時，agent 上會顯示
+**didn't accept the login token**，5 分鐘後或你換了 token 之後會再試。
+
+取消選取主機或刪除這一項，hub 就停止派送。已經在用它的 agent 會用到重新啟動為止，token 本身也仍然有效：
+如果外洩了，請到 Anthropic 或 OpenAI 撤銷。
+
+只有[擁有自己金鑰](#主機)的主機可以選，因為任何一台有共用密鑰的主機都能冒用別台的名義來要。撤銷主機的金鑰時，
+也會收回它的 token。token 和[供應商](#模型供應商)一樣，以主機的金鑰加密後才在網路上傳送，hub 的頁面和 API 也不會
+再顯示它。和供應商的金鑰不同，使用它的 agent 讀得到它：只選你放心把帳號交給那上面 agent 的主機。
 
 ### 主機
 
@@ -1316,7 +1344,7 @@ agent 要重新啟動一次。Tendyard 自己的聊天介面也有針對它所�
 | 值 | 誰持有 | 用途 |
 | --- | --- | --- |
 | hub token（`--token`） | 你和 hub | 讓瀏覽器登入 hub |
-| 主機金鑰（`agentapi hub join --code`） | hub 和那台主機的設定檔 | 為這台主機的事件、供應商同步和 launcher 的請求簽章，只有你的主機能新增實例，而且只能以自己的名義；可取得[模型供應商](#模型供應商)和它們的金鑰 |
+| 主機金鑰（`agentapi hub join --code`） | hub 和那台主機的設定檔 | 為這台主機的事件、供應商同步和 launcher 的請求簽章，只有你的主機能新增實例，而且只能以自己的名義；可取得[模型供應商](#模型供應商)和它們的金鑰，以及選給它的[登入憑證](#登入憑證) |
 | 共用 secret（`--secret`，已淘汰） | hub，以及加入 6.1 之前架設的 hub 的每台主機的設定檔 | 替沒有自己金鑰的主機簽章，直到 hub 以 `--refuse-shared-secret` 執行（見[讓主機改用自己的金鑰](#讓主機改用自己的金鑰)） |
 | 實例 token（`--instance-token`，或手動加入時各自的） | hub 和各實例 | 讓 hub 呼叫 Tendyard；瀏覽器永遠拿不到 |
 
@@ -1633,7 +1661,11 @@ Tendyard 也拿到原樣的 `{ip}`，由它們自己填入。`join` 透過登記
 | `POST /api/providers/prices` | 重新取得 OpenRouter 的清單，並讓沒有定義模型的供應商列出模型，再以 `GET /api/providers` 的格式回應；OpenRouter 失敗時寫在 `prices.error`。不查價格的 hub 回 409 |
 | `GET /api/providers/openrouter?q=` | hub 保存的清單裡，ID 或名稱含有 `q` 每個字的 OpenRouter 模型，最多 50 個：`{"models": [{"id", "name", "price"}], "fetched_at"}` |
 | `POST /api/providers/sync` | Tendyard 取得含金鑰和模型價格的供應商，以所在主機的金鑰加密：`{"sealed", "nonce", "proof"}`，`proof` 把 `sealed` 綁定到請求的 `nonce`。請求寫明它的 `machine`，和事件一樣以那台主機的金鑰簽章，不需要 session |
-| `GET /api/events` | Server-sent events：先送 `instances`（全部實例和 `hub_version`，格式同 `GET /api/instances`）和 `favorites`（格式同 `GET /api/favorites`），再送 `instance`（某個實例有頁面看得到的變動，或工作時間變動滿一分鐘；最後聯絡時間只在它離線時才算）、`removed`（`{"id"}`）、`favorites`（有變動時送出全部）、`dispatch`（[issue 派工](#issues)的主機和 job，格式同 `GET /api/hosts` 和 `GET /api/jobs`，一開始和每次變動時送出）、`backup`（[資料庫快照](#儲存備份與降版)的狀況：`last`，失敗時還有 `failing_since` 和 `error`；一開始和每次快照後送出；`--backup-interval 0` 時不送）、`limits`、`usage` 和 `activity`（`{"time"}`：[用量上限](#用量上限)、用量歷史或 launcher 的數字，以及[活動](#活動)有變動，請重新讀取；一開始送出，之後分別最多每 10 秒、30 秒和一分鐘一次，另外每小時一次）、`insights`（`{"enabled", "time"}`：hub 是否接收[使用情形](#使用情形)；一開始、開關切換後，以及有新計數時最多每 30 秒一次）、`tasks`（`{"enabled", "time"}`：hub 是否保留[任務卡片](#任務)；一開始、開關切換後，以及卡片有變動時最多每 2 秒一次）、`drift`（hub 保留的[協定漂移](#協定漂移)：`entries`，每筆有 `instance_id`、`kind`、`agent`、`version`、`key`、`count`、`first_seen` 和 `last_seen`；一開始送出，有變動時最多每 30 秒一次），以及每 15 秒一次的 `heartbeat`。瀏覽器 30 秒沒有讀取串流，就會失去串流 |
+| `GET /api/logins` | [登入憑證](#登入憑證)，不含 token：`{"logins": [{"id", "name", "agent", "expires_on", "machines": [{"name", "taken_at"}], "updated_at"}]}`。`taken_at` 是 hub 啟動後，那台主機上的 Tendyard 最後一次取得的時間 |
+| `POST /api/logins` | `{"name", "agent", "token", "expires_on", "machines"}` 保存一個給 `claude` 或 `codex` 的 token；`expires_on`（`YYYY-MM-DD`）可以省略。送來的是 API 金鑰、登入檔，或主機沒有自己的金鑰時回 400；主機已有同一種 agent 的另一個 token 時回 409 |
+| `PUT /api/logins/{id}`、`DELETE /api/logins/{id}` | 修改它，欄位同 `POST`（省略 `token` 時保留原本的；agent 不能改），或刪除它 |
+| `POST /api/logins/sync` | Tendyard 取得所在主機的登入憑證，加密方式和供應商同步相同。只回應以主機自己的金鑰簽章的請求，用共用密鑰的拿不到 |
+| `GET /api/events` | Server-sent events：先送 `instances`（全部實例和 `hub_version`，格式同 `GET /api/instances`）和 `favorites`（格式同 `GET /api/favorites`），再送 `instance`（某個實例有頁面看得到的變動，或工作時間變動滿一分鐘；最後聯絡時間只在它離線時才算）、`removed`（`{"id"}`）、`favorites`（有變動時送出全部）、`dispatch`（[issue 派工](#issues)的主機和 job，格式同 `GET /api/hosts` 和 `GET /api/jobs`，一開始和每次變動時送出）、`backup`（[資料庫快照](#儲存備份與降版)的狀況：`last`，失敗時還有 `failing_since` 和 `error`；一開始和每次快照後送出；`--backup-interval 0` 時不送）、`limits`、`usage` 和 `activity`（`{"time"}`：[用量上限](#用量上限)、用量歷史或 launcher 的數字，以及[活動](#活動)有變動，請重新讀取；一開始送出，之後分別最多每 10 秒、30 秒和一分鐘一次，另外每小時一次）、`insights`（`{"enabled", "time"}`：hub 是否接收[使用情形](#使用情形)；一開始、開關切換後，以及有新計數時最多每 30 秒一次）、`tasks`（`{"enabled", "time"}`：hub 是否保留[任務卡片](#任務)；一開始、開關切換後，以及卡片有變動時最多每 2 秒一次）、`logins`（`{"expiring": [{"id", "name", "agent", "expires_on"}]}`：有填期限的[登入憑證](#登入憑證)，一開始和每次變動後送出）、`drift`（hub 保留的[協定漂移](#協定漂移)：`entries`，每筆有 `instance_id`、`kind`、`agent`、`version`、`key`、`count`、`first_seen` 和 `last_seen`；一開始送出，有變動時最多每 30 秒一次），以及每 15 秒一次的 `heartbeat`。瀏覽器 30 秒沒有讀取串流，就會失去串流 |
 | `GET /api/hosts` | 有 launcher 回報的主機：能跑的 agent、有的 repo、job 與上限，以及是否在線（`online`） |
 | `DELETE /api/hosts/{name}` | 移除主機，以及 hub 為這個主機名稱記下的 launcher token，讓換了 token 的 launcher 能以同一個名稱重新加入。主機在線（`host_online`）或還有進行中的 job（`host_busy`）時回 409，請先停掉它的 job；hub 沒有這台主機時回 404 |
 | `POST /api/jobs/clear` | 移除 `{"keys": [...]}`（最多 1,000 個）中已結束的 job：已完成，或已停止且主機上已經沒有它的；其他的保留。回應 `{"cleared": [...]}`，即實際移除的 key |
@@ -1674,7 +1706,7 @@ Tendyard 也拿到原樣的 `{ip}`，由它們自己填入。`join` 透過登記
 瀏覽器 API 需要 session cookie 或 `Authorization: Bearer <hub token>`；`/api/session` 負責登入。同一個位址
 10 分鐘內送錯 10 次 token 後，它的登入和帶 bearer token 的請求不論送什麼 token 都會回 429，附 `Retry-After`；
 在 `/api/dispatch` 送錯的 bearer token（既不是 dispatch token 也不是 hub token）也算在內。
-主機對 `/hooks`、`/api/providers/sync`、`/api/machines/rotate` 與 `/api/github/token` 的請求改用主機的簽章；其中換取 token 的請求
+主機對 `/hooks`、`/api/providers/sync`、`/api/logins/sync`、`/api/machines/rotate` 與 `/api/github/token` 的請求改用主機的簽章；其中換取 token 的請求
 還需要 launcher 的 host token。`/api/machines/enroll` 需要加入碼。`/api/dispatch` 也接受 dispatch token。任何回應裡都不會出現實例 token。
 請求被拒或失敗時回
 `{"code": …, "message": …, "error": …}`：`code` 是端點自己的錯誤碼（例如 `host_online`），或 snake
@@ -1689,6 +1721,7 @@ case 的 HTTP 狀態（例如 `not_found`）；`error` 和 `message` 相同。
 | `~/.agentapi/hub/hub.db` | `agentapi hub serve` | hub 的 SQLite 資料庫（0600，hub 執行時旁邊會有 `hub.db-wal`；`--state <name>.json` 則是 `<name>.db`）：hub 記得的實例、它們的群組和釘選、各自最近一次變動的時間、最近 7 天各自工作的區段、hub 最後一次讀到各自摘要的網址，以及手動加入的實例的 token；[我的最愛](#我的最愛)；[用量紀錄](#趨勢)：每個 scope 依供應商和模型分開的花費和每個實例的工作時間，一年又一天內逐小時（UTC）、兩年內逐 UTC 日期，含 6.2 之前的 hub 記錄的[活動](#活動)；年度回顧用的派工數字；訂閱帳號的[用量上限](#用量上限)，含電子郵件地址和 30 天的取樣；[使用情形](#使用情形)依 UTC 日期保留 90 天的計數，以及是否開啟；簽章仍有效的事件的 delivery ID；[issue 派工](#issues)的主機（含 launcher 的 token）和 job；GitHub App 與它的私鑰；[模型供應商](#模型供應商)和它們的金鑰；[主機](#主機)的金鑰和加入碼的雜湊；[推播](#推播)金鑰（VAPID）和裝置；以及 OpenRouter 價格的副本 |
 | `~/.agentapi/hub/backups/` | `agentapi hub serve` | hub 資料庫的快照 `hub-<UTC 時間>.db`，以及 schema 遷移前的副本 `hub-<UTC 時間>-before-v<N>.db`（0600，目錄 0700），含有相同的機密（見[儲存、備份與降版](#儲存備份與降版)） |
 | `~/.agentapi/hub-providers.json` | `agentapi server` | 每台主機上、設定檔旁邊：hub 上次回應的供應商，以主機的金鑰加密；下次啟動時在 hub 回應前先拿來用 |
+| `~/.agentapi/hub-logins.json` | `agentapi server` | 每台主機上、設定檔旁邊：hub 上次給它的[登入憑證](#登入憑證)，以主機的金鑰加密 |
 
 ### 儲存、備份與降版
 

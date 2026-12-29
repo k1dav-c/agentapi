@@ -259,6 +259,7 @@ func (a *Adapter) handleResult(f *frame) {
 	if result.Error != "" && (authFailed || authFailure(f)) {
 		// Reported before the turn ends, so the failed turn doesn't look
 		// like the end of the problem.
+		a.cfg.HubLogin.Refused(a.hubLogin)
 		a.sink.LoginRequired(a.loginHint())
 	}
 	switch {

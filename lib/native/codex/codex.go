@@ -17,6 +17,7 @@ import (
 	"github.com/coder/agentapi/lib/agentstate"
 	conv "github.com/coder/agentapi/lib/conversation"
 	"github.com/coder/agentapi/lib/drift"
+	"github.com/coder/agentapi/lib/hublogin"
 	"github.com/coder/agentapi/lib/native"
 	"github.com/coder/agentapi/lib/native/agentio"
 	"github.com/coder/agentapi/lib/native/jsonrpc"
@@ -61,6 +62,13 @@ type Config struct {
 	// ProviderProxy is where app-server calls a model provider; without
 	// one it can't run on any.
 	ProviderProxy native.ProviderProxy
+	// HubLogin has the hub's login token, which Codex starts on when it
+	// has no login of its own; nil has none.
+	HubLogin *hublogin.Source
+	// LoginStatus runs `codex login status`, which says whether Codex has
+	// a login of its own, and returns its stdout and the end of its
+	// stderr; nil runs it with procutil.OutputStderr.
+	LoginStatus func(ctx context.Context, cmd procutil.Command) (stdout, stderr []byte, err error)
 }
 
 // NewFactory checks the command line and returns a factory for adapters
@@ -106,6 +114,10 @@ type Adapter struct {
 	launch *native.ProviderRun
 	// account is the account app-server runs on, nil without accounts.
 	account *native.AccountRun
+	// hubLogin is the hub's login token app-server runs on, or the one
+	// OpenAI refused; nil on a login of its own. Start sets it before the
+	// read loop runs.
+	hubLogin *hublogin.Login
 	// carry is the conversation a new thread gets, of a switch of
 	// providers.
 	carry []conv.Message
@@ -179,6 +191,9 @@ func newAdapter(cfg Config, opts launchOptions, resumeRef string) *Adapter {
 	if cfg.Clock == nil {
 		cfg.Clock = quartz.NewReal()
 	}
+	if cfg.LoginStatus == nil {
+		cfg.LoginStatus = runLoginStatus
+	}
 	logger = logger.With("agent", "codex")
 	writer := agentio.NewWriter("codex app-server")
 	a := &Adapter{
@@ -246,6 +261,7 @@ func (a *Adapter) Start(ctx context.Context, sink native.Sink) error {
 		a.rpc.Close(errExited)
 		return err
 	}
+	env := append(a.env(endpoint), a.hubLoginEnv(ctx)...)
 	a.mu.Lock()
 	a.sink = sink
 	a.mu.Unlock()
@@ -255,7 +271,7 @@ func (a *Adapter) Start(ctx context.Context, sink native.Sink) error {
 		Program: a.cfg.Program,
 		Args:    a.command(endpoint),
 		Dir:     a.cwd(),
-		Env:     a.env(endpoint),
+		Env:     env,
 		Logger:  a.log,
 	}, agentio.Loop{Line: a.handleLine, NextWake: a.loop.nextWake, Wake: a.loop.wake, Ended: a.outputEnded})
 	if err != nil {

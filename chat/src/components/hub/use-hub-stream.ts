@@ -12,6 +12,7 @@ import {
   type HubInstance,
 } from "@/lib/hub";
 import type {Favorite} from "@/lib/hub-favorites";
+import type {LoginExpiry} from "@/lib/hub-logins";
 import {checkHubSession, type HubSession} from "@/lib/hub-session";
 import {setInsightsEnabled} from "@/lib/insights";
 import {getReconnectDelay} from "@/lib/reconnect";
@@ -36,6 +37,7 @@ export function useHubStream(root: string) {
   const [dispatch, setDispatch] = useState<DispatchBoard | undefined>(undefined);
   // How the snapshots of the hub's database go; undefined until the hub
   // says (a hub that takes none never does).
+  const [logins, setLogins] = useState<LoginExpiry[] | undefined>(undefined);
   const [backup, setBackup] = useState<HubBackup | undefined>(undefined);
   // The counts of the pages' topics' events, which its cards read
   // again on (HubLiveContext); empty from a hub before 6.2.
@@ -120,6 +122,10 @@ export function useHubStream(root: string) {
           setLive((previous) => nextLive(previous, "tasks"));
           return;
         }
+        if (event.type === "logins") {
+          setLogins(event.logins);
+          return;
+        }
         if (event.type === "instances") setHubVersion(event.hubVersion);
         setInstances((previous) => applyHubEvent(previous, event));
       };
@@ -150,6 +156,7 @@ export function useHubStream(root: string) {
     setFavorites,
     dispatch,
     backup,
+    logins,
     live,
     drift,
     insights,

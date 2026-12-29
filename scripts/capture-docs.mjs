@@ -1018,6 +1018,11 @@ try {
       await settingsDialog.locator('li', {hasText: 'dev-1'}).waitFor();
       await page.waitForTimeout(300);
       await elementShot(page, settingsDialog, 'hub-settings-machines.png');
+      // The login tokens, one of them on two machines.
+      await settingsDialog.getByRole('tab', {name: 'Accounts'}).click();
+      await settingsDialog.getByText('2 machines, taken by all').waitFor();
+      await page.waitForTimeout(300);
+      await elementShot(page, settingsDialog, 'hub-settings-accounts.png');
       // The insights' switch, on.
       await settingsDialog.getByRole('tab', {name: 'Insights'}).click();
       await settingsDialog.getByRole('switch', {name: 'Keep insights', checked: true}).waitFor();

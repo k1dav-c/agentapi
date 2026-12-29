@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Features
+
+- Log Claude Code and Codex in on many machines from the hub: enter a login token once in the hub's
+  settings, under **Accounts**, and pick the machines that get it. An agent there that isn't logged in
+  starts on it by itself; one with a login of its own keeps that. The Inbox reminds you before a token
+  expires. The machines need this release too, and a key of their own.
+
 ## v6.9.0
 
 ### Upgrading

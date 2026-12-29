@@ -125,6 +125,9 @@ Tendyard 每 5 秒重試啟動，完成登入後會自動偵測。按下 **Check
 可辨識的錯誤包括 `Not logged in`、HTTP 401、`Invalid API key`、無法使用的 refresh token、
 Pi 的 `No API key found`，以及訂閱登入過期後的 `Authentication failed for "<provider>"`。
 
+主機加入 [hub](hub.zh-TW.md) 之後，Claude Code 和 Codex 也可以用你在 hub 上輸入過一次的登入 token 啟動，不必在那台主機上開
+終端機（見[登入憑證](hub.zh-TW.md#登入憑證)）。agent 自己的登入優先。
+
 完成登入後，按下 **Check again**。Tendyard 會接續原工作階段重新啟動 agent，並保留對話。
 模型成功完成一個回合時，也會清除登入錯誤；被中斷的回合或 agent 自行處理的訊息則不會。
 agent 回報登入失效後才結束時，不會像當掉那樣重新啟動，而是和啟動時找不到登入一樣等待登入；

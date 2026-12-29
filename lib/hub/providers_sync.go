@@ -6,7 +6,6 @@ import (
 	"net/http"
 
 	"github.com/coder/agentapi/lib/hub/machinekeys"
-	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/jsonapi"
 	"github.com/coder/agentapi/lib/provider"
 )
@@ -46,12 +45,10 @@ func (h *Hub) syncProviders(w http.ResponseWriter, r *http.Request) {
 		jsonapi.WriteStatus(w, http.StatusUnauthorized, "invalid signature: "+err.Error())
 		return
 	}
-	list := h.providers.Synced()
-	sealed, err := provider.Seal(signer.Key, list)
+	answer, err := provider.AnswerSync(signer.Key, request.Nonce, h.providers.Synced())
 	if err != nil {
 		jsonapi.WriteStatus(w, http.StatusInternalServerError, "failed to seal the model providers")
 		return
 	}
-	proof := instanceapi.Sign(signer.Key, request.Nonce, []byte(sealed))
-	jsonapi.Write(w, http.StatusOK, provider.SyncResponse{Sealed: sealed, Nonce: request.Nonce, Proof: proof})
+	jsonapi.Write(w, http.StatusOK, answer)
 }

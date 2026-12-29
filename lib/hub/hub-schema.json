@@ -1599,6 +1599,9 @@
           "limits": {
             "$ref": "#/components/schemas/ChangedEvent"
           },
+          "logins": {
+            "$ref": "#/components/schemas/LoginsState"
+          },
           "removed": {
             "$ref": "#/components/schemas/RemovedEvent"
           },
@@ -1622,7 +1625,8 @@
           "activity",
           "drift",
           "insights",
-          "tasks"
+          "tasks",
+          "logins"
         ],
         "type": "object"
       },
@@ -1655,6 +1659,16 @@
             "description": "The longest group name, in characters.",
             "type": "integer"
           },
+          "max_login_name": {
+            "const": 60,
+            "description": "The longest name of a login token, in characters.",
+            "type": "integer"
+          },
+          "max_logins": {
+            "const": 50,
+            "description": "The most login tokens the hub keeps.",
+            "type": "integer"
+          },
           "max_providers": {
             "const": 50,
             "description": "The most model providers the hub keeps.",
@@ -1672,6 +1686,8 @@
           "max_favorite_text",
           "max_favorite_id",
           "max_providers",
+          "max_logins",
+          "max_login_name",
           "max_group_name",
           "min_instance_version"
         ],
@@ -2559,7 +2575,8 @@
               "machines",
               "devices",
               "insights",
-              "tasks"
+              "tasks",
+              "accounts"
             ],
             "errors": false,
             "duration": false
@@ -3150,6 +3167,161 @@
         ],
         "title": "LauncherJobState",
         "type": "string"
+      },
+      "LoginChange": {
+        "additionalProperties": false,
+        "properties": {
+          "agent": {
+            "description": "The agent it logs in; PUT can't change it.",
+            "enum": [
+              "claude",
+              "codex"
+            ],
+            "type": "string"
+          },
+          "expires_on": {
+            "description": "The last day the token works (YYYY-MM-DD); missing for unknown.",
+            "type": "string"
+          },
+          "machines": {
+            "description": "The machines that get it, which must have a key of their own.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "token": {
+            "description": "The token, which no answer returns; with PUT, missing keeps the one the hub has. White space in it, as a terminal's line breaks, is dropped.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "agent",
+          "machines"
+        ],
+        "type": "object"
+      },
+      "LoginExpiry": {
+        "additionalProperties": false,
+        "properties": {
+          "agent": {
+            "enum": [
+              "claude",
+              "codex"
+            ],
+            "type": "string"
+          },
+          "expires_on": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "agent",
+          "expires_on"
+        ],
+        "type": "object"
+      },
+      "LoginMachine": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "taken_at": {
+            "description": "When a Tendyard on the machine last got the token, since the hub started; missing until one did.",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "LoginView": {
+        "additionalProperties": false,
+        "properties": {
+          "agent": {
+            "description": "The agent it logs in.",
+            "enum": [
+              "claude",
+              "codex"
+            ],
+            "type": "string"
+          },
+          "expires_on": {
+            "description": "The last day the token works (YYYY-MM-DD, UTC), as the user entered it; the hub gives it to no machine after that.",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "machines": {
+            "description": "The machines that get it, by name.",
+            "items": {
+              "$ref": "#/components/schemas/LoginMachine"
+            },
+            "type": "array"
+          },
+          "name": {
+            "description": "What the user calls it, such as the account it is of.",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "agent",
+          "machines",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "LoginsBody": {
+        "additionalProperties": false,
+        "properties": {
+          "logins": {
+            "items": {
+              "$ref": "#/components/schemas/LoginView"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "logins"
+        ],
+        "type": "object"
+      },
+      "LoginsState": {
+        "additionalProperties": false,
+        "properties": {
+          "expiring": {
+            "items": {
+              "$ref": "#/components/schemas/LoginExpiry"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "expiring"
+        ],
+        "type": "object"
       },
       "MachineStatus": {
         "additionalProperties": false,

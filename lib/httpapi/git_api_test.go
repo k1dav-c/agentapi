@@ -122,7 +122,7 @@ func TestGitDraft(t *testing.T) {
 
 	t.Run("commit", func(t *testing.T) {
 		program, stdin := fakeClaude(t, "printf '%s\\n' '```' 'Write two.' '' 'Co-authored-by: X' '```'")
-		url := gitServer(t, dir, gitdraft.Claude(program))
+		url := gitServer(t, dir, gitdraft.Claude(program, nil))
 		status, body := call(t, http.MethodPost, url+"/git/draft", `{"kind":"commit"}`)
 		require.Equal(t, http.StatusOK, status, body)
 		assert.Equal(t, "commit", body["kind"])
@@ -142,7 +142,7 @@ func TestGitDraft(t *testing.T) {
 
 	t.Run("the CLI fails", func(t *testing.T) {
 		program, _ := fakeClaude(t, `echo "Not logged in · Please run /login"; exit 1`)
-		url := gitServer(t, dir, gitdraft.Claude(program))
+		url := gitServer(t, dir, gitdraft.Claude(program, nil))
 		status, body := call(t, http.MethodPost, url+"/git/draft", `{"kind":"commit"}`)
 		assert.Equal(t, http.StatusBadGateway, status)
 		assert.Contains(t, body["detail"], "Please run /login")
@@ -162,7 +162,7 @@ func TestGitDraft(t *testing.T) {
 	t.Run("one at a time", func(t *testing.T) {
 		release := filepath.Join(t.TempDir(), "release")
 		program, _ := fakeClaude(t, `while [ ! -f '`+release+`' ]; do sleep 0.05; done; echo Done`)
-		url := gitServer(t, dir, gitdraft.Claude(program))
+		url := gitServer(t, dir, gitdraft.Claude(program, nil))
 		first := make(chan int)
 		go func() {
 			status, _ := call(t, http.MethodPost, url+"/git/draft", `{"kind":"commit"}`)

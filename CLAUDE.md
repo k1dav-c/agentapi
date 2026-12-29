@@ -87,6 +87,8 @@ Each package links to its `doc.go`.
 | [`lib/drift`](lib/drift/doc.go) | Protocol drift: what the agent and its logs sent that Tendyard doesn't understand |
 | [`lib/pricing`](lib/pricing/doc.go) | Model prices and the cost of a call |
 | [`lib/provider`](lib/provider/doc.go) | Model providers: the config file's and the hub's, with prices |
+| [`lib/hublogin`](lib/hublogin/doc.go) | The hub's login tokens, for agents without a login of their own |
+| [`lib/hubsync`](lib/hubsync/doc.go) | How a Tendyard gets the hub's providers and login tokens, sealed |
 | [`lib/providerproxy`](lib/providerproxy/doc.go) | The local proxy that keeps provider keys away from agents |
 | [`lib/providerlog`](lib/providerlog/doc.go) | The provider ledger: which provider each session ran on |
 | [`lib/accounts`](lib/accounts/doc.go) | Subscription accounts, one config directory each |
@@ -101,7 +103,7 @@ Each package links to its `doc.go`.
 | [`lib/htmlpreview`](lib/htmlpreview/doc.go) | An HTML file as a self-contained page, for the preview |
 | [`lib/handoff`](lib/handoff/doc.go) | The human reply protocol's types |
 | [`lib/instanceapi`](lib/instanceapi/doc.go) | The instance ↔ hub contract: summary, webhook envelope and signature, agent types |
-| [`lib/hub`](lib/hub/doc.go) | `agentapi hub serve`, with the subpackages `activity`, `usage`, `limits`, `fleetdrift`, `insights`, `tasks`, `repos`, `providers` and `machinekeys` |
+| [`lib/hub`](lib/hub/doc.go) | `agentapi hub serve`, with the subpackages `activity`, `usage`, `limits`, `fleetdrift`, `insights`, `tasks`, `repos`, `providers`, `logins` and `machinekeys` |
 | [`lib/insights`](lib/insights/doc.go) | The insights' vocabulary (feature use and friction, no user, no text) and their counting |
 | [`lib/hubmcp`](lib/hubmcp/doc.go) | `agentapi mcp`: the MCP server an agent looks earlier tasks up through |
 | [`lib/hubdb`](lib/hubdb/doc.go) | The hub's SQLite database |

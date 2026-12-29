@@ -182,7 +182,7 @@ var Vocabulary = []Def{
 	{Name: "hub.limits_expand", Surfaces: hub, Doc: "An account's history opened on the Usage limits card."},
 	{Name: "hub.card_fold", Surfaces: hub, Doc: "A card of the Usage page folded or unfolded.", Variants: []string{"fold", "unfold"}},
 	{Name: "hub.push_enable", Surfaces: hub, Doc: "Push notifications turned on in this browser.", Results: funnel, Errors: true},
-	{Name: "hub.settings_tab", Surfaces: hub, Doc: "A tab of the hub's settings shown.", Variants: []string{"favorites", "providers", "github", "machines", "devices", "insights", "tasks"}},
+	{Name: "hub.settings_tab", Surfaces: hub, Doc: "A tab of the hub's settings shown.", Variants: []string{"favorites", "providers", "github", "machines", "devices", "insights", "tasks", "accounts"}},
 	{Name: "hub.insights_range", Surfaces: hub, Doc: "The Insights card's range changed.", Variants: []string{"7d", "30d", "90d"}},
 	{Name: "hub.assign", Surfaces: hub, Doc: "A task handed to an agent from the hub's page: in the conversation it has (same) or a new one.", Agent: true, Variants: []string{"same", "new"}, Results: doneErr, Errors: true},
 	{Name: "hub.inbox_open", Surfaces: hub, Doc: "The Inbox opened from another page."},

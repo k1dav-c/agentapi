@@ -21,12 +21,14 @@ import (
 	"github.com/coder/agentapi/lib/hub/fleetdrift"
 	hubinsights "github.com/coder/agentapi/lib/hub/insights"
 	"github.com/coder/agentapi/lib/hub/limits"
+	"github.com/coder/agentapi/lib/hub/logins"
 	"github.com/coder/agentapi/lib/hub/machinekeys"
 	"github.com/coder/agentapi/lib/hub/providers"
 	"github.com/coder/agentapi/lib/hub/repos"
 	hubtasks "github.com/coder/agentapi/lib/hub/tasks"
 	"github.com/coder/agentapi/lib/hub/usage"
 	"github.com/coder/agentapi/lib/hubdb"
+	"github.com/coder/agentapi/lib/hublogin"
 	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/jsonapi"
 	"github.com/coder/agentapi/lib/netaddr"
@@ -128,6 +130,7 @@ type Hub struct {
 	live      liveTopics
 	sightings *sightings
 	providers *providers.Service
+	logins    *logins.Service
 	machines  *machinekeys.Keys
 	push      *pusher
 	client    *http.Client
@@ -265,12 +268,16 @@ func newHub(config Config, storage *Storage, client *http.Client) (*Hub, error) 
 			return nil, err
 		}
 	}
+	tokens, err := logins.New(logins.Config{DB: db, HasKey: machines.HasKey, Logger: config.Logger, Clock: config.Clock})
+	if err != nil {
+		return nil, err
+	}
 	pushClient := config.PushClient
 	if pushClient == nil {
 		pushClient = newPushClient()
 	}
 	h := &Hub{
-		config: config, logger: config.Logger, backups: backups, store: st, activity: act, usage: usageHistory, limits: lim, drift: drift, insights: ins, tasks: cards, repos: gitRepos, live: newLiveTopics(), providers: providers, machines: machines, client: client,
+		config: config, logger: config.Logger, backups: backups, store: st, activity: act, usage: usageHistory, limits: lim, drift: drift, insights: ins, tasks: cards, repos: gitRepos, live: newLiveTopics(), providers: providers, logins: tokens, machines: machines, client: client,
 		clock: config.Clock, deliveries: deliveries, sessions: sessions, signIns: newSignInLimiter(),
 		interfaces: netaddr.Interfaces, watchers: map[string]context.CancelFunc{},
 		streamWriteTimeout: streamWriteTimeout,
@@ -283,6 +290,7 @@ func newHub(config Config, storage *Storage, client *http.Client) (*Hub, error) 
 	h.drift.Notify(h.live.drift.changed)
 	h.insights.Notify(h.live.insights.changed)
 	h.tasks.Notify(h.live.tasks.changed)
+	h.logins.Notify(h.live.logins.changed)
 	// A running task's card says so once its instance's run is over
 	// (instanceGone).
 	st.onChange(func(c change) {
@@ -459,6 +467,8 @@ func (h *Hub) Handler() http.Handler {
 		r.Post("/hooks", h.receiveWebhook)
 		// Signed with the hub's secret too: an AgentAPI gets the providers.
 		r.Post(provider.SyncPath, h.syncProviders)
+		// And its machine's login tokens, signed with its own key.
+		r.Post(hublogin.SyncPath, h.syncLogins)
 		// An agent looks tasks up, signed with its machine's own key.
 		r.Post(instanceapi.AgentQueryPath, h.queryAgents)
 		// A machine gets its own key: for a join code, or signed with
@@ -508,6 +518,7 @@ func (h *Hub) routes(r chi.Router) {
 		r.Get("/api/favorites", h.getFavorites)
 		r.Put("/api/favorites", h.setFavorites)
 		h.providers.Mount(r)
+		h.logins.Mount(r)
 		r.Get("/api/events", h.streamEvents)
 		r.Get("/api/join", h.getJoin)
 		r.Get("/api/machines", h.listMachines)

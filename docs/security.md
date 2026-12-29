@@ -278,6 +278,13 @@ or in a sandbox to keep it from them. A hub set up before 6.1 also accepts its s
 from machines without a key until it runs with `--refuse-shared-secret`
 ([Moving machines to their own keys](hub.md#moving-machines-to-their-own-keys)).
 
+The hub can also give a machine [login tokens](hub.md#login-tokens) for Claude Code and Codex. It
+answers them only to a request signed with the own key of a machine you picked, never with the
+shared secret, sealed with that key. Such a token acts for your account until it expires or you revoke
+it at its service, and it is in the environment of the agent that runs on it: that agent, and any
+command a prompt gets it to run, can read it. The hub keeps the tokens in its database, and so in its
+snapshots, readable by its user alone.
+
 A machine's launcher reports the machine's usage to the hub, signed with its own key
 ([`agentapi host`](hub.md#agentapi-host)): for each agent and working directory with session logs,
 the cost and tokens of each of the last 48 hours by model provider and model, of the last 24 hours

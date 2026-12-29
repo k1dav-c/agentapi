@@ -51,7 +51,7 @@ func TestClaudeAgent(t *testing.T) {
 	t.Setenv("CLAUDECODE", "1")
 	program, dir := fakeCLI(t, `echo "Fix the login"`)
 	work := t.TempDir()
-	answer, err := Claude(program).Run(context.Background(), Job{Dir: work, Kind: KindCommit, Prompt: "the prompt"})
+	answer, err := Claude(program, nil).Run(context.Background(), Job{Dir: work, Kind: KindCommit, Prompt: "the prompt"})
 	require.NoError(t, err)
 	assert.Equal(t, "Fix the login\n", answer)
 	assert.Equal(t, strings.Join([]string{
@@ -75,7 +75,7 @@ out=""; prev=""
 for a in "$@"; do [ "$prev" = "--output-last-message" ] && out="$a"; prev="$a"; done
 echo "progress"
 echo "Add the parser" > "$out"`)
-	answer, err := Codex(program).Run(context.Background(), Job{Dir: t.TempDir(), Kind: KindCommit, Prompt: "p"})
+	answer, err := Codex(program, nil).Run(context.Background(), Job{Dir: t.TempDir(), Kind: KindCommit, Prompt: "p"})
 	require.NoError(t, err)
 	assert.Equal(t, "Add the parser\n", answer)
 	args := strings.Split(strings.TrimSpace(readFile(t, filepath.Join(dir, "args"))), "\n")
@@ -87,21 +87,21 @@ echo "Add the parser" > "$out"`)
 func TestAgentFailure(t *testing.T) {
 	t.Parallel()
 	program, _ := fakeCLI(t, `echo "Invalid API key · Please run /login"; echo "boom" >&2; exit 1`)
-	_, err := Claude(program).Run(context.Background(), Job{Dir: t.TempDir(), Prompt: "p"})
+	_, err := Claude(program, nil).Run(context.Background(), Job{Dir: t.TempDir(), Prompt: "p"})
 	var agentErr *AgentError
 	require.ErrorAs(t, err, &agentErr)
 	assert.Contains(t, err.Error(), "Please run /login")
 	assert.Contains(t, err.Error(), "boom")
 
 	program, _ = fakeCLI(t, `true`)
-	_, err = Claude(program).Run(context.Background(), Job{Dir: t.TempDir(), Prompt: "p"})
+	_, err = Claude(program, nil).Run(context.Background(), Job{Dir: t.TempDir(), Prompt: "p"})
 	assert.ErrorContains(t, err, "no answer")
 
 	program, _ = fakeCLI(t, `sleep 30`)
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer cancel()
 	start := time.Now()
-	_, err = Claude(program).Run(ctx, Job{Dir: t.TempDir(), Prompt: "p"})
+	_, err = Claude(program, nil).Run(ctx, Job{Dir: t.TempDir(), Prompt: "p"})
 	assert.ErrorIs(t, err, context.DeadlineExceeded)
 	assert.Less(t, time.Since(start), 5*time.Second)
 }

@@ -39,6 +39,9 @@ type cli struct {
 	name    string
 	program string
 	args    []string
+	// login is the variable that logs the CLI in, when the agent runs on
+	// the hub's login token (hublogin.Source.Env); nil has none.
+	login func() []string
 	// lastMessage is the option that writes the answer to a file
 	// (Codex's -o), whose output otherwise mixes in progress.
 	lastMessage string
@@ -47,8 +50,8 @@ type cli struct {
 // Claude runs Claude Code with print mode: no session saved, no tools (the
 // prompt holds what it needs, and a patch could ask for a tool), no MCP
 // servers and no hooks, on Sonnet.
-func Claude(program string) Agent {
-	return cli{name: "claude", program: program, args: []string{
+func Claude(program string, login func() []string) Agent {
+	return cli{name: "claude", program: program, login: login, args: []string{
 		"-p", "--no-session-persistence", "--output-format", "text", "--model", "sonnet",
 		"--tools", "", "--strict-mcp-config", "--settings", `{"disableAllHooks":true}`,
 	}}
@@ -56,8 +59,8 @@ func Claude(program string) Agent {
 
 // Codex runs codex exec without a session file, in its read-only sandbox,
 // with its default model.
-func Codex(program string) Agent {
-	return cli{name: "codex", program: program, args: []string{
+func Codex(program string, login func() []string) Agent {
+	return cli{name: "codex", program: program, login: login, args: []string{
 		"exec", "--ephemeral", "--sandbox", "read-only", "--skip-git-repo-check", "--color", "never",
 	}, lastMessage: "--output-last-message"}
 }
@@ -78,11 +81,15 @@ func (c cli) Run(ctx context.Context, job Job) (string, error) {
 		// The prompt comes on stdin.
 		args = append(args, "-")
 	}
+	var login []string
+	if c.login != nil {
+		login = c.login()
+	}
 	stdout, stderr, err := procutil.OutputStderr(ctx, procutil.Command{
 		Program: c.program,
 		Args:    args,
 		Dir:     job.Dir,
-		Env:     procenv.ForAgent(nil),
+		Env:     procenv.ForAgent(nil, login...),
 		Stdin:   strings.NewReader(job.Prompt),
 	}, maxAnswerBytes)
 	if err != nil {

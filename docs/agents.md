@@ -149,6 +149,10 @@ Authentication can also expire during a session. A turn that fails with a login 
 `Invalid API key`, an unusable refresh token, Pi's `No API key found`, and
 `Authentication failed for "<provider>"` after a subscription login expires.
 
+On a machine that joined a [hub](hub.md), Claude Code and Codex can also start on a login token you entered
+once on the hub, without a terminal on that machine ([Login tokens](hub.md#login-tokens)). A login of
+the agent's own comes first.
+
 After logging in, select **Check again**. Tendyard restarts the agent on the same session and
 preserves the conversation. A completed model turn also clears the login error; interrupted turns
 and messages handled by the agent itself do not. An agent that exits after it reported a lost login

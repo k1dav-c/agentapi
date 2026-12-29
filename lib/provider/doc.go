@@ -29,7 +29,8 @@
 // [HubSync] posts [SyncPath] to the joined hub every minute ([HubSync.Run];
 // lib/httpapi syncs once, 5 s at most, before the agent starts), naming
 // its machine and signed with the webhook's secret as webhook events are:
-// the machine's own key, or the hub's shared secret. The answer is sealed
+// the machine's own key, or the hub's shared secret (lib/hubsync, which HubSync
+// wraps). The answer is sealed
 // with AES-256-GCM under a key derived from that secret ([Seal], [Open]) and carries
 // a proof bound to the request's nonce, so an older answer can't be replayed;
 // an answer without it is refused. Each answer is kept sealed in

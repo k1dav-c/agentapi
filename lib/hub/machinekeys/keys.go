@@ -466,6 +466,14 @@ var WireTypes = []reflect.Type{
 	reflect.TypeFor[JoinCodeBody](),
 }
 
+// HasKey reports whether name signs with a key of its own now.
+func (k *Keys) HasKey(name string) bool {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	m, ok := k.machines[name]
+	return ok && m.RevokedAt == nil
+}
+
 // List is GET /api/machines: by name.
 func (k *Keys) List() MachinesBody {
 	k.mu.Lock()

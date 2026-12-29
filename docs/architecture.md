@@ -83,11 +83,11 @@ database is native → observer → emitter → `Persister`.
 | Conversation state | [`lib/convstate`](../lib/convstate/) (the emitter), [`lib/conversation`](../lib/conversation/), [`lib/transcript`](../lib/transcript/), [`lib/agentstate`](../lib/agentstate/) (the values native agents report; a leaf package) |
 | Agents | [`lib/native`](../lib/native/) and one package per adapter (`claude`, `codex`, `pi`, `agy`, `demo`), with [`agentio`](../lib/native/agentio/), [`jsonrpc`](../lib/native/jsonrpc/), [`procutil`](../lib/native/procutil/) and [`nativetest`](../lib/native/nativetest/) |
 | Sessions and cost | [`lib/agentlog`](../lib/agentlog/) (one log format per agent), [`lib/sessions`](../lib/sessions/), [`lib/pricing`](../lib/pricing/), [`lib/drift`](../lib/drift/) (protocol drift) |
-| Providers and accounts | [`lib/provider`](../lib/provider/), [`lib/providerproxy`](../lib/providerproxy/), [`lib/providerlog`](../lib/providerlog/), [`lib/accounts`](../lib/accounts/), [`lib/agenthome`](../lib/agenthome/), [`lib/procenv`](../lib/procenv/) |
+| Providers and accounts | [`lib/provider`](../lib/provider/), [`lib/hublogin`](../lib/hublogin/) (the hub's login tokens), [`lib/hubsync`](../lib/hubsync/) (how both come from the hub), [`lib/providerproxy`](../lib/providerproxy/), [`lib/providerlog`](../lib/providerlog/), [`lib/accounts`](../lib/accounts/), [`lib/agenthome`](../lib/agenthome/), [`lib/procenv`](../lib/procenv/) |
 | Persistence | [`lib/statedb`](../lib/statedb/) (conversations), [`lib/hubdb`](../lib/hubdb/) (the hub), [`lib/writeretry`](../lib/writeretry/), [`lib/atomicfile`](../lib/atomicfile/), [`lib/filelock`](../lib/filelock/) |
 | Workspace | [`lib/workspacefs`](../lib/workspacefs/), [`lib/gitdraft`](../lib/gitdraft/), [`lib/gitrepos`](../lib/gitrepos/), [`lib/htmlpreview`](../lib/htmlpreview/), [`lib/shellterm`](../lib/shellterm/) |
 | Webhooks and contracts | [`lib/webhook`](../lib/webhook/), [`lib/instanceapi`](../lib/instanceapi/) (instance ↔ hub), [`lib/hostapi`](../lib/hostapi/) (launcher ↔ hub), [`lib/handoff`](../lib/handoff/), [`lib/insights`](../lib/insights/) (the insights' vocabulary and counting; a leaf package) |
-| Hub | [`lib/hub`](../lib/hub/) with [`activity`](../lib/hub/activity/), [`usage`](../lib/hub/usage/), [`limits`](../lib/hub/limits/), [`fleetdrift`](../lib/hub/fleetdrift/), [`insights`](../lib/hub/insights/), [`tasks`](../lib/hub/tasks/), [`repos`](../lib/hub/repos/), [`providers`](../lib/hub/providers/) and [`machinekeys`](../lib/hub/machinekeys/), [`lib/dispatch`](../lib/dispatch/), [`lib/github`](../lib/github/), [`lib/webpush`](../lib/webpush/), [`lib/jsonapi`](../lib/jsonapi/), [`lib/sse`](../lib/sse/), [`lib/netguard`](../lib/netguard/), [`lib/netaddr`](../lib/netaddr/) |
+| Hub | [`lib/hub`](../lib/hub/) with [`activity`](../lib/hub/activity/), [`usage`](../lib/hub/usage/), [`limits`](../lib/hub/limits/), [`fleetdrift`](../lib/hub/fleetdrift/), [`insights`](../lib/hub/insights/), [`tasks`](../lib/hub/tasks/), [`repos`](../lib/hub/repos/), [`providers`](../lib/hub/providers/), [`logins`](../lib/hub/logins/) and [`machinekeys`](../lib/hub/machinekeys/), [`lib/dispatch`](../lib/dispatch/), [`lib/github`](../lib/github/), [`lib/webpush`](../lib/webpush/), [`lib/jsonapi`](../lib/jsonapi/), [`lib/sse`](../lib/sse/), [`lib/netguard`](../lib/netguard/), [`lib/netaddr`](../lib/netaddr/) |
 | Launcher | [`lib/host`](../lib/host/) |
 | Machine | [`lib/userconfig`](../lib/userconfig/), [`lib/registry`](../lib/registry/), [`lib/selfupdate`](../lib/selfupdate/), [`lib/logctx`](../lib/logctx/), [`lib/util`](../lib/util/) |
 | Internal | [`internal/version`](../internal/version/), [`internal/protorecord`](../internal/protorecord/) (recorded protocol fixtures), [`internal/docscheck`](../internal/docscheck/), [`internal/changelog`](../internal/changelog/) |
@@ -719,6 +719,10 @@ The user guide is [security.md](security.md).
   under a key derived from it. Every joined machine gets every key. An agent never gets one: it calls the providers
   through the provider proxy with a token of the process. A process of the same user can read that
   token and use the proxy while Tendyard runs, but not see a key.
+- Login tokens the hub gives out ([`lib/hub/logins`](../lib/hub/logins/), [`lib/hublogin`](../lib/hublogin/))
+  travel the same way ([`lib/hubsync`](../lib/hubsync/)), with two differences: only a request signed with
+  the own key of a machine picked for the token gets it, and the agent does get it, in its environment. It
+  is used only when the CLI says it has no login of its own.
 - Agents don't inherit the variables (one of them a secret) that a parent agent session sets for
   the commands it runs, nor Tendyard's secrets: its API token, the webhook and hub secrets and
   tokens ([`lib/procenv`](../lib/procenv/)).

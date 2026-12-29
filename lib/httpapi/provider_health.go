@@ -97,14 +97,7 @@ func (p *modelProviders) syncHub(ctx context.Context, startup webhook.Config, ch
 		CachePath: p.source.HubCachePath(),
 		OnChange:  changed,
 	}
-	// What the hub answered last time stands in until it answers.
-	sync.Restore()
-	first, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	if err := sync.Sync(first); err != nil {
-		p.logger.Warn("Couldn't get the hub's model providers; trying again in a minute", "error", err)
-	}
-	go sync.Run(ctx)
+	sync.Start(ctx)
 }
 
 // stop closes the proxy, once the agent stopped and nothing calls a

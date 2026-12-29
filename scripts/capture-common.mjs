@@ -412,14 +412,16 @@ export const hubSecret = 'docs-secret';
 
 // signEvent posts a webhook.test event to the hub's /hooks from machine, signed with key (a machine
 // key or the shared secret) as agentapi signs its events (instanceapi.Sign).
-const signEvent = async (api, key, machine) => {
-  const body = JSON.stringify({id: `docs-check-${crypto.randomUUID()}`, type: 'webhook.test', created_at: new Date().toISOString(),
+const signEvent = (api, key, machine) => signedPost(api, key, machine, '/hooks', 'webhook.test',
+  {id: `docs-check-${crypto.randomUUID()}`, type: 'webhook.test', created_at: new Date().toISOString(),
     instance: {id: 'agentapi-hub-join-check', hostname: machine}});
+const signedPost = async (api, key, machine, route, event, data) => {
+  const body = JSON.stringify(data);
   const timestamp = String(Math.floor(Date.now() / 1000));
   const signature = 'sha256=' + crypto.createHmac('sha256', key).update(`${timestamp}.${body}`).digest('hex');
-  const response = await fetch(`${api}/hooks`, {method: 'POST', body, headers: {'Content-Type': 'application/json',
-    'X-AgentAPI-Event': 'webhook.test', 'X-AgentAPI-Timestamp': timestamp, 'X-AgentAPI-Signature-256': signature}});
-  if (!response.ok) throw new Error(`the hub refused ${machine}'s signed event: ${response.status} ${await response.text()}`);
+  const response = await fetch(`${api}${route}`, {method: 'POST', body, headers: {'Content-Type': 'application/json',
+    'X-AgentAPI-Event': event, 'X-AgentAPI-Timestamp': timestamp, 'X-AgentAPI-Signature-256': signature}});
+  if (!response.ok) throw new Error(`the hub refused ${machine}'s signed request: ${response.status} ${await response.text()}`);
 };
 // enrollMachine trades a join code for machine's own key, as agentapi hub join --code does
 // (instanceapi.DeriveMachineKey): an X25519 exchange, the key derived with HKDF-SHA256 on both sides.
@@ -934,6 +936,16 @@ export async function startDemoHub({root, env, hubPort, instancePort}) {
   await sendInsights(api, dev2);
   const usageTimer = setInterval(() => reportUsage(api, dev2).catch(error => console.error(error.message)), 5 * 60_000);
   usageTimer.unref();
+  // Login tokens for Hub settings → Accounts, made up: the instances here take theirs as they start,
+  // and dev-2 with a request like an instance's.
+  for (const [name, agent, token, days, machines] of [
+    ['Team plan', 'claude', 'made-up-1', 320, [os.hostname(), 'dev-2']],
+    ['ChatGPT Business', 'codex', 'made-up-2', 41, [os.hostname()]],
+  ]) {
+    const expires_on = new Date(Date.now() + days * 24 * hour).toISOString().slice(0, 10);
+    if (!(await request('/api/logins', 'POST', {name, agent, token, expires_on, machines})).ok) throw new Error(`the hub refused the login token ${name}`);
+  }
+  await signedPost(api, dev2, 'dev-2', '/api/logins/sync', 'logins.sync', {nonce: 'capture', machine: 'dev-2'});
   await signEvent(api, hubSecret, 'dev-3');
   await enrollMachine(api, await joinCode(), 'old-laptop');
   if (!(await request('/api/machines/old-laptop/revoke', 'POST')).ok) throw new Error('the hub didn\'t revoke old-laptop');
@@ -1044,6 +1056,9 @@ export const machinesRoute = async context => {
     }
   });
   const machineOf = (name, hostname) => (hostname === host ? hubMachines[name] ?? 'dev-1' : hostname);
+  await rewrite(path => path === '/api/logins', body => {
+    for (const login of body.logins) for (const machine of login.machines) if (machine.name === host) machine.name = 'dev-1';
+  });
   await rewrite(path => path === '/api/machines', body => {
     for (const machine of body.machines ?? []) if (machine.name === host) machine.name = 'dev-1';
     body.machines?.sort((a, b) => a.name.localeCompare(b.name));

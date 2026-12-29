@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"slices"
 	"strings"
 	"time"
@@ -24,7 +25,33 @@ var loginHint = agentstate.LoginRequired{
 // loginHint is loginHint for the account the adapter starts the agent
 // on.
 func (a *Adapter) loginHint() agentstate.LoginRequired {
-	return a.account.Login(loginHint, "CLAUDE_CONFIG_DIR")
+	hint := a.account.Login(loginHint, "CLAUDE_CONFIG_DIR")
+	if a.hubLogin != nil {
+		hint = native.RefusedHubLogin(hint, a.hubLogin)
+	}
+	return hint
+}
+
+// signIn checks the CLI's own login and, without one, puts the hub's login
+// token in cmd's environment: CLAUDE_CODE_OAUTH_TOKEN would outrank a
+// login of its own. Without either it returns a native.LoginRequiredError.
+func (a *Adapter) signIn(ctx context.Context, cmd *procutil.Command) error {
+	a.cfg.HubLogin.Using(nil)
+	err := a.checkLogin(ctx, cmd.Env)
+	var required *native.LoginRequiredError
+	if !errors.As(err, &required) {
+		return err
+	}
+	login, refused := a.account.HubLogin(a.cfg.HubLogin)
+	if login == nil {
+		a.hubLogin = refused
+		return &native.LoginRequiredError{Login: a.loginHint()}
+	}
+	a.hubLogin = login
+	a.cfg.HubLogin.Using(login)
+	cmd.Env = append(cmd.Env, login.Env()...)
+	a.log.Info("Claude Code isn't logged in on this machine; starting it on the hub's login token", "token", login.Name)
+	return nil
 }
 
 // authStatusTimeout bounds `claude auth status`.

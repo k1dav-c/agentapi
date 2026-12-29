@@ -18,6 +18,7 @@ import (
 
 	"github.com/coder/agentapi/lib/dispatch"
 	"github.com/coder/agentapi/lib/hostapi"
+	"github.com/coder/agentapi/lib/hublogin"
 	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/provider"
 )
@@ -85,6 +86,7 @@ func notBearerRoutes(chatBasePath string) map[string]bool {
 	return map[string]bool{
 		"POST /hooks":                        true,
 		"POST " + provider.SyncPath:          true,
+		"POST " + hublogin.SyncPath:          true,
 		"POST " + hostapi.HubTokenPath:       true,
 		"POST " + hostapi.UsageReportPath:    true,
 		"POST " + instanceapi.EnrollPath:     true,

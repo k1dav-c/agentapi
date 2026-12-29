@@ -9,6 +9,7 @@ import (
 
 	"github.com/coder/agentapi/lib/accounts"
 	"github.com/coder/agentapi/lib/drift"
+	"github.com/coder/agentapi/lib/hublogin"
 	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/native"
 	"github.com/coder/agentapi/lib/native/agy"
@@ -52,6 +53,7 @@ var agentSpecs = map[instanceapi.AgentType]agentSpec{
 				Logger:        cfg.Logger,
 				Drift:         cfg.Drift,
 				ProviderProxy: cfg.ProviderProxy,
+				HubLogin:      cfg.HubLogin,
 			})
 		},
 		providers: true,
@@ -70,6 +72,7 @@ var agentSpecs = map[instanceapi.AgentType]agentSpec{
 				Logger:        cfg.Logger,
 				Drift:         cfg.Drift,
 				ProviderProxy: cfg.ProviderProxy,
+				HubLogin:      cfg.HubLogin,
 			})
 		},
 		providers: true,
@@ -133,6 +136,9 @@ type nativeAdapterConfig struct {
 	// Drift collects what the agent sends that its adapter doesn't
 	// understand.
 	Drift *drift.Collector
+	// HubLogin has the hub's login token for the agent; nil for one
+	// without such tokens.
+	HubLogin *hublogin.Source
 }
 
 // nativeFactory returns the factory of the agent's adapter. native-demo, a

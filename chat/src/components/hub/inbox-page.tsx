@@ -5,6 +5,7 @@ import {Button} from "@/components/ui/button";
 import {instanceState, type HubBackup, type HubInstance} from "@/lib/hub";
 import {inboxOf} from "@/lib/hub-inbox";
 import {nearLimit} from "@/lib/hub-limits";
+import type {LoginExpiry} from "@/lib/hub-logins";
 import {formatResetIn} from "@/lib/usage";
 import {cn} from "@/lib/utils";
 import {Assign} from "./assign";
@@ -13,6 +14,7 @@ import {Constellation} from "./brand";
 import {useHubTime} from "./clock";
 import {Inbox, type InboxProps} from "./inbox";
 import {useAccountLimits} from "./limits-card";
+import {LoginWarning} from "./login-warning";
 import {Onboarding} from "./onboarding";
 import {PageFrame} from "./page-frame";
 
@@ -22,6 +24,8 @@ import {PageFrame} from "./page-frame";
 export function InboxPage({
   instances,
   backup,
+  logins,
+  onAccounts,
   onUsage,
   onAdd,
   ...inbox
@@ -30,6 +34,9 @@ export function InboxPage({
   // backup is how the hub's snapshots of its database go, shown when they
   // fail.
   backup?: HubBackup;
+  // logins are the login tokens with a last day, reminded of before it.
+  logins?: LoginExpiry[];
+  onAccounts: () => void;
   onUsage: () => void;
   onAdd: () => void;
 }) {
@@ -66,6 +73,7 @@ export function InboxPage({
       <BackupWarning backup={backup} />
       <Assign root={inbox.root} instances={instances} onOpen={inbox.onOpen} />
       <LimitLine root={inbox.root} onUsage={onUsage} />
+      <LoginWarning logins={logins} onOpen={onAccounts} />
       <Inbox instances={instances} {...inbox} />
       {waiting.length + finished.length === 0 && (
         <div className="mt-14 flex flex-col items-center text-center">
