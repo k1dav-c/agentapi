@@ -2,7 +2,6 @@ package hub
 
 import (
 	"encoding/json"
-	"io"
 	"net/http"
 
 	"github.com/coder/agentapi/lib/hublogin"
@@ -15,17 +14,14 @@ import (
 // any: whoever has the shared secret can claim to be any machine. The
 // answer is sealed with the same key.
 func (h *Hub) syncLogins(w http.ResponseWriter, r *http.Request) {
-	body, err := io.ReadAll(io.LimitReader(r.Body, 64<<10))
-	if err != nil {
-		jsonapi.WriteStatus(w, http.StatusBadRequest, "unreadable request")
+	body, ok := readSignedBody(w, r, 64<<10)
+	if !ok {
 		return
 	}
 	var request hubsync.Request
 	_ = json.Unmarshal(body, &request)
-	signer, err := h.machines.Verify(request.Machine, r.Header, body)
-	if err != nil {
-		h.refusedSignature(r, err)
-		jsonapi.WriteStatus(w, http.StatusUnauthorized, "invalid signature: "+err.Error())
+	signer, ok := h.signedBy(w, r, request.Machine, body)
+	if !ok {
 		return
 	}
 	if request.Nonce == "" {

@@ -2,7 +2,6 @@ package hub
 
 import (
 	"encoding/json"
-	"io"
 	"net/http"
 
 	"github.com/coder/agentapi/lib/hub/machinekeys"
@@ -17,16 +16,13 @@ import (
 // doesn't open with another's key. Every machine that joined the hub gets
 // the keys.
 func (h *Hub) syncProviders(w http.ResponseWriter, r *http.Request) {
-	body, err := io.ReadAll(io.LimitReader(r.Body, 64<<10))
-	if err != nil {
-		jsonapi.WriteStatus(w, http.StatusBadRequest, "unreadable request")
+	body, ok := readSignedBody(w, r, 64<<10)
+	if !ok {
 		return
 	}
 	var request provider.SyncRequest
 	if err := json.Unmarshal(body, &request); err != nil || request.Nonce == "" {
-		if _, err := h.machines.VerifyAny(r.Header, body); err != nil {
-			h.refusedSignature(r, err)
-			jsonapi.WriteStatus(w, http.StatusUnauthorized, "invalid signature: "+err.Error())
+		if _, ok := h.signedByAny(w, r, body); !ok {
 			return
 		}
 		jsonapi.WriteStatus(w, http.StatusBadRequest, `send {"nonce": ...}`)
@@ -36,13 +32,11 @@ func (h *Hub) syncProviders(w http.ResponseWriter, r *http.Request) {
 	// it seals the answer.
 	var signer machinekeys.Signer
 	if request.Machine != "" {
-		signer, err = h.machines.Verify(request.Machine, r.Header, body)
+		signer, ok = h.signedBy(w, r, request.Machine, body)
 	} else {
-		signer, err = h.machines.VerifyAny(r.Header, body)
+		signer, ok = h.signedByAny(w, r, body)
 	}
-	if err != nil {
-		h.refusedSignature(r, err)
-		jsonapi.WriteStatus(w, http.StatusUnauthorized, "invalid signature: "+err.Error())
+	if !ok {
 		return
 	}
 	answer, err := provider.AnswerSync(signer.Key, request.Nonce, h.providers.Synced())

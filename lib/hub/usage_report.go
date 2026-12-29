@@ -57,22 +57,13 @@ func (h *Hub) reportUsage(w http.ResponseWriter, r *http.Request) {
 	}
 	var report hostapi.UsageReport
 	if err := json.Unmarshal(body, &report); err != nil || report.Machine == "" {
-		if _, err := h.machines.Verify(report.Machine, r.Header, body); err != nil {
-			h.refusedSignature(r, err)
-			jsonapi.WriteStatus(w, http.StatusUnauthorized, "invalid signature: "+err.Error())
+		if _, ok := h.signedBy(w, r, report.Machine, body); !ok {
 			return
 		}
 		jsonapi.WriteStatus(w, http.StatusBadRequest, `send {"machine": ..., "scopes": [...]}`)
 		return
 	}
-	signer, err := h.machines.Verify(report.Machine, r.Header, body)
-	if err != nil {
-		h.refusedSignature(r, err)
-		jsonapi.WriteStatus(w, http.StatusUnauthorized, "invalid signature: "+err.Error())
-		return
-	}
-	if signer.Shared {
-		jsonapi.WriteStatus(w, http.StatusForbidden, "the hub takes usage reports only from a machine with a key of its own: join it again with a join code")
+	if !h.signedByOwnKey(w, r, report.Machine, body, "the hub takes usage reports only from a machine with a key of its own: join it again with a join code") {
 		return
 	}
 	now := h.clock.Now()

@@ -44,9 +44,8 @@ func (h *Hub) enrollMachine(w http.ResponseWriter, r *http.Request) {
 // rotateMachine gives a machine a new key for a request signed with its
 // current one (POST /api/machines/rotate): agentapi hub rotate.
 func (h *Hub) rotateMachine(w http.ResponseWriter, r *http.Request) {
-	body, err := io.ReadAll(io.LimitReader(r.Body, maxMachineBody))
-	if err != nil {
-		jsonapi.WriteStatus(w, http.StatusBadRequest, "unreadable request")
+	body, ok := readSignedBody(w, r, maxMachineBody)
+	if !ok {
 		return
 	}
 	resp, err := h.machines.Rotate(r.Header, body)
