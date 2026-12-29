@@ -75,7 +75,7 @@ function InboxSection({title, count, children}: {title: string; count: number; c
         {title}
         <span className="text-muted-foreground/60 tabular-nums">{count}</span>
       </h3>
-      <div className="mt-3 grid items-start gap-3 xl:grid-cols-2">{children}</div>
+      <div className="mt-3 grid gap-3">{children}</div>
     </section>
   );
 }

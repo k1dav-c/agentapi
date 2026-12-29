@@ -1,32 +1,32 @@
 // Where the hub's page is, as the browser's history has it: the agent open
-// beside the list (the address's #id), and whether a page of the hub's own,
-// Issues, Tasks or a phone's Inbox, is open (an agent opened from it keeps
-// it open below).
+// beside the list (the address's #id), and which of the hub's own pages is
+// open (an agent opened from it keeps it open below). None is the Inbox,
+// the hub's home; the list of agents is a page only on a phone, where it
+// has no room beside the others.
 //
 // Each agent opened is a page of its own in the history, so Back (a
 // phone's back gesture) returns to the agent before, and from the first to
-// the list or to Issues or Tasks. Closing an agent returns there at once,
-// past them all; home returns to the list and its overview, past Issues or
-// Tasks too. Each of the two is a page of its own, one in the other's
-// place: Back closes it. The address stays the list's while one is open, so
-// the agents' (#id) keep working; a reload keeps what was open.
+// the page it was opened from. Closing an agent returns there at once,
+// past them all; home returns to the Inbox. Each of the hub's pages takes
+// the other's place in the history: Back from any is the Inbox. The address
+// stays the hub's while one is open, so the agents' (#id) keep working; a
+// reload keeps what was open.
 
-// HubPage is a page of the hub's own, in the overview's place.
-export type HubPage = "issues" | "tasks" | "inbox";
+// HubPage is a page of the hub's own besides the Inbox.
+export type HubPage = "issues" | "tasks" | "usage" | "agents";
+
+const pages: readonly HubPage[] = ["issues", "tasks", "usage", "agents"];
 
 export interface HubRoute {
   // The agent open beside the list, if any.
   agent: string | undefined;
-  // The Issues page is open: shown, or below the agent.
-  issues: boolean;
-  // The Tasks page is.
-  tasks?: boolean;
-  // The Inbox is: what waits for you, where the overview has no room.
-  inbox?: boolean;
+  // The page open, shown or below the agent; none is the Inbox.
+  page?: HubPage;
 }
 
-// The pages of the history the hub pushes.
-type HubEntry = {hub: HubPage} | {hub: "agent"; depth: number; issues?: true; tasks?: true; inbox?: true};
+// The pages of the history the hub pushes: an agent's names the page below
+// it by a key of its own, as every hub has written it.
+type HubEntry = {hub: HubPage} | ({hub: "agent"; depth: number} & Partial<Record<HubPage, true>>);
 
 export interface RouteWindow {
   history: Pick<History, "state" | "pushState" | "replaceState" | "go" | "back">;
@@ -38,7 +38,7 @@ function hubOf(state: unknown): unknown {
 }
 
 // agentDepth is how many agents opened from the hub lead to the page of the
-// browser's history in state: 0 for the list or Issues. A page an older
+// browser's history in state: 0 for a page of the hub's own. A page an older
 // hub opened an agent in says no depth; it is one.
 export function agentDepth(state: unknown): number {
   if (hubOf(state) !== "agent") return 0;
@@ -56,13 +56,8 @@ export function routeOf(state: unknown, hash: string): HubRoute {
     agent = hash.slice(1) || undefined;
   }
   const hub = hubOf(state);
-  const open = (page: HubPage) => hub === page || (hub === "agent" && (state as Record<string, unknown>)[page] === true);
-  return {agent, issues: open("issues"), ...(open("tasks") && {tasks: true}), ...(open("inbox") && {inbox: true})};
-}
-
-// pageOf is the hub's own page route has open, shown or below the agent.
-function pageOf(route: HubRoute): HubPage | undefined {
-  return route.issues ? "issues" : route.tasks ? "tasks" : route.inbox ? "inbox" : undefined;
+  const page = pages.find((name) => hub === name || (hub === "agent" && (state as Record<string, unknown>)[name] === true));
+  return {agent, ...(page && {page})};
 }
 
 export interface HubRouter {
@@ -70,19 +65,12 @@ export interface HubRouter {
   subscribe: (listener: () => void) => () => void;
   // select opens an agent, or closes the one open (undefined).
   select: (id: string | undefined) => void;
-  // openIssues shows Issues: from an agent opened from it, the page below;
-  // from another, past the agents first; in Tasks' place, when that is open.
-  openIssues: () => void;
-  // openInbox shows the Inbox.
-  openInbox: () => void;
-  // closePage closes Issues, Tasks or the Inbox when it shows (not below an agent).
+  // open shows a page: from an agent opened from it, the one below; from
+  // another, past the agents first; in the place of the page open.
+  open: (page: HubPage) => void;
+  // closePage returns from the page shown (not below an agent) to the Inbox.
   closePage: () => void;
-  // toggleIssues and toggleTasks are the list header's buttons: each closes
-  // its page when it shows, shows it otherwise.
-  toggleIssues: () => void;
-  toggleTasks: () => void;
-  // home returns to the list and its overview: past the agents open and
-  // Issues or Tasks below them.
+  // home returns to the Inbox: past the agents open and the page below them.
   home: () => void;
   // popped is told of each popstate: Back or Forward, or a go of the
   // router's own.
@@ -95,7 +83,7 @@ export function createHubRouter(win: RouteWindow): HubRouter {
   const listeners = new Set<() => void>();
   const update = () => {
     const next = read();
-    if (next.agent === route.agent && pageOf(next) === pageOf(route)) return;
+    if (next.agent === route.agent && next.page === route.page) return;
     route = next;
     for (const listener of listeners) listener();
   };
@@ -115,7 +103,7 @@ export function createHubRouter(win: RouteWindow): HubRouter {
   };
   // showPage shows page with no agent open: in the place of the other.
   const showPage = (page: HubPage) => {
-    const open = pageOf(route);
+    const open = route.page;
     if (open === page) return;
     if (!open) return push({hub: page});
     win.history.replaceState({hub: page} satisfies HubEntry, "", here());
@@ -126,7 +114,7 @@ export function createHubRouter(win: RouteWindow): HubRouter {
     const depth = agentDepth(win.history.state);
     if (id) {
       if (route.agent === id) return;
-      const page = pageOf(route);
+      const page = route.page;
       push({hub: "agent", depth: depth + 1, ...(page && {[page]: true as const})}, `#${encodeURIComponent(id)}`);
     } else if (!route.agent) {
       return;
@@ -142,7 +130,7 @@ export function createHubRouter(win: RouteWindow): HubRouter {
 
   const openPage = (page: HubPage) => {
     if (!route.agent) return showPage(page);
-    if (pageOf(route) === page) return select(undefined);
+    if (route.page === page) return select(undefined);
     const depth = agentDepth(win.history.state);
     if (depth > 0) return pastAgents(depth, () => showPage(page));
     win.history.replaceState(null, "", here());
@@ -151,9 +139,8 @@ export function createHubRouter(win: RouteWindow): HubRouter {
   };
 
   const closePage = () => {
-    if (pageOf(route) && !route.agent) win.history.back();
+    if (route.page && !route.agent) win.history.back();
   };
-  const togglePage = (page: HubPage) => (pageOf(route) === page && !route.agent ? closePage() : openPage(page));
 
   const home = () => {
     const depth = agentDepth(win.history.state);
@@ -163,9 +150,9 @@ export function createHubRouter(win: RouteWindow): HubRouter {
       update();
       return;
     }
-    // Issues or Tasks, shown or below the agents, is one page more.
-    const pages = depth + (pageOf(route) ? 1 : 0);
-    if (pages > 0) pastAgents(pages);
+    // The page open, shown or below the agents, is one more.
+    const steps = depth + (route.page ? 1 : 0);
+    if (steps > 0) pastAgents(steps);
   };
 
   return {
@@ -175,11 +162,8 @@ export function createHubRouter(win: RouteWindow): HubRouter {
       return () => listeners.delete(listener);
     },
     select,
-    openIssues: () => openPage("issues"),
-    openInbox: () => openPage("inbox"),
+    open: openPage,
     closePage,
-    toggleIssues: () => togglePage("issues"),
-    toggleTasks: () => togglePage("tasks"),
     home,
     popped: () => {
       if (closing) {

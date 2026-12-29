@@ -18,7 +18,7 @@ import {UpdateStatus} from "./update-chip";
 import {AgentUpdateChip} from "./agent-update";
 import {VersionTag} from "./version-tag";
 
-// FrameBar heads a chat the hub opens: back to the hub's list or overview,
+// FrameBar heads a chat the hub opens: back to the hub's pages,
 // what the instance is and does (the hub tells it), the other agents of its
 // machine, which the hub opens in its place, and the chat's own actions in
 // the same bar, so a phone keeps its height for the conversation. It takes
@@ -47,10 +47,10 @@ export function FrameBar() {
   const home = () => window.parent.postMessage(fromFrame("home"), window.location.origin);
   return (
     <div className="flex h-12 shrink-0 items-center gap-1 border-b bg-background px-1.5 sm:h-14 md:gap-2 md:px-3">
-      <Button variant="ghost" size="icon" className="size-10 shrink-0 rounded-full md:hidden" onClick={back} aria-label="Back to Agents">
+      <Button variant="ghost" size="icon" className="size-10 shrink-0 rounded-full md:hidden" onClick={back} aria-label="Back">
         <ArrowLeft className="size-5" />
       </Button>
-      <Button variant="ghost" size="icon" className="hidden size-9 shrink-0 rounded-full md:inline-flex" onClick={home} aria-label="Back to the overview" title="Back to the overview">
+      <Button variant="ghost" size="icon" className="hidden size-9 shrink-0 rounded-full md:inline-flex" onClick={home} aria-label="Back to the Inbox" title="Back to the Inbox">
         <X className="size-4" />
       </Button>
       {instance && <StatusGlyph state={instance.state} className="ml-1 hidden sm:block" />}

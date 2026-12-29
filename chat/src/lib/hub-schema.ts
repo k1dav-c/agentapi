@@ -624,7 +624,7 @@ export interface components {
          * @example composer.send
          * @enum {string}
          */
-        InsightsEventName: "composer.send" | "composer.steer" | "composer.attach" | "file.open" | "file.tab_pin" | "file.tab_close" | "preview.open" | "changes.open" | "changes.draft" | "changes.commit" | "diff.note_add" | "terminal.open" | "terminal.paste" | "settings.change" | "sessions.resume" | "copy.markdown" | "usage.open" | "request.answer" | "hub.open_agent" | "hub.update" | "hub.agent_update" | "hub.dispatch_start" | "hub.filter" | "hub.group" | "hub.pin" | "hub.trends_range" | "hub.trends_by" | "hub.limits_expand" | "hub.card_fold" | "hub.push_enable" | "hub.settings_tab" | "hub.insights_range" | "hub.assign" | "hub.inbox_open" | "hub.inbox_answer" | "hub.tasks_open" | "hub.tasks_search" | "hub.task_open" | "hub.task_show" | "hub.task_review" | "hub.task_delete" | "dialog.open" | "dialog.end" | "error.shown" | "request.wait" | "agent.limit_stop" | "agent.turn_failed" | "agent.error" | "agent.restart" | "agent.login_required" | "instance.update" | "agent_cli.update";
+        InsightsEventName: "composer.send" | "composer.steer" | "composer.attach" | "file.open" | "file.tab_pin" | "file.tab_close" | "preview.open" | "changes.open" | "changes.draft" | "changes.commit" | "diff.note_add" | "terminal.open" | "terminal.paste" | "settings.change" | "sessions.resume" | "copy.markdown" | "usage.open" | "request.answer" | "hub.open_agent" | "hub.update" | "hub.agent_update" | "hub.dispatch_start" | "hub.filter" | "hub.group" | "hub.pin" | "hub.trends_range" | "hub.trends_by" | "hub.limits_expand" | "hub.card_fold" | "hub.push_enable" | "hub.settings_tab" | "hub.insights_range" | "hub.assign" | "hub.inbox_open" | "hub.inbox_answer" | "hub.tasks_open" | "hub.issues_open" | "hub.usage_open" | "hub.tasks_search" | "hub.task_open" | "hub.task_show" | "hub.task_review" | "hub.task_delete" | "dialog.open" | "dialog.end" | "error.shown" | "request.wait" | "agent.limit_stop" | "agent.turn_failed" | "agent.error" | "agent.restart" | "agent.login_required" | "instance.update" | "agent_cli.update";
         InsightsFeature: {
             /** Format: int64 */
             count: number;
@@ -1754,6 +1754,7 @@ export const insightsVocabulary = {
   "hub.inbox_answer": {"surfaces":["hub"],"results":["done","error"],"variants":["approval","question","plan"],"errors":true,"duration":false},
   "hub.inbox_open": {"surfaces":["hub"],"results":[],"variants":[],"errors":false,"duration":false},
   "hub.insights_range": {"surfaces":["hub"],"results":[],"variants":["7d","30d","90d"],"errors":false,"duration":false},
+  "hub.issues_open": {"surfaces":["hub"],"results":[],"variants":[],"errors":false,"duration":false},
   "hub.limits_expand": {"surfaces":["hub"],"results":[],"variants":[],"errors":false,"duration":false},
   "hub.open_agent": {"surfaces":["hub"],"results":[],"variants":[],"errors":false,"duration":false},
   "hub.pin": {"surfaces":["hub"],"results":[],"variants":["pin","unpin"],"errors":false,"duration":false},
@@ -1768,6 +1769,7 @@ export const insightsVocabulary = {
   "hub.trends_by": {"surfaces":["hub"],"results":[],"variants":["agent","machine","provider","model","group"],"errors":false,"duration":false},
   "hub.trends_range": {"surfaces":["hub"],"results":[],"variants":["7d","30d","90d","month","year"],"errors":false,"duration":false},
   "hub.update": {"surfaces":["hub"],"results":["done","error"],"variants":["one","all"],"errors":true,"duration":false},
+  "hub.usage_open": {"surfaces":["hub"],"results":[],"variants":[],"errors":false,"duration":false},
   "instance.update": {"surfaces":["instance"],"results":["done","error"],"variants":[],"errors":true,"duration":false},
   "preview.open": {"surfaces":["chat"],"results":[],"variants":["pdf","html","mermaid"],"errors":false,"duration":false},
   "request.answer": {"surfaces":["chat"],"results":["approve","deny","answer","error"],"variants":["approval","question","plan"],"errors":true,"duration":false},

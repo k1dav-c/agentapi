@@ -1,5 +1,5 @@
 // The hub's activity: what the agents did each day of the last year, as
-// the hub saw it (GET /api/activity), for the overview's heatmap. The hub
+// the hub saw it (GET /api/activity), for the Usage page's heatmap. The hub
 // keeps the hours; it adds up the days in the browser's time zone. A
 // GitHub-style grid: a column a week, Sunday on top, today in the last
 // column, each day shaded by one of five levels of the measure picked.
@@ -42,7 +42,7 @@ export function metricValue(day: ActivityDay, metric: ActivityMetric): number {
   }
 }
 
-// formatMetric is a figure of metric, as the overview's cards say it.
+// formatMetric is a figure of metric, as the Usage page's cards say it.
 export function formatMetric(value: number, metric: ActivityMetric): string {
   switch (metric) {
     case "work":

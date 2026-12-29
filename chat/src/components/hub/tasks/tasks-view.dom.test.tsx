@@ -125,7 +125,7 @@ describe("the Tasks page", () => {
     });
     view = await mount(page());
     await settle();
-    await click(view.container.querySelector<HTMLButtonElement>('button[aria-label="Needs redo"]')!);
+    await click(button(view.container, "Needs redo"));
     const posted = calls.find(({init}) => init.method === "POST");
     expect(JSON.parse(String(posted?.init.body))).toEqual({verdict: "redo", note: "ship it"});
   });
@@ -142,7 +142,7 @@ describe("the Tasks page", () => {
     });
     view = await mount(page());
     await settle();
-    const accept = () => view!.container.querySelector<HTMLButtonElement>('button[aria-label="Accepted"]');
+    const accept = () => button(view!.container, "Accepted") ?? button(view!.container, "Accept");
     await click(accept());
     await settle();
     expect(accept()?.getAttribute("aria-pressed")).toBe("true");

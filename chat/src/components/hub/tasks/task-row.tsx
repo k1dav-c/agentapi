@@ -118,9 +118,9 @@ export const TaskRow = memo(function TaskRow({
             </p>
             {(task.status !== "running" || task.gone) && (
               <div className="relative z-10 flex shrink-0 gap-1.5">
-                {task.review?.verdict === "abandoned" && <VerdictButton verdict="abandoned" on busy={busy} onReview={(verdict) => onReview(task, verdict)} />}
-                <VerdictButton verdict="accepted" on={task.review?.verdict === "accepted"} busy={busy} onReview={(verdict) => onReview(task, verdict)} />
-                <VerdictButton verdict="redo" on={task.review?.verdict === "redo"} busy={busy} onReview={(verdict) => onReview(task, verdict)} />
+                {task.review?.verdict === "abandoned" && <VerdictButton verdict="abandoned" label={verdictLabel("abandoned")} on busy={busy} onReview={(verdict) => onReview(task, verdict)} />}
+                <VerdictButton verdict="accepted" label={task.review?.verdict === "accepted" ? verdictLabel("accepted") : "Accept"} on={task.review?.verdict === "accepted"} busy={busy} onReview={(verdict) => onReview(task, verdict)} />
+                <VerdictButton verdict="redo" label={verdictLabel("redo")} on={task.review?.verdict === "redo"} busy={busy} onReview={(verdict) => onReview(task, verdict)} />
               </div>
             )}
           </div>

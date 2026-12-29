@@ -16,7 +16,7 @@ import {useHubFrame} from "./use-hub-frame";
 // opened before it, which stay loaded out of sight (lib/hub-frames.ts), so
 // going back to one shows it at once. Each frame is the same element for
 // as long as its agent is kept, in the same place; a phone keeps fewer. Without an open agent
-// the frames stay, out of sight, behind the overview or Issues.
+// the frames stay, out of sight, behind the hub's pages.
 export function HubFrames({
   current,
   instances,

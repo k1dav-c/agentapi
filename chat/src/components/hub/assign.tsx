@@ -96,9 +96,18 @@ export function Assign({root, instances, onOpen, className}: {root: string; inst
             event.currentTarget.form?.requestSubmit();
           }
         }}
-        placeholder="What should be done? Name a project, or pick one below."
+        placeholder="Hand a task to an agent: what should be done?"
         className="block w-full resize-none bg-transparent px-1.5 py-1 text-base leading-6 outline-none placeholder:text-muted-foreground"
       />
+      {!typed && (
+        <div className="mt-2 flex items-center gap-2">
+          <p className="min-w-0 flex-1 px-1.5 text-xs text-muted-foreground">Name a project, and one of its agents is picked. You see which before it goes.</p>
+          <Button type="submit" size="sm" className="h-9" disabled>
+            <Send className="size-3.5" aria-hidden="true" />
+            Send
+          </Button>
+        </div>
+      )}
       {typed && (
         <div className="mt-2 grid gap-2 border-t pt-2.5">
           <div className="flex flex-wrap items-center gap-2">

@@ -1841,6 +1841,8 @@
           "hub.inbox_open",
           "hub.inbox_answer",
           "hub.tasks_open",
+          "hub.issues_open",
+          "hub.usage_open",
           "hub.tasks_search",
           "hub.task_open",
           "hub.task_show",
@@ -2447,6 +2449,15 @@
             "errors": false,
             "duration": false
           },
+          "hub.issues_open": {
+            "surfaces": [
+              "hub"
+            ],
+            "results": [],
+            "variants": [],
+            "errors": false,
+            "duration": false
+          },
           "hub.limits_expand": {
             "surfaces": [
               "hub"
@@ -2618,6 +2629,15 @@
               "all"
             ],
             "errors": true,
+            "duration": false
+          },
+          "hub.usage_open": {
+            "surfaces": [
+              "hub"
+            ],
+            "results": [],
+            "variants": [],
+            "errors": false,
             "duration": false
           },
           "instance.update": {

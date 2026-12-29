@@ -1,5 +1,5 @@
 // What the hub page keeps in the browser, one key each: which sections are
-// folded, which overview cards are folded, the Activity card's measure,
+// folded, which of Usage's cards are folded, the Activity card's measure,
 // what the Trends card shows,
 // whether to notify, the agents the list is filtered by, the tab
 // picked on each machine's card, the list's order, By machine, and the
@@ -86,7 +86,7 @@ export type HubSettingName = keyof HubSettings;
 export const hubSettings: {readonly [N in HubSettingName]: Setting<HubSettings[N]>} = {
   // The keys of the folded sections (ListSection.key), as JSON.
   collapsed: {key: "agentapi.hub.collapsed", parse: fromJSON(stringSet), serialize: (value) => JSON.stringify([...value])},
-  // The keys of the overview's folded cards (spend, tokens, work,
+  // The keys of the Usage page's folded cards (spend, tokens, work,
   // activity, trends), as JSON.
   overviewFolded: {key: "agentapi.hub.overview-folded", parse: fromJSON(stringSet), serialize: (value) => JSON.stringify([...value])},
   // What the Activity card's heatmap shows, as its name.

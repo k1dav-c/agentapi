@@ -1,6 +1,6 @@
 import {describe, expect, test} from "bun:test";
 import {renderToStaticMarkup} from "react-dom/server";
-import {BackupWarning} from "./overview";
+import {BackupWarning} from "./backup-warning";
 
 describe("BackupWarning", () => {
   test("says the hub's backups fail, and why", () => {

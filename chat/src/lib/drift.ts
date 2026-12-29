@@ -1,6 +1,6 @@
 // Protocol drift: what an agent's CLI sent, or its session logs held, that
 // Tendyard doesn't understand (GET /drift, the summary's drift). The
-// Session tab shows its own agent's (DriftNotice); the hub's overview adds
+// Session tab shows its own agent's (DriftNotice); the hub's Usage page adds
 // up every instance's by agent and CLI version (DriftCard), the first sign
 // that a CLI changed its protocol.
 

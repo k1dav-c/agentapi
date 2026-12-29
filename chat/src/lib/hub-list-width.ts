@@ -1,4 +1,4 @@
-// The width of the hub's list on a desktop, beside the overview or an open
+// The width of the hub's list on a desktop, beside a page or an open
 // chat; its edge drags it. At 280px a row still shows its name, state and
 // age; never more than 640px or half the window, so the other side keeps at
 // least as much.

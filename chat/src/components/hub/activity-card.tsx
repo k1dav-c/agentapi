@@ -1,6 +1,6 @@
 "use client";
 
-// The overview's Activity card: a heatmap of what the agents did each day
+// The Usage page's Activity card: a heatmap of what the agents did each day
 // of the last year, as the hub saw it (GET /api/activity), shaded by the
 // work time, the tokens or the spend. A cell's tooltip says all three.
 

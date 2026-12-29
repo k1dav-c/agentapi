@@ -73,7 +73,7 @@ export function InsightsSettingsView({
           Insights
         </h3>
         <p className="text-sm text-muted-foreground">
-          Which features of the chat and this page get used, and where they get stuck, for the overview&apos;s Insights card.
+          Which features of the chat and this page get used, and where they get stuck, for the Usage page&apos;s Insights card.
         </p>
       </div>
       <label className="flex items-center justify-between gap-4 rounded-xl border p-3">

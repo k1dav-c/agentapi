@@ -1,6 +1,6 @@
 // What each machine's launcher reports of its usage (GET
 // /api/usage/machines): every spend scope of the machine with spend in the
-// last 7 days, sessions run outside Tendyard included. The overview's
+// last 7 days, sessions run outside Tendyard included. The Usage page's
 // Spend and Tokens cards add the scopes no counted agent reports to the
 // machine's By machine row, so each scope still counts once.
 

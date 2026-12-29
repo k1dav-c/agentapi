@@ -1,6 +1,6 @@
 "use client";
 
-// The overview's cards of the agents in all: what they spent, the tokens
+// The Usage page's cards of the agents in all: what they spent, the tokens
 // they used, on which model providers, how long they worked, and the
 // AgentAPI versions they run.
 
@@ -46,7 +46,7 @@ function CardHeading({id, title, children}: {id: string; title: string; children
 }
 
 // Fold is whether a card is folded, and what folds or unfolds it; the
-// overview keeps it in the browser (overviewFolded).
+// page keeps it in the browser (overviewFolded).
 export interface Fold {
   folded: boolean;
   onToggle: () => void;

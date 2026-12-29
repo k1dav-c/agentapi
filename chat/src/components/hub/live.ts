@@ -1,6 +1,6 @@
 "use client";
 
-// The overview's cards follow the hub's stream instead of a timer: each of
+// The pages' cards follow the hub's stream instead of a timer: each of
 // the hub's limits, usage and activity events moves its topic's count on
 // (useHubStream), and a card reads what it shows again when its topic's
 // count moves (useLiveRefresh). The first event of a stream says the hub

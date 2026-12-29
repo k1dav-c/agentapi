@@ -7,7 +7,7 @@ import {instanceVersion} from "@/lib/hub-version";
 import {agentName} from "./instance-row";
 import {VersionTag} from "./version-tag";
 
-// AgentMeta is the line that says who an overview's card is about: its
+// AgentMeta is the line that says who an Inbox card is about: its
 // agent, machine and versions.
 export function AgentMeta({instance, hubVersion}: {instance: HubInstance; hubVersion: string}) {
   const agent = agentName(instance);

@@ -1,6 +1,6 @@
 // The hub's year in review (GET /api/wrapped): the year's work, spend,
 // streaks and best days across every agent the hub watches, for the card
-// the overview's Activity opens. The hub adds the days up in the browser's
+// the Usage page's Activity opens. The hub adds the days up in the browser's
 // time zone; this file turns them into what the card says.
 
 import {knownAgentName} from "./agents";

@@ -2,7 +2,7 @@
 
 import {useCallback, useEffect, useRef, useState} from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import {ArrowLeft, ListTodo, Search, Settings, X} from "lucide-react";
+import {ListTodo, Search, Settings, X} from "lucide-react";
 import {toast} from "sonner";
 import {Button} from "@/components/ui/button";
 import {getErrorMessage} from "@/lib/error-utils";
@@ -15,6 +15,7 @@ import {useMediaQuery} from "@/lib/use-media-query";
 import {useStableCallback} from "@/lib/use-stable-callback";
 import {cn} from "@/lib/utils";
 import {useLiveRefresh} from "../live";
+import {PageFrame} from "../page-frame";
 import {ReadError} from "../read-error";
 import {TaskPanel} from "./task-panel";
 import {TaskRow} from "./task-row";
@@ -191,13 +192,19 @@ export function TasksView({
 
   return (
     <div className="flex h-full min-h-0" onKeyDown={onKeyDown} data-tasks-view>
-      <div className="min-w-0 flex-1 overflow-y-auto" ref={list}>
-        <header className="sticky top-0 z-20 bg-[color-mix(in_oklch,var(--muted)_45%,var(--background))]/85 px-5 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 backdrop-blur-md md:px-0">
-          <div className="mx-auto flex max-w-4xl items-center gap-2 md:px-10">
-            <Button variant="ghost" size="icon" className="-ml-2 size-9 shrink-0 rounded-full md:hidden" onClick={onClose} aria-label="Back to the list">
-              <ArrowLeft className="size-4" />
-            </Button>
-            <div className="relative min-w-0 flex-1">
+      <PageFrame
+        scroller={list}
+        heading={heading}
+        title="Tasks"
+        note="What your agents worked on, kept here after they are gone."
+        actions={
+          <Button variant="ghost" size="icon" className="size-9 shrink-0 rounded-full text-muted-foreground" onClick={onSettings} aria-label="Task settings" title="Task settings">
+            <Settings className="size-4" />
+          </Button>
+        }
+        bar={
+          <div className="grid gap-2.5">
+            <div className="relative min-w-0">
               <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
               <input
                 type="search"
@@ -219,11 +226,7 @@ export function TasksView({
                 </button>
               )}
             </div>
-            <Button variant="ghost" size="icon" className="size-9 shrink-0 rounded-full text-muted-foreground" onClick={onSettings} aria-label="Task settings" title="Task settings">
-              <Settings className="size-4" />
-            </Button>
-          </div>
-          <div role="group" aria-label="How they ended" className="mx-auto mt-2.5 flex max-w-4xl gap-1.5 overflow-x-auto md:px-10">
+          <div role="group" aria-label="How they ended" className="flex gap-1.5 overflow-x-auto">
             {taskStatuses.map(({key, label}) => (
               <button
                 key={key}
@@ -239,21 +242,18 @@ export function TasksView({
               </button>
             ))}
           </div>
-        </header>
-        <div className="mx-auto max-w-4xl px-5 pt-4 pb-20 md:px-10 md:pt-8">
-          <h2 ref={heading} tabIndex={-1} className="text-3xl font-semibold tracking-tight outline-none">
-            Tasks
-          </h2>
-          <p className="mt-1.5 text-[15px] text-muted-foreground">What your agents worked on, kept here after they are gone.</p>
+          </div>
+        }
+      >
           {enabled === false && (
-            <p role="status" className="mt-4 rounded-xl border bg-card px-3.5 py-3 text-sm">
+            <p role="status" className="mb-4 rounded-xl border bg-card px-3.5 py-3 text-sm">
               The hub keeps no new tasks.{" "}
               <button type="button" onClick={onSettings} className="font-medium underline underline-offset-4">
                 Turn them on
               </button>
             </p>
           )}
-          {error && <ReadError what="Couldn't read the tasks" error={error} onRetry={load} className="mt-4" />}
+          {error && <ReadError what="Couldn't read the tasks" error={error} onRetry={load} className="mb-4" />}
           <p className="sr-only" aria-live="polite">
             {tasks && searching ? `${tasks.length}${more ? " or more" : ""} ${tasks.length === 1 ? "task" : "tasks"} found` : ""}
           </p>
@@ -268,7 +268,7 @@ export function TasksView({
               </p>
             </div>
           )}
-          <ul className="mt-6 space-y-2.5" aria-label="Tasks">
+          <ul className="space-y-2.5" aria-label="Tasks">
             {tasks?.map((task, i) => {
               const day = formatDateLabel(task.started_at);
               return [
@@ -286,8 +286,7 @@ export function TasksView({
               Show more
             </Button>
           )}
-        </div>
-      </div>
+      </PageFrame>
       {wide ? (
         panel && (
           <aside aria-label="The task" className="w-[460px] shrink-0 border-l bg-background 2xl:w-[540px]">
