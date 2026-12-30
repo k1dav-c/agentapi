@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 	"github.com/spf13/viper"
 
 	"github.com/coder/agentapi/lib/httpapi"
@@ -26,13 +27,15 @@ import (
 	"github.com/coder/agentapi/lib/statedb"
 )
 
-// runServer runs the server for args until it stops. It returns errRestart
+// runServer runs the server for the agent command in flags' arguments until it stops. It returns errRestart
 // once SIGUSR2 stopped it to run self again.
-func runServer(ctx context.Context, logger *slog.Logger, args []string, self *selfExec) (err error) {
+func runServer(ctx context.Context, logger *slog.Logger, flags *pflag.FlagSet, self *selfExec) (err error) {
+	args := flags.Args()
 	opts, err := loadServerOptions(viper.GetViper(), args)
 	if err != nil {
 		return err
 	}
+	opts.webhookSecretPinned = overConfigFile(flags, FlagWebhookSecret)
 	if !opts.printOpenAPI {
 		logger.Info("Driving the agent", "agentType", opts.agentType)
 	}
@@ -113,20 +116,22 @@ func runServer(ctx context.Context, logger *slog.Logger, args []string, self *se
 // self, if set, restarts it in place.
 func serverConfig(opts serverOptions, agent *runningAgent, stateDB *statedb.DB, apiToken, cwd string, prices *pricing.Table, self *selfExec) httpapi.ServerConfig {
 	config := httpapi.ServerConfig{
-		AgentType:         opts.agentType,
-		Port:              opts.port,
-		ChatBasePath:      opts.chatBasePath,
-		AllowedHosts:      opts.allowedHosts,
-		AllowedOrigins:    opts.allowedOrigins,
-		InitialPrompt:     opts.initialPrompt,
-		InitialPromptSent: self.markInitialPromptSent,
-		CWD:               cwd,
-		APIToken:          apiToken,
-		Bind:              opts.bind,
-		Webhook:           opts.webhook,
-		Name:              opts.name,
-		StateDB:           stateDB,
-		RegistryDir:       opts.registryDir,
+		AgentType:           opts.agentType,
+		Port:                opts.port,
+		ChatBasePath:        opts.chatBasePath,
+		AllowedHosts:        opts.allowedHosts,
+		AllowedOrigins:      opts.allowedOrigins,
+		InitialPrompt:       opts.initialPrompt,
+		InitialPromptSent:   self.markInitialPromptSent,
+		CWD:                 cwd,
+		APIToken:            apiToken,
+		Bind:                opts.bind,
+		Webhook:             opts.webhook,
+		ConfigPath:          userConfigPath(viper.GetViper()),
+		WebhookSecretPinned: opts.webhookSecretPinned,
+		Name:                opts.name,
+		StateDB:             stateDB,
+		RegistryDir:         opts.registryDir,
 		// SIGUSR2 (handleSignals).
 		RestartsInPlace: runtime.GOOS != "windows",
 		ReportGitRepos:  opts.reportGitRepos,
@@ -292,7 +297,7 @@ func runServerCmd(cmd *cobra.Command, _ []string) error {
 		return validateServer(cmd.OutOrStdout(), cmd.Flags().Args())
 	}
 	logger.Debug("Restarting in place runs this program", "program", self.path)
-	err = runServer(ctx, logger, cmd.Flags().Args(), self)
+	err = runServer(ctx, logger, cmd.Flags(), self)
 	if errors.Is(err, errRestart) {
 		logger.Info("Running the program again", "program", self.path)
 		if err := self.exec(); err != nil {

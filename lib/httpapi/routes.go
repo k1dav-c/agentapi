@@ -101,6 +101,7 @@ func (s *Server) registerRoutes(opts routeOptions) {
 	s.registerUpdateRoutes()
 	s.registerAgentUpdateRoutes()
 	s.registerWebhookRoutes()
+	s.registerHubKeyRoutes()
 	s.registerQueueRoutes()
 	s.registerUploadRoutes()
 	s.registerEventRoutes()

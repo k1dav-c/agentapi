@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/coder/agentapi/lib/hub"
+	"github.com/coder/agentapi/lib/hubjoin"
 	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/userconfig"
 )
@@ -48,7 +49,7 @@ func TestJoinWithCodeAndRotate(t *testing.T) {
 	dir := t.TempDir()
 	configPath := filepath.Join(dir, "config.yaml")
 	flags := []string{"--config", configPath, "--registry-dir", filepath.Join(dir, "instances")}
-	machine, err := machineName()
+	machine, err := hubjoin.MachineName()
 	require.NoError(t, err)
 
 	code := joinCode(t, hubSrv.URL, "")
@@ -60,7 +61,7 @@ func TestJoinWithCodeAndRotate(t *testing.T) {
 	require.NoError(t, err)
 	key, _ := config[keySecret].(string)
 	assert.True(t, instanceapi.IsMachineKey(key), "the machine's key, not the shared secret from the environment")
-	assert.Equal(t, machine, config[keyMachine])
+	assert.Equal(t, machine, config[hubjoin.ConfigMachine])
 
 	out, err = run(t, append([]string{"status"}, flags...)...)
 	require.NoError(t, err)

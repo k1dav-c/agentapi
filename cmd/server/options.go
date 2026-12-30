@@ -56,6 +56,9 @@ type serverOptions struct {
 	// prices is a JSON file of model prices that adds to the built-in ones.
 	prices  string
 	webhook webhook.Config
+	// webhookSecretPinned: the webhook's secret comes from its flag or
+	// variable, not the config file (overConfigFile).
+	webhookSecretPinned bool
 	// name is what clients that watch many AgentAPIs call this one.
 	name string
 	// registryDir is where the server keeps its entry while it serves;

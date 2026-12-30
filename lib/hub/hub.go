@@ -499,6 +499,7 @@ func (h *Hub) routes(r chi.Router) {
 		r.Get("/api/machines", h.listMachines)
 		r.Post("/api/machines/join-codes", h.newJoinCode)
 		r.Post("/api/machines/{name}/revoke", h.revokeMachine)
+		r.Post("/api/machines/{name}/own-key", h.giveOwnKey)
 		h.activity.Mount(r, h.store.workingNow)
 		h.usage.Mount(r, h.store.workingNow)
 		h.limits.Mount(r, func() time.Time { return h.clock.Now() })

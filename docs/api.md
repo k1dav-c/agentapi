@@ -689,6 +689,7 @@ default.
 | --- | --- |
 | `GET /handoff`, `POST /handoff/reply` | The [human-reply API](#human-reply-api): what the agent waits on, and an answer to it |
 | `GET /webhook`, `PUT /webhook` | Read or change the [webhook](#webhooks): its URL, events, secret, heartbeat and instance |
+| `POST /hub/key/offer`, `POST /hub/key` | How the hub [gives the machine its own key](hub.md#machines): the first makes a key pair and returns its public key, the second trades the hub's join code for the key and writes it to the config file. 409 says why the machine can't get one |
 | `POST /webhook/test` | Send a `webhook.test` event to the webhook URL once, and return the receiver's answer |
 | `POST /insights` | The chat's [insights](hub.md#insights): `{"events": [{"name", "device", "framed", "variant", "result", "error", "agent"}, …]}`, at most 200, each one of the vocabulary's (`lib/insights`) with only what it allows, never text. Counted by day and sent to the hub with the next `insights.batch`; answers `{"enabled"}`, false (the events dropped) without a hub or while the hub's insights are off. 400 for an event, property or value outside the vocabulary |
 | `POST /update`, `DELETE /update` | [Update Tendyard](#updating-through-the-api) to the latest release and restart it in place, once the agent is idle or now (`--allow-update`); cancel an update until it restarts |

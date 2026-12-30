@@ -108,6 +108,14 @@ or one still on the shared secret). Replacing a machine's credential, or re-admi
 one, takes a code made for that name. So a code that leaks to an agent can add one machine, but not
 take over a machine that already has its own credential.
 
+From 6.11 the hub can start this itself for a machine on the shared secret (**Give own key**,
+`POST /api/machines/{name}/own-key`): it asks an instance of the machine for a public key
+(`POST /hub/key/offer`), makes a code that works for that key alone, for a minute and only while the
+machine has none, and sends it (`POST /hub/key`). The instance does steps 2 and 3 at the hub its
+config file names, and writes the key; the other instances look at the file every 5 seconds. Whoever
+reads the code on the network can't use it. The hub knows the machine's instances only by events
+signed with the shared secret, so it refuses while they are at more than one address.
+
 ### 3.3 Rotation
 
 `agentapi hub rotate` sends `POST /api/machines/rotate` `{machine, public_key}`, signed with the
@@ -199,7 +207,8 @@ One hub, about 18 machines, every running instance on 5.22 or later.
 1. Update the hub, then the instances and launchers to this release (the hub's Versions card, or
    `agentapi update --restart` on each machine). An instance on 5.22 or 5.24 works with its own
    credential too, but drops a hub provider it ran on when its key changes (§3.5).
-2. On each machine: make a join code, run `agentapi hub join <hub>/hooks --code <code>
+2. Click **Give N machines their own key** in the Machines tab (the instances need 6.11). For a
+   machine it refuses: make a join code, run `agentapi hub join <hub>/hooks --code <code>
    --public-url '…'` with the flags it joined with, and restart the instances `join` couldn't
    reach. The launcher picks the key up from the config file by itself.
 3. Watch the Machines tab until no machine uses the shared secret for a day.

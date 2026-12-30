@@ -17,7 +17,9 @@
 // [Keys.Enroll] trades one for a key, which both sides derive from an
 // X25519 exchange (instanceapi.DeriveMachineKey), so the key never crosses
 // the network. A code made for no machine admits only a name without a
-// key. [Keys.Rotate] replaces a key for a request signed with it, once.
+// key. [Keys.NewFirstKeyCode] makes one for a public key alone, which the
+// hub hands to an instance of a machine on the shared secret.
+// [Keys.Rotate] replaces a key for a request signed with it, once.
 // [Keys.Revoke] drops a key and refuses the name.
 //
 // [Keys.Once] and [Keys.OnceSigned] tell a copy of a request the hub took

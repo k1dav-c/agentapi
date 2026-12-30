@@ -941,12 +941,15 @@ hub 無法從 token 看出期限，所以要填入它有效的最後一天。到
 
 ### 主機
 
-![Hub settings 的 Machines 分頁：hub 仍接受共用密鑰，有一台主機在用；兩台主機有自己的金鑰，其中一台有回報用量，一台仍用共用密鑰，一台已撤銷，各有 Join code 和 Revoke](screenshots/hub-settings-machines.png)
+![Hub settings 的 Machines 分頁：hub 仍接受共用密鑰，有一台主機在用；兩台主機有自己的金鑰，其中一台有回報用量，一台仍用共用密鑰，有 Give own key 按鈕，一台已撤銷](screenshots/hub-settings-machines.png)
 
 hub 設定裡的 **Machines** 列出每台加入的主機：**Own key**（附金鑰的指紋、核發時間，以及主機最後一次用它
 簽章的時間）、**Shared secret**（過去一天內用 6.1 之前架設的 hub 的共用 secret 送來請求的主機）或
 **Revoked**。最上面一行說明 hub 是否仍接受共用 secret，以及有幾台主機還在用。
 
+- **Give own key** 讓主機從共用 secret 改用自己的金鑰，不必登入那台主機；**Give N machines their own key**
+  一次處理所有可以換的主機。上面的實例和 launcher 不會中斷，幾秒內就改用新金鑰簽章。不能這樣換的主機會顯示原因
+  （見[讓主機改用自己的金鑰](#讓主機改用自己的金鑰)）。
 - **New join code** 產生一組加入碼，給還沒加入的主機，或還在用共用 secret 的主機。加入碼只能用一次，
   一小時內有效。主機那一列的 **Join code** 產生只限那台主機使用的加入碼，例如主機重新架設後要給它新的金鑰。
 - **Revoke…** 會再確認一次，然後立刻拒絕那台主機的金鑰：它的事件、供應商同步和 launcher 的請求。
@@ -1434,8 +1437,14 @@ agent 要重新啟動一次。Tendyard 自己的聊天介面也有針對它所�
 1. 先更新 hub，再更新每台主機的 Tendyard（`agentapi update`，或[從 hub 更新](#從-hub-更新)）和
    launcher（`agentapi host install --now`）。6.1 之前的 Tendyard 在主機金鑰改變後，到重新啟動前都拿不到
    hub 的供應商；6.1 之前的 launcher 只在啟動時讀取金鑰。
-2. 在每台主機上，用當初加入時的旗標再執行一次 `agentapi hub join`，但用加入碼取代 `--secret`
-   （見[主機](#主機)）：
+2. 在 hub 設定的 [**Machines**](#主機) 按 **Give N machines their own key**，或先在其中一台按
+   **Give own key** 試試。hub 會請那台主機上的一個實例取得金鑰並寫進設定檔，其他實例和 launcher 再從設定檔讀取。
+   金鑰不會在網路上傳送。
+
+   遇到以下情況，hub 會拒絕並說明原因：主機沒有連線中的實例、有實例早於 6.11、launcher 早於 6.1、
+   實例讀取不同的設定檔、有實例的 secret 來自 `--webhook-secret` 或 `AGENTAPI_WEBHOOK_SECRET`，或實例位在
+   不同的位址，因為任何有共用 secret 的人都能以別台主機的名義回報。換金鑰前，先確認清單上的每台主機你都認得。
+3. 無法從 hub 換金鑰的主機，在上面用當初加入時的旗標再執行一次 `agentapi hub join`，但用加入碼取代 `--secret`：
 
    ```bash
    read -rs AGENTAPI_HUB_JOIN_CODE && export AGENTAPI_HUB_JOIN_CODE
@@ -1444,8 +1453,8 @@ agent 要重新啟動一次。Tendyard 自己的聊天介面也有針對它所�
 
    `join` 會把金鑰套用到執行中的 Tendyard。改不了的那些會繼續用共用 secret，直到重新啟動；
    `agentapi hub status` 會列出它們。
-3. 觀察 **Machines** 一天：每台主機都顯示 **Own key**，沒有 **Shared secret**。
-4. 以 `--refuse-shared-secret`（或 `AGENTAPI_HUB_REFUSE_SHARED_SECRET=1`）啟動 hub，並把
+4. 觀察 **Machines** 一天：每台主機都顯示 **Own key**，沒有 **Shared secret**。
+5. 以 `--refuse-shared-secret`（或 `AGENTAPI_HUB_REFUSE_SHARED_SECRET=1`）啟動 hub，並把
    `AGENTAPI_HUB_SECRET` 從它的環境移除。之後還在用 secret 的主機會停止回報，直到用加入碼加入。
 
 <a id="疑難排解"></a>
@@ -1641,8 +1650,9 @@ Tendyard 也拿到原樣的 `{ip}`，由它們自己填入。`join` 透過登記
 | `POST /hooks` | Tendyard 的 webhook 事件；以主機的金鑰簽章（hub 仍接受時，也可以用共用 secret），不需要登入。`insights.batch` 的回應是 `{"enabled"}`，表示 hub 有沒有收下它的[使用情形](#使用情形)；`tasks.batch` 也一樣，表示有沒有收下[任務卡片](#任務)。`git.repos` 會取代這個實例之前回報的 [git repo](#git-repo)；hub 還不認識這個實例時回 404 |
 | `POST /api/machines/enroll` | `{"code", "machine", "public_key"}` 用加入碼換取主機金鑰：hub 回應自己的 `public_key` 和金鑰的 `fingerprint`，兩端各自推導出金鑰（`agentapi hub join --code`）。不需要登入；加入碼不存在、已用過、已過期或屬於別台主機時回 403 |
 | `POST /api/machines/rotate` | `{"machine", "public_key"}`，以主機目前的金鑰簽章，換一把新的，回應和 `enroll` 相同（`agentapi hub rotate`） |
-| `GET /api/machines` | [主機](#主機)：`{"machines": [{"name", "state", "fingerprint", "issued_at", "revoked_at", "last_used", "usage_reported_at"}], "shared_secret"}`，`state` 是 `own_key`、`shared_secret` 或 `revoked`；`shared_secret` 是 `accepted`、`refused` 或 `none`（沒有 `--secret` 的 hub） |
+| `GET /api/machines` | [主機](#主機)：`{"machines": [{"name", "state", "fingerprint", "issued_at", "revoked_at", "last_used", "usage_reported_at", "can_get_key", "own_key_blocked"}], "shared_secret"}`，`state` 是 `own_key`、`shared_secret` 或 `revoked`；`shared_secret` 是 `accepted`、`refused` 或 `none`（沒有 `--secret` 的 hub）。還在用共用 secret 的主機，`can_get_key` 表示 hub 現在就能給它自己的金鑰，否則 `own_key_blocked` 說明原因 |
 | `POST /api/machines/join-codes` | `{"machine"}`（或 `{}`，給任何新主機）產生加入碼：`{"code", "machine", "expires_at"}`，201。最多 100 組等待使用 |
+| `POST /api/machines/{name}/own-key` | 透過主機上的一個實例，讓還在用共用 secret 的主機換成自己的金鑰，回應 `{"machine", "fingerprint"}`；不能換時回 409 並附原因，實例沒拿到或沒確認金鑰時回 502 |
 | `POST /api/machines/{name}/revoke` | 從此拒絕這台主機的金鑰；204，hub 沒有這台主機時 404 |
 | `GET /api/session` | 請求帶有 session 或 hub token 時回傳 `{"authenticated": true}` |
 | `POST /api/session` | `{"token": …}` 登入並設定 session cookie |

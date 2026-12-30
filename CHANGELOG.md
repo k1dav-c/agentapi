@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Features
+
+- Move machines off the hub's shared secret from the hub's page: **Give own key** in Hub settings →
+  Machines, or **Give N machines their own key** for all of them. Nothing to run on the machines, and
+  their instances and launchers keep running. The machines need this release; one that can't get a key
+  this way says why.
+
 ### Security
 
 - The hub seals the GitHub token it gives a dispatched issue's launcher with the machine's key. It used to

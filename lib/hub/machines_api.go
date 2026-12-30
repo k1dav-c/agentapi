@@ -68,6 +68,13 @@ func (h *Hub) rotateMachine(w http.ResponseWriter, r *http.Request) {
 func (h *Hub) listMachines(w http.ResponseWriter, _ *http.Request) {
 	body := h.machines.List()
 	for i := range body.Machines {
+		if m := &body.Machines[i]; m.State == machinekeys.StateSharedSecret {
+			if _, err := h.ownKeyInstances(m.Name); err != nil {
+				m.OwnKeyBlocked = err.Error()
+			} else {
+				m.CanGetKey = true
+			}
+		}
 		if at := h.usage.Reported(body.Machines[i].Name); !at.IsZero() {
 			body.Machines[i].UsageReportedAt = &at
 		}

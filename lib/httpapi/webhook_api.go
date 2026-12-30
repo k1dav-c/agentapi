@@ -158,7 +158,6 @@ func (w *webhookAPI) updateWebhookConfig(_ context.Context, request *WebhookConf
 	w.updateMu.Lock()
 	defer w.updateMu.Unlock()
 	config := w.webhook.Config()
-	previousURL := config.URL
 	config.URL = request.Body.URL
 	config.Timeout = time.Duration(request.Body.TimeoutSeconds) * time.Second
 	config.MaxAttempts = request.Body.MaxAttempts
@@ -183,8 +182,17 @@ func (w *webhookAPI) updateWebhookConfig(_ context.Context, request *WebhookConf
 	if request.Body.PublicURL != nil {
 		config.PublicURL = *request.Body.PublicURL
 	}
-	if err := w.webhook.UpdateConfig(config); err != nil {
+	if err := w.applyLocked(config); err != nil {
 		return nil, huma.Error400BadRequest(err.Error())
+	}
+	return w.getWebhookConfig(context.Background(), nil)
+}
+
+// applyLocked has the webhook use config and keeps it; updateMu is held.
+func (w *webhookAPI) applyLocked(config webhook.Config) error {
+	previousURL := w.webhook.Config().URL
+	if err := w.webhook.UpdateConfig(config); err != nil {
+		return err
 	}
 	if w.stateDB != nil {
 		w.stateDB.SetMeta(statedb.MetaWebhook, w.webhook.Stored())
@@ -197,7 +205,25 @@ func (w *webhookAPI) updateWebhookConfig(_ context.Context, request *WebhookConf
 	if config.URL != "" && config.URL != previousURL {
 		w.webhook.SendHeartbeat()
 	}
-	return w.getWebhookConfig(context.Background(), nil)
+	return nil
+}
+
+// useKey has the webhook sign with the machine's key while it reports to
+// url, the hub the key is of. It reports whether that changed anything.
+func (w *webhookAPI) useKey(url, key string) (bool, error) {
+	w.updateMu.Lock()
+	defer w.updateMu.Unlock()
+	config := w.webhook.Config()
+	if config.URL != url || config.Secret == key {
+		return false, nil
+	}
+	config.Secret = key
+	if err := w.applyLocked(config); err != nil {
+		return false, err
+	}
+	// The hub refused what was signed with the previous secret meanwhile.
+	w.webhook.SendHeartbeat()
+	return true, nil
 }
 
 // WebhookTestResponse is the outcome of POST /webhook/test.
@@ -224,7 +250,8 @@ func (w *webhookAPI) testWebhook(ctx context.Context, _ *struct{}) (*WebhookTest
 // webhookAPI reads and changes the webhook, and keeps a change in the
 // state database (nil without one).
 type webhookAPI struct {
-	// updateMu makes PUT /webhook requests take turns.
+	// updateMu makes what changes the webhook take turns: PUT /webhook and
+	// the machine's key (hubKeyAPI).
 	updateMu sync.Mutex
 	webhook  *webhook.Dispatcher
 	stateDB  *statedb.DB
@@ -234,7 +261,7 @@ type webhookAPI struct {
 }
 
 func (s *Server) registerWebhookRoutes() {
-	w := &webhookAPI{webhook: s.webhook, stateDB: s.stateDB, instanceChanged: s.instanceChanged}
+	w := s.webhookAPI
 	huma.Get(s.api, "/webhook", w.getWebhookConfig, func(o *huma.Operation) {
 		o.Tags = []string{"Webhook"}
 		o.Summary = "Get webhook configuration"

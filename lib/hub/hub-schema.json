@@ -3326,6 +3326,9 @@
       "MachineStatus": {
         "additionalProperties": false,
         "properties": {
+          "can_get_key": {
+            "type": "boolean"
+          },
           "fingerprint": {
             "type": "string"
           },
@@ -3338,6 +3341,9 @@
             "type": "string"
           },
           "name": {
+            "type": "string"
+          },
+          "own_key_blocked": {
             "type": "string"
           },
           "revoked_at": {
@@ -3574,6 +3580,22 @@
         },
         "required": [
           "models"
+        ],
+        "type": "object"
+      },
+      "OwnKeyBody": {
+        "additionalProperties": false,
+        "properties": {
+          "fingerprint": {
+            "type": "string"
+          },
+          "machine": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "machine",
+          "fingerprint"
         ],
         "type": "object"
       },

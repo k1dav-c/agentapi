@@ -1,6 +1,7 @@
 package jsonapi
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -117,12 +118,13 @@ func Do(client *http.Client, req *http.Request, out any) error {
 
 // ReadError reads an error answer's message, from any of its shapes.
 func ReadError(data []byte) (code, message string) {
-	var body ErrorBody
+	var body struct {
+		ErrorBody
+		// Detail is the message of an AgentAPI's error (RFC 9457).
+		Detail string `json:"detail"`
+	}
 	if json.Unmarshal(data, &body) != nil {
 		return "", ""
 	}
-	if body.Message == "" {
-		body.Message = body.Error
-	}
-	return body.Code, body.Message
+	return body.Code, cmp.Or(body.Message, body.Error, body.Detail)
 }

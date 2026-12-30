@@ -103,7 +103,9 @@
 // machine. The syncs' answers are sealed with the key that signed them;
 // the login tokens go only to a machine that signed with its own.
 // machines_api.go has the machines' routes: enroll (a join code), rotate,
-// and the signed-in list, join codes and revoke. Each webhook delivery ID
+// and the signed-in list, join codes and revoke; own_key.go moves a machine
+// off the shared secret through one of its instances, all of them at one
+// address and new enough. Each webhook delivery ID
 // is taken once while its signature holds, and the IDs survive a restart.
 // These routes get 10 seconds to send their body (boundBodyRead).
 //

@@ -269,8 +269,8 @@ addresses stay allowed, so the machines' keys are still the boundary between the
 machines on its network ([Tokens grant shared access across trusted machines](hub.md#tokens-and-security)).
 
 Each machine signs its events, its provider sync and its launcher's token requests with a key of
-its own, which `agentapi hub join` gets for a join code from the hub's page; the key never crosses
-the network. The hub takes a request only with the key of the machine it claims, so one machine
+its own, which `agentapi hub join` gets for a join code from the hub's page, or the hub gives it from its
+settings; the key never crosses the network. The hub takes a request only with the key of the machine it claims, so one machine
 can't add, move or stop another's instances, take a token for another's job, or open the providers
 sealed for another. A key is still a file any agent on its machine can read: revoke it in the hub's
 [Machines](hub.md#machines) settings when it may have leaked, and run agents as a user of their own

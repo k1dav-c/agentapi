@@ -97,11 +97,17 @@ func sharedFile(config userconfig.Config, flags *pflag.FlagSet, name string) str
 	if !ok || path == "" || path == "off" || path == "none" || strings.Contains(path, "{port}") {
 		return ""
 	}
-	if flag := flags.Lookup(name); flag != nil && flag.Changed {
-		return ""
-	}
-	if os.Getenv("AGENTAPI_"+strings.ToUpper(strings.ReplaceAll(name, "-", "_"))) != "" {
+	if overConfigFile(flags, name) {
 		return ""
 	}
 	return path
+}
+
+// overConfigFile reports whether setting name comes from its flag or its
+// AGENTAPI_* variable, which the config file doesn't replace.
+func overConfigFile(flags *pflag.FlagSet, name string) bool {
+	if flag := flags.Lookup(name); flag != nil && flag.Changed {
+		return true
+	}
+	return os.Getenv("AGENTAPI_"+strings.ToUpper(strings.ReplaceAll(name, "-", "_"))) != ""
 }

@@ -67,8 +67,8 @@ type Server struct {
 	//     supervisor's state too; it is never held while an adapter is
 	//     called, and the holds registered with the supervisor read only
 	//     atomic values under it.
-	//  4. The feature modules' locks: webhookAPI.updateMu (PUT /webhook,
-	//     without mu), then one of updater.mu, agentCLI.mu, queueStore.mu
+	//  4. The feature modules' locks: hubKeyAPI.mu, webhookAPI.updateMu (PUT
+	//     /webhook; both without mu), then one of updater.mu, agentCLI.mu, queueStore.mu
 	//     and instanceRegistry.mu, never two of them at once.
 	//  5. The emitter's lock (convstate.EventEmitter), then the webhook
 	//     dispatcher's and the state DB's.
@@ -97,6 +97,8 @@ type Server struct {
 	queue       messageQueue  // guarded by mu
 	queueLoop   quartz.Waiter // the queue's loop, nil until it starts
 	webhook     *webhook.Dispatcher
+	webhookAPI  *webhookAPI
+	hubKey      *hubKeyAPI
 	registry    *instanceRegistry // nil without a registry directory
 	updater     *updater
 	agentCLI    *agentCLI
@@ -125,6 +127,14 @@ type ServerConfig struct {
 	ReportGitRepos bool
 	// Webhook sends an event whenever the agent status changes.
 	Webhook webhook.Config
+	// ConfigPath is the user's config file, which names the hub the
+	// webhook goes to (lib/userconfig): the machine's own key is written
+	// there. Empty is none.
+	ConfigPath string
+	// WebhookSecretPinned says Webhook.Secret came from a flag or a
+	// variable rather than the config file, so a key written to the file
+	// wouldn't last a restart.
+	WebhookSecretPinned bool
 	// Name is what clients call this AgentAPI (GET /summary, webhook
 	// events); empty is the working directory's name.
 	Name string
@@ -400,6 +410,8 @@ func NewServer(ctx context.Context, config ServerConfig) (*Server, error) {
 		}
 	}
 
+	s.webhookAPI = &webhookAPI{webhook: dispatcher, stateDB: stateDB, instanceChanged: s.instanceChanged}
+	s.hubKey = &hubKeyAPI{webhook: s.webhookAPI, path: config.ConfigPath, pinned: config.WebhookSecretPinned, clock: config.Clock, logger: logger}
 	s.registerRoutes(routeOptions{
 		cwd:            config.CWD,
 		gitDraft:       config.Native.GitDraft,
@@ -432,6 +444,7 @@ func NewServer(ctx context.Context, config ServerConfig) (*Server, error) {
 		go s.agentCLI.readVersion(s.shutdownCtx)
 		s.startMessageQueue()
 		s.pruner.start(s.shutdownCtx)
+		s.hubKey.follow(s.shutdownCtx)
 	}
 	return s, nil
 }
