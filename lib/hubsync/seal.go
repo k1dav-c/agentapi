@@ -56,6 +56,15 @@ func (r Response) check(secret, nonce string) error {
 	return nil
 }
 
+// Open returns what r has sealed, once r proves to answer the request with
+// nonce, signed with secret.
+func (r Response) Open(secret, info, nonce string) ([]byte, error) {
+	if err := r.check(secret, nonce); err != nil {
+		return nil, err
+	}
+	return Open(secret, info, r.Sealed)
+}
+
 // Seal encrypts plain with a key derived from secret for info
 // (AES-256-GCM).
 func Seal(secret, info string, plain []byte) (string, error) {

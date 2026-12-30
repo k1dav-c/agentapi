@@ -9,13 +9,12 @@ import (
 	"net/url"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/go-chi/chi/v5"
 
 	"github.com/coder/agentapi/lib/github"
 	"github.com/coder/agentapi/lib/hostapi"
-	"github.com/coder/agentapi/lib/instanceapi"
+	"github.com/coder/agentapi/lib/hubsync"
 	"github.com/coder/agentapi/lib/jsonapi"
 )
 
@@ -77,11 +76,12 @@ func (s *Service) MountLauncher(r chi.Router) {
 // token for the job's repository alone, to a job that works now on the
 // machine that asks and gets the hub's credentials.
 func (s *Service) handleToken(w http.ResponseWriter, r *http.Request) {
-	hostname, key, err := s.authLauncher(r)
+	asked, err := s.authLauncher(r)
 	if err != nil {
 		jsonapi.WriteError(w, err)
 		return
 	}
+	hostname, key := asked.machine, asked.job
 	job := s.job(key.String())
 	if job == nil || job.Host != hostname || !job.working() || !job.Credentials {
 		jsonapi.WriteError(w, jsonapi.Errorf(http.StatusForbidden, "no_job", "%s has no job %s that gets the hub's token", hostname, key))
@@ -103,35 +103,61 @@ func (s *Service) handleToken(w http.ResponseWriter, r *http.Request) {
 				"repo", key.Repo(), "settings", app.SettingsURL(s.gh.Web))
 		}
 	}
-	jsonapi.Write(w, http.StatusOK, hostapi.Token{Value: token.Value, ExpiresAt: token.ExpiresAt})
+	answer := hostapi.Token{Value: token.Value, ExpiresAt: token.ExpiresAt}
+	if asked.nonce == "" {
+		// A launcher before 6.11 can't open a sealed one.
+		if _, said := s.plainTokens.LoadOrStore(hostname, true); !said {
+			s.logger.Warn("A launcher before 6.11 gets its jobs' GitHub tokens unsealed, readable on the way over plain HTTP: update it (agentapi update, then agentapi host install --now)", "machine", hostname)
+		}
+		jsonapi.Write(w, http.StatusOK, answer)
+		return
+	}
+	plain, err := json.Marshal(answer)
+	if err != nil {
+		jsonapi.WriteError(w, err)
+		return
+	}
+	sealed, err := hubsync.Answer(asked.secret, hostapi.HubTokenInfo, asked.nonce, plain)
+	if err != nil {
+		jsonapi.WriteError(w, err)
+		return
+	}
+	jsonapi.Write(w, http.StatusOK, sealed)
+}
+
+// tokenRequest is a launcher's token request: of machine, for job, signed
+// with secret, which seals the answer to nonce.
+type tokenRequest struct {
+	machine       string
+	job           hostapi.Key
+	nonce, secret string
 }
 
 // authLauncher reads a launcher's token request: signed with the key of
 // the machine it names (or the shared secret, for a machine without one),
 // not answered before, and with the launcher's token of the
-// machine it names. It returns the machine and the job asked about, or a
-// *jsonapi.Error.
-func (s *Service) authLauncher(r *http.Request) (string, hostapi.Key, error) {
+// machine it names. It returns the request, or a *jsonapi.Error.
+func (s *Service) authLauncher(r *http.Request) (tokenRequest, error) {
 	body, err := io.ReadAll(io.LimitReader(r.Body, jsonapi.MaxBody))
 	if err != nil {
-		return "", hostapi.Key{}, jsonapi.Errorf(http.StatusBadRequest, "bad_request", "unreadable request")
+		return tokenRequest{}, jsonapi.Errorf(http.StatusBadRequest, "bad_request", "unreadable request")
 	}
-	now := s.config.Now()
 	var req hostapi.HubTokenRequest
 	if err := json.Unmarshal(body, &req); err != nil {
-		return "", hostapi.Key{}, jsonapi.Errorf(http.StatusBadRequest, "bad_request", "%v", err)
+		return tokenRequest{}, jsonapi.Errorf(http.StatusBadRequest, "bad_request", "%v", err)
 	}
 	// Signed with the key of the machine it names: another machine's key
 	// can't ask for this one's jobs.
-	if _, err := s.config.Machines.Verify(req.Hostname, r.Header, body); err != nil {
-		return "", hostapi.Key{}, jsonapi.Errorf(http.StatusUnauthorized, "unauthorized", "%v", err)
+	signer, err := s.config.Machines.Verify(req.Hostname, r.Header, body)
+	if err != nil {
+		return tokenRequest{}, jsonapi.Errorf(http.StatusUnauthorized, "unauthorized", "%v", err)
 	}
-	if s.replayedToken(r.Header.Get(instanceapi.HeaderSignature), now) {
-		return "", hostapi.Key{}, jsonapi.Errorf(http.StatusConflict, "replayed", "the request was answered already")
+	if !s.config.Machines.OnceSigned(r.Header) {
+		return tokenRequest{}, jsonapi.Errorf(http.StatusConflict, "replayed", "the request was answered already")
 	}
 	key, err := hostapi.ParseKey(req.Job)
 	if err != nil {
-		return "", hostapi.Key{}, jsonapi.Errorf(http.StatusBadRequest, "bad_request", "%v", err)
+		return tokenRequest{}, jsonapi.Errorf(http.StatusBadRequest, "bad_request", "%v", err)
 	}
 	// The machine proves its name with its launcher's token too, which the
 	// hub has from its events: the shared secret, which every machine that
@@ -142,26 +168,9 @@ func (s *Service) authLauncher(r *http.Request) (string, hostapi.Key, error) {
 	known := machine != nil && machine.Token != "" && hmac.Equal([]byte(bearer), []byte(machine.Token))
 	s.mu.Unlock()
 	if !known {
-		return "", hostapi.Key{}, jsonapi.Errorf(http.StatusUnauthorized, "unauthorized", "send the launcher's token of %s", req.Hostname)
+		return tokenRequest{}, jsonapi.Errorf(http.StatusUnauthorized, "unauthorized", "send the launcher's token of %s", req.Hostname)
 	}
-	return req.Hostname, key, nil
-}
-
-// replayedToken reports whether a token request with signature was taken
-// before, and takes it. The signature covers the body and its time, not
-// the delivery header: a copy is told by its signature, which holds for
-// 2*instanceapi.MaxSkew at most.
-func (s *Service) replayedToken(signature string, now time.Time) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for id, at := range s.tokenRequests {
-		if now.Sub(at) > 2*instanceapi.MaxSkew {
-			delete(s.tokenRequests, id)
-		}
-	}
-	_, seen := s.tokenRequests[signature]
-	s.tokenRequests[signature] = now
-	return seen
+	return tokenRequest{machine: req.Hostname, job: key, nonce: req.Nonce, secret: signer.Key}, nil
 }
 
 // GitHubStatus is GET /api/github.

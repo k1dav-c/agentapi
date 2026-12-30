@@ -19,6 +19,10 @@
 // Which hub to trust is the caller's: Hub must be provider.JoinedHub's, not
 // the webhook PUT /webhook set, which any client of the API can change.
 //
+// A launcher's request for a job's GitHub token (hostapi.HubTokenPath) gets
+// its answer sealed the same way ([Answer], [Response.Open]), without a
+// Sync.
+//
 // A Sync is used by one goroutine; it holds no lock. lib/hub answers with
 // [Answer].
 package hubsync

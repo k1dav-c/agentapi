@@ -16,6 +16,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/coder/agentapi/lib/hubjoin"
 	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/netaddr"
 	"github.com/coder/agentapi/lib/registry"
@@ -26,8 +27,8 @@ import (
 // The config file's settings the hub uses: the server flags of the same
 // name.
 const (
-	keyURL    = "webhook-url"
-	keySecret = "webhook-secret"
+	keyURL    = hubjoin.ConfigURL
+	keySecret = hubjoin.ConfigSecret
 	keyEvents = "webhook-events"
 	keyPublic = "public-url"
 	// keyAllowUpdate lets the hub update the AgentAPIs through their API.
@@ -142,10 +143,14 @@ func joinCmd() *cobra.Command {
 					return err
 				}
 				if code != "" {
-					if machine, err = machineName(); err != nil {
+					if machine, err = hubjoin.MachineName(); err != nil {
 						return err
 					}
-					if secret, err = enroll(cmd.Context(), hubURL, code, machine); err != nil {
+					own, err := hubjoin.NewKeyPair()
+					if err != nil {
+						return err
+					}
+					if secret, err = hubjoin.Enroll(cmd.Context(), hubURL, code, machine, own); err != nil {
 						return err
 					}
 					_, _ = fmt.Fprintf(out, "The hub gave %s a key of its own (fingerprint %s).\n", machine, instanceapi.Fingerprint(secret))
@@ -208,9 +213,9 @@ func saveJoin(path, hubURL, secret, machine string, events []string, publicURL s
 		delete(config, keySecret)
 	}
 	if machine != "" {
-		config[keyMachine] = machine
+		config[hubjoin.ConfigMachine] = machine
 	} else {
-		delete(config, keyMachine)
+		delete(config, hubjoin.ConfigMachine)
 	}
 	if allowUpdate {
 		config[keyAllowUpdate] = true
@@ -255,7 +260,7 @@ func leaveCmd() *cobra.Command {
 			} else {
 				delete(config, keyURL)
 				delete(config, keySecret)
-				delete(config, keyMachine)
+				delete(config, hubjoin.ConfigMachine)
 				delete(config, keyEvents)
 				delete(config, keyPublic)
 				if err := userconfig.Save(opts.configPath, config); err != nil {
@@ -321,7 +326,7 @@ func signedWith(config userconfig.Config) string {
 	case key == "":
 		return "unsigned"
 	case instanceapi.IsMachineKey(key):
-		machine, _ := config[keyMachine].(string)
+		machine, _ := config[hubjoin.ConfigMachine].(string)
 		return fmt.Sprintf("signed with the key of %s, fingerprint %s", machine, instanceapi.Fingerprint(key))
 	default:
 		return "signed with the hub's shared secret: join again with a join code for a key of this machine's own"

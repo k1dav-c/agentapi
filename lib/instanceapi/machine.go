@@ -132,3 +132,35 @@ func ClaimedMachine(instance WebhookInstance) (string, error) {
 	}
 	return "", nil
 }
+
+// The paths of an instance's API its hub calls to give the machine its
+// first key.
+const (
+	// HubKeyOfferPath takes no body and answers a [HubKeyOffer].
+	HubKeyOfferPath = "/hub/key/offer"
+	// HubKeyPath takes a [HubKeyRequest] and answers a [HubKeyResult].
+	HubKeyPath = "/hub/key"
+)
+
+// HubKeyOffer is what an instance answers a hub that wants to give its
+// machine a key: the public key of a pair it made for it and keeps for a
+// few minutes, which the hub makes a join code for.
+type HubKeyOffer struct {
+	Machine   string `json:"machine" doc:"The machine's name on the hub: its hostname."`
+	PublicKey string `json:"public_key" doc:"An X25519 public key made for this offer, in base64url."`
+	// ConfigFile is where the machine's key goes: instances that read
+	// another file wouldn't get it.
+	ConfigFile string `json:"config_file" doc:"The config file the key is written to, which the machine's other AgentAPIs and its launcher read."`
+}
+
+// HubKeyRequest is the join code the hub made for a [HubKeyOffer].
+type HubKeyRequest struct {
+	Code string `json:"code" doc:"A join code the hub made for the offered public key."`
+}
+
+// HubKeyResult is the key the instance got its machine, by its
+// fingerprint; the key itself is never sent.
+type HubKeyResult struct {
+	Machine     string `json:"machine" doc:"The machine the key is for."`
+	Fingerprint string `json:"fingerprint" doc:"The key's fingerprint, as the hub shows it."`
+}

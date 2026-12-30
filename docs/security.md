@@ -269,14 +269,20 @@ addresses stay allowed, so the machines' keys are still the boundary between the
 machines on its network ([Tokens grant shared access across trusted machines](hub.md#tokens-and-security)).
 
 Each machine signs its events, its provider sync and its launcher's token requests with a key of
-its own, which `agentapi hub join` gets for a join code from the hub's page; the key never crosses
-the network. The hub takes a request only with the key of the machine it claims, so one machine
+its own, which `agentapi hub join` gets for a join code from the hub's page, or the hub gives it from its
+settings; the key never crosses the network. The hub takes a request only with the key of the machine it claims, so one machine
 can't add, move or stop another's instances, take a token for another's job, or open the providers
 sealed for another. A key is still a file any agent on its machine can read: revoke it in the hub's
 [Machines](hub.md#machines) settings when it may have leaked, and run agents as a user of their own
 or in a sandbox to keep it from them. A hub set up before 6.1 also accepts its shared `--secret`
 from machines without a key until it runs with `--refuse-shared-secret`
 ([Moving machines to their own keys](hub.md#moving-machines-to-their-own-keys)).
+
+The keys sign what crosses the network, and seal the hub's answers that hold a secret: the providers'
+keys, the login tokens and a job's GitHub token (from 6.11, on the hub and the launcher). They don't
+encrypt the rest. Over plain HTTP, someone who can listen on the network reads the conversations, and
+the instances' and launchers' API tokens the hub and the launchers send, and can use those tokens. Put
+the hub and the machines on a network you trust or a VPN.
 
 The hub can also give a machine [login tokens](hub.md#login-tokens) for Claude Code and Codex. It
 answers them only to a request signed with the own key of a machine you picked, never with the

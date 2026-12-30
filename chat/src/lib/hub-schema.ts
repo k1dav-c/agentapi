@@ -895,12 +895,14 @@ export interface components {
             expiring: components["schemas"]["LoginExpiry"][];
         };
         MachineStatus: {
+            can_get_key?: boolean;
             fingerprint?: string;
             /** Format: date-time */
             issued_at?: string;
             /** Format: date-time */
             last_used?: string;
             name: string;
+            own_key_blocked?: string;
             /** Format: date-time */
             revoked_at?: string;
             /** @enum {string} */
@@ -998,6 +1000,10 @@ export interface components {
             fetched_at?: string;
             /** @description The models whose ID or name has every word of the query, in OpenRouter's order, at most 50. */
             models: components["schemas"]["OpenRouterModel"][];
+        };
+        OwnKeyBody: {
+            fingerprint: string;
+            machine: string;
         };
         PinsBody: {
             ids: string[];

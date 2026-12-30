@@ -83,7 +83,7 @@ database is native → observer → emitter → `Persister`.
 | Conversation state | [`lib/convstate`](../lib/convstate/) (the emitter), [`lib/conversation`](../lib/conversation/), [`lib/transcript`](../lib/transcript/), [`lib/agentstate`](../lib/agentstate/) (the values native agents report; a leaf package) |
 | Agents | [`lib/native`](../lib/native/) and one package per adapter (`claude`, `codex`, `pi`, `agy`, `demo`), with [`agentio`](../lib/native/agentio/), [`jsonrpc`](../lib/native/jsonrpc/), [`procutil`](../lib/native/procutil/) and [`nativetest`](../lib/native/nativetest/) |
 | Sessions and cost | [`lib/agentlog`](../lib/agentlog/) (one log format per agent), [`lib/sessions`](../lib/sessions/), [`lib/pricing`](../lib/pricing/), [`lib/drift`](../lib/drift/) (protocol drift) |
-| Providers and accounts | [`lib/provider`](../lib/provider/), [`lib/hublogin`](../lib/hublogin/) (the hub's login tokens), [`lib/hubsync`](../lib/hubsync/) (how both come from the hub), [`lib/providerproxy`](../lib/providerproxy/), [`lib/providerlog`](../lib/providerlog/), [`lib/accounts`](../lib/accounts/), [`lib/agenthome`](../lib/agenthome/), [`lib/procenv`](../lib/procenv/) |
+| Providers and accounts | [`lib/provider`](../lib/provider/), [`lib/hublogin`](../lib/hublogin/) (the hub's login tokens), [`lib/hubsync`](../lib/hubsync/) (how both come from the hub), [`lib/hubjoin`](../lib/hubjoin/) (the machine's key), [`lib/providerproxy`](../lib/providerproxy/), [`lib/providerlog`](../lib/providerlog/), [`lib/accounts`](../lib/accounts/), [`lib/agenthome`](../lib/agenthome/), [`lib/procenv`](../lib/procenv/) |
 | Persistence | [`lib/statedb`](../lib/statedb/) (conversations), [`lib/hubdb`](../lib/hubdb/) (the hub), [`lib/writeretry`](../lib/writeretry/), [`lib/atomicfile`](../lib/atomicfile/), [`lib/filelock`](../lib/filelock/) |
 | Workspace | [`lib/workspacefs`](../lib/workspacefs/), [`lib/gitdraft`](../lib/gitdraft/), [`lib/gitrepos`](../lib/gitrepos/), [`lib/htmlpreview`](../lib/htmlpreview/), [`lib/shellterm`](../lib/shellterm/) |
 | Webhooks and contracts | [`lib/webhook`](../lib/webhook/), [`lib/instanceapi`](../lib/instanceapi/) (instance ↔ hub), [`lib/hostapi`](../lib/hostapi/) (launcher ↔ hub), [`lib/handoff`](../lib/handoff/), [`lib/insights`](../lib/insights/) (the insights' vocabulary and counting; a leaf package) |
@@ -687,10 +687,15 @@ The user guide is [security.md](security.md).
   request can't name a version or a URL. Tendyard never runs `sudo`.
 - Each machine signs with its own key ([`lib/hub/machinekeys`](../lib/hub/machinekeys/),
   [the spec](specs/machine-credentials.md)), which `agentapi hub join --code` gets for a join code
-  and `rotate` replaces; the hub checks an event, a provider sync and a token request with the key
+  and `rotate` replaces ([`lib/hubjoin`](../lib/hubjoin/)). The hub's page moves a machine off the
+  shared secret through one of its instances: the instance offers a public key (`POST
+  /hub/key/offer`), and the hub's code works for that key alone. The hub checks an event, a provider sync and a token request with the key
   of the machine it claims only, refuses a revoked machine, and takes the shared `--secret` from a
   machine without a key until `--refuse-shared-secret`. The hub keeps the keys (HMAC needs them)
-  in its database, and join codes hashed.
+  in its database, and join codes hashed. It remembers the events, token requests, usage reports
+  and rotations it took until their signatures expire, also in its database, and refuses a copy.
+  A job's GitHub token is sealed with the key like a provider sync's answer, to a launcher that
+  sends a nonce (6.11 and later).
 - The hub holds the instances' API tokens and sends them only to instance
   URLs from signed events (HMAC of the timestamp and body, at most 10 minutes old, each delivery
   once) or added by someone signed in. Its proxy forwards only to an instance it is connected to.

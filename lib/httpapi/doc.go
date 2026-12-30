@@ -33,7 +33,8 @@
 // Every other feature is a module with its own fields, its own lock and a
 // narrow view of the server: fileAPI (over lib/workspacefs), gitAPI (over
 // lib/gitdraft), terminalAPI (lib/shellterm), uploadAPI, authAPI,
-// webhookAPI (lib/webhook), sessionAPI (lib/sessions), summaryAPI,
+// webhookAPI (lib/webhook), hubKeyAPI (hub_key.go: the machine's own key
+// from its hub, in the config file every server follows), sessionAPI (lib/sessions), summaryAPI,
 // accountAPI, modelProviders, spendReporter, driftReporter (the summary's
 // drift and GET /drift, from the lib/drift collector cmd/server makes),
 // insightsAPI (insights.go: POST /insights, the chat's usage events, and

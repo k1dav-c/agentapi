@@ -22,6 +22,7 @@ const view = (machines: MachinesBody) =>
         onReload={() => {}}
         onRevoke={async () => {}}
         onNewCode={async () => ({code: "c", expires_at: ""})}
+        onGiveKeys={async () => {}}
       />,
     ),
   );

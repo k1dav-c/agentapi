@@ -17,12 +17,21 @@
 // [Keys.Enroll] trades one for a key, which both sides derive from an
 // X25519 exchange (instanceapi.DeriveMachineKey), so the key never crosses
 // the network. A code made for no machine admits only a name without a
-// key. [Keys.Rotate] replaces a key for a request signed with it, once.
+// key. [Keys.NewFirstKeyCode] makes one for a public key alone, which the
+// hub hands to an instance of a machine on the shared secret.
+// [Keys.Rotate] replaces a key for a request signed with it, once.
 // [Keys.Revoke] drops a key and refuses the name.
+//
+// [Keys.Once] and [Keys.OnceSigned] tell a copy of a request the hub took
+// (once.go): an event by its delivery ID, a launcher's token request and
+// usage report and a rotation by their signature, until it stops holding.
+// They are kept in the database's deliveries, written within a second and
+// by [Keys.Close].
 //
 // The hub keeps the keys themselves, since HMAC needs them, with the join
 // codes in one document of the hub's database (lib/hubdb), written at once
-// on every change. Keys.mu guards everything; it is never held while
-// anything else is locked. lib/hub and lib/dispatch use it; cmd/hub opens
+// on every change. Keys.mu guards them, and what was taken has a
+// lock of its own; neither is held while another is taken but the
+// database's. lib/hub and lib/dispatch use it; cmd/hub opens
 // it on the hub's database.
 package machinekeys

@@ -135,14 +135,11 @@ type Hub struct {
 	client    *http.Client
 	// sessions is the sessions' epoch, which "Sign out everywhere" moves
 	// on; signIns counts the clients' wrong tokens.
-	sessions   *sessionEpoch
-	signIns    *signInLimiter
-	deliveries *deliveries
+	sessions *sessionEpoch
+	signIns  *signInLimiter
 	// badSignatures limits the log of events refused for their signature.
 	badSignatures logLimiter
-	// usageReplays refuses copies of launchers' usage reports.
-	usageReplays usageReplays
-	clock        quartz.Clock
+	clock         quartz.Clock
 	// interfaces lists the machine's network interfaces, for the join URLs.
 	interfaces func() ([]netaddr.Interface, error)
 	// streamWriteTimeout is how long a write to a browser's stream may
@@ -241,10 +238,6 @@ func newHub(config Config, storage *Storage, client *http.Client) (*Hub, error) 
 	if err != nil {
 		return nil, err
 	}
-	deliveries, err := newDeliveries(db, func() time.Time { return config.Clock.Now() })
-	if err != nil {
-		return nil, err
-	}
 	providers, err := providers.New(providers.Config{
 		DB: db, OpenRouterURL: config.OpenRouterURL, Client: &http.Client{Transport: newTransport()}, Logger: config.Logger, Clock: config.Clock,
 	})
@@ -277,7 +270,7 @@ func newHub(config Config, storage *Storage, client *http.Client) (*Hub, error) 
 	}
 	h := &Hub{
 		config: config, logger: config.Logger, backups: backups, store: st, activity: act, usage: usageHistory, limits: lim, drift: drift, insights: ins, tasks: cards, repos: gitRepos, providers: providers, logins: tokens, machines: machines, client: client,
-		clock: config.Clock, deliveries: deliveries, sessions: sessions, signIns: newSignInLimiter(),
+		clock: config.Clock, sessions: sessions, signIns: newSignInLimiter(),
 		interfaces: netaddr.Interfaces, watchers: map[string]context.CancelFunc{},
 		streamWriteTimeout: streamWriteTimeout,
 	}
@@ -320,17 +313,11 @@ func (h *Hub) Run(ctx context.Context) {
 			" (AGENTAPI_HUB_ALLOW_LOOPBACK_INSTANCES=1); they show unreachable until it is set", "instances", strings.Join(refused, ", "))
 	}
 	h.watchWG.Go(func() { h.maintain(ctx) })
-	h.watchWG.Go(func() { h.providers.Run(ctx) })
-	h.watchWG.Go(func() { h.usage.Run(ctx, h.fetchSpendHistory, h.clock) })
-	h.watchWG.Go(func() { h.notifyPush(ctx) })
 	h.live.run(ctx, &h.watchWG, h.clock)
-	if h.backups != nil {
-		h.watchWG.Go(func() { h.backups.Run(ctx) })
-	}
-	if d := h.config.Dispatch; d != nil {
-		h.watchWG.Go(func() { h.sightings.run(ctx, d.Saw) })
-		h.watchWG.Go(func() { h.notifyIssues(ctx, d) })
-		h.watchWG.Go(func() { h.activity.Counts.CountIssues(ctx, d, h.clock) })
+	for _, p := range h.parts() {
+		if p.run != nil {
+			h.watchWG.Go(func() { p.run(ctx) })
+		}
 	}
 	<-ctx.Done()
 	h.watchWG.Wait()
@@ -349,23 +336,22 @@ func (h *Hub) maintain(ctx context.Context) {
 	ticker := h.clock.NewTicker(maintenanceInterval, "hub", "maintenance")
 	defer ticker.Stop()
 	hour := h.clock.Now().Truncate(time.Hour)
+	parts := h.parts()
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
 			now := h.clock.Now()
-			h.store.refreshWork()
-			h.usage.Maintain(now)
-			h.drift.Maintain(now)
-			h.insights.Maintain(now)
+			for _, p := range parts {
+				if p.maintain != nil {
+					p.maintain(now)
+				}
+			}
 			if next := now.Truncate(time.Hour); !next.Equal(hour) {
 				// A new hour, maybe a new day where the browser is.
 				hour = next
 				h.live.hourBegan()
-			}
-			if d := h.config.Dispatch; d != nil {
-				d.CheckOnline()
 			}
 		}
 	}
@@ -375,8 +361,12 @@ func (h *Hub) maintain(ctx context.Context) {
 // change within a second, and on Close), and closes the database if New
 // opened it. Call it once the hub stops, after Run returned.
 func (h *Hub) Close() error {
-	// The store first: the spans of work it ends go to the usage history.
-	err := errors.Join(h.store.close(), h.activity.Close(), h.usage.Close(), h.limits.Close(), h.drift.Close(), h.insights.Close(), h.repos.Close(), h.deliveries.close(), h.push.devices.close())
+	var err error
+	for _, p := range h.parts() {
+		if p.close != nil {
+			err = errors.Join(err, p.close())
+		}
+	}
 	if h.ownStorage != nil {
 		err = errors.Join(err, h.ownStorage.Close())
 	}
@@ -487,40 +477,13 @@ func (h *Hub) routes(r chi.Router) {
 	}
 	r.Group(func(r chi.Router) {
 		r.Use(h.requireSession)
-		if h.config.Dispatch != nil {
-			h.config.Dispatch.MountSession(r)
-		}
 		r.Post("/api/session/revoke-all", h.revokeSessions)
-		r.Get("/api/instances", h.listInstances)
-		r.Post("/api/instances", h.addInstance)
-		r.Patch("/api/instances/{id}", h.updateInstance)
-		r.Delete("/api/instances/{id}", h.removeInstance)
-		r.Post("/api/instances/forget", h.forgetStopped)
-		r.Put("/api/pins", h.setPins)
-		r.Get("/api/favorites", h.getFavorites)
-		r.Put("/api/favorites", h.setFavorites)
-		h.providers.Mount(r)
-		h.logins.Mount(r)
 		r.Get("/api/events", h.streamEvents)
-		r.Get("/api/join", h.getJoin)
-		r.Get("/api/machines", h.listMachines)
-		r.Post("/api/machines/join-codes", h.newJoinCode)
-		r.Post("/api/machines/{name}/revoke", h.revokeMachine)
-		h.activity.Mount(r, h.store.workingNow)
-		h.usage.Mount(r, h.store.workingNow)
-		h.limits.Mount(r, func() time.Time { return h.clock.Now() })
-		h.insights.Mount(r, func() time.Time { return h.clock.Now() })
-		h.tasks.Mount(r, func() time.Time { return h.clock.Now() }, h.taskInstances())
-		h.repos.Mount(r, h.machineOf)
-		r.Get("/api/push", h.getPush)
-		r.Put("/api/push/subscription", h.putPushSubscription)
-		r.Delete("/api/push/subscription", h.deletePushSubscription)
-		r.Post("/api/push/test", h.testPush)
-		r.Get("/api/push/devices", h.listPushDevices)
-		r.Patch("/api/push/devices/{id}", h.patchPushDevice)
-		r.Delete("/api/push/devices/{id}", h.deletePushDevice)
-		r.Handle("/i/{id}", http.HandlerFunc(h.proxy))
-		r.Handle("/i/{id}/*", http.HandlerFunc(h.proxy))
+		for _, p := range h.parts() {
+			if p.mount != nil {
+				p.mount(r)
+			}
+		}
 	})
 	chat := http.StripPrefix(h.config.ChatBasePath, httpmw.FileServerWithIndexFallback(h.config.ChatBasePath, nil))
 	r.Handle(h.config.ChatBasePath, chat)
@@ -528,6 +491,21 @@ func (h *Hub) routes(r chi.Router) {
 	r.Get("/", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, h.config.ChatBasePath+"/hub/", http.StatusTemporaryRedirect)
 	})
+}
+
+// mountInstances adds the routes of the list and of each instance behind
+// the proxy.
+func (h *Hub) mountInstances(r chi.Router) {
+	r.Get("/api/instances", h.listInstances)
+	r.Post("/api/instances", h.addInstance)
+	r.Patch("/api/instances/{id}", h.updateInstance)
+	r.Delete("/api/instances/{id}", h.removeInstance)
+	r.Post("/api/instances/forget", h.forgetStopped)
+	r.Put("/api/pins", h.setPins)
+	r.Get("/api/favorites", h.getFavorites)
+	r.Put("/api/favorites", h.setFavorites)
+	r.Handle("/i/{id}", http.HandlerFunc(h.proxy))
+	r.Handle("/i/{id}/*", http.HandlerFunc(h.proxy))
 }
 
 // checkHost refuses a request for a name the hub doesn't answer to, when

@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+### Features
+
+- Move machines off the hub's shared secret from the hub's page: **Give own key** in Hub settings →
+  Machines, or **Give N machines their own key** for all of them. Nothing to run on the machines, and
+  their instances and launchers keep running. The machines need this release; one that can't get a key
+  this way says why.
+
+### Security
+
+- The hub seals the GitHub token it gives a dispatched issue's launcher with the machine's key. It used to
+  cross the network as it is, readable to others on it when the hub is reached over plain HTTP. Both the
+  hub and the launcher need this release, in any order; until a launcher has it, dispatch works as before,
+  and the hub's log names the machine.
+- The hub also refuses a copy of a launcher's token request or usage report after it restarted. It forgot
+  the ones it took before.
+
 ## v6.10.1
 
 ### Fixes

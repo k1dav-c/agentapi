@@ -608,6 +608,7 @@ hub，或 `agentapi hub join` 寫入的 hub。
 | --- | --- |
 | `GET /handoff`、`POST /handoff/reply` | [Handoff 把待處理請求交給其他用戶端回覆](#人工回覆-api)：agent 在等什麼，以及對它的回覆 |
 | `GET /webhook`、`PUT /webhook` | 讀取或修改 [webhook](#webhook)：網址、事件、secret、心跳和 instance |
+| `POST /hub/key/offer`、`POST /hub/key` | hub [讓主機換成自己的金鑰](hub.zh-TW.md#主機)時使用：前者產生一組金鑰對並回傳公鑰，後者用 hub 的加入碼換得金鑰，寫進設定檔。主機不能換時回 409 並說明原因 |
 | `POST /webhook/test` | 對 webhook 網址送一次 `webhook.test` 事件，並回傳接收端的回應 |
 | `POST /insights` | 聊天頁的[使用情形](hub.zh-TW.md#使用情形)：`{"events": [{"name", "device", "framed", "variant", "result", "error", "agent"}, …]}`，最多 200 筆，每筆都必須是清單（`lib/insights`）裡的事件，且只帶它允許的內容，絕不含文字。依日期計數，隨下一個 `insights.batch` 送到 hub；回應 `{"enabled"}`，沒有 hub 或 hub 關閉使用情形時為 false（事件已丟棄）。清單以外的事件、屬性或值回 400 |
 | `POST /update`、`DELETE /update` | 把 Tendyard [更新](#透過-api-更新)到最新發行版並原地重新啟動，等 agent 閒置或立刻進行（需要 `--allow-update`）；在重新啟動前取消更新 |

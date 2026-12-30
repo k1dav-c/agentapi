@@ -11,7 +11,7 @@
 //
 // agentapi hub join, rotate and leave write a hub's webhook into it, with
 // the machine's own key as its secret (and hub-machine, the machine it is
-// for), and agentapi update can write allow-update. lib/provider reads its
+// for), as does a server the hub gives a key (POST /hub/key), and agentapi update can write allow-update. lib/provider reads its
 // providers section and lib/host its host section, which agentapi server
 // skips.
 package userconfig

@@ -93,6 +93,7 @@ Each package links to its `doc.go`.
 | [`lib/pricing`](lib/pricing/doc.go) | Model prices and the cost of a call |
 | [`lib/provider`](lib/provider/doc.go) | Model providers: the config file's and the hub's, with prices |
 | [`lib/hublogin`](lib/hublogin/doc.go) | The hub's login tokens, for agents without a login of their own |
+| [`lib/hubjoin`](lib/hubjoin/doc.go) | How a machine gets its own key from the hub |
 | [`lib/hubsync`](lib/hubsync/doc.go) | How a Tendyard gets the hub's providers and login tokens, sealed |
 | [`lib/providerproxy`](lib/providerproxy/doc.go) | The local proxy that keeps provider keys away from agents |
 | [`lib/providerlog`](lib/providerlog/doc.go) | The provider ledger: which provider each session ran on |

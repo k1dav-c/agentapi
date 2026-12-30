@@ -29,11 +29,20 @@ type HostEventData struct {
 // token; the request is signed with the hub's secret.
 const HubTokenPath = "/api/github/token"
 
-// HubTokenRequest is POST HubTokenPath.
+// HubTokenRequest is POST HubTokenPath. The answer is a [Token]: to a
+// request with a Nonce, sealed for HubTokenInfo with the secret that signed
+// the request (hubsync.Response), so the token doesn't cross a network in
+// the clear. A launcher before 6.11 sends no Nonce, and a hub before it
+// answers the Token as it is.
 type HubTokenRequest struct {
 	Hostname string `json:"hostname"`
 	Job      string `json:"job"`
+	Nonce    string `json:"nonce,omitempty"`
 }
+
+// HubTokenInfo is what the key a sealed Token is sealed with is derived
+// for.
+const HubTokenInfo = "agentapi github token"
 
 // CredentialsHub, in StartRequest.Credentials, has the job's git and gh
 // get their token from the hub; empty uses the launcher's token file if

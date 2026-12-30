@@ -31,6 +31,9 @@ const (
 const (
 	// CodeTTL is how long a join code works.
 	CodeTTL = time.Hour
+	// firstKeyTTL is how long a code for a machine's first key works: the
+	// hub hands it straight to the machine.
+	firstKeyTTL = time.Minute
 	// sharedSeen is how long the list shows a machine that signed with the
 	// shared secret.
 	sharedSeen = 24 * time.Hour
@@ -65,9 +68,8 @@ type Keys struct {
 	// and sharedWarned when the log last said so.
 	sharedUse    map[string]time.Time
 	sharedWarned map[string]time.Time
-	// rotations are the signatures of the rotations taken, until they no
-	// longer hold.
-	rotations map[string]time.Time
+	// taken is what the hub took once (Once); it has a lock of its own.
+	taken *taken
 }
 
 // machine is a machine's credential as the hub keeps it.
@@ -86,6 +88,9 @@ type joinCode struct {
 	Hash    string    `json:"hash"`
 	Machine string    `json:"machine,omitempty"`
 	Expires time.Time `json:"expires"`
+	// PublicKey, if set, is the only public key it is traded for, and only
+	// while Machine has no key (NewFirstKeyCode).
+	PublicKey string `json:"public_key,omitempty"`
 }
 
 type document struct {
@@ -103,7 +108,11 @@ func Open(config Config) (*Keys, error) {
 	}
 	k := &Keys{
 		config: config, machines: map[string]*machine{}, codes: map[string]joinCode{},
-		sharedUse: map[string]time.Time{}, sharedWarned: map[string]time.Time{}, rotations: map[string]time.Time{},
+		sharedUse: map[string]time.Time{}, sharedWarned: map[string]time.Time{},
+	}
+	var err error
+	if k.taken, err = newTaken(config.DB, config.Now); err != nil {
+		return nil, err
 	}
 	var doc document
 	if _, err := hubdb.LoadDocument(config.DB, docName, docVersion, &doc, false); err != nil {
@@ -253,9 +262,47 @@ func (k *Keys) NewCode(machine string) (string, time.Time, error) {
 	if machine != "" && !ValidName(machine) {
 		return "", time.Time{}, refused("%q isn't a machine's name", machine)
 	}
-	code := "ajc1_" + rand.Text()
 	k.mu.Lock()
 	defer k.mu.Unlock()
+	return k.newCodeLocked(joinCode{Machine: machine}, CodeTTL)
+}
+
+// NewFirstKeyCode makes a join code that gives machine its first key, for
+// publicKey alone: whoever else reads it on its way can't use it. It is
+// refused for a machine that has a key or is revoked, as is the code once
+// the machine got one meanwhile.
+func (k *Keys) NewFirstKeyCode(machine, publicKey string) (string, error) {
+	if !ValidName(machine) {
+		return "", refused("%q isn't a machine's name", machine)
+	}
+	if _, err := instanceapi.DecodePublicKey(publicKey); err != nil {
+		return "", refused("%v", err)
+	}
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if err := k.keylessLocked(machine); err != nil {
+		return "", err
+	}
+	code, _, err := k.newCodeLocked(joinCode{Machine: machine, PublicKey: publicKey}, firstKeyTTL)
+	return code, err
+}
+
+// keylessLocked refuses a machine that has a key, or had one.
+func (k *Keys) keylessLocked(machine string) error {
+	m := k.machines[machine]
+	switch {
+	case m == nil:
+		return nil
+	case m.RevokedAt != nil:
+		return refused("the machine %s is revoked: join it again with a join code made for it", machine)
+	default:
+		return refused("the machine %s has a key of its own already", machine)
+	}
+}
+
+// newCodeLocked keeps c, for ttl, and returns its code.
+func (k *Keys) newCodeLocked(c joinCode, ttl time.Duration) (string, time.Time, error) {
+	code := "ajc1_" + rand.Text()
 	now := k.config.Now()
 	for hash, c := range k.codes {
 		if !now.Before(c.Expires) {
@@ -265,13 +312,13 @@ func (k *Keys) NewCode(machine string) (string, time.Time, error) {
 	if len(k.codes) >= maxCodes {
 		return "", time.Time{}, refused("%d join codes wait to be used: use or let some expire first", maxCodes)
 	}
-	expires := now.Add(CodeTTL)
-	k.codes[hashCode(code)] = joinCode{Hash: hashCode(code), Machine: machine, Expires: expires}
+	c.Hash, c.Expires = hashCode(code), now.Add(ttl)
+	k.codes[c.Hash] = c
 	if err := k.saveLocked(); err != nil {
-		delete(k.codes, hashCode(code))
+		delete(k.codes, c.Hash)
 		return "", time.Time{}, err
 	}
-	return code, expires, nil
+	return code, c.Expires, nil
 }
 
 // issueLocked derives machine's new key from its public key and keeps it.
@@ -322,6 +369,14 @@ func (k *Keys) Enroll(req instanceapi.EnrollRequest) (instanceapi.EnrollResponse
 	if c.Machine == "" && k.machines[req.Machine] != nil {
 		return instanceapi.EnrollResponse{}, refused("the machine %s has a key on the hub already, or was revoked: use a join code made for it (Hub settings → Machines), or agentapi hub rotate", req.Machine)
 	}
+	if c.PublicKey != "" {
+		if c.PublicKey != req.PublicKey {
+			return instanceapi.EnrollResponse{}, refused("the join code is for another key pair of the machine %s", c.Machine)
+		}
+		if err := k.keylessLocked(c.Machine); err != nil {
+			return instanceapi.EnrollResponse{}, err
+		}
+	}
 	delete(k.codes, hash)
 	resp, err := k.issueLocked(req.Machine, req.PublicKey)
 	if err != nil {
@@ -347,19 +402,11 @@ func (k *Keys) Rotate(header http.Header, body []byte) (instanceapi.EnrollRespon
 	if signer.Shared {
 		return instanceapi.EnrollResponse{}, refused("the machine %s has no key of its own to rotate: join it with a join code", req.Machine)
 	}
-	k.mu.Lock()
-	defer k.mu.Unlock()
-	now := k.config.Now()
-	for signature, at := range k.rotations {
-		if now.Sub(at) > 2*instanceapi.MaxSkew {
-			delete(k.rotations, signature)
-		}
-	}
-	signature := header.Get(instanceapi.HeaderSignature)
-	if _, seen := k.rotations[signature]; seen {
+	if !k.OnceSigned(header) {
 		return instanceapi.EnrollResponse{}, refused("the rotation was answered already")
 	}
-	k.rotations[signature] = now
+	k.mu.Lock()
+	defer k.mu.Unlock()
 	if m := k.machines[req.Machine]; m == nil || !hmac.Equal([]byte(m.Key), []byte(signer.Key)) {
 		// Revoked or rotated since it was checked.
 		return instanceapi.EnrollResponse{}, refused("the machine %s's key changed meanwhile", req.Machine)
@@ -434,6 +481,17 @@ type MachineStatus struct {
 	// UsageReportedAt is when its launcher last reported the machine's
 	// usage (lib/hub/usage); lib/hub fills it in.
 	UsageReportedAt *time.Time `json:"usage_reported_at,omitempty"`
+	// CanGetKey is whether the hub can give the machine, on the shared
+	// secret, its own key now (POST /api/machines/{name}/own-key), and
+	// OwnKeyBlocked why it can't; lib/hub fills them in.
+	CanGetKey     bool   `json:"can_get_key,omitempty"`
+	OwnKeyBlocked string `json:"own_key_blocked,omitempty"`
+}
+
+// OwnKeyBody is POST /api/machines/{name}/own-key: the key the machine got.
+type OwnKeyBody struct {
+	Machine     string `json:"machine"`
+	Fingerprint string `json:"fingerprint"`
 }
 
 // MachinesBody is GET /api/machines.
@@ -464,6 +522,7 @@ var WireTypes = []reflect.Type{
 	reflect.TypeFor[MachinesBody](),
 	reflect.TypeFor[JoinCodeRequest](),
 	reflect.TypeFor[JoinCodeBody](),
+	reflect.TypeFor[OwnKeyBody](),
 }
 
 // HasKey reports whether name signs with a key of its own now.

@@ -1061,6 +1061,11 @@ export const machinesRoute = async context => {
   });
   await rewrite(path => path === '/api/machines', body => {
     for (const machine of body.machines ?? []) if (machine.name === host) machine.name = 'dev-1';
+    // dev-3 runs nothing here: shown as a machine whose instance could take its own key.
+    for (const machine of body.machines ?? []) if (machine.name === 'dev-3' && machine.own_key_blocked) {
+      delete machine.own_key_blocked;
+      machine.can_get_key = true;
+    }
     body.machines?.sort((a, b) => a.name.localeCompare(b.name));
   });
   await rewrite(path => path === '/api/accounts/limits', body => {

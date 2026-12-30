@@ -253,3 +253,41 @@ func TestKeysOutliveARestart(t *testing.T) {
 	assert.Empty(t, list[0].Fingerprint)
 	assert.Equal(t, instanceapi.Fingerprint(key2), list[2].Fingerprint)
 }
+
+// A code for a machine's first key works for its public key alone, for a
+// minute, and only while the machine has no key.
+func TestFirstKeyCode(t *testing.T) {
+	now := time.Date(2026, 12, 30, 10, 0, 0, 0, time.UTC)
+	keys, err := machinekeys.Open(machinekeys.Config{Shared: "s", Now: func() time.Time { return now }})
+	require.NoError(t, err)
+	pair := func() string {
+		own, err := ecdh.X25519().GenerateKey(rand.Reader)
+		require.NoError(t, err)
+		return instanceapi.EncodePublicKey(own.PublicKey())
+	}
+	take := func(code, publicKey string) error {
+		_, err := keys.Enroll(instanceapi.EnrollRequest{Code: code, Machine: "dev-a", PublicKey: publicKey})
+		return err
+	}
+	mine, others := pair(), pair()
+	code, err := keys.NewFirstKeyCode("dev-a", mine)
+	require.NoError(t, err)
+	require.ErrorContains(t, take(code, others), "another key pair")
+	require.False(t, keys.HasKey("dev-a"))
+	now = now.Add(time.Minute)
+	require.ErrorContains(t, take(code, mine), "expired")
+
+	first, err := keys.NewFirstKeyCode("dev-a", mine)
+	require.NoError(t, err)
+	second, err := keys.NewFirstKeyCode("dev-a", others)
+	require.NoError(t, err)
+	require.NoError(t, take(first, mine), "another's try doesn't use it up")
+	require.ErrorContains(t, take(second, others), "has a key of its own already")
+	_, err = keys.NewFirstKeyCode("dev-a", mine)
+	require.ErrorContains(t, err, "has a key of its own already")
+	require.NoError(t, keys.Revoke("dev-a"))
+	_, err = keys.NewFirstKeyCode("dev-a", mine)
+	require.ErrorContains(t, err, "revoked")
+	_, err = keys.NewFirstKeyCode("dev-b", "nonsense")
+	require.Error(t, err)
+}

@@ -81,7 +81,7 @@ flowchart TB
 | 對話狀態 | [`lib/convstate`](../lib/convstate/)（emitter）、[`lib/conversation`](../lib/conversation/)、[`lib/transcript`](../lib/transcript/)、[`lib/agentstate`](../lib/agentstate/)（native agent 回報的值；末端套件） |
 | Agent | [`lib/native`](../lib/native/) 和每個 adapter 各一個套件（`claude`、`codex`、`pi`、`agy`、`demo`），以及 [`agentio`](../lib/native/agentio/)、[`jsonrpc`](../lib/native/jsonrpc/)、[`procutil`](../lib/native/procutil/)、[`nativetest`](../lib/native/nativetest/) |
 | 工作階段與花費 | [`lib/agentlog`](../lib/agentlog/)（每個 agent 一種紀錄格式）、[`lib/sessions`](../lib/sessions/)、[`lib/pricing`](../lib/pricing/)、[`lib/drift`](../lib/drift/)（協定漂移） |
-| 供應商與帳號 | [`lib/provider`](../lib/provider/)、[`lib/hublogin`](../lib/hublogin/)（hub 的登入 token）、[`lib/hubsync`](../lib/hubsync/)（兩者如何從 hub 取得）、[`lib/providerproxy`](../lib/providerproxy/)、[`lib/providerlog`](../lib/providerlog/)、[`lib/accounts`](../lib/accounts/)、[`lib/agenthome`](../lib/agenthome/)、[`lib/procenv`](../lib/procenv/) |
+| 供應商與帳號 | [`lib/provider`](../lib/provider/)、[`lib/hublogin`](../lib/hublogin/)（hub 的登入 token）、[`lib/hubsync`](../lib/hubsync/)（兩者如何從 hub 取得）、[`lib/hubjoin`](../lib/hubjoin/)（主機的金鑰）、[`lib/providerproxy`](../lib/providerproxy/)、[`lib/providerlog`](../lib/providerlog/)、[`lib/accounts`](../lib/accounts/)、[`lib/agenthome`](../lib/agenthome/)、[`lib/procenv`](../lib/procenv/) |
 | 持久保存 | [`lib/statedb`](../lib/statedb/)（對話）、[`lib/hubdb`](../lib/hubdb/)（hub）、[`lib/writeretry`](../lib/writeretry/)、[`lib/atomicfile`](../lib/atomicfile/)、[`lib/filelock`](../lib/filelock/) |
 | 工作目錄 | [`lib/workspacefs`](../lib/workspacefs/)、[`lib/gitdraft`](../lib/gitdraft/)、[`lib/gitrepos`](../lib/gitrepos/)、[`lib/htmlpreview`](../lib/htmlpreview/)、[`lib/shellterm`](../lib/shellterm/) |
 | Webhook 與介面約定 | [`lib/webhook`](../lib/webhook/)、[`lib/instanceapi`](../lib/instanceapi/)（實例 ↔ hub）、[`lib/hostapi`](../lib/hostapi/)（launcher ↔ hub）、[`lib/handoff`](../lib/handoff/)、[`lib/insights`](../lib/insights/)（使用情形的事件清單和計數；leaf 套件） |
@@ -570,10 +570,14 @@ diff 和「變更」分頁（[`lib/gitdraft`](../lib/gitdraft/)）從不執行 r
 - 透過 API 更新預設關閉，要用 `--allow-update` 開啟。它只安裝這個平台最新的正式發行版，並以發行版的
   `checksums.txt` 檢查，請求無法指定版本或網址。Tendyard 從不執行 `sudo`。
 - 每台主機用自己的金鑰簽章（[`lib/hub/machinekeys`](../lib/hub/machinekeys/)，
-  [規格](specs/machine-credentials.md)），金鑰由 `agentapi hub join --code` 以加入碼取得，`rotate` 更換；
+  [規格](specs/machine-credentials.md)），金鑰由 `agentapi hub join --code` 以加入碼取得，`rotate` 更換
+  （[`lib/hubjoin`](../lib/hubjoin/)）。hub 的頁面可以透過主機上的一個實例，讓還在用共用 secret 的主機換成自己的金鑰：
+  實例提供公鑰（`POST /hub/key/offer`），hub 的加入碼只對這把公鑰有效。
   hub 只用請求所聲稱主機的金鑰檢查事件、供應商同步和 token 請求，拒絕已撤銷的主機，並在
   `--refuse-shared-secret` 之前接受沒有金鑰的主機用共用的 `--secret`。hub 把金鑰（HMAC 需要原值）存在
-  資料庫，加入碼則只存雜湊。
+  資料庫，加入碼則只存雜湊。hub 收過的事件、token 請求、用量回報和更換金鑰的請求也記在資料庫，直到簽章失效，
+  重送的一律拒絕。job 的 GitHub token 和供應商同步的回應一樣用這把金鑰加密，前提是 launcher 有送 nonce
+  （6.11 以上）。
 - hub 持有實例的 API token，只會送到有簽章的事件（timestamp 和 body 的 HMAC，不超過 10 分鐘，
   每次傳送只處理一次）或已登入者加入的實例網址。代理只轉送到已連上的實例。事件只能搬動 hub 確定網址已
   失效、而且屬於簽章主機的實例。一台主機的金鑰仍然可以把這台主機的新實例 ID 指向自己的位址，拿到

@@ -240,10 +240,7 @@ func (s *Sync) Sync(ctx context.Context) error {
 	if err := json.Unmarshal(data, &response); err != nil {
 		return fmt.Errorf("read the hub's answer: %w", err)
 	}
-	if err := response.check(secret, nonce); err != nil {
-		return err
-	}
-	answer, err := Open(secret, s.Route.Info, response.Sealed)
+	answer, err := response.Open(secret, s.Route.Info, nonce)
 	if err != nil {
 		return err
 	}
