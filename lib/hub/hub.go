@@ -135,14 +135,11 @@ type Hub struct {
 	client    *http.Client
 	// sessions is the sessions' epoch, which "Sign out everywhere" moves
 	// on; signIns counts the clients' wrong tokens.
-	sessions   *sessionEpoch
-	signIns    *signInLimiter
-	deliveries *deliveries
+	sessions *sessionEpoch
+	signIns  *signInLimiter
 	// badSignatures limits the log of events refused for their signature.
 	badSignatures logLimiter
-	// usageReplays refuses copies of launchers' usage reports.
-	usageReplays usageReplays
-	clock        quartz.Clock
+	clock         quartz.Clock
 	// interfaces lists the machine's network interfaces, for the join URLs.
 	interfaces func() ([]netaddr.Interface, error)
 	// streamWriteTimeout is how long a write to a browser's stream may
@@ -241,10 +238,6 @@ func newHub(config Config, storage *Storage, client *http.Client) (*Hub, error) 
 	if err != nil {
 		return nil, err
 	}
-	deliveries, err := newDeliveries(db, func() time.Time { return config.Clock.Now() })
-	if err != nil {
-		return nil, err
-	}
 	providers, err := providers.New(providers.Config{
 		DB: db, OpenRouterURL: config.OpenRouterURL, Client: &http.Client{Transport: newTransport()}, Logger: config.Logger, Clock: config.Clock,
 	})
@@ -277,7 +270,7 @@ func newHub(config Config, storage *Storage, client *http.Client) (*Hub, error) 
 	}
 	h := &Hub{
 		config: config, logger: config.Logger, backups: backups, store: st, activity: act, usage: usageHistory, limits: lim, drift: drift, insights: ins, tasks: cards, repos: gitRepos, providers: providers, logins: tokens, machines: machines, client: client,
-		clock: config.Clock, deliveries: deliveries, sessions: sessions, signIns: newSignInLimiter(),
+		clock: config.Clock, sessions: sessions, signIns: newSignInLimiter(),
 		interfaces: netaddr.Interfaces, watchers: map[string]context.CancelFunc{},
 		streamWriteTimeout: streamWriteTimeout,
 	}
@@ -376,7 +369,7 @@ func (h *Hub) maintain(ctx context.Context) {
 // opened it. Call it once the hub stops, after Run returned.
 func (h *Hub) Close() error {
 	// The store first: the spans of work it ends go to the usage history.
-	err := errors.Join(h.store.close(), h.activity.Close(), h.usage.Close(), h.limits.Close(), h.drift.Close(), h.insights.Close(), h.repos.Close(), h.deliveries.close(), h.push.devices.close())
+	err := errors.Join(h.store.close(), h.activity.Close(), h.usage.Close(), h.limits.Close(), h.drift.Close(), h.insights.Close(), h.repos.Close(), h.machines.Close(), h.push.devices.close())
 	if h.ownStorage != nil {
 		err = errors.Join(err, h.ownStorage.Close())
 	}

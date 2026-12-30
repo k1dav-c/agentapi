@@ -33,6 +33,7 @@ import (
 	"github.com/coder/agentapi/lib/github"
 	"github.com/coder/agentapi/lib/hostapi"
 	"github.com/coder/agentapi/lib/hub/machinekeys"
+	"github.com/coder/agentapi/lib/hubsync"
 	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/jsonapi"
 )
@@ -479,9 +480,11 @@ func TestDispatchWithGitHubApp(t *testing.T) {
 		// ago is how many seconds before now it was signed: the same ago
 		// makes the same signature.
 		ago int
+		// nonce asks for a sealed answer.
+		nonce string
 	}
 	send := func(a ask) (int, string) {
-		body, _ := json.Marshal(hostapi.HubTokenRequest{Hostname: a.hostname, Job: a.job})
+		body, _ := json.Marshal(hostapi.HubTokenRequest{Hostname: a.hostname, Job: a.job, Nonce: a.nonce})
 		req, _ := http.NewRequest("POST", lsrv.URL+hostapi.HubTokenPath, strings.NewReader(string(body)))
 		ts := strconv.FormatInt(s.config.Now().Unix()-int64(a.ago), 10)
 		req.Header.Set(instanceapi.HeaderTimestamp, ts)
@@ -497,7 +500,19 @@ func TestDispatchWithGitHubApp(t *testing.T) {
 	good := ask{hostname: "pve-1", job: "acme~widget~12", secret: "hub-secret", bearer: l.token, ago: 1}
 	status, body := send(good)
 	assert.Equal(t, http.StatusOK, status, body)
-	assert.Contains(t, body, `"token":"ghs_widget"`)
+	assert.Contains(t, body, `"token":"ghs_widget"`, "to a launcher that sends no nonce")
+	status, body = send(ask{hostname: "pve-1", job: "acme~widget~12", secret: "hub-secret", bearer: l.token, ago: 11, nonce: "n1"})
+	assert.Equal(t, http.StatusOK, status, body)
+	assert.NotContains(t, body, "ghs_widget", "sealed")
+	var sealed hubsync.Response
+	require.NoError(t, json.Unmarshal([]byte(body), &sealed))
+	plain, err := sealed.Open("hub-secret", hostapi.HubTokenInfo, "n1")
+	require.NoError(t, err)
+	assert.Contains(t, string(plain), `"token":"ghs_widget"`)
+	_, err = sealed.Open("another", hostapi.HubTokenInfo, "n1")
+	require.Error(t, err)
+	_, err = sealed.Open("hub-secret", hostapi.HubTokenInfo, "n2")
+	require.Error(t, err, "the answer to another request")
 	status, _ = send(good)
 	assert.Equal(t, http.StatusConflict, status, "a copy, even with another delivery ID")
 	for name, bad := range map[string]ask{
@@ -1371,10 +1386,9 @@ func TestAuthLauncher(t *testing.T) {
 		return req
 	}
 
-	hostname, key, err := s.authLauncher(request("pve-1", "acme~widget~12", "hub-secret", l.token, 1, ""))
+	asked, err := s.authLauncher(request("pve-1", "acme~widget~12", "hub-secret", l.token, 1, ""))
 	require.NoError(t, err)
-	assert.Equal(t, "pve-1", hostname)
-	assert.Equal(t, hostapi.Key{Owner: "acme", Name: "widget", Issue: 12}, key)
+	assert.Equal(t, tokenRequest{machine: "pve-1", job: hostapi.Key{Owner: "acme", Name: "widget", Issue: 12}, secret: "hub-secret"}, asked)
 
 	for name, test := range map[string]struct {
 		req  *http.Request
@@ -1388,7 +1402,7 @@ func TestAuthLauncher(t *testing.T) {
 		"another token":      {request("pve-1", "acme~widget~12", "hub-secret", "wrong", 5, ""), "unauthorized"},
 		"an unknown machine": {request("pve-2", "acme~widget~12", "hub-secret", l.token, 6, ""), "unauthorized"},
 	} {
-		_, _, err := s.authLauncher(test.req)
+		_, err := s.authLauncher(test.req)
 		assert.True(t, jsonapi.IsCode(err, test.code), "%s: %v", name, err)
 	}
 }

@@ -3,7 +3,6 @@ package hub
 import (
 	"bufio"
 	"bytes"
-	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -185,42 +184,6 @@ func TestSignedBodyReadTimeout(t *testing.T) {
 	assert.Equal(t, http.StatusOK, sync())
 	time.Sleep(2 * bodyReadTimeout)
 	assert.Equal(t, http.StatusOK, sync())
-}
-
-// A delivery ID is remembered until its signature no longer holds, also
-// across a restart; the database drops those that expired. None is
-// forgotten to make room.
-func TestDeliveriesExpire(t *testing.T) {
-	dir := t.TempDir()
-	now := time.Date(2026, 11, 3, 9, 0, 0, 0, time.UTC)
-	clock := now
-	storage, err := openStorage(t, dir)
-	require.NoError(t, err)
-	d, err := newDeliveries(storage.db, func() time.Time { return clock })
-	require.NoError(t, err)
-	assert.True(t, d.add("a", now.Add(time.Minute), now))
-	assert.True(t, d.add("b", now.Add(20*time.Minute), now))
-	assert.False(t, d.add("a", now.Add(time.Minute), now.Add(30*time.Second)))
-	for n := range 5000 {
-		assert.True(t, d.add(fmt.Sprint("many-", n), now.Add(10*time.Minute), now))
-	}
-	assert.False(t, d.add("b", now.Add(20*time.Minute), now), "still remembered past 4096 others")
-	require.NoError(t, d.close())
-	require.NoError(t, storage.Close())
-
-	later := now.Add(2 * time.Minute)
-	clock = later
-	storage, err = openStorage(t, dir)
-	require.NoError(t, err)
-	again, err := newDeliveries(storage.db, func() time.Time { return clock })
-	require.NoError(t, err)
-	assert.NotContains(t, again.seen, "a", "expired")
-	assert.False(t, again.add("b", now.Add(20*time.Minute), later))
-	assert.True(t, again.add("a", later.Add(time.Minute), later), "its signature no longer holds")
-	require.NoError(t, again.close())
-	var rows int
-	require.NoError(t, storage.db.SQL().QueryRow("SELECT COUNT(*) FROM deliveries WHERE expires <= ?", later.Unix()).Scan(&rows))
-	assert.Zero(t, rows, "those that expired are deleted")
 }
 
 // An event moves a joined instance only once the hub knows its URL is

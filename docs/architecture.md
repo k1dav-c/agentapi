@@ -690,7 +690,10 @@ The user guide is [security.md](security.md).
   and `rotate` replaces; the hub checks an event, a provider sync and a token request with the key
   of the machine it claims only, refuses a revoked machine, and takes the shared `--secret` from a
   machine without a key until `--refuse-shared-secret`. The hub keeps the keys (HMAC needs them)
-  in its database, and join codes hashed.
+  in its database, and join codes hashed. It remembers the events, token requests, usage reports
+  and rotations it took until their signatures expire, also in its database, and refuses a copy.
+  A job's GitHub token is sealed with the key like a provider sync's answer, to a launcher that
+  sends a nonce (6.11 and later).
 - The hub holds the instances' API tokens and sends them only to instance
   URLs from signed events (HMAC of the timestamp and body, at most 10 minutes old, each delivery
   once) or added by someone signed in. Its proxy forwards only to an instance it is connected to.

@@ -46,6 +46,9 @@ type Service struct {
 	// noWorkflows are the repositories the hub said can't take a job's
 	// change to .github/workflows/ yet, so it says so once each.
 	noWorkflows sync.Map
+	// plainTokens are the machines whose launcher can't open a sealed
+	// GitHub token, said once each.
+	plainTokens sync.Map
 	// machines keeps whether a run's AgentAPI is on its machine.
 	machines *machines
 
@@ -56,9 +59,6 @@ type Service struct {
 	app        *github.App
 	// states are the GitHub setup's pending states, until they expire.
 	states map[string]time.Time
-	// tokenRequests are the launchers' token requests taken, by delivery
-	// ID, so a copy isn't answered.
-	tokenRequests map[string]time.Time
 	// subs are the subscribers to the machines and jobs (Subscribe), and
 	// onlineSeen whether each machine was online as they last read it
 	// (CheckOnline).
@@ -140,8 +140,8 @@ func New(config Config) (*Service, error) {
 		ctx: ctx, cancel: cancel, attempts: map[string]*startAttempt{}, running: map[string]*startAttempt{},
 		config: config, logger: config.Logger, gh: config.GitHub,
 		hosts: map[string]*Host{}, jobs: map[string]*Job{}, deliveries: map[string]time.Time{},
-		states: map[string]time.Time{}, tokenRequests: map[string]time.Time{},
-		subs: map[chan struct{}]struct{}{}, onlineSeen: map[string]bool{},
+		states: map[string]time.Time{},
+		subs:   map[chan struct{}]struct{}{}, onlineSeen: map[string]bool{},
 		machines: newMachines(config.Now),
 	}
 	if config.Store != nil {

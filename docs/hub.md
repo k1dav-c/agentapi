@@ -1619,7 +1619,8 @@ right is forgotten, it closes.
   taken yet. Tendyard always sends one; an event without it is refused, since a copy of it would
   work again for those 10 minutes. This matters because an event names the URL the hub sends an
   instance token to. The hub keeps the IDs for as long as their event's signature holds, in
-  its database, so a copy is refused after a restart too. It reads an event for at
+  its database, so a copy is refused after a restart too, as is one of a launcher's token request
+  or usage report, or of a key's rotation, told by its signature. It reads an event for at
   most 10 seconds, and 1 MiB. The other requests signed with a machine's key instead of a session, a
   Tendyard's provider sync and a launcher's token request, get the same 10 seconds to send their
   body.

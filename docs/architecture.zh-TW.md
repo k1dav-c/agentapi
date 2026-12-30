@@ -573,7 +573,9 @@ diff 和「變更」分頁（[`lib/gitdraft`](../lib/gitdraft/)）從不執行 r
   [規格](specs/machine-credentials.md)），金鑰由 `agentapi hub join --code` 以加入碼取得，`rotate` 更換；
   hub 只用請求所聲稱主機的金鑰檢查事件、供應商同步和 token 請求，拒絕已撤銷的主機，並在
   `--refuse-shared-secret` 之前接受沒有金鑰的主機用共用的 `--secret`。hub 把金鑰（HMAC 需要原值）存在
-  資料庫，加入碼則只存雜湊。
+  資料庫，加入碼則只存雜湊。hub 收過的事件、token 請求、用量回報和更換金鑰的請求也記在資料庫，直到簽章失效，
+  重送的一律拒絕。job 的 GitHub token 和供應商同步的回應一樣用這把金鑰加密，前提是 launcher 有送 nonce
+  （6.11 以上）。
 - hub 持有實例的 API token，只會送到有簽章的事件（timestamp 和 body 的 HMAC，不超過 10 分鐘，
   每次傳送只處理一次）或已登入者加入的實例網址。代理只轉送到已連上的實例。事件只能搬動 hub 確定網址已
   失效、而且屬於簽章主機的實例。一台主機的金鑰仍然可以把這台主機的新實例 ID 指向自己的位址，拿到

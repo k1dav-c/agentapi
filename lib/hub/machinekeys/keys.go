@@ -65,9 +65,8 @@ type Keys struct {
 	// and sharedWarned when the log last said so.
 	sharedUse    map[string]time.Time
 	sharedWarned map[string]time.Time
-	// rotations are the signatures of the rotations taken, until they no
-	// longer hold.
-	rotations map[string]time.Time
+	// taken is what the hub took once (Once); it has a lock of its own.
+	taken *taken
 }
 
 // machine is a machine's credential as the hub keeps it.
@@ -103,7 +102,11 @@ func Open(config Config) (*Keys, error) {
 	}
 	k := &Keys{
 		config: config, machines: map[string]*machine{}, codes: map[string]joinCode{},
-		sharedUse: map[string]time.Time{}, sharedWarned: map[string]time.Time{}, rotations: map[string]time.Time{},
+		sharedUse: map[string]time.Time{}, sharedWarned: map[string]time.Time{},
+	}
+	var err error
+	if k.taken, err = newTaken(config.DB, config.Now); err != nil {
+		return nil, err
 	}
 	var doc document
 	if _, err := hubdb.LoadDocument(config.DB, docName, docVersion, &doc, false); err != nil {
@@ -347,19 +350,11 @@ func (k *Keys) Rotate(header http.Header, body []byte) (instanceapi.EnrollRespon
 	if signer.Shared {
 		return instanceapi.EnrollResponse{}, refused("the machine %s has no key of its own to rotate: join it with a join code", req.Machine)
 	}
-	k.mu.Lock()
-	defer k.mu.Unlock()
-	now := k.config.Now()
-	for signature, at := range k.rotations {
-		if now.Sub(at) > 2*instanceapi.MaxSkew {
-			delete(k.rotations, signature)
-		}
-	}
-	signature := header.Get(instanceapi.HeaderSignature)
-	if _, seen := k.rotations[signature]; seen {
+	if !k.OnceSigned(header) {
 		return instanceapi.EnrollResponse{}, refused("the rotation was answered already")
 	}
-	k.rotations[signature] = now
+	k.mu.Lock()
+	defer k.mu.Unlock()
 	if m := k.machines[req.Machine]; m == nil || !hmac.Equal([]byte(m.Key), []byte(signer.Key)) {
 		// Revoked or rotated since it was checked.
 		return instanceapi.EnrollResponse{}, refused("the machine %s's key changed meanwhile", req.Machine)

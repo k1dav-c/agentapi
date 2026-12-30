@@ -1,7 +1,6 @@
 package hub
 
 import (
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,7 +14,6 @@ import (
 	hubinsights "github.com/coder/agentapi/lib/hub/insights"
 	"github.com/coder/agentapi/lib/hub/repos"
 	hubtasks "github.com/coder/agentapi/lib/hub/tasks"
-	"github.com/coder/agentapi/lib/hubdb"
 	"github.com/coder/agentapi/lib/insights"
 	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/jsonapi"
@@ -96,113 +94,6 @@ type webhookEvent struct {
 	machine string
 }
 
-// deliveries remembers the IDs of the events the hub took, each until its
-// signature no longer holds: a copy of one is refused until then. It keeps
-// them in the database, so a hub that restarts still refuses a copy of an
-// event it took just before. Each goes when it expires, not to make room:
-// a count-capped list would forget one whose signature still holds.
-type deliveries struct {
-	mu sync.Mutex
-	// seen is when each ID's signature stops holding.
-	seen map[string]time.Time
-	// added are the IDs the database doesn't have yet; marker has them
-	// written (nil keeps none).
-	added  map[string]struct{}
-	marker *hubdb.Marker
-	now    func() time.Time
-}
-
-// storedDelivery is a delivery ID in the database.
-type storedDelivery struct {
-	ID      string    `json:"id"`
-	Expires time.Time `json:"expires"`
-}
-
-// newDeliveries returns the delivery IDs kept in db (nil keeps none) whose
-// signature still holds at now.
-func newDeliveries(db *hubdb.DB, now func() time.Time) (*deliveries, error) {
-	d := &deliveries{seen: map[string]time.Time{}, added: map[string]struct{}{}, now: now}
-	if db == nil {
-		return d, nil
-	}
-	err := hubdb.Each(db.SQL(), "SELECT id, expires FROM deliveries", func(scan func(...any) error) error {
-		var id string
-		var expires int64
-		if err := scan(&id, &expires); err != nil {
-			return err
-		}
-		if at := time.Unix(expires, 0); at.After(now()) {
-			d.seen[id] = at
-		}
-		return nil
-	})
-	if err != nil {
-		return nil, fmt.Errorf("the hub's database %s: read the delivery IDs: %w", db.Path(), err)
-	}
-	d.marker = db.Register("the hub's delivery IDs", d, persistInterval)
-	return d, nil
-}
-
-// add reports whether id is new at now, and remembers it until expires.
-func (d *deliveries) add(id string, expires, now time.Time) bool {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	if until, ok := d.seen[id]; ok && until.After(now) {
-		return false
-	}
-	for other, until := range d.seen {
-		if !until.After(now) {
-			delete(d.seen, other)
-		}
-	}
-	d.seen[id] = expires
-	if d.marker != nil {
-		d.added[id] = struct{}{}
-		d.marker.Mark()
-	}
-	return true
-}
-
-// Persist writes the IDs taken since, and forgets those expired, in tx (a
-// hubdb.Part).
-func (d *deliveries) Persist(tx *sql.Tx) (func(bool), error) {
-	d.mu.Lock()
-	added := make([]storedDelivery, 0, len(d.added))
-	for id := range d.added {
-		if until, ok := d.seen[id]; ok {
-			added = append(added, storedDelivery{ID: id, Expires: until})
-		}
-	}
-	clear(d.added)
-	d.mu.Unlock()
-	done := func(committed bool) {
-		if !committed {
-			d.mu.Lock()
-			for _, delivery := range added {
-				d.added[delivery.ID] = struct{}{}
-			}
-			d.mu.Unlock()
-		}
-	}
-	for _, delivery := range added {
-		if err := putDelivery(tx, delivery); err != nil {
-			return done, err
-		}
-	}
-	_, err := tx.Exec("DELETE FROM deliveries WHERE expires <= ?", d.now().Unix())
-	return done, err
-}
-
-func putDelivery(tx *sql.Tx, delivery storedDelivery) error {
-	_, err := tx.Exec("INSERT INTO deliveries (id, expires) VALUES (?, ?) ON CONFLICT (id) DO UPDATE SET expires = excluded.expires",
-		delivery.ID, delivery.Expires.Unix())
-	return err
-}
-
-func (d *deliveries) close() error {
-	return d.marker.Flush()
-}
-
 // receiveWebhook takes an AgentAPI's webhook event (POST /hooks): its
 // instance.* events add, update and stop the instance. Any other event,
 // which a machine that joined with an earlier version still sends, only
@@ -223,7 +114,7 @@ func (h *Hub) receiveWebhook(w http.ResponseWriter, r *http.Request) {
 	// Verify read the timestamp; a copy is refused for as long as it
 	// would pass.
 	signedAt, _ := strconv.ParseInt(r.Header.Get(instanceapi.HeaderTimestamp), 10, 64)
-	if !h.deliveries.add(event.ID, time.Unix(signedAt, 0).Add(instanceapi.MaxSkew), h.clock.Now()) {
+	if !h.machines.Once(event.ID, time.Unix(signedAt, 0).Add(instanceapi.MaxSkew)) {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}

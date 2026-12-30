@@ -278,6 +278,12 @@ or in a sandbox to keep it from them. A hub set up before 6.1 also accepts its s
 from machines without a key until it runs with `--refuse-shared-secret`
 ([Moving machines to their own keys](hub.md#moving-machines-to-their-own-keys)).
 
+The keys sign what crosses the network, and seal the hub's answers that hold a secret: the providers'
+keys, the login tokens and a job's GitHub token (from 6.11, on the hub and the launcher). They don't
+encrypt the rest. Over plain HTTP, someone who can listen on the network reads the conversations, and
+the instances' and launchers' API tokens the hub and the launchers send, and can use those tokens. Put
+the hub and the machines on a network you trust or a VPN.
+
 The hub can also give a machine [login tokens](hub.md#login-tokens) for Claude Code and Codex. It
 answers them only to a request signed with the own key of a machine you picked, never with the
 shared secret, sealed with that key. Such a token acts for your account until it expires or you revoke

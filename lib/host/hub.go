@@ -17,6 +17,7 @@ import (
 
 	"github.com/coder/agentapi/internal/version"
 	"github.com/coder/agentapi/lib/hostapi"
+	"github.com/coder/agentapi/lib/hubsync"
 	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/jsonapi"
 	"github.com/coder/agentapi/lib/userconfig"
@@ -174,7 +175,8 @@ func (h *HubCredentials) Token(ctx context.Context, key hostapi.Key) (hostapi.To
 		return t, nil
 	}
 	h.mu.Unlock()
-	body, _ := json.Marshal(hostapi.HubTokenRequest{Hostname: h.Hostname, Job: key.Slug()})
+	nonce := randomID()
+	body, _ := json.Marshal(hostapi.HubTokenRequest{Hostname: h.Hostname, Job: key.Slug(), Nonce: nonce})
 	secret := h.Secret
 	if h.SecretOf != nil {
 		secret = h.SecretOf()
@@ -190,6 +192,16 @@ func (h *HubCredentials) Token(ctx context.Context, key hostapi.Key) (hostapi.To
 			return hostapi.Token{}, errors.New("the hub: " + message)
 		}
 		return hostapi.Token{}, fmt.Errorf("the hub answered %s", resp.Status)
+	}
+	var answer hubsync.Response
+	if err := json.Unmarshal(data, &answer); err != nil {
+		return hostapi.Token{}, err
+	}
+	// A hub before 6.11 answers the token as it is.
+	if answer.Sealed != "" {
+		if data, err = answer.Open(secret, hostapi.HubTokenInfo, nonce); err != nil {
+			return hostapi.Token{}, fmt.Errorf("open the hub's answer for %s's token: %w", key, err)
+		}
 	}
 	var t hostapi.Token
 	if err := json.Unmarshal(data, &t); err != nil {

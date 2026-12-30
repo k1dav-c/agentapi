@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/coder/agentapi/lib/hostapi"
+	"github.com/coder/agentapi/lib/hubsync"
 	"github.com/coder/agentapi/lib/instanceapi"
 )
 
@@ -24,6 +25,9 @@ type fakeHub struct {
 	events []instanceapi.WebhookEvent
 	asked  []hostapi.HubTokenRequest
 	usage  []hostapi.UsageReport
+	// old answers a token unsealed, as a hub before 6.11 does; replays
+	// answers one sealed for another request.
+	old, replays bool
 }
 
 func (f *fakeHub) handler(t *testing.T, secret string) http.Handler {
@@ -45,7 +49,20 @@ func (f *fakeHub) handler(t *testing.T, secret string) http.Handler {
 			var req hostapi.HubTokenRequest
 			require.NoError(t, json.Unmarshal(body, &req))
 			f.asked = append(f.asked, req)
-			_ = json.NewEncoder(w).Encode(hostapi.Token{Value: "ghs_hub", ExpiresAt: time.Now().Add(time.Hour)})
+			token := hostapi.Token{Value: "ghs_hub", ExpiresAt: time.Now().Add(time.Hour)}
+			if f.old {
+				_ = json.NewEncoder(w).Encode(token)
+				return
+			}
+			plain, err := json.Marshal(token)
+			require.NoError(t, err)
+			nonce := req.Nonce
+			if f.replays {
+				nonce = "another"
+			}
+			answer, err := hubsync.Answer(secret, hostapi.HubTokenInfo, nonce, plain)
+			require.NoError(t, err)
+			_ = json.NewEncoder(w).Encode(answer)
 		case hostapi.UsageReportPath:
 			var report hostapi.UsageReport
 			require.NoError(t, json.Unmarshal(body, &report))
@@ -68,10 +85,24 @@ func TestHubCredentials(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, "ghs_hub", token.Value)
 	}
-	assert.Equal(t, []hostapi.HubTokenRequest{{Hostname: "pve", Job: "acme~widget~4"}}, f.asked, "kept until it nears expiry")
+	require.Len(t, f.asked, 1, "kept until it nears expiry")
+	assert.Equal(t, hostapi.HubTokenRequest{Hostname: "pve", Job: "acme~widget~4", Nonce: f.asked[0].Nonce}, f.asked[0])
+	assert.NotEmpty(t, f.asked[0].Nonce)
+
+	// A hub before 6.11 answers it as it is.
+	f.old = true
+	before := &HubCredentials{URL: srv.URL + "/hooks", Secret: "s3cret", Hostname: "pve", Client: srv.Client()}
+	token, err := before.Token(context.Background(), key)
+	require.NoError(t, err)
+	assert.Equal(t, "ghs_hub", token.Value)
+	// An answer to another request isn't taken.
+	f.old, f.replays = false, true
+	replayed := &HubCredentials{URL: srv.URL + "/hooks", Secret: "s3cret", Hostname: "pve", Client: srv.Client()}
+	_, err = replayed.Token(context.Background(), key)
+	require.ErrorContains(t, err, "open the hub's answer")
 
 	wrong := &HubCredentials{URL: srv.URL + "/hooks", Secret: "nope", Hostname: "pve", Client: srv.Client()}
-	_, err := wrong.Token(context.Background(), key)
+	_, err = wrong.Token(context.Background(), key)
 	assert.ErrorContains(t, err, "401")
 }
 

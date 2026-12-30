@@ -232,6 +232,10 @@ diff、fsmonitor、hook、簽章檢查或 lazy fetch），工作樹由 Tendyard 
 以獨立的使用者或在沙箱裡執行，就拿不到它。6.1 之前架設的 hub 也會接受沒有金鑰的主機用共用的
 `--secret`，直到以 `--refuse-shared-secret` 執行（見[讓主機改用自己的金鑰](hub.zh-TW.md#讓主機改用自己的金鑰)）。
 
+金鑰為網路上傳送的內容簽章，也加密 hub 回應裡的機密：供應商的金鑰、登入憑證，以及 job 的 GitHub token
+（hub 和 launcher 都要 6.11 以上）。其餘內容不加密。走一般 HTTP 時，能監聽網路的人讀得到對話，也讀得到 hub 和
+launcher 送出的實例與 launcher 的 API token，並能拿來使用。請把 hub 和主機放在你信任的網路或 VPN 裡。
+
 hub 也可以把 Claude Code 和 Codex 的[登入憑證](hub.zh-TW.md#登入憑證)交給主機。它只回應你選取的主機以自己的金鑰簽章的
 請求，共用密鑰一律不行，並以那把金鑰加密。這種 token 在到期或你到該服務撤銷之前，都能代表你的帳號；它放在使用它的
 agent 的環境變數裡，所以那個 agent，以及提示讓它執行的任何指令，都讀得到它。hub 把 token 存在資料庫，也就包含在快照裡，

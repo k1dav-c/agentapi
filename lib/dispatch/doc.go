@@ -43,7 +43,8 @@
 // shared secret names none, as every machine that joined with it has it.
 // A token request is checked with the key of the machine it names (the
 // hub checks the host.* events the same way), and needs that machine's
-// launcher token and a job working on it. A machine's name is pinned to
+// launcher token and a job working on it; its answer is sealed with that
+// key (lib/hubsync) unless the launcher is too old to send a nonce. A machine's name is pinned to
 // the launcher token it first came with, and an event with another token
 // is refused; [Service.ForgetHost]
 // (DELETE /api/hosts/{name}) frees the name. A task.* event and a sighting
