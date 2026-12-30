@@ -17,6 +17,15 @@ import (
 // maxMachineBody is the largest enrollment or rotation the hub reads.
 const maxMachineBody = 4 << 10
 
+// mountMachines adds the routes of the machines' keys and of joining.
+func (h *Hub) mountMachines(r chi.Router) {
+	r.Get("/api/join", h.getJoin)
+	r.Get("/api/machines", h.listMachines)
+	r.Post("/api/machines/join-codes", h.newJoinCode)
+	r.Post("/api/machines/{name}/revoke", h.revokeMachine)
+	r.Post("/api/machines/{name}/own-key", h.giveOwnKey)
+}
+
 // enrollMachine trades a join code for a machine's own key (POST
 // /api/machines/enroll): agentapi hub join --code. The code is the
 // credential, so no session is needed; it has 130 random bits, too many

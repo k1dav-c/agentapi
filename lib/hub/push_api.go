@@ -76,6 +76,17 @@ func (s pushSubscription) device() pushDevice {
 	}
 }
 
+// mountPush adds the routes of the browsers' push subscriptions.
+func (h *Hub) mountPush(r chi.Router) {
+	r.Get("/api/push", h.getPush)
+	r.Put("/api/push/subscription", h.putPushSubscription)
+	r.Delete("/api/push/subscription", h.deletePushSubscription)
+	r.Post("/api/push/test", h.testPush)
+	r.Get("/api/push/devices", h.listPushDevices)
+	r.Patch("/api/push/devices/{id}", h.patchPushDevice)
+	r.Delete("/api/push/devices/{id}", h.deletePushDevice)
+}
+
 func (h *Hub) getPush(w http.ResponseWriter, _ *http.Request) {
 	jsonapi.Write(w, http.StatusOK, pushInfo{PublicKey: webpush.PublicKey(h.push.devices.key)})
 }

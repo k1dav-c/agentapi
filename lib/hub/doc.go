@@ -14,7 +14,9 @@
 // repositories the instances reported (lib/hub/repos), the
 // model providers (lib/hub/providers), the login tokens (lib/hub/logins) and the machines' keys
 // (lib/hub/machinekeys) are subpackages that take the hub's database, a
-// clock and what they need of the store, not the [Hub]. The
+// clock and what they need of the store, not the [Hub]. parts.go lists
+// them once with what the hub drives of each (its work in the background,
+// its upkeep, its routes and its closing). The
 // issue dispatch (lib/dispatch) is mounted when [Config].Dispatch is set,
 // which agentapi hub serve always does. The page is
 // chat/src/components/hub-view.tsx, with its logic in chat/src/lib/hub*.ts.
@@ -44,7 +46,7 @@
 // limits (limits_follow.go), the protocol drift (drift_follow.go), the dispatch's sightings (sightings.go), the push
 // notifier (push_notify.go) and the browsers' streams (events.go). A
 // subscriber may call back into the store. One upkeep ticker in [Hub.Run]
-// (maintain) refreshes the work times and the machines that went offline,
+// (maintain) has each part do its own: it refreshes the work times and the machines that went offline,
 // prunes the drift, and on each new hour tells the browsers' topics.
 //
 // The page's cards follow the browsers' stream instead of a timer
