@@ -47,9 +47,7 @@
 // backfill. Those rows only cover the calls before the hub's own hours, so
 // they never overlap or replace them; a backfill that runs again replaces
 // the scope's earlier backfill. A failed one is tried again after an hour,
-// or at once with another run of the instance. An instance too old to
-// answer (404, [ErrNoHistory]) is asked again only once its run or version
-// changes, logged at Debug, with one Info line of how many there are.
+// or at once with another run of the instance.
 //
 // # Gaps
 //
@@ -58,11 +56,9 @@
 // one last heard of to the first the report lists, kept in the scope
 // (usage_scopes.gaps). Run asks an instance of the scope for its days
 // (GET /spend/history?from=&before=); a reporter is asked in its report's
-// answer. The days are kept with source gap. An answer that says from back
+// answer. The days are kept with source gap. An answer says from back and
 // counts only the gap's hours: it replaces the scope's hour last heard of,
-// which the hub recorded only up to then. One that doesn't (an instance or
-// reporter before 6.2 counts every call of the day) keeps only the days
-// wholly in the gap.
+// which the hub recorded only up to then.
 //
 // # Sources
 //

@@ -125,10 +125,12 @@ func TestHubProviders(t *testing.T) {
 	// Not without the key.
 	secret = "wrong"
 	assert.ErrorContains(t, sync.Sync(context.Background()), "401")
-	resp, err := http.Post(hubURL+provider.SyncPath, "application/json", nil)
+	hostname, err := os.Hostname()
+	require.NoError(t, err)
+	resp, err := http.Post(hubURL+provider.SyncPath, "application/json", strings.NewReader(`{"nonce":"n","machine":"`+hostname+`"}`))
 	require.NoError(t, err)
 	_ = resp.Body.Close()
-	assert.Equal(t, http.StatusUnauthorized, resp.StatusCode)
+	assert.Equal(t, http.StatusUnauthorized, resp.StatusCode, "unsigned")
 
 	// The keys and revision outlive a restart of the hub.
 	revision, providers := providerSnapshot(t, hubURL)

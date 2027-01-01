@@ -297,31 +297,23 @@ ON CONFLICT (instance_id, at) DO UPDATE SET seconds = seconds + excluded.seconds
 	return nil
 }
 
-// gapFill is what the logs say of a gap: the days with calls, and whether
-// they count only the window's hours (exact), as instances since 6.2
-// count them. The days of an older one count every call of the day, so
-// only the days wholly in the window are kept.
+// gapFill is what the logs say of a gap: the days with calls,
+// which count only the window's hours.
 type gapFill struct {
 	gap
-	days  []instanceapi.SpendHistoryDay
-	exact bool
+	days []instanceapi.SpendHistoryDay
 }
 
-// writeGap keeps the days of g, with source gap. Exact days replace the
+// writeGap keeps the days of g, with source gap. They replace the
 // scope's hours of the window: the hour the hub last heard of, which it
 // recorded only up to then.
 func writeGap(exec func(string, ...any) error, scope string, g gapFill, now time.Time) error {
-	if g.exact {
-		if err := exec("DELETE FROM usage_hours WHERE scope = ? AND at >= ? AND at < ?", scope, g.From, g.Before); err != nil {
-			return err
-		}
+	if err := exec("DELETE FROM usage_hours WHERE scope = ? AND at >= ? AND at < ?", scope, g.From, g.Before); err != nil {
+		return err
 	}
 	for _, d := range g.days {
 		day, err := time.Parse(time.DateOnly, d.Date)
 		if err != nil {
-			continue
-		}
-		if !g.exact && (day.Unix() < g.From || day.Unix()+86400 > g.Before) {
 			continue
 		}
 		if !now.IsZero() && day.Unix() < utcDay(now)-keepDays*86400 {

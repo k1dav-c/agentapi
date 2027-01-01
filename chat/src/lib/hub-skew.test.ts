@@ -16,9 +16,9 @@ import {instanceVersion, olderThanHub, unsupportedVersion, versionRelation} from
 // newly require that it doesn't send, fails here rather than on the hub.
 //
 // testdata/hub-skew holds, from the oldest release the hub supports on an
-// instance (hubLimits.min_instance_version, 5.20.0, the v5.20.0 release's
+// instance (hubLimits.min_instance_version, 6.8.0, the v6.8.0 release's
 // agentapi-linux-amd64) and from this tree (built with go build, stamped
-// 6.0.0):
+// 8.2.1):
 //   - summary-*.json: GET /summary of `agentapi server --type native-demo`
 //     waiting for an approval (its third task, "approve");
 //   - events-*.sse: the first events of GET /api/events of this tree's hub
@@ -26,14 +26,12 @@ import {instanceVersion, olderThanHub, unsupportedVersion, versionRelation} from
 //     their webhooks (--webhook-url <hub>/hooks --webhook-events '*'):
 //     while both work on "second task" (working, with the instance events
 //     of the task's end), after it (finished), during "approve"
-//     (needs-you), and as one is removed (removed);
-//   - events-hub-5.20.0.sse: the v5.20.0 hub's stream during "approve",
-//     with the instances added by POST /api/instances.
+//     (needs-you), and as one is removed (removed).
 // Host names, paths, PIDs and the workspace URL are placeholders. Capture
 // them again the same way when the oldest supported release changes.
 
 const dir = join(import.meta.dir, "testdata", "hub-skew");
-const OLD = "inst-520";
+const OLD = "inst-680";
 const CURRENT = "inst-current";
 
 type SSE = {event: string; data: string};
@@ -54,11 +52,9 @@ function readStream(name: string): SSE[] {
 }
 
 // parseStream reads each event of a stream as the page does, failing on
-// one it doesn't take; but for the issue dispatch of a hub before 7.0,
-// which it passes over.
+// one it doesn't take.
 function parseStream(name: string): HubEvent[] {
-  const events = readStream(name).filter(({event}) => event !== "dispatch");
-  return events.map(({event, data}) => {
+  return readStream(name).map(({event, data}) => {
     expect(hubEventNames as readonly string[]).toContain(event);
     const parsed = parseHubEvent(event as HubEventName, data);
     expect(parsed, `${name}: ${event}`).toBeDefined();
@@ -130,8 +126,8 @@ function mismatches(value: unknown, schema: Schema, schemas: Record<string, Sche
 
 describe("summaries of the oldest supported AgentAPI and this one", () => {
   for (const [file, version] of [
-    ["summary-5.20.0.json", "5.20.0"],
-    ["summary-current.json", "6.0.0"],
+    ["summary-6.8.0.json", "6.8.0"],
+    ["summary-current.json", "8.2.1"],
   ] as const) {
     const summary = JSON.parse(readFileSync(join(dir, file), "utf8")) as Record<string, unknown>;
 
@@ -148,7 +144,7 @@ describe("summaries of the oldest supported AgentAPI and this one", () => {
   }
 });
 
-describe("this hub's stream with a 5.20.0 and a current instance", () => {
+describe("this hub's stream with a 6.8.0 and a current instance", () => {
   const streams = ["events-working.sse", "events-finished.sse", "events-needs-you.sse", "events-removed.sse"];
 
   test("every event parses", () => {
@@ -161,7 +157,7 @@ describe("this hub's stream with a 5.20.0 and a current instance", () => {
   test("its instances match this tree's schema", () => {
     for (const name of streams) {
       const {sent} = listed(name);
-      expect(mismatches({instances: sent, hub_version: "6.0.0"}, hubSchemas.InstanceList, hubSchemas, name)).toEqual([]);
+      expect(mismatches({instances: sent, hub_version: "8.2.1"}, hubSchemas.InstanceList, hubSchemas, name)).toEqual([]);
     }
   });
 
@@ -170,7 +166,7 @@ describe("this hub's stream with a 5.20.0 and a current instance", () => {
       const {byID, hubVersion, sent} = listed(name);
       expect(byID.size).toBe(sent.length);
       expect([...byID.keys()].sort()).toEqual([OLD, CURRENT]);
-      expect(hubVersion).toBe("6.0.0");
+      expect(hubVersion).toBe("8.2.1");
       for (const instance of byID.values()) expect(parseHubEvent("instance", JSON.stringify(instance))).toEqual({type: "instance", instance});
     }
   });
@@ -179,8 +175,8 @@ describe("this hub's stream with a 5.20.0 and a current instance", () => {
     const {byID, hubVersion} = listed("events-needs-you.sse");
     const old = byID.get(OLD)!;
     const current = byID.get(CURRENT)!;
-    expect(instanceVersion(old)).toBe("5.20.0");
-    expect(instanceVersion(current)).toBe("6.0.0");
+    expect(instanceVersion(old)).toBe("6.8.0");
+    expect(instanceVersion(current)).toBe("8.2.1");
     expect(versionRelation(instanceVersion(old), hubVersion)).toBe("older");
     expect(versionRelation(instanceVersion(current), hubVersion)).toBe("same");
     expect(olderThanHub(old, hubVersion)).toBe(true);
@@ -250,17 +246,5 @@ describe("this hub's stream with a 5.20.0 and a current instance", () => {
   test("favorites", () => {
     const events = parseStream("events-needs-you.sse");
     expect(events[1]).toEqual({type: "favorites", favorites: []});
-  });
-});
-
-describe("the 5.20.0 hub's stream", () => {
-  // The hub serves its own page, so this page never reads it; it shows what
-  // a hub left at 5.20.0 sends for the same instances.
-  test("parses, with both instances needing you", () => {
-    parseStream("events-hub-5.20.0.sse");
-    const {byID, hubVersion} = listed("events-hub-5.20.0.sse");
-    expect(hubVersion).toBe("5.20.0");
-    expect([...byID.values()].map(instanceState)).toEqual(["needs-you", "needs-you"]);
-    expect([...byID.values()].map(instanceVersion).sort()).toEqual(["5.20.0", "6.0.0"]);
   });
 });

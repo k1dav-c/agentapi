@@ -298,9 +298,6 @@ func (r *Reporter) readHub() {
 	}
 }
 
-// errNoUsageRoute is a hub that doesn't take usage reports (before 6.1).
-var errNoUsageRoute = errors.New("the hub doesn't take usage reports: update it")
-
 // postUsage sends report to the hub, signed with the machine's key.
 func (r *Reporter) postUsage(ctx context.Context, report hostapi.UsageReport) (hostapi.UsageReportResponse, error) {
 	var answer hostapi.UsageReportResponse
@@ -317,8 +314,6 @@ func (r *Reporter) postUsage(ctx context.Context, report hostapi.UsageReport) (h
 	defer func() { _ = resp.Body.Close() }()
 	data, _ := io.ReadAll(io.LimitReader(resp.Body, jsonapi.MaxBody))
 	switch {
-	case resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusMethodNotAllowed:
-		return answer, errNoUsageRoute
 	case resp.StatusCode != http.StatusOK:
 		if _, message := jsonapi.ReadError(data); message != "" {
 			return answer, errors.New("the hub: " + message)

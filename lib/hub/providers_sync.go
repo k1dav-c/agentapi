@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"net/http"
 
-	"github.com/coder/agentapi/lib/hub/machinekeys"
 	"github.com/coder/agentapi/lib/jsonapi"
 	"github.com/coder/agentapi/lib/provider"
 )
@@ -20,21 +19,11 @@ func (h *Hub) syncProviders(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var request provider.SyncRequest
-	if err := json.Unmarshal(body, &request); err != nil || request.Nonce == "" {
-		if _, ok := h.signedByAny(w, r, body); !ok {
-			return
-		}
-		jsonapi.WriteStatus(w, http.StatusBadRequest, `send {"nonce": ...}`)
+	if err := json.Unmarshal(body, &request); err != nil || request.Nonce == "" || request.Machine == "" {
+		jsonapi.WriteStatus(w, http.StatusBadRequest, `send {"nonce": ..., "machine": ...}`)
 		return
 	}
-	// A Tendyard of 5.24 or older names no machine: whichever key signed
-	// it seals the answer.
-	var signer machinekeys.Signer
-	if request.Machine != "" {
-		signer, ok = h.signedBy(w, r, request.Machine, body)
-	} else {
-		signer, ok = h.signedByAny(w, r, body)
-	}
+	signer, ok := h.signedBy(w, r, request.Machine, body)
 	if !ok {
 		return
 	}

@@ -374,8 +374,7 @@ func (t *taskCards) flush(ctx context.Context) (more, failed bool) {
 		}
 		return more, false
 	case err == nil && status >= 200 && status < 300:
-		// A hub before 6.6 takes any event as a sign of life and answers
-		// 204: it keeps no cards.
+		// A webhook that isn't a hub's takes any event: it keeps no cards.
 		t.hubOff = true
 		t.dropAllLocked()
 		return false, false

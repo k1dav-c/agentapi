@@ -695,9 +695,9 @@ hub 的頁面和每個框架裡的聊天介面以視窗訊息溝通（`chat/src/
 | --- | --- | --- | --- |
 | `ready` | 聊天介面 | `v`、`app`（協定 1） | 0 |
 | `instance` | hub | `instance`（實例列要顯示的：ID、名稱、狀態、標籤、分頁，以及可省略的 agent、主機、版本、更新、同一台主機的 agent）；`v`、`app`（協定 1） | 0 |
-| `favorites` | hub | `favorites`，全部的我的最愛，給輸入框的 ☆ 用（`components/message-input/favorites-menu.tsx`） | 0（聊天介面 3.5） |
-| `shown` | hub | `shown`：hub 是否正顯示這個框架 | 0（聊天介面 4.5） |
-| `task` | hub | `task`：要顯示的任務，來自它的[卡片](hub.zh-TW.md#任務)（`id` 是它的訊息，`startedAt`，以及每次要求都會增加的 `ask`，重送時只算一次） | 0（聊天介面 6.6） |
+| `favorites` | hub | `favorites`，全部的我的最愛，給輸入框的 ☆ 用（`components/message-input/favorites-menu.tsx`） | 0 |
+| `shown` | hub | `shown`：hub 是否正顯示這個框架 | 0 |
+| `task` | hub | `task`：要顯示的任務，來自它的[卡片](hub.zh-TW.md#任務)（`id` 是它的訊息，`startedAt`，以及每次要求都會增加的 `ask`，重送時只算一次） | 0 |
 | `back`、`home`、`cancel-update`、`manage-favorites` | 聊天介面 | 無 | 0 |
 | `open` | 聊天介面 | `id`：同一台主機的另一個 agent | 0 |
 

@@ -1229,12 +1229,9 @@
           "diff.note_add",
           "error.shown",
           "file.open",
-          "file.tab_close",
-          "file.tab_pin",
           "hub.agent_update",
           "hub.assign",
           "hub.card_fold",
-          "hub.dispatch_start",
           "hub.filter",
           "hub.group",
           "hub.inbox_answer",
@@ -3126,7 +3123,7 @@
             "type": "array"
           },
           "from": {
-            "description": "With from: the start of its hour, from which the days count the calls. AgentAPIs before 6.2 don't take from and leave it out.",
+            "description": "With from: the start of its hour, from which the days count the calls.",
             "format": "date-time",
             "type": "string"
           },
@@ -4022,7 +4019,7 @@
             "description": "The usage limit stop of a limited task."
           },
           "number": {
-            "description": "The task's place in the conversation, from 1: the chat's Task N. Set in GET /tasks and task_update; missing in older AgentAPIs.",
+            "description": "The task's place in the conversation, from 1: the chat's Task N. Set in GET /tasks and task_update.",
             "format": "int64",
             "type": "integer"
           },
@@ -4099,7 +4096,7 @@
             "description": "The usage limit stop of a limited task."
           },
           "number": {
-            "description": "The task's place in the conversation, from 1: the chat's Task N. Set in GET /tasks and task_update; missing in older AgentAPIs.",
+            "description": "The task's place in the conversation, from 1: the chat's Task N. Set in GET /tasks and task_update.",
             "format": "int64",
             "type": "integer"
           },

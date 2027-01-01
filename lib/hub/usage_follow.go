@@ -101,10 +101,6 @@ func (h *Hub) fetchSpendHistory(ctx context.Context, id string, from, before tim
 		return history, fmt.Errorf("unreachable: %w", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode == http.StatusNotFound {
-		// An instance before 6.1.
-		return history, usage.ErrNoHistory
-	}
 	if resp.StatusCode != http.StatusOK {
 		return history, fmt.Errorf("GET /spend/history: %s", resp.Status)
 	}

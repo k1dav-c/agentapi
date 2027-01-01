@@ -119,13 +119,10 @@ func (u *Usage) Report(machine string, scopes []hostapi.UsageScope, live Live, n
 			u.keepDaysLocked(r.Scope, sc, r.Days)
 		case !sc.backfilled:
 			resp.Backfill = append(resp.Backfill, hostapi.UsageBackfill{Scope: r.Scope, Before: time.Unix(sc.recordedFrom, 0).UTC()})
-		case len(sc.gaps) > 0 && r.Days != nil:
-			// The days of the gap asked for: those of the window when the
-			// reporter says it counted from its start, else the whole days
-			// in it (a reporter before 6.2 counts every call of the day).
-			g := sc.gaps[0]
-			exact := r.DaysFrom != nil && r.DaysFrom.Unix() == g.From
-			if u.keepGapLocked(r.Scope, g, r.Days, exact) {
+		case len(sc.gaps) > 0 && r.Days != nil && r.DaysFrom != nil && r.DaysFrom.Unix() == sc.gaps[0].From:
+			// The days of the gap asked for; those of another are asked
+			// for again.
+			if u.keepGapLocked(r.Scope, sc.gaps[0], r.Days) {
 				u.logger.Debug("Kept a launcher's usage of the hours the hub missed", "machine", machine, "scope", r.Scope, "days", len(r.Days))
 			}
 		case len(sc.gaps) > 0:

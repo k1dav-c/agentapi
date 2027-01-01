@@ -17,9 +17,8 @@ import (
 type Request struct {
 	Nonce string `json:"nonce"`
 	// Machine is the machine whose key signs the request (its hostname),
-	// so the hub checks it with that key alone; Tendyard 5.24 and older
-	// send none.
-	Machine string `json:"machine,omitempty"`
+	// so the hub checks it with that key alone.
+	Machine string `json:"machine"`
 }
 
 // Response is the answer to a sync request, sealed with the secret that

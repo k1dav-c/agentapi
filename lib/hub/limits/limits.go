@@ -340,8 +340,8 @@ func (l *Limits) takeLocked(a *account, from string, limit agentstate.RateLimit,
 }
 
 // describe takes the name and length of the window from limit, and reports
-// whether they changed. An instance of an earlier release doesn't say the
-// length: the one another said stays.
+// whether they changed. One that doesn't say the
+// length keeps the one another said.
 func (w *window) describe(limit agentstate.RateLimit) bool {
 	seconds := w.seconds
 	if limit.WindowSeconds > 0 {

@@ -193,8 +193,8 @@ func (m *insightsAPI) flush(ctx context.Context) {
 			m.mu.Unlock()
 		}
 	case status >= 200 && status < 300:
-		// A hub before 6.3 takes any event as a sign of life and answers
-		// 204: it keeps no insights.
+		// A webhook that isn't a hub's takes any event: it keeps no
+		// insights.
 		m.mu.Lock()
 		m.hubOff = true
 		m.mu.Unlock()

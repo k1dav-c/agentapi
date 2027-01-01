@@ -334,7 +334,7 @@ export function TasksView({
                   ? "A task you send from the Inbox's box, or send back with Needs redo, stays here until you accept or abandon it."
                   : searching
                   ? "Every word must be in what was asked, the reply, the agent, its directory or machine, or your note."
-                  : "The next task an agent works on shows up here. Agents on Tendyard 6.5 or older need an update first."}
+                  : "The next task an agent works on shows up here."}
               </p>
             </div>
           )}

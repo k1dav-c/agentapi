@@ -16,8 +16,8 @@ const text = (html: string) =>
 
 describe("VersionsBody", () => {
   const instances = [
-    running("a", "6.6.1", "dev-2"),
-    running("b", "6.6.1", "dev-1"),
+    running("a", "6.9.1", "dev-2"),
+    running("b", "6.9.1", "dev-1"),
     running("c", "7.1.0", "dev-3"),
     running("d", "7.0.0", "dev-3"),
     running("e", "6.2.0", "dev-4", {connection: "stopped", state: "stopped"}),
@@ -28,7 +28,7 @@ describe("VersionsBody", () => {
     const shown = text(html);
     expect(shown).toContain("the hub runs v7.1.0");
     expect(shown).toContain("Older than the hub 3 of 4 connected agents");
-    expect(shown).toContain("v7.1.0 the hub's dev-3 1 v7.0.0 older dev-3 1 v6.6.1 older dev-1, dev-2 2");
+    expect(shown).toContain("v7.1.0 the hub's dev-3 1 v7.0.0 older dev-3 1 v6.9.1 older dev-1, dev-2 2");
     expect(shown).not.toContain("v6.2.0");
     expect(shown).toContain("sudo agentapi update --restart");
     expect(shown).toContain("sudo agentapi update --restart on each machine");
@@ -65,7 +65,7 @@ describe("VersionsBody", () => {
           updating("a", "7.0.0", "dev-1", {}),
           updating("b", "7.0.0", "dev-2", {blocked: "can't replace /usr/local/bin/agentapi"}),
           updating("c", "7.0.0", "dev-3", {allowed: false}),
-          running("d", "6.6.1", "dev-4"),
+          running("d", "6.9.1", "dev-4"),
           updating("e", "7.1.0", "dev-5", {}),
         ]}
         hubVersion="7.1.0"
@@ -81,7 +81,7 @@ describe("VersionsBody", () => {
   });
 
   test("with every older agent updating from here, no hint", () => {
-    const html = renderToStaticMarkup(<VersionsBody root="" instances={[updating("a", "7.0.0", "dev-1", {}), updating("b", "6.6.1", "dev-1", {state: "failed"})]} hubVersion="7.1.0" />);
+    const html = renderToStaticMarkup(<VersionsBody root="" instances={[updating("a", "7.0.0", "dev-1", {}), updating("b", "6.9.1", "dev-1", {state: "failed"})]} hubVersion="7.1.0" />);
     expect(text(html)).toContain("2 of 2 can update from here");
     expect(html).not.toContain("Can't update from here");
     expect(html).not.toContain("sudo agentapi update");

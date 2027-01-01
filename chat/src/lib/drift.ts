@@ -92,17 +92,8 @@ export function groupDrift(sources: {id: string; drift: readonly DriftEntry[]}[]
     );
 }
 
-// fleetDrift is the drift of every instance the hub follows, grouped.
-export function fleetDrift(instances: readonly HubInstance[]): DriftGroup[] {
-  return groupDrift(
-    instances.flatMap((instance) => {
-      const drift = instance.summary?.drift;
-      return drift?.length ? [{id: instance.id, drift}] : [];
-    }),
-  );
-}
-
-// keptDrift is the drift the hub kept (its drift event), grouped.
+// keptDrift is the drift the hub kept for 30 days, across restarts (the
+// stream's drift event), grouped.
 export function keptDrift(entries: readonly HubDriftEntry[]): DriftGroup[] {
   const byInstance = new Map<string, DriftEntry[]>();
   for (const {instance_id: id, ...entry} of entries) {

@@ -5,4 +5,4 @@ package instanceapi
 // older ones is gone, so an instance older than it may not work with them.
 // The hub's page marks such an instance unsupported (lib/hub's HubLimits
 // carry it to the page).
-const MinSupportedVersion = "5.20.0"
+const MinSupportedVersion = "6.8.0"

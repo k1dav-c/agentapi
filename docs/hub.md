@@ -295,7 +295,7 @@ The Inbox has two parts, across every machine:
   the task read everywhere, as opening it does.
 
 Nothing shows while nothing waits. A [muted](#muting) agent stays out. The start of the reply, the cost
-and **Accept** come from the task card, so they need Tendyard 6.6 on the instance and the cards on.
+and **Accept** come from the task card, so they need the cards on.
 
 Above it, one line says when an account has used 80% of a usage limit, or reached it, and opens
 [Usage](#usage-page); an amber line says when the hub's [backups](#storage-backup-and-downgrade) fail,
@@ -390,8 +390,7 @@ it runs as), and each of its usage limits as a bar with how much is used and whe
 (`resets in 2h 10m`). The bars take the colors of the chat's usage meter: amber from 80% or once
 the agent says the limit is close, red from 95% or once it is reached. A limit whose reset time
 passed shows `reset`. As in the chat, a tick marks now in the limit's window (`Now: day 5 of 7`): a
-fill past it uses the limit up faster than an even pace. It needs an instance on Tendyard 6.4 or
-later, which says how long the window is. The account closest to a limit comes first, and within it the fullest limit.
+fill past it uses the limit up faster than an even pace. The account closest to a limit comes first, and within it the fullest limit.
 Pick an account for each limit's line over the last 14 days; hover a line for the share at that
 time. An account no agent reported for a day is dimmed, last, with when it was last seen. Folded,
 the card shows the fullest limit of the accounts that aren't stale.
@@ -400,9 +399,7 @@ The accounts come from the instances' summaries: Claude Code and Codex name the 
 (`usage.account`, see [Usage reports](agents.md#context-and-rate-limits)), with an ID that is the
 same on every machine, so agents on several machines that share an account show as one row, and
 two accounts of one machine (`agentapi account`) as two. Antigravity CLI doesn't name its account:
-its agents on one machine count as one account, `Antigravity CLI on <machine>`. Claude Code and
-Codex instances before Tendyard 6.1 don't count, since they may run on any of their machine's
-accounts. Pi reports no limits.
+its agents on one machine count as one account, `Antigravity CLI on <machine>`. Pi reports no limits.
 
 Several agents report the same limit, some of them what they last heard hours ago, so the hub takes
 a value only when an agent's report changed, and only when it is the best it has: a window that
@@ -581,24 +578,20 @@ The hub keeps a usage history in its
 database: for each scope, what it spent each hour, by [model provider](#model-providers) and model,
 from the summaries' `spend.hours`, set to the latest figure, so a scope counts once however many
 Tendyard instances report it and an hour still under way keeps growing; and each agent's work, from
-the spans its [work time](#work-time) counts. A Tendyard instance before 6.1 doesn't split its
-hours by model: they count under **Not reported**. Hours stay apart for a year and a day, then add
+the spans its [work time](#work-time) counts. Hours stay apart for a year and a day, then add
 up into UTC days, which the hub keeps for two years (731 days).
 
 The first time the hub records a scope, it also asks one of its Tendyard instances for what the
 scope spent each day before (`GET /spend/history`), as far back as the agent's logs go, and keeps
 those days. They end where the hub's own hours begin, so nothing counts twice. Claude Code removes
-its session logs after 30 days by default: the days the hub read stay after the logs are gone. An
-instance before 6.1 can't answer; the hub asks it again once it restarts or updates, logs that at
-debug level, and says once how many such instances it has.
+its session logs after 30 days by default: the days the hub read stay after the logs are gone.
 
 A summary lists 25 hours and a usage reporter's report 48, so a hub that was down longer, or an instance
 it couldn't reach for that long, would miss hours. The hub keeps the hour it last heard of each
 scope; when a report comes after a longer gap, it asks for the days of the missing hours, from that
 hour to the first hour the new report lists (`GET /spend/history?from=&before=`, or the reporter's
 next report), and keeps them as days. The hour it last heard of, which it recorded only up to then,
-takes the logs' figure. An instance before 6.2 doesn't take `from`: its days count every call of
-the day, so the hub keeps only the days wholly in the gap.
+takes the logs' figure.
 
 A machine's [usage reporter](#agentapi-host) adds the sessions no Tendyard instance reads. Every five
 minutes it reports each scope of the machine, the same scope a Tendyard instance in the directory
@@ -631,8 +624,7 @@ Drift that shows on many agents right after a CLI update is the first sign that 
 protocol: check for a newer Tendyard, or report it. An instance forgets its drift when it restarts,
 but the hub keeps what each instance reported in its database: each run's counts, added up, and when
 it first and last saw each key, for 30 days after it was last seen. So the line survives a restart of
-the hub or of the agents, and an agent the hub forgets takes its drift with it. A hub before 6.2
-shows only what the instances report now.
+the hub or of the agents, and an agent the hub forgets takes its drift with it.
 
 ### Insights
 
@@ -679,7 +671,7 @@ sending. The hub's page sends its own events to the hub. The hub keeps the count
 **Insights** in the hub's settings turns them off (they are on by default). Off, the hub drops what
 the pages and instances send and tells them: the pages stop sending, and each instance drops what it
 records until the hub takes insights again (it asks with each batch). The counts kept stay until
-they are 90 days old. A hub before 6.5 has no insights; its instances keep nothing.
+they are 90 days old.
 
 <a id="organization"></a>
 
@@ -701,7 +693,7 @@ Point at a row, or move the focus to it, for the Tendyard version its instance r
 (`v2.0.0`); on a desktop the bar above an open agent always shows it. A version older than the hub's
 shows in its row without that, and says **older**: the hub serves
 its own chat to every instance ([Limits](#limits)), so those are the ones to update. Hover for both
-versions. One older than 5.20.0, the oldest release the hub supports, says **unsupported** instead,
+versions. One older than 6.8.0, the oldest release the hub supports, says **unsupported** instead,
 whatever the hub runs: the hub, the usage reporters and `join` dropped what such an instance needs, so
 update it first. A development build (`0.0.0-dev`, or what `make build` stamps after a release, such as
 `2.0.0-21-g61be34f`) compares with nothing: it gets no mark, and a hub that runs one marks none. An
@@ -1331,15 +1323,15 @@ too, but isn't among them.
   round it is and what all of them cost. Open it for each round, with its reply and your review. A search
   finds the rounds one by one. When you accept the last round, the task leaves **Handed out**.
 
-The hub knows a task it sent by its agent and its text, so the instances need nothing newer than 6.6. Tasks
+The hub knows a task it sent by its agent and its text. Tasks
 you handed out before the hub ran 6.9 aren't among them.
 
 Each instance sends its hub a task as it starts and as it ends, signed like its other events
 (`tasks.batch`), whatever `--webhook-events` says, so a machine that joined before has nothing to
 set. What the hub doesn't take waits in the instance's state database, up to 500 tasks or 16 MiB
 of replies, and goes once the hub answers again, after a restart of the instance too. A task the
-instance's stop cut midway goes as failed, with the reply so far. Tasks from before the instance
-ran 6.6, and those of an earlier session you resume, aren't sent.
+instance's stop cut midway goes as failed, with the reply so far. Tasks of an earlier session you
+resume aren't sent.
 
 ![Hub settings at its Tasks tab: what a card keeps, where, what deleting leaves, the Keep task cards switch, on, and Let agents look tasks up, off](screenshots/hub-settings-tasks.png)
 
@@ -1347,7 +1339,7 @@ A card keeps the first 1 KiB of your message and the first 64 KiB of the reply, 
 database and its backups hold what you and your agents wrote. Everyone signed in to the hub can
 read it, and nothing goes anywhere else unless you [let agents look tasks up](#agents-look-tasks-up). Cards are on by default; **Tasks** in the hub's settings turns them off: the
 hub then takes no new ones and the instances stop sending, and the ones it has stay until you
-delete them. Cards need Tendyard 6.6 on both the hub and the instance.
+delete them.
 
 <a id="agents-look-tasks-up"></a>
 

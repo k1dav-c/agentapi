@@ -157,8 +157,8 @@ function isInstance(value: unknown): value is HubInstance {
   return !!value && typeof value === "object" && typeof (value as {id?: unknown}).id === "string" && (value as {id: string}).id !== "";
 }
 
-// Fields are what an event's data may have: a newer or older hub's may
-// miss any, or have others.
+// Fields are what an event's data may have: another hub's may miss any,
+// or have others (the page stays open while the hub updates).
 type Fields<T> = Partial<Record<keyof T, unknown>>;
 
 const text = (value: unknown) => (typeof value === "string" && value ? value : undefined);
@@ -171,8 +171,7 @@ const enabledOf = ({enabled}: Fields<HubWire["InsightsState"]>) => (typeof enabl
 // when it isn't what that event has. HubEvent and hubEventNames follow from
 // it, so a new event is an entry here, and one in the hub's newLiveTopics
 // (lib/hub/live.go) and hubEvents (lib/hub/events.go); in hubTopics too, if
-// a card reads something again on it. An older hub sends only those it
-// knows.
+// a card reads something again on it.
 const hubEventParsers = {
   // The instances, at first, with the hub's own version, which the page
   // compares the instances' with; then each change: an instance, or the ID
@@ -184,7 +183,7 @@ const hubEventParsers = {
     const id = text(body.id);
     return id ? {id} : undefined;
   },
-  // All of the favorites, on every change (since 3.5).
+  // All of the favorites, on every change.
   favorites: (body: Fields<HubWire["FavoritesBody"]>) => {
     const favorites = parseFavorites(body.favorites);
     return favorites ? {favorites} : undefined;
@@ -194,8 +193,7 @@ const hubEventParsers = {
   backup: (body: Fields<HubBackup>): {backup: HubBackup} => ({
     backup: {last: text(body.last), failing_since: text(body.failing_since), error: text(body.error)},
   }),
-  // What the Usage page's cards show changed, at first and as it changes
-  // (since 6.2, like drift).
+  // What the Usage page's cards show changed, at first and as it changes.
   limits: () => ({}),
   usage: () => ({}),
   activity: () => ({}),
@@ -205,13 +203,12 @@ const hubEventParsers = {
       ? {entries: objectsWith<HubDriftEntry>(entries, "instance_id").filter((e) => typeof e.key === "string" && typeof e.agent === "string" && typeof e.count === "number")}
       : undefined,
   // Whether the hub takes insights: at first, after the switch moved and at
-  // most every 30 s after new figures (since 6.5).
+  // most every 30 s after new figures.
   insights: enabledOf,
   // Whether the hub keeps task cards: at first and at most every 2 s after
-  // one changed or the switch moved (since 6.6).
+  // one changed or the switch moved.
   tasks: enabledOf,
-  // The login tokens with a last day, whole, at first and as they change
-  // (since 6.10).
+  // The login tokens with a last day, whole, at first and as they change.
   logins: ({expiring}: Fields<HubWire["LoginsState"]>) =>
     Array.isArray(expiring) ? {logins: objectsWith<LoginExpiry>(expiring, "id").filter((login) => typeof login.expires_on === "string")} : undefined,
 } satisfies Record<Exclude<keyof HubWire["HubEvents"], "heartbeat">, (body: never) => object | undefined>;

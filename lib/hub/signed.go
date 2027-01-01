@@ -25,25 +25,10 @@ func (h *Hub) verify(r *http.Request, machine string, body []byte) (machinekeys.
 	return signer, err
 }
 
-// verifyAny checks that some machine signed body, which names none.
-func (h *Hub) verifyAny(r *http.Request, body []byte) (machinekeys.Signer, error) {
-	signer, err := h.machines.VerifyAny(r.Header, body)
-	if err != nil {
-		h.refusedSignature(r, err)
-	}
-	return signer, err
-}
-
 // signedBy is verify for a handler that answers JSON: it answers 401 and
 // reports false when machine didn't sign body.
 func (h *Hub) signedBy(w http.ResponseWriter, r *http.Request, machine string, body []byte) (machinekeys.Signer, bool) {
 	signer, err := h.verify(r, machine, body)
-	return signer, writeUnsigned(w, err)
-}
-
-// signedByAny is verifyAny, answered as signedBy does.
-func (h *Hub) signedByAny(w http.ResponseWriter, r *http.Request, body []byte) (machinekeys.Signer, bool) {
-	signer, err := h.verifyAny(r, body)
 	return signer, writeUnsigned(w, err)
 }
 

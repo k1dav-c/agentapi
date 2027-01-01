@@ -1,10 +1,7 @@
 package usage
 
 import (
-	"bytes"
 	"context"
-	"log/slog"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -12,7 +9,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/coder/agentapi/lib/hostapi"
-	"github.com/coder/agentapi/lib/hubdb"
 	"github.com/coder/agentapi/lib/instanceapi"
 )
 
@@ -82,24 +78,22 @@ func TestGapFill(t *testing.T) {
 	assert.Empty(t, u.toFill(back.Add(5*time.Hour)))
 }
 
-// An instance before 6.2 doesn't take from: its days count every call of
-// the day, so only the days wholly in the gap are kept, and the hours the
-// hub recorded stay.
-func TestGapFillOlderInstance(t *testing.T) {
+// Days that don't count from the gap's first hour would count calls the
+// hub has: they aren't kept, and the gap is asked for again in an hour.
+func TestGapFillWrongHours(t *testing.T) {
 	first := time.Date(2026, 12, 10, 9, 20, 0, 0, time.UTC)
 	u, db := open(t, t.TempDir(), first)
 	defer func() { require.NoError(t, db.Close()) }()
 	u.SetSpend("s1", alpha, []instanceapi.SummaryHour{{Hour: first.Truncate(time.Hour), USD: 1}}, first)
 	back := time.Date(2026, 12, 13, 15, 20, 0, 0, time.UTC)
 	u.SetSpend("s1", alpha, nil, back)
-	for _, scope := range u.toFill(back) {
-		u.fill(context.Background(), scope, func(context.Context, string, time.Time, time.Time) (instanceapi.SpendHistory, error) {
-			return instanceapi.SpendHistory{Scope: "s1", Days: []instanceapi.SpendHistoryDay{
-				day("2026-12-09", 100), day("2026-12-10", 4), day("2026-12-11", 8), day("2026-12-12", 16), day("2026-12-13", 32),
-			}}, nil
-		}, back)
-	}
-	assert.Equal(t, map[string]float64{"2026-12-10": 1, "2026-12-11": 8}, dayTotals(t, u, back, 7))
+	require.Equal(t, []string{"s1"}, u.toFill(back))
+	assert.False(t, u.fill(context.Background(), "s1", func(context.Context, string, time.Time, time.Time) (instanceapi.SpendHistory, error) {
+		return instanceapi.SpendHistory{Scope: "s1", Days: []instanceapi.SpendHistoryDay{day("2026-12-10", 4), day("2026-12-11", 8)}}, nil
+	}, back))
+	assert.Equal(t, map[string]float64{"2026-12-10": 1}, dayTotals(t, u, back, 7))
+	assert.Empty(t, u.toFill(back.Add(time.Minute)))
+	assert.Equal(t, []string{"s1"}, u.toFill(back.Add(backfillRetry)))
 }
 
 // A reporter's scope's gap is asked for in the report's answer, with from;
@@ -128,49 +122,12 @@ func TestGapFillLauncher(t *testing.T) {
 	assert.Equal(t, first.Truncate(time.Hour), *gap.From)
 	assert.Equal(t, back.Truncate(time.Hour).Add(-47*time.Hour), gap.Before)
 
+	resp = report(back, hostapi.UsageScope{Hours: hours(back, 2), DaysFrom: &back, Days: []instanceapi.SpendHistoryDay{day("2026-12-10", 99)}})
+	assert.Equal(t, []hostapi.UsageBackfill{gap}, resp.Backfill, "another window's days: asked for again")
 	report(back, hostapi.UsageScope{Hours: hours(back, 2), DaysFrom: gap.From, Days: []instanceapi.SpendHistoryDay{day("2026-12-10", 4), day("2026-12-11", 8)}})
 	resp = report(back, hostapi.UsageScope{Hours: hours(back, 2)})
 	assert.Empty(t, resp.Backfill, "filled")
 	assert.Equal(t, map[string]float64{"2026-12-10": 4, "2026-12-11": 8, "2026-12-14": 2}, dayTotals(t, u, back, 7))
-}
-
-// An instance before 6.1 answers 404: logged at Debug, with one Info line
-// saying how many there are, and asked again only once its run or version
-// changes, not every hour.
-func TestTooOldInstance(t *testing.T) {
-	now := time.Date(2026, 12, 18, 12, 30, 0, 0, time.UTC)
-	var logs bytes.Buffer
-	db, err := hubdb.Open(filepath.Join(t.TempDir(), hubdb.FileName), nil)
-	require.NoError(t, err)
-	defer func() { require.NoError(t, db.Close()) }()
-	u, err := New(db, slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelInfo})), now)
-	require.NoError(t, err)
-	old := alpha
-	old.Version = "6.0.0"
-	u.SetSpend("s1", old, nil, now)
-	other := beta
-	other.Version = "5.24.0"
-	u.SetSpend("s2", other, nil, now)
-	fetches := 0
-	fetch := func(context.Context, string, time.Time, time.Time) (instanceapi.SpendHistory, error) {
-		fetches++
-		return instanceapi.SpendHistory{}, ErrNoHistory
-	}
-	for _, scope := range u.toBackfill(now) {
-		u.backfill(context.Background(), scope, fetch, now)
-	}
-	u.tellTooOld()
-	assert.Equal(t, 2, fetches)
-	assert.Empty(t, u.toBackfill(now.Add(3*time.Hour)), "not again hourly")
-	assert.NotContains(t, logs.String(), "Couldn't read")
-	assert.Contains(t, logs.String(), "2 instances are older than 6.1")
-	u.tellTooOld()
-	assert.Equal(t, 1, bytes.Count(logs.Bytes(), []byte("older than 6.1")), "said once")
-
-	updated := old
-	updated.Version, updated.ServerID = "6.2.0", "run-9"
-	u.SetSpend("s1", updated, nil, now)
-	assert.Equal(t, []string{"s1"}, u.toBackfill(now.Add(3*time.Hour)), "asked again once updated")
 }
 
 // The activity ledger's hours (lib/hubdb's migration that retired it) count only for

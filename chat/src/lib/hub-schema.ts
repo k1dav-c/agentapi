@@ -419,7 +419,7 @@ export interface components {
              * @description The oldest Tendyard release the hub supports on an instance; the page marks an older one unsupported.
              * @constant
              */
-            min_instance_version: "5.20.0";
+            min_instance_version: "6.8.0";
         };
         /**
          * InsightsAgent
@@ -486,7 +486,7 @@ export interface components {
          * @example composer.send
          * @enum {string}
          */
-        InsightsEventName: "composer.send" | "composer.steer" | "composer.attach" | "file.open" | "file.tab_pin" | "file.tab_close" | "preview.open" | "changes.open" | "changes.draft" | "changes.commit" | "diff.note_add" | "terminal.open" | "terminal.paste" | "settings.change" | "sessions.resume" | "copy.markdown" | "usage.open" | "request.answer" | "hub.open_agent" | "hub.update" | "hub.agent_update" | "hub.dispatch_start" | "hub.filter" | "hub.group" | "hub.pin" | "hub.trends_range" | "hub.trends_by" | "hub.limits_expand" | "hub.card_fold" | "hub.push_enable" | "hub.settings_tab" | "hub.insights_range" | "hub.assign" | "hub.inbox_open" | "hub.inbox_answer" | "hub.tasks_open" | "hub.issues_open" | "hub.issue_hand" | "hub.issue_comment" | "hub.usage_open" | "hub.tasks_search" | "hub.task_open" | "hub.task_show" | "hub.task_review" | "hub.task_delete" | "dialog.open" | "dialog.end" | "error.shown" | "request.wait" | "agent.limit_stop" | "agent.turn_failed" | "agent.error" | "agent.restart" | "agent.login_required" | "instance.update" | "agent_cli.update";
+        InsightsEventName: "composer.send" | "composer.steer" | "composer.attach" | "file.open" | "preview.open" | "changes.open" | "changes.draft" | "changes.commit" | "diff.note_add" | "terminal.open" | "terminal.paste" | "settings.change" | "sessions.resume" | "copy.markdown" | "usage.open" | "request.answer" | "hub.open_agent" | "hub.update" | "hub.agent_update" | "hub.filter" | "hub.group" | "hub.pin" | "hub.trends_range" | "hub.trends_by" | "hub.limits_expand" | "hub.card_fold" | "hub.push_enable" | "hub.settings_tab" | "hub.insights_range" | "hub.assign" | "hub.inbox_open" | "hub.inbox_answer" | "hub.tasks_open" | "hub.issues_open" | "hub.issue_hand" | "hub.issue_comment" | "hub.usage_open" | "hub.tasks_search" | "hub.task_open" | "hub.task_show" | "hub.task_review" | "hub.task_delete" | "dialog.open" | "dialog.end" | "error.shown" | "request.wait" | "agent.limit_stop" | "agent.turn_failed" | "agent.error" | "agent.restart" | "agent.login_required" | "instance.update" | "agent_cli.update";
         InsightsFeature: {
             /** Format: int64 */
             count: number;
@@ -1986,7 +1986,7 @@ export const hubLimits = {
   max_login_name: 60,
   max_logins: 50,
   max_providers: 50,
-  min_instance_version: "5.20.0",
+  min_instance_version: "6.8.0",
 } as const satisfies components["schemas"]["HubLimits"];
 
 // insightsVocabulary is InsightsVocabulary's x-vocabulary: each insights
@@ -2011,12 +2011,9 @@ export const insightsVocabulary = {
   "diff.note_add": {"surfaces":["chat"],"results":[],"variants":[],"errors":false,"duration":false},
   "error.shown": {"surfaces":["chat","hub"],"results":[],"variants":["toast","banner"],"errors":true,"duration":false},
   "file.open": {"surfaces":["chat"],"results":[],"variants":["text","markdown","image","pdf","html","diff","other"],"errors":false,"duration":false},
-  "file.tab_close": {"surfaces":["chat"],"results":[],"variants":[],"errors":false,"duration":false},
-  "file.tab_pin": {"surfaces":["chat"],"results":[],"variants":[],"errors":false,"duration":false},
   "hub.agent_update": {"surfaces":["hub"],"results":["done","error"],"variants":[],"errors":true,"duration":false},
   "hub.assign": {"surfaces":["hub"],"results":["done","error"],"variants":["same","new"],"errors":true,"duration":false},
   "hub.card_fold": {"surfaces":["hub"],"results":[],"variants":["fold","unfold"],"errors":false,"duration":false},
-  "hub.dispatch_start": {"surfaces":["hub"],"results":["done","error"],"variants":[],"errors":true,"duration":false},
   "hub.filter": {"surfaces":["hub"],"results":[],"variants":["all","needs-you","working","unread","offline","agent"],"errors":false,"duration":false},
   "hub.group": {"surfaces":["hub"],"results":[],"variants":["set","clear"],"errors":false,"duration":false},
   "hub.inbox_answer": {"surfaces":["hub"],"results":["done","error"],"variants":["approval","question","plan"],"errors":true,"duration":false},

@@ -1685,7 +1685,7 @@ export interface components {
          * @example composer.send
          * @enum {string}
          */
-        InsightsEventName: "agent.error" | "agent.limit_stop" | "agent.login_required" | "agent.restart" | "agent.turn_failed" | "agent_cli.update" | "changes.commit" | "changes.draft" | "changes.open" | "composer.attach" | "composer.send" | "composer.steer" | "copy.markdown" | "dialog.end" | "dialog.open" | "diff.note_add" | "error.shown" | "file.open" | "file.tab_close" | "file.tab_pin" | "hub.agent_update" | "hub.assign" | "hub.card_fold" | "hub.dispatch_start" | "hub.filter" | "hub.group" | "hub.inbox_answer" | "hub.inbox_open" | "hub.insights_range" | "hub.issue_comment" | "hub.issue_hand" | "hub.issues_open" | "hub.limits_expand" | "hub.open_agent" | "hub.pin" | "hub.push_enable" | "hub.settings_tab" | "hub.task_delete" | "hub.task_open" | "hub.task_review" | "hub.task_show" | "hub.tasks_open" | "hub.tasks_search" | "hub.trends_by" | "hub.trends_range" | "hub.update" | "hub.usage_open" | "instance.update" | "preview.open" | "request.answer" | "request.wait" | "sessions.resume" | "settings.change" | "terminal.open" | "terminal.paste" | "usage.open";
+        InsightsEventName: "agent.error" | "agent.limit_stop" | "agent.login_required" | "agent.restart" | "agent.turn_failed" | "agent_cli.update" | "changes.commit" | "changes.draft" | "changes.open" | "composer.attach" | "composer.send" | "composer.steer" | "copy.markdown" | "dialog.end" | "dialog.open" | "diff.note_add" | "error.shown" | "file.open" | "hub.agent_update" | "hub.assign" | "hub.card_fold" | "hub.filter" | "hub.group" | "hub.inbox_answer" | "hub.inbox_open" | "hub.insights_range" | "hub.issue_comment" | "hub.issue_hand" | "hub.issues_open" | "hub.limits_expand" | "hub.open_agent" | "hub.pin" | "hub.push_enable" | "hub.settings_tab" | "hub.task_delete" | "hub.task_open" | "hub.task_review" | "hub.task_show" | "hub.tasks_open" | "hub.tasks_search" | "hub.trends_by" | "hub.trends_range" | "hub.update" | "hub.usage_open" | "instance.update" | "preview.open" | "request.answer" | "request.wait" | "sessions.resume" | "settings.change" | "terminal.open" | "terminal.paste" | "usage.open";
         InsightsRequestBody: {
             /**
              * Format: uri
@@ -2596,7 +2596,7 @@ export interface components {
             days: components["schemas"]["SpendHistoryDay"][];
             /**
              * Format: date-time
-             * @description With from: the start of its hour, from which the days count the calls. AgentAPIs before 6.2 don't take from and leave it out.
+             * @description With from: the start of its hour, from which the days count the calls.
              */
             from?: string;
             /** @description The scope of the sessions, as the summary's spend has it: AgentAPIs with one scope add up the same sessions. */
@@ -3056,7 +3056,7 @@ export interface components {
             limit?: components["schemas"]["LimitStop"];
             /**
              * Format: int64
-             * @description The task's place in the conversation, from 1: the chat's Task N. Set in GET /tasks and task_update; missing in older AgentAPIs.
+             * @description The task's place in the conversation, from 1: the chat's Task N. Set in GET /tasks and task_update.
              */
             number?: number;
             /** @description The start of the user's message (up to 1 KiB); GET /messages has all of it. */
@@ -3099,7 +3099,7 @@ export interface components {
             limit?: components["schemas"]["LimitStop"];
             /**
              * Format: int64
-             * @description The task's place in the conversation, from 1: the chat's Task N. Set in GET /tasks and task_update; missing in older AgentAPIs.
+             * @description The task's place in the conversation, from 1: the chat's Task N. Set in GET /tasks and task_update.
              */
             number?: number;
             /** @description The start of the user's message (up to 1 KiB); GET /messages has all of it. */

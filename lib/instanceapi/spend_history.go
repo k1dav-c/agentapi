@@ -10,8 +10,8 @@ import "time"
 type SpendHistory struct {
 	Scope string `json:"scope" doc:"The scope of the sessions, as the summary's spend has it: AgentAPIs with one scope add up the same sessions."`
 	// From is the from asked for, as counted (the start of its hour); nil
-	// without one, and from AgentAPIs before 6.2, which count every call.
-	From *time.Time `json:"from,omitempty" doc:"With from: the start of its hour, from which the days count the calls. AgentAPIs before 6.2 don't take from and leave it out."`
+	// without one.
+	From *time.Time `json:"from,omitempty" doc:"With from: the start of its hour, from which the days count the calls."`
 	// Days are the days with calls, the earliest first.
 	Days []SpendHistoryDay `json:"days" nullable:"false" doc:"Each UTC day with calls, the earliest first, as far back as the logs go and days asks; with before, the calls made before it only."`
 }

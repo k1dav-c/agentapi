@@ -834,9 +834,9 @@ without `favorites` the composer shows no ☆.
 | --- | --- | --- | --- |
 | `ready` | chat | `v`, `app` (protocol 1) | 0 |
 | `instance` | hub | `instance` (the bar's: ID, name, state, label, tab, and optional agent, host, versions, update, the machine's agents); `v`, `app` (protocol 1) | 0 |
-| `favorites` | hub | `favorites`, all of them, for the composer's ☆ (`components/message-input/favorites-menu.tsx`) | 0 (chat 3.5) |
-| `shown` | hub | `shown`: whether the hub shows the frame | 0 (chat 4.5) |
-| `task` | hub | `task`: the task to show, from its [card](hub.md#tasks) (`id` its message, `startedAt`, and `ask`, which grows with each ask, so one sent again counts once) | 0 (chat 6.6) |
+| `favorites` | hub | `favorites`, all of them, for the composer's ☆ (`components/message-input/favorites-menu.tsx`) | 0 |
+| `shown` | hub | `shown`: whether the hub shows the frame | 0 |
+| `task` | hub | `task`: the task to show, from its [card](hub.md#tasks) (`id` its message, `startedAt`, and `ask`, which grows with each ask, so one sent again counts once) | 0 |
 | `back`, `home`, `cancel-update`, `manage-favorites` | chat | none | 0 |
 | `open` | chat | `id`: another agent of the machine | 0 |
 
