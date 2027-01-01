@@ -1,12 +1,11 @@
 // The hub's year in review (GET /api/wrapped): the year's work, spend,
-// streaks and best days across every agent the hub watches, for the card
-// the Usage page's Activity opens. The hub adds the days up in the browser's
+// streaks and best days across every agent the hub watches, for the story
+// and the card the Usage page's Work card opens. The hub adds the days up in the browser's
 // time zone; this file turns them into what the card says.
 
 import {knownAgentName} from "./agents";
 import {formatTokens} from "./format";
 import {hubCall} from "./hub-api";
-import {levelOf, levelThresholds} from "./hub-activity";
 import type {Fetcher} from "./http";
 import type {HubWire} from "./hub";
 
@@ -48,19 +47,7 @@ export async function fetchWrapped(root: string, year: number, timeZone: string,
 // the hub's first load doesn't take this file in.
 export {defaultWrappedYear} from "./hub-activity";
 
-// The card's colors: its dark ground and the blocks'.
-export const WRAPPED_COLORS = {
-  ground: "#0b0b0b",
-  panel: "#1a1a1a",
-  lime: "#d4ff3f",
-  pink: "#ff4fb3",
-  lavender: "#c9b8ff",
-  orange: "#ff6b1a",
-  blue: "#2f3cf5",
-} as const;
-
 const utcOf = (date: string) => Date.parse(`${date}T00:00:00Z`);
-const DAY_MS = 24 * 3600 * 1000;
 
 // formatCount is a whole number for a big figure: "7", "1,234", then
 // compact from 10,000 on so it fits a block: "12.3k", "123k", "1.2M";
@@ -109,8 +96,6 @@ const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Frida
 
 // monthName names a month, 1 to 12; "" for another number.
 export const monthName = (month: number) => MONTHS[month - 1] ?? "";
-// weekdayShort names a weekday, 0 (Sunday) to 6, short: "Tue".
-export const weekdayShort = (weekday: number) => WEEKDAYS[weekday]?.slice(0, 3) ?? "";
 // weekdayName names a weekday in full.
 export const weekdayName = (weekday: number) => WEEKDAYS[weekday] ?? "";
 
@@ -169,15 +154,46 @@ export function powerLevel(seconds: number): PowerLevel {
   return POWER_LEVELS.findLast((rung) => hours >= rung.from) ?? POWER_LEVELS[0];
 }
 
-// monthBars are the months' work as heights from 0 to 1 of the busiest;
-// a month with any work shows at least a sliver.
-export function monthBars(months: WrappedMonth[]): number[] {
-  const values = Array.from({length: 12}, (_, i) => Math.max(0, months[i]?.work_seconds ?? 0));
-  const most = Math.max(...values);
-  return values.map((value) => (most > 0 && value > 0 ? Math.max(0.06, value / most) : 0));
+// What grows in a month's bed of the yard, by its work against the busiest
+// month's: soil without any, then a sprout, a bush, a tree, two trees, and
+// an orchard. closed is a month the year doesn't count: before the hub kept
+// it, or still to come.
+export type Growth = 0 | 1 | 2 | 3 | 4 | 5;
+export interface Bed {
+  // 1 for January.
+  month: number;
+  growth: Growth;
+  closed: boolean;
 }
 
-// An agent's share of the year's work, for the card's bar.
+export function monthBeds(wrapped: Pick<Wrapped, "year" | "from" | "to" | "months">): Bed[] {
+  const values = Array.from({length: 12}, (_, i) => Math.max(0, wrapped.months[i]?.work_seconds ?? 0));
+  const most = Math.max(...values);
+  return values.map((value, i) => {
+    const key = `${wrapped.year}-${String(i + 1).padStart(2, "0")}`;
+    const share = most > 0 ? value / most : 0;
+    const growth = share <= 0 ? 0 : share < 0.35 ? 1 : share < 0.6 ? 2 : share < 0.75 ? 3 : share < 0.95 ? 4 : 5;
+    return {month: i + 1, growth, closed: key < wrapped.from.slice(0, 7) || key > wrapped.to.slice(0, 7)};
+  });
+}
+
+// A page of the story; the card is its last.
+export type StoryPage = "total" | "month" | "streak" | "agents" | "projects" | "card";
+
+// storyPages are the pages the year has something to say on: a best month
+// among several, a streak of three days or more, a split between agents,
+// and between projects. A year without work has the card alone.
+export function storyPages(wrapped: Wrapped): StoryPage[] {
+  if (!(wrapped.work_seconds > 0)) return ["card"];
+  const pages: StoryPage[] = ["total"];
+  if (wrapped.best_month && wrapped.months.filter((month) => month.work_seconds > 0).length > 1) pages.push("month");
+  if (wrapped.longest_streak.days >= 3) pages.push("streak");
+  if (agentShares(wrapped.agents).length > 1) pages.push("agents");
+  if (topProjects(wrapped.projects).length > 1) pages.push("projects");
+  return [...pages, "card"];
+}
+
+// An agent's share of the year's work.
 export interface AgentShare {
   agent: string;
   name: string;
@@ -187,19 +203,19 @@ export interface AgentShare {
   work_seconds: number;
 }
 
-// The color of each agent on the card; others take the next in line.
+// The color of each agent's creature; others take the next in line.
 const AGENT_COLORS: Record<string, string> = {
-  claude: WRAPPED_COLORS.orange,
-  codex: WRAPPED_COLORS.blue,
-  pi: WRAPPED_COLORS.pink,
-  agy: WRAPPED_COLORS.lavender,
+  claude: "#f6b08a",
+  codex: "#8fb8f5",
+  pi: "#f2a9c4",
+  agy: "#c9b8f2",
 };
-const SPARE_COLORS = [WRAPPED_COLORS.lime, "#7a7a7a", "#4a4a4a"];
+const SPARE_COLORS = ["#bfe3c8", "#f3d79a", "#ddd8c6"];
 
 // agentShares are the agents with work, the most first, each with its
 // name from the chat's table, its color and its share in whole percents
 // that add up to 100 (largest remainder). Past max, the rest are one share,
-// "Others", so the card's legend keeps to a line.
+// "Others", so they fit in a line.
 export function agentShares(agents: WrappedAgent[], max = 4): AgentShare[] {
   let working = agents.filter((agent) => agent.work_seconds > 0).sort((a, b) => b.work_seconds - a.work_seconds);
   if (working.length > max) {
@@ -236,42 +252,6 @@ export function topProjects(projects: WrappedProject[], n = 3): WrappedProject[]
     .filter((project) => project.work_seconds > 0)
     .sort((a, b) => b.work_seconds - a.work_seconds)
     .slice(0, n);
-}
-
-// A day of the card's heatmap: its level 0 to 4 by the work quantiles of
-// the days with any; outside, a day of the year the card doesn't count
-// (before from, or after to: still to come).
-export interface WrappedCell {
-  date: string;
-  level: 0 | 1 | 2 | 3 | 4;
-  outside: boolean;
-}
-
-// wrappedGrid lays the whole year out as weeks (columns), Sunday on top:
-// the first column starts on the Sunday on or before January 1, and the
-// days of another year in the first and last columns are null.
-export function wrappedGrid(wrapped: Pick<Wrapped, "year" | "from" | "to" | "days">): (WrappedCell | null)[][] {
-  const work = new Map(wrapped.days.map((day) => [day.date, day.work_seconds]));
-  const thresholds = levelThresholds(wrapped.days.map((day) => day.work_seconds));
-  const first = utcOf(`${wrapped.year}-01-01`);
-  const last = utcOf(`${wrapped.year}-12-31`);
-  const start = first - new Date(first).getUTCDay() * DAY_MS;
-  const weeks: (WrappedCell | null)[][] = [];
-  for (let time = start; time <= last; time += 7 * DAY_MS) {
-    const week: (WrappedCell | null)[] = [];
-    for (let d = 0; d < 7; d++) {
-      const day = time + d * DAY_MS;
-      if (day < first || day > last) {
-        week.push(null);
-        continue;
-      }
-      const date = new Date(day).toISOString().slice(0, 10);
-      const outside = date < wrapped.from || date > wrapped.to;
-      week.push({date, outside, level: outside ? 0 : levelOf(work.get(date) ?? 0, thresholds)});
-    }
-    weeks.push(week);
-  }
-  return weeks;
 }
 
 // wrappedFileName is the PNG's name.

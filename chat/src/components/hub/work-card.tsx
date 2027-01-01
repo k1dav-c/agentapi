@@ -6,7 +6,7 @@
 // all three.
 
 import {lazy, Suspense, useCallback, useLayoutEffect, useMemo, useRef, useState} from "react";
-import {Sparkles} from "lucide-react";
+import {Ellipsis, Sprout} from "lucide-react";
 import {
   activityGrid,
   activityMetrics,
@@ -20,6 +20,8 @@ import {
   levelOf,
   levelThresholds,
   metricValue,
+  workHighlights,
+  yearInSeason,
   type Activity,
   type ActivityCell,
   type ActivityMetric,
@@ -34,6 +36,7 @@ import {cn} from "@/lib/utils";
 import {AgentMark} from "@/components/agent-mark";
 import {useHubTime} from "./clock";
 import {useLiveRefresh} from "./live";
+import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from "@/components/ui/dropdown-menu";
 import {Segmented} from "./segmented";
 import {FoldHeading, type Fold} from "./overview-cards";
 import {dialogPart} from "../lazy-part";
@@ -83,26 +86,48 @@ const weekdayLabels = new Map([
   [5, "Fri"],
 ]);
 
-// WrappedButton opens the year in review: this year's, or in January the
-// one that just ended.
-function WrappedButton({root}: {root: string}) {
-  const [year] = useState(() => defaultWrappedYear(new Date()));
+// WrappedEntry opens the year in review: this year's, or in January the
+// one that just ended. A button while it is news, in December and January,
+// and a menu's item the rest of the year.
+function WrappedEntry({root}: {root: string}) {
+  const {year, season} = useHubTime(
+    (now) => ({year: defaultWrappedYear(new Date(now)), season: yearInSeason(new Date(now))}),
+    (a, b) => a.year === b.year && a.season === b.season,
+  );
   // Mounted from the first opening on, so the dialog closes as it should.
   const [opened, setOpened] = useState(false);
   const [open, setOpen] = useState(false);
+  const show = () => {
+    setOpened(true);
+    setOpen(true);
+  };
   return (
     <>
-      <button
-        type="button"
-        onClick={() => {
-          setOpened(true);
-          setOpen(true);
-        }}
-        className="flex items-center gap-1.5 rounded-lg border bg-muted/40 px-2.5 py-1 text-xs font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
-      >
-        <Sparkles aria-hidden="true" className="size-3.5" />
-        Your {year}
-      </button>
+      {season ? (
+        <button
+          type="button"
+          onClick={show}
+          className="flex items-center gap-1.5 rounded-lg border bg-muted/40 px-2.5 py-1 text-xs font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        >
+          <Sprout aria-hidden="true" className="size-3.5" />
+          Your {year}
+        </button>
+      ) : (
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            aria-label="More about the work"
+            className="flex rounded-lg p-1.5 text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          >
+            <Ellipsis aria-hidden="true" className="size-4" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onSelect={show}>
+              <Sprout aria-hidden="true" />
+              Your {year}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
       {opened && (
         <Suspense fallback={null}>
           <WrappedDialog root={root} year={year} open={open} onOpenChange={setOpen} />
@@ -131,7 +156,7 @@ export function WorkCard({root, instances, onOpen, fold}: {root: string; instanc
     <section aria-labelledby="hub-work">
       <FoldHeading id="hub-work" title="Work" note={NOTE} fold={fold} headline={`${view?.week ?? "0m"} in 7 days`}>
         <span className="ml-auto">
-          <WrappedButton root={root} />
+          <WrappedEntry root={root} />
         </span>
       </FoldHeading>
       {!fold?.folded && (
@@ -339,6 +364,8 @@ function workView(instances: HubInstance[], now: number): WorkView | undefined {
 
 const sameView = (a: WorkView | undefined, b: WorkView | undefined) => JSON.stringify(a) === JSON.stringify(b);
 
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
 // YearGrid is the last year's days as a heatmap, shaded by metric.
 function YearGrid({
   activity,
@@ -387,6 +414,7 @@ function YearGrid({
     event.preventDefault();
   };
 
+  const highlights = useMemo(() => workHighlights(activity), [activity]);
   const label = activityMetrics.find((m) => m.key === metric)?.label ?? "";
   const busiest = activity.days.reduce<{date: string; value: number} | undefined>((best, day) => {
     const value = metricValue(day, metric);
@@ -454,6 +482,17 @@ function YearGrid({
         </div>
         {tipCell && tip && <Tooltip cell={tipCell} metric={metric} left={tip.left} top={tip.top} width={wrapper.current?.clientWidth ?? 0} />}
       </div>
+      {highlights && (
+        <p className="mt-3 flex flex-wrap gap-x-6 gap-y-1 text-sm">
+          <span>
+            <span className="text-muted-foreground">Busiest month</span> <span className="font-medium">{MONTHS[Number(highlights.month.slice(5)) - 1]}</span>{" "}
+            <span className="text-muted-foreground tabular-nums">{formatWork(highlights.seconds)}</span>
+          </span>
+          <span>
+            <span className="text-muted-foreground">Longest streak</span> <span className="font-medium tabular-nums">{highlights.streak === 1 ? "1 day" : `${highlights.streak} days`}</span>
+          </span>
+        </p>
+      )}
       <div className="mt-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-xs text-muted-foreground">
         <span>{activity.since > (activity.days[0]?.date ?? "") ? `Kept since ${formatDate(activity.since)}` : "The last year"}; each agent&apos;s work adds up, each scope&apos;s spend counts once</span>
         <span className="flex items-center gap-1" aria-hidden="true">
