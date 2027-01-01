@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Bug fixes
+
+- The year in review says when the agents' and projects' figures are of only part of the hours, as on a hub
+  that counted work before it kept whose it was, and leaves out an agent whose share rounds to 0%.
+
 ## v8.2.0
 
 ### Features

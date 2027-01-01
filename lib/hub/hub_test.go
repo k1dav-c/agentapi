@@ -463,7 +463,8 @@ func postEvent(t *testing.T, hubURL string, event map[string]any, secret string,
 var machineKeys sync.Map
 
 // machineKey is machine's key on the hub at hubURL, which it joins the
-// first time.
+// first time. The key is forgotten when the test ends: a later test's hub
+// can get the same port, and doesn't know it.
 func machineKey(t *testing.T, hubURL, machine string) string {
 	t.Helper()
 	if key, ok := machineKeys.Load(hubURL + " " + machine); ok {
@@ -472,6 +473,7 @@ func machineKey(t *testing.T, hubURL, machine string) string {
 	key, status := joinMachine(t, hubURL, machine, machine)
 	require.Equal(t, http.StatusOK, status)
 	machineKeys.Store(hubURL+" "+machine, key)
+	t.Cleanup(func() { machineKeys.Delete(hubURL + " " + machine) })
 	return key
 }
 
