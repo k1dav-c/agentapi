@@ -13,11 +13,11 @@ import {agentName} from "./instance-row";
 // a ring when it hasn't yet.
 const dotTone: Record<InstanceState, string> = {
   "needs-you": "bg-state-needs",
-  working: "bg-state-working animate-pulse",
+  working: "bg-state-working",
   unread: "bg-state-ready",
   idle: "bg-muted-foreground/70",
   muted: "bg-muted-foreground/50",
-  connecting: "bg-background border border-muted-foreground/70 animate-pulse",
+  connecting: "bg-background border border-muted-foreground/70",
   unreachable: "bg-state-fault",
   stopped: "bg-muted-foreground",
   unknown: "bg-muted-foreground/50",

@@ -697,15 +697,16 @@ on](stats.md#turn-reporting-on) has the details.
 
 ![The Tendyard versions the agents run, on which machines, and how to update the older ones](screenshots/hub-versions.png)
 
-Each row shows the Tendyard version its instance runs next to its name (`v2.0.0`), and on a desktop
-so does the bar above an open agent. A version older than the hub's says **older**: the hub serves
+Point at a row, or move the focus to it, for the Tendyard version its instance runs, next to its name
+(`v2.0.0`); on a desktop the bar above an open agent always shows it. A version older than the hub's
+shows in its row without that, and says **older**: the hub serves
 its own chat to every instance ([Limits](#limits)), so those are the ones to update. Hover for both
 versions. One older than 5.20.0, the oldest release the hub supports, says **unsupported** instead,
 whatever the hub runs: the hub, its launchers and `join` dropped what such an instance needs, so
 update it first. A development build (`0.0.0-dev`, or what `make build` stamps after a release, such as
 `2.0.0-21-g61be34f`) compares with nothing: it gets no mark, and a hub that runs one marks none. An
 agent the hub doesn't follow right now (stopped, unreachable, connecting) shows the version it ran
-last, dimmed and unmarked. After an update and a restart, the row shows the new version as soon as
+last, dimmed and unmarked. After an update and a restart, the row has the new version as soon as
 the instance is back.
 
 At the bottom of Usage, the **Versions** card counts the agents the hub follows by version,
@@ -773,8 +774,8 @@ On the machine:
 
 #### Updating the agents' CLIs
 
-Each row, agent card and the bar above an open agent show the version of the agent's CLI next to
-the agent (`Claude Code 2.1.302`), as its Tendyard reports it. Tendyard updates the CLIs that have
+The bar above an open agent shows the version of the agent's CLI next to the agent
+(`Claude Code 2.1.302`), as its Tendyard reports it; a row and an agent card do while you point at them. Tendyard updates the CLIs that have
 an update command (Claude Code, Codex, Pi and Antigravity CLI, when it starts their CLI directly), on a machine that
 allows updates (the same `allow-update: true` as above).
 
@@ -799,31 +800,31 @@ update (updates off on their machine, or a CLI Tendyard can't update).
 
 ![Every state the list shows, below the pinned machines](screenshots/hub-list.png)
 
-Each row shows the agent's name (`--name`, by default its working directory's name) and Tendyard
-version ([Versions](#versions)), what it waits for or does, how long ago, the agent and the machine;
+Each row shows the agent's name (`--name`, by default its working directory's name), what it waits for or does, how long ago, the agent and the machine;
 a queue that isn't empty, what the agent spent and how long it worked in the last 24 hours
 ([Spend](#spend), [Work time](#work-time)) and a usage limit above 60% join them. A Tendyard instance
 update under way, or one that failed, gets a line of its own
 ([Updating from the hub](#updating-from-the-hub)). [Pinned](#pinning) machines come first, in your
 order. Within a [group](#groups), the rows sort by state in this order, then by name;
 [Recent changes](#recent-changes) puts the agents with tasks first and sorts by the latest change
-instead; [By machine](#by-machine) puts each machine's agents together in either. Each state has a
-shape of its own, so it reads without its color:
+instead; [By machine](#by-machine) puts each machine's agents together in either. Each state is a
+sprout with a face or a badge of its own, so it reads without its color. It sits still, and hops once when
+the state changes, unless your device asks for less motion:
 
-| Glyph | Second line starts with | Meaning |
+| Creature | Second line starts with | Meaning |
 | --- | --- | --- |
-| Amber ! | Approval, Question, Plan | A request waits for your answer; the line shows it |
-| Amber ! | Login | The agent can't work until you log in on its machine |
-| Amber ! | Usage limit | A usage limit stopped its turn; queued messages wait for the reset |
-| Turning blue arc | Working | The agent works on the task shown |
-| Turning blue arc | Retrying | Its turn failed on an API error (a 502, say), and Tendyard tries it again by itself; the line shows the status and which try |
-| Green check | Finished | A task ended since anyone last looked at this agent |
-| Green ring with a check | (its title) | Idle, finished in the last 30 minutes (seen) |
-| Grey ring | (its title) | Idle |
-| Struck-through bell, grey | Muted | It needs you, and you muted that until it changes ([Muting hides attention until what the agent waits for changes](#muting)) |
-| Dashed ring, turning | Connecting | The hub is opening its summary stream, or opening it again |
-| Broken red ring | Unreachable | The hub hasn't reached it for 10 s; the line says why |
-| Square | Stopped, Exited | The Tendyard stopped (or missed three heartbeats while unreachable), or its agent exited and Tendyard gave up starting it again |
+| Orange, surprised, with an ! | Approval, Question, Plan | A request waits for your answer; the line shows it |
+| Orange, surprised, with an ! | Login | The agent can't work until you log in on its machine |
+| Orange, surprised, with an ! | Usage limit | A usage limit stopped its turn; queued messages wait for the reset |
+| Blue, smiling, with a sparkle | Working | The agent works on the task shown |
+| Blue, smiling, with a sparkle | Retrying | Its turn failed on an API error (a 502, say), and Tendyard tries it again by itself; the line shows the status and which try |
+| Green, beaming, with a check | Finished | A task ended since anyone last looked at this agent |
+| Pale green, beaming | (its title) | Idle, finished in the last 30 minutes (seen) |
+| Beige, asleep, with a z | (its title) | Idle |
+| Beige, asleep, with a struck-through badge | Muted | It needs you, and you muted that until it changes ([Muting hides attention until what the agent waits for changes](#muting)) |
+| Dashed outline, with three dots for a mouth | Connecting | The hub is opening its summary stream, or opening it again |
+| Grey, wilted, with crossed eyes and a red × | Unreachable | The hub hasn't reached it for 10 s; the line says why |
+| Grey, wilted, with crossed eyes and a square | Stopped, Exited | The Tendyard stopped (or missed three heartbeats while unreachable), or its agent exited and Tendyard gave up starting it again |
 
 Search (**/**) matches any word of a name, group, title, machine, agent or version. The chips under
 it show all agents or only those that need you, work, finished unseen, or are offline. Once the hub
@@ -844,7 +845,7 @@ does, and a stream silent for 45 s (the hub sends a heartbeat every 15 s) counts
 in the hub, or in its own chat, marks it read everywhere.
 
 The hub works out each row's state. A page older than the hub, kept open across an update, shows
-a state it doesn't know as Unknown, with a question mark; reload the page.
+a state it doesn't know as Unknown, a grey sprout with a question mark; reload the page.
 
 <a id="idle-and-stopped"></a>
 

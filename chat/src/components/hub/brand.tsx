@@ -67,7 +67,7 @@ export function ConstellationScene({className}: {className?: string}) {
           className="hub-node absolute flex items-center gap-2 rounded-xl border bg-card/90 py-2 pr-3 pl-2.5 shadow-lg shadow-black/5 backdrop-blur"
           style={{...chip.style, animationDelay: chip.delay}}
         >
-          <StatusGlyph state={chip.state} className="size-4" />
+          <StatusGlyph state={chip.state} className="size-6" />
           <span className="leading-tight">
             <span className="block text-xs font-semibold">{chip.name}</span>
             <span className={cn("block text-[11px]", chip.tone)}>{chip.detail}</span>

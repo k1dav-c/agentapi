@@ -1,30 +1,28 @@
 "use client";
 
 import {memo} from "react";
-import {Ban, Check, CircleAlert, CircleCheck, CircleDashed, Clock, Gauge, Hand, LoaderCircle, RotateCcw, Trash2} from "lucide-react";
+import {Ban, Check, Hand, RotateCcw, Trash2} from "lucide-react";
 import {AgentMark} from "@/components/agent-mark";
 import {formatDuration} from "@/lib/clock";
 import {formatAgo, formatUSD} from "@/lib/format";
 import {roundOf, taskLabel, taskSeconds, verdictLabel, type TaskSummary, type TaskVerdict} from "@/lib/hub-tasks";
 import {cn} from "@/lib/utils";
 import {useHubTime} from "../clock";
+import {Creature, type Mood} from "../creature";
 
-// TaskGlyph is where a card stands: queued, running, completed, failed,
-// limited, or cut off (its agent stopped midway).
-export function TaskGlyph({task, className}: {task: Pick<TaskSummary, "status" | "gone">; className?: string}) {
-  const shape = cn("size-4 shrink-0", className);
-  if (task.gone) return <CircleDashed className={cn(shape, "text-muted-foreground")} aria-hidden="true" />;
-  switch (task.status) {
-    case "queued":
-      return <Clock className={cn(shape, "text-muted-foreground")} aria-hidden="true" />;
-    case "running":
-      return <LoaderCircle className={cn(shape, "text-state-working motion-safe:animate-spin")} aria-hidden="true" />;
-    case "failed":
-      return <CircleAlert className={cn(shape, "text-state-fault")} aria-hidden="true" />;
-    case "limited":
-      return <Gauge className={cn(shape, "text-state-needs")} aria-hidden="true" />;
-  }
-  return <CircleCheck className={cn(shape, "text-state-ready")} aria-hidden="true" />;
+const moods: Record<NonNullable<TaskSummary["status"]>, Mood> = {
+  queued: "waking",
+  running: "busy",
+  completed: "proud",
+  failed: "hurt",
+  limited: "tired",
+};
+
+// TaskGlyph is where a card stands, as a creature: queued, running (or, with
+// waits, asking), completed, failed, limited, or cut off (its agent stopped
+// midway).
+export function TaskGlyph({task, waits, className}: {task: Pick<TaskSummary, "status" | "gone">; waits?: boolean; className?: string}) {
+  return <Creature mood={task.gone ? "stopped" : waits ? "surprised" : moods[task.status ?? "completed"]} className={cn("-my-1 size-7", className)} />;
 }
 
 const verdictIcons: Record<TaskVerdict, typeof Check> = {accepted: Check, redo: RotateCcw, abandoned: Ban};
@@ -44,7 +42,7 @@ export function VerdictButton({verdict, label, on, busy, onReview}: {verdict: Ta
       className={cn(
         "inline-flex h-8 items-center justify-center gap-1.5 rounded-full border text-xs font-medium outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/40 disabled:opacity-60 [&_svg]:size-3.5",
         label ? "px-3" : "w-8",
-        on ? "border-foreground bg-foreground text-background" : "bg-background text-muted-foreground hover:bg-accent hover:text-foreground",
+        on ? "border-primary bg-primary text-primary-foreground" : "bg-background text-muted-foreground hover:bg-accent hover:text-foreground",
       )}
     >
       <Icon aria-hidden="true" />
@@ -99,7 +97,7 @@ export const TaskRow = memo(function TaskRow({
       )}
     >
       <div className="flex gap-3">
-        <TaskGlyph task={task} className="mt-0.5" />
+        <TaskGlyph task={task} waits={waits} />
         <div className="min-w-0 flex-1">
           <button
             type="button"

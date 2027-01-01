@@ -4,7 +4,7 @@ import {Button} from "@/components/ui/button";
 import type {HubInstance} from "@/lib/hub";
 import {nothingMatches, stoppedShown} from "@/lib/hub-filter";
 import {foldedSection, type ListOrder} from "@/lib/hub-order";
-import {HubMark} from "./brand";
+import {Creature} from "./creature";
 import {GroupHeader, InstanceRow} from "./instance-row";
 import {pinPlace} from "./list-context";
 import {MachineCard} from "./machine-card";
@@ -51,7 +51,7 @@ export function HubList({root, filters, order, byMachine, collapsed, onToggle, o
             <Onboarding root={root} onAdd={onAdd} compact />
           </div>
           <div className="hidden px-6 py-12 text-center md:block">
-            <HubMark className="mx-auto size-10 opacity-60" />
+            <Creature mood="waking" className="mx-auto size-14" />
             <p className="mt-4 text-sm font-medium">No agents yet</p>
             <p className="mt-1 text-sm text-muted-foreground">The steps on the right connect them.</p>
           </div>
@@ -59,7 +59,8 @@ export function HubList({root, filters, order, byMachine, collapsed, onToggle, o
       )}
       {counts.all > 0 && sections.length === 0 && (
         <li className="px-6 py-12 text-center">
-          <p className="text-sm font-medium">Nothing matches</p>
+          <Creature mood="puzzled" className="mx-auto size-14" />
+          <p className="mt-3 text-sm font-medium">Nothing matches</p>
           <p className="mt-1 text-sm text-muted-foreground">{nothingMatches(filters.query, filters.filter, filters.agents)}.</p>
           <Button variant="outline" size="sm" className="mt-4" onClick={filters.showAll}>
             Show all

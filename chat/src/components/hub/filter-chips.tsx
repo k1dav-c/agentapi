@@ -21,7 +21,7 @@ function ChipRow({label, children}: {label: string; children: ReactNode}) {
     <div
       role="group"
       aria-label={label}
-      className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-0.5 [mask-image:linear-gradient(to_right,black_calc(100%-28px),transparent)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pt-px pb-1 [mask-image:linear-gradient(to_right,black_calc(100%-28px),transparent)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
     >
       {children}
     </div>
@@ -36,12 +36,12 @@ function Chip({active, count, attention, onClick, children}: {active: boolean; c
       onClick={onClick}
       className={cn(
         "flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-medium outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50",
-        active ? "border-foreground bg-foreground text-background" : "bg-background text-muted-foreground hover:text-foreground",
+        active ? "border-primary bg-primary text-primary-foreground" : "bg-background text-muted-foreground hover:text-foreground",
         !active && attention && "border-state-needs/40 text-state-needs",
       )}
     >
       {children}
-      <span className={cn("tabular-nums", active ? "text-background/70" : "text-muted-foreground/70")}>{count}</span>
+      <span className={cn("tabular-nums", active ? "text-primary-foreground/80" : "text-muted-foreground/70")}>{count}</span>
     </button>
   );
 }

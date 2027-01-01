@@ -101,7 +101,7 @@ try {
     await call('PUT', '/api/report', key, {version: 1, days});
   }
 
-  browser = await chromium.launch({headless: true, executablePath: process.env.CHROMIUM_PATH || undefined});
+  browser = await chromium.launch({headless: true, executablePath: process.env.CHROMIUM_PATH || undefined, args: ['--font-render-hinting=none']});
   const open = async () => (await browser.newContext({viewport: {width: 1280, height: 1000}, deviceScaleFactor: 1, colorScheme: 'light', reducedMotion: 'reduce'})).newPage();
   const shot = name => path.join(repo, 'docs', 'screenshots', name);
 

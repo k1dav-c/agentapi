@@ -353,7 +353,7 @@ function LoginForm({
                   <label className={cn("flex min-h-10 items-center gap-2.5 px-3 py-1.5 text-sm", reason ? "text-muted-foreground" : "cursor-pointer hover:bg-muted/40")}>
                     <input
                       type="checkbox"
-                      className="size-4 shrink-0 accent-foreground"
+                      className="size-4 shrink-0 accent-primary"
                       disabled={!!reason && !picked.has(machine.name)}
                       checked={picked.has(machine.name)}
                       onChange={(event) => {

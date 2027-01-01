@@ -223,7 +223,7 @@ export function Status({
   return (
     <section ref={section} aria-label="Status" className={cn("rounded-2xl border p-4", tint[look])}>
       <p className={cn("flex items-center gap-2 text-xs font-semibold tracking-[0.08em] uppercase", lookTone[look])}>
-        <JobGlyph look={look} className="size-4" />
+        <JobGlyph look={look} className="-my-1 size-6" />
         {lookLabel[look]}
       </p>
       <p className="mt-2 text-[15px] leading-relaxed text-pretty text-muted-foreground">

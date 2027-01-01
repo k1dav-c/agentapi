@@ -24,7 +24,7 @@ export function Onboarding({root, onAdd, compact = false}: {root: string; onAdd:
       <ol className={cn("space-y-3", compact ? "mt-5" : "mt-8")}>
         {steps.map((step, i) => (
           <li key={step.title} className="flex gap-3.5 rounded-2xl border bg-card p-4 shadow-xs">
-            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-foreground text-xs font-semibold text-background tabular-nums">{i + 1}</span>
+            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground tabular-nums">{i + 1}</span>
             <div className="min-w-0 flex-1">
               <p className="text-sm font-semibold">{step.title}</p>
               <p className="mt-0.5 text-sm text-muted-foreground">{step.body}</p>

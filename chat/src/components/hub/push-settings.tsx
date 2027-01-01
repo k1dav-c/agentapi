@@ -231,7 +231,7 @@ export function deviceStatus(device: PushDevice, now: number): string {
 function Check({checked, onChange, label}: {checked: boolean; onChange: (checked: boolean) => void; label: React.ReactNode}) {
   return (
     <label className="flex cursor-pointer items-center gap-2 text-sm">
-      <input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} className="size-4 shrink-0 accent-foreground" />
+      <input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} className="size-4 shrink-0 accent-primary" />
       <span className="inline-flex min-w-0 items-center gap-1.5">{label}</span>
     </label>
   );
@@ -245,7 +245,7 @@ function Chip({pressed, onClick, children}: {pressed: boolean; onClick: () => vo
       onClick={onClick}
       className={cn(
         "inline-flex h-7 items-center gap-1 rounded-full border px-2.5 text-xs font-medium outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/40",
-        pressed ? "border-foreground bg-foreground text-background" : "text-muted-foreground hover:text-foreground",
+        pressed ? "border-primary bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground",
       )}
     >
       {children}

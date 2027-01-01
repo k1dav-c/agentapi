@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### Features
+
+- Tendyard has a new look. Each state in the hub is a small sprout: surprised when it needs you, smiling
+  while it works, beaming when it finished, asleep when idle. They sit still and hop once when the state
+  changes, so nothing spins all day. Buttons and what is picked are one green, cards have one frame, and
+  the letters are rounder. The chat's transcript, code and figures stay plain.
+- The sun or moon button is now **Appearance**: the theme (Light, Dark or Same as the device) and the
+  page's background. **Gentle**, a light gray that is easy on the eyes, is the default; **Crisp** is close to the
+  colors before, and **Paper** is warm. Each browser keeps its own. See
+  [Appearance](docs/chat-ui.md#appearance).
+- The hub's rows show an agent's versions when you point at them. One that is older than the hub, or no
+  longer supported, still shows without that.
+
 ## v6.12.0
 
 ### Features

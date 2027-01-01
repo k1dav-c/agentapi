@@ -267,7 +267,7 @@ try {
   const {agentapi_version: version} = await demo.status();
 
   browser = await chromium.launch({headless: true, executablePath: process.env.CHROMIUM_PATH || undefined,
-    args: ['--no-sandbox', '--disable-dev-shm-usage']});
+    args: ['--no-sandbox', '--font-render-hinting=none', '--disable-dev-shm-usage']});
 
   // Two finished tasks: the transcript, its menus, the composer's menus and the Explorer.
   await demo.idle();
@@ -920,6 +920,11 @@ try {
       await page.waitForTimeout(300);
       await elementShot(page, assign, 'hub-assign.png');
       await task.fill('');
+      // The theme and the background.
+      await page.getByRole('button', {name: 'Appearance'}).click();
+      await regionShot(page, 'appearance.png', [page.locator('button[aria-label="Appearance"]'), page.getByRole('menu')]);
+      await page.keyboard.press('Escape');
+      await page.getByRole('menu').waitFor({state: 'detached'});
     }
     await openUsage(page);
     if (theme === 'light') {

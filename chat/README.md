@@ -132,6 +132,10 @@ the hub above.
   notes on a file's lines (`line-notes.tsx`, `review-notes.tsx`, `lib/review-notes.ts`), which go
   to the agent as one message. `explorer.tsx` is the Explorer; its Changes tab is
   `git-changes.tsx` with `lib/git-changes.ts`.
+- The look is in `src/app/globals.css`: the colors of each background (`lib/background.ts`), light and
+  dark, with the same tokens in every set; `tokens.test.ts` checks that and the contrast of text.
+  `bg-primary` is for what you press and what is picked; the state colors only for state.
+  `hub/creature.tsx` draws the hub's states; the chat has none.
 - `src/lib/`: the logic as plain modules with bun tests beside them, and the API client
   (`chat-api.ts`, its types and routes from the generated `api-schema.ts`), with what it shares
   with the hub's clients in `http.ts` (`ApiError`, `refusal`, `jsonInit`). `lib/` never imports
@@ -164,7 +168,7 @@ immediately, then fetches changes; saves write only changed messages. Caches exp
 without use or past 10,000 records, and beyond 100 servers or 50,000 records in all, the least
 recently used go; a hub opens each instance as a server of its own.
 
-Drafts, failed messages, dismissed notices and notes on the changes stay in localStorage. If the chat crashes, the error
+Drafts, failed messages, dismissed notices, notes on the changes, the theme and the background stay in localStorage. If the chat crashes, the error
 screen shows the error and offers to clear that server's cached conversation and reload.
 
 <a id="interface-screenshots"></a>
