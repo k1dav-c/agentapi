@@ -806,7 +806,7 @@ try {
   const hub = await startDemoHub({root, env, hubPort: port + 2, instancePort: port + 3});
   const hubAPI = hub.api;
 
-  // An empty hub, for the guide that connects the first agents: a new hub, without a shared secret.
+  // An empty hub, for the guide that connects the first agents: a new hub.
   // Its own directory, so it shares no file with the demo hub's.
   const emptyPort = port + 12;
   await mkdir(path.join(hub.home, 'empty'), {recursive: true});
@@ -1016,8 +1016,7 @@ try {
       const settingsDialog = page.getByRole('dialog', {name: 'Hub settings'});
       await settingsDialog.getByRole('list', {name: 'Favorites'}).waitFor();
       await elementShot(page, settingsDialog, 'hub-settings-favorites.png');
-      // The machines' keys: dev-1 (this machine) and dev-2 with their own, dev-3 on the shared
-      // secret, old-laptop revoked.
+      // The machines' keys: dev-1 (this machine), dev-2 and dev-3, and old-laptop revoked.
       await settingsDialog.getByRole('tab', {name: 'Machines'}).click();
       await settingsDialog.locator('li', {hasText: 'old-laptop'}).waitFor();
       await settingsDialog.locator('li', {hasText: 'dev-1'}).waitFor();

@@ -27,12 +27,6 @@ func Errorf(status int, code, format string, args ...any) *Error {
 	return &Error{Status: status, Code: code, Message: fmt.Sprintf(format, args...)}
 }
 
-// IsCode reports whether err is an Error of code.
-func IsCode(err error, code string) bool {
-	var e *Error
-	return errors.As(err, &e) && e.Code == code
-}
-
 // Read reads r's body, at most MaxBody, into v; it answers 400 and reports
 // false when it can't.
 func Read(w http.ResponseWriter, r *http.Request, v any) bool {
@@ -92,28 +86,6 @@ func WriteError(w http.ResponseWriter, err error) {
 // (StatusCode), and message.
 func WriteStatus(w http.ResponseWriter, status int, message string) {
 	WriteError(w, &Error{Status: status, Code: StatusCode(status), Message: message})
-}
-
-// Do sends req with client and decodes the answer, at most MaxBody, into
-// out (nil, or an empty answer, decodes nothing). An answer that isn't 2xx
-// is an *Error with its status and its body's code and message
-// (ReadError); Message is empty when the body has none, for the caller to
-// say what failed. A request that got no answer returns client.Do's error.
-func Do(client *http.Client, req *http.Request, out any) error {
-	resp, err := client.Do(req)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = resp.Body.Close() }()
-	data, _ := io.ReadAll(io.LimitReader(resp.Body, MaxBody))
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		code, message := ReadError(data)
-		return &Error{Status: resp.StatusCode, Code: code, Message: message}
-	}
-	if out != nil && len(data) > 0 {
-		return json.Unmarshal(data, out)
-	}
-	return nil
 }
 
 // ReadError reads an error answer's message, from any of its shapes.

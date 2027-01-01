@@ -314,46 +314,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/hub/key": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Get the machine its own key
-         * @description Trades the hub's join code for the offered key pair at the hub the config file names, writes the machine's key to the config file and signs with it from now on. The machine's other AgentAPIs and its launcher take it from the file.
-         */
-        post: operations["post-hub-key"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/hub/key/offer": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Offer a key pair for the machine's own key
-         * @description Makes a key pair for the machine's own key at the hub it reports to and returns its public key, for the hub to make a join code for. 409 says why the machine can't get a key this way. The hub's page uses it.
-         */
-        post: operations["post-hub-key-offer"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/insights": {
         parameters: {
             query?: never;
@@ -1701,42 +1661,6 @@ export interface components {
              * @description API-equivalent cost in USD.
              */
             usd: number;
-        };
-        HubKeyOffer: {
-            /**
-             * Format: uri
-             * @description A URL to the JSON Schema for this object.
-             * @example https://example.com/schemas/HubKeyOffer.json
-             */
-            readonly $schema?: string;
-            /** @description The config file the key is written to, which the machine's other AgentAPIs and its usage reporter read. */
-            config_file: string;
-            /** @description The machine's name on the hub: its hostname. */
-            machine: string;
-            /** @description An X25519 public key made for this offer, in base64url. */
-            public_key: string;
-        };
-        HubKeyRequest: {
-            /**
-             * Format: uri
-             * @description A URL to the JSON Schema for this object.
-             * @example https://example.com/schemas/HubKeyRequest.json
-             */
-            readonly $schema?: string;
-            /** @description A join code the hub made for the offered public key. */
-            code: string;
-        };
-        HubKeyResult: {
-            /**
-             * Format: uri
-             * @description A URL to the JSON Schema for this object.
-             * @example https://example.com/schemas/HubKeyResult.json
-             */
-            readonly $schema?: string;
-            /** @description The key's fingerprint, as the hub shows it. */
-            fingerprint: string;
-            /** @description The machine the key is for. */
-            machine: string;
         };
         /**
          * InsightsAgent
@@ -4508,104 +4432,6 @@ export interface operations {
             };
             /** @description Error */
             default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-        };
-    };
-    "post-hub-key": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["HubKeyRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HubKeyResult"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-            /** @description Bad Gateway */
-            502: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-        };
-    };
-    "post-hub-key-offer": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HubKeyOffer"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-            /** @description Internal Server Error */
-            500: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -3,10 +3,9 @@
 // The pages' cards follow the hub's stream instead of a timer: each of
 // the hub's limits, usage and activity events moves its topic's count on
 // (useHubStream), and a card reads what it shows again when its topic's
-// count moves (useLiveRefresh). The first event of a stream says the hub
-// sends them; the next connection's first ones have the cards read what
-// they missed. A hub before 6.2 sends none: the cards then read on their
-// old timers.
+// count moves (useLiveRefresh). The first event of a page's stream changes
+// nothing; the next connection's first ones have the cards read what they
+// missed.
 
 import {createContext, useContext, useEffect, useRef} from "react";
 import type {HubTopic} from "@/lib/hub";
@@ -23,8 +22,8 @@ export function nextLive(live: HubLive, topic: HubTopic): HubLive {
   return {...live, [topic]: count === undefined ? 0 : count + 1};
 }
 
-// HubLiveContext has the Usage page's cards the counts; without it (a test, a
-// card elsewhere), they read on their timers.
+// HubLiveContext has the Usage page's cards the counts; without it (a
+// test), they read once.
 export const HubLiveContext = createContext<HubLive | undefined>(undefined);
 
 // useLiveCount is the count of topic's events.
@@ -33,10 +32,8 @@ export function useLiveCount(topic: HubTopic): number | undefined {
 }
 
 // useLiveRefresh has load read now and when load changes, and again after
-// each event of topic; while the page is hidden, once it shows again. A hub
-// that sends no event of topic has it read every fallbackMs instead, and
-// when the page comes back into view.
-export function useLiveRefresh(topic: HubTopic, load: () => void, fallbackMs: number) {
+// each event of topic; while the page is hidden, once it shows again.
+export function useLiveRefresh(topic: HubTopic, load: () => void) {
   const count = useLiveCount(topic);
   const latest = useLatest(load);
   useEffect(() => {
@@ -66,21 +63,4 @@ export function useLiveRefresh(topic: HubTopic, load: () => void, fallbackMs: nu
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, [latest]);
-
-  // A hub that doesn't send them: the timer, and a page that comes back.
-  const following = count !== undefined;
-  useEffect(() => {
-    if (following) return;
-    const timer = setInterval(() => latest.current(), fallbackMs);
-    const onVisible = () => {
-      if (document.visibilityState === "visible") latest.current();
-    };
-    window.addEventListener("focus", onVisible);
-    document.addEventListener("visibilitychange", onVisible);
-    return () => {
-      clearInterval(timer);
-      window.removeEventListener("focus", onVisible);
-      document.removeEventListener("visibilitychange", onVisible);
-    };
-  }, [following, fallbackMs, latest]);
 }

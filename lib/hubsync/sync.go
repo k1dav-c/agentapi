@@ -49,7 +49,7 @@ type Sync struct {
 	Client *http.Client
 	Logger *slog.Logger
 	// CachePath, if set, keeps the answer for the next start (Restore),
-	// sealed with the hub's secret.
+	// sealed with the machine's key.
 	CachePath string
 	// OnChange, if set, is called once what the hub answered was dropped
 	// because the hub is another one (another URL, or none) than the one
@@ -62,8 +62,8 @@ type Sync struct {
 }
 
 // hubIdentity identifies a hub by its URL; none without a secret. A new
-// secret at the same URL is the same hub: the machine's own key that
-// replaced the shared secret (agentapi hub join --code), or a rotated one.
+// secret at the same URL is the same hub: the machine rotated its
+// key, or joined again.
 func hubIdentity(url, secret string) string {
 	if url == "" || secret == "" {
 		return ""

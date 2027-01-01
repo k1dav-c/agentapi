@@ -45,8 +45,7 @@ type hubEvents struct {
 	// Limits, Usage and Activity say that the accounts' limits, the usage
 	// history (or the reporters' figures) and the activity changed: at
 	// first, then at most every 10 s, 30 s and a minute, and on each hour.
-	// The Usage page's cards read them again; a hub before 6.2 sends none,
-	// and the cards read them on a timer.
+	// The Usage page's cards read them again.
 	Limits   changedEvent `json:"limits"`
 	Usage    changedEvent `json:"usage"`
 	Activity changedEvent `json:"activity"`
@@ -126,8 +125,7 @@ func (h *Hub) streamEvents(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	// The topics (live.go); their first events say that the hub sends them
-	// (a page reads on a timer without), and have a page that reconnects
+	// The topics (live.go); their first events have a page that reconnects
 	// read again what it missed. An older page doesn't listen for the newer
 	// ones.
 	live, unfollow := h.live.follow()

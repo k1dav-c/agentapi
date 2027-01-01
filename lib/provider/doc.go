@@ -26,18 +26,17 @@
 //
 // # The hub's providers
 //
-// [HubSync] posts [SyncPath] to the joined hub every minute ([HubSync.Run];
+// [HubSync] posts [SyncPath] to the joined hub every minute ([HubSync.Start];
 // lib/httpapi syncs once, 5 s at most, before the agent starts), naming
 // its machine and signed with the webhook's secret as webhook events are:
-// the machine's own key, or the hub's shared secret (lib/hubsync, which HubSync
-// wraps). The answer is sealed
-// with AES-256-GCM under a key derived from that secret ([Seal], [Open]) and carries
+// the machine's own key (lib/hubsync, which HubSync wraps). The answer is sealed
+// with AES-256-GCM under a key derived from that key ([Seal], [Open]) and carries
 // a proof bound to the request's nonce, so an older answer can't be replayed;
 // an answer without it is refused. Each answer is kept sealed in
 // hub-providers.json beside the config file ([Source.HubCachePath]), and
 // [HubSync.Restore] puts it back before the first sync; until the hub answers,
-// [Source.HubSettled] is false. A new secret at the same URL is the same
-// hub (the machine moved to its own key, or rotated it): a cache it can't
+// [Source.HubSettled] is false. A new key at the same URL is the same
+// hub (the machine rotated it, or joined again): a cache it can't
 // open goes quietly. When the hub changes (another URL, or none), HubSync
 // drops its providers and the cache and calls OnChange, so
 // the agent leaves a provider of the previous hub (lib/httpapi has the

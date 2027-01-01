@@ -2,7 +2,7 @@ import {describe, expect, test} from "bun:test";
 import {idleInstance as instance, summary} from "./hub-fixtures";
 import {sortInstances, stateLabel} from "./hub";
 import {countFilters} from "./hub-filter";
-import {activity, formatElapsed, formatTimeAndDay, shortError} from "./hub-format";
+import {activity, formatTimeAndDay, shortError} from "./hub-format";
 
 describe("what a row says", () => {
   test("a row says what the instance waits for or does, and since when", () => {
@@ -15,12 +15,6 @@ describe("what a row says", () => {
     expect(activity(retrying)).toEqual({label: "Retrying", text: "The API returned 502 · try 1 of 3", tone: "working", since: "2026-10-26T10:00:00Z"});
     expect(activity(instance("d", {state: "unreachable", connection: "unreachable", error: "connection refused"})).tone).toBe("fault");
     expect(activity(instance("e")).text).toBe("No task yet");
-  });
-
-  test("running times are short", () => {
-    const now = Date.parse("2026-10-26T10:00:00Z");
-    expect(formatElapsed("2026-10-26T09:57:46Z", now)).toBe("2m 14s");
-    expect(formatElapsed("2026-10-26T08:55:00Z", now)).toBe("1h 05m");
   });
 
   test("connection errors keep the part that says what happened", () => {

@@ -265,7 +265,8 @@ and send it ([Issues](hub.md#issues)).
   ([Storage, backup and downgrade](hub.md#storage-backup-and-downgrade)). Issue jobs still running
   keep running after `agentapi host` is updated, but nothing watches or stops them: finish them
   first, or stop them yourself. Remove the `AGENTAPI_HUB_DISPATCH_TOKEN` of the hub, and the workflow
-  and runner that called it.
+  and runner that called it. Take `--dispatch-token`, `--allow-loopback-launchers` and
+  `--github-app-file` out of the hub's service too: since 8.0 the hub doesn't start with them.
 
 <a id="setup-problems"></a>
 
@@ -279,7 +280,7 @@ and send it ([Issues](hub.md#issues)).
 | The hub's Versions card asks for a one-time setup | The binary is in a directory the user can't write | Move it to `~/.local/bin` ([Updating from the hub](hub.md#updating-from-the-hub)) |
 | `agentapi update` fails with GitHub's rate limit | Many machines behind one public address | Wait an hour, or download the release with `gh release download` and check it against `checksums.txt` |
 | Issues lists no repository | The App isn't installed on any, or not on that one | Open the hub's settings, GitHub tab, and install the App on the repository |
-| The machine shows no **usage reported** | The reporter isn't running, or the machine still signs with the shared secret | `agentapi host status` on the machine; give it [a key of its own](hub.md#moving-machines-to-their-own-keys) |
+| The machine shows no **usage reported** | The reporter isn't running, or the machine has no key on the hub | `agentapi host status` on the machine; [join it again](hub.md#moving-machines-to-their-own-keys) with a join code |
 
 [Match the visible failure to its cause before changing setup](hub.md#troubleshooting) covers the
 hub once it runs.

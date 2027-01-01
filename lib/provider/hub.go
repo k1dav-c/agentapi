@@ -10,14 +10,14 @@ import (
 )
 
 // SyncPath is the hub's route where an AgentAPI gets the hub's providers,
-// with their keys: a request signed with the hub's secret, as webhook
+// with their keys: a request signed with the machine's key, as webhook
 // events are.
 const SyncPath = "/api/providers/sync"
 
 // SyncEvent is the event header of a sync request.
 const SyncEvent = "providers.sync"
 
-// sealInfo derives the key that seals providers from the hub's secret.
+// sealInfo derives the key that seals providers from the machine's key.
 const sealInfo = "agentapi providers sync"
 
 // SyncRequest and SyncResponse are the bodies of a sync: the response has
@@ -150,9 +150,6 @@ func (h *HubSync) Restore() { h.route().Restore() }
 // Start restores the providers, gets the hub's once (5 s at most) and then
 // every minute until ctx ends.
 func (h *HubSync) Start(ctx context.Context) { h.route().Start(ctx) }
-
-// Run gets the hub's providers every minute, until ctx ends.
-func (h *HubSync) Run(ctx context.Context) { h.route().Run(ctx) }
 
 // Sync gets the hub's providers once. Without a hub, or with a hub that
 // has no providers route (older than AgentAPI 4.4), there are none.

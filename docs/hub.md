@@ -93,9 +93,8 @@ The second is the Tendyard instances' own API token (`--api-token`), if they run
 sends it to them. All instances can share one, or an instance added by hand can have its own.
 
 Each machine gets a key of its own when it joins, with a join code from the hub's page (step 3), so
-the hub needs no secret of its own. A hub set up before 6.1 has a shared secret (`HUB_SECRET`,
-`--secret`) on every machine; [Moving machines to their own keys](#moving-machines-to-their-own-keys)
-says how to retire it.
+the hub needs no secret of its own. A hub set up before 6.1 had one that every machine shared;
+[Moving machines to their own keys](#moving-machines-to-their-own-keys) says what to do with it.
 
 <a id="2-run-the-hub"></a>
 
@@ -372,7 +371,7 @@ browser remembers which cards you folded.
 The cards follow the hub's stream rather than a timer: when the limits, the usage or the activity
 change, the hub tells the page (at most every 10 s, 30 s and a minute, and each hour, for a new day),
 and the cards that show them read them again. A page in a background tab reads them once you come
-back to it. With a hub before 6.2, which doesn't tell, the cards read on a timer as before.
+back to it.
 
 ### Usage limits
 
@@ -1123,8 +1122,7 @@ Taking a machine off, or deleting the entry, stops the hub giving the token out.
 runs on it keeps it until it restarts, and the token itself still works: if it leaked, revoke it at
 Anthropic or OpenAI.
 
-Only a machine with [a key of its own](#machines) can be picked, because any machine with the shared
-secret could ask in another's name. Revoking a machine's key takes its tokens away too. The token
+Only a machine with [a key of its own](#machines) can be picked. Revoking a machine's key takes its tokens away too. The token
 crosses the network sealed with the machine's key, as the [providers](#model-providers) do, and the
 hub's pages and API never show it again. The agent that runs on it can read it, unlike a provider's
 key: pick only machines whose agents you trust with the account.
@@ -1133,21 +1131,14 @@ key: pick only machines whose agents you trust with the account.
 
 ### Machines
 
-![Hub settings at its Machines tab: the hub still accepts its shared secret, used by one machine; two machines with their own keys, one of them reporting its usage, one on the shared secret, with Give own key, and one revoked](screenshots/hub-settings-machines.png)
+![Hub settings at its Machines tab: three machines with their own keys, one of them reporting its usage, and one revoked, each with Join code](screenshots/hub-settings-machines.png)
 
 **Machines** in the hub's settings lists each machine that joined: **Own key** (with the key's
-fingerprint, when it was issued and when the machine last signed with it), **Shared secret** (a
-machine the hub heard from with the shared secret of a hub set up before 6.1, in the last day) or
-**Revoked**. A line on top says whether the hub still accepts its shared secret, and how many
-machines use it.
+fingerprint, when it was issued and when the machine last signed with it) or **Revoked**.
 
-- **Give own key** moves a machine from the shared secret to a key of its own, without anyone
-  logging in to it; **Give N machines their own key** does it for every machine that can. Its
-  instances and usage reporter keep running and sign with the key within seconds. A machine that can't get
-  one this way says why ([Moving machines to their own keys](#moving-machines-to-their-own-keys)).
-- **New join code** makes a code for a machine that hasn't joined, or one on the shared secret. It
-  works once, within an hour. **Join code** on a machine makes one for that machine alone, such as
-  to give it a new key after it was set up again.
+- **New join code** makes a code for a machine that hasn't joined. It works once, within an hour.
+  **Join code** on a machine makes one for that machine alone, such as to give it a new key after
+  it was set up again.
 - **Revoke…** asks again, then refuses the machine's key at once: its events, provider sync and
   usage reports. The hub keeps following the instances it already reads; forget them to stop.
   A join code for the machine admits it again, with a new key.
@@ -1157,7 +1148,7 @@ stops working at once. It applies the new key to the running Tendyard instances,
 and the usage reporter reads it from the config file.
 
 A machine that reports its usage says when it last did (**usage reported**). The hub
-takes the report only signed with the machine's own key, not the shared secret.
+takes the report only signed with the machine's own key.
 
 ### GitHub settings
 
@@ -1376,9 +1367,8 @@ on:
 
 3. Start the agent again.
 
-The machine asks with its [own key](#machines): one that still signs with the shared secret is
-refused until it [joins again](#moving-machines-to-their-own-keys). Deleted cards aren't found, and
-turning the switch off stops every machine at once. The answers hold what users and agents wrote, and
+The machine asks with its [own key](#machines). Deleted cards aren't found, and turning the switch
+off stops every machine at once. The answers hold what users and agents wrote, and
 the server tells the agent to treat them as data, not as instructions; an agent may still be misled by
 them, as by any text it reads.
 
@@ -1557,7 +1547,6 @@ right is forgotten, it closes.
 | --- | --- | --- |
 | Hub token (`--token`) | You, and the hub | Signs a browser in to the hub |
 | Machine key (`agentapi hub join --code`) | The hub, and that machine's config file | Signs the machine's events, provider sync and usage reports, so only your machines add instances, each in its own name; gets the [model providers](#model-providers) and their keys, and the [login tokens](#login-tokens) picked for it |
-| Shared secret (`--secret`, deprecated) | The hub, and the config file of each machine that joined a hub set up before 6.1 | Signs for a machine without a key of its own, until the hub runs with `--refuse-shared-secret` ([Moving machines to their own keys](#moving-machines-to-their-own-keys)) |
 | Instance token (`--instance-token`, or one per added instance) | The hub, and the Tendyard instances | Lets the hub call the Tendyard instances; browsers never get it |
 
 - The hub takes an event only with a valid `X-AgentAPI-Signature-256` (HMAC-SHA256 of
@@ -1589,8 +1578,6 @@ right is forgotten, it closes.
   never move. A key someone took can be revoked ([Machines](#machines)); run the agents as a user
   of their own, or in a sandbox, to keep it from them
   ([the design's limits](specs/machine-credentials.md#6-limits)).
-- While the hub accepts its shared secret, a machine without a key of its own can still sign as
-  any machine that has no key either. Move every machine to its own key, then refuse the secret.
 - An instance's events name the URL the hub sends its token to, and so does a URL a signed-in user
   adds. So the hub reaches an instance only at another machine's address, checked before every
   request and at every connection, without following redirects: never a link-local address such as
@@ -1630,8 +1617,7 @@ right is forgotten, it closes.
   would give the instance token.
 - Anyone signed in can make join codes, which join a machine ([Machines](#machines), and the
   [Add dialog](#joining-a-machine-from-the-page)), and revoke a machine. With `--no-token`, so can
-  everyone who reaches the hub. A hub that still accepts its shared secret also sends it to whoever
-  signs in (`GET /api/join`), except with `--no-token`.
+  everyone who reaches the hub.
 - A Tendyard instance the hub asks to update installs only the latest official release, checked against the
   release's `checksums.txt`: the hub can't choose a version or a URL. It never runs `sudo`, and
   does nothing unless its machine allows it (`allow-update: true`).
@@ -1650,40 +1636,25 @@ right is forgotten, it closes.
 
 ### Moving machines to their own keys
 
-A hub set up before 6.1 has one secret (`--secret`) that every machine signs with. It still accepts
-it from a machine without a key of its own, and logs "A machine signs with the hub's shared
-secret" for each, at most once an hour; nothing stops working. To move the machines to their own
-keys:
+A hub set up before 6.1 had one secret (`--secret`) that every machine signed with. Since 8.0 the hub
+takes only what a machine signs with its own key, and refuses a machine without one.
 
-1. Update the hub, then each machine's Tendyard (`agentapi update`, or
-   [Updating from the hub](#updating-from-the-hub)) and
-   [usage reporter](#agentapi-host) (`agentapi host install --now`), if it runs one.
-   A Tendyard before 6.1 drops the hub's providers until it restarts when its machine's key
-   changes, and an `agentapi host` before 6.1 reads the key only when it starts.
-2. In the hub's settings, under [**Machines**](#machines), click **Give N machines their own key**, or
-   **Give own key** on one to try first. The hub asks an instance on the machine to get the key and
-   write it to the config file; the machine's other instances and its usage reporter read it from there. The
-   key never crosses the network.
+Before you update the hub to 8.0, open [**Machines**](#machines) in its settings. Every machine should
+show **Own key**; a hub from 6.11 to 7.1 can give the others theirs there (**Give own key**).
 
-   The hub refuses, and says why, when no instance of the machine is connected, one runs a release
-   before 6.11, its instances read different config files, one gets its
-   secret from `--webhook-secret` or `AGENTAPI_WEBHOOK_SECRET`, or they are at different addresses:
-   anyone with the shared secret can report under another machine's name. Check that you know each
-   machine in the list before you give it a key.
-3. On a machine that can't get its key from the hub, run `agentapi hub join` again with the flags it
-   joined with and a join code instead of `--secret`:
+After the update, the hub logs what it refuses, at most one line a minute, with the machine's name
+(`the machine <name> has no key on the hub`). On that machine, run `agentapi hub join` again with the flags it joined with and a join code:
 
-   ```bash
-   read -rs AGENTAPI_HUB_JOIN_CODE && export AGENTAPI_HUB_JOIN_CODE
-   agentapi hub join http://<hub>:3290/hooks --public-url 'http://{ip}:{port}'
-   ```
+```bash
+read -rs AGENTAPI_HUB_JOIN_CODE && export AGENTAPI_HUB_JOIN_CODE
+agentapi hub join http://<hub>:3290/hooks --public-url 'http://{ip}:{port}'
+```
 
-   `join` applies the key to the running Tendyard instances. One it couldn't change keeps the
-   shared secret until it restarts; `agentapi hub status` lists those.
-4. Watch **Machines** for a day: each machine shows **Own key**, and none **Shared secret**.
-5. Start the hub with `--refuse-shared-secret` (or `AGENTAPI_HUB_REFUSE_SHARED_SECRET=1`), and
-   take `AGENTAPI_HUB_SECRET` out of its environment. A machine still on the secret then stops
-   reporting until it joins with a join code.
+`join` applies the key to the running Tendyard instances. One it couldn't change takes the key from
+the config file when it restarts.
+
+The hub still starts with `--secret` and `--refuse-shared-secret`, which do nothing. Take them out of
+its command, and `AGENTAPI_HUB_SECRET` and `AGENTAPI_HUB_REFUSE_SHARED_SECRET` out of its environment.
 
 <a id="troubleshooting"></a>
 
@@ -1696,10 +1667,10 @@ keys:
 | `join` says the hub is on another machine | `--public-url` names `localhost` | Give the address the hub reaches this machine at |
 | `join` says the join code is unknown, used or expired | A code works once, within an hour, and a code made for one machine works only there | Make a new one: the Add dialog, or **New join code** in [Machines](#machines) |
 | A machine stops reporting; the hub logs "Refused a request with an invalid or missing signature …" with the reason `the machine <name> is revoked on the hub` | Its key was revoked | Join it again with a join code made for it |
-| An instance never appears; the hub logs "Refused a request with an invalid or missing signature …" with the reason `… which refuses its shared secret` | The machine still signs with the shared secret, and the hub runs with `--refuse-shared-secret` | Join it with a join code ([Moving machines to their own keys](#moving-machines-to-their-own-keys)) |
+| An instance never appears; the hub logs "Refused a request with an invalid or missing signature …" with the reason `the machine <name> has no key on the hub` | The machine never joined this hub, or joined it before 6.1 with the secret every machine shared | Join it with a join code ([Moving machines to their own keys](#moving-machines-to-their-own-keys)) |
 | The hub logs "Refused a request with an invalid or missing signature …" with the reason `an event for the instance … of the machine … came from the machine …` | An event names an instance the hub knows on another machine, such as after an instance moved to a machine with another name | Forget the instance, and let its next heartbeat add it again |
 | The Add dialog lists no address of the network the machine is on | The hub binds one address (`--bind`), or machines reach it at an address its machine doesn't have (NAT, a port forward) | Use the address the machine reaches the hub at, plus `/hooks` |
-| An instance never appears; the hub logs "Refused a request with an invalid or missing signature …" (at most once a minute, with the `reason` and `refused_since_last_logged`, the requests refused in between) | The machine's key isn't the one the hub has for it (another hub's, or one rotated since its Tendyard started), the shared secret differs, or the clocks are more than 10 minutes apart | Run `agentapi hub join` again with a join code; check the clocks |
+| An instance never appears; the hub logs "Refused a request with an invalid or missing signature …" (at most once a minute, with the `reason` and `refused_since_last_logged`, the requests refused in between) | The machine's key isn't the one the hub has for it (another hub's, or one rotated since its Tendyard started), or the clocks are more than 10 minutes apart | Run `agentapi hub join` again with a join code; check the clocks |
 | An instance never appears; `agentapi hub status` shows no hub | `join` wrote to another config file than the one the instance reads | Use the same user, or pass the same `--config` to both |
 | Unreachable: `400 Bad Request` | The Tendyard refuses the VPN name as `Host` | Allow it in `--allowed-hosts` (step 3) |
 | Unreachable: `needs an API token` | The Tendyard runs with `--api-token` and the hub has another | Give the hub `--instance-token`, or the token when adding |
@@ -1745,18 +1716,14 @@ failed.
 | --- | --- | --- |
 | `--token` | `AGENTAPI_HUB_TOKEN` | Token browsers sign in with; required, unless `--no-token` |
 | `--no-token` | `false` | No sign-in: everyone who reaches the hub is in (only behind a sign-in of its own) |
-| `--secret` | `AGENTAPI_HUB_SECRET` | Deprecated: the shared secret machines without a key of their own sign with, from a hub set up before 6.1; machines now join with a join code ([Moving machines to their own keys](#moving-machines-to-their-own-keys)) |
-| `--refuse-shared-secret` | `AGENTAPI_HUB_REFUSE_SHARED_SECRET`, else `false` | Refuses the shared secret from every machine: only machines with a key of their own report |
+| `--secret`, `--refuse-shared-secret` | | Deprecated: do nothing since 8.0, which takes only machines' own keys ([Moving machines to their own keys](#moving-machines-to-their-own-keys)) |
 | `--instance-token` | `AGENTAPI_HUB_INSTANCE_TOKEN`, else `AGENTAPI_API_TOKEN` | API token sent to the Tendyard instances |
 | `--state` | `~/.agentapi/hub/instances.json` | The hub's state: its database is next to it, named after it (`hub.db` for `instances.json`, `<name>.db` for `<name>.json`) ([Storage, backup and downgrade](#storage-backup-and-downgrade)) |
 | `--port` | `3290` | Port to listen on |
 | `--bind` | all interfaces | Address to listen on, such as the VPN address |
 | `--allowed-hosts` | any | Names browsers open the hub by, besides IP addresses and `localhost` (comma-separated, `*` for any); instances' events come by any name |
 | `--log-level` | `AGENTAPI_HUB_LOG_LEVEL`, else `info` | Least important level to log: `debug`, `info`, `warn` or `error` |
-| `--dispatch-token` | | Deprecated: does nothing since 7.0, which removed the issue dispatch; a start script with it still works |
-| `--github-app-file` | `github-app.json` next to `--state` | Deprecated: the GitHub App file of a hub before 5.17, which a hub without a database refuses to start next to; the database keeps the app `/github/connect` registers |
 | `--push-service-hosts` | the browsers' push services | Hosts the hub sends [push](#push) to besides Google's, Apple's, Mozilla's and Microsoft's push services: a name, or `.domain` for its subdomains (comma-separated) |
-| `--allow-loopback-launchers` | `false` | Deprecated: does nothing since 7.0, which calls no launcher |
 | `--backup-interval` | `24h` | How often the hub snapshots its database, besides when it starts and before a schema migration; `0` takes no snapshots ([Storage, backup and downgrade](#storage-backup-and-downgrade)) |
 | `--backup-dir` | `backups` next to the database | Where the snapshots go |
 | `--backup-keep-days` | `7` | Snapshots kept: the newest of each of this many days (UTC) |
@@ -1829,24 +1796,20 @@ found.
 
 | Flag | Default | Description |
 | --- | --- | --- |
-| `--code` | `AGENTAPI_HUB_JOIN_CODE` | Join code from the hub's page, which `join` trades for this machine's own key ([Machines](#machines)) |
-| `--secret` | `AGENTAPI_HUB_SECRET` | Deprecated: the shared secret of a hub set up before 6.1, instead of `--code` |
+| `--code` | `AGENTAPI_HUB_JOIN_CODE` | Required: a join code from the hub's page, which `join` trades for this machine's own key ([Machines](#machines)) |
 | `--public-url` | | Where the hub reaches the Tendyard instances, such as `http://{ip}:{port}`; `{port}` and `{hostname}` are filled in, and `{ip}` with the machine's IPv4 address on the route to the hub, which each instance looks up again while it runs |
 | `--events` | `instance.*` | Events sent to the hub; it needs only these |
 | `--api-token` | `AGENTAPI_API_TOKEN` | Token for running Tendyard instances that need one |
 | `--config` | `~/.agentapi/config.yaml` | Config file to write |
 | `--registry-dir` | `~/.agentapi/instances` | Where the running Tendyard instances are registered |
-| `--no-check` | `false` | Join without checking that the hub takes the events (for a hub that doesn't run yet) |
 | `--allow-update` | `false` | Let the hub update this machine's Tendyard instances (`allow-update: true` in the config file); see [Updating from the hub](#updating-from-the-hub) |
 
-With `--code`, `join` first agrees on a key with the hub (X25519): each side derives it from its own
+`join` first agrees on a key with the hub (X25519): each side derives it from its own
 private key and the other's public one, so the key never crosses the network, and the hub admits
 the machine under its name (`hostname`). Before it writes anything, `join` checks that the hub takes
 this machine's events: it sends the hub a signed `webhook.test` event and stops, saying why, when
 the hub isn't reached, a sign-in page is in front of it (a Coder port URL redirects to Coder's
-login), or it refuses the key or the secret. `--code` needs that check, so it can't go with
-`--no-check`. It also stops
-when the hub is on another machine and `--public-url` names `localhost`, which the hub can't reach.
+login), or it refuses the code or the key. It also stops when the hub is on another machine and `--public-url` names `localhost`, which the hub can't reach.
 For these checks it fills in `{ip}` toward the hub, and prints the address.
 
 `join` writes `webhook-url`, `webhook-secret` (the machine's key), `hub-machine`, `webhook-events`
@@ -1867,19 +1830,18 @@ running Tendyard instances, which then no longer follow their conversation for t
 
 `agentapi hub rotate` gives the machine a new key: it asks the hub in the config file, in a request
 signed with the current key, writes the new one and applies it to the running Tendyard instances as
-`join` does. The old key stops working at once. `agentapi hub status` says whether the machine signs
-with a key of its own or the shared secret.
+`join` does. The old key stops working at once. `agentapi hub status` says what the machine signs
+with.
 
 ### The hub's HTTP API
 
 | Endpoint | Description |
 | --- | --- |
-| `POST /hooks` | Tendyard webhook events; signed with the machine's key (or, while the hub accepts it, the shared secret), no session needed. An `insights.batch` is answered `{"enabled"}`, whether the hub took its [insights](#insights), and a `tasks.batch` the same, for its [task cards](#tasks). A `git.repos` replaces what the instance said of its [git repositories](#git-repositories); 404 until the hub knows the instance |
-| `POST /api/machines/enroll` | `{"code", "machine", "public_key"}` trades a join code for a machine key: the hub answers its own `public_key` and the key's `fingerprint`, and both sides derive the key (`agentapi hub join --code`). No session needed; 403 for a code that is unknown, used, expired or for another machine |
+| `POST /hooks` | Tendyard webhook events; signed with the machine's key, no session needed. An `insights.batch` is answered `{"enabled"}`, whether the hub took its [insights](#insights), and a `tasks.batch` the same, for its [task cards](#tasks). A `git.repos` replaces what the instance said of its [git repositories](#git-repositories); 404 until the hub knows the instance |
+| `POST /api/machines/enroll` | `{"code", "machine", "public_key"}` trades a join code for a machine key: the hub answers its own `public_key` and the key's `fingerprint`, and both sides derive the key (`agentapi hub join --code`). No session needed; 401 for a code that is unknown, used, expired or for another machine |
 | `POST /api/machines/rotate` | `{"machine", "public_key"}`, signed with the machine's current key, gives it a new one, as `enroll` answers (`agentapi hub rotate`) |
-| `GET /api/machines` | The [machines](#machines): `{"machines": [{"name", "state", "fingerprint", "issued_at", "revoked_at", "last_used", "usage_reported_at", "can_get_key", "own_key_blocked"}], "shared_secret"}`, `state` `own_key`, `shared_secret` or `revoked`; `shared_secret` is `accepted`, `refused` or `none` (a hub without `--secret`). For a machine on the shared secret, `can_get_key` says the hub can give it its own key now, or `own_key_blocked` why not |
+| `GET /api/machines` | The [machines](#machines): `{"machines": [{"name", "state", "fingerprint", "issued_at", "revoked_at", "last_used", "usage_reported_at"}]}`, `state` `own_key` or `revoked` |
 | `POST /api/machines/join-codes` | `{"machine"}` (or `{}` for any new machine) makes a join code: `{"code", "machine", "expires_at"}`, 201. At most 100 wait to be used |
-| `POST /api/machines/{name}/own-key` | Gives a machine on the shared secret its own key through one of its instances, and answers `{"machine", "fingerprint"}`; 409 with the reason when it can't, 502 when the instance didn't get or confirm the key |
 | `POST /api/machines/{name}/revoke` | Refuses the machine's key from now on; 204, 404 for a machine the hub doesn't have |
 | `GET /api/session` | `{"authenticated": true}` when the request carries the session or the hub token |
 | `POST /api/session` | `{"token": …}` signs in and sets the session cookie |
@@ -1902,7 +1864,7 @@ with a key of its own or the shared secret.
 | `GET /api/logins` | The [login tokens](#login-tokens), without the tokens: `{"logins": [{"id", "name", "agent", "expires_on", "machines": [{"name", "taken_at"}], "updated_at"}]}`. `taken_at` is when a Tendyard on the machine last got it, since the hub started |
 | `POST /api/logins` | `{"name", "agent", "token", "expires_on", "machines"}` keeps a token for `claude` or `codex`; `expires_on` (`YYYY-MM-DD`) may be missing. 400 for an API key, a login file, or a machine without a key of its own; 409 for a machine that has another token of the agent |
 | `PUT /api/logins/{id}`, `DELETE /api/logins/{id}` | Changes it, with the fields of `POST` (without `token` the hub keeps the one it has; the agent can't change), or deletes it |
-| `POST /api/logins/sync` | A Tendyard instance gets its machine's login tokens, sealed as the providers' sync is. Only a request signed with the machine's own key gets any, not one with the shared secret |
+| `POST /api/logins/sync` | A Tendyard instance gets its machine's login tokens, sealed as the providers' sync is. The request is signed with the machine's own key |
 | `GET /api/events` | Server-sent events: `instances` (all of them and `hub_version`, as `GET /api/instances` has them) and `favorites` (as `GET /api/favorites` has them), then `instance` (one changed what the page shows, or its work time moved by a minute; when it was last heard of counts only while it is offline), `removed` (`{"id"}`), `favorites` (all of them, after a change), `backup` (how the [snapshots of the database](#storage-backup-and-downgrade) go: `last`, and `failing_since` and `error` while they fail, at first and after each snapshot; none with `--backup-interval 0`), `limits`, `usage` and `activity` (`{"time"}`: the [usage limits](#usage-limits), the usage history or the launchers' figures, and the [activity](#activity) changed; read them again. At first, then at most every 10 s, 30 s and a minute, and each hour), `insights` (`{"enabled", "time"}`: whether the hub takes [insights](#insights), at first, after the switch moved, and at most every 30 s after new counts), `tasks` (`{"enabled", "time"}`: whether the hub keeps [task cards](#tasks), at first, after the switch moved, and at most every 2 s after a card changed), `logins` (`{"expiring": [{"id", "name", "agent", "expires_on"}]}`: the [login tokens](#login-tokens) with a last day, at first and after each change), `drift` (the [protocol drift](#protocol-drift) the hub kept: `entries`, each with `instance_id`, `kind`, `agent`, `version`, `key`, `count`, `first_seen` and `last_seen`, at first and at most every 30 s after a change) and a `heartbeat` every 15 s. A browser that stops reading the stream for 30 s loses it |
 | `GET /api/github` | The hub's GitHub App, if any (`slug`, `owner`, `owner_type` `User` or `Organization` when the hub knows it, `html_url`, `settings_url`, `install_url`), and where it is installed (`installations`: `account`, `account_type`, `repository_selection` `all` or `selected`, `avatar_url`, `settings_url`); `DELETE` forgets the app, which stays on GitHub |
 | `GET /api/github/repos` | The repositories the app can see, the latest pushed to or changed first (`pushed_at`, `updated_at`) |
@@ -1932,9 +1894,9 @@ with a key of its own or the shared secret.
 | `PUT /api/tasks/settings` | `{"enabled"}` has the hub keep new cards or not, `{"agents"}` lets [agents look them up](#agents-look-tasks-up) or not; one left out stays as it is. Answers `{"enabled", "agents", "time"}` |
 | `GET /api/tasks/similar?text=` | For each instance that worked on something like `text`, its [task](#tasks) most like it: `{"tasks": [{"id", "instance", "prompt", "score"}]}`, `score` the share of the text's words it has, the rare ones counting more, from 0 to 1, and a quarter more for a task you accepted; the most like it first, without those to redo or abandoned |
 | `GET /api/repos` | The [git repositories](#git-repositories) of the machines, the last used first: `{"repos": [{"name", "host", "path", "branch", "used_at", "machine", "instances"}]}`, `instances` the IDs of those that have it |
-| `POST /api/agents/query` | What [`agentapi mcp`](cli.md#agentapi-mcp) asks: `{"machine", "tool"}` with `tool` `search_tasks` (`query`, `status`, `offset`), `get_task` (`id`) or `list_agents` (`repo`), signed with the machine's own key, no session needed. Answers the cards, a card or `{"agents"}`; 401 for a wrong signature, 403 for the shared secret or while agents may not look tasks up, 410 for a deleted card |
+| `POST /api/agents/query` | What [`agentapi mcp`](cli.md#agentapi-mcp) asks: `{"machine", "tool"}` with `tool` `search_tasks` (`query`, `status`, `offset`), `get_task` (`id`) or `list_agents` (`repo`), signed with the machine's own key, no session needed. Answers the cards, a card or `{"agents"}`; 401 for a wrong signature, 403 while agents may not look tasks up, 410 for a deleted card |
 | `GET /api/usage/machines` | What each machine's usage reporter last sent ([Spend](#spend)): `{"machines": [{"machine", "reported_at", "scopes": [{"scope", "agent", "directory", "outside", "day_usd", "week_usd", "day_tokens", "week_tokens"}, …]}, …]}`, the scopes with spend or tokens in the last 7 days from reports of the last 15 minutes; `outside` is a scope no Tendyard instance ever reported |
-| `POST /api/usage/report` | A machine's usage report, signed with its own key (not the shared secret), no session needed: `{"machine", "scopes": [{"scope", "agent", "directory", "day_usd", "week_usd", "day_tokens", "week_tokens", "hours", "days"}, …]}`, `hours` as the summaries' `spend.hours` (48 of them), `days` as `GET /spend/history`'s. A scope's `days` come with `days_from` when the hub asked with `from`. Answers `{"backfill": [{"scope", "from", "before"}, …], "refused": [scope, …]}`: the scopes whose days before `before` the hub wants (with `from`, those of the hours from it: hours it missed), and those it has of another machine. 401 for a signature not of the machine named, 403 for the shared secret, 409 for a copy |
+| `POST /api/usage/report` | A machine's usage report, signed with its own key, no session needed: `{"machine", "scopes": [{"scope", "agent", "directory", "day_usd", "week_usd", "day_tokens", "week_tokens", "hours", "days"}, …]}`, `hours` as the summaries' `spend.hours` (48 of them), `days` as `GET /spend/history`'s. A scope's `days` come with `days_from` when the hub asked with `from`. Answers `{"backfill": [{"scope", "from", "before"}, …], "refused": [scope, …]}`: the scopes whose days before `before` the hub wants (with `from`, those of the hours from it: hours it missed), and those it has of another machine. 401 for a signature not of the machine named, 409 for a copy |
 | `GET /api/push` | The hub's [push](#push) key, which a browser subscribes with: `{"public_key"}` (VAPID, base64url) |
 | `PUT /api/push/subscription` | `{"endpoint", "keys": {"p256dh", "auth"}, "label", "enable"}` (a browser's `PushSubscription.toJSON()`, what the device is, and `enable` when push is being turned on there) adds the browser to the devices the hub pushes to, or renews it, keeping its settings, and answers the device as `GET /api/push/devices` lists it. The endpoint is https, at a browser's push service (or `--push-service-hosts`), else 400. A device removed with `DELETE /api/push/devices/{id}` is 410 unless `enable` is true. With the session cookie, the device stays until that session ends; the page sends it again on each load. At most 50: a new one past them replaces the oldest |
 | `GET /api/push/devices` | The devices the hub pushes to, without their endpoints and keys: `{"devices": [{"id", "label", "created_at", "renewed_at", "expires_at", "last_sent_at", "last_error", "last_error_at", "finished", "groups", "pinned", "quiet_hours"}]}`. `id` is the start of the endpoint's SHA-256 in hex; `quiet_hours` is `{"start", "end", "time_zone"}` (`HH:MM`, an IANA zone), missing for none |
@@ -1942,7 +1904,7 @@ with a key of its own or the shared secret.
 | `DELETE /api/push/devices/{id}` | Stops pushing to a device, and refuses its page's renewals until push is turned on there again (`enable`); 204, 404 for a device it doesn't have |
 | `DELETE /api/push/subscription` | `{"endpoint"}` stops pushing to that browser; 204 |
 | `POST /api/push/test` | `{"endpoint"}` pushes a test notification to that browser, and answers 204 once its push service took it; 404 for a browser the hub doesn't push to, 410 when the push service ended the subscription (the hub forgets it), 502 for another refusal |
-| `GET /api/join` | Where machines join the hub: `urls`, each a webhook URL (`url`) with the interface of its address (`interface`; none for `--bind`'s), in the order the startup log has them; and the shared secret (`secret`, with `secret_shown: true`) only on a hub with a token that still accepts it |
+| `GET /api/join` | Where machines join the hub: `urls`, each a webhook URL (`url`) with the interface of its address (`interface`; none for `--bind`'s), in the order the startup log has them |
 | `/i/{id}/…` | The instance's own API and chat, through the hub; the page updates an instance with `POST /i/{id}/update` and cancels with `DELETE`, and updates its agent CLI with `POST /i/{id}/agent/update` and cancels with `DELETE` ([the agent CLI](api.md#updating-the-agent-cli)). The summary in `GET /api/instances` has each one's `agent_cli`: the CLI's version, whether it is updatable, and how far an update is |
 
 Browser API routes need the session cookie or `Authorization: Bearer <hub token>`;

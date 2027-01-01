@@ -246,6 +246,8 @@ Issues 頁也列出這些 repo 的 open issue。在其中一個按 **Hand out**�
   遷移前會先複製一份（[儲存、備份與降版](hub.zh-TW.md#儲存備份與降版)）。還在執行的 issue job 在
   `agentapi host` 更新後會繼續執行，但不再有程式監看或停止它們：請先讓它們做完，或自己停掉。hub 的
   `AGENTAPI_HUB_DISPATCH_TOKEN`，以及呼叫它的 workflow 與 runner，都可以移除。
+  hub 的服務設定裡若有 `--dispatch-token`、`--allow-loopback-launchers` 或 `--github-app-file` 也要拿掉：
+  從 8.0 起，帶著它們的 hub 無法啟動。
 
 <a id="架設問題"></a>
 
@@ -259,6 +261,6 @@ Issues 頁也列出這些 repo 的 open issue。在其中一個按 **Hand out**�
 | hub 的 Versions 卡片要求一次性設定 | 執行檔所在的目錄使用者無法寫入 | 移到 `~/.local/bin`（[從 hub 更新](hub.zh-TW.md#從-hub-更新)） |
 | `agentapi update` 因 GitHub 的 rate limit 失敗 | 多台主機共用一個對外 IP | 等一小時，或用 `gh release download` 下載 release，再對照 `checksums.txt` 檢查 |
 | Issues 頁沒有列出 repo | App 沒有安裝在任何 repo，或沒有安裝在那一個 | 打開 hub 設定的 GitHub 分頁，把 App 裝到那個 repo |
-| 主機沒有顯示 **usage reported** | 用量回報程式沒有執行，或主機還在用共用 secret 簽章 | 在那台主機執行 `agentapi host status`；讓它[改用自己的金鑰](hub.zh-TW.md#讓主機改用自己的金鑰) |
+| 主機沒有顯示 **usage reported** | 用量回報程式沒有執行，或主機在 hub 上沒有金鑰 | 在那台主機執行 `agentapi host status`；用加入碼[重新加入](hub.zh-TW.md#讓主機改用自己的金鑰) |
 
 hub 開始運作之後的問題，見[先依錯誤現象找原因，再調整設定](hub.zh-TW.md#疑難排解)。

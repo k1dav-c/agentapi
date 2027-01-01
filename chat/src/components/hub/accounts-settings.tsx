@@ -266,8 +266,7 @@ function LoginForm({
   };
   const taken = new Map(others.filter((each) => each.agent === agent).flatMap((each) => each.machines.map((machine) => [machine.name, each.name] as const)));
   const known = (machines ?? []).filter((machine) => machine.state !== "revoked");
-  const why = (machine: MachineStatus) =>
-    machine.state !== "own_key" ? "signs with the shared secret: join it again with a join code" : taken.has(machine.name) ? `gets ${taken.get(machine.name)}` : undefined;
+  const why = (machine: MachineStatus) => (taken.has(machine.name) ? `gets ${taken.get(machine.name)}` : undefined);
   const free = known.filter((machine) => !why(machine));
   const all = free.length > 0 && free.every((machine) => picked.has(machine.name));
   const ready = name.trim() !== "" && (!!login || token.trim() !== "") && !saving;

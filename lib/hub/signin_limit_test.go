@@ -22,7 +22,7 @@ import (
 func TestHubLimitsWrongTokens(t *testing.T) {
 	clock := quartz.NewMock(t)
 	clock.Set(time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC))
-	h, err := New(Config{Token: "t", Secret: "s", Clock: clock})
+	h, err := New(Config{Token: "t", Clock: clock})
 	require.NoError(t, err)
 	srv := httptest.NewServer(h.Handler())
 	defer srv.Close()
@@ -66,7 +66,7 @@ func TestHubLimitsWrongTokens(t *testing.T) {
 func TestHubLimitsWrongBearerTokens(t *testing.T) {
 	clock := quartz.NewMock(t)
 	clock.Set(time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC))
-	h, err := New(Config{Token: "t", Secret: "s", Clock: clock})
+	h, err := New(Config{Token: "t", Clock: clock})
 	require.NoError(t, err)
 	handler := h.Handler()
 	send := func(remote, bearer string) *httptest.ResponseRecorder {

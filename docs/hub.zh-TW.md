@@ -86,8 +86,7 @@ openssl rand -hex 32   # HUB_TOKEN：登入用
 實例可以共用一個；手動加入的實例也可以各有各的。
 
 每台主機加入時會用 hub 頁面上的加入碼取得自己的金鑰（步驟 3），所以 hub 不需要自己的 secret。
-6.1 之前架設的 hub 在每台主機上都有同一個共用 secret（`HUB_SECRET`、`--secret`）；
-[讓主機改用自己的金鑰](#讓主機改用自己的金鑰)說明怎麼淘汰它。
+6.1 之前架設的 hub 有一個所有主機共用的 secret；[讓主機改用自己的金鑰](#讓主機改用自己的金鑰)說明該怎麼處理。
 
 <a id="2-執行-hub"></a>
 
@@ -327,7 +326,7 @@ hub 也會忘掉它們說過的內容。hub 和實例都要是 Tendyard 6.8 以�
 
 這些卡片跟著 hub 的串流更新，不靠計時器：用量上限、用量或活動有變動時，hub 會通知頁面（分別最多每 10 秒、
 30 秒和一分鐘一次，另外每小時一次，以便換日），顯示它們的卡片就會重新讀取。背景分頁中的頁面會在你回到
-它時才讀取。6.2 之前的 hub 不會通知，卡片就和以前一樣定時讀取。
+它時才讀取。
 
 ### 用量上限
 
@@ -947,23 +946,19 @@ hub 無法從 token 看出期限，所以要填入它有效的最後一天。到
 取消選取主機或刪除這一項，hub 就停止派送。已經在用它的 agent 會用到重新啟動為止，token 本身也仍然有效：
 如果外洩了，請到 Anthropic 或 OpenAI 撤銷。
 
-只有[擁有自己金鑰](#主機)的主機可以選，因為任何一台有共用密鑰的主機都能冒用別台的名義來要。撤銷主機的金鑰時，
+只有[擁有自己金鑰](#主機)的主機可以選。撤銷主機的金鑰時，
 也會收回它的 token。token 和[供應商](#模型供應商)一樣，以主機的金鑰加密後才在網路上傳送，hub 的頁面和 API 也不會
 再顯示它。和供應商的金鑰不同，使用它的 agent 讀得到它：只選你放心把帳號交給那上面 agent 的主機。
 
 ### 主機
 
-![Hub settings 的 Machines 分頁：hub 仍接受共用密鑰，有一台主機在用；兩台主機有自己的金鑰，其中一台有回報用量，一台仍用共用密鑰，有 Give own key 按鈕，一台已撤銷](screenshots/hub-settings-machines.png)
+![Hub settings 的 Machines 分頁：三台主機有自己的金鑰，其中一台有回報用量，一台已撤銷，每台都有 Join code 按鈕](screenshots/hub-settings-machines.png)
 
 hub 設定裡的 **Machines** 列出每台加入的主機：**Own key**（附金鑰的指紋、核發時間，以及主機最後一次用它
-簽章的時間）、**Shared secret**（過去一天內用 6.1 之前架設的 hub 的共用 secret 送來請求的主機）或
-**Revoked**。最上面一行說明 hub 是否仍接受共用 secret，以及有幾台主機還在用。
+簽章的時間）或 **Revoked**。
 
-- **Give own key** 讓主機從共用 secret 改用自己的金鑰，不必登入那台主機；**Give N machines their own key**
-  一次處理所有可以換的主機。上面的實例和用量回報程式不會中斷，幾秒內就改用新金鑰簽章。不能這樣換的主機會顯示原因
-  （見[讓主機改用自己的金鑰](#讓主機改用自己的金鑰)）。
-- **New join code** 產生一組加入碼，給還沒加入的主機，或還在用共用 secret 的主機。加入碼只能用一次，
-  一小時內有效。主機那一列的 **Join code** 產生只限那台主機使用的加入碼，例如主機重新架設後要給它新的金鑰。
+- **New join code** 產生一組加入碼，給還沒加入的主機。加入碼只能用一次，一小時內有效。
+  主機那一列的 **Join code** 產生只限那台主機使用的加入碼，例如主機重新架設後要給它新的金鑰。
 - **Revoke…** 會再確認一次，然後立刻拒絕那台主機的金鑰：它的事件、供應商同步和用量回報。
   hub 會繼續追蹤已經在讀的實例；要停止就把它們移除。替那台主機產生的加入碼可以讓它換一把新金鑰重新加入。
 
@@ -971,7 +966,7 @@ hub 設定裡的 **Machines** 列出每台加入的主機：**Own key**（附金
 一樣把新金鑰套用到執行中的 Tendyard，用量回報程式則從設定檔讀取。
 
 有回報用量的主機，會顯示最後一次回報的時間（**usage reported**）。hub 只接受用這台主機自己的
-金鑰簽章的回報，不接受共用密鑰。
+金鑰簽章的回報。
 
 ### GitHub 設定
 
@@ -1150,7 +1145,7 @@ agent 可以自己搜尋任務卡片，所以你可以直接說「照上週在 b
 
 3. 重新啟動 agent。
 
-主機以[自己的金鑰](#主機)查詢：仍以共用 secret 簽章的主機會被拒絕，要[重新加入](#讓主機改用自己的金鑰)才行。刪除的卡片
+主機以[自己的金鑰](#主機)查詢。刪除的卡片
 查不到；關掉開關，所有主機會立刻停用。查到的內容是使用者和 agent 寫的文字，server 會告訴 agent 把它當成資料，不要當成
 指令；但和 agent 讀到的任何文字一樣，仍有可能誤導它。
 
@@ -1306,7 +1301,6 @@ agent 要重新啟動一次。Tendyard 自己的聊天介面也有針對它所�
 | --- | --- | --- |
 | hub token（`--token`） | 你和 hub | 讓瀏覽器登入 hub |
 | 主機金鑰（`agentapi hub join --code`） | hub 和那台主機的設定檔 | 為這台主機的事件、供應商同步和用量回報簽章，只有你的主機能新增實例，而且只能以自己的名義；可取得[模型供應商](#模型供應商)和它們的金鑰，以及選給它的[登入憑證](#登入憑證) |
-| 共用 secret（`--secret`，已淘汰） | hub，以及加入 6.1 之前架設的 hub 的每台主機的設定檔 | 替沒有自己金鑰的主機簽章，直到 hub 以 `--refuse-shared-secret` 執行（見[讓主機改用自己的金鑰](#讓主機改用自己的金鑰)） |
 | 實例 token（`--instance-token`，或手動加入時各自的） | hub 和各實例 | 讓 hub 呼叫 Tendyard；瀏覽器永遠拿不到 |
 
 - hub 只接受具備有效 `X-AgentAPI-Signature-256`（`<timestamp>.<body>` 的 HMAC-SHA256）、
@@ -1332,8 +1326,6 @@ agent 要重新啟動一次。Tendyard 自己的聊天介面也有針對它所�
   再把你送給那個實例的訊息和核准也送過去。只讓你願意交出實例 token 的主機加入；網址絕不能變的實例，
   請手動加入。被人拿走的金鑰可以撤銷（見[主機](#主機)）；讓 agent 以獨立的使用者或在沙箱裡執行，
   就拿不到金鑰（見[設計的限制](specs/machine-credentials.md#6-limits)）。
-- hub 仍接受共用 secret 時，沒有自己金鑰的主機仍然可以冒充任何同樣沒有金鑰的主機。請讓每台主機都改用
-  自己的金鑰，再拒絕共用 secret。
 - 實例的事件寫明 hub 要把它的 token 送去的網址，已登入的使用者手動加入的網址也是。所以 hub 只連到其他
   主機的位址，每次請求前和每次連線都檢查，也不跟隨重新導向：絕不連到雲端 metadata 這類 link-local
   位址、`0.0.0.0`，也不連自己的 loopback，除非設了 `--allow-loopback-instances`（見[實例位址](#instance-addresses)）。
@@ -1362,8 +1354,7 @@ agent 要重新啟動一次。Tendyard 自己的聊天介面也有針對它所�
 - 登入 hub 的人能做的事，等同各實例允許的事：送任務、回覆核准、使用終端機，以及更新主機允許
   更新的 Tendyard；也能以 hub 的 GitHub App 身分，在它安裝的每個 repo 開 issue 和留言。hub token 只給你也願意給實例 token 的人。
 - 登入的人可以產生讓主機加入的加入碼（見[主機](#主機)和[新增對話框](#從頁面讓主機加入)），也可以
-  撤銷主機。用 `--no-token` 時，連得到 hub 的人都可以。仍接受共用 secret 的 hub 也會把它送給登入的人
-  （`GET /api/join`），用 `--no-token` 時例外。
+  撤銷主機。用 `--no-token` 時，連得到 hub 的人都可以。
 - hub 要求更新時，Tendyard 只會安裝最新的正式版，並用該版的 `checksums.txt` 驗證：hub 無法指定版本
   或網址。Tendyard 從不執行 `sudo`，主機沒有允許（`allow-update: true`）時也不會更新。
 - 用 `--no-token` 時，連得到 hub port 的人都算已登入：hub 一定要放在另一層登入後面，不能開在公開
@@ -1378,32 +1369,24 @@ agent 要重新啟動一次。Tendyard 自己的聊天介面也有針對它所�
 
 ### 讓主機改用自己的金鑰
 
-6.1 之前架設的 hub 有一個每台主機都用來簽章的 secret（`--secret`）。沒有自己金鑰的主機送來時，hub
-仍然接受，並對每台主機最多每小時記一次 "A machine signs with the hub's shared secret"；不會有東西停擺。
-要讓主機改用自己的金鑰：
+6.1 之前架設的 hub 有一個每台主機都用來簽章的 secret（`--secret`）。從 8.0 起，hub 只接受主機以自己的金鑰
+簽章的請求，沒有金鑰的主機一律拒絕。
 
-1. 先更新 hub，再更新每台主機的 Tendyard（`agentapi update`，或[從 hub 更新](#從-hub-更新)），
-   有裝[用量回報程式](#agentapi-host)的也要更新它（`agentapi host install --now`）。6.1 之前的 Tendyard 在主機金鑰改變後，到重新啟動前都拿不到
-   hub 的供應商；6.1 之前的 `agentapi host` 只在啟動時讀取金鑰。
-2. 在 hub 設定的 [**Machines**](#主機) 按 **Give N machines their own key**，或先在其中一台按
-   **Give own key** 試試。hub 會請那台主機上的一個實例取得金鑰並寫進設定檔，其他實例和用量回報程式再從設定檔讀取。
-   金鑰不會在網路上傳送。
+把 hub 更新到 8.0 之前，先打開 hub 設定的 [**Machines**](#主機)，確認每台主機都顯示 **Own key**；還沒有的，
+6.11 到 7.1 的 hub 可以在那裡發給它們（**Give own key**）。
 
-   遇到以下情況，hub 會拒絕並說明原因：主機沒有連線中的實例、有實例早於 6.11、
-   實例讀取不同的設定檔、有實例的 secret 來自 `--webhook-secret` 或 `AGENTAPI_WEBHOOK_SECRET`，或實例位在
-   不同的位址，因為任何有共用 secret 的人都能以別台主機的名義回報。換金鑰前，先確認清單上的每台主機你都認得。
-3. 無法從 hub 換金鑰的主機，在上面用當初加入時的旗標再執行一次 `agentapi hub join`，但用加入碼取代 `--secret`：
+更新之後，hub 會把拒絕的請求寫進 log，每分鐘最多一行，並附上主機名稱（`the machine <name> has no key on the hub`）。在那台主機上，
+用當初加入時的旗標和加入碼再執行一次 `agentapi hub join`：
 
-   ```bash
-   read -rs AGENTAPI_HUB_JOIN_CODE && export AGENTAPI_HUB_JOIN_CODE
-   agentapi hub join http://<hub>:3290/hooks --public-url 'http://{ip}:{port}'
-   ```
+```bash
+read -rs AGENTAPI_HUB_JOIN_CODE && export AGENTAPI_HUB_JOIN_CODE
+agentapi hub join http://<hub>:3290/hooks --public-url 'http://{ip}:{port}'
+```
 
-   `join` 會把金鑰套用到執行中的 Tendyard。改不了的那些會繼續用共用 secret，直到重新啟動；
-   `agentapi hub status` 會列出它們。
-4. 觀察 **Machines** 一天：每台主機都顯示 **Own key**，沒有 **Shared secret**。
-5. 以 `--refuse-shared-secret`（或 `AGENTAPI_HUB_REFUSE_SHARED_SECRET=1`）啟動 hub，並把
-   `AGENTAPI_HUB_SECRET` 從它的環境移除。之後還在用 secret 的主機會停止回報，直到用加入碼加入。
+`join` 會把金鑰套用到執行中的 Tendyard。改不了的那些，重新啟動時會從設定檔讀取金鑰。
+
+hub 仍然可以帶著 `--secret` 和 `--refuse-shared-secret` 啟動，但它們已經沒有作用。請從它的指令移除，也把
+`AGENTAPI_HUB_SECRET` 和 `AGENTAPI_HUB_REFUSE_SHARED_SECRET` 從它的環境移除。
 
 <a id="疑難排解"></a>
 
@@ -1416,10 +1399,10 @@ agent 要重新啟動一次。Tendyard 自己的聊天介面也有針對它所�
 | `join` 說 hub 在另一台主機上 | `--public-url` 寫的是 `localhost` | 改成 hub 連得到這台主機的位址 |
 | `join` 說加入碼不存在、已用過或已過期 | 加入碼只能用一次、一小時內有效，替某台主機產生的只能在那台用 | 重新產生一組：新增對話框，或[主機](#主機)裡的 **New join code** |
 | 某台主機停止回報；hub 的 log 有「Refused a request with an invalid or missing signature …」，原因是 `the machine <name> is revoked on the hub` | 它的金鑰已被撤銷 | 用替它產生的加入碼重新加入 |
-| 實例一直沒出現；hub 的 log 有「Refused a request with an invalid or missing signature …」，原因是 `… which refuses its shared secret` | 主機仍以共用 secret 簽章，而 hub 以 `--refuse-shared-secret` 執行 | 用加入碼讓它加入（見[讓主機改用自己的金鑰](#讓主機改用自己的金鑰)） |
+| 實例一直沒出現；hub 的 log 有「Refused a request with an invalid or missing signature …」，原因是 `the machine <name> has no key on the hub` | 主機沒有加入過這個 hub，或是在 6.1 之前以所有主機共用的 secret 加入 | 用加入碼讓它加入（見[讓主機改用自己的金鑰](#讓主機改用自己的金鑰)） |
 | hub 的 log 有「Refused a request with an invalid or missing signature …」，原因是 `an event for the instance … of the machine … came from the machine …` | 事件寫的實例，hub 知道它在別台主機上，例如實例移到名稱不同的主機之後 | 移除那個實例，讓它下一次 heartbeat 重新加入 |
 | 新增對話框沒有列出主機所在網路的位址 | hub 只綁一個位址（`--bind`），或主機透過 hub 那台主機本身沒有的位址連到它（NAT、port forwarding） | 改用主機連到 hub 的位址，加上 `/hooks` |
-| 實例一直沒出現；hub 的 log 有「Refused a request with an invalid or missing signature …」（每分鐘最多記一次，附 `reason`，`refused_since_last_logged` 是中間拒絕的次數） | 主機的金鑰不是 hub 為它保存的那把（另一個 hub 的，或 Tendyard 啟動後才輪替過），共用 secret 不同，或兩邊時鐘差超過 10 分鐘 | 用加入碼重新執行 `agentapi hub join`；檢查時鐘 |
+| 實例一直沒出現；hub 的 log 有「Refused a request with an invalid or missing signature …」（每分鐘最多記一次，附 `reason`，`refused_since_last_logged` 是中間拒絕的次數） | 主機的金鑰不是 hub 為它保存的那把（另一個 hub 的，或 Tendyard 啟動後才輪替過），或兩邊時鐘差超過 10 分鐘 | 用加入碼重新執行 `agentapi hub join`；檢查時鐘 |
 | 實例一直沒出現；`agentapi hub status` 顯示沒有 hub | `join` 寫入的設定檔，不是 Tendyard 讀的那個 | 用同一個使用者，或兩邊傳同一個 `--config` |
 | Unreachable：`400 Bad Request` | Tendyard 拒絕以 VPN 名稱作為 `Host` | 在 `--allowed-hosts` 允許它（步驟 3） |
 | Unreachable：`needs an API token` | Tendyard 以 `--api-token` 執行，hub 給的 token 不同 | 給 hub `--instance-token`，或加入時輸入 token |
@@ -1464,18 +1447,14 @@ Tendyard 的 log 會記下傳送失敗的 webhook。
 | --- | --- | --- |
 | `--token` | `AGENTAPI_HUB_TOKEN` | 瀏覽器登入用的 token；除非用 `--no-token`，否則必填 |
 | `--no-token` | `false` | 不需登入：連得到 hub 的人都能進入（只用在另一層登入後面） |
-| `--secret` | `AGENTAPI_HUB_SECRET` | 已淘汰：6.1 之前架設的 hub 的共用 secret，沒有自己金鑰的主機用它簽章；主機現在改用加入碼加入（見[讓主機改用自己的金鑰](#讓主機改用自己的金鑰)） |
-| `--refuse-shared-secret` | `AGENTAPI_HUB_REFUSE_SHARED_SECRET`，否則 `false` | 拒絕所有主機的共用 secret：只有擁有自己金鑰的主機能回報 |
+| `--secret`、`--refuse-shared-secret` | | 已棄用：8.0 起 hub 只接受主機自己的金鑰，這兩個旗標沒有作用（見[讓主機改用自己的金鑰](#讓主機改用自己的金鑰)） |
 | `--instance-token` | `AGENTAPI_HUB_INSTANCE_TOKEN`，否則 `AGENTAPI_API_TOKEN` | 送給 Tendyard 的 API token |
 | `--state` | `~/.agentapi/hub/instances.json` | hub 的狀態：資料庫在它旁邊、以它命名（`instances.json` 是 `hub.db`，`<name>.json` 是 `<name>.db`）（見[儲存、備份與降版](#儲存備份與降版)） |
 | `--port` | `3290` | 監聽的 port |
 | `--bind` | 所有介面 | 監聽的位址，例如 VPN 位址 |
 | `--allowed-hosts` | 任何名稱 | 瀏覽器開啟 hub 用的名稱，IP 位址和 `localhost` 以外（以逗號分隔，`*` 表示任何名稱）；實例的事件不受限制 |
 | `--log-level` | `AGENTAPI_HUB_LOG_LEVEL`，否則 `info` | 記錄的最低層級：`debug`、`info`、`warn` 或 `error` |
-| `--dispatch-token` | | 已棄用：7.0 移除了 issue 派工，這個旗標從此沒有作用；啟動指令裡有它仍可啟動 |
-| `--github-app-file` | `--state` 旁的 `github-app.json` | 已棄用：5.17 之前的 hub 的 GitHub App 檔案，還沒有資料庫的 hub 看到它就不啟動；`/github/connect` 註冊的 app 存在資料庫裡 |
 | `--push-service-hosts` | 瀏覽器的推播服務 | 除了 Google、Apple、Mozilla 和 Microsoft 的推播服務，hub 還會送[推播](#推播)到的主機：主機名稱，或以 `.domain` 表示它的子網域（以逗號分隔） |
-| `--allow-loopback-launchers` | `false` | 已棄用：7.0 起 hub 不再呼叫 launcher，這個旗標沒有作用 |
 | `--backup-interval` | `24h` | hub 除了啟動時和 schema 遷移前之外，多久做一次資料庫快照；`0` 表示不做（見[儲存、備份與降版](#儲存備份與降版)） |
 | `--backup-dir` | 資料庫旁的 `backups` | 快照存放的位置 |
 | `--backup-keep-days` | `7` | 保留的快照：最近這幾天（UTC）每天最新的一份 |
@@ -1539,22 +1518,19 @@ agentapi host status
 
 | 旗標 | 預設值 | 說明 |
 | --- | --- | --- |
-| `--code` | `AGENTAPI_HUB_JOIN_CODE` | hub 頁面上的加入碼，`join` 用它換取這台主機自己的金鑰（見[主機](#主機)） |
-| `--secret` | `AGENTAPI_HUB_SECRET` | 已淘汰：6.1 之前架設的 hub 的共用 secret，用來取代 `--code` |
+| `--code` | `AGENTAPI_HUB_JOIN_CODE` | 必填：hub 頁面上的加入碼，`join` 用它換取這台主機自己的金鑰（見[主機](#主機)） |
 | `--public-url` | | hub 連回 Tendyard 的網址，例如 `http://{ip}:{port}`；`{port}` 和 `{hostname}` 會填入，`{ip}` 則是這台主機通往 hub 那條路由上的 IPv4 位址，每個實例執行期間會重新查詢 |
 | `--events` | `instance.*` | 送給 hub 的事件；hub 只需要這些 |
 | `--api-token` | `AGENTAPI_API_TOKEN` | 給需要 token 的執行中 Tendyard |
 | `--config` | `~/.agentapi/config.yaml` | 要寫入的設定檔 |
 | `--registry-dir` | `~/.agentapi/instances` | 執行中 Tendyard 的登記目錄 |
-| `--no-check` | `false` | 不檢查 hub 是否收得到事件就加入（用於還沒啟動的 hub） |
 | `--allow-update` | `false` | 讓 hub 可以更新這台主機的 Tendyard（在設定檔寫入 `allow-update: true`）；見[從 hub 更新](#從-hub-更新) |
 
-有 `--code` 時，`join` 先和 hub 協議出一把金鑰（X25519）：兩端各自用自己的私鑰和對方的公鑰推導出來，
+`join` 先和 hub 協議出一把金鑰（X25519）：兩端各自用自己的私鑰和對方的公鑰推導出來，
 金鑰不會在網路上傳送，hub 也以主機名稱（`hostname`）讓這台主機加入。`join` 在寫入任何東西之前，會先確認
 hub 收得到這台主機的事件：它送給 hub 一個有簽章的 `webhook.test` 事件。hub 連不到、前面有登入頁（Coder 的
-port 網址會導向 Coder 登入），或 hub 拒絕了金鑰或 secret 時，它會停下來並說明原因。`--code` 需要這項
-檢查，所以不能和 `--no-check` 一起用。hub 在另一台主機上、`--public-url` 卻寫 `localhost`（hub 連不到）
-時，它也會停下來。做這些檢查時，它會以通往 hub 的路由填入 `{ip}`，並印出這個位址。
+port 網址會導向 Coder 登入），或 hub 拒絕了加入碼或金鑰時，它會停下來並說明原因。
+hub 在另一台主機上、`--public-url` 卻寫 `localhost`（hub 連不到）時，它也會停下來。做這些檢查時，它會以通往 hub 的路由填入 `{ip}`，並印出這個位址。
 
 `join` 把 `webhook-url`、`webhook-secret`（主機的金鑰）、`hub-machine`、`webhook-events` 和 `public-url` 寫進設定檔，並用
 `PUT /webhook` 套用到執行中的實例，保留各自的逾時和重試次數。設定檔保留 `{ip}`，執行中的
@@ -1570,19 +1546,17 @@ Tendyard 也拿到原樣的 `{ip}`，由它們自己填入。`join` 透過登記
 `instance.*`：它會改寫設定檔，也會套用到執行中的實例，它們從此不必為 webhook 追蹤對話。
 
 `agentapi hub rotate` 替主機換一把新金鑰：它以目前的金鑰簽章，向設定檔裡的 hub 要新的金鑰，寫入後像
-`join` 一樣套用到執行中的 Tendyard。舊的金鑰立刻失效。`agentapi hub status` 會說明主機是用自己的金鑰
-還是共用 secret 簽章。
+`join` 一樣套用到執行中的 Tendyard。舊的金鑰立刻失效。`agentapi hub status` 會說明主機用什麼簽章。
 
 ### hub 的 HTTP API
 
 | 端點 | 說明 |
 | --- | --- |
-| `POST /hooks` | Tendyard 的 webhook 事件；以主機的金鑰簽章（hub 仍接受時，也可以用共用 secret），不需要登入。`insights.batch` 的回應是 `{"enabled"}`，表示 hub 有沒有收下它的[使用情形](#使用情形)；`tasks.batch` 也一樣，表示有沒有收下[任務卡片](#任務)。`git.repos` 會取代這個實例之前回報的 [git repo](#git-repo)；hub 還不認識這個實例時回 404 |
-| `POST /api/machines/enroll` | `{"code", "machine", "public_key"}` 用加入碼換取主機金鑰：hub 回應自己的 `public_key` 和金鑰的 `fingerprint`，兩端各自推導出金鑰（`agentapi hub join --code`）。不需要登入；加入碼不存在、已用過、已過期或屬於別台主機時回 403 |
+| `POST /hooks` | Tendyard 的 webhook 事件；以主機的金鑰簽章，不需要登入。`insights.batch` 的回應是 `{"enabled"}`，表示 hub 有沒有收下它的[使用情形](#使用情形)；`tasks.batch` 也一樣，表示有沒有收下[任務卡片](#任務)。`git.repos` 會取代這個實例之前回報的 [git repo](#git-repo)；hub 還不認識這個實例時回 404 |
+| `POST /api/machines/enroll` | `{"code", "machine", "public_key"}` 用加入碼換取主機金鑰：hub 回應自己的 `public_key` 和金鑰的 `fingerprint`，兩端各自推導出金鑰（`agentapi hub join --code`）。不需要登入；加入碼不存在、已用過、已過期或屬於別台主機時回 401 |
 | `POST /api/machines/rotate` | `{"machine", "public_key"}`，以主機目前的金鑰簽章，換一把新的，回應和 `enroll` 相同（`agentapi hub rotate`） |
-| `GET /api/machines` | [主機](#主機)：`{"machines": [{"name", "state", "fingerprint", "issued_at", "revoked_at", "last_used", "usage_reported_at", "can_get_key", "own_key_blocked"}], "shared_secret"}`，`state` 是 `own_key`、`shared_secret` 或 `revoked`；`shared_secret` 是 `accepted`、`refused` 或 `none`（沒有 `--secret` 的 hub）。還在用共用 secret 的主機，`can_get_key` 表示 hub 現在就能給它自己的金鑰，否則 `own_key_blocked` 說明原因 |
+| `GET /api/machines` | [主機](#主機)：`{"machines": [{"name", "state", "fingerprint", "issued_at", "revoked_at", "last_used", "usage_reported_at"}]}`，`state` 是 `own_key` 或 `revoked` |
 | `POST /api/machines/join-codes` | `{"machine"}`（或 `{}`，給任何新主機）產生加入碼：`{"code", "machine", "expires_at"}`，201。最多 100 組等待使用 |
-| `POST /api/machines/{name}/own-key` | 透過主機上的一個實例，讓還在用共用 secret 的主機換成自己的金鑰，回應 `{"machine", "fingerprint"}`；不能換時回 409 並附原因，實例沒拿到或沒確認金鑰時回 502 |
 | `POST /api/machines/{name}/revoke` | 從此拒絕這台主機的金鑰；204，hub 沒有這台主機時 404 |
 | `GET /api/session` | 請求帶有 session 或 hub token 時回傳 `{"authenticated": true}` |
 | `POST /api/session` | `{"token": …}` 登入並設定 session cookie |
@@ -1605,7 +1579,7 @@ Tendyard 也拿到原樣的 `{ip}`，由它們自己填入。`join` 透過登記
 | `GET /api/logins` | [登入憑證](#登入憑證)，不含 token：`{"logins": [{"id", "name", "agent", "expires_on", "machines": [{"name", "taken_at"}], "updated_at"}]}`。`taken_at` 是 hub 啟動後，那台主機上的 Tendyard 最後一次取得的時間 |
 | `POST /api/logins` | `{"name", "agent", "token", "expires_on", "machines"}` 保存一個給 `claude` 或 `codex` 的 token；`expires_on`（`YYYY-MM-DD`）可以省略。送來的是 API 金鑰、登入檔，或主機沒有自己的金鑰時回 400；主機已有同一種 agent 的另一個 token 時回 409 |
 | `PUT /api/logins/{id}`、`DELETE /api/logins/{id}` | 修改它，欄位同 `POST`（省略 `token` 時保留原本的；agent 不能改），或刪除它 |
-| `POST /api/logins/sync` | Tendyard 取得所在主機的登入憑證，加密方式和供應商同步相同。只回應以主機自己的金鑰簽章的請求，用共用密鑰的拿不到 |
+| `POST /api/logins/sync` | Tendyard 取得所在主機的登入憑證，加密方式和供應商同步相同。請求以主機自己的金鑰簽章 |
 | `GET /api/events` | Server-sent events：先送 `instances`（全部實例和 `hub_version`，格式同 `GET /api/instances`）和 `favorites`（格式同 `GET /api/favorites`），再送 `instance`（某個實例有頁面看得到的變動，或工作時間變動滿一分鐘；最後聯絡時間只在它離線時才算）、`removed`（`{"id"}`）、`favorites`（有變動時送出全部）、`backup`（[資料庫快照](#儲存備份與降版)的狀況：`last`，失敗時還有 `failing_since` 和 `error`；一開始和每次快照後送出；`--backup-interval 0` 時不送）、`limits`、`usage` 和 `activity`（`{"time"}`：[用量上限](#用量上限)、用量歷史或 launcher 的數字，以及[活動](#活動)有變動，請重新讀取；一開始送出，之後分別最多每 10 秒、30 秒和一分鐘一次，另外每小時一次）、`insights`（`{"enabled", "time"}`：hub 是否接收[使用情形](#使用情形)；一開始、開關切換後，以及有新計數時最多每 30 秒一次）、`tasks`（`{"enabled", "time"}`：hub 是否保留[任務卡片](#任務)；一開始、開關切換後，以及卡片有變動時最多每 2 秒一次）、`logins`（`{"expiring": [{"id", "name", "agent", "expires_on"}]}`：有填期限的[登入憑證](#登入憑證)，一開始和每次變動後送出）、`drift`（hub 保留的[協定漂移](#協定漂移)：`entries`，每筆有 `instance_id`、`kind`、`agent`、`version`、`key`、`count`、`first_seen` 和 `last_seen`；一開始送出，有變動時最多每 30 秒一次），以及每 15 秒一次的 `heartbeat`。瀏覽器 30 秒沒有讀取串流，就會失去串流 |
 | `GET /api/github` | hub 的 GitHub App（若有：`slug`、`owner`、hub 知道時的 `owner_type`（`User` 或 `Organization`）、`html_url`、`settings_url`、`install_url`）及安裝在哪些帳號（`installations`：`account`、`account_type`、`repository_selection`（`all` 或 `selected`）、`avatar_url`、`settings_url`）；`DELETE` 讓 hub 忘掉 App，GitHub 上的 App 不受影響 |
 | `GET /api/github/repos` | App 看得到的 repo，最近有 push 或變動的在前（`pushed_at`、`updated_at`） |
@@ -1635,9 +1609,9 @@ Tendyard 也拿到原樣的 `{ip}`，由它們自己填入。`join` 透過登記
 | `PUT /api/tasks/settings` | `{"enabled"}` 決定 hub 是否保留新的卡片，`{"agents"}` 決定 [agent 能不能查詢](#讓-agent-查詢任務)；沒給的維持不變。回應 `{"enabled", "agents", "time"}` |
 | `GET /api/tasks/similar?text=` | 做過類似 `text` 的每個實例，各列出最相似的一個[任務](#任務)：`{"tasks": [{"id", "instance", "prompt", "score"}]}`，`score` 是它含有多少 `text` 的用詞，少見的詞比重較高，從 0 到 1，你接受過的任務再加四分之一；最相似的在前，不含需要重做或放棄的 |
 | `GET /api/repos` | 各主機的 [git repo](#git-repo)，最近使用的在前：`{"repos": [{"name", "host", "path", "branch", "used_at", "machine", "instances"}]}`，`instances` 是有它的實例 ID |
-| `POST /api/agents/query` | [`agentapi mcp`](cli.zh-TW.md#agentapi-mcp) 的查詢：`{"machine", "tool"}`，`tool` 是 `search_tasks`（`query`、`status`、`offset`）、`get_task`（`id`）或 `list_agents`（`repo`），以主機自己的金鑰簽章，不需要登入。回應多張卡片、一張卡片或 `{"agents"}`；簽章錯誤回 401，使用共用 secret 或不開放 agent 查詢時回 403，已刪除的卡片回 410 |
+| `POST /api/agents/query` | [`agentapi mcp`](cli.zh-TW.md#agentapi-mcp) 的查詢：`{"machine", "tool"}`，`tool` 是 `search_tasks`（`query`、`status`、`offset`）、`get_task`（`id`）或 `list_agents`（`repo`），以主機自己的金鑰簽章，不需要登入。回應多張卡片、一張卡片或 `{"agents"}`；簽章錯誤回 401，不開放 agent 查詢時回 403，已刪除的卡片回 410 |
 | `GET /api/usage/machines` | 每台主機的用量回報程式最近一次的回報（見[花費](#花費)）：`{"machines": [{"machine", "reported_at", "scopes": [{"scope", "agent", "directory", "outside", "day_usd", "week_usd", "day_tokens", "week_tokens"}, …]}, …]}`，只列最近 15 分鐘內回報、且最近 7 天有花費或 token 的 scope；`outside` 表示從沒有 Tendyard 實例回報過的 scope |
-| `POST /api/usage/report` | 主機的用量回報，用它自己的金鑰簽章（不接受共用密鑰），不需要登入：`{"machine", "scopes": [{"scope", "agent", "directory", "day_usd", "week_usd", "day_tokens", "week_tokens", "hours", "days"}, …]}`，`hours` 和摘要的 `spend.hours` 相同（48 個），`days` 和 `GET /spend/history` 的相同。hub 以 `from` 要求時，scope 的 `days` 會附上 `days_from`。回傳 `{"backfill": [{"scope", "from", "before"}, …], "refused": [scope, …]}`：hub 想要 `before` 之前那些日子的 scope（有 `from` 時，是從它開始那些小時的日子：hub 漏掉的小時），以及 hub 記在其他主機下的 scope。簽章不是所指主機的回 401，共用密鑰回 403，重送的副本回 409 |
+| `POST /api/usage/report` | 主機的用量回報，用它自己的金鑰簽章，不需要登入：`{"machine", "scopes": [{"scope", "agent", "directory", "day_usd", "week_usd", "day_tokens", "week_tokens", "hours", "days"}, …]}`，`hours` 和摘要的 `spend.hours` 相同（48 個），`days` 和 `GET /spend/history` 的相同。hub 以 `from` 要求時，scope 的 `days` 會附上 `days_from`。回傳 `{"backfill": [{"scope", "from", "before"}, …], "refused": [scope, …]}`：hub 想要 `before` 之前那些日子的 scope（有 `from` 時，是從它開始那些小時的日子：hub 漏掉的小時），以及 hub 記在其他主機下的 scope。簽章不是所指主機的回 401，重送的副本回 409 |
 | `GET /api/push` | hub 的[推播](#推播)金鑰，瀏覽器以它訂閱：`{"public_key"}`（VAPID，base64url） |
 | `PUT /api/push/subscription` | `{"endpoint", "keys": {"p256dh", "auth"}, "label", "enable"}`，即瀏覽器的 `PushSubscription.toJSON()` 加上 `label`（這是什麼裝置）和 `enable`（正在這台裝置上開啟推播時），把這個瀏覽器加進 hub 推播的裝置，或為它續期並保留它的設定，回傳這台裝置，格式同 `GET /api/push/devices` 列出的。endpoint 必須是 https，而且位在瀏覽器的推播服務（或 `--push-service-hosts`），否則回 400。以 `DELETE /api/push/devices/{id}` 移除的裝置，除非 `enable` 為 true，否則回 410。帶著 session cookie 時，裝置會保留到那個 session 結束；頁面每次載入都會再送一次。最多 50 個：超過時，新的取代最舊的 |
 | `GET /api/push/devices` | hub 推播的裝置，不含 endpoint 和金鑰：`{"devices": [{"id", "label", "created_at", "renewed_at", "expires_at", "last_sent_at", "last_error", "last_error_at", "finished", "groups", "pinned", "quiet_hours"}]}`。`id` 是 endpoint 的 SHA-256 開頭，以十六進位表示；`quiet_hours` 是 `{"start", "end", "time_zone"}`（`HH:MM` 和 IANA 時區），沒有設定時省略 |
@@ -1645,7 +1619,7 @@ Tendyard 也拿到原樣的 `{ip}`，由它們自己填入。`join` 透過登記
 | `DELETE /api/push/devices/{id}` | 停止推播到某台裝置，並拒絕它的頁面續期，直到那台裝置重新開啟推播（`enable`）；回 204，沒有這台裝置時回 404 |
 | `DELETE /api/push/subscription` | `{"endpoint"}`，停止推播到這個瀏覽器；回 204 |
 | `POST /api/push/test` | `{"endpoint"}`，送一則測試通知到這個瀏覽器，推播服務收下後回 204；hub 沒在推播的瀏覽器回 404，推播服務已結束訂閱時回 410（hub 隨即忘掉它），其他拒絕回 502 |
-| `GET /api/join` | 主機加入 hub 用的資訊：`urls` 的每一項是一個 webhook 網址（`url`）和這個位址所在的網路介面（`interface`；`--bind` 的位址沒有），順序和啟動時的 log 相同；只有設了 token、而且仍接受共用 secret 的 hub 才會附上它（`secret`，並帶 `secret_shown: true`） |
+| `GET /api/join` | 主機加入 hub 用的資訊：`urls` 的每一項是一個 webhook 網址（`url`）和這個位址所在的網路介面（`interface`；`--bind` 的位址沒有），順序和啟動時的 log 相同 |
 | `/i/{id}/…` | 透過 hub 存取實例自己的 API 和聊天介面；頁面用 `POST /i/{id}/update` 更新實例，用 `DELETE` 取消，並用 `POST /i/{id}/agent/update` 更新它的 agent CLI，同樣用 `DELETE` 取消（見[更新 agent CLI](api.zh-TW.md#更新-agent-cli)）。`GET /api/instances` 的摘要裡有各實例的 `agent_cli`：CLI 的版本、能否更新，以及更新進行到哪裡 |
 
 瀏覽器 API 需要 session cookie 或 `Authorization: Bearer <hub token>`；`/api/session` 負責登入。同一個位址

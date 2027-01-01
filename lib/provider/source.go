@@ -186,7 +186,7 @@ func (s *Source) ConfigPath() string {
 }
 
 // HubCachePath is the file that keeps the hub's providers for the next
-// start, sealed with the hub's secret: hub-providers.json beside the
+// start, sealed with the machine's key: hub-providers.json beside the
 // config file; empty without one.
 func (s *Source) HubCachePath() string {
 	if s == nil || s.path == "" {

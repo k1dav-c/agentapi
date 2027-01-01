@@ -38,10 +38,6 @@ import {levelClass} from "./activity-card";
 import {useLiveRefresh} from "./live";
 import {FoldHeading, type Fold} from "./overview-cards";
 
-// How often the card reads the history again from a hub before 6.2, which
-// doesn't say when it changes.
-const REFRESH_MS = 10 * 60 * 1000;
-
 // useUsage reads the history of range, split by by, in the browser's time
 // zone: now and after each of the hub's usage events (useLiveRefresh). A
 // time zone the hub doesn't know falls back to UTC.
@@ -64,7 +60,7 @@ function useUsage(root: string, range: UsageRange | "365d", by: UsageSplit | und
     }
   }, [root, range, by]);
   const refresh = useCallback(() => void load(), [load]);
-  useLiveRefresh("usage", refresh, REFRESH_MS);
+  useLiveRefresh("usage", refresh);
   // The last answer stays until the next one comes.
   return {history: state.history, error: state.error, zone: state.zone};
 }

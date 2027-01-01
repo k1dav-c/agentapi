@@ -16,8 +16,7 @@ import (
 // (refusedSignature). TestSignedRoutes calls every such route with the
 // wrong keys.
 
-// verify checks that the machine named machine signed body: with its own
-// key, or with the shared secret while it has none (Signer.Shared).
+// verify checks that the machine named machine signed body, with its key.
 func (h *Hub) verify(r *http.Request, machine string, body []byte) (machinekeys.Signer, error) {
 	signer, err := h.machines.Verify(machine, r.Header, body)
 	if err != nil {
@@ -26,8 +25,7 @@ func (h *Hub) verify(r *http.Request, machine string, body []byte) (machinekeys.
 	return signer, err
 }
 
-// verifyAny checks that some machine, or the shared secret, signed body,
-// which names no machine.
+// verifyAny checks that some machine signed body, which names none.
 func (h *Hub) verifyAny(r *http.Request, body []byte) (machinekeys.Signer, error) {
 	signer, err := h.machines.VerifyAny(r.Header, body)
 	if err != nil {
@@ -47,18 +45,6 @@ func (h *Hub) signedBy(w http.ResponseWriter, r *http.Request, machine string, b
 func (h *Hub) signedByAny(w http.ResponseWriter, r *http.Request, body []byte) (machinekeys.Signer, bool) {
 	signer, err := h.verifyAny(r, body)
 	return signer, writeUnsigned(w, err)
-}
-
-// signedByOwnKey is signedBy for what only a machine with a key of its own
-// may ask: whoever has the shared secret can claim to be any machine
-// without one. It answers 403 with sharedRefusal to the shared secret.
-func (h *Hub) signedByOwnKey(w http.ResponseWriter, r *http.Request, machine string, body []byte, sharedRefusal string) bool {
-	signer, ok := h.signedBy(w, r, machine, body)
-	if ok && signer.Shared {
-		jsonapi.WriteStatus(w, http.StatusForbidden, sharedRefusal)
-		return false
-	}
-	return ok
 }
 
 // writeUnsigned answers 401 for err, why a signature was refused, and

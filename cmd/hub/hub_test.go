@@ -22,6 +22,7 @@ import (
 
 	"github.com/coder/agentapi/lib/hub"
 	"github.com/coder/agentapi/lib/hubdb"
+	"github.com/coder/agentapi/lib/hubjoin"
 	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/registry"
 	"github.com/coder/agentapi/lib/userconfig"
@@ -63,12 +64,22 @@ func run(t *testing.T, args ...string) (string, error) {
 	return out.String(), err
 }
 
+// startHub serves a hub that browsers sign in to with "t".
+func startHub(t *testing.T) string {
+	t.Helper()
+	h, err := hub.New(hub.Config{Token: "t"})
+	require.NoError(t, err)
+	srv := httptest.NewServer(h.Handler())
+	t.Cleanup(srv.Close)
+	return srv.URL
+}
+
 func TestJoinStatusLeave(t *testing.T) {
 	dir := t.TempDir()
 	configPath := filepath.Join(dir, "config.yaml")
 	registryDir := filepath.Join(dir, "instances")
 	t.Setenv("AGENTAPI_API_TOKEN", "")
-	t.Setenv("AGENTAPI_HUB_SECRET", "")
+	t.Setenv("AGENTAPI_HUB_JOIN_CODE", "")
 
 	// A setting of the user's stays.
 	require.NoError(t, userconfig.Save(configPath, userconfig.Config{"allowed-hosts": []string{"*"}}))
@@ -83,31 +94,34 @@ func TestJoinStatusLeave(t *testing.T) {
 	_, err = run(t, append([]string{"join", "ftp://hub"}, flags...)...)
 	require.Error(t, err)
 
-	// No hub runs there: --no-check.
-	out, err := run(t, append([]string{"join", "http://hub.tailnet:8080/hooks", "--secret", "s3cret", "--public-url", "http://dev-1.vpn:{port}", "--no-check"}, flags...)...)
+	hubURL := startHub(t)
+	_, err = run(t, append([]string{"join", hubURL + "/hooks"}, flags...)...)
+	require.ErrorContains(t, err, "joining takes a join code")
+	out, err := run(t, append([]string{"join", hubURL + "/hooks", "--code", joinCode(t, hubURL, ""), "--public-url", "http://127.0.0.1:{port}"}, flags...)...)
 	require.NoError(t, err, out)
 	assert.Contains(t, out, "api (")
 	config, err := userconfig.Load(configPath)
 	require.NoError(t, err)
-	assert.Equal(t, "http://hub.tailnet:8080/hooks", config[keyURL])
-	assert.Equal(t, "s3cret", config[keySecret])
+	assert.Equal(t, hubURL+"/hooks", config[keyURL])
+	key, _ := config[keySecret].(string)
+	assert.True(t, instanceapi.IsMachineKey(key))
 	assert.Equal(t, []any{"instance.*"}, config[keyEvents], "the summary stream says the rest")
 	assert.Equal(t, []any{"*"}, config["allowed-hosts"])
 	require.Len(t, fake.puts, 1)
 	put := fake.puts[0]
-	assert.Equal(t, "http://hub.tailnet:8080/hooks", put["url"])
-	assert.Equal(t, "s3cret", put["secret"])
+	assert.Equal(t, hubURL+"/hooks", put["url"])
+	assert.Equal(t, key, put["secret"])
 	assert.Equal(t, []any{"instance.*"}, put["events"])
 	assert.EqualValues(t, 7, put["timeout_seconds"], "kept")
 	assert.EqualValues(t, 2, put["max_attempts"], "kept")
-	assert.Equal(t, "http://dev-1.vpn:3286", put["public_url"], "filled in for the instance")
-	assert.Equal(t, "http://dev-1.vpn:{port}", config[keyPublic], "the file keeps the placeholder")
+	assert.Equal(t, "http://127.0.0.1:3286", put["public_url"], "filled in for the instance")
+	assert.Equal(t, "http://127.0.0.1:{port}", config[keyPublic], "the file keeps the placeholder")
 
 	out, err = run(t, append([]string{"status"}, flags...)...)
 	require.NoError(t, err)
-	assert.Contains(t, out, "Hub: http://hub.tailnet:8080/hooks")
-	assert.Contains(t, out, "signed with the hub's shared secret")
-	assert.Contains(t, out, "reports to http://hub.tailnet:8080/hooks")
+	assert.Contains(t, out, "Hub: "+hubURL+"/hooks")
+	assert.Contains(t, out, "signed with the key of "+hostname)
+	assert.Contains(t, out, "reports to "+hubURL+"/hooks")
 
 	out, err = run(t, append([]string{"leave"}, flags...)...)
 	require.NoError(t, err, out)
@@ -125,31 +139,40 @@ func TestJoinAllowUpdate(t *testing.T) {
 	dir := t.TempDir()
 	configPath := filepath.Join(dir, "config.yaml")
 	t.Setenv("AGENTAPI_API_TOKEN", "")
-	t.Setenv("AGENTAPI_HUB_SECRET", "")
-	flags := []string{"--no-check", "--config", configPath, "--registry-dir", filepath.Join(dir, "instances")}
+	t.Setenv("AGENTAPI_HUB_JOIN_CODE", "")
+	flags := []string{"--config", configPath, "--registry-dir", filepath.Join(dir, "instances")}
 
-	out, err := run(t, append([]string{"join", "http://hub.tailnet:3290/hooks"}, flags...)...)
+	hubURL := startHub(t)
+	hostname, err := os.Hostname()
+	require.NoError(t, err)
+	join := func(args ...string) (string, error) {
+		t.Helper()
+		// A code made for this machine: it joins again with each.
+		return run(t, append(append([]string{"join", hubURL + "/hooks", "--code", joinCode(t, hubURL, hostname)}, args...), flags...)...)
+	}
+
+	out, err := join()
 	require.NoError(t, err, out)
 	config, err := userconfig.Load(configPath)
 	require.NoError(t, err)
 	assert.Nil(t, config[keyAllowUpdate], "off unless asked")
 	assert.NotContains(t, out, "update")
 
-	out, err = run(t, append([]string{"join", "http://hub.tailnet:3290/hooks", "--allow-update"}, flags...)...)
+	out, err = join("--allow-update")
 	require.NoError(t, err, out)
 	assert.Contains(t, out, "The hub can update the AgentAPIs that start from now on")
 	config, err = userconfig.Load(configPath)
 	require.NoError(t, err)
 	assert.Equal(t, true, config[keyAllowUpdate])
-	assert.Equal(t, "http://hub.tailnet:3290/hooks", config[keyURL])
+	assert.Equal(t, hubURL+"/hooks", config[keyURL])
 
-	_, err = run(t, append([]string{"join", "http://hub.tailnet:3290/hooks"}, flags...)...)
+	_, err = join()
 	require.NoError(t, err)
 	config, err = userconfig.Load(configPath)
 	require.NoError(t, err)
 	assert.Equal(t, true, config[keyAllowUpdate], "joining again keeps it")
 
-	_, err = run(t, append([]string{"leave"}, flags[1:]...)...)
+	_, err = run(t, append([]string{"leave"}, flags...)...)
 	require.NoError(t, err)
 	config, err = userconfig.Load(configPath)
 	require.NoError(t, err)
@@ -164,17 +187,17 @@ func TestJoinNeedsToken(t *testing.T) {
 	configPath := filepath.Join(dir, "config.yaml")
 	registryDir := filepath.Join(dir, "instances")
 	t.Setenv("AGENTAPI_API_TOKEN", "")
-	t.Setenv("AGENTAPI_HUB_SECRET", "env-secret")
 	hostname, _ := os.Hostname()
 	_, err := registry.Write(registryDir, registry.Entry{WebhookInstance: instanceapi.WebhookInstance{ID: "host:1", ServerID: "a1", URL: "http://127.0.0.1:1", Hostname: hostname, PID: os.Getpid()}, AuthRequired: true, StartedAt: time.Now()})
 	require.NoError(t, err)
 
-	out, err := run(t, "join", "http://hub/hooks", "--no-check", "--config", configPath, "--registry-dir", registryDir)
+	hubURL := startHub(t)
+	out, err := run(t, "join", hubURL+"/hooks", "--code", joinCode(t, hubURL, ""), "--config", configPath, "--registry-dir", registryDir)
 	require.Error(t, err)
 	assert.Contains(t, out, "needs an API token")
 	config, err := userconfig.Load(configPath)
 	require.NoError(t, err)
-	assert.Equal(t, "env-secret", config[keySecret], "the secret from the environment")
+	assert.NotEmpty(t, config[keySecret])
 }
 
 // join --public-url 'http://{ip}:{port}': the config file keeps the
@@ -187,7 +210,7 @@ func TestJoinIP(t *testing.T) {
 	configPath := filepath.Join(dir, "config.yaml")
 	registryDir := filepath.Join(dir, "instances")
 	t.Setenv("AGENTAPI_API_TOKEN", "")
-	t.Setenv("AGENTAPI_HUB_SECRET", "")
+	t.Setenv("AGENTAPI_HUB_JOIN_CODE", "")
 	var resolvedFor []string
 	defaultResolve := resolveIP
 	resolveIP = func(hubURL string) (string, error) {
@@ -216,9 +239,10 @@ func TestJoinIP(t *testing.T) {
 		require.NoError(t, err)
 	}
 
-	out, err := run(t, "join", "http://192.168.9.210:3290/hooks", "--secret", "s", "--public-url", "http://{ip}:{port}", "--no-check", "--config", configPath, "--registry-dir", registryDir)
+	hubURL := startHub(t)
+	out, err := run(t, "join", hubURL+"/hooks", "--code", joinCode(t, hubURL, ""), "--public-url", "http://{ip}:{port}", "--config", configPath, "--registry-dir", registryDir)
 	require.NoError(t, err, out)
-	assert.Equal(t, []string{"http://192.168.9.210:3290/hooks"}, resolvedFor, "toward the hub")
+	assert.Equal(t, []string{hubURL + "/hooks"}, resolvedFor, "toward the hub")
 	assert.Contains(t, out, "{ip} is 192.168.9.49 now")
 	assert.Equal(t, 2, strings.Count(out, "): applied\n"), out)
 	config, err := userconfig.Load(configPath)
@@ -239,20 +263,17 @@ func TestJoinIP(t *testing.T) {
 	// No address for {ip}: nothing is written.
 	resolveIP = func(string) (string, error) { return "", errors.New("no interface has an IPv4 address") }
 	other := filepath.Join(dir, "other.yaml")
-	_, err = run(t, "join", "http://192.168.9.210:3290/hooks", "--public-url", "http://{ip}:{port}", "--no-check", "--config", other, "--registry-dir", filepath.Join(dir, "none"))
+	_, err = run(t, "join", hubURL+"/hooks", "--code", "x", "--public-url", "http://{ip}:{port}", "--config", other, "--registry-dir", filepath.Join(dir, "none"))
 	require.ErrorContains(t, err, "no address of this machine for {ip}")
 	_, statErr := os.Stat(other)
 	assert.True(t, os.IsNotExist(statErr))
 }
 
 // join first checks that the hub takes this machine's events, and says why
-// not: a wrong or missing secret, a sign-in page in front of the hub, no
+// not: an unknown code, a sign-in page in front of the hub, no
 // hub there, or a public URL a hub on another machine can't reach.
 func TestJoinChecksHub(t *testing.T) {
-	h, err := hub.New(hub.Config{Token: "t", Secret: "s3cret", StatePath: ""})
-	require.NoError(t, err)
-	hubSrv := httptest.NewServer(h.Handler())
-	defer hubSrv.Close()
+	hubURL := startHub(t)
 	signIn := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "https://coder.example.com/login", http.StatusSeeOther)
 	}))
@@ -262,7 +283,7 @@ func TestJoinChecksHub(t *testing.T) {
 	closed.Close()
 
 	t.Setenv("AGENTAPI_API_TOKEN", "")
-	t.Setenv("AGENTAPI_HUB_SECRET", "")
+	t.Setenv("AGENTAPI_HUB_JOIN_CODE", "")
 	join := func(args ...string) (string, userconfig.Config, error) {
 		t.Helper()
 		dir := t.TempDir()
@@ -273,30 +294,24 @@ func TestJoinChecksHub(t *testing.T) {
 		return out, config, err
 	}
 
-	out, config, err := join(hubSrv.URL+"/hooks", "--secret", "s3cret", "--public-url", "http://127.0.0.1:{port}")
+	out, config, err := join(hubURL+"/hooks", "--code", joinCode(t, hubURL, ""), "--public-url", "http://127.0.0.1:{port}")
 	require.NoError(t, err, out)
 	assert.Contains(t, out, "took a signed test event")
-	assert.Equal(t, hubSrv.URL+"/hooks", config[keyURL])
+	assert.Equal(t, hubURL+"/hooks", config[keyURL])
 
-	_, config, err = join(hubSrv.URL+"/hooks", "--secret", "wrong")
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "refused the signature")
+	_, config, err = join(hubURL+"/hooks", "--code", "wrong")
+	require.ErrorContains(t, err, "the join code is unknown")
 	assert.Nil(t, config[keyURL], "nothing written")
 
-	_, _, err = join(hubSrv.URL + "/hooks")
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "takes only signed events")
-
-	_, _, err = join(signIn.URL+"/hooks", "--secret", "s3cret")
+	_, _, err = join(signIn.URL+"/hooks", "--code", "x")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "a sign-in page is in front of it")
 
-	_, _, err = join(closedURL+"/hooks", "--secret", "s3cret")
+	_, _, err = join(closedURL+"/hooks", "--code", "x")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "can't reach the hub")
-	assert.Contains(t, err.Error(), "--no-check")
 
-	_, _, err = join("http://hub.tailnet:3290/hooks", "--secret", "s3cret", "--public-url", "http://localhost:{port}")
+	_, _, err = join("http://hub.tailnet:3290/hooks", "--code", "x", "--public-url", "http://localhost:{port}")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "on another machine")
 }
@@ -320,9 +335,12 @@ func (b *lockedBuffer) String() string {
 }
 
 // Once it listens, the hub logs the command that joins a machine, with the
-// port it got, and never the secret: others may read the log.
+// port it got. What a hub before 8.0 took for its shared secret starts it
+// all the same, and the log says so without the secret: others may read it.
 func TestServeLogsHowToJoin(t *testing.T) {
 	t.Setenv("AGENTAPI_HUB_LOG_LEVEL", "")
+	t.Setenv("AGENTAPI_HUB_SECRET", "env-secret")
+	t.Setenv("AGENTAPI_HUB_REFUSE_SHARED_SECRET", "true")
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	var out lockedBuffer
@@ -330,7 +348,7 @@ func TestServeLogsHowToJoin(t *testing.T) {
 	cmd.SetOut(&out)
 	cmd.SetErr(&out)
 	cmd.SetArgs([]string{
-		"--token", "t", "--secret", "join-secret", "--bind", "127.0.0.1", "--port", "0",
+		"--token", "t", "--secret", "join-secret", "--refuse-shared-secret", "--bind", "127.0.0.1", "--port", "0",
 		"--state", filepath.Join(t.TempDir(), "instances.json"),
 	})
 	served := make(chan error, 1)
@@ -342,7 +360,9 @@ func TestServeLogsHowToJoin(t *testing.T) {
 	logged := out.String()
 	assert.Regexp(t, `command="agentapi hub join http://127\.0\.0\.1:[1-9][0-9]*/hooks --public-url 'http://\{ip\}:\{port\}'"`, logged)
 	assert.Contains(t, logged, "AGENTAPI_HUB_JOIN_CODE")
+	assert.Contains(t, logged, "AGENTAPI_HUB_SECRET has no effect since 8.0")
 	assert.NotContains(t, logged, "join-secret")
+	assert.NotContains(t, logged, "env-secret")
 }
 
 // An unknown --log-level (or AGENTAPI_HUB_LOG_LEVEL) stops the hub before
@@ -360,7 +380,7 @@ func TestServeRefusesAnUnknownLogLevel(t *testing.T) {
 			cmd := serveCmd()
 			cmd.SetOut(io.Discard)
 			cmd.SetErr(io.Discard)
-			cmd.SetArgs(append(tc.args, "--no-token", "--secret", "s", "--bind", "127.0.0.1", "--port", "0",
+			cmd.SetArgs(append(tc.args, "--no-token", "--bind", "127.0.0.1", "--port", "0",
 				"--state", filepath.Join(t.TempDir(), "instances.json")))
 			assert.ErrorContains(t, cmd.Execute(), "invalid --log-level: unknown log level")
 		})
@@ -374,7 +394,7 @@ func TestServeRefusesABadLoopbackVariable(t *testing.T) {
 	cmd := serveCmd()
 	cmd.SetOut(io.Discard)
 	cmd.SetErr(io.Discard)
-	cmd.SetArgs([]string{"--no-token", "--secret", "s", "--bind", "127.0.0.1", "--port", "0", "--state", filepath.Join(t.TempDir(), "instances.json")})
+	cmd.SetArgs([]string{"--no-token", "--bind", "127.0.0.1", "--port", "0", "--state", filepath.Join(t.TempDir(), "instances.json")})
 	assert.ErrorContains(t, cmd.Execute(), "AGENTAPI_HUB_ALLOW_LOOPBACK_INSTANCES")
 }
 
@@ -389,7 +409,7 @@ func TestServeKeepsTheLastChangeOnStop(t *testing.T) {
 	cmd := serveCmd()
 	cmd.SetOut(&out)
 	cmd.SetErr(&out)
-	cmd.SetArgs([]string{"--token", "t", "--secret", "s3cret", "--bind", "127.0.0.1", "--port", "0", "--state", statePath})
+	cmd.SetArgs([]string{"--token", "t", "--bind", "127.0.0.1", "--port", "0", "--state", statePath})
 	served := make(chan error, 1)
 	go func() { served <- cmd.ExecuteContext(ctx) }()
 	var address string
@@ -399,16 +419,19 @@ func TestServeKeepsTheLastChangeOnStop(t *testing.T) {
 		return ok && address != ""
 	}, 10*time.Second, 10*time.Millisecond)
 
+	hubURL := "http://" + address
+	key, err := hubjoin.Enroll(ctx, hubURL+"/hooks", joinCode(t, hubURL, ""), "dev")
+	require.NoError(t, err)
 	body, err := json.Marshal(map[string]any{
 		"id": "d1", "type": "instance.heartbeat", "created_at": time.Now(),
 		"instance": map[string]any{"id": "dev:1", "server_id": "s1", "url": "http://127.0.0.1:1"},
 	})
 	require.NoError(t, err)
-	req, err := http.NewRequest(http.MethodPost, "http://"+address+"/hooks", bytes.NewReader(body))
+	req, err := http.NewRequest(http.MethodPost, hubURL+"/hooks", bytes.NewReader(body))
 	require.NoError(t, err)
 	timestamp := fmt.Sprint(time.Now().Unix())
 	req.Header.Set(instanceapi.HeaderTimestamp, timestamp)
-	req.Header.Set(instanceapi.HeaderSignature, instanceapi.Sign("s3cret", timestamp, body))
+	req.Header.Set(instanceapi.HeaderSignature, instanceapi.Sign(key, timestamp, body))
 	resp, err := http.DefaultClient.Do(req)
 	require.NoError(t, err)
 	_ = resp.Body.Close()

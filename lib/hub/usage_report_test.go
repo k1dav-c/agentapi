@@ -48,8 +48,8 @@ func TestHubTakesALaunchersUsageReport(t *testing.T) {
 
 	status, _ := reportUsage(t, hubURL, keyA, hostapi.UsageReport{Machine: "dev-b", Scopes: report.Scopes})
 	assert.Equal(t, http.StatusUnauthorized, status, "A's key can't report as B")
-	status, _ = reportUsage(t, hubURL, hubSecret, hostapi.UsageReport{Machine: "dev-c", Scopes: report.Scopes})
-	assert.Equal(t, http.StatusForbidden, status, "nor can the shared secret, which names no machine")
+	status, _ = reportUsage(t, hubURL, keyA, hostapi.UsageReport{Machine: "dev-c", Scopes: report.Scopes})
+	assert.Equal(t, http.StatusUnauthorized, status, "nor as a machine without a key")
 
 	body, _ := json.Marshal(report)
 	req, err := http.NewRequest(http.MethodPost, hubURL+hostapi.UsageReportPath, bytes.NewReader(body))

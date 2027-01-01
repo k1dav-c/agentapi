@@ -18,60 +18,14 @@ import (
 
 const hubURL = "https://hub.example.com/hooks"
 
-func testHubKey(t *testing.T, file userconfig.Config, config webhook.Config) (*hubKeyAPI, *quartz.Mock) {
+func testHubKey(t *testing.T, file userconfig.Config, config webhook.Config) (*hubKeyFollower, *quartz.Mock) {
 	t.Helper()
 	clock := quartz.NewMock(t)
 	path := filepath.Join(t.TempDir(), "config.yaml")
 	require.NoError(t, userconfig.Save(path, file))
-	return &hubKeyAPI{
+	return &hubKeyFollower{
 		webhook: &webhookAPI{webhook: testDispatcher(t, config, clock)}, path: path, clock: clock, logger: slog.New(logctx.DiscardHandler),
 	}, clock
-}
-
-// An instance offers a key pair only when the key it would get is what the
-// machine signs with from then on.
-func TestHubKeyRefusals(t *testing.T) {
-	t.Parallel()
-	joined := userconfig.Config{"webhook-url": hubURL, "webhook-secret": "shared"}
-	reports := webhook.Config{URL: hubURL, Secret: "shared"}
-	for says, k := range map[string]func() *hubKeyAPI{
-		"no config file": func() *hubKeyAPI {
-			k, _ := testHubKey(t, joined, reports)
-			k.path = ""
-			return k
-		},
-		"names no hub": func() *hubKeyAPI {
-			k, _ := testHubKey(t, userconfig.Config{}, reports)
-			return k
-		},
-		"of the machine's own already": func() *hubKeyAPI {
-			k, _ := testHubKey(t, userconfig.Config{"webhook-url": hubURL, "webhook-secret": machineKey}, webhook.Config{URL: hubURL, Secret: machineKey})
-			return k
-		},
-		"doesn't report as the config file says": func() *hubKeyAPI {
-			k, _ := testHubKey(t, joined, webhook.Config{URL: hubURL, Secret: "another"})
-			return k
-		},
-		"--webhook-secret": func() *hubKeyAPI {
-			k, _ := testHubKey(t, joined, reports)
-			k.pinned = true
-			return k
-		},
-	} {
-		_, err := k().offer(context.Background(), nil)
-		require.ErrorContains(t, err, says)
-	}
-
-	k, clock := testHubKey(t, joined, reports)
-	take := &hubKeyRequest{Body: instanceapi.HubKeyRequest{Code: "ajc1_x"}}
-	_, err := k.take(context.Background(), take)
-	require.ErrorContains(t, err, "no key pair is offered")
-	offer, err := k.offer(context.Background(), nil)
-	require.NoError(t, err)
-	assert.Equal(t, k.path, offer.Body.ConfigFile)
-	clock.Advance(hubKeyOfferTTL + 1)
-	_, err = k.take(context.Background(), take)
-	require.ErrorContains(t, err, "no key pair is offered", "the offer is over")
 }
 
 const machineKey = "amk1_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"

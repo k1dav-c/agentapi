@@ -219,9 +219,8 @@ agentapi hub restore ~/.agentapi/hub/backups/hub-20261218T030000Z.db
 `AGENTAPI_HUB_INSTANCE_TOKEN`，否則 `AGENTAPI_API_TOKEN`）會送給它們。`--state` 保存實例，
 `--port` 和 `--bind` 設定監聽位置，`--allowed-hosts` 是瀏覽器可以用來開啟 hub 的名稱（不設定時任何名稱都可以），`--log-level`（或 `AGENTAPI_HUB_LOG_LEVEL`）設定要記錄多少。
 hub 把 [Issues 頁](hub.zh-TW.md#issues)用的 GitHub App 存在 `--state`
-旁的資料庫（預設的 `instances.json` 是 `hub.db`，`<name>.json` 是 `<name>.db`）；已棄用的
-`--github-app-file` 只用來指出 5.17 之前的 hub 的檔案，還沒有資料庫的 hub 看到它就不啟動。
-`--dispatch-token` 和 `--allow-loopback-launchers` 已棄用，從 7.0 起沒有作用。`--allow-loopback-instances`（或
+旁的資料庫（預設的 `instances.json` 是 `hub.db`，`<name>.json` 是 `<name>.db`）。
+`--allow-loopback-instances`（或
 `AGENTAPI_HUB_ALLOW_LOOPBACK_INSTANCES=1`）讓 hub 可以連到 loopback 位址上的實例，例如 hub 這台主機上位於
 `http://127.0.0.1:3284` 的實例；沒設時這種實例會顯示無法連線，而 link-local 位址上的實例 hub 一律不連
 （見[實例位址](hub.zh-TW.md#instance-addresses)）。`--push-service-hosts` 在瀏覽器的推播服務之外，加上 hub 可以送出
@@ -233,21 +232,20 @@ hub 啟動時和每隔 `--backup-interval`（預設 `24h`；`0` 表示關閉）�
 `restore <snapshot>` 在 hub 停止時，用快照取代 hub 的資料庫：有 hub 開著資料庫時、或快照來自較新的
 hub 時會拒絕，並把被取代的資料庫留成 `hub.db.before-restore-<UTC 時間>`。`--state` 的意思和 `serve` 的一樣。
 
-已淘汰的 `--secret`（或 `AGENTAPI_HUB_SECRET`）是 6.1 之前架設的 hub 的共用 secret，沒有自己金鑰的主機
-用它簽章時 hub 仍然接受，直到設了 `--refuse-shared-secret`（或 `AGENTAPI_HUB_REFUSE_SHARED_SECRET=1`）
+`--secret` 和 `--refuse-shared-secret` 已棄用，從 8.0 起沒有作用：hub 只接受主機以自己的金鑰簽章的請求
 （見[讓主機改用自己的金鑰](hub.zh-TW.md#讓主機改用自己的金鑰)）。
 
 `join` 把 hub 的 webhook 寫進 `~/.agentapi/config.yaml`，並套用到正在執行、已登記的 Tendyard。
-`--code`（或 `AGENTAPI_HUB_JOIN_CODE`）是 hub 頁面上的加入碼，`join` 用它換取這台主機自己的金鑰，
-事件就以這把金鑰簽章（已淘汰的 `--secret` 或 `AGENTAPI_HUB_SECRET` 則改用 hub 的共用 secret）。
+`--code`（或 `AGENTAPI_HUB_JOIN_CODE`）是 hub 頁面上的加入碼，一定要給：`join` 用它換取這台主機自己的金鑰，
+事件就以這把金鑰簽章。
 `--events` 選擇事件（預設 `instance.*`，hub 只需要
 這些，其餘都從摘要得知），`--public-url` 是 hub 連回它們的網址（`{ip}` 會跟著主機的位址走；
 設定檔和 Tendyard 都保留 `{ip}`），
 `--api-token`（或 `AGENTAPI_API_TOKEN`）會送給需要 token 的實例，`--config` 和 `--registry-dir`
 可指定其他檔案；`status` 和 `leave` 也接受這三個旗標。`join` 會先送給 hub 一個有簽章的測試事件，
-hub 沒收下就停止；hub 還沒啟動時，可以用 `--no-check` 略過。當下無法修改的 Tendyard，會在重新啟動時套用設定檔。`--allow-update` 會另外寫入
+hub 沒收下就停止。當下無法修改的 Tendyard，會在重新啟動時套用設定檔。`--allow-update` 會另外寫入
 `allow-update: true`，Tendyard 重新啟動後，hub 就能[透過 API 更新它們](api.zh-TW.md#透過-api-更新)；`leave` 會保留這個設定。`rotate` 以舊金鑰簽章，替主機換一把新金鑰，舊的立刻失效，並像 `join` 一樣
-套用；`status` 會說明主機是用自己的金鑰還是共用 secret 簽章。
+套用；`status` 會說明主機用什麼簽章。
 
 ## `agentapi stats`
 
@@ -269,8 +267,7 @@ claude mcp add --scope user tendyard -- agentapi mcp
 codex mcp add tendyard -- agentapi mcp
 ```
 
-hub 的位址和主機的金鑰都從 `agentapi hub join` 寫入的 `~/.agentapi/config.yaml` 讀取；主機還沒加入 hub，或仍以共用
-secret 簽章時，會說明原因並結束。agent 不會看到 hub 的 token。
+hub 的位址和主機的金鑰都從 `agentapi hub join` 寫入的 `~/.agentapi/config.yaml` 讀取；主機還沒加入 hub 時，會說明原因並結束。agent 不會看到 hub 的 token。
 
 ## `agentapi host`
 
@@ -295,7 +292,7 @@ agentapi host status
 
 它每五分鐘讀一次主機上 Claude Code、Codex 和 Pi 的工作階段紀錄檔，涵蓋每個 agent 自己的目錄和每個
 [帳號](#agentapi-account)的目錄，並回報每個工作目錄的工作階段花了多少。它只送數字和目錄名稱，並以主機自己的
-金鑰簽章；hub 會拒絕用共用 secret 簽章的回報。
+金鑰簽章。
 
 它讀取 `agentapi hub join` 寫進 `~/.agentapi/config.yaml` 的 `webhook-url` 和 `webhook-secret`（`--config`
 可指定其他檔案），每次回報前都會重新讀取，所以 `join` 或 `rotate` 換的新金鑰會自動生效。主機還沒有 hub 時，

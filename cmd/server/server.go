@@ -35,7 +35,6 @@ func runServer(ctx context.Context, logger *slog.Logger, flags *pflag.FlagSet, s
 	if err != nil {
 		return err
 	}
-	opts.webhookSecretPinned = overConfigFile(flags, FlagWebhookSecret)
 	if !opts.printOpenAPI {
 		logger.Info("Driving the agent", "agentType", opts.agentType)
 	}
@@ -116,22 +115,21 @@ func runServer(ctx context.Context, logger *slog.Logger, flags *pflag.FlagSet, s
 // self, if set, restarts it in place.
 func serverConfig(opts serverOptions, agent *runningAgent, stateDB *statedb.DB, apiToken, cwd string, prices *pricing.Table, self *selfExec) httpapi.ServerConfig {
 	config := httpapi.ServerConfig{
-		AgentType:           opts.agentType,
-		Port:                opts.port,
-		ChatBasePath:        opts.chatBasePath,
-		AllowedHosts:        opts.allowedHosts,
-		AllowedOrigins:      opts.allowedOrigins,
-		InitialPrompt:       opts.initialPrompt,
-		InitialPromptSent:   self.markInitialPromptSent,
-		CWD:                 cwd,
-		APIToken:            apiToken,
-		Bind:                opts.bind,
-		Webhook:             opts.webhook,
-		ConfigPath:          userConfigPath(viper.GetViper()),
-		WebhookSecretPinned: opts.webhookSecretPinned,
-		Name:                opts.name,
-		StateDB:             stateDB,
-		RegistryDir:         opts.registryDir,
+		AgentType:         opts.agentType,
+		Port:              opts.port,
+		ChatBasePath:      opts.chatBasePath,
+		AllowedHosts:      opts.allowedHosts,
+		AllowedOrigins:    opts.allowedOrigins,
+		InitialPrompt:     opts.initialPrompt,
+		InitialPromptSent: self.markInitialPromptSent,
+		CWD:               cwd,
+		APIToken:          apiToken,
+		Bind:              opts.bind,
+		Webhook:           opts.webhook,
+		ConfigPath:        userConfigPath(viper.GetViper()),
+		Name:              opts.name,
+		StateDB:           stateDB,
+		RegistryDir:       opts.registryDir,
 		// SIGUSR2 (handleSignals).
 		RestartsInPlace: runtime.GOOS != "windows",
 		ReportGitRepos:  opts.reportGitRepos,

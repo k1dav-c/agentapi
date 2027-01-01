@@ -27,8 +27,6 @@ import {TaskGlyph} from "./tasks/task-row";
 
 // The finished tasks shown before Show more.
 const FINISHED = 6;
-const REFRESH_MS = 60_000;
-
 export interface InboxProps {
   root: string;
   instances: Iterable<HubInstance>;
@@ -208,7 +206,7 @@ function FinishedItems({root, instances, hubVersion, tasks, onOpen}: Omit<InboxP
       // Without the cards, the items still say what finished.
       .catch(() => undefined);
   }, [root, tasks]);
-  useLiveRefresh("tasks", load, REFRESH_MS);
+  useLiveRefresh("tasks", load);
   return instances.map((instance) => <FinishedItem key={`${instance.id} ${instance.summary?.task?.id}`} root={root} instance={instance} hubVersion={hubVersion} card={cardOf(instance, cards)} onOpen={onOpen} />);
 }
 

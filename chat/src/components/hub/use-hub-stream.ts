@@ -27,7 +27,7 @@ export function useHubStream(root: string) {
   const [hubVersion, setHubVersion] = useState("");
   const [latest, setLatest] = useState<Latest>({});
   // The counts of the pages' topics' events, which its cards read
-  // again on (HubLiveContext); empty from a hub before 6.2.
+  // again on (HubLiveContext).
   const [live, setLive] = useState<HubLive>({});
   const setFavorites = useCallback((favorites: Favorite[]) => setLatest((previous) => ({...previous, favorites: {type: "favorites", favorites}})), []);
   const setInsights = useCallback((enabled: boolean) => {

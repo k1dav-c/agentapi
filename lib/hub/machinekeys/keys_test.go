@@ -72,7 +72,7 @@ func join(t *testing.T, keys *machinekeys.Keys, machine string) string {
 
 func TestMachineKeySignsOnlyAsItsMachine(t *testing.T) {
 	t.Parallel()
-	keys, clock := newKeys(t, machinekeys.Config{Shared: "shared"})
+	keys, clock := newKeys(t, machinekeys.Config{})
 	keyA := join(t, keys, "dev-a")
 	keyB := join(t, keys, "dev-b")
 	require.NotEqual(t, keyA, keyB)
@@ -85,55 +85,28 @@ func TestMachineKeySignsOnlyAsItsMachine(t *testing.T) {
 
 	_, err = keys.Verify("dev-b", signed(t, clock, keyA, body), body)
 	require.Error(t, err, "A's key can't sign as B")
-	_, err = keys.Verify("dev-b", signed(t, clock, "shared", body), body)
-	require.Error(t, err, "the shared secret can't sign as a machine with its own key")
 	_, err = keys.Verify("dev-c", signed(t, clock, keyA, body), body)
-	require.Error(t, err, "A's key can't sign as a machine without a key")
-
-	signer, err = keys.Verify("dev-c", signed(t, clock, "shared", body), body)
-	require.NoError(t, err, "a machine without a key still signs with the shared secret")
-	assert.True(t, signer.Shared)
+	require.ErrorContains(t, err, "the machine dev-c has no key on the hub")
+	_, err = keys.Verify("dev-c", signed(t, clock, "", body), body)
+	require.Error(t, err, "unsigned")
+	_, err = keys.Verify("", signed(t, clock, keyA, body), body)
+	require.ErrorContains(t, err, "names no machine")
 
 	signer, err = keys.VerifyAny(signed(t, clock, keyB, body), body)
 	require.NoError(t, err)
 	assert.Equal(t, "dev-b", signer.Machine)
-}
-
-func TestSharedSecretFollowsTheFlag(t *testing.T) {
-	t.Parallel()
-	body := []byte(`{}`)
-	accepted, clock := newKeys(t, machinekeys.Config{Shared: "shared"})
-	_, err := accepted.Verify("dev-a", signed(t, clock, "shared", body), body)
-	require.NoError(t, err)
-	assert.Equal(t, "accepted", accepted.List().SharedSecret)
-	list := accepted.List().Machines
-	require.Len(t, list, 1)
-	assert.Equal(t, machinekeys.StateSharedSecret, list[0].State, "the list shows who still uses it")
-
-	refused, clock := newKeys(t, machinekeys.Config{Shared: "shared", RefuseShared: true})
-	_, err = refused.Verify("dev-a", signed(t, clock, "shared", body), body)
+	_, err = keys.VerifyAny(signed(t, clock, "another", body), body)
 	require.Error(t, err)
-	_, err = refused.VerifyAny(signed(t, clock, "shared", body), body)
-	require.Error(t, err)
-	assert.Equal(t, "refused", refused.List().SharedSecret)
-	assert.Empty(t, refused.Shared())
-
-	none, clock := newKeys(t, machinekeys.Config{})
-	_, err = none.Verify("dev-a", signed(t, clock, "", body), body)
-	require.Error(t, err)
-	assert.Equal(t, "none", none.List().SharedSecret)
 }
 
 func TestRevokedMachineIsRefused(t *testing.T) {
 	t.Parallel()
-	keys, clock := newKeys(t, machinekeys.Config{Shared: "shared"})
+	keys, clock := newKeys(t, machinekeys.Config{})
 	key := join(t, keys, "dev-a")
 	require.NoError(t, keys.Revoke("dev-a"))
 	body := []byte(`{}`)
 	_, err := keys.Verify("dev-a", signed(t, clock, key, body), body)
 	require.ErrorContains(t, err, "revoked")
-	_, err = keys.Verify("dev-a", signed(t, clock, "shared", body), body)
-	require.ErrorContains(t, err, "revoked", "nor with the shared secret")
 	_, err = keys.VerifyAny(signed(t, clock, key, body), body)
 	require.Error(t, err)
 
@@ -149,12 +122,6 @@ func TestRevokedMachineIsRefused(t *testing.T) {
 	_, err = keys.Verify("dev-a", signed(t, clock, again, body), body)
 	require.NoError(t, err)
 
-	// A machine seen only with the shared secret can be revoked too.
-	_, err = keys.Verify("dev-s", signed(t, clock, "shared", body), body)
-	require.NoError(t, err)
-	require.NoError(t, keys.Revoke("dev-s"))
-	_, err = keys.Verify("dev-s", signed(t, clock, "shared", body), body)
-	require.Error(t, err)
 	require.ErrorIs(t, keys.Revoke("never-seen"), machinekeys.ErrUnknown)
 }
 
@@ -191,7 +158,7 @@ func TestJoinCodes(t *testing.T) {
 
 func TestRotate(t *testing.T) {
 	t.Parallel()
-	keys, clock := newKeys(t, machinekeys.Config{Shared: "shared"})
+	keys, clock := newKeys(t, machinekeys.Config{})
 	old := join(t, keys, "dev-a")
 	own, err := ecdh.X25519().GenerateKey(rand.Reader)
 	require.NoError(t, err)
@@ -210,14 +177,11 @@ func TestRotate(t *testing.T) {
 	_, err = keys.Verify("dev-a", signed(t, clock, fresh, probe), probe)
 	require.NoError(t, err)
 
-	// Another machine's key, or the shared secret, can't rotate it.
+	// Another machine's key can't rotate it.
 	other := join(t, keys, "dev-b")
 	clock.Advance(time.Second)
 	_, err = keys.Rotate(signed(t, clock, other, body), body)
 	require.Error(t, err)
-	shared, _ := json.Marshal(instanceapi.RotateRequest{Machine: "dev-c", PublicKey: instanceapi.EncodePublicKey(own.PublicKey())})
-	_, err = keys.Rotate(signed(t, clock, "shared", shared), shared)
-	require.ErrorContains(t, err, "no key of its own")
 }
 
 func TestKeysOutliveARestart(t *testing.T) {
@@ -252,42 +216,4 @@ func TestKeysOutliveARestart(t *testing.T) {
 	assert.Equal(t, machinekeys.StateRevoked, list[0].State)
 	assert.Empty(t, list[0].Fingerprint)
 	assert.Equal(t, instanceapi.Fingerprint(key2), list[2].Fingerprint)
-}
-
-// A code for a machine's first key works for its public key alone, for a
-// minute, and only while the machine has no key.
-func TestFirstKeyCode(t *testing.T) {
-	now := time.Date(2026, 12, 30, 10, 0, 0, 0, time.UTC)
-	keys, err := machinekeys.Open(machinekeys.Config{Shared: "s", Now: func() time.Time { return now }})
-	require.NoError(t, err)
-	pair := func() string {
-		own, err := ecdh.X25519().GenerateKey(rand.Reader)
-		require.NoError(t, err)
-		return instanceapi.EncodePublicKey(own.PublicKey())
-	}
-	take := func(code, publicKey string) error {
-		_, err := keys.Enroll(instanceapi.EnrollRequest{Code: code, Machine: "dev-a", PublicKey: publicKey})
-		return err
-	}
-	mine, others := pair(), pair()
-	code, err := keys.NewFirstKeyCode("dev-a", mine)
-	require.NoError(t, err)
-	require.ErrorContains(t, take(code, others), "another key pair")
-	require.False(t, keys.HasKey("dev-a"))
-	now = now.Add(time.Minute)
-	require.ErrorContains(t, take(code, mine), "expired")
-
-	first, err := keys.NewFirstKeyCode("dev-a", mine)
-	require.NoError(t, err)
-	second, err := keys.NewFirstKeyCode("dev-a", others)
-	require.NoError(t, err)
-	require.NoError(t, take(first, mine), "another's try doesn't use it up")
-	require.ErrorContains(t, take(second, others), "has a key of its own already")
-	_, err = keys.NewFirstKeyCode("dev-a", mine)
-	require.ErrorContains(t, err, "has a key of its own already")
-	require.NoError(t, keys.Revoke("dev-a"))
-	_, err = keys.NewFirstKeyCode("dev-a", mine)
-	require.ErrorContains(t, err, "revoked")
-	_, err = keys.NewFirstKeyCode("dev-b", "nonsense")
-	require.Error(t, err)
 }

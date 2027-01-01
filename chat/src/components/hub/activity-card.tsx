@@ -40,10 +40,6 @@ const loadWrapped = dialogPart(
 );
 const WrappedDialog = lazy(() => loadWrapped().then((component) => ({default: component})));
 
-// How often the card reads the activity again from a hub before 6.2, which
-// doesn't say when it changes.
-const REFRESH_MS = 10 * 60 * 1000;
-
 // The shades of the levels 0 to 4, from the theme: the hue of finished
 // work, stronger by level, over a faint neutral for none.
 export const levelClass = ["bg-foreground/[0.07]", "bg-state-ready/30", "bg-state-ready/55", "bg-state-ready/80", "bg-state-ready"] as const;
@@ -69,7 +65,7 @@ export function useActivity(root: string): {activity?: Activity; error?: string}
     }
   }, [root]);
   const refresh = useCallback(() => void load(), [load]);
-  useLiveRefresh("activity", refresh, REFRESH_MS);
+  useLiveRefresh("activity", refresh);
   return state;
 }
 

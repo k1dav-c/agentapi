@@ -406,12 +406,9 @@ export const hubSetup = [
   {name: 'prototype-2025', type: 'custom'},
 ];
 export const hubToken = 'docs-token';
-// The hub's shared secret, deprecated: the demo's own machine joins with a join code, and only a
-// stand-in machine (dev-3) still signs with it, for Hub settings → Machines.
-export const hubSecret = 'docs-secret';
 
-// signEvent posts a webhook.test event to the hub's /hooks from machine, signed with key (a machine
-// key or the shared secret) as agentapi signs its events (instanceapi.Sign).
+// signEvent posts a webhook.test event to the hub's /hooks from machine, signed with its key as
+// agentapi signs its events (instanceapi.Sign).
 const signEvent = (api, key, machine) => signedPost(api, key, machine, '/hooks', 'webhook.test',
   {id: `docs-check-${crypto.randomUUID()}`, type: 'webhook.test', created_at: new Date().toISOString(),
     instance: {id: 'agentapi-hub-join-check', hostname: machine}});
@@ -895,7 +892,7 @@ export async function startDemoHub({root, env, hubPort, instancePort}) {
   const seededAt = Math.floor(Date.now() / 1000);
   const ago = hours => seededAt - Math.round(hours * 3600);
   const state = path.join(hubHome, 'instances.json');
-  await seedHubDatabase(root, hubEnv, state, ['--token', hubToken, '--secret', hubSecret], db => {
+  await seedHubDatabase(root, hubEnv, state, ['--token', hubToken], db => {
     const instance = db.prepare('INSERT INTO instances (id, record) VALUES (?, ?)');
     const span = db.prepare('INSERT INTO work_spans (instance_id, start, end) VALUES (?, ?, ?)');
     for (const [i, {name}] of hubSetup.entries()) {
@@ -911,8 +908,7 @@ export async function startDemoHub({root, env, hubPort, instancePort}) {
     seedHubTasks(db, instancePort);
   });
   startProcess('hub', root, hubEnv, ['hub', 'serve', '--bind', '127.0.0.1', '--port', String(hubPort),
-    // The shared secret only for the stand-in machine that still signs with it.
-    '--token', hubToken, '--secret', hubSecret, '--state', state,
+    '--token', hubToken, '--state', state,
     // The push settings' shots subscribe a stand-in browser at push.invalid, which takes nothing.
     '--push-service-hosts', 'push.invalid',
     // The demo instances listen on this machine's loopback.
@@ -932,8 +928,8 @@ export async function startDemoHub({root, env, hubPort, instancePort}) {
   // environment, as Hub settings → Machines has it.
   execFileSync(binary, ['hub', 'join', `${api}/hooks`, '--public-url', 'http://127.0.0.1:{port}'],
     {env: {...hubEnv, AGENTAPI_HUB_JOIN_CODE: await joinCode()}, stdio: 'ignore'});
-  // Stand-ins for Hub settings → Machines, which no agent of the demo runs on: dev-2 with a key of
-  // its own, dev-3 still on the shared secret, and old-laptop revoked. The page names this machine
+  // Stand-ins for Hub settings → Machines, which no agent of the demo runs on: dev-2 and dev-3,
+  // and old-laptop revoked. The page names this machine
   // dev-1 (machinesRoute).
   const dev2 = await enrollMachine(api, await joinCode(), 'dev-2');
   await signEvent(api, dev2, 'dev-2');
@@ -956,7 +952,7 @@ export async function startDemoHub({root, env, hubPort, instancePort}) {
     if (!(await request('/api/logins', 'POST', {name, agent, token, expires_on, machines})).ok) throw new Error(`the hub refused the login token ${name}`);
   }
   await signedPost(api, dev2, 'dev-2', '/api/logins/sync', 'logins.sync', {nonce: 'capture', machine: 'dev-2'});
-  await signEvent(api, hubSecret, 'dev-3');
+  await signEvent(api, await enrollMachine(api, await joinCode(), 'dev-3'), 'dev-3');
   await enrollMachine(api, await joinCode(), 'old-laptop');
   if (!(await request('/api/machines/old-laptop/revoke', 'POST')).ok) throw new Error('the hub didn\'t revoke old-laptop');
   const instances = {};
@@ -1071,11 +1067,6 @@ export const machinesRoute = async context => {
   });
   await rewrite(path => path === '/api/machines', body => {
     for (const machine of body.machines ?? []) if (machine.name === host) machine.name = 'dev-1';
-    // dev-3 runs nothing here: shown as a machine whose instance could take its own key.
-    for (const machine of body.machines ?? []) if (machine.name === 'dev-3' && machine.own_key_blocked) {
-      delete machine.own_key_blocked;
-      machine.can_get_key = true;
-    }
     body.machines?.sort((a, b) => a.name.localeCompare(b.name));
   });
   await rewrite(path => path === '/api/accounts/limits', body => {

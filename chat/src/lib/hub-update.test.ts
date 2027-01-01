@@ -4,7 +4,7 @@ import {hubInstance, summary, update} from "./hub-fixtures";
 import {
   cancelRequest,
   cancelUpdate,
-  cantUpdateText,
+  cantUpdate,
   confirmText,
   olderUpdates,
   requestUpdate,
@@ -225,11 +225,16 @@ describe("update the older ones", () => {
   });
 
   test("says which it can't update, and why", () => {
-    expect(cantUpdateText(olderUpdates(rows, "2.1.0"))).toBe(
-      "Can't update from here: 1 needs a one-time setup (dev-3); 2 have updates from the hub off (dev-4, dev-5); 1 runs a version from before updates from the hub. The ⋯ menu of each agent says how to fix its machine.",
-    );
-    expect(cantUpdateText(olderUpdates([instance("old", null)], "2.1.0"))).toBe("Can't update from here: 1 runs a version from before updates from the hub.");
-    expect(cantUpdateText(olderUpdates(rows.slice(0, 3), "2.1.0"))).toBe("");
+    expect(cantUpdate(olderUpdates(rows, "2.1.0"))).toEqual({
+      reasons: [
+        {text: "1 needs a one-time setup", hosts: ["dev-3"]},
+        {text: "2 have updates from the hub off", hosts: ["dev-4", "dev-5"]},
+        {text: "1 runs a version from before updates from the hub", hosts: []},
+      ],
+      fix: "The ⋯ menu of each agent says how to fix its machine.",
+    });
+    expect(cantUpdate(olderUpdates([instance("old", null)], "2.1.0"))).toEqual({reasons: [{text: "1 runs a version from before updates from the hub", hosts: []}], fix: ""});
+    expect(cantUpdate(olderUpdates(rows.slice(0, 3), "2.1.0")).reasons).toEqual([]);
   });
 
   test("the confirm step says which start a fresh conversation", () => {

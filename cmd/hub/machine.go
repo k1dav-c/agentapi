@@ -18,7 +18,7 @@ func rotateCmd() *cobra.Command {
 		Short: "Give this machine a new key on the hub; the old one stops working",
 		Long: "Asks the hub in the config file for a new key for this machine, signed with the one it has (from " +
 			"agentapi hub join --code), writes it to the config file and applies it to the AgentAPIs running now. " +
-			"The launcher reads it from the config file. The old key stops working at once.",
+			"The usage reporter reads it from the config file. The old key stops working at once.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if err := opts.resolve(); err != nil {
@@ -34,7 +34,7 @@ func rotateCmd() *cobra.Command {
 				return fmt.Errorf("%s names no hub: join one first", opts.configPath)
 			}
 			if !instanceapi.IsMachineKey(key) {
-				return errors.New("this machine joined with the hub's shared secret, not a key of its own: join it again with a join code (agentapi hub join --code)")
+				return errors.New("the config file has no key of this machine's: join the hub again with a join code (agentapi hub join --code)")
 			}
 			machine, _ := config[hubjoin.ConfigMachine].(string)
 			if machine == "" {

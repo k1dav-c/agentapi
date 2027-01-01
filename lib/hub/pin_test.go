@@ -28,7 +28,7 @@ func heartbeat(t *testing.T, hubURL, id, delivery string) {
 		"id": delivery, "type": "instance.heartbeat", "created_at": time.Now(),
 		"instance": map[string]any{"id": id, "hostname": machine, "server_id": "s-" + id, "url": "http://127.0.0.1:1", "agent_type": "claude"},
 	}
-	require.Equal(t, http.StatusNoContent, postEvent(t, hubURL, event, hubSecret, time.Now()))
+	require.Equal(t, http.StatusNoContent, postEvent(t, hubURL, event, ownKey, time.Now()))
 }
 
 // pins is each instance's pin, by ID.

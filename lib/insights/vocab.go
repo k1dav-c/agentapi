@@ -1,8 +1,6 @@
 package insights
 
 import (
-	"slices"
-
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/coder/agentapi/lib/util"
@@ -220,26 +218,6 @@ var byName = func() map[string]*Def {
 	}
 	return m
 }()
-
-// Lookup returns the definition of the event name.
-func Lookup(name string) (Def, bool) {
-	d, ok := byName[name]
-	if !ok {
-		return Def{}, false
-	}
-	return *d, true
-}
-
-// Names are the events from surface, in the vocabulary's order.
-func Names(surface Surface) []string {
-	var names []string
-	for _, d := range Vocabulary {
-		if slices.Contains(d.Surfaces, surface) {
-			names = append(names, d.Name)
-		}
-	}
-	return names
-}
 
 // EventName is an event's name, which the schemas list as an enum.
 type EventName string

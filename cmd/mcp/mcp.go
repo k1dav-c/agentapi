@@ -56,7 +56,7 @@ func joined(path string) (*hubmcp.Client, error) {
 	case url == "" || key == "":
 		return nil, errors.New("this machine hasn't joined a hub: run the join command from the hub's + (agentapi hub join)")
 	case !instanceapi.IsMachineKey(key):
-		return nil, fmt.Errorf("this machine joined %s with its shared secret: join it again with a join code, so it has a key of its own", url)
+		return nil, fmt.Errorf("this machine has no key of its own on %s: join it again with a join code (agentapi hub join --code)", url)
 	}
 	if machine == "" {
 		if machine, err = os.Hostname(); err != nil {

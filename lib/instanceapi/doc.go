@@ -17,8 +17,7 @@
 //     way (a reporter's usage reports, the providers' sync,
 //     agentapi hub join's check); [SignRequestAt] signs a webhook event at
 //     the time it was made, on every attempt;
-//   - a machine's own key, which signs in place of the hub's shared secret
-//     (machine.go): [DeriveMachineKey] from an X25519 exchange at
+//   - a machine's own key, which signs what it sends its hub (machine.go): [DeriveMachineKey] from an X25519 exchange at
 //     agentapi hub join (POST [EnrollPath]) or rotate ([RotatePath]), its
 //     [Fingerprint], and [ClaimedMachine], the machine an event's instance
 //     says it is on, whose key the hub checks it with;

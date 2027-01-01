@@ -19,7 +19,7 @@ import (
 const maxUsageReport = 8 << 20
 
 // reportUsage takes a reporter's usage report: signed with the key of the
-// machine it names (not the shared secret, which doesn't name one), once.
+// machine it names, once.
 func (h *Hub) reportUsage(w http.ResponseWriter, r *http.Request) {
 	body, err := io.ReadAll(io.LimitReader(r.Body, maxUsageReport+1))
 	if err != nil || len(body) > maxUsageReport {
@@ -34,7 +34,7 @@ func (h *Hub) reportUsage(w http.ResponseWriter, r *http.Request) {
 		jsonapi.WriteStatus(w, http.StatusBadRequest, `send {"machine": ..., "scopes": [...]}`)
 		return
 	}
-	if !h.signedByOwnKey(w, r, report.Machine, body, "the hub takes usage reports only from a machine with a key of its own: join it again with a join code") {
+	if _, ok := h.signedBy(w, r, report.Machine, body); !ok {
 		return
 	}
 	// A copy would set a scope's hours back to what they were.
@@ -45,7 +45,7 @@ func (h *Hub) reportUsage(w http.ResponseWriter, r *http.Request) {
 	now, live := h.clock.Now(), h.store.liveScopes()
 	resp := h.usage.Report(report.Machine, report.Scopes, func(scope string) bool { return live[scope] }, now)
 	if len(resp.Refused) > 0 {
-		h.logger.Warn("Refused a launcher's usage of scopes the hub has of another machine", "machine", report.Machine, "scopes", len(resp.Refused))
+		h.logger.Warn("Refused a machine's usage of scopes the hub has of another machine", "machine", report.Machine, "scopes", len(resp.Refused))
 	}
 	jsonapi.Write(w, http.StatusOK, resp)
 }

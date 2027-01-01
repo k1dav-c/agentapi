@@ -88,8 +88,8 @@ func TestHubAnswersAgentsQueries(t *testing.T) {
 
 	status, _ = ask(t, hubURL, keyA, search, nil)
 	assert.Equal(t, http.StatusUnauthorized, status, "another machine's key")
-	status, _ = ask(t, hubURL, hubSecret, instanceapi.AgentQuery{Machine: "dev-c", Tool: instanceapi.ToolListAgents}, nil)
-	assert.Equal(t, http.StatusForbidden, status, "the shared secret")
+	status, _ = ask(t, hubURL, keyA, instanceapi.AgentQuery{Machine: "dev-c", Tool: instanceapi.ToolListAgents}, nil)
+	assert.Equal(t, http.StatusUnauthorized, status, "for a machine without a key")
 	for _, bad := range []instanceapi.AgentQuery{{Machine: "dev-b", Tool: "send_task"}, {Tool: instanceapi.ToolListAgents}, {Machine: "dev-b", Tool: instanceapi.ToolSearchTasks, Status: "sleeping"}, {Machine: "dev-b", Tool: instanceapi.ToolSearchTasks, Offset: -1}} {
 		status, _ = ask(t, hubURL, keyB, bad, nil)
 		assert.Equal(t, http.StatusBadRequest, status, bad)

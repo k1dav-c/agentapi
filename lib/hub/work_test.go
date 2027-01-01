@@ -251,7 +251,7 @@ func TestWorkTimeSent(t *testing.T) {
 // time whose window moved reaches the subscribers once per tick.
 func TestMaintenanceWithoutBrowsers(t *testing.T) {
 	clock := workClock(t)
-	h, err := New(Config{Token: "t", Secret: "s", Clock: clock})
+	h, err := New(Config{Token: "t", Clock: clock})
 	require.NoError(t, err)
 	_, _ = h.store.update("dev:1", true, func(i *Instance) { i.URL = "http://dev:1" })
 	summarize(t, h.store, "dev:1", workingSummary)

@@ -38,13 +38,13 @@ that `GET /settings` gives up on the provider that doesn't answer within seconds
 for it again, then switches to the gateway while Claude Code runs and back to its own provider in
 the same session.
 
-`machinekeys_test.go` moves a machine from the hub's shared secret to a key of its own: it runs
-`agentapi hub serve` with `--secret`, a server joined with the secret that sends a heartbeat each
-second, and then `agentapi hub join --code` with a join code from the hub's API. It checks that the
-running server signs with the new key, that the shared secret no longer signs for that machine
-while another machine (the test's own signed requests, as both would report this hostname) keeps
-using it, that after a restart with `--refuse-shared-secret` the machine still reports and the
-other is refused, and that a revoked machine is refused.
+`machinekeys_test.go` joins a machine to a hub while its server runs: `agentapi hub serve`, a server
+that reports to it with a secret that isn't a machine's key and sends a heartbeat each second, and
+then `agentapi hub join --code` with a join code from the hub's API. It checks that the hub refuses
+that secret, also when it starts with the deprecated `--secret`, that the running server signs with
+the new key from then on, that the key doesn't sign for another machine (the test's own signed
+requests, as both would report this hostname), that the machine still reports after the hub
+restarts, and that it is refused once revoked.
 
 <a id="adding-a-test"></a>
 

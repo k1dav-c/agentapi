@@ -66,17 +66,6 @@ describe("the Activity card", () => {
     await card.unmount();
   });
 
-  test("reads it again when the page comes back into view", async () => {
-    const calls = routeFetch({"/hub/api/activity": () => json({days: year(), since: "2026-11-03", time_zone: "UTC"})});
-    const card = await mount(<ActivityCard root="/hub" />);
-    await settle();
-    const before = calls.length;
-    await act(async () => void window.dispatchEvent(new Event("focus")));
-    await settle();
-    expect(calls.length).toBeGreaterThan(before);
-    await card.unmount();
-  });
-
   test("folded, it shows its title and the year's figure only", async () => {
     routeFetch({"/hub/api/activity": () => json({days: year(), since: "2026-11-03", time_zone: "UTC"})});
     let folded = true;

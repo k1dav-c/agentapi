@@ -23,12 +23,12 @@ const (
 	// maxWebhookBody is the largest event the hub reads.
 	maxWebhookBody = 1 << 20
 	// badSignatureLogEvery is how often the hub logs the events it refuses
-	// for their signature: a sender with a wrong --secret, or one probing
+	// for their signature: a machine without a key, or someone probing
 	// the hub, would fill the log.
 	badSignatureLogEvery = time.Minute
 )
 
-// bodyReadTimeout bounds reading the body of a request the hub's secret
+// bodyReadTimeout bounds reading the body of a request a machine
 // signs (/hooks, the provider sync, a usage report), which
 // anyone who reaches the hub may send: a sender that trickles one in
 // doesn't hold a connection and its handler. Only those routes have one; a
@@ -90,7 +90,7 @@ func (l *logLimiter) allow(now time.Time, every time.Duration) (bool, int) {
 type webhookEvent struct {
 	instanceapi.WebhookEvent
 	Data json.RawMessage `json:"data"`
-	// machine is the machine whose key (or the shared secret) signed it.
+	// machine is the machine whose key signed it.
 	machine string
 }
 
@@ -105,8 +105,8 @@ func (h *Hub) receiveWebhook(w http.ResponseWriter, r *http.Request) {
 	}
 	instance := *event.Instance
 	if known, ok := h.store.get(instance.ID); ok && known.Hostname != "" && known.Hostname != event.machine {
-		// An instance stays on its machine: another machine's key, or one
-		// that names no machine, doesn't move or stop it.
+		// An instance stays on its machine: another machine's key
+		// doesn't move or stop it.
 		h.refusedSignature(r, fmt.Errorf("an event for the instance %s of the machine %s came from the machine %q", instance.ID, known.Hostname, event.machine))
 		http.Error(w, fmt.Sprintf("the instance %s is on the machine %s", instance.ID, known.Hostname), http.StatusForbidden)
 		return
@@ -223,7 +223,7 @@ func (h *Hub) receiveTasks(w http.ResponseWriter, r *http.Request, event webhook
 
 // readEvent reads the body of a webhook delivery: whole, an AgentAPI
 // event with an instance, signed with the key of the machine its instance
-// claims (or the shared secret), with a delivery ID, and for an instance.*
+// claims, with a delivery ID, and for an instance.*
 // event the run it is of. Otherwise it answers why not,
 // and reports false.
 func (h *Hub) readEvent(w http.ResponseWriter, r *http.Request) (webhookEvent, bool) {
@@ -253,7 +253,7 @@ func (h *Hub) readEvent(w http.ResponseWriter, r *http.Request) (webhookEvent, b
 	}
 	signer, err := h.verify(r, machine, body)
 	if err != nil {
-		// A wrong --secret or key on the instance's side shows here.
+		// A wrong key on the instance's side shows here.
 		http.Error(w, "invalid or missing signature: "+err.Error(), http.StatusUnauthorized)
 		return webhookEvent{}, false
 	}

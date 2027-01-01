@@ -31,8 +31,6 @@ import {useLiveRefresh} from "./live";
 import {FoldHeading, type Fold} from "./overview-cards";
 import {Segmented} from "./trends-card";
 
-// How often the card reads again from a hub that sends no insights event.
-const REFRESH_MS = 10 * 60 * 1000;
 // How many features the card lists by use, and names unused.
 const TOP = 8;
 const UNUSED = 12;
@@ -45,7 +43,7 @@ function useInsights(root: string, range: InsightsRange): {body?: InsightsBody; 
       .then((body) => setState({body}))
       .catch((error: unknown) => setState((last) => ({...last, error: getErrorMessage(error)})));
   }, [root, range]);
-  useLiveRefresh("insights", load, REFRESH_MS);
+  useLiveRefresh("insights", load);
   return state;
 }
 

@@ -21,7 +21,7 @@ func TestEveryPartIsDriven(t *testing.T) {
 	storage, err := OpenStorage(filepath.Join(t.TempDir(), "hub.json"), StorageOptions{Backup: &hubdb.BackupConfig{}})
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = storage.Close() })
-	h, err := New(Config{Token: "t", Secret: "s", Issues: newIssues(t), Storage: storage})
+	h, err := New(Config{Token: "t", Issues: newIssues(t), Storage: storage})
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = h.Close() })
 

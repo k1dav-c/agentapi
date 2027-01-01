@@ -117,13 +117,6 @@ func encodePath(path string) string {
 	return regexp.MustCompile(`[^A-Za-z0-9]`).ReplaceAllString(path, "-")
 }
 
-// AddLiteral replaces old with new as well, before the built-in rules.
-func (s *Scrubber) AddLiteral(old, new string) {
-	if old != "" {
-		s.literals = append([][2]string{{old, new}}, s.literals...)
-	}
-}
-
 // String scrubs one string: paths, credentials, emails, user and host
 // names. UUIDs are left to Fixture, which renumbers them consistently.
 func (s *Scrubber) String(in string) string {

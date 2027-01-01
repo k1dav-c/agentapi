@@ -91,8 +91,6 @@ func TestHubLogins(t *testing.T) {
 	assert.Empty(t, got)
 	status, _ = loginsOf(t, hubURL, keyB, "dev-a")
 	assert.Equal(t, http.StatusUnauthorized, status, "B can't ask as A")
-	status, _ = loginsOf(t, hubURL, hubSecret, "dev-a")
-	assert.Equal(t, http.StatusUnauthorized, status, "nor can the shared secret")
 
 	// What the hub refuses changes nothing.
 	for name, tc := range map[string]struct {

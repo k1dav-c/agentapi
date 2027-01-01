@@ -269,14 +269,11 @@ addresses stay allowed, so the machines' keys are still the boundary between the
 machines on its network ([Tokens grant shared access across trusted machines](hub.md#tokens-and-security)).
 
 Each machine signs its events, its provider sync and its usage report with a key of
-its own, which `agentapi hub join` gets for a join code from the hub's page, or the hub gives it from its
-settings; the key never crosses the network. The hub takes a request only with the key of the machine it claims, so one machine
+its own, which `agentapi hub join` gets for a join code from the hub's page; the key never crosses the network. The hub takes a request only with the key of the machine it claims, so one machine
 can't add, move or stop another's instances, report usage as another, or open the providers
 sealed for another. A key is still a file any agent on its machine can read: revoke it in the hub's
 [Machines](hub.md#machines) settings when it may have leaked, and run agents as a user of their own
-or in a sandbox to keep it from them. A hub set up before 6.1 also accepts its shared `--secret`
-from machines without a key until it runs with `--refuse-shared-secret`
-([Moving machines to their own keys](hub.md#moving-machines-to-their-own-keys)).
+or in a sandbox to keep it from them.
 
 The keys sign what crosses the network, and seal the hub's answers that hold a secret: the providers'
 keys and the login tokens. They don't encrypt the rest. Over plain HTTP, someone who can listen on the network reads the conversations, and
@@ -284,8 +281,7 @@ the instances' API tokens the hub sends, and can use those tokens. Put
 the hub and the machines on a network you trust or a VPN.
 
 The hub can also give a machine [login tokens](hub.md#login-tokens) for Claude Code and Codex. It
-answers them only to a request signed with the own key of a machine you picked, never with the
-shared secret, sealed with that key. Such a token acts for your account until it expires or you revoke
+answers them only to a request signed with the own key of a machine you picked, sealed with that key. Such a token acts for your account until it expires or you revoke
 it at its service, and it is in the environment of the agent that runs on it: that agent, and any
 command a prompt gets it to run, can read it. The hub keeps the tokens in its database, and so in its
 snapshots, readable by its user alone.
@@ -295,7 +291,7 @@ signed with the machine's own key: for each agent and working directory with ses
 the cost and tokens of each of the last 48 hours by model provider and model, of the last 24 hours
 and 7 days, and once of each earlier day, with the agent and the directory's name, not its path. It
 reads the logs of sessions run outside Tendyard too, but sends no prompt, title, file or path. The
-hub refuses a scope it has of another machine, a report signed with the shared secret, and a copy
+hub refuses a scope it has of another machine, and a copy
 of one it took. `--no-usage-report` turns the report off. The reporter listens on no port, and the hub
 can't start anything through it.
 
@@ -345,7 +341,7 @@ machine then. `--report-git-repos=false` turns it off.
 Agents can [look the cards up](hub.md#agents-look-tasks-up) through `agentapi mcp` only once you turn
 that on in the hub's settings; it is off by default, because it widens who reads them: any process that
 can read a joined machine's key can then read what was said on every machine. The hub answers only a
-request signed with a machine's own key, never the shared secret; revoking the key or turning the
+request signed with a machine's own key; revoking the key or turning the
 switch off ends it at once. The queries change nothing and return no instance's address or token. What
 they return is text that users and other agents wrote, so a card can carry a prompt injection from one
 machine to an agent on another; the server labels it as data, which lowers that risk and doesn't remove

@@ -43,9 +43,8 @@ PDF the script writes, two commits and uncommitted changes):
   script renames each one's machine in the hub's events before the page reads them. The rows, the
   By machine views, the Usage page's cards and the switch of a machine's agents show these names.
   Hub settings → Machines names this machine `dev-1` too, beside three stand-ins the script adds
-  through the hub's API: `dev-2` joins with a join code and signs a test event with its own key,
-  `dev-3` signs one with the hub's shared secret, which the hub still accepts (deprecated), and
-  `old-laptop` joins and is revoked. The empty hub has no shared secret. The join codes stay
+  through the hub's API: `dev-2` and `dev-3` join with a join code and sign a test event with their
+  own keys, and `old-laptop` joins and is revoked. The join codes stay
   masked, as the page shows them.
 
   For Trends, the Claude Code logs the script writes for three of the instances go back six weeks,
@@ -165,7 +164,7 @@ device scale factor of 1.
 | [hub-settings-favorites.png](hub-settings-favorites.png) | Hub settings at its Favorites tab: the favorites, each with its buttons to move, edit and delete it |
 | [hub-settings-providers.png](hub-settings-providers.png) | Hub settings at its Providers tab: two providers, each with its monogram, ID and endpoint, its models, whether it has a key, its usage and its health over the last hour; one with its models' prices from OpenRouter open |
 | [hub-settings-provider-check.png](hub-settings-provider-check.png) | A new provider's editor after Check connection: reached in about 180 ms with six models, two of them picked to offer |
-| [hub-settings-machines.png](hub-settings-machines.png) | Hub settings at its Machines tab: that the hub still accepts its shared secret, which one machine uses; two machines with keys of their own, one of which reported its usage, one on the shared secret and one revoked, each with Join code and Revoke…, and New join code |
+| [hub-settings-machines.png](hub-settings-machines.png) | Hub settings at its Machines tab: three machines with keys of their own, one of which reported its usage, and one revoked, each with Join code and Revoke…, and New join code |
 | [hub-settings-github.png](hub-settings-github.png) | Hub settings at its GitHub tab: the hub's GitHub App, the accounts it is installed on with their repositories, and Choose repositories, App settings on GitHub, Reconnect and Disconnect |
 | [hub-settings-insights.png](hub-settings-insights.png) | Hub settings at its Insights tab: what the insights keep, what they never keep and where, with the Keep insights switch on |
 | [hub-settings-organization.png](hub-settings-organization.png) | Hub settings at its Organization tab, a link looked up: who would get the numbers and under which name, what is sent and what never is, and yesterday's numbers as they would be sent |

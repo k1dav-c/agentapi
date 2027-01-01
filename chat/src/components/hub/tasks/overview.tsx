@@ -7,7 +7,6 @@ import {fetchTasksOverview, type TaskFilter, type TasksDay, type TasksOverview} 
 import {formatWork} from "@/lib/hub-work";
 import {cn} from "@/lib/utils";
 import {useLiveRefresh} from "../live";
-import {REFRESH_MS} from "./use-tasks";
 
 const totalOf = ({completed, failed, limited}: TasksDay) => completed + failed + limited;
 
@@ -22,7 +21,7 @@ export function TasksOverviewCard({root, onFilter}: {root: string; onFilter: (st
   const load = useCallback(() => {
     fetchTasksOverview(root, browserTimeZone()).then(setOverview, () => undefined);
   }, [root]);
-  useLiveRefresh("tasks", load, REFRESH_MS);
+  useLiveRefresh("tasks", load);
   if (!overview) return null;
   const today = overview.days[overview.days.length - 1];
   const bad = today.failed + today.limited;

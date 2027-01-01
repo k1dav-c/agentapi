@@ -22,8 +22,7 @@ const (
 // queryAgents answers a joined machine's agents what they ask through
 // agentapi mcp (POST /api/agents/query): the task cards and who the agents
 // are, never changing anything. The request is signed with the machine's
-// own key: the shared secret, which can't be taken back from one machine,
-// doesn't do. It answers only while the user lets agents look tasks up,
+// own key. It answers only while the user lets agents look tasks up,
 // since a machine then reads what was said on all the others.
 func (h *Hub) queryAgents(w http.ResponseWriter, r *http.Request) {
 	body, ok := readSignedBody(w, r, 16<<10)
@@ -35,7 +34,7 @@ func (h *Hub) queryAgents(w http.ResponseWriter, r *http.Request) {
 		jsonapi.WriteStatus(w, http.StatusBadRequest, `send {"machine": ..., "tool": ...}`)
 		return
 	}
-	if !h.signedByOwnKey(w, r, query.Machine, body, "the machine signs with the hub's shared secret: join it again with a join code, so it has a key of its own") {
+	if _, ok := h.signedBy(w, r, query.Machine, body); !ok {
 		return
 	}
 	if !h.tasks.AgentsMayAsk() {

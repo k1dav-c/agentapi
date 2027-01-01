@@ -57,7 +57,7 @@ func withCookie(t *testing.T, srv *httptest.Server, method, path string, cookie 
 func TestRevokeAllSessions(t *testing.T) {
 	b := newBrowser(t)
 	state := filepath.Join(t.TempDir(), "instances.json")
-	h, err := New(Config{Token: "t", Secret: "s", StatePath: state, PushClient: b.server.Client()})
+	h, err := New(Config{Token: "t", StatePath: state, PushClient: b.server.Client()})
 	require.NoError(t, err)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
@@ -142,7 +142,7 @@ func TestRevokeAllSessions(t *testing.T) {
 	cancel()
 	<-done
 	require.NoError(t, h.Close())
-	restarted, err := New(Config{Token: "t", Secret: "s", StatePath: state})
+	restarted, err := New(Config{Token: "t", StatePath: state})
 	require.NoError(t, err)
 	defer func() { _ = restarted.Close() }()
 	srv = httptest.NewServer(restarted.Handler())
@@ -153,7 +153,7 @@ func TestRevokeAllSessions(t *testing.T) {
 
 // A cookie of the first epoch, every hub's before 5.18, still works.
 func TestSessionCookieOfTheFirstEpoch(t *testing.T) {
-	h, err := New(Config{Token: "t", Secret: "s"})
+	h, err := New(Config{Token: "t"})
 	require.NoError(t, err)
 	unix := "1796000000"
 	assert.Equal(t, unix+"."+h.sessionMAC(unix, 0), h.sessionValue(time.Unix(1796000000, 0), 0))
@@ -162,7 +162,7 @@ func TestSessionCookieOfTheFirstEpoch(t *testing.T) {
 
 // A hub without a token has no sessions to end.
 func TestRevokeAllWithoutAToken(t *testing.T) {
-	h, err := New(Config{NoToken: true, Secret: "s"})
+	h, err := New(Config{NoToken: true})
 	require.NoError(t, err)
 	srv := httptest.NewServer(h.Handler())
 	defer srv.Close()

@@ -12,7 +12,7 @@ import (
 )
 
 // An instance's URL comes from its instance.* events, which any machine
-// with the hub's secret can send, or from a signed-in user who adds it;
+// that joined can send, or from a signed-in user who adds it;
 // the hub reads its summaries there and proxies the chat to it, with the
 // instance's token or the hub's --instance-token. So the hub reaches only
 // http or https URLs without credentials, a query or a fragment (which

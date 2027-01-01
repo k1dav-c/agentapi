@@ -64,9 +64,8 @@ func listMachines(t *testing.T, hubURL string) machinekeys.MachinesBody {
 	return body
 }
 
-// A machine's key signs only that machine's events; the shared secret
-// signs only for machines without a key, and nothing signs for a revoked
-// one.
+// A machine's key signs only that machine's events; nothing signs for a
+// machine without one, or a revoked one.
 func TestHubMachineKeys(t *testing.T) {
 	hubURL := startHubWith(t, following(""), false).URL
 	keyA, status := joinMachine(t, hubURL, "", "dev-a")
@@ -75,30 +74,27 @@ func TestHubMachineKeys(t *testing.T) {
 
 	assert.Equal(t, http.StatusNoContent, postEvent(t, hubURL, machineEvent("a1", "dev-a:3284", "dev-a"), keyA, time.Now()))
 	assert.Equal(t, http.StatusUnauthorized, postEvent(t, hubURL, machineEvent("a2", "dev-b:3284", "dev-b"), keyA, time.Now()), "A's key can't sign as B")
-	assert.Equal(t, http.StatusUnauthorized, postEvent(t, hubURL, machineEvent("a3", "dev-b:3284", "dev-b"), hubSecret, time.Now()), "nor can the shared secret, once B has a key")
 	assert.Equal(t, http.StatusNoContent, postEvent(t, hubURL, machineEvent("b1", "dev-b:3284", "dev-b"), keyB, time.Now()))
 	// An instance stays on its machine, whatever ID another one names.
 	assert.Equal(t, http.StatusForbidden, postEvent(t, hubURL, machineEvent("a4", "dev-b:3284", "dev-a"), keyA, time.Now()))
 
-	// A machine without a key still signs with the shared secret, and
-	// the list says so.
-	assert.Equal(t, http.StatusNoContent, postEvent(t, hubURL, machineEvent("c1", "dev-c:3284", "dev-c"), hubSecret, time.Now()))
+	// A machine without a key is refused, and told how to join.
+	answer, status := postEventBody(t, hubURL, machineEvent("c1", "dev-c:3284", "dev-c"), keyA, time.Now())
+	assert.Equal(t, http.StatusUnauthorized, status)
+	assert.Contains(t, string(answer), "the machine dev-c has no key on the hub: join it with a join code")
 	list := listMachines(t, hubURL)
-	assert.Equal(t, "accepted", list.SharedSecret)
-	require.Len(t, list.Machines, 3)
+	require.Len(t, list.Machines, 2)
 	assert.Equal(t, machinekeys.StateOwnKey, list.Machines[0].State)
 	assert.Equal(t, instanceapi.Fingerprint(keyA), list.Machines[0].Fingerprint)
 	assert.NotNil(t, list.Machines[0].LastUsed)
-	assert.Equal(t, machinekeys.StateSharedSecret, list.Machines[2].State)
 
 	// A code for any machine can't take over one with a key.
 	_, status = joinMachine(t, hubURL, "", "dev-a")
 	assert.Equal(t, http.StatusUnauthorized, status)
 
-	// Revoked: refused with its key, and with the shared secret.
+	// Revoked: refused.
 	require.Equal(t, http.StatusNoContent, request(t, http.MethodPost, hubURL+"/api/machines/dev-a/revoke", hubToken, nil, nil))
 	assert.Equal(t, http.StatusUnauthorized, postEvent(t, hubURL, machineEvent("a5", "dev-a:3284", "dev-a"), keyA, time.Now()))
-	assert.Equal(t, http.StatusUnauthorized, postEvent(t, hubURL, machineEvent("a6", "dev-a:3285", "dev-a"), hubSecret, time.Now()))
 	assert.Equal(t, http.StatusNotFound, request(t, http.MethodPost, hubURL+"/api/machines/nowhere/revoke", hubToken, nil, nil))
 	assert.Equal(t, machinekeys.StateRevoked, listMachines(t, hubURL).Machines[0].State)
 
@@ -111,23 +107,6 @@ func TestHubMachineKeys(t *testing.T) {
 	assert.Equal(t, http.StatusUnauthorized, request(t, http.MethodPost, hubURL+"/api/machines/join-codes", "", nil, nil))
 	assert.Equal(t, http.StatusUnauthorized, request(t, http.MethodGet, hubURL+"/api/machines", "", nil, nil))
 	assert.Equal(t, http.StatusUnauthorized, request(t, http.MethodPost, hubURL+"/api/machines/dev-b/revoke", "", nil, nil))
-}
-
-// With --refuse-shared-secret, only machines' own keys sign.
-func TestHubRefusesTheSharedSecret(t *testing.T) {
-	config := following("")
-	config.RefuseSharedSecret = true
-	hubURL := startHubWith(t, config, false).URL
-	assert.Equal(t, http.StatusUnauthorized, postEvent(t, hubURL, machineEvent("c1", "dev-c:3284", "dev-c"), hubSecret, time.Now()))
-	key, _ := joinMachine(t, hubURL, "", "dev-c")
-	assert.Equal(t, http.StatusNoContent, postEvent(t, hubURL, machineEvent("c2", "dev-c:3284", "dev-c"), key, time.Now()))
-	assert.Equal(t, "refused", listMachines(t, hubURL).SharedSecret)
-
-	var join struct {
-		Secret string `json:"secret"`
-	}
-	require.Equal(t, http.StatusOK, request(t, http.MethodGet, hubURL+"/api/join", hubToken, nil, &join))
-	assert.Empty(t, join.Secret, "the page never shows a secret the hub refuses")
 }
 
 // syncAs posts a provider sync signed with key, naming machine, and
@@ -160,8 +139,6 @@ func TestHubProvidersSealedPerMachine(t *testing.T) {
 	require.Equal(t, http.StatusOK, status)
 	_, err := provider.Open(keyB, answer.Sealed)
 	require.Error(t, err, "B's key doesn't open A's answer")
-	_, err = provider.Open(hubSecret, answer.Sealed)
-	require.Error(t, err, "nor does the shared secret")
 	opened, err := provider.Open(keyA, answer.Sealed)
 	require.NoError(t, err)
 	assert.Equal(t, "sk-1", opened[0].APIKey)
@@ -205,7 +182,7 @@ func TestHubRotatesAMachineKey(t *testing.T) {
 		_ = resp.Body.Close()
 		return resp.StatusCode
 	}
-	assert.Equal(t, http.StatusUnauthorized, post(hubSecret))
+	assert.Equal(t, http.StatusUnauthorized, post(instanceapi.MachineKeyPrefix+"x"))
 	assert.Equal(t, http.StatusOK, post(old))
 	assert.Equal(t, http.StatusUnauthorized, post(old), "the old key no longer works")
 	assert.Equal(t, http.StatusUnauthorized, postEvent(t, hubURL, machineEvent("a1", "dev-a:3284", "dev-a"), old, time.Now()))
