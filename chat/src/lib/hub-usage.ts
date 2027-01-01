@@ -6,7 +6,6 @@
 
 import type {HubWire} from "./hub";
 import {hubCall} from "./hub-api";
-import type {Activity} from "./hub-activity";
 import {providerUsageLabel} from "./provider-usage";
 import type {Fetcher} from "./http";
 
@@ -160,15 +159,6 @@ export function stackOf(history: UsageHistory, by: UsageSplit, measure: UsageMea
   return {series, bars, max};
 }
 
-// asActivity is the year's history as the Activity card's heatmap reads it.
-export function asActivity(history: UsageHistory): Activity {
-  return {
-    days: history.days.map((d) => ({date: d.date, usd: d.usd, tokens: d.tokens, work_seconds: d.work_seconds})),
-    since: history.since || history.to,
-    time_zone: history.time_zone,
-  };
-}
-
 // axisDates are the dates the bars' axis names: the first, the middle and
 // the last.
 export function axisDates(bars: StackBar[]): {index: number; date: string}[] {
@@ -191,7 +181,7 @@ export function parseUsage(body: unknown): UsageHistory | undefined {
 
 // usagePath is the history's path for range, split by by (none for the
 // totals only), in timeZone, as format.
-export function usagePath(range: UsageRange | "365d", by: UsageSplit | undefined, timeZone: string, format?: "csv"): string {
+export function usagePath(range: UsageRange, by: UsageSplit | undefined, timeZone: string, format?: "csv"): string {
   const query = new URLSearchParams({range, tz: timeZone});
   if (by) query.set("by", by);
   if (format) query.set("format", format);
@@ -199,7 +189,7 @@ export function usagePath(range: UsageRange | "365d", by: UsageSplit | undefined
 }
 
 // fetchUsage reads the history; it throws ApiError.
-export async function fetchUsage(root: string, range: UsageRange | "365d", by: UsageSplit | undefined, timeZone: string, fetcher?: Fetcher): Promise<UsageHistory> {
+export async function fetchUsage(root: string, range: UsageRange, by: UsageSplit | undefined, timeZone: string, fetcher?: Fetcher): Promise<UsageHistory> {
   const response = await hubCall(root, fetcher)(usagePath(range, by, timeZone));
   const history = parseUsage(await response.json().catch(() => null));
   if (!history) throw new Error("The hub's answer has no usage history.");

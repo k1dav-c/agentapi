@@ -3,7 +3,7 @@
 import {useCallback, useEffect, useMemo, useState} from "react";
 import {Download, LogOut} from "lucide-react";
 import {HubMark} from "@/components/hub/brand";
-import {Segmented} from "@/components/hub/trends-card";
+import {Segmented} from "@/components/hub/segmented";
 import {basePath} from "@/components/hub/instance-bar";
 import {Button} from "@/components/ui/button";
 import {getErrorMessage} from "@/lib/error-utils";

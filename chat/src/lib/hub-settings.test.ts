@@ -4,7 +4,8 @@ import {hubSettings, readHubSetting, writeHubSetting, type HubSettingName, type 
 // What a page of an earlier release stored, by key, as it wrote it.
 const stored: Record<string, string> = {
   "agentapi.hub.collapsed": JSON.stringify([" pinned", "Client work"]),
-  "agentapi.hub.overview-folded": JSON.stringify(["spend", "activity"]),
+  "agentapi.hub.overview-folded": JSON.stringify(["usage", "work"]),
+  "agentapi.hub.maintenance-open": JSON.stringify(["versions"]),
   "agentapi.hub.activity-metric": "tokens",
   "agentapi.hub.notify": JSON.stringify(true),
   "agentapi.hub.push": JSON.stringify(true),
@@ -24,7 +25,8 @@ const stored: Record<string, string> = {
 
 const read: HubSettings = {
   collapsed: new Set([" pinned", "Client work"]),
-  overviewFolded: new Set(["spend", "activity"]),
+  overviewFolded: new Set(["usage", "work"]),
+  maintenanceOpen: new Set(["versions"]),
   activityMetric: "tokens",
   trends: {range: "90d", by: "model", measure: "tokens"},
   insightsRange: "7d",
@@ -45,6 +47,7 @@ const read: HubSettings = {
 const defaults: HubSettings = {
   collapsed: new Set(),
   overviewFolded: new Set(),
+  maintenanceOpen: new Set(),
   activityMetric: "work",
   trends: {range: "30d", by: "agent", measure: "usd"},
   insightsRange: "30d",

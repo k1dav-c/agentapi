@@ -931,14 +931,13 @@ try {
       await page.waitForTimeout(800);
       await shot(page, 'hub-usage.png');
     }
-    // The Trends card: 30 days of cost by agent, the weeks before the hub ran backfilled from the
+    // The Spend & tokens card: 30 days of cost by agent, the weeks before the hub ran backfilled from the
     // agents' logs and dev-2's launcher, with a day's tooltip.
-    const trends = page.locator('section[aria-labelledby="hub-trends"]');
+    const trends = page.locator('section[aria-labelledby="hub-usage"]');
     await trends.getByRole('radiogroup', {name: 'Range'}).getByRole('radio', {name: '30 d'}).click();
     await trends.getByRole('radiogroup', {name: 'Measure'}).getByRole('radio', {name: 'Cost'}).click();
     await trends.getByRole('radiogroup', {name: 'Split by'}).getByRole('radio', {name: 'Agent'}).click();
-    await trends.getByRole('list', {name: 'Series'}).getByText(/outside Tendyard/).first().waitFor();
-    await trends.locator('[data-level]').first().waitFor();
+    await trends.getByRole('table', {name: 'By agent'}).getByText(/outside Tendyard/).first().waitFor();
     await trends.scrollIntoViewIfNeeded();
     // The busiest of the last week's days but the last two, so the tooltip sits beside it.
     const bars = trends.locator('[data-bar]');
@@ -948,7 +947,7 @@ try {
     await trends.getByRole('tooltip').waitFor();
     await page.waitForTimeout(300);
     // Not elementShot, which moves the pointer away and with it the tooltip.
-    await save(trends, theme === 'light' ? 'hub-trends.png' : 'hub-trends-dark.png');
+    await save(trends, theme === 'light' ? 'hub-spend.png' : 'hub-spend-dark.png');
     await page.mouse.move(0, 0);
     if (theme === 'light') {
       // The Limits card, the Claude Code account close to its limit opened to its 14 days.
@@ -965,16 +964,29 @@ try {
       await page.waitForTimeout(300);
       await elementShot(page, page.locator('aside'), 'hub-list.png');
       await page.setViewportSize(desktop.viewport);
-      // The AgentAPI versions they run: the Usage page's last card.
-      await elementShot(page, page.locator('section[aria-labelledby="hub-versions"]'), 'hub-versions.png');
-      // The protocol drift two of them acted out: the card below Activity.
+      // The Maintenance card, its lines closed.
+      const maintenance = page.locator('section[aria-labelledby="hub-maintenance"]');
+      const line = async (id, open) => {
+        const part = maintenance.locator(`[data-maintenance="${id}"]`);
+        await part.locator('button[aria-controls]').first().click();
+        await part.locator(`button[aria-expanded="${open}"]`).first().waitFor();
+        return part;
+      };
+      await maintenance.locator('[data-maintenance="drift"]').waitFor({timeout: 45_000});
+      await elementShot(page, maintenance, 'hub-maintenance.png');
+      // The AgentAPI versions they run.
+      await elementShot(page, await line('versions', true), 'hub-versions.png');
+      await line('versions', false);
+      // The protocol drift two of them acted out.
+      await line('drift', true);
       // Both keys of each, as the summaries bring them; the hub's drift event comes at most every
       // 30 seconds, so a key that came after the last one waits for the next.
       await page.locator('[data-drift-key]').nth(3).waitFor({timeout: 45_000});
-      await elementShot(page, page.locator('section[aria-labelledby="hub-drift"]'), 'hub-drift.png');
-      // The Insights card below it: 30 days of the fleet's feature use and friction, which the
+      await elementShot(page, maintenance.locator('[data-maintenance="drift"]'), 'hub-drift.png');
+      await line('drift', false);
+      // The Insights: 30 days of the fleet's feature use and friction, which the
       // stand-in instances on dev-2 sent and the hub's database starts with (startDemoHub).
-      const insightsCard = page.locator('section[aria-labelledby="hub-insights"]');
+      const insightsCard = await line('insights', true);
       await insightsCard.getByRole('radiogroup', {name: 'Insights range'}).getByRole('radio', {name: '30 d'}).click();
       await insightsCard.getByRole('table', {name: 'How long requests waited'}).waitFor();
       await insightsCard.getByRole('list', {name: 'Features never used'}).waitFor();
@@ -982,6 +994,7 @@ try {
       await page.setViewportSize({width: 1440, height: 1700});
       await page.waitForTimeout(300);
       await elementShot(page, insightsCard, 'hub-insights.png');
+      await line('insights', false);
       await page.setViewportSize(desktop.viewport);
       // The list by the agents' latest changes, without groups; then the groups again.
       const order = page.getByRole('group', {name: 'Order the agents'});
@@ -1085,13 +1098,13 @@ try {
   await byMachine.waitForTimeout(800);
   await elementShot(byMachine, byMachine.locator('aside'), 'hub-machines-recent.png');
   await machinesOrder.getByRole('button', {name: 'Groups'}).click();
-  // What the agents spent: the Usage page's card.
+  // The tokens of each machine, by kind too: the Usage page's Spend & tokens card.
   await openUsage(byMachine);
-  await elementShot(byMachine, byMachine.locator('section[aria-labelledby="hub-spend"]'), 'hub-spend.png');
-  // The tokens of the same calls: the card below it.
-  await elementShot(byMachine, byMachine.locator('section[aria-labelledby="hub-tokens"]'), 'hub-tokens.png');
-  // How long they worked: the card below that.
-  await elementShot(byMachine, byMachine.locator('section[aria-labelledby="hub-work"]'), 'hub-work.png');
+  const spendCard = byMachine.locator('section[aria-labelledby="hub-usage"]');
+  await spendCard.getByRole('radio', {name: 'Tokens'}).click();
+  await spendCard.getByRole('radio', {name: 'Machine'}).click();
+  await spendCard.getByRole('table', {name: 'By machine'}).waitFor();
+  await elementShot(byMachine, spendCard, 'hub-tokens.png');
   await byMachine.context().close();
 
   // The protocol drift of data-pipeline (the demo posing as Claude Code) in its Session tab, the

@@ -1116,10 +1116,35 @@ export const machinesRoute = async context => {
     });
     await route.fulfill({response, body: JSON.stringify({running: 0, to_review: tasks.filter(toReview).length, days})});
   });
-  await rewrite(path => path === '/api/usage/history', body => {
-    for (const series of body.series ?? []) {
-      if (series.machine) series.machine = machineOf(series.label, series.machine);
-      if (series.label === host) series.label = 'dev-1';
+  // The history's keys have the machine too, which the page matches to the rows' (machine/name). By
+  // machine, it is the one by agent, added up by the machine each agent is named on.
+  await context.route(url => url.pathname === '/api/usage/history' && url.searchParams.get('format') !== 'csv', async route => {
+    const url = new URL(route.request().url());
+    const byMachine = url.searchParams.get('by') === 'machine';
+    if (byMachine) url.searchParams.set('by', 'agent');
+    try {
+      const response = await route.fetch({url: url.href});
+      const body = await response.json();
+      const keys = new Map();
+      for (const series of body.series ?? []) {
+        const from = series.key;
+        if (series.machine) {
+          series.machine = machineOf(series.label, series.machine);
+          series.key = series.key.replace(`${host}/`, `${series.machine}/`);
+        }
+        if (byMachine) Object.assign(series, {key: series.machine ?? '', label: series.machine ?? '', machine: undefined, outside: undefined});
+        keys.set(from, series.key);
+      }
+      const addUp = list => [...Map.groupBy(list, each => each.key).values()].map(([first, ...rest]) => rest.reduce((sum, each) => ({...sum,
+        usd: sum.usd + each.usd, work_seconds: sum.work_seconds + each.work_seconds,
+        tokens: Object.fromEntries(Object.entries(sum.tokens).map(([kind, n]) => [kind, n + each.tokens[kind]]))}), first));
+      body.series = addUp(body.series ?? []).sort((a, b) => b.usd - a.usd);
+      for (const day of body.days ?? []) day.series = addUp((day.series ?? []).map(each => ({...each, key: keys.get(each.key) ?? each.key})));
+      if (byMachine) body.by = 'machine';
+      await route.fulfill({response, body: JSON.stringify(body)});
+    } catch (error) {
+      if (!context.pages().length || /disposed|closed/.test(String(error.message))) return;
+      throw error;
     }
   });
 };

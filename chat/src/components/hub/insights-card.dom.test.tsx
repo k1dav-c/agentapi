@@ -4,7 +4,7 @@ import {json, restoreFetch, routeFetch} from "@/test/fetch";
 import {button, click, mount, settle} from "@/test/render";
 import {insightsBody} from "@/lib/hub-fixtures";
 import {recordInsights} from "./insights-recorder";
-import {InsightsCard} from "./insights-card";
+import {MaintenanceCard} from "./maintenance-card";
 
 withDOM();
 
@@ -16,10 +16,10 @@ afterEach(() => {
   recording = undefined;
 });
 
-describe("the Insights card", () => {
+describe("the Insights of the Maintenance card", () => {
   test("shows the range's features, the unused ones, funnels, waits, errors and friction", async () => {
     const calls = routeFetch({"/hub/api/insights": (call) => json(insightsBody({range: new URL(call.url, "http://hub.test").searchParams.get("range") as "30d"}))});
-    const card = await mount(<InsightsCard root="/hub" />);
+    const card = await mount(<MaintenanceCard root="/hub" instances={[]} hubVersion="8.0.0" onOpen={() => {}} />);
     await settle();
     expect(calls[0].url).toBe("/hub/api/insights?range=30d");
     const text = card.container.textContent ?? "";
@@ -42,7 +42,7 @@ describe("the Insights card", () => {
   test("a range picked reads again, is kept, and is tracked", async () => {
     recording = recordInsights();
     const calls = routeFetch({"/hub/api/insights": () => json(insightsBody())});
-    const card = await mount(<InsightsCard root="/hub" />);
+    const card = await mount(<MaintenanceCard root="/hub" instances={[]} hubVersion="8.0.0" onOpen={() => {}} />);
     await settle();
     await click([...card.container.querySelectorAll('[role="radio"]')].find((b) => b.textContent === "7 d"));
     await settle();
@@ -55,7 +55,7 @@ describe("the Insights card", () => {
   test("off, it says so and points to the settings", async () => {
     routeFetch({"/hub/api/insights": () => json(insightsBody({enabled: false, total: 0, features: [], funnels: [], waits: [], errors: [], friction: []}))});
     let opened = 0;
-    const card = await mount(<InsightsCard root="/hub" onSettings={() => opened++} />);
+    const card = await mount(<MaintenanceCard root="/hub" instances={[]} hubVersion="8.0.0" onOpen={() => {}} onInsightsSettings={() => opened++} />);
     await settle();
     expect(card.container.querySelector("[data-insights-off]")?.textContent).toContain("Insights are off");
     await click(button(card.container, "Turn them on in Settings"));
@@ -76,7 +76,7 @@ describe("the Insights card", () => {
       clicked.push(this.download);
     };
     try {
-      const card = await mount(<InsightsCard root="/hub" />);
+      const card = await mount(<MaintenanceCard root="/hub" instances={[]} hubVersion="8.0.0" onOpen={() => {}} />);
       await settle();
       await click(card.container.querySelector("[data-insights-csv]"));
       await settle();
@@ -90,7 +90,7 @@ describe("the Insights card", () => {
 
   test("says why when the hub can't answer", async () => {
     routeFetch({"/hub/api/insights": () => json({error: "no database"}, 500)});
-    const card = await mount(<InsightsCard root="/hub" />);
+    const card = await mount(<MaintenanceCard root="/hub" instances={[]} hubVersion="8.0.0" onOpen={() => {}} />);
     await settle();
     expect(card.container.textContent).toContain("Couldn't read the insights: no database");
     await card.unmount();

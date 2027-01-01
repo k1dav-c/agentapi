@@ -4,7 +4,7 @@ import {withDOM} from "@/test/dom";
 import {json, restoreFetch, routeFetch} from "@/test/fetch";
 import {mount, settle} from "@/test/render";
 import {LimitsCard} from "./limits-card";
-import {TrendsCard} from "./trends-card";
+import {UsageCard} from "./usage-card";
 import {HubLiveContext, type HubLive} from "./live";
 
 withDOM();
@@ -84,22 +84,22 @@ describe("the overview's cards and the hub's events", () => {
     await card.unmount();
   });
 
-  test("the Trends card reads its two histories again on a usage event", async () => {
+  test("the Spend & tokens card reads its history again on a usage event", async () => {
     jest.useFakeTimers();
     const calls = routeFetch({"/hub/api/usage/history": () => json({code: "not_found", message: "no database"}, 404)});
     const trends = (live: HubLive) => (
       <HubLiveContext.Provider value={live}>
-        <TrendsCard root="/hub" />
+        <UsageCard root="/hub" instances={[]} onOpen={() => {}} />
       </HubLiveContext.Provider>
     );
     const card = await mount(trends({usage: 4}));
     await settle();
-    expect(calls).toHaveLength(2);
+    expect(calls).toHaveLength(1);
     await act(async () => void jest.advanceTimersByTime(60 * 60_000));
-    expect(calls).toHaveLength(2);
+    expect(calls).toHaveLength(1);
     await card.rerender(trends({usage: 5}));
     await settle();
-    expect(calls).toHaveLength(4);
+    expect(calls).toHaveLength(2);
     await card.unmount();
   });
 });

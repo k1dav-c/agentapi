@@ -1,6 +1,5 @@
 import {describe, expect, test} from "bun:test";
 import {
-  asActivity,
   axisDates,
   cacheHitRate,
   MAX_SERIES,
@@ -82,22 +81,15 @@ describe("the Trends card's bars", () => {
   });
 });
 
-describe("the Trends card's figures", () => {
+describe("the Spend & tokens card's figures", () => {
   test("the cache hit rate is the cache reads over the input", () => {
     expect(cacheHitRate(tokens(10, 80, 10, 500))).toBe(0.8);
     expect(cacheHitRate(tokens(0, 0, 0, 5))).toBeUndefined();
   });
 
-  test("the year as the Activity card's heatmap reads it", () => {
-    const h = history([{key: "a", usd: 1}], [{date: "2026-12-18", points: [["a", 1]]}]);
-    const activity = asActivity({...h, since: ""});
-    expect(activity.since).toBe("2026-12-18");
-    expect(activity.days[0]).toEqual({date: "2026-12-18", usd: 1, tokens: tokens(0), work_seconds: 0});
-  });
-
   test("the path and the view kept in the browser", () => {
     expect(usagePath("30d", "model", "Asia/Taipei", "csv")).toBe("/api/usage/history?range=30d&tz=Asia%2FTaipei&by=model&format=csv");
-    expect(usagePath("365d", undefined, "UTC")).toBe("/api/usage/history?range=365d&tz=UTC");
+    expect(usagePath("90d", undefined, "UTC")).toBe("/api/usage/history?range=90d&tz=UTC");
     expect(parseTrendsView({range: "year", by: "group", measure: "tokens"})).toEqual({range: "year", by: "group", measure: "tokens"});
     expect(parseTrendsView({range: "2d", by: 3})).toEqual({range: "30d", by: "agent", measure: "usd"});
     expect(parseTrendsView(undefined)).toEqual({range: "30d", by: "agent", measure: "usd"});

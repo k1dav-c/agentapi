@@ -5,7 +5,7 @@ import {json, restoreFetch, routeFetch} from "@/test/fetch";
 import {button, click, mount, settle} from "@/test/render";
 import {emptyYear, fullYear, partialYear} from "@/test/wrapped";
 import {defaultWrappedYear} from "@/lib/hub-wrapped";
-import {ActivityCard} from "./activity-card";
+import {WorkCard} from "./work-card";
 import {WrappedCard} from "./wrapped-card";
 import {Dialog} from "@/components/ui/dialog";
 import {WrappedPanel} from "./wrapped-dialog";
@@ -68,7 +68,7 @@ describe("the year in review's dialog", () => {
       // keys differ).
       "/hub/api/wrapped": (call) => json(new URL(call.url, "http://hub.test").searchParams.get("year") === String(year) ? partialYear() : fullYear()),
     });
-    const card = await mount(<ActivityCard root="/hub" />);
+    const card = await mount(<WorkCard root="/hub" instances={[]} onOpen={() => {}} />);
     await settle();
     expect(calls.some((call) => call.url.includes("/api/wrapped"))).toBe(false);
     await click(button(card.container, `Your ${year}`));

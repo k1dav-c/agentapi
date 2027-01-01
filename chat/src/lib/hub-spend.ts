@@ -83,7 +83,7 @@ export const tokenKinds: {key: Exclude<keyof Tokens, "total">; label: string}[] 
   {key: "cache_read", label: "Cache read"},
 ];
 
-const noTokens = (): Tokens => ({input: 0, output: 0, cache_write: 0, cache_read: 0, total: 0});
+export const noTokens = (): Tokens => ({input: 0, output: 0, cache_write: 0, cache_read: 0, total: 0});
 
 function addTokens(sum: Tokens, tokens: Tokens): void {
   sum.input += tokens.input;

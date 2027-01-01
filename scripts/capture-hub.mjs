@@ -1,13 +1,13 @@
 /**
  * Captures the documentation screenshots of the hub's Issues page (an issue, a comment, and one
- * handed to an agent), the page that creates the hub's GitHub App, the Usage page's Activity card,
+ * handed to an agent), the page that creates the hub's GitHub App, the Usage page's Work card,
  * the hub's GitHub and Providers settings, and the chat's model menu with the hub's providers, in
  * docs/screenshots/. See docs/screenshots/README.md.
  *
  * The hub is a real `agentapi hub serve` on a scratch home directory: it serves the page, signs the
  * browser in, keeps the favorites and the model providers (put through its API, priced from an
  * OpenRouter list the script writes as the hub's copy), has a GitHub App the script writes into its
- * database (a key made here, installed on `acme` and on `dave`), answers the Usage page's Activity
+ * database (a key made here, installed on `acme` and on `dave`), answers the Usage page's Work
  * card and the year in review from a year of work the script writes into its usage history
  * (hub.db), and at the end forgets the app (Disconnect) to serve /github/connect as a hub without
  * one. What would need machines, agents and GitHub is fixed data, fed to the page:
@@ -607,18 +607,18 @@ try {
 
   // The Usage page's Activity: a year of days shaded by work time, a day's tooltip with its figures.
   await page.getByRole('button', {name: 'Usage', exact: true}).click();
-  const activityCard = page.locator('section[aria-labelledby="hub-activity"]');
-  await activityCard.getByRole('grid').waitFor();
-  await activityCard.scrollIntoViewIfNeeded();
-  const busyDays = activityCard.locator('[role=gridcell][data-level="4"]');
+  const workCard = page.locator('section[aria-labelledby="hub-work"]');
+  await workCard.getByRole('grid').waitFor();
+  await workCard.scrollIntoViewIfNeeded();
+  const busyDays = workCard.locator('[role=gridcell][data-level="4"]');
   await busyDays.nth((await busyDays.count()) - 4).hover();
-  await activityCard.getByRole('tooltip').waitFor();
+  await workCard.getByRole('tooltip').waitFor();
   await page.waitForTimeout(300);
-  await save(page, activityCard, 'hub-activity.png');
+  await save(page, workCard, 'hub-work.png');
   await page.mouse.move(0, 0);
 
   // The year in review the Activity card opens, from the same year of work.
-  await activityCard.getByRole('button', {name: /^Your \d{4}$/}).click();
+  await workCard.getByRole('button', {name: /^Your \d{4}$/}).click();
   const wrappedCard = page.locator('[data-wrapped-card]');
   await wrappedCard.waitFor();
   await page.waitForTimeout(500);

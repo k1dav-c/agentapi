@@ -12,7 +12,7 @@ import {button, click, mount, settle} from "@/test/render";
 import {AgentUpdateDialogBody, AgentUpdateMenuItems, AgentVersions} from "./agent-update";
 import {InstanceRow} from "./instance-row";
 import {HubListContext} from "./list-context";
-import {VersionsCard} from "./overview-cards";
+import {VersionsBody} from "./overview-cards";
 
 withDOM();
 
@@ -159,7 +159,7 @@ describe("the Versions card's agents", () => {
   ];
 
   test("in the Versions card: each type's versions with counts, the older marked", async () => {
-    const view = await mount(<VersionsCard root="" instances={fleet()} hubVersion="5.13.0" />);
+    const view = await mount(<VersionsBody root="" instances={fleet()} hubVersion="5.13.0" />);
     unmount = view.unmount;
     const rows = [...view.container.querySelectorAll("[data-agent-versions] tbody tr")].map((row) => [...row.querySelectorAll("td")].map((cell) => cell.textContent));
     expect(rows).toEqual([
