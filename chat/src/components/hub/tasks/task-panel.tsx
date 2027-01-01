@@ -119,7 +119,7 @@ export function TaskPanel({
                     onClick={() => onRound(one.id)}
                     className="flex w-full items-start gap-2.5 rounded-lg border px-3 py-2 text-left text-sm outline-none enabled:hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/40 aria-[current]:border-foreground/30 aria-[current]:bg-muted/50"
                   >
-                    <TaskGlyph task={one} className="mt-0.5" />
+                    <TaskGlyph task={one} />
                     <span className="min-w-0 flex-1">
                       <span className="line-clamp-2 break-words">
                         {i + 1}. {one.prompt || "(no text)"}

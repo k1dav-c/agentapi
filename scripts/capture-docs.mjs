@@ -267,7 +267,7 @@ try {
   const {agentapi_version: version} = await demo.status();
 
   browser = await chromium.launch({headless: true, executablePath: process.env.CHROMIUM_PATH || undefined,
-    args: ['--no-sandbox', '--disable-dev-shm-usage']});
+    args: ['--no-sandbox', '--font-render-hinting=none', '--disable-dev-shm-usage']});
 
   // Two finished tasks: the transcript, its menus, the composer's menus and the Explorer.
   await demo.idle();

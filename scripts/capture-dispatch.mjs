@@ -720,7 +720,7 @@ try {
   fakeProvider = await startFakeProvider();
 
   browser = await chromium.launch({headless: true, executablePath: process.env.CHROMIUM_PATH || undefined,
-    args: ['--no-sandbox', '--disable-dev-shm-usage']});
+    args: ['--no-sandbox', '--font-render-hinting=none', '--disable-dev-shm-usage']});
 
   // The board: what needs you first, the machines, and the list's rows of the jobs' agents.
   const page = await openHub(browser, desktop);

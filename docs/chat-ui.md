@@ -42,7 +42,7 @@ reproduce the captures, use [scripts/capture-docs.mjs](../scripts/capture-docs.m
   the status (Ready, Working with a timer, or Needs you; click it for the
   [session details](#session-details-and-alerts)), the tokens used so far, and buttons for
   [search](#search), the [shell terminal](#shell-terminal), the [Explorer](#session-explorer)
-  and the light or dark theme.
+  and the [appearance](#appearance).
 - **Transcript.** One block per task, oldest first. The left column shows when each task started
   and how long it took.
 - **Composer.** The message box and its toolbar: the permission mode, the model and
@@ -54,6 +54,21 @@ reproduce the captures, use [scripts/capture-docs.mjs](../scripts/capture-docs.m
   the updates. A message you send takes you to the end.
 
 ![Sending a task: the agent thinks, runs a tool and replies](screenshots/demo-task.gif)
+
+<a id="appearance"></a>
+
+### Appearance sets the theme and the background in one browser
+
+The sun or moon in the header (on the hub, above its list) opens **Appearance**. **Theme** is Light,
+Dark or Same as the device. **Background** is the page's neutral colors, in either theme:
+
+- **Gentle**, the default: a light gray, or a soft dark gray, for a page that stays open all day.
+- **Crisp**: near white, or near black, with the most contrast.
+- **Paper**: a warm off-white, or a warm dark.
+
+The menu stays open while you compare them. Each browser keeps its own choice, and the hub and the
+chats opened in it share one. What a color means doesn't change with them: green is what you press and
+what is picked, and amber, blue, green and red beside a state are that state's.
 
 <a id="tasks-and-the-transcript"></a>
 
@@ -786,7 +801,7 @@ While the keyboard is up, the page ends above it, so the composer and the key ba
 
 A [hub](api.md#running-a-hub) (`agentapi hub serve`) serves this chat for every instance it
 watches. Its list puts the machines you pin on top, then what needs you first by group or the latest
-change first; By machine puts each machine's agents in one card, a tab each, in either order. Each state has a glyph of its own, and each row says what the agent waits for (the
+change first; By machine puts each machine's agents in one card, a tab each, in either order. Each state has a creature of its own, and each row says what the agent waits for (the
 approval's command, the question) or does; search and chips (state, agent) filter the list. Its
 [Inbox](hub.md#inbox) shows what needs you or finished since you looked, and [Usage](hub.md#usage-page) totals the
 spend, tokens and work time of the last 24 hours and 7 days, by group and by machine, and what went to each model provider. Picking an agent opens it in this chat
@@ -800,8 +815,8 @@ offers.
 `+` adds an instance by its URL and token. Each row's `⋯` menu pins its machine to the top, puts the instance in a group of your own (the list
 then shows a folding header per group), mutes what it waits for until that changes, or forgets a
 stopped or unreachable one. Rows and group headers show what the agents spent in the last 24 hours
-(hover for 7 days), and rows how long they worked. Each row shows its Tendyard version, marked when
-it is older than the hub's, and a card on Usage counts the versions. The [hub guide](hub.md) covers setup, groups
+(hover for 7 days), and rows how long they worked. Point at a row for its Tendyard version;
+one older than the hub's shows, marked, without that, and a card on Usage counts the versions. The [hub guide](hub.md) covers setup, groups
 and every state in detail.
 
 <a id="connection-and-caching"></a>

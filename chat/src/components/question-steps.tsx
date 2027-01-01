@@ -118,7 +118,7 @@ export function QuestionSteps({
               onClick={() => goTo(index)}
               aria-current={index === step ? "step" : undefined}
               className={`flex h-7 items-center gap-1 rounded-full border px-2.5 text-[11.5px] outline-none transition focus-visible:ring-2 focus-visible:ring-ring ${
-                index === step ? "border-state-needs/60 bg-state-needs/10 font-medium text-foreground" : "text-muted-foreground hover:text-foreground"
+                index === step ? "border-primary/60 bg-primary/10 font-medium text-foreground" : "text-muted-foreground hover:text-foreground"
               }`}
             >
               {answered(index) && <Check className="size-3 text-state-ready" strokeWidth={3} />}
@@ -143,7 +143,7 @@ export function QuestionSteps({
                 aria-checked={checked}
                 disabled={sending}
                 onClick={() => pick(option.label)}
-                className={`${optionRowClass} ${checked ? "border-state-needs/70 bg-state-needs/10" : TONE_CLASS.neutral}`}
+                className={`${optionRowClass} ${checked ? "border-primary/70 bg-primary/10" : TONE_CLASS.neutral}`}
               >
                 {keyboard && <Kbd>{index + 1}</Kbd>}
                 <span className="min-w-0 flex-1">

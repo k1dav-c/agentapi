@@ -23,7 +23,7 @@ import {stateTone} from "./status-glyph";
 import {JobChip} from "./issues/job-chip";
 import {UpdateChip} from "./update-chip";
 import {AgentUpdateChip} from "./agent-update";
-import {VersionTag} from "./version-tag";
+import {VersionTag, quietVersion} from "./version-tag";
 
 export interface MachineCardProps {
   // card tells the card from the others, as it remembers the tab picked:
@@ -152,7 +152,7 @@ export const MachineCard = memo(function MachineCard({card, machine, order, sele
           </button>
         </div>
         {/* The agents' tabs, and what they share on the right. */}
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-2 pt-1 pb-1">
+        <div className="group/row flex flex-wrap items-center gap-x-2 gap-y-1 px-2 pt-1 pb-1">
           <div
             ref={list}
             role="tablist"
@@ -199,7 +199,7 @@ export const MachineCard = memo(function MachineCard({card, machine, order, sele
             })}
           </div>
           <span className="ml-auto flex shrink-0 items-center gap-2 text-xs leading-7 text-muted-foreground">
-            {version && <VersionTag version={version} hubVersion={hubVersion} lastKnown={lastKnown} />}
+            {version && <VersionTag version={version} hubVersion={hubVersion} lastKnown={lastKnown} quiet />}
             {/* The only agent's spend is its panel's. */}
             {!single && spend.week > 0 && (
               <span className="tabular-nums" title={spent}>
@@ -273,7 +273,7 @@ const AgentPanel = memo(function AgentPanel({instance, named, versioned, selecte
   return (
     <div className="group/row relative">
       <div className={cn("flex flex-wrap items-stretch rounded-lg transition-colors", selected ? "bg-accent ring-1 ring-border" : "hover:bg-accent/60")}>
-        {selected && <span aria-hidden="true" className="absolute inset-y-2.5 left-0 w-[3px] rounded-r-full bg-state-working" />}
+        {selected && <span aria-hidden="true" className="absolute inset-y-2.5 left-0 w-[3px] rounded-r-full bg-primary" />}
         <button
           type="button"
           data-hub-row={id}
@@ -302,9 +302,9 @@ const AgentPanel = memo(function AgentPanel({instance, named, versioned, selecte
                 {displayName(instance)}
               </span>
             )}
-            {versioned && version && <VersionTag version={version} hubVersion={hubVersion} lastKnown={lastKnown} />}
+            {versioned && version && <VersionTag version={version} hubVersion={hubVersion} lastKnown={lastKnown} quiet />}
             {cliVersion && (
-              <span className={cn("shrink-0 tabular-nums", lastKnown && "opacity-55")} title={`${agent} ${cliVersion}`} data-agent-version>
+              <span className={cn("shrink-0 tabular-nums", quietVersion, lastKnown && "opacity-55")} title={`${agent} ${cliVersion}`} data-agent-version>
                 {cliVersion}
               </span>
             )}

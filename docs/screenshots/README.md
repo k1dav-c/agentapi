@@ -181,7 +181,7 @@ device scale factor of 1.
 | [hub-sign-in.png](hub-sign-in.png) | Signing in to the hub, beside its picture of agents in their states |
 | [hub-push.png](hub-push.png) | The bell's menu with push on this device: Notifications and Sound, then Push to this device, Send a test and Push settings… |
 | [hub-settings-push.png](hub-settings-push.png) | Hub settings at its Push tab: this device getting finished tasks, following the pinned agents and Client work, with quiet hours, and Sign out of this browser |
-| [hub-list.png](hub-list.png) | The hub's list: a pinned machine with its two agents, then two groups and Ungrouped, with every state's glyph: approval, question, login, usage limit, working, finished, idle, unreachable, stopped; and each agent's Tendyard version, one older than the hub |
+| [hub-list.png](hub-list.png) | The hub's list: a pinned machine with its two agents, then two groups and Ungrouped, with every state's creature: approval, question, login, usage limit, working, finished, idle, unreachable, stopped; and the mark of one older than the hub |
 | [hub-add.png](hub-add.png) | The Add dialog: joining a machine (the hub's address, updates from the hub, the command with a join code and a prompt for an agent, the code masked), or adding an instance by its URL and token |
 | [hub-settings-favorites.png](hub-settings-favorites.png) | Hub settings at its Favorites tab: the favorites, each with its buttons to move, edit and delete it |
 | [hub-settings-providers.png](hub-settings-providers.png) | Hub settings at its Providers tab: two providers, each with its monogram, ID and endpoint, its models, whether it has a key, its usage and its health over the last hour; one with its models' prices from OpenRouter open |

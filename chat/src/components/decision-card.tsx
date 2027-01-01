@@ -30,8 +30,8 @@ export const optionRowClass =
 export const TONE_CLASS = {
   primary: "border-primary bg-primary text-primary-foreground hover:bg-primary/90",
   secondary: "border-transparent bg-secondary text-secondary-foreground hover:bg-secondary/70",
-  destructive: "border-destructive/45 text-destructive hover:border-destructive/70 hover:bg-destructive/10",
-  neutral: "hover:border-state-needs/60 hover:bg-state-needs/10",
+  destructive: "border-destructive/45 bg-card text-destructive hover:border-destructive/70 hover:bg-destructive/10",
+  neutral: "bg-card hover:bg-accent",
 } as const;
 
 const TitleClamped = createContext(false);
@@ -45,6 +45,9 @@ export function useTitleClamped(): boolean {
 // The card: the kind of question in small capitals (with more about it in
 // meta), the title (two lines at most), and aside it e.g. which keys pick an
 // option. Screen readers name the card by its kind and title.
+//
+// It has one frame: its own in a chat, its item's in the Inbox, where the card
+// is a tint.
 //
 // The card never takes more than 60% of a phone's screen (70% on wider
 // ones): the header and children scroll inside it, while the footer (the
@@ -97,7 +100,7 @@ export function DecisionCardShell({
     <section
       {...props}
       aria-labelledby={label ? `${id}-label ${id}-title` : `${id}-title`}
-      className="decision-card flex max-h-[60dvh] flex-col overflow-hidden rounded-xl border border-state-needs/45 bg-card shadow-lg shadow-black/5 sm:max-h-[70dvh]"
+      className="decision-card flex max-h-[60dvh] flex-col overflow-hidden rounded-xl border bg-card in-data-inbox-item:border-0 in-data-inbox-item:bg-[color-mix(in_oklch,var(--muted)_60%,var(--card))] sm:max-h-[70dvh]"
     >
       <TitleClamped.Provider value={clamped}>
         <div ref={bodyRef} className="min-h-0 overflow-y-auto overscroll-contain">
@@ -201,7 +204,7 @@ export function MarkdownDetail({
   return (
     <div
       {...props}
-      className={`overflow-auto rounded-md border bg-background px-3 py-2 [&_.prose-transcript]:leading-[1.6] [&_h1]:my-2 [&_h1]:text-[15px] [&_h1]:font-semibold [&_h2]:my-2 [&_h2]:text-[14.5px] [&_h2]:font-semibold [&_h3]:my-1.5 [&_h3]:font-semibold [&_:is(h1,h2,h3):first-child]:mt-0 ${
+      className={`overflow-auto rounded-md bg-muted px-3 py-2 in-data-inbox-item:bg-card [&_.prose-transcript]:leading-[1.6] [&_h1]:my-2 [&_h1]:text-[15px] [&_h1]:font-semibold [&_h2]:my-2 [&_h2]:text-[14.5px] [&_h2]:font-semibold [&_h3]:my-1.5 [&_h3]:font-semibold [&_:is(h1,h2,h3):first-child]:mt-0 ${
         small ? "[&_.prose-transcript]:text-[13px]" : "[&_.prose-transcript]:text-[13.5px]"
       } ${tall ? "sm:max-h-[min(22rem,42dvh)]" : "sm:max-h-32"}`}
     >
@@ -210,14 +213,14 @@ export function MarkdownDetail({
   );
 }
 
-// The card's main action, in the "needs you" color; className sizes it.
+// The card's main action; className sizes it.
 export function PrimaryButton({ className, ...props }: ComponentProps<"button">) {
   return (
     <button
       type="button"
       {...props}
       className={cn(
-        "rounded-lg bg-state-needs text-[13px] font-semibold text-background outline-none transition hover:opacity-90 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60",
+        "rounded-lg bg-primary text-[13px] font-semibold text-primary-foreground outline-none transition hover:opacity-90 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60",
         className,
       )}
     />
@@ -231,7 +234,7 @@ export function SecondaryButton({ className, ...props }: ComponentProps<"button"
       type="button"
       {...props}
       className={cn(
-        "rounded-lg border text-[13px] outline-none transition hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60",
+        "rounded-lg border bg-card text-[13px] outline-none transition hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60",
         className,
       )}
     />
@@ -244,7 +247,7 @@ export function ChoiceMark({ checked, round = false }: { checked: boolean; round
     <span
       aria-hidden="true"
       className={`grid size-4 shrink-0 place-items-center border ${round ? "rounded-full" : "rounded"} ${
-        checked ? "border-state-needs bg-state-needs text-background" : "border-muted-foreground/50"
+        checked ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground/50"
       }`}
     >
       {checked && <Check className="size-3" strokeWidth={3} />}

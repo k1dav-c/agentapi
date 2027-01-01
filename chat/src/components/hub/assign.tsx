@@ -20,6 +20,7 @@ import {isImeComposing} from "@/lib/keys";
 import {modeMeta} from "@/lib/session-settings";
 import {cn} from "@/lib/utils";
 import {useHubTime} from "./clock";
+import {Crew} from "./creature";
 import {agentName} from "./instance-row";
 
 // What is typed and not sent, kept while an agent is open in the page.
@@ -98,7 +99,8 @@ export function Assign({root, instances, onOpen, className}: {root: string; inst
   };
 
   return (
-    <form onSubmit={(event) => void send(event)} className={cn("rounded-2xl border bg-card p-3 shadow-xs focus-within:border-ring/60", className)} data-assign>
+    <form onSubmit={(event) => void send(event)} className={cn("relative rounded-2xl border max-sm:mt-7 bg-card p-3 shadow-xs focus-within:border-ring/60", className)} data-assign>
+      <Crew />
       <label htmlFor={`${label}-text`} className="sr-only">
         Hand a task to an agent
       </label>
@@ -157,7 +159,7 @@ export function Assign({root, instances, onOpen, className}: {root: string; inst
           {agent && <Target agent={agent} settings={settings} did={similar.find(({instance}) => instance === agent.id)?.prompt} />}
           {where && (
             <label className="flex w-fit max-w-full items-start gap-2 text-xs text-muted-foreground" data-assign-clone>
-              <input type="checkbox" checked={untold !== where.repo} disabled={sending} onChange={(event) => setUntold(event.target.checked ? undefined : where.repo)} className="size-4 shrink-0 accent-foreground" />
+              <input type="checkbox" checked={untold !== where.repo} disabled={sending} onChange={(event) => setUntold(event.target.checked ? undefined : where.repo)} className="size-4 shrink-0 accent-primary" />
               <span className="min-w-0 break-words">
                 Tell it where {where.repo} is: <span className="font-mono">{where.path}</span>
               </span>
@@ -165,7 +167,7 @@ export function Assign({root, instances, onOpen, className}: {root: string; inst
           )}
           {agent && (
             <label className={cn("flex w-fit items-center gap-2 text-xs text-muted-foreground", busy && "opacity-60")}>
-              <input type="checkbox" checked={startNew} disabled={busy || sending} onChange={(event) => setFresh(event.target.checked)} className="size-4 accent-foreground" />
+              <input type="checkbox" checked={startNew} disabled={busy || sending} onChange={(event) => setFresh(event.target.checked)} className="size-4 accent-primary" />
               {busy ? "Goes after what it works on, in the same conversation" : "In a new conversation; the one it has stays in its earlier sessions"}
             </label>
           )}

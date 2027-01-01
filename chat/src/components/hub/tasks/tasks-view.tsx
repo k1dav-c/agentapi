@@ -2,7 +2,7 @@
 
 import {useCallback, useEffect, useRef, useState} from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import {ListTodo, Search, Settings, X} from "lucide-react";
+import {Search, Settings, X} from "lucide-react";
 import {toast} from "sonner";
 import {Button} from "@/components/ui/button";
 import {getErrorMessage} from "@/lib/error-utils";
@@ -13,6 +13,7 @@ import {deleteTask, fetchTask, fetchTasks, handOut, noteOf, reviewTask, taskStat
 import {errorCode, statusOf, track} from "@/lib/insights";
 import {useMediaQuery} from "@/lib/use-media-query";
 import {useStableCallback} from "@/lib/use-stable-callback";
+import {Creature} from "../creature";
 import {cn} from "@/lib/utils";
 import {useLiveRefresh} from "../live";
 import {PageFrame} from "../page-frame";
@@ -290,7 +291,7 @@ export function TasksView({
                 </button>
               )}
             </div>
-          <div role="group" aria-label="Which tasks" className="flex gap-1.5 overflow-x-auto">
+          <div role="group" aria-label="Which tasks" className="flex gap-1.5 overflow-x-auto pt-px pb-1">
             {taskStatuses.map(({key, label}) => (
               <button
                 key={key}
@@ -299,7 +300,7 @@ export function TasksView({
                 onClick={() => pickStatus(key)}
                 className={cn(
                   "h-8 shrink-0 rounded-full border px-3 text-xs font-medium outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/40",
-                  query.status === key ? "border-foreground bg-foreground text-background" : "bg-background text-muted-foreground hover:text-foreground",
+                  query.status === key ? "border-primary bg-primary text-primary-foreground" : "bg-background text-muted-foreground hover:text-foreground",
                 )}
               >
                 {label}
@@ -323,7 +324,7 @@ export function TasksView({
           </p>
           {tasks?.length === 0 && (
             <div className="mt-16 flex flex-col items-center text-center">
-              <ListTodo className="size-8 text-muted-foreground/60" aria-hidden="true" />
+              <Creature mood={shown?.status === "open" && !shown.q ? "happy" : searching ? "puzzled" : "asleep"} className="size-16" />
               <p className="mt-4 text-base font-medium">{shown?.status === "open" && !shown.q ? "Nothing handed out waits" : searching ? "No task matches" : "No tasks yet"}</p>
               <p className="mt-1 max-w-sm text-sm text-muted-foreground">
                 {shown?.status === "open" && !shown.q

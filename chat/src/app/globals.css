@@ -6,9 +6,9 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  /* Geist for UI and prose, Geist Mono for anything a machine produced;
+  /* Nunito for UI and prose, Geist Mono for anything a machine produced;
      Traditional Chinese falls back to the platform's CJK fonts. */
-  --font-sans: var(--font-geist-sans), "PingFang TC", "Hiragino Sans", "Microsoft JhengHei", "Noto Sans TC", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-nunito), "PingFang TC", "Hiragino Sans", "Microsoft JhengHei", "Noto Sans TC", ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), "SFMono-Regular", Menlo, Consolas, "PingFang TC", "Noto Sans TC", monospace;
   --color-state-working: var(--state-working);
   --color-state-needs: var(--state-needs);
@@ -49,43 +49,36 @@
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: 1.5rem;
+  --radius-3xl: 1.9rem;
+  /* Nunito looks lighter than its weights say. */
+  --font-weight-medium: 650;
+  --font-weight-semibold: 750;
+  /* What stands on the page has a lower edge, like a key. */
+  --shadow-xs: 0 2px 0 color-mix(in oklch, var(--border) 75%, transparent), 0 8px 24px -14px color-mix(in oklch, var(--foreground) 30%, transparent);
+  --shadow-sm: var(--shadow-xs);
 }
 
+/* The look: one brand color, a grayish green, for what you press and what
+   is picked; the state colors are kept for state and never used as
+   decoration. The neutrals come in three backgrounds (lib/background.ts),
+   each light and dark: Gentle, the default, here; Crisp and Paper below.
+   Every set has the same tokens, since one that is missing would show the
+   light value in the dark (tokens.test.ts, which also checks contrast). */
 :root {
-  /* Graphite & Signal. Graphite neutrals share one hue (258) in both
-     themes; signal marks a working agent, focus and links; the state
-     colors are kept for state and never used as decoration. */
-  --radius: 0.625rem;
-  --background: oklch(0.985 0.003 255);
-  --foreground: oklch(0.235 0.018 258);
-  --card: oklch(0.997 0.002 255);
-  --card-foreground: oklch(0.235 0.018 258);
-  --popover: oklch(0.997 0.002 255);
-  --popover-foreground: oklch(0.235 0.018 258);
-  --primary: oklch(0.235 0.018 258);
-  --primary-foreground: oklch(0.985 0.003 255);
-  --secondary: oklch(0.962 0.005 255);
-  --secondary-foreground: oklch(0.235 0.018 258);
-  --muted: oklch(0.962 0.005 255);
-  /* Your prompt: a tinted block, so it reads as your turn, not the agent's. */
-  --prompt: oklch(0.955 0.014 255);
-  --prompt-border: oklch(0.89 0.02 255);
-  --muted-foreground: oklch(0.47 0.016 258);
-  --accent: oklch(0.955 0.007 258);
-  --accent-foreground: oklch(0.235 0.018 258);
-  --destructive: oklch(0.57 0.2 27);
-  --border: oklch(0.905 0.008 255);
-  --input: oklch(0.88 0.009 255);
-  --ring: oklch(0.53 0.165 262 / 0.55);
-  --state-working: oklch(0.53 0.165 262);
-  /* Light-theme state colors are dark enough for 4.5:1 text on paper. */
-  --state-needs: oklch(0.52 0.125 58);
-  --state-ready: oklch(0.5 0.11 165);
-  --state-fault: oklch(0.57 0.2 27);
+  --radius: 0.9rem;
+  --primary: oklch(0.47 0.085 155);
+  --primary-foreground: oklch(0.99 0.005 155);
+  --ring: oklch(0.47 0.085 155 / 0.5);
+  --card-foreground: var(--foreground);
+  --popover-foreground: var(--foreground);
+  --secondary: var(--muted);
+  --secondary-foreground: var(--foreground);
+  --accent-foreground: var(--foreground);
+  --destructive: var(--state-fault);
   --status-success: var(--state-ready);
   --status-warning: var(--state-needs);
   --status-error: var(--state-fault);
-  --term: oklch(0.175 0.01 258);
   --term-foreground: oklch(0.9 0.008 258);
   --term-dim: oklch(0.66 0.012 258);
   /* Agent tint: only the agent mark and cursor use it. */
@@ -111,37 +104,129 @@
 }
 
 .dark {
-  --background: oklch(0.172 0.009 258);
-  --foreground: oklch(0.935 0.006 258);
-  --card: oklch(0.205 0.011 258);
-  --card-foreground: oklch(0.935 0.006 258);
-  --popover: oklch(0.215 0.012 258);
-  --popover-foreground: oklch(0.935 0.006 258);
-  --primary: oklch(0.935 0.006 258);
-  --primary-foreground: oklch(0.172 0.009 258);
-  --secondary: oklch(0.235 0.012 258);
-  --secondary-foreground: oklch(0.935 0.006 258);
-  --muted: oklch(0.235 0.012 258);
-  --prompt: oklch(0.24 0.02 258);
-  --prompt-border: oklch(0.33 0.026 258);
-  --muted-foreground: oklch(0.725 0.013 258);
-  --accent: oklch(0.255 0.014 258);
-  --accent-foreground: oklch(0.935 0.006 258);
-  --destructive: oklch(0.71 0.17 25);
-  --border: oklch(0.3 0.013 258);
-  --input: oklch(0.34 0.014 258);
-  --ring: oklch(0.74 0.125 262 / 0.6);
-  --state-working: oklch(0.74 0.125 262);
-  --state-needs: oklch(0.8 0.14 75);
-  --state-ready: oklch(0.76 0.12 165);
-  --state-fault: oklch(0.71 0.17 25);
-  --term: oklch(0.135 0.008 258);
-  --term-foreground: oklch(0.9 0.008 258);
+  --primary: oklch(0.75 0.085 155);
+  --primary-foreground: oklch(0.19 0.02 155);
+  --ring: oklch(0.75 0.085 155 / 0.5);
   --term-dim: oklch(0.64 0.012 258);
   --agent-claude: oklch(0.72 0.12 45);
   --code-block-border: oklch(0.27 0.012 258);
   --search-highlight: oklch(0.65 0.15 85 / 0.4);
   color-scheme: dark;
+}
+
+/* Gentle: a light gray that is easy on the eyes all day. --prompt is your
+   own prompt's block, tinted so it reads as your turn. */
+:root {
+  --background: oklch(0.957 0.003 70);
+  --card: oklch(0.985 0.002 70);
+  --popover: oklch(0.985 0.002 70);
+  --muted: oklch(0.938 0.004 70);
+  --accent: oklch(0.938 0.004 70);
+  --border: oklch(0.885 0.005 70);
+  --input: oklch(0.885 0.005 70);
+  --foreground: oklch(0.27 0.012 258);
+  --muted-foreground: oklch(0.455 0.012 258);
+  --prompt: oklch(0.932 0.014 155);
+  --prompt-border: oklch(0.875 0.02 155);
+  --term: oklch(0.175 0.01 258);
+  --state-working: oklch(0.5 0.16 262);
+  --state-needs: oklch(0.49 0.12 58);
+  --state-ready: oklch(0.47 0.105 165);
+  --state-fault: oklch(0.53 0.195 27);
+}
+.dark {
+  --background: oklch(0.215 0.006 258);
+  --card: oklch(0.25 0.007 258);
+  --popover: oklch(0.25 0.007 258);
+  --muted: oklch(0.285 0.008 258);
+  --accent: oklch(0.285 0.008 258);
+  --border: oklch(0.34 0.008 258);
+  --input: oklch(0.34 0.008 258);
+  --foreground: oklch(0.895 0.005 258);
+  --muted-foreground: oklch(0.74 0.01 258);
+  --prompt: oklch(0.262 0.014 170);
+  --prompt-border: oklch(0.335 0.018 170);
+  --term: oklch(0.18 0.006 258);
+  --state-working: oklch(0.76 0.115 262);
+  --state-needs: oklch(0.81 0.125 75);
+  --state-ready: oklch(0.78 0.11 165);
+  --state-fault: oklch(0.735 0.155 25);
+}
+
+/* Crisp: near white, and near black; the most contrast. */
+:root[data-background="crisp"] {
+  --background: oklch(0.985 0.003 255);
+  --card: oklch(0.997 0.002 255);
+  --popover: oklch(0.997 0.002 255);
+  --muted: oklch(0.962 0.005 255);
+  --accent: oklch(0.955 0.007 258);
+  --border: oklch(0.905 0.008 255);
+  --input: oklch(0.88 0.009 255);
+  --foreground: oklch(0.235 0.018 258);
+  --muted-foreground: oklch(0.47 0.016 258);
+  --prompt: oklch(0.962 0.012 165);
+  --prompt-border: oklch(0.905 0.018 165);
+  --term: oklch(0.175 0.01 258);
+  --state-working: oklch(0.53 0.165 262);
+  --state-needs: oklch(0.52 0.125 58);
+  --state-ready: oklch(0.5 0.11 165);
+  --state-fault: oklch(0.57 0.2 27);
+}
+.dark[data-background="crisp"] {
+  --background: oklch(0.172 0.009 258);
+  --card: oklch(0.205 0.011 258);
+  --popover: oklch(0.215 0.012 258);
+  --muted: oklch(0.235 0.012 258);
+  --accent: oklch(0.255 0.014 258);
+  --border: oklch(0.3 0.013 258);
+  --input: oklch(0.34 0.014 258);
+  --foreground: oklch(0.935 0.006 258);
+  --muted-foreground: oklch(0.725 0.013 258);
+  --prompt: oklch(0.235 0.016 175);
+  --prompt-border: oklch(0.315 0.02 175);
+  --term: oklch(0.135 0.008 258);
+  --state-working: oklch(0.74 0.125 262);
+  --state-needs: oklch(0.8 0.14 75);
+  --state-ready: oklch(0.76 0.12 165);
+  --state-fault: oklch(0.71 0.17 25);
+}
+
+/* Paper: a warm off-white, and a warm dark. */
+:root[data-background="paper"] {
+  --background: oklch(0.948 0.013 88);
+  --card: oklch(0.977 0.009 90);
+  --popover: oklch(0.977 0.009 90);
+  --muted: oklch(0.928 0.015 88);
+  --accent: oklch(0.928 0.015 88);
+  --border: oklch(0.872 0.018 86);
+  --input: oklch(0.872 0.018 86);
+  --foreground: oklch(0.28 0.015 65);
+  --muted-foreground: oklch(0.455 0.02 70);
+  --prompt: oklch(0.925 0.02 135);
+  --prompt-border: oklch(0.865 0.026 135);
+  --term: oklch(0.24 0.012 65);
+  --state-working: oklch(0.5 0.16 262);
+  --state-needs: oklch(0.49 0.12 58);
+  --state-ready: oklch(0.47 0.105 165);
+  --state-fault: oklch(0.53 0.195 27);
+}
+.dark[data-background="paper"] {
+  --background: oklch(0.22 0.009 70);
+  --card: oklch(0.255 0.01 70);
+  --popover: oklch(0.255 0.01 70);
+  --muted: oklch(0.29 0.011 70);
+  --accent: oklch(0.29 0.011 70);
+  --border: oklch(0.345 0.012 70);
+  --input: oklch(0.345 0.012 70);
+  --foreground: oklch(0.885 0.014 85);
+  --muted-foreground: oklch(0.74 0.018 80);
+  --prompt: oklch(0.27 0.016 145);
+  --prompt-border: oklch(0.345 0.02 145);
+  --term: oklch(0.185 0.008 70);
+  --state-working: oklch(0.76 0.115 262);
+  --state-needs: oklch(0.81 0.125 75);
+  --state-ready: oklch(0.78 0.11 165);
+  --state-fault: oklch(0.735 0.155 25);
 }
 
 @layer base {
@@ -177,6 +262,31 @@
 
   ::selection {
     @apply bg-primary/15;
+  }
+}
+
+/* Buttons have a lower edge, and go down on it when pressed. */
+@layer components {
+  :is(button, a).bg-primary,
+  :is(button, a).bg-destructive {
+    --edge: var(--primary);
+    box-shadow: 0 3px 0 color-mix(in oklch, var(--edge) 72%, black);
+    transform: translateY(-1px);
+  }
+  :is(button, a).bg-destructive {
+    --edge: var(--destructive);
+  }
+  :is(button, a[data-slot="button"]).border:not(.bg-primary, [role="tab"], [role="radio"], [role="switch"]) {
+    box-shadow: 0 2px 0 var(--border);
+  }
+  :is(button, a).bg-primary:active:not(:disabled),
+  :is(button, a).bg-destructive:active:not(:disabled) {
+    box-shadow: 0 1px 0 color-mix(in oklch, var(--edge) 72%, black);
+    transform: translateY(1px);
+  }
+  :is(button, a[data-slot="button"]).border:not(.bg-primary, [role="tab"], [role="radio"], [role="switch"]):active:not(:disabled) {
+    box-shadow: none;
+    transform: translateY(1px);
   }
 }
 
@@ -255,8 +365,8 @@
   50% { opacity: 0; }
 }
 
-/* The hub. A halo breathes around what needs you; a working arc turns;
-   the sign-in picture's links and nodes drift. All of it stops under
+/* The hub. On the sign-in picture a halo breathes around what needs you,
+   and the links and nodes drift. All of it stops under
    reduced motion (below). */
 /* A page's frame: the screen, between the browser's toolbars; while an
    on-screen keyboard is up, the part of the page the browser shows
@@ -271,9 +381,19 @@
   height: var(--viewport-height);
 }
 
+/* A state's creature (creature.tsx) is still; it hops once when the state
+   changes. Its colors are for paper, so the dark dims them a little. */
+.creature-hop { animation: creature-hop 0.5s cubic-bezier(0.3, 0.7, 0.3, 1); transform-box: fill-box; transform-origin: 50% 100%; }
+.dark .creature { filter: brightness(0.88) saturate(0.85); }
+@keyframes creature-hop {
+  0% { transform: none; }
+  20% { transform: scale(1.1, 0.86); }
+  50% { transform: translateY(-18%) scale(0.96, 1.05); }
+  80% { transform: scale(1.05, 0.94); }
+  100% { transform: none; }
+}
+
 .hub-halo { animation: hub-halo 2.4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
-.hub-spin { animation: hub-spin 1.1s linear infinite; }
-.hub-spin-slow { animation: hub-spin 3s linear infinite; }
 .hub-node { animation: hub-float 6s ease-in-out infinite; }
 .hub-link { stroke-dasharray: 4 6; animation: hub-flow 2.8s linear infinite; }
 .hub-shake { animation: hub-shake 0.42s cubic-bezier(0.36, 0.07, 0.19, 0.97); }
@@ -292,7 +412,6 @@
 }
 .hub-rise { animation: hub-rise 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 @keyframes hub-halo { 0%, 100% { opacity: 0.25; transform: scale(0.85); } 50% { opacity: 0.9; transform: scale(1.12); } }
-@keyframes hub-spin { to { transform: rotate(360deg); } }
 @keyframes hub-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
 @keyframes hub-flow { to { stroke-dashoffset: -20; } }
 @keyframes hub-shake { 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }

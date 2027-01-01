@@ -97,7 +97,7 @@ export function TerminalKeyBar({
           aria-label={keyboardOpen ? "Hide keyboard" : "Show keyboard"}
           title={keyboardOpen ? "Hide keyboard" : "Show keyboard"}
           className={`flex h-8 shrink-0 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium outline-none transition focus-visible:ring-2 focus-visible:ring-ring ${
-            keyboardOpen ? "border-foreground bg-foreground text-background" : "bg-card hover:bg-muted"
+            keyboardOpen ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:bg-muted"
           }`}
         >
           {keyboardOpen ? <KeyboardOff className="size-4" /> : <Keyboard className="size-4" />}
@@ -117,7 +117,7 @@ export function TerminalKeyBar({
           aria-pressed={modifier === held}
           title={`${held === "ctrl" ? "Ctrl" : "Alt"} for the next key you type`}
           className={`h-8 shrink-0 rounded-md border px-2.5 font-mono text-xs outline-none transition focus-visible:ring-2 focus-visible:ring-ring ${
-            modifier === held ? "border-foreground bg-foreground text-background" : "bg-card hover:bg-muted"
+            modifier === held ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:bg-muted"
           }`}
         >
           {held === "ctrl" ? "Ctrl" : "Alt"}

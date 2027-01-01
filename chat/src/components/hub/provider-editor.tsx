@@ -249,7 +249,7 @@ export function ProviderEditor({
                   onClick={() => set({models: toggleModel(draft.models, model.id)})}
                   className={cn(
                     "inline-flex h-7 items-center gap-1 rounded-full border px-2.5 font-mono text-xs transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40",
-                    on ? "border-foreground bg-foreground text-background" : "bg-background hover:border-foreground/40",
+                    on ? "border-primary bg-primary text-primary-foreground" : "bg-background hover:border-foreground/40",
                   )}
                 >
                   {on && <Check className="size-3" aria-hidden="true" />}

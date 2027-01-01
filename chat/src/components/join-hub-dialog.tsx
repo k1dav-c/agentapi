@@ -80,7 +80,7 @@ export function JoinHubDialog({open, onOpenChange}: {open: boolean; onOpenChange
         <ol className="space-y-3">
           {steps.map((step, index) => (
             <li key={step.title} className="flex gap-3 rounded-xl border p-3.5">
-              <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-foreground text-xs font-semibold text-background tabular-nums">{index + 1}</span>
+              <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground tabular-nums">{index + 1}</span>
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-semibold">{step.title}</p>
                 <p className="mt-0.5 text-[13px] text-muted-foreground">{step.body}</p>
@@ -89,7 +89,7 @@ export function JoinHubDialog({open, onOpenChange}: {open: boolean; onOpenChange
             </li>
           ))}
           <li className="flex gap-3 rounded-xl border p-3.5">
-            <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-foreground text-xs font-semibold text-background tabular-nums">3</span>
+            <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground tabular-nums">3</span>
             <div className="min-w-0 flex-1">
               <p className="text-sm font-semibold">Open the hub</p>
               <p className="mt-0.5 text-[13px] text-muted-foreground">Sign in with the HUB_TOKEN step 1 printed. This agent is on the list.</p>

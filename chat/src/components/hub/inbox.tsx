@@ -1,7 +1,7 @@
 "use client";
 
 import {useCallback, useEffect, useRef, useState, type ReactNode} from "react";
-import {ArrowRight, Check, CircleCheck, Eye, Gauge, KeyRound, LoaderCircle, PowerOff, RotateCcw} from "lucide-react";
+import {ArrowRight, Check, Eye, Gauge, KeyRound, LoaderCircle, PowerOff, RotateCcw} from "lucide-react";
 import {toast} from "sonner";
 import {RequestForm} from "@/components/request-form";
 import {Button} from "@/components/ui/button";
@@ -21,6 +21,7 @@ import {AgentMeta} from "./agent-meta";
 import {useHubTime} from "./clock";
 import {useLiveRefresh} from "./live";
 import {RedoForm} from "./redo-form";
+import {Creature} from "./creature";
 import {TaskGlyph} from "./tasks/task-row";
 
 // The finished tasks shown before Show more.
@@ -105,7 +106,7 @@ function WaitingItem({root, instance, hubVersion, onOpen}: ItemProps) {
   const waits = activity(instance);
   const asks = instance.summary?.attention === "request";
   return (
-    <article className="min-w-0 rounded-2xl border bg-card p-3.5 shadow-xs" aria-label={displayName(instance)} data-inbox-item={instance.id}>
+    <article className="group/row min-w-0 rounded-2xl border bg-card p-3.5 shadow-xs" aria-label={displayName(instance)} data-inbox-item={instance.id}>
       <ItemHead instance={instance} hubVersion={hubVersion} since={waits.since} onOpen={onOpen} />
       <div className="mt-3">{asks ? <WaitingRequest root={root} instance={instance} /> : <WaitingNotice instance={instance} />}</div>
     </article>
@@ -260,12 +261,12 @@ function FinishedItem({root, instance, hubVersion, card, onOpen}: ItemProps & {c
   const failure = task?.status === "failed" ? task.errors?.[0] : undefined;
   const reply = failure || card?.excerpt;
   return (
-    <article className="min-w-0 rounded-2xl border bg-card p-3.5 shadow-xs" aria-label={name} data-inbox-item={instance.id}>
+    <article className="group/row min-w-0 rounded-2xl border bg-card p-3.5 shadow-xs" aria-label={name} data-inbox-item={instance.id}>
       <ItemHead
         instance={instance}
         hubVersion={hubVersion}
         since={done.since}
-        icon={task ? <TaskGlyph task={{status: task.status}} /> : <CircleCheck className="size-4 shrink-0 text-state-ready" aria-hidden="true" />}
+        icon={task ? <TaskGlyph task={{status: task.status}} /> : <Creature mood="proud" className="-my-1 size-7" />}
         onOpen={onOpen}
       />
       <p className="mt-2.5 line-clamp-2 text-sm font-medium [overflow-wrap:anywhere]">{task?.prompt || done.text}</p>

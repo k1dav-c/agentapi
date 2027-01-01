@@ -35,7 +35,7 @@ import {useHubTime} from "./clock";
 import {DriftMark, driftTitle} from "./drift-card";
 import {useHubList, type PinPlace} from "./list-context";
 import {JobChip} from "./issues/job-chip";
-import {VersionTag} from "./version-tag";
+import {VersionTag, quietVersion} from "./version-tag";
 
 // activityTone is the color of the line that says what a row's instance does.
 export const activityTone = {
@@ -110,7 +110,7 @@ export const InstanceRow = memo(function InstanceRow({instance, order, selected,
           selected ? "bg-accent ring-1 ring-border" : "hover:bg-accent/60",
         )}
       >
-        {selected && <span aria-hidden="true" className="absolute inset-y-3 left-2 w-[3px] rounded-r-full bg-state-working" />}
+        {selected && <span aria-hidden="true" className="absolute inset-y-3 left-2 w-[3px] rounded-r-full bg-primary" />}
         <button
           type="button"
           data-hub-row={instance.id}
@@ -119,12 +119,12 @@ export const InstanceRow = memo(function InstanceRow({instance, order, selected,
           aria-label={`${displayName(instance)}, ${stateLabel(instance)}${ago ? `, ${ago}` : ""}: ${doing.text}${olderThanHub(instance, hubVersion) ? ". Older than the hub" : ""}${update ? `. ${updateBadge(update).title}` : ""}${agentUpdate ? `. ${agentUpdateBadge(agentUpdate, cliName(instance.agent_type)).title}` : ""}${drift ? `. ${driftTitle(drift)}` : ""}${pinned ? ". Pinned" : ""}${group ? `. Group: ${group}` : ""}`}
           className="flex min-w-0 flex-1 items-start gap-3 rounded-xl py-3 pr-1 pl-3.5 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
         >
-          <StatusGlyph state={state} finished={finishedAt(instance)} className="mt-[3px]" />
+          <StatusGlyph state={state} finished={finishedAt(instance)} className="-mt-0.5 -mr-1 -ml-1.5 size-[2.1rem]" />
           <span className="min-w-0 flex-1">
             <span className="flex items-baseline gap-2">
               <span className="min-w-0 truncate text-[15px] leading-6 font-medium">{displayName(instance)}</span>
               {pinned && <Pin aria-hidden="true" className="size-3 shrink-0 self-center fill-current text-muted-foreground/70" />}
-              {version && <VersionTag version={version} hubVersion={hubVersion} lastKnown={lastKnown} className="text-xs text-muted-foreground" />}
+              {version && <VersionTag version={version} hubVersion={hubVersion} lastKnown={lastKnown} quiet className="text-xs text-muted-foreground" />}
               {group && <GroupTag group={group} />}
               {ago && <span className="ml-auto shrink-0 text-xs text-muted-foreground tabular-nums">{ago}</span>}
             </span>
@@ -142,7 +142,7 @@ export const InstanceRow = memo(function InstanceRow({instance, order, selected,
               {agent && <span className="shrink-0">{agent}</span>}
               {/* The version is short and whole; the machine's name truncates. */}
               {cliVersion && (
-                <span className={cn("shrink-0 tabular-nums", lastKnown && "opacity-55")} title={`${agent || "The agent"} ${cliVersion}`} data-agent-version>
+                <span className={cn("shrink-0 tabular-nums", quietVersion, lastKnown && "opacity-55")} title={`${agent || "The agent"} ${cliVersion}`} data-agent-version>
                   {cliVersion}
                 </span>
               )}

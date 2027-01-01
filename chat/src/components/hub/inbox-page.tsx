@@ -10,7 +10,7 @@ import {formatResetIn} from "@/lib/usage";
 import {cn} from "@/lib/utils";
 import {Assign} from "./assign";
 import {BackupWarning} from "./backup-warning";
-import {Constellation} from "./brand";
+import {Creature} from "./creature";
 import {useHubTime} from "./clock";
 import {Inbox, type InboxProps} from "./inbox";
 import {useAccountLimits} from "./limits-card";
@@ -77,8 +77,8 @@ export function InboxPage({
       <Inbox instances={instances} {...inbox} />
       {waiting.length + finished.length === 0 && (
         <div className="mt-14 flex flex-col items-center text-center">
-          <Constellation className="w-48 opacity-80" />
-          <p className="mt-6 text-sm text-muted-foreground">Nothing waits for you.</p>
+          <Creature mood="asleep" className="size-20" />
+          <p className="mt-4 text-sm text-muted-foreground">Nothing waits for you.</p>
         </div>
       )}
     </PageFrame>

@@ -14,13 +14,13 @@ export function Switch({label, on, disabled, onChange}: {label: string; on: bool
       onClick={() => onChange(!on)}
       className={cn(
         "relative inline-flex h-6 w-10 shrink-0 items-center rounded-full border outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-60 motion-reduce:transition-none",
-        on ? "border-foreground bg-foreground" : "bg-muted",
+        on ? "border-primary bg-primary" : "bg-muted",
       )}
     >
       <span
         aria-hidden="true"
         className={cn(
-          "inline-block size-4.5 rounded-full bg-background shadow-xs transition-transform motion-reduce:transition-none",
+          "inline-block size-4.5 rounded-full bg-background transition-transform motion-reduce:transition-none",
           on ? "translate-x-[18px]" : "translate-x-[3px]",
         )}
       />

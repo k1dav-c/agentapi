@@ -196,7 +196,7 @@ function OptionsBody({
                 ? `What should change? Sent with “${feedbackOption.label}”`
                 : "What to do instead (optional)"
             }
-            className="w-full resize-none rounded-lg border bg-background px-2.5 py-2 text-[13px] leading-5 outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/20"
+            className="w-full resize-none rounded-lg border bg-card px-2.5 py-2 text-[13px] leading-5 outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/20"
           />
         </label>
       )}

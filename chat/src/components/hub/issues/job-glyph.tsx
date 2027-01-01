@@ -1,7 +1,7 @@
 import type {DispatchJob} from "@/lib/hub-dispatch";
 import type {Card} from "@/lib/hub-issues";
 import {cn} from "@/lib/utils";
-import {StatusGlyph} from "../status-glyph";
+import {Creature, type Mood} from "../creature";
 
 // What a card's state is called, and its tone, by what the glyph shows.
 export type Look = "todo" | "starting" | "working" | "waiting" | "review" | "failed" | "done" | "stopped";
@@ -50,50 +50,19 @@ export const lookRing: Record<Look, string> = {
   stopped: "var(--muted-foreground)",
 };
 
-// JobGlyph draws a card's look with a shape of its own, as StatusGlyph
-// does an agent's: a dashed ring to do, the turning arc, the halo of what
-// waits for you, a branch merging for review, a cross for a failure, a
-// check done and a square stopped.
+const moods: Record<Look, Mood> = {
+  todo: "seed",
+  starting: "waking",
+  working: "busy",
+  waiting: "surprised",
+  review: "branching",
+  failed: "hurt",
+  done: "done",
+  stopped: "stopped",
+};
+
+// JobGlyph draws a card's look as a creature, as StatusGlyph does an
+// agent's: a seed to do, a branch for review, a check done.
 export function JobGlyph({look, className}: {look: Look; className?: string}) {
-  const box = cn("size-5 shrink-0", className);
-  switch (look) {
-    case "todo":
-      return (
-        <svg viewBox="0 0 20 20" aria-hidden="true" className={box}>
-          <circle cx="10" cy="10" r="6.5" className="fill-none stroke-muted-foreground/55" strokeWidth="1.6" strokeDasharray="2.6 2.5" />
-        </svg>
-      );
-    case "starting":
-      return <StatusGlyph state="connecting" className={cn(box, "[&_circle]:stroke-state-working")} />;
-    case "working":
-      return <StatusGlyph state="working" className={box} />;
-    case "waiting":
-      return <StatusGlyph state="needs-you" className={box} />;
-    case "review":
-      return (
-        <svg viewBox="0 0 20 20" aria-hidden="true" className={box}>
-          <circle cx="10" cy="10" r="8" className="fill-state-ready/14" />
-          <circle cx="7" cy="6.2" r="1.6" className="fill-none stroke-state-ready" strokeWidth="1.5" />
-          <circle cx="7" cy="13.8" r="1.6" className="fill-none stroke-state-ready" strokeWidth="1.5" />
-          <circle cx="13" cy="13.8" r="1.6" className="fill-none stroke-state-ready" strokeWidth="1.5" />
-          <path d="M7 7.8v4.4M13 12.2V9.6a2 2 0 0 0-2-2H9.6" className="fill-none stroke-state-ready" strokeWidth="1.5" strokeLinecap="round" />
-        </svg>
-      );
-    case "failed":
-      return (
-        <svg viewBox="0 0 20 20" aria-hidden="true" className={box}>
-          <circle cx="10" cy="10" r="7.5" className="fill-state-fault" />
-          <path d="M7.4 7.4l5.2 5.2M12.6 7.4l-5.2 5.2" className="stroke-background" strokeWidth="1.9" strokeLinecap="round" />
-        </svg>
-      );
-    case "done":
-      return (
-        <svg viewBox="0 0 20 20" aria-hidden="true" className={box}>
-          <circle cx="10" cy="10" r="7.5" className="fill-muted-foreground/22" />
-          <path d="M6.7 10.3l2.2 2.2 4.4-4.7" className="fill-none stroke-muted-foreground" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      );
-    case "stopped":
-      return <StatusGlyph state="stopped" className={box} />;
-  }
+  return <Creature mood={moods[look]} className={cn("size-7", className)} />;
 }
