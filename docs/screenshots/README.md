@@ -173,6 +173,7 @@ device scale factor of 1.
 | [login-card.png](login-card.png) | A login card |
 | [hub-desktop.png](hub-desktop.png) | The hub's Inbox beside the list: the row of pages, how many need you, the box to hand out a task, an account at its limit, then what needs you |
 | [hub-desktop-dark.png](hub-desktop-dark.png) | The same Inbox in the dark theme |
+| [appearance.png](appearance.png) | The Appearance menu: the theme and the background |
 | [hub-usage.png](hub-usage.png) | The hub's Usage page: the Limits card, then Spend |
 | [hub-assign.png](hub-assign.png) | The Inbox's box with a task typed in that names the git repository `acme/release-tools`: the agent that has it, what it was last on, its permission mode, and where the repository is |
 | [hub-instance.png](hub-instance.png) | An agent open beside the list, its approval ready to answer, with its machine's agents in the bar |

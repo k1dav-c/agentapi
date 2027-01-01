@@ -66,6 +66,8 @@ Dark or Same as the device. **Background** is the page's neutral colors, in eith
 - **Crisp**: near white, or near black, with the most contrast.
 - **Paper**: a warm off-white, or a warm dark.
 
+![The Appearance menu: Light, Dark or Same as the device, and the backgrounds Gentle, Crisp and Paper](screenshots/appearance.png)
+
 The menu stays open while you compare them. Each browser keeps its own choice, and the hub and the
 chats opened in it share one. What a color means doesn't change with them: green is what you press and
 what is picked, and amber, blue, green and red beside a state are that state's.

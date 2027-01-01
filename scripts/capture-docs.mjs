@@ -920,6 +920,11 @@ try {
       await page.waitForTimeout(300);
       await elementShot(page, assign, 'hub-assign.png');
       await task.fill('');
+      // The theme and the background.
+      await page.getByRole('button', {name: 'Appearance'}).click();
+      await regionShot(page, 'appearance.png', [page.locator('button[aria-label="Appearance"]'), page.getByRole('menu')]);
+      await page.keyboard.press('Escape');
+      await page.getByRole('menu').waitFor({state: 'detached'});
     }
     await openUsage(page);
     if (theme === 'light') {

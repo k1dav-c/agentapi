@@ -61,6 +61,8 @@ the device（跟著裝置）。**Background** 是頁面的中性底色，深淺�
 - **Crisp**：接近全白或全黑，對比最高。
 - **Paper**：偏暖的米白，深色主題則是偏暖的深色。
 
+![Appearance 選單：Light、Dark 或 Same as the device，以及 Gentle、Crisp、Paper 三種背景](screenshots/appearance.png)
+
 比較時選單不會關閉。每個瀏覽器各自記住選擇，hub 和在裡面開啟的聊天介面共用同一個。顏色的意思不會跟著
 改變：綠色是可以按的和已選取的，狀態旁的琥珀、藍、綠、紅則代表那個狀態。
 
