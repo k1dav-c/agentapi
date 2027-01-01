@@ -123,6 +123,20 @@ const moods: Record<Mood, ReactNode> = {
   done: <>{body("#ddd8c6")}{sprout}{smiling}{line("M10.8 15.2c.6.5 1.8.5 2.4 0")}{badge("#7d796b", check)}</>,
 };
 
+// HappyCreature is the happy one in a color of its own, as shapes for a
+// 24 by 24 box in someone else's drawing: the year in review's agents.
+export function HappyCreature({fill}: {fill: string}) {
+  return (
+    <>
+      {body(fill)}
+      {sprout}
+      {smiling}
+      {grin}
+      {cheeks}
+    </>
+  );
+}
+
 // Creature is a sprout in one of its moods, which stands for a state. It is
 // still, and hops once when its mood changes. It says nothing to a screen
 // reader: what it stands for is written beside it.

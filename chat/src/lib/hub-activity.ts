@@ -175,6 +175,28 @@ export async function fetchActivity(root: string, timeZone: string, fetcher?: Fe
   return activity;
 }
 
+// workHighlights are the month with the most work (as "2026-12") and the
+// longest run of days with any, the earliest of equal ones; undefined
+// without work.
+export function workHighlights(activity: Pick<Activity, "days">): {month: string; seconds: number; streak: number} | undefined {
+  const months = new Map<string, number>();
+  let streak = 0;
+  let run = 0;
+  for (const day of activity.days) {
+    run = day.work_seconds > 0 ? run + 1 : 0;
+    streak = Math.max(streak, run);
+    const month = day.date.slice(0, 7);
+    months.set(month, (months.get(month) ?? 0) + day.work_seconds);
+  }
+  if (streak === 0) return undefined;
+  const [month, seconds] = [...months].reduce((best, entry) => (entry[1] > best[1] ? entry : best));
+  return {month, seconds, streak};
+}
+
+// yearInSeason says whether the year in review is news: in December, and
+// in January, when it is the year that just ended.
+export const yearInSeason = (now: Date) => now.getMonth() === 11 || now.getMonth() === 0;
+
 // defaultWrappedYear is the year the year in review (hub-wrapped.ts) opens
 // on: this one, or in January, the one that just ended.
 export function defaultWrappedYear(now: Date): number {

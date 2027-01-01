@@ -1,5 +1,5 @@
 import {describe, expect, test} from "bun:test";
-import {fullYear, partialYear} from "@/test/wrapped";
+import {emptyYear, fullYear, partialYear} from "@/test/wrapped";
 import {json} from "@/test/fetch";
 import {
   agentShares,
@@ -8,19 +8,19 @@ import {
   fetchWrapped,
   formatCount,
   formatSpend,
-  monthBars,
+  monthBeds,
   monthName,
   parseWrapped,
   partialSince,
   powerLevel,
   shortDate,
+  storyPages,
   subline,
   tokensLine,
   topProjects,
-  weekdayShort,
+  weekdayName,
   workFigure,
   wrappedFileName,
-  wrappedGrid,
 } from "./hub-wrapped";
 
 describe("the year in review's figures", () => {
@@ -71,7 +71,7 @@ describe("the year in review's figures", () => {
 
   test("names of months, weekdays and days", () => {
     expect([monthName(1), monthName(9), monthName(13)]).toEqual(["January", "September", ""]);
-    expect([weekdayShort(0), weekdayShort(2), weekdayShort(7)]).toEqual(["Sun", "Tue", ""]);
+    expect([weekdayName(0), weekdayName(2), weekdayName(7)]).toEqual(["Sunday", "Tuesday", ""]);
     expect(shortDate("2026-11-03")).toBe("Nov 3");
     expect(wrappedFileName(2026)).toBe("tendyard-wrapped-2026.png");
   });
@@ -120,13 +120,27 @@ describe("the power levels", () => {
   });
 });
 
-describe("the card's charts", () => {
-  test("month bars: shares of the busiest month, a sliver for a little, none for none", () => {
-    const months = Array.from({length: 12}, (_, i) => ({work_seconds: [0, 1000, 10, 500][i] ?? 0, usd: 0}));
-    const bars = monthBars(months);
-    expect(bars).toHaveLength(12);
-    expect(bars.slice(0, 4)).toEqual([0, 1, 0.06, 0.5]);
-    expect(monthBars([])).toEqual(Array(12).fill(0));
+describe("the yard", () => {
+  test("beds: what grew by the month's share of the busiest, closed outside what the year counts", () => {
+    const months = Array.from({length: 12}, (_, i) => ({work_seconds: [0, 1000, 10, 500, 700, 800][i] ?? 0, usd: 0}));
+    const beds = monthBeds({year: 2026, from: "2026-02-10", to: "2026-07-04", months});
+    expect(beds.map((bed) => bed.month)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+    expect(beds.map((bed) => (bed.closed ? "closed" : bed.growth))).toEqual(["closed", 5, 1, 2, 3, 4, 0, "closed", "closed", "closed", "closed", "closed"]);
+    expect(monthBeds({year: 2026, from: "2026-01-01", to: "2026-12-31", months: []}).every((bed) => bed.growth === 0 && !bed.closed)).toBe(true);
+  });
+
+  test("the story has a page only for what the year has to say", () => {
+    expect(storyPages(fullYear())).toEqual(["total", "month", "streak", "agents", "projects", "card"]);
+    expect(storyPages(emptyYear())).toEqual(["card"]);
+    const full = fullYear();
+    const small = {
+      ...full,
+      months: full.months.map((month, i) => (i === 3 ? month : {...month, work_seconds: 0})),
+      longest_streak: {...full.longest_streak, days: 2},
+      agents: full.agents.slice(0, 1),
+      projects: full.projects.slice(0, 1),
+    };
+    expect(storyPages(small)).toEqual(["total", "card"]);
   });
 
   test("agents: the working ones, most first, named from the chat's table, whole percents that add up to 100", () => {
@@ -152,35 +166,6 @@ describe("the card's charts", () => {
   test("top projects", () => {
     expect(topProjects(fullYear().projects).map((project) => project.name)).toEqual(["checkout-api", "billing-service", "design-system"]);
     expect(topProjects([{name: "a", work_seconds: 0, usd: 1}])).toEqual([]);
-  });
-
-  test("heatmap: the whole year in weeks from the Sunday before January 1, levels by work quantiles", () => {
-    // 2026 starts on a Thursday and ends on a Thursday.
-    const days = [
-      {date: "2026-11-03", work_seconds: 0},
-      {date: "2026-11-04", work_seconds: 10},
-      {date: "2026-11-05", work_seconds: 20},
-      {date: "2026-11-06", work_seconds: 30},
-      {date: "2026-11-07", work_seconds: 4000},
-      {date: "2026-11-08", work_seconds: 0},
-    ];
-    const weeks = wrappedGrid({year: 2026, from: "2026-11-03", to: "2026-11-08", days});
-    expect(weeks).toHaveLength(53);
-    expect(weeks[0].slice(0, 4)).toEqual([null, null, null, null]);
-    expect(weeks[0][4]).toEqual({date: "2026-01-01", level: 0, outside: true});
-    expect(weeks[52].slice(5)).toEqual([null, null]);
-    expect(weeks[52][4]?.date).toBe("2026-12-31");
-    const cell = (date: string) => weeks.flat().find((c) => c?.date === date);
-    expect(["2026-11-02", "2026-11-03", "2026-11-04", "2026-11-05", "2026-11-06", "2026-11-07", "2026-11-08", "2026-11-09"].map((date) => [cell(date)?.outside, cell(date)?.level])).toEqual([
-      [true, 0],
-      [false, 0],
-      [false, 1],
-      [false, 2],
-      [false, 3],
-      [false, 4],
-      [false, 0],
-      [true, 0],
-    ]);
   });
 });
 

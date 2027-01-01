@@ -1,13 +1,13 @@
 "use client";
 
-// The year in review's dialog, which the Work card opens: the card for
-// a year, read from the hub (GET /api/wrapped) in the browser's time zone,
-// scaled to fit, with its PNG to download or copy. It loads with the
-// dialog, and the PNG's drawing when first asked for, so neither adds to
-// the hub's first load.
+// The year in review's dialog, which the Work card opens: a year read from
+// the hub (GET /api/wrapped) in the browser's time zone, told a page at a
+// time (wrapped-story.tsx), and last its card, with its PNG to download or
+// copy. It loads with the dialog, and the PNG's drawing when first asked
+// for, so neither adds to the hub's first load.
 
-import {useEffect, useLayoutEffect, useRef, useState} from "react";
-import {Check, Copy, Download, RefreshCw} from "lucide-react";
+import {useEffect, useLayoutEffect, useMemo, useRef, useState} from "react";
+import {ArrowLeft, ArrowRight, Check, Copy, Download, RefreshCw, RotateCcw} from "lucide-react";
 import {toast} from "sonner";
 import {Button} from "@/components/ui/button";
 import {Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle} from "@/components/ui/dialog";
@@ -15,10 +15,11 @@ import {downloadFile} from "@/lib/download";
 import {getErrorMessage} from "@/lib/error-utils";
 import {ApiError} from "@/lib/http";
 import {browserTimeZone} from "@/lib/hub-activity";
-import {fetchWrapped, WRAPPED_COLORS, wrappedFileName, type Wrapped} from "@/lib/hub-wrapped";
+import {fetchWrapped, storyPages, wrappedFileName, type Wrapped} from "@/lib/hub-wrapped";
 import {loadPart} from "@/lib/load-part";
 import {cn} from "@/lib/utils";
 import {WRAPPED_HEIGHT, WRAPPED_WIDTH, WrappedCard} from "./wrapped-card";
+import {StoryScene} from "./wrapped-story";
 import {useHubFunnel} from "./use-funnel";
 
 // readWrapped reads year in the browser's time zone; a time zone the hub
@@ -33,14 +34,22 @@ async function readWrapped(root: string, year: number): Promise<Wrapped> {
   }
 }
 
+// The colors the yard's drawing names, which the picture has to carry.
+const YARD_COLORS = ["grass", "grass-2", "soil", "soil-2", "leaf", "leaf-2", "on-grass"].map((name) => `--yard-${name}`);
+
 // drawPNG draws the card at twice its size, with the page's fonts in it.
 export async function drawPNG(node: HTMLElement): Promise<Blob> {
   const {toBlob} = await loadPart(() => import("html-to-image"));
+  // An SVG is copied as it is written, its colors' names with it, and the
+  // picture has no stylesheet to look them up in: the card says them itself.
+  const computed = getComputedStyle(node);
+  for (const name of YARD_COLORS) node.style.setProperty(name, computed.getPropertyValue(name));
   const blob = await toBlob(node, {
     pixelRatio: 2,
-    backgroundColor: WRAPPED_COLORS.ground,
-    // Square corners in the picture: the card's ground fills it.
+    // Square corners in the picture: the card's paper fills it.
     style: {borderRadius: "0", transform: "none", margin: "0"},
+  }).finally(() => {
+    for (const name of YARD_COLORS) node.style.removeProperty(name);
   });
   if (!blob) throw new Error("The browser couldn't draw the card.");
   return blob;
@@ -105,8 +114,12 @@ export function WrappedDialog({root, year, open, onOpenChange}: {root: string; y
   );
 }
 
+// How far a finger has to move across the story to turn its page.
+const SWIPE = 40;
+
 // WrappedPanel is the dialog's content: the title, the switch to the year
-// before when there is one, the card, and its picture's buttons.
+// before when there is one, the story's page with the way to the others,
+// and on the last, the card, its picture's buttons.
 export function WrappedPanel({
   year,
   loaded: current,
@@ -123,6 +136,21 @@ export function WrappedPanel({
 }) {
   const [shown, setShown] = useState(year);
   const loaded = before && shown === before.year ? {wrapped: before} : current;
+  const pages = useMemo(() => (loaded.wrapped ? storyPages(loaded.wrapped) : []), [loaded.wrapped]);
+  const [turned, setTurned] = useState(0);
+  const last = pages.length - 1;
+  const at = Math.max(0, Math.min(turned, last));
+  const page = pages[at];
+  const turn = (to: number) => setTurned(Math.max(0, Math.min(last, to)));
+  // The story's own element takes the arrow keys, and the focus when the
+  // button that had it goes.
+  const story = useRef<HTMLDivElement>(null);
+  const jump = (to: number) => {
+    turn(to);
+    story.current?.focus({preventScroll: true});
+  };
+  const touch = useRef<{x: number; y: number}>(undefined);
+  const swiped = useRef(false);
   const card = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState<"download" | "copy">();
   const [copied, setCopied] = useState(false);
@@ -163,7 +191,7 @@ export function WrappedPanel({
     <>
       <DialogHeader className="pr-6">
         <DialogTitle>Your {loaded.wrapped?.year ?? shown}</DialogTitle>
-        <DialogDescription>Every agent and machine this hub watches, in one card.</DialogDescription>
+        <DialogDescription className="sr-only">What every agent this hub watches did in the year, a page at a time.</DialogDescription>
       </DialogHeader>
       {before && (
         <div role="radiogroup" aria-label="Year" className="flex w-fit rounded-lg border bg-muted/40 p-0.5 text-xs">
@@ -173,7 +201,10 @@ export function WrappedPanel({
               type="button"
               role="radio"
               aria-checked={shown === which}
-              onClick={() => setShown(which)}
+              onClick={() => {
+                setShown(which);
+                setTurned(0);
+              }}
               className={cn(
                 "rounded-md px-2.5 py-1 font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50",
                 shown === which && "bg-background text-foreground shadow-xs",
@@ -184,39 +215,113 @@ export function WrappedPanel({
           ))}
         </div>
       )}
-      <FitCard>
-        {loaded.wrapped ? (
-          <WrappedCard ref={card} wrapped={loaded.wrapped} host={host} />
-        ) : (
-          <div
-            className="flex items-center justify-center rounded-[28px] font-mono text-xs text-white/60"
-            style={{width: WRAPPED_WIDTH, height: WRAPPED_HEIGHT, backgroundColor: WRAPPED_COLORS.ground}}
-          >
-            {loaded.error ? "" : "Adding up the year…"}
-          </div>
-        )}
-      </FitCard>
+      <div
+        ref={story}
+        tabIndex={last > 0 ? 0 : undefined}
+        role="group"
+        aria-roledescription={last > 0 ? "story" : undefined}
+        aria-label={last > 0 ? `Page ${at + 1} of ${pages.length}` : undefined}
+        className={cn("mx-auto w-full rounded-[28px] outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50", last > 0 && "touch-pan-y select-none")}
+        onKeyDown={(event) => {
+          if (event.key === "ArrowRight") turn(at + 1);
+          else if (event.key === "ArrowLeft") turn(at - 1);
+          else if (event.key === "Home") turn(0);
+          else if (event.key === "End") turn(last);
+          else return;
+          event.preventDefault();
+        }}
+        onTouchStart={(event) => {
+          touch.current = {x: event.touches[0].clientX, y: event.touches[0].clientY};
+          swiped.current = false;
+        }}
+        onTouchEnd={(event) => {
+          const from = touch.current;
+          const to = event.changedTouches[0];
+          touch.current = undefined;
+          if (!from || !to) return;
+          const x = to.clientX - from.x;
+          if (Math.abs(x) < SWIPE || Math.abs(x) < Math.abs(to.clientY - from.y)) return;
+          swiped.current = true;
+          turn(at + (x < 0 ? 1 : -1));
+        }}
+        // A click on the left third goes back, elsewhere on; on the card, it
+        // is a click on a picture.
+        onClick={(event) => {
+          if (swiped.current) {
+            swiped.current = false;
+            return;
+          }
+          if (at === last) return;
+          const box = event.currentTarget.getBoundingClientRect();
+          turn(at + (event.clientX - box.left < box.width / 3 ? -1 : 1));
+        }}
+      >
+        <FitCard>
+          {loaded.wrapped && page ? (
+            <div className="relative" aria-live="polite">
+              {page === "card" ? <WrappedCard ref={card} wrapped={loaded.wrapped} host={host} /> : <StoryScene key={page} page={page} wrapped={loaded.wrapped} />}
+              {page !== "card" && (
+                <div aria-hidden="true" className="absolute inset-x-6 top-5 flex gap-1.5">
+                  {pages.map((each, i) => (
+                    <span key={each} className={cn("h-1 flex-1 rounded-full bg-black/15 dark:bg-white/20", i <= at && "bg-black/55 dark:bg-white/70")} />
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="yard flex items-center justify-center rounded-[28px] bg-(--yard-paper) text-sm text-(--yard-muted)" style={{width: WRAPPED_WIDTH, height: WRAPPED_HEIGHT}}>
+              {loaded.error ? "" : "Adding up the year…"}
+            </div>
+          )}
+        </FitCard>
+      </div>
       {loaded.error && (
         <p role="alert" className="text-sm text-destructive">
           Couldn&apos;t read the year: {loaded.error}
         </p>
       )}
-      <div className="flex flex-wrap justify-end gap-2">
-        {canCopyImage() && (
-          <Button variant="outline" onClick={() => void copy()} disabled={!loaded.wrapped || !!busy}>
-            {copied ? <Check /> : busy === "copy" ? <RefreshCw className="animate-spin" /> : <Copy />} {copied ? "Copied" : "Copy image"}
-          </Button>
+      <div className="flex flex-wrap items-center gap-2">
+        {page && page !== "card" ? (
+          <>
+            <Button variant="ghost" onClick={() => jump(last)}>
+              Skip
+            </Button>
+            <Button variant="outline" size="icon" aria-label="Back" className="ml-auto" disabled={at === 0} onClick={() => turn(at - 1)}>
+              <ArrowLeft />
+            </Button>
+            <Button onClick={() => (at + 1 === last ? jump(last) : turn(at + 1))}>
+              Next <ArrowRight />
+            </Button>
+          </>
+        ) : (
+          <>
+            {last > 0 && (
+              <Button variant="ghost" size="icon" aria-label="Start over" title="Start over" onClick={() => jump(0)}>
+                <RotateCcw />
+              </Button>
+            )}
+            <span className="ml-auto" />
+            {canCopyImage() && (
+              <Button variant="outline" onClick={() => void copy()} disabled={!loaded.wrapped || !!busy}>
+                {copied ? <Check /> : busy === "copy" ? <RefreshCw className="animate-spin" /> : <Copy />} {copied ? "Copied" : "Copy image"}
+              </Button>
+            )}
+            <Button onClick={() => void download()} disabled={!loaded.wrapped || !!busy}>
+              {busy === "download" ? <RefreshCw className="animate-spin" /> : <Download />} Download PNG
+            </Button>
+          </>
         )}
-        <Button onClick={() => void download()} disabled={!loaded.wrapped || !!busy}>
-          {busy === "download" ? <RefreshCw className="animate-spin" /> : <Download />} Download PNG
-        </Button>
       </div>
     </>
   );
 }
 
-// FitCard scales the card down to the dialog's width, keeping its own size
-// (and so its PNG's) as it is; offsetHeight is the card's, unscaled.
+// What the dialog has around the card: its title, buttons and padding.
+const AROUND = 190;
+
+// FitCard scales the card down to the dialog's width and the window's
+// height, keeping its own size (and so its PNG's) as it is; offsetHeight is
+// the card's, unscaled.
 function FitCard({children}: {children: React.ReactNode}) {
   const box = useRef<HTMLDivElement>(null);
   const inner = useRef<HTMLDivElement>(null);
@@ -224,17 +329,25 @@ function FitCard({children}: {children: React.ReactNode}) {
   useLayoutEffect(() => {
     const element = box.current;
     if (!element || !inner.current) return;
-    const measure = () => setFit({scale: Math.min(1, element.clientWidth / WRAPPED_WIDTH) || 1, height: inner.current?.offsetHeight || WRAPPED_HEIGHT});
+    const measure = () => {
+      const height = inner.current?.offsetHeight || WRAPPED_HEIGHT;
+      setFit({scale: Math.min(1, element.clientWidth / WRAPPED_WIDTH, Math.max(0.6, (window.innerHeight - AROUND) / height)) || 1, height});
+    };
     measure();
-    if (typeof ResizeObserver === "undefined") return;
+    window.addEventListener("resize", measure);
+    const stop = () => window.removeEventListener("resize", measure);
+    if (typeof ResizeObserver === "undefined") return stop;
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     observer.observe(inner.current);
-    return () => observer.disconnect();
+    return () => {
+      stop();
+      observer.disconnect();
+    };
   }, []);
   return (
     <div ref={box} className="w-full" style={{height: fit.height * fit.scale}}>
-      <div ref={inner} className="mx-auto origin-top-left" style={{width: WRAPPED_WIDTH, transform: fit.scale < 1 ? `scale(${fit.scale})` : undefined}}>
+      <div ref={inner} className="relative left-1/2 origin-top-left" style={{width: WRAPPED_WIDTH, transform: `scale(${fit.scale}) translateX(-50%)`}}>
         {children}
       </div>
     </div>

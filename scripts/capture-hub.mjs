@@ -619,6 +619,14 @@ try {
 
   // The year in review the Work card opens, from the same year of work.
   await workCard.getByRole('button', {name: /^Your \d{4}$/}).click();
+  const year = page.getByRole('dialog', {name: /^Your \d{4}$/});
+  const story = year.locator('[data-story-page]');
+  for (const name of ['total', 'month', 'streak', 'agents', 'projects']) {
+    await year.locator(`[data-story-page="${name}"]`).waitFor();
+    await page.waitForTimeout(2200);
+    if (name === 'streak') await save(page, story, 'hub-wrapped-story.png');
+    await year.getByRole('button', {name: 'Next'}).click();
+  }
   const wrappedCard = page.locator('[data-wrapped-card]');
   await wrappedCard.waitFor();
   await page.waitForTimeout(500);

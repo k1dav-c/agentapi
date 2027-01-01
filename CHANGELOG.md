@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Features
+
+- The hub's year in review is a story in a yard ([docs](docs/hub.md#year-in-review)): a page each for
+  the hours, the fullest month, the longest streak, the agents and the projects, and last a card to
+  share, where each month is a bed with as much growing as its agents worked. It follows the light
+  or dark theme. **Your <year>** shows on the Work card in December and January, and in its **⋯** menu
+  the rest of the year.
+- The Work card says the busiest month and the longest streak of the last year.
+
 ## v8.1.0
 
 ### Features

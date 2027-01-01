@@ -393,6 +393,32 @@
   100% { transform: none; }
 }
 
+/* The year in review's yard (yard-art.tsx, wrapped-card.tsx,
+   wrapped-story.tsx): its greens and soil, the card's paper, and each
+   page's sky. */
+.yard {
+  --yard-paper: #f5f1e6; --yard-ink: #2f332e; --yard-muted: #666859; --yard-line: #dfd8c6; --yard-panel: #fffdf7; --yard-accent: #2f6b4a;
+  --yard-grass: #a9cf8c; --yard-grass-2: #8fbd74; --yard-soil: #b39a7c; --yard-soil-2: #94795b; --yard-leaf: #5f9e53; --yard-leaf-2: #7fb86d; --yard-on-grass: #24351f; --yard-stone: #efe6cf; --yard-stone-2: #cbbf9f;
+}
+.dark .yard {
+  --yard-paper: #20262b; --yard-ink: #ecebe3; --yard-muted: #a5aaa3; --yard-line: #39424a; --yard-panel: #293138; --yard-accent: #9fd3ae;
+  --yard-grass: #55794d; --yard-grass-2: #456642; --yard-soil: #7c6852; --yard-soil-2: #5f4e3c; --yard-leaf: #6fae61; --yard-leaf-2: #8cc57a; --yard-on-grass: #eef5e6; --yard-stone: #b8b09b; --yard-stone-2: #8d8674;
+}
+.yard[data-sky="dawn"] { --sky: #fdeedd; --sky-2: #f9dcc4; --sky-ink: #4a2f1c; }
+.yard[data-sky="noon"] { --sky: #eaf3dc; --sky-2: #d5e8c0; --sky-ink: #24402c; }
+.yard[data-sky="sun"] { --sky: #fdf0cf; --sky-2: #f8dd9c; --sky-ink: #4a3413; }
+.yard[data-sky="pm"] { --sky: #e3edf9; --sky-2: #c6daf3; --sky-ink: #1e3357; }
+.yard[data-sky="dusk"] { --sky: #f6dfd6; --sky-2: #e9bfb6; --sky-ink: #54291a; }
+.dark .yard[data-sky="dawn"] { --sky: #3a2c28; --sky-2: #5a4034; --sky-ink: #f6dfcb; }
+.dark .yard[data-sky="noon"] { --sky: #223029; --sky-2: #30463a; --sky-ink: #d9ecd2; }
+.dark .yard[data-sky="sun"] { --sky: #352e20; --sky-2: #55482c; --sky-ink: #f4e3b8; }
+.dark .yard[data-sky="pm"] { --sky: #212b3a; --sky-2: #30435c; --sky-ink: #d6e4f8; }
+.dark .yard[data-sky="dusk"] { --sky: #33252b; --sky-2: #5a3b3f; --sky-ink: #f5d9d0; }
+.yard-grow { animation: yard-grow 0.6s cubic-bezier(0.3, 1.3, 0.5, 1) backwards; transform-box: fill-box; transform-origin: 50% 100%; }
+.yard-rise { animation: yard-rise 0.45s ease-out backwards; }
+@keyframes yard-grow { from { transform: scale(0); } }
+@keyframes yard-rise { from { opacity: 0; transform: translateY(10px); } }
+
 .hub-halo { animation: hub-halo 2.4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
 .hub-node { animation: hub-float 6s ease-in-out infinite; }
 .hub-link { stroke-dasharray: 4 6; animation: hub-flow 2.8s linear infinite; }

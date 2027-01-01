@@ -175,7 +175,8 @@ device scale factor of 1.
 | [hub-recent.png](hub-recent.png) | The hub's list by the agents' latest changes: the pinned machine, then one list without group headers, the most recent first, and each row's group where it has room |
 | [hub-machines.png](hub-machines.png) | The hub's list By machine in the groups: the pinned machine, then each group with a card per machine: the machine with its version and spend once, a tab per agent with its state's dot, and the picked agent below, one older than the hub |
 | [hub-machines-recent.png](hub-machines-recent.png) | The hub's list By machine in the recent order: the pinned machine, then a card per machine without group headers, the machine of the latest change first, each with the age of that change and the agent that changed last |
-| [hub-wrapped.png](hub-wrapped.png) | The year in review the Work card opens: a year of the script's seeded work, broken down by agent and project |
+| [hub-wrapped.png](hub-wrapped.png) | The year in review's last page, the card to share: a year of the script's seeded work as twelve beds, broken down by agent and project |
+| [hub-wrapped-story.png](hub-wrapped-story.png) | A page of the year in review: the longest streak, a stepping stone a day |
 | [hub-agent-filter.png](hub-agent-filter.png) | The hub's list filtered by agent and state: Claude Code and Codex, those that need you |
 | [hub-phone.png](hub-phone.png) | The hub's list on a phone, the Agents page: the pinned machine, then the groups, with the bar of pages at the bottom |
 | [hub-phone-inbox.png](hub-phone-inbox.png) | The Inbox on a phone: the box to hand out a task, then what needs you, a request with its buttons first, and the bar of pages at the bottom |
@@ -185,7 +186,7 @@ device scale factor of 1.
 | [hub-spend.png](hub-spend.png) | The Usage page's Spend & tokens card: the cost of the last 24 hours, 7 days and 30 days, each day's bar stacked by agent with a day's tooltip, and the agents' table, two directories outside Tendyard among them |
 | [hub-spend-dark.png](hub-spend-dark.png) | The same card in the dark theme |
 | [hub-tokens.png](hub-tokens.png) | The same card in tokens, by machine: the periods, the bars, the machines, `dev-2` with all its sessions, and the tokens by kind |
-| [hub-work.png](hub-work.png) | The Usage page's Work card: the last 24 hours and 7 days, each day of the last year shaded by work time with a day's tooltip, and the agents that worked the most |
+| [hub-work.png](hub-work.png) | The Usage page's Work card: the last 24 hours and 7 days, each day of the last year shaded by work time with a day's tooltip, the busiest month and the longest streak, and the agents that worked the most |
 | [hub-maintenance.png](hub-maintenance.png) | The Usage page's Maintenance card, its lines closed: the versions, the protocol drift and the insights, each with its status |
 | [hub-drift.png](hub-drift.png) | The Maintenance card's Protocol drift line, open: by agent and CLI version, what the CLIs sent that this Tendyard doesn't understand, which agents see it and how often |
 | [hub-insights.png](hub-insights.png) | The Maintenance card's Insights line, open, over 30 days: the most used features of the chat and the hub's page split by phone and desktop, the ones nobody used, how the dialogs ended, how long approvals, questions and plans waited by the device that answered, the top errors and the agents' friction |
