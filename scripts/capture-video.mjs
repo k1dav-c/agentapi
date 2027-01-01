@@ -3,8 +3,8 @@
  * about a minute and a half, once with English captions and once with Traditional Chinese ones.
  * The script starts the same demo servers as capture-docs.mjs (the chat's demo posing as Claude
  * Code, and a hub watching nine demo instances), records each live scene from Chromium's
- * screencast, and has ffmpeg put each one on a slide with its caption. The Issues scenes are the
- * screenshots capture-dispatch.mjs and github.com gave. See docs/screenshots/README.md.
+ * screencast, and has ffmpeg put each one on a slide with its caption. The Issues scenes are
+ * screenshots of capture-hub.mjs. See docs/screenshots/README.md.
  */
 import path from 'node:path';
 import os from 'node:os';
@@ -41,18 +41,14 @@ const scenes = [
     chapter: {en: 'Hub', 'zh-TW': 'Hub'},
     caption: {en: 'Every agent on every machine in one page, with what needs you first',
       'zh-TW': '每台主機上的 agent 都在同一頁，需要你處理的排在最前面'}},
-  {id: 'issues', kind: 'still', image: 'dispatch-issues.png', url: 'localhost:3290/issues', seconds: 4,
+  {id: 'issues', kind: 'still', image: 'issues.png', url: 'localhost:3290/issues', seconds: 4,
     chapter: {en: 'Issues', 'zh-TW': 'Issues'},
-    caption: {en: 'Assign a GitHub issue to Claude Code, Codex or Pi on a machine you pick',
-      'zh-TW': '把 GitHub issue 指派給你選的主機上的 Claude Code、Codex 或 Pi'}},
-  {id: 'issue-detail', kind: 'still', image: 'dispatch-detail.png', url: 'localhost:3290/issues', seconds: 4,
+    caption: {en: "Read your repositories' open issues, and comment on them",
+      'zh-TW': '閱讀 repo 裡的 open issue，也可以直接留言'}},
+  {id: 'issue-hand', kind: 'still', image: 'issues-hand.png', url: 'localhost:3290', seconds: 4, backdrop: '#f2f1ef',
     chapter: {en: 'Issues', 'zh-TW': 'Issues'},
-    caption: {en: 'Each agent works in its own worktree; follow its runs, spend and time',
-      'zh-TW': '每個 agent 在自己的 worktree 工作，執行紀錄、花費與時間一目了然'}},
-  {id: 'review', kind: 'still', image: 'github-pr-review.png', url: 'github.com', seconds: 4.5, backdrop: '#ffffff',
-    chapter: {en: 'Issues', 'zh-TW': 'Issues'},
-    caption: {en: 'It opens a pull request, and your review goes back to the same agent',
-      'zh-TW': 'agent 開出 pull request，你的 review 意見會回到同一個 agent'}},
+    caption: {en: 'Hand one to an agent: check what it gets, then send',
+      'zh-TW': '把 issue 交給 agent：看過內容再送出'}},
   {id: 'task', kind: 'desktop', url: 'localhost:3284/chat',
     chapter: {en: 'Chat', 'zh-TW': '聊天'},
     caption: {en: 'Send a task and watch the agent think, run tools and reply',
@@ -86,11 +82,11 @@ const scenes = [
 ];
 const languages = {
   en: {file: 'tendyard-overview.mp4', poster: 'tendyard-overview.png', lang: 'en', watch: 'Watch the overview',
-    tagline: 'Run Claude Code, Codex and Pi on your own machines, from an issue to a reviewed pull request.',
+    tagline: 'Run Claude Code, Codex and Pi on your own machines, and watch them all from one page.',
     demo: 'Recorded with the built-in demo agent; its replies are simulated.',
     start: 'Get started'},
   'zh-TW': {file: 'tendyard-overview.zh-TW.mp4', poster: 'tendyard-overview.zh-TW.png', lang: 'zh-Hant-TW', watch: '觀看功能導覽',
-    tagline: '在自己的主機上執行 Claude Code、Codex 與 Pi，從 issue 一路到完成 review 的 pull request。',
+    tagline: '在自己的主機上執行 Claude Code、Codex 與 Pi，在同一頁掌握全部進度。',
     demo: '以內建的 demo agent 錄製，回覆內容為模擬。',
     start: '開始使用'},
 };

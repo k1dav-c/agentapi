@@ -177,7 +177,7 @@ func (s *Store) Scope() string {
 // SpendScope identifies the sessions the Store adds up among those of
 // every machine: a hash of the machine's host name and ID (where it has
 // one) and [Store.Scope]. Every Tendyard instance of the agent in the
-// directory, and the machine's launcher (lib/host), which reads the same
+// directory, and the machine's reporter (lib/host), which reads the same
 // logs, find the same one, which a hub counts once.
 func (s *Store) SpendScope() string {
 	return spendScope(s.Scope())

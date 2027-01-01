@@ -43,7 +43,7 @@ type hubEvents struct {
 	// after each snapshot; a hub that takes none sends none.
 	Backup backupStatus `json:"backup"`
 	// Limits, Usage and Activity say that the accounts' limits, the usage
-	// history (or the launchers' figures) and the activity changed: at
+	// history (or the reporters' figures) and the activity changed: at
 	// first, then at most every 10 s, 30 s and a minute, and on each hour.
 	// The Usage page's cards read them again; a hub before 6.2 sends none,
 	// and the cards read them on a timer.

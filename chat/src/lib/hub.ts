@@ -231,7 +231,7 @@ export type HubEventOf<N extends HubEventName> = N extends HubEventName ? {type:
 export type HubEvent = HubEventOf<HubEventName>;
 
 // HubTopic is what of the pages' cards a hub's event says changed: the
-// accounts' limits, the usage history and the launchers' figures, the
+// accounts' limits, the usage history and the reporters' figures, the
 // activity, the insights, or the task cards. The cards, and the Tasks page,
 // read it again (useLiveRefresh).
 export const hubTopics = ["limits", "usage", "activity", "insights", "tasks"] as const satisfies readonly HubEventName[];

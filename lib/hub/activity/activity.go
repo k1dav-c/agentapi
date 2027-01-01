@@ -37,7 +37,7 @@ type activityBody struct {
 type activityDay struct {
 	Date        string                    `json:"date" doc:"The day, as YYYY-MM-DD."`
 	WorkSeconds int64                     `json:"work_seconds" doc:"How long the agents worked that day, as the hub saw it, each one's time added up."`
-	USD         float64                   `json:"usd" doc:"What the agents' sessions spent that day, API-equivalent at list prices; each scope once, the sessions machines' launchers report outside Tendyard included. AgentAPIs before 4.2 don't count."`
+	USD         float64                   `json:"usd" doc:"What the agents' sessions spent that day, API-equivalent at list prices; each scope once, the sessions machines' usage reporters find outside Tendyard included. AgentAPIs before 4.2 don't count."`
 	Tokens      instanceapi.SummaryTokens `json:"tokens" doc:"The tokens of the calls usd adds up."`
 }
 

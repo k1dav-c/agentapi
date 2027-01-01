@@ -3,12 +3,12 @@
 English | [繁體中文](architecture.zh-TW.md)
 
 Tendyard ships one Go binary, `agentapi`, with separate roles for running an agent, coordinating
-machines and launching issue jobs. Its implementation separates process control, state and clients.
+machines and reporting a machine's usage. Its implementation separates process control, state and clients.
 
 - **Execution:** native adapters drive Claude Code, Codex, Pi and Antigravity CLI; each `agentapi server` runs one agent.
 - **State:** the conversation emitter owns the state clients read, with queues and persistence around it.
 - **Access:** the HTTP API, event streams and embedded chat expose that state through shared controls.
-- **Coordination:** the hub monitors instances and dispatches issues; host launchers run jobs on workers.
+- **Coordination:** the hub monitors instances and hands them tasks; the usage reporter counts a machine's other sessions.
 
 This guide explains how the parts fit together. Each package's own comment (`go doc ./lib/<pkg>`,
 in its `doc.go`) lists its types, files and locking rules; this guide links to the packages
@@ -86,10 +86,10 @@ database is native → observer → emitter → `Persister`.
 | Providers and accounts | [`lib/provider`](../lib/provider/), [`lib/hublogin`](../lib/hublogin/) (the hub's login tokens), [`lib/hubsync`](../lib/hubsync/) (how both come from the hub), [`lib/hubjoin`](../lib/hubjoin/) (the machine's key), [`lib/providerproxy`](../lib/providerproxy/), [`lib/providerlog`](../lib/providerlog/), [`lib/accounts`](../lib/accounts/), [`lib/agenthome`](../lib/agenthome/), [`lib/procenv`](../lib/procenv/) |
 | Persistence | [`lib/statedb`](../lib/statedb/) (conversations), [`lib/hubdb`](../lib/hubdb/) (the hub), [`lib/writeretry`](../lib/writeretry/), [`lib/atomicfile`](../lib/atomicfile/), [`lib/filelock`](../lib/filelock/) |
 | Workspace | [`lib/workspacefs`](../lib/workspacefs/), [`lib/gitdraft`](../lib/gitdraft/), [`lib/gitrepos`](../lib/gitrepos/), [`lib/htmlpreview`](../lib/htmlpreview/), [`lib/shellterm`](../lib/shellterm/) |
-| Webhooks and contracts | [`lib/webhook`](../lib/webhook/), [`lib/instanceapi`](../lib/instanceapi/) (instance ↔ hub), [`lib/hostapi`](../lib/hostapi/) (launcher ↔ hub), [`lib/handoff`](../lib/handoff/), [`lib/insights`](../lib/insights/) (the insights' vocabulary and counting; a leaf package) |
-| Hub | [`lib/hub`](../lib/hub/) with [`activity`](../lib/hub/activity/), [`usage`](../lib/hub/usage/), [`limits`](../lib/hub/limits/), [`fleetdrift`](../lib/hub/fleetdrift/), [`insights`](../lib/hub/insights/), [`tasks`](../lib/hub/tasks/), [`repos`](../lib/hub/repos/), [`providers`](../lib/hub/providers/), [`logins`](../lib/hub/logins/), [`orgreport`](../lib/hub/orgreport/) and [`machinekeys`](../lib/hub/machinekeys/), [`lib/dispatch`](../lib/dispatch/), [`lib/github`](../lib/github/), [`lib/webpush`](../lib/webpush/), [`lib/jsonapi`](../lib/jsonapi/), [`lib/sse`](../lib/sse/), [`lib/netguard`](../lib/netguard/), [`lib/netaddr`](../lib/netaddr/) |
+| Webhooks and contracts | [`lib/webhook`](../lib/webhook/), [`lib/instanceapi`](../lib/instanceapi/) (instance ↔ hub), [`lib/hostapi`](../lib/hostapi/) (usage reporter → hub), [`lib/handoff`](../lib/handoff/), [`lib/insights`](../lib/insights/) (the insights' vocabulary and counting; a leaf package) |
+| Hub | [`lib/hub`](../lib/hub/) with [`activity`](../lib/hub/activity/), [`usage`](../lib/hub/usage/), [`limits`](../lib/hub/limits/), [`fleetdrift`](../lib/hub/fleetdrift/), [`insights`](../lib/hub/insights/), [`tasks`](../lib/hub/tasks/), [`repos`](../lib/hub/repos/), [`providers`](../lib/hub/providers/), [`logins`](../lib/hub/logins/), [`orgreport`](../lib/hub/orgreport/), [`issues`](../lib/hub/issues/) and [`machinekeys`](../lib/hub/machinekeys/), [`lib/github`](../lib/github/), [`lib/webpush`](../lib/webpush/), [`lib/jsonapi`](../lib/jsonapi/), [`lib/sse`](../lib/sse/), [`lib/netguard`](../lib/netguard/), [`lib/netaddr`](../lib/netaddr/) |
 | Statistics | [`lib/orgstats`](../lib/orgstats/) (what a hub reports to an organization) and [`collector`](../lib/orgstats/collector/) (`agentapi stats serve`), [`lib/signinlimit`](../lib/signinlimit/) (the sign-in limit it shares with the hub) |
-| Launcher | [`lib/host`](../lib/host/) |
+| Usage reporter | [`lib/host`](../lib/host/) |
 | Machine | [`lib/userconfig`](../lib/userconfig/), [`lib/registry`](../lib/registry/), [`lib/selfupdate`](../lib/selfupdate/), [`lib/logctx`](../lib/logctx/), [`lib/util`](../lib/util/) |
 | Internal | [`internal/version`](../internal/version/), [`internal/protorecord`](../internal/protorecord/) (recorded protocol fixtures), [`internal/docscheck`](../internal/docscheck/), [`internal/changelog`](../internal/changelog/) |
 | Clients and tests | [`chat/`](../chat/) (Next.js), [`e2e/`](../e2e/) |
@@ -105,14 +105,14 @@ The internal imports point one way, from the commands to the leaves:
 - `lib/httpapi`, `lib/hub` and `lib/hub/insights` → `lib/insights` → `lib/util`: the pages, the
   instances and the hub share one vocabulary of insights.
 - `cmd/hub`, `lib/hub` → `lib/instanceapi`, `lib/httpmw`: the hub doesn't build the server.
-- `lib/hub` → `lib/dispatch` → `lib/hostapi`, `lib/github`, `lib/jsonapi`: the hub doesn't build
-  the launcher.
+- `lib/hub` → `lib/hub/issues` → `lib/github`, `lib/jsonapi`, and `lib/hub` → `lib/hostapi`: the hub
+  doesn't build the usage reporter.
 - `cmd/stats` → `lib/orgstats/collector` → `lib/orgstats` → `lib/insights`, and `lib/hub/orgreport` →
   `lib/orgstats`: the collector and the hub share only the report.
 - `cmd/mcp` → `lib/hubmcp` → `lib/instanceapi`: a client of the hub, which imports neither the hub nor
   the server.
 - `cmd/host` → `lib/host` → `lib/hostapi`, `lib/instanceapi`, `lib/jsonapi`, and `lib/sessions`
-  and `lib/accounts` for the machine's usage: the launcher doesn't build the server or the hub.
+  and `lib/accounts` for the machine's usage: the usage reporter doesn't build the server or the hub.
 
 <a id="startup-and-shutdown"></a>
 
@@ -501,7 +501,7 @@ so builds need no cgo).
 
 The hub keeps its state in one SQLite database next to `--state`, named after it (`hub.db` for the
 default `instances.json`), through [`lib/hubdb`](../lib/hubdb/). Each part of the hub (instances,
-work spans, usage history, dispatch counts, usage limits, protocol drift, webhook delivery IDs, settings, push, providers, the dispatch) keeps its
+work spans, usage history, usage limits, protocol drift, webhook delivery IDs, settings, push, providers) keeps its
 state in memory and marks what changed. One background flusher writes every marked part in one
 transaction within a second, so changes made together commit together. A change that must be kept
 before it is answered (the providers, a new push key, the GitHub App) writes at once. Documents
@@ -526,14 +526,12 @@ agent's own session logs also keep.
   route with `from` and `before` (`usage_scopes.heard` and `gaps`). Rows carry a `source`
   (`instance`, `backfill`, `gap`, `launcher`, or `activity-import`: the activity ledger of hubs
   before 6.2, moved in by schema 5, counted only for what the history's own rows of an hour or UTC day lack)
-  and the scopes their machine: a machine's launcher reports
+  and the scopes their machine: a machine's usage reporter (the source `launcher`) reports
   every scope of its machine (`POST /api/usage/report`), the same scope hash an instance in the
   directory has (`sessions.Store.SpendScope`), so a scope's hour is one row whoever reports it.
-  `usage_machines` (schema 4) keeps when each machine's launcher last reported, and
+  `usage_machines` (schema 4) keeps when each machine's usage reporter last reported, and
   `usage_machine_scopes` (schema 6) its latest day and week figures of each scope while they count
   (15 minutes), so a restart keeps them.
-- The dispatch's counts for the year in review (`dispatch_counts`, `dispatch_jobs`) keep a year
-  and a day of the rounds that started, opened a pull request and ended done, each counted once.
 - The usage limits keep each subscription account's windows as the summaries last reported them,
   the instances that use it, and 30 days of samples, at most one per window every 10 minutes.
 - The protocol drift ([`lib/hub/fleetdrift`](../lib/hub/fleetdrift/)) keeps what each instance's
@@ -573,8 +571,10 @@ agent's own session logs also keep.
   (`chat/src/lib/hub-assign.ts`), and asks the hub for the tasks like the one typed (`Similar` in
   `lib/hub/tasks`).
 
-The launcher keeps its jobs in `~/.agentapi/jobs.json`, written whole through `lib/atomicfile`; a
-damaged file or one of another version stops it.
+The GitHub App ([`lib/hub/issues`](../lib/hub/issues/)) is one document, the only part of the Issues
+page the hub keeps: it reads issues from GitHub as the page asks. Schema 10 dropped the issue
+dispatch of hubs before 7.0 (its document, `dispatch_counts` and `dispatch_jobs`). The usage reporter
+keeps nothing on disk.
 
 The provider ledger ([`lib/providerlog`](../lib/providerlog/)) is `provider-ledger.jsonl` beside
 the config file, mode 0600, shared by the user's instances on the machine. Each line is
@@ -681,7 +681,7 @@ The user guide is [security.md](security.md).
   call the API from a browser. A request that changes something from a page of another origin is
   refused unless that origin is listed; a WebSocket upgrade is checked the same way, on the server
   and on the hub. The checks are in [`lib/httpmw`](../lib/httpmw/).
-- The server, the hub and the launcher give a client 10 seconds to send a request's headers and
+- The server and the hub give a client 10 seconds to send a request's headers and
   close a keep-alive connection after 2 idle minutes. The hub's routes signed with a machine's key
   instead of a session also get 10 seconds for the body.
 - Uploads go to a private directory, and only images are served back. Files outside the working
@@ -695,25 +695,23 @@ The user guide is [security.md](security.md).
   [the spec](specs/machine-credentials.md)), which `agentapi hub join --code` gets for a join code
   and `rotate` replaces ([`lib/hubjoin`](../lib/hubjoin/)). The hub's page moves a machine off the
   shared secret through one of its instances: the instance offers a public key (`POST
-  /hub/key/offer`), and the hub's code works for that key alone. The hub checks an event, a provider sync and a token request with the key
+  /hub/key/offer`), and the hub's code works for that key alone. The hub checks an event, a provider sync and a usage report with the key
   of the machine it claims only, refuses a revoked machine, and takes the shared `--secret` from a
   machine without a key until `--refuse-shared-secret`. The hub keeps the keys (HMAC needs them)
-  in its database, and join codes hashed. It remembers the events, token requests, usage reports
+  in its database, and join codes hashed. It remembers the events, usage reports
   and rotations it took until their signatures expire, also in its database, and refuses a copy.
-  A job's GitHub token is sealed with the key like a provider sync's answer, to a launcher that
-  sends a nonce (6.11 and later).
 - The hub holds the instances' API tokens and sends them only to instance
   URLs from signed events (HMAC of the timestamp and body, at most 10 minutes old, each delivery
   once) or added by someone signed in. Its proxy forwards only to an instance it is connected to.
   An event moves only an instance whose URL is dead to the hub, and only one of the machine that
   signed it. A machine's key can still point a new instance ID of that machine at an address of its
-  own and get `--instance-token`. A job's Tendyard gets its launcher's token instead, sent only to
-  an instance at the address of that job's machine.
-- The dispatch counts a job's `task.*` events only from its current
-  run, read by the hub at an address of the run's machine. The hub calls instances, launchers and
-  push services only at http or https URLs without credentials, never at link-local or unspecified
-  addresses, and at loopback only with `--allow-loopback-instances` or
-  `--allow-loopback-launchers`. The checks run on the URL and again at every connection, after the
+  own and get `--instance-token`.
+- The hub's GitHub App ([`lib/hub/issues`](../lib/hub/issues/)) has `issues: write` and
+  `metadata: read`, and each token asks for these alone, whatever an App registered before 7.0 was
+  granted. The private key and the tokens stay on the hub, and it writes only the issues and comments
+  a signed-in user sends.
+- The hub calls instances and push services only at http or https URLs without credentials, never at link-local or unspecified
+  addresses, and at loopback only with `--allow-loopback-instances`. The checks run on the URL and again at every connection, after the
   name is resolved, and the clients follow no redirect ([`lib/netguard`](../lib/netguard/)). Push
   endpoints must be of the browsers' push services or `--push-service-hosts`.
 - Browsers sign in with the hub token for an HttpOnly, SameSite=Lax cookie,

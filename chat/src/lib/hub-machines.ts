@@ -109,7 +109,7 @@ export function activeAgent(machine: HubMachine, picked?: string, selected?: str
 
 // A machine's figures in the last 24 hours and 7 days: name is "" for the
 // instances that don't name theirs; others, when set, is the rest of the
-// machines, added up; whole says its launcher reports every session on
+// machines, added up; whole says its reporter reports every session on
 // it, outside Tendyard too, which the figures have.
 export interface MachineSubtotal extends GroupSubtotal {
   others?: number;
@@ -119,8 +119,8 @@ export interface MachineSubtotal extends GroupSubtotal {
 // machineSubtotals adds up each instance's figures by its machine, the most
 // this week first, leaving out the machines with none this week; past the
 // first limit, the rest add up in one, others. extra adds, by machine, what
-// its launcher reports that no instance counted does (lib/hub-machine-usage).
-// It is empty while the instances run on one machine and no launcher adds
+// its reporter reports that no instance counted does (lib/hub-machine-usage).
+// It is empty while the instances run on one machine and no reporter adds
 // to it: the subtotal would be the total.
 export function machineSubtotals(rows: Iterable<FigureRow>, limit = 8, extra?: ReadonlyMap<string, {day: number; week: number}>): MachineSubtotal[] {
   const byName: Map<string, MachineSubtotal> = addUp(rows, machineOf);

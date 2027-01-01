@@ -3,12 +3,12 @@
 English | [繁體中文](README.zh-TW.md)
 
 Tendyard lets developers run Claude Code, Codex, Pi and Antigravity CLI on their own machines and manage the work
-from an issue to a reviewed pull request. Use one chat for a single agent, or a hub across laptops,
+from the task they hand out to the result they review. Use one chat for a single agent, or a hub across laptops,
 workspaces and servers.
 
-- **Dispatch across machines.** Assign a GitHub issue from the hub's [Issues page](docs/hub.md#issues).
-  The launcher starts an agent in a worktree on the issue branch; the GitHub workflow returns reviews
-  to that agent and stops the job when the PR closes. The hub shows progress, spend and provider health.
+- **Watch every machine from one page.** The [hub](docs/hub.md) lists the agents of all your machines,
+  with what needs you first. Answer requests in its Inbox, hand a task to an idle agent, and see
+  spend, usage limits and provider health.
 - **Work with the agent.** Read replies and tool results, inspect diffs and answer requests from the
   built-in chat on a desktop or a phone. Supported agents are [Claude Code](https://github.com/anthropics/claude-code),
   [Codex](https://github.com/openai/codex), [Pi](https://pi.dev/) and
@@ -19,8 +19,8 @@ workspaces and servers.
   control and monitor the same work.
 
 Tendyard is the product name. It currently ships as the `agentapi` binary: `agentapi server`
-runs one agent, `agentapi hub serve` provides the central workspace, and `agentapi host` runs the
-launcher on each machine. Existing configuration uses `~/.agentapi/`; the API and repository
+runs one agent, `agentapi hub serve` provides the central workspace, and `agentapi host` is the
+optional usage reporter of a machine. Existing configuration uses `~/.agentapi/`; the API and repository
 links below retain their current names. The chat, the hub and what the hub posts on GitHub say
 Tendyard; earlier releases, the command line's help and messages, and the API's descriptions still
 say AgentAPI.
@@ -59,7 +59,7 @@ has the complete commit history.
 
 ## Contents
 
-- [Four capabilities take agent work from assignment to review](#features-at-a-glance)
+- [Four capabilities take agent work from task to review](#features-at-a-glance)
 - [Start one agent, then connect machines when needed](#quickstart)
 - [Current releases run Claude Code, Codex, Pi and Antigravity CLI natively](#agents)
 - [Choose a guide for the work you need to do](#documentation)
@@ -70,9 +70,9 @@ has the complete commit history.
 
 <a id="features-at-a-glance"></a>
 
-## Four capabilities take agent work from assignment to review
+## Four capabilities take agent work from task to review
 
-**The hub dispatches and supervises work across machines**
+**The hub supervises work across machines**
 
 - The [hub](docs/api.md#running-a-hub) lists instances across machines, puts what needs you first,
   and opens their chats on a desktop or phone. [Join each machine](docs/api.md#joining-a-hub)
@@ -84,9 +84,11 @@ has the complete commit history.
 - The hub's [Inbox](docs/hub.md#inbox) has the approvals, questions and finished tasks of every
   machine, settled in place, and a box [hands a new task](docs/hub.md#handing-out-a-task) to an idle agent that
   has the project or the git repository you name.
-- [Issue dispatch](docs/hub.md#issues) uses the hub's GitHub App to list open issues and assign one
-  to Claude Code, Codex, Pi or Antigravity CLI. A [launcher](docs/cli.md#agentapi-host) starts its worktree and agent;
-  the agent pushes a branch and opens a PR, reviews return to it, and the hub tracks each job's runs.
+- The [Issues page](docs/hub.md#issues) lists the open GitHub issues of the repositories you connect.
+  Hand one to an agent through the same box, and comment on it from the hub, with the agent's reply
+  if you like.
+- The optional [usage reporter](docs/cli.md#agentapi-host) counts the sessions a machine runs outside
+  Tendyard, so the hub's spend and trends cover the whole machine.
 - An organization can [collect how its people use Tendyard](docs/stats.md), in numbers only, from those who
   turn it on in their own hub.
 - Maintain instances with checksum-verified [updates](docs/cli.md#agentapi-update) and
@@ -177,7 +179,7 @@ agentapi --help
 ```
 
 The `export` applies to this shell; add `~/.local/bin` to your shell's `PATH` for later sessions.
-Upstream `coder/agentapi` binaries do not include this fork's hub, issue dispatch and native-agent features.
+Upstream `coder/agentapi` binaries do not include this fork's hub and native-agent features.
 On macOS, if the system can't verify the binary, go to `System Settings → Privacy & Security`,
 click **Open Anyway**, and run it again.
 
@@ -201,29 +203,21 @@ Its work and replies are simulated. Each instance keeps its conversation in a st
 `~/.agentapi/state/` and continues it when started again in the same directory; `--state-db off`
 before `--` turns that off. See [persistent sessions](docs/agents.md#persistent-sessions).
 
-<a id="take-an-issue-through-to-a-pull-request"></a>
+<a id="connect-your-machines"></a>
 
-### A hub and launchers carry an issue through to a pull request
+### A hub puts the agents of every machine on one page
 
-You need a hub reachable from your browser and the machines that will run agents, a launcher on
-each of those machines, and a GitHub App to list your repositories' issues. To send GitHub reviews
-back to agents and stop jobs when pull requests close, also set up the dispatch workflow on a
-self-hosted GitHub Actions runner that can reach the hub. [Setting up Tendyard](docs/setup.md)
-walks through all of it in order, with a check after each step.
+You need a hub that your browser and the machines that run agents can reach.
+[Setting up Tendyard](docs/setup.md) walks through it in order, with a check after each step.
 
-1. [Set up the hub](docs/hub.md#setting-it-up) on a machine that stays on, and join the machines
-   that will run agents. Use an address those machines can reach; the loopback address in the
-   single-agent example above is only for local use.
-2. Follow the [issue dispatch setup](examples/issue-dispatch/README.md) (in Traditional Chinese)
-   to install the launchers, connect the GitHub App and configure the runner and workflow.
-3. Open **Issues** in the hub, choose a repository and press **Assign** on an issue. Pick the
-   agent and machine. The issue should move from **Starting** to working; if it fails, open its
-   detail to see why.
-4. Open the agent's chat to follow its work or answer a request. When it opens a pull request,
-   review it on GitHub. With the workflow configured, review comments return to that agent;
-   merging or closing the pull request stops the job. Its detail shows the runs and their costs.
-
-For the board and its controls, see [Issues](docs/hub.md#issues).
+1. [Set up the hub](docs/hub.md#setting-it-up) on a machine that stays on. Use an address the other
+   machines can reach; the loopback address in the single-agent example above is only for local use.
+2. Run `agentapi hub join` on each machine, with a join code from the hub's page. Its instances show
+   in the hub's list at once.
+3. Type a task in the [Inbox](docs/hub.md#handing-out-a-task) and pick an idle agent, or open an
+   agent's chat from the list. [Tasks](docs/hub.md#tasks) keeps what you handed out and its result.
+4. To work from GitHub issues, [connect the hub's GitHub App](docs/setup.md#github-app). Its
+   [Issues page](docs/hub.md#issues) then lists them, hands them to an agent and comments on them.
 
 <a id="use-the-http-api"></a>
 
@@ -272,8 +266,8 @@ terminal programs aren't supported.
 
 ## Choose a guide for the work you need to do
 
-- [Setting up Tendyard](docs/setup.md): from empty machines to a dispatched issue: the hub, the
-  workers and their launchers, the GitHub App, the runner and the workflow, with a check per step.
+- [Setting up Tendyard](docs/setup.md): from empty machines to a hub with your workers on it, the
+  optional usage reporter and GitHub issues, with a check per step.
 - [Chat UI](docs/chat-ui.md): the chat at `/chat`, on a desktop and a phone: tasks, the composer,
   decision cards, the file viewer and its notes, the Explorer and the terminal.
 - [Agents and the native transport](docs/agents.md): logging in, requests, steering and the queue,
@@ -287,7 +281,7 @@ terminal programs aren't supported.
   an API client can do.
 - [CLI reference](docs/cli.md): `agentapi server`, `update`, `restart`, `list`, `account`, `hub`, `host`
   and `stats`, and resource usage.
-- [The hub](docs/hub.md): many Tendyard instances on one page, and GitHub issues handed to agents.
+- [The hub](docs/hub.md): many Tendyard instances on one page, with an inbox, tasks, usage and GitHub issues.
 - [An organization's statistics](docs/stats.md): the collector, adding people, and what a hub reports.
 - [Architecture](docs/architecture.md): packages, the data flow, persistence and the security
   model.
@@ -339,18 +333,18 @@ machines. Priorities are:
 - Shorten the setup from installing Tendyard to finishing a first issue and pull request.
 - Keep long-running jobs recoverable across agent failures, usage limits and machine restarts,
   with a clear explanation when work needs intervention.
-- Make it easier to trace an issue's runs, review feedback and costs from the hub.
+- Make it easier to trace a task's rounds, review feedback and costs from the hub.
 
 Protocol integrations such as MCP and Agent2Agent should serve these workflows. The
 [HTTP API](docs/api.md) remains available for building other interfaces and integrations.
 
 <a id="long-term-vision"></a>
 
-## Developers should stay in control from issue to reviewed PR
+## Developers should stay in control from task to review
 
 Tendyard should let a developer hand work to coding agents on their own machines and stay in
-control as it moves from an issue to a reviewed pull request. The chat, hub and launchers handle
-the conversation, dispatch, human decisions and recovery along the way.
+control until they have reviewed the result. The chat and the hub handle the conversation,
+human decisions and recovery along the way.
 
 Official agent SDKs or shared protocols can simplify the adapters. Tendyard's role is to manage
 the work across agents and machines, with its state, results and costs available through both

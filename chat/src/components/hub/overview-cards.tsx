@@ -246,7 +246,7 @@ function machineRows(machines: MachineSubtotal[], format: (n: number) => string,
 }
 
 // MachineTable is the By machine table, the most this week first; none
-// while the agents run on one machine. A machine whose launcher reports
+// while the agents run on one machine. A machine whose reporter reports
 // its usage counts every session on it, outside Tendyard too (whole).
 function MachineTable({machines}: {machines: MachineRow[]}) {
   if (machines.length === 0) return null;
@@ -275,7 +275,7 @@ function MachineTable({machines}: {machines: MachineRow[]}) {
       </PeriodTable>
       {whole && (
         <p className="mt-2 text-xs text-muted-foreground">
-          A machine with <span className="font-medium">all sessions</span> counts every session its launcher reports, those run outside Tendyard too, so the
+          A machine with <span className="font-medium">all sessions</span> counts every session its usage reporter finds, those run outside Tendyard too, so the
           machines can add up to more than the total.
         </p>
       )}

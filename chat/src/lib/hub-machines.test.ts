@@ -99,9 +99,9 @@ describe("machines", () => {
       8,
       extra,
     );
-    // s1 counts once, from the agent; s9 only the launcher reports.
+    // s1 counts once, from the agent; s9 only the reporter reports.
     expect(machines).toEqual([{name: "dev-1", day: 3, week: 19, whole: true}]);
-    // Without a launcher, one machine has no table.
+    // Without a reporter, one machine has no table.
     expect(machineSubtotals(counted.map(({instance, spend}) => ({instance, day: spend.day_usd, week: spend.week_usd})))).toEqual([]);
   });
 

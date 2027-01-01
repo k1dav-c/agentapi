@@ -5,7 +5,7 @@
 `agentapi` CLI 可啟動 agent、把主機接到 hub，以及維護執行中的實例。依需要的角色選擇指令：
 
 - **執行 agent：**`server` 啟動 API 與聊天介面；`account` 管理 Claude Code 和 Codex 可以切換的帳號。
-- **協調主機：**`hub` 監看實例並派發 issue，`host` 執行工作主機上的 launcher，`mcp` 讓 agent 在 hub 上查詢過去的任務。
+- **協調主機：**`hub` 監看實例，`host` 向它回報主機的全部用量，`mcp` 讓 agent 在 hub 上查詢過去的任務。
 - **維護實例：**`list`、`restart` 與 `update` 用來檢查或替換執行中的 server。
 
 下方依指令列出旗標，最後提供[資源量測](#資源用量)。
@@ -218,13 +218,11 @@ agentapi hub restore ~/.agentapi/hub/backups/hub-20261218T030000Z.db
 適合本身已在另一層登入後面的 hub，例如 Coder workspace app），`--instance-token`（或
 `AGENTAPI_HUB_INSTANCE_TOKEN`，否則 `AGENTAPI_API_TOKEN`）會送給它們。`--state` 保存實例，
 `--port` 和 `--bind` 設定監聽位置，`--allowed-hosts` 是瀏覽器可以用來開啟 hub 的名稱（不設定時任何名稱都可以），`--log-level`（或 `AGENTAPI_HUB_LOG_LEVEL`）設定要記錄多少。
-[issue 派工](hub.zh-TW.md#issues)用到的是 `--dispatch-token`（或 `AGENTAPI_HUB_DISPATCH_TOKEN`）：
-用戶端（GitHub workflow 的 runner）只能拿它呼叫 `POST /api/dispatch`。hub 把 GitHub App 存在 `--state`
+hub 把 [Issues 頁](hub.zh-TW.md#issues)用的 GitHub App 存在 `--state`
 旁的資料庫（預設的 `instances.json` 是 `hub.db`，`<name>.json` 是 `<name>.db`）；已棄用的
-`--github-app-file` 只用來指出 5.17 之前的 hub 的檔案，還沒有資料庫的 hub 看到它就不啟動。`--allow-loopback-launchers`
-讓 hub 可以呼叫 loopback 位址上的 launcher，也就是在 hub 這台主機上、以 `localhost` 加入的 launcher；
-預設只呼叫其他主機位址上的 launcher。`--allow-loopback-instances`（或
-`AGENTAPI_HUB_ALLOW_LOOPBACK_INSTANCES=1`）對 Tendyard 實例做同樣的事，例如 hub 這台主機上位於
+`--github-app-file` 只用來指出 5.17 之前的 hub 的檔案，還沒有資料庫的 hub 看到它就不啟動。
+`--dispatch-token` 和 `--allow-loopback-launchers` 已棄用，從 7.0 起沒有作用。`--allow-loopback-instances`（或
+`AGENTAPI_HUB_ALLOW_LOOPBACK_INSTANCES=1`）讓 hub 可以連到 loopback 位址上的實例，例如 hub 這台主機上位於
 `http://127.0.0.1:3284` 的實例；沒設時這種實例會顯示無法連線，而 link-local 位址上的實例 hub 一律不連
 （見[實例位址](hub.zh-TW.md#instance-addresses)）。`--push-service-hosts` 在瀏覽器的推播服務之外，加上 hub 可以送出
 [推播](hub.zh-TW.md#推播)的主機（主機名稱，或以 `.domain` 表示它的子網域）。
@@ -276,15 +274,11 @@ secret 簽章時，會說明原因並結束。agent 不會看到 hub 的 token�
 
 ## `agentapi host`
 
-在已加入 hub 的主機上執行 [issue 派工](hub.zh-TW.md#issues)的 launcher：hub 每派一個 GitHub
-issue 到這台主機，它就在該 issue 分支的 git worktree 裡啟動一個實例，之後再停掉。整套派工的
-架設見 [examples/issue-dispatch](../examples/issue-dispatch/README.md)。
+用量回報程式：在已加入 hub 的主機上，回報那裡所有 agent 工作階段的用量，包括在 Tendyard 之外執行的，
+讓 hub 的[趨勢](hub.zh-TW.md#趨勢)和 **By machine** 算到整台主機。
 
-只有要接 issue 的主機才需要 launcher。光是 `agentapi hub join`，主機上的 Tendyard 就會回報給 hub，
-在清單裡看得到、也能開啟。launcher 回報的是主機本身（能跑的 agent、repo、容量和 job），顯示在 Issues
-的主機列，並讓 hub 能在這台主機上啟動 Tendyard；這些 Tendyard 和其他的一樣會回報。launcher 不需要另外
-設定 hub，直接讀 `hub join` 寫入的設定，`join` 或 `rotate` 改了主機的金鑰時也會重新讀取。兩者分開，是因為 launcher 讓 hub 能在主機上啟動程式，加入 hub
-則不會。
+它是選用的。光是 `agentapi hub join`，主機上的 Tendyard 就會出現在 hub，它們自己的花費也會計入。
+用量回報程式不監聽任何 port，也不啟動任何 agent。
 
 ```bash
 agentapi hub join http://hub.vpn:3290/hooks --code "$JOIN_CODE" --public-url 'http://{ip}:{port}'
@@ -294,18 +288,28 @@ agentapi host status
 
 | 指令 | 旗標 | 作用 |
 | --- | --- | --- |
-| `serve` | `--config`、`--log-level`（`info`）、`--no-usage-report` | 在前景執行 launcher；`--no-usage-report`（或 `AGENTAPI_HOST_NO_USAGE_REPORT=1`）讓它不回報這台主機的用量 |
-| `status` | `--config` | 顯示 launcher、它的 hub、agent、repo 和 job |
+| `serve` | `--config`、`--log-level`（`info`）、`--no-usage-report` | 在前景執行用量回報程式；加上 `--no-usage-report`（或 `AGENTAPI_HOST_NO_USAGE_REPORT=1`）會立即結束，不算錯誤 |
+| `status` | `--config` | 顯示 hub、回報是否開啟，以及 service 的狀態 |
 | `install` | `--config`、`--now` | 寫入 `~/.config/systemd/user/agentapi-host.service`（執行 `agentapi host serve`）並啟用；`--now` 會一併啟動，已在執行就重新啟動。再執行一次會重寫 unit，例如程式搬了位置之後 |
-| `uninstall` | | 停用、停止並移除這個 service；job 的 Tendyard 繼續執行，檔案也都保留 |
+| `uninstall` | | 停用、停止並移除這個 service |
 
-service 設了 `KillMode=process`：重新啟動或停止 launcher 時，job 的 Tendyard 繼續執行，由下一個
-launcher 接手。`install` 需要 systemd user instance；登出後 user service 會停止時，`install` 會提醒你，
-用 `sudo loginctl enable-linger <user>` 讓它們繼續執行。
+它每五分鐘讀一次主機上 Claude Code、Codex 和 Pi 的工作階段紀錄檔，涵蓋每個 agent 自己的目錄和每個
+[帳號](#agentapi-account)的目錄，並回報每個工作目錄的工作階段花了多少。它只送數字和目錄名稱，並以主機自己的
+金鑰簽章；hub 會拒絕用共用 secret 簽章的回報。
 
-沒有 systemd 的環境（容器，例如 Coder workspace）裡，`install` 會停在 `no systemd user instance`。
-這時照這台主機啟動其他程式的方式，用你自己的身分執行 `agentapi host serve`，不要加 `sudo`
-（launcher 讀的是你的 `~/.agentapi/config.yaml`，token 也存在你的 `~/.agentapi`）：
+它讀取 `agentapi hub join` 寫進 `~/.agentapi/config.yaml` 的 `webhook-url` 和 `webhook-secret`（`--config`
+可指定其他檔案），每次回報前都會重新讀取，所以 `join` 或 `rotate` 換的新金鑰會自動生效。主機還沒有 hub 時，
+它會等待，每分鐘再看一次。設定檔的 `host` 區段只有一個設定：
+
+```yaml
+host:
+  usage-report: true   # false 會關掉回報，agentapi host serve 也就直接結束
+```
+
+`install` 需要 systemd user instance；登出後 user service 會停止時，`install` 會提醒你，用
+`sudo loginctl enable-linger <user>` 讓它們繼續執行。沒有 systemd 的環境（容器，例如 Coder workspace）裡，
+`install` 會停在 `no systemd user instance`。這時照這台主機啟動其他程式的方式，用你自己的身分執行
+`agentapi host serve`，不要加 `sudo`（它讀的是你的 `~/.agentapi/config.yaml` 和你的 agent 的紀錄檔）：
 
 ```bash
 nohup agentapi host serve >~/.agentapi/host.log 2>&1 &
@@ -316,41 +320,17 @@ nohup agentapi host serve >~/.agentapi/host.log 2>&1 &
 ```hcl
 resource "coder_script" "agentapi_host" {
   agent_id     = coder_agent.main.id
-  display_name = "AgentAPI launcher"
+  display_name = "Tendyard usage reporter"
   run_on_start = true
   script       = "nohup agentapi host serve >\"$HOME/.agentapi/host.log\" 2>&1 &"
 }
 ```
 
-launcher 讀 `agentapi hub join` 寫入的 `webhook-url` 和 `webhook-secret`，以及
-`~/.agentapi/config.yaml` 的 `host` 區段（`--config` 可指定其他檔案，launcher 的檔案放在它旁邊）：
-
-```yaml
-host:
-  port: 3291                    # launcher 的 API，hub 會呼叫它
-  bind: ""                      # 所有介面；建議設成 VPN 位址
-  public-url: http://{ip}:3291  # hub 連回 launcher 的網址
-  workdir: ~/work               # clone 和 worktree 的位置
-  scan: [~/work, ~/src]         # 找既有 repo 的目錄（深度 2）
-  ports: 4100-4199              # job 的實例用的 port
-  max-jobs: 4
-  agents: [claude, codex]       # 預設為已安裝的（claude、codex、pi、agy）
-  agent: claude                 # 派工沒指定 agent 時用的 agent
-  clone: true                   # 沒有的 repo 是否自動 clone
-  usage-report: true            # 向 hub 回報這台主機的用量
-```
-
-launcher 每五分鐘讀一次主機上 Claude Code、Codex 和 Pi 的工作階段紀錄檔，涵蓋每個 agent 自己的目錄和
-每個[帳號](#agentapi-account)的目錄，並向 hub 回報每個工作目錄的工作階段花了多少，包括在 Tendyard 之外
-執行的，讓 hub 的[趨勢](hub.zh-TW.md#趨勢)和 **By machine** 算到整台主機。它只送數字和目錄名稱。
-`usage-report: false`、`--no-usage-report` 或 `AGENTAPI_HOST_NO_USAGE_REPORT=1` 會關掉它。
-
-| 檔案 | 內容 |
-| --- | --- |
-| `~/.agentapi/host.token` | hub 呼叫 launcher 用的 token，第一次啟動時產生。hub 會把主機名稱綁定到它：換了 token 的 launcher（檔案被刪、主機重灌）要等 hub 移除這台主機後才能加入：在 hub 的 Issues 按主機的 **×**，或呼叫 `DELETE /api/hosts/{name}`（見[疑難排解](hub.zh-TW.md#疑難排解)） |
-| `~/.agentapi/instance.token` | 這台主機所有 job 的 Tendyard 的 API token，第一次啟動時產生。launcher 的事件會把它交給 hub，hub 只送給這台主機的 job，所以每台主機各有一組，不必等於 hub 的 `--instance-token` |
-| `~/.agentapi/host.sock` | job 的 `git` 和 `gh` 向 launcher 拿 GitHub token 的地方 |
-| `~/.agentapi/jobs.json`、`~/.agentapi/jobs/` | job 清單，以及各 job 的狀態資料庫、log 和 `gh` shim |
+7.0 之前，`agentapi host` 是 GitHub issue job 的 launcher。`host` 區段的其他設定現在都會忽略，`git-credential`
+和 `gh-token` 指令也已移除。service 保留 `KillMode=process`，所以還在工作的 issue job 在更新後會繼續執行，但不再
+有程式監看或停止它們，請自己停掉。它們的 worktree、`~/.agentapi/jobs.json`、`~/.agentapi/jobs/`，以及 token 檔
+`~/.agentapi/host.token` 和 `~/.agentapi/instance.token` 都留在磁碟上，沒有 job 之後就可以刪除。7.0 之前的
+launcher 仍然能向較新的 hub 回報主機的用量。
 
 <a id="資源用量"></a>
 

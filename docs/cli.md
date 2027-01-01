@@ -7,7 +7,7 @@ Choose the command by the role you need:
 
 - **Run an agent:** `server` starts its API and chat; `account` manages the accounts Claude Code and
   Codex can switch between.
-- **Coordinate machines:** `hub` monitors instances and dispatches issues; `host` runs the worker launcher;
+- **Coordinate machines:** `hub` monitors instances; `host` reports a machine's whole usage to it;
   `mcp` lets an agent look earlier tasks up on the hub.
 - **Maintain instances:** `list`, `restart` and `update` inspect or replace running servers.
 
@@ -246,16 +246,14 @@ instead skips signing in, for a hub behind a sign-in of its own such as a Coder 
 `AGENTAPI_HUB_INSTANCE_TOKEN`, else `AGENTAPI_API_TOKEN`) is sent to them. `--state` keeps the
 instances, `--port` and `--bind` set where it listens, `--allowed-hosts` the names browsers may
 open it by (any without it), and `--log-level` (or
-`AGENTAPI_HUB_LOG_LEVEL`) how much it logs. For the [issue dispatch](hub.md#issues),
-`--dispatch-token` (or `AGENTAPI_HUB_DISPATCH_TOKEN`) is the token a client (a GitHub workflow's
-runner) calls `POST /api/dispatch` with, and nothing else; the hub keeps its GitHub App in its
-database next to `--state` (`hub.db` for the default `instances.json` and `<name>.db` for
-`<name>.json`), and the deprecated `--github-app-file` only names the file of a hub before 5.17 that
-a hub without a database refuses to start next to. `--allow-loopback-launchers` lets
-the hub call a launcher at a loopback address, one on its own machine that joined it by `localhost`;
-by default it calls launchers at other machines' addresses only. `--allow-loopback-instances` (or
-`AGENTAPI_HUB_ALLOW_LOOPBACK_INSTANCES=1`) does the same for Tendyard instances, such as one at
-`http://127.0.0.1:3284` on the hub's machine; without it such an instance shows unreachable, and the
+`AGENTAPI_HUB_LOG_LEVEL`) how much it logs. The hub keeps its GitHub App, for the
+[Issues page](hub.md#issues), in its database next to `--state` (`hub.db` for the default
+`instances.json` and `<name>.db` for `<name>.json`), and the deprecated `--github-app-file` only names
+the file of a hub before 5.17 that a hub without a database refuses to start next to.
+`--dispatch-token` and `--allow-loopback-launchers` are deprecated and do nothing since 7.0.
+`--allow-loopback-instances` (or
+`AGENTAPI_HUB_ALLOW_LOOPBACK_INSTANCES=1`) lets the hub reach instances at a loopback address, such
+as one at `http://127.0.0.1:3284` on the hub's machine; without it such an instance shows unreachable, and the
 hub never reaches an instance at a link-local address ([Instance addresses](hub.md#instance-addresses)). `--push-service-hosts` adds hosts
 the hub sends [push](hub.md#push) to besides the browsers' push services (a name, or `.domain`).
 The hub snapshots its database when it starts and every `--backup-interval` (default `24h`; `0`
@@ -316,17 +314,12 @@ signs with the shared secret. The agent never sees the hub's token.
 
 ## `agentapi host`
 
-Run the launcher of the [issue dispatch](hub.md#issues) on a machine that joined a hub: it
-starts a Tendyard instance for each GitHub issue the hub dispatches here, in a git worktree on the issue's
-branch, and stops it again. [examples/issue-dispatch](../examples/issue-dispatch/README.md) sets up
-the whole dispatch.
+The usage reporter: on a machine that joined a hub, it reports what all the agent sessions there
+used, those run outside Tendyard too, so the hub's [Trends](hub.md#trends) and **By machine** rows
+count the whole machine.
 
-A machine needs the launcher only to take issues. `agentapi hub join` alone has its Tendyard instances report
-to the hub, which lists them and opens them. The launcher reports the machine itself (its agents,
-repositories, room and jobs), which Issues shows among the machines, and lets the hub start
-Tendyard instances there; those report like any other. The launcher needs no hub settings of its own: it
-reads the ones `hub join` wrote, again whenever `join` or `rotate` changes the machine's key. The two are separate because the launcher lets the hub start
-programs on the machine, which joining doesn't.
+It is optional. After `agentapi hub join` alone, the machine's Tendyard instances show on the hub and
+their own spend counts. The usage reporter listens on no port and starts no agent.
 
 ```bash
 agentapi hub join http://hub.vpn:3290/hooks --code "$JOIN_CODE" --public-url 'http://{ip}:{port}'
@@ -336,19 +329,31 @@ agentapi host status
 
 | Command | Flags | Does |
 | --- | --- | --- |
-| `serve` | `--config`, `--log-level` (`info`), `--no-usage-report` | Runs the launcher in the foreground; `--no-usage-report` (or `AGENTAPI_HOST_NO_USAGE_REPORT=1`) keeps it from reporting the machine's usage |
-| `status` | `--config` | Shows the launcher, its hub, agents and repositories, and its jobs |
+| `serve` | `--config`, `--log-level` (`info`), `--no-usage-report` | Runs the usage reporter in the foreground; with `--no-usage-report` (or `AGENTAPI_HOST_NO_USAGE_REPORT=1`) it stops at once, without an error |
+| `status` | `--config` | Shows the hub, whether the report is on, and the service's state |
 | `install` | `--config`, `--now` | Writes `~/.config/systemd/user/agentapi-host.service` (`agentapi host serve`) and enables it; `--now` also starts it, or restarts it if it runs. Running it again rewrites the unit, as after the program moved |
-| `uninstall` | | Disables, stops and removes the service; the jobs' Tendyard instances keep running, and their files stay |
+| `uninstall` | | Disables, stops and removes the service |
 
-The service has `KillMode=process`: restarting or stopping the launcher leaves the jobs' Tendyard instances
-running, and the next launcher takes them over. `install` needs a systemd user instance; when your
-services stop at logout, it says so, and `sudo loginctl enable-linger <user>` keeps them running.
+Every five minutes, it reads the session logs of Claude Code, Codex and Pi on the machine, in each
+agent's own directory and each [account](#agentapi-account)'s, and reports what each working
+directory's sessions spent. It sends figures and the directory's name only, signed with the machine's
+own key: the hub refuses a report signed with the shared secret.
 
-Without systemd, as in a container such as a Coder workspace, `install` stops with
-`no systemd user instance`. Start `agentapi host serve` the way the machine starts its other
-programs instead, as yourself rather than with `sudo` (the launcher reads your
-`~/.agentapi/config.yaml` and keeps its token in your `~/.agentapi`):
+It reads the `webhook-url` and `webhook-secret` that `agentapi hub join` wrote to
+`~/.agentapi/config.yaml` (`--config` names another file), again before each report, so a new key from
+`join` or `rotate` applies by itself. On a machine without a hub it waits and looks again every
+minute. The `host` section of the file has one setting:
+
+```yaml
+host:
+  usage-report: true   # false turns the report off, and agentapi host serve then stops
+```
+
+`install` needs a systemd user instance; when your services stop at logout, it says so, and
+`sudo loginctl enable-linger <user>` keeps them running. Without systemd, as in a container such as a
+Coder workspace, `install` stops with `no systemd user instance`. Start `agentapi host serve` the way
+the machine starts its other programs instead, as yourself rather than with `sudo` (it reads your
+`~/.agentapi/config.yaml` and your agents' logs):
 
 ```bash
 nohup agentapi host serve >~/.agentapi/host.log 2>&1 &
@@ -360,44 +365,18 @@ on every start:
 ```hcl
 resource "coder_script" "agentapi_host" {
   agent_id     = coder_agent.main.id
-  display_name = "AgentAPI launcher"
+  display_name = "Tendyard usage reporter"
   run_on_start = true
   script       = "nohup agentapi host serve >\"$HOME/.agentapi/host.log\" 2>&1 &"
 }
 ```
 
-The launcher reads the hub's `webhook-url` and `webhook-secret`, which `agentapi hub join` writes,
-and the `host` section of `~/.agentapi/config.yaml` (`--config` names another file; the launcher
-keeps its files next to it):
-
-```yaml
-host:
-  port: 3291                    # the launcher's API, which the hub calls
-  bind: ""                      # all interfaces; better the VPN address
-  public-url: http://{ip}:3291  # where the hub reaches it
-  workdir: ~/work               # clones and worktrees
-  scan: [~/work, ~/src]         # where it looks for repositories it has (two levels deep)
-  ports: 4100-4199              # the jobs' instances
-  max-jobs: 4
-  agents: [claude, codex]       # default: those installed (claude, codex, pi, agy)
-  agent: claude                 # an issue's agent when the dispatch names none
-  clone: true                   # clone a repository it doesn't have
-  usage-report: true            # report the machine's usage to the hub
-```
-
-Every five minutes, the launcher reads the session logs of Claude Code, Codex and Pi on the machine,
-in each agent's own directory and each [account](#agentapi-account)'s, and reports to the hub what
-each working directory's sessions spent, those run outside Tendyard too, so the hub's
-[Trends](hub.md#trends) and **By machine** rows count the whole machine. It sends figures and the
-directory's name only. `usage-report: false`, `--no-usage-report` or
-`AGENTAPI_HOST_NO_USAGE_REPORT=1` turns it off.
-
-| File | Holds |
-| --- | --- |
-| `~/.agentapi/host.token` | The token the hub calls the launcher with, made on first start. The hub pins the machine's name to it: a launcher with a new one (the file deleted, the machine set up again) joins only after the hub forgets the machine: **×** on it in the hub's Issues, or `DELETE /api/hosts/{name}` ([Troubleshooting](hub.md#troubleshooting)) |
-| `~/.agentapi/instance.token` | The API token of every job's instance, made on first start. The launcher's events give it to the hub, which sends it to this machine's jobs alone, so each machine has its own and the hub's `--instance-token` needn't be it |
-| `~/.agentapi/host.sock` | Where the jobs' `git` and `gh` get their GitHub token from the launcher |
-| `~/.agentapi/jobs.json`, `~/.agentapi/jobs/` | The jobs, and each one's state database, log and `gh` shim |
+Before 7.0, `agentapi host` was the launcher of GitHub issue jobs. The other keys of the `host` section
+are ignored now, and the `git-credential` and `gh-token` commands are gone. The service keeps
+`KillMode=process`, so issue jobs still at work survive the update, but nothing watches or stops them any
+more: stop them yourself. Their worktrees, `~/.agentapi/jobs.json`, `~/.agentapi/jobs/` and the token
+files `~/.agentapi/host.token` and `~/.agentapi/instance.token` stay on disk; delete them when no job
+is left. A launcher older than 7.0 still reports its machine's usage to a newer hub.
 
 <a id="resource-usage"></a>
 

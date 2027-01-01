@@ -146,7 +146,7 @@ export interface components {
             tokens: components["schemas"]["SummaryTokens"];
             /**
              * Format: double
-             * @description What the agents' sessions spent that day, API-equivalent at list prices; each scope once, the sessions machines' launchers report outside Tendyard included. AgentAPIs before 4.2 don't count.
+             * @description What the agents' sessions spent that day, API-equivalent at list prices; each scope once, the sessions machines' usage reporters find outside Tendyard included. AgentAPIs before 4.2 don't count.
              */
             usd: number;
             /**
@@ -722,14 +722,14 @@ export interface components {
             machine: string;
             /**
              * Format: date-time
-             * @description When its launcher last reported.
+             * @description When its usage reporter last reported.
              */
             reported_at: string;
-            /** @description Its scopes with spend or tokens in the last 7 days, from the launcher's reports of the last 15 minutes. */
+            /** @description Its scopes with spend or tokens in the last 7 days, from its reports of the last 15 minutes. */
             scopes: components["schemas"]["MachineUsageScope"][];
         };
         MachineUsageBody: {
-            /** @description The machines whose launcher reports their usage, by name. */
+            /** @description The machines whose usage reporter reports their usage, by name. */
             machines: components["schemas"]["MachineUsage"][];
         };
         MachineUsageScope: {
@@ -1794,7 +1794,7 @@ export interface components {
             label: string;
             /** @description The agent's machine, for by=agent. */
             machine?: string;
-            /** @description For by=agent: sessions run outside Tendyard in a directory of the machine, which its launcher reported (the key is machine/outside/agent/directory). */
+            /** @description For by=agent: sessions run outside Tendyard in a directory of the machine, which its usage reporter found (the key is machine/outside/agent/directory). */
             outside?: boolean;
             /** @description The tokens of the calls usd adds up. */
             tokens: components["schemas"]["SummaryTokens"];

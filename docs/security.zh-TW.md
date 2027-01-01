@@ -225,27 +225,32 @@ diff、fsmonitor、hook、簽章檢查或 lazy fetch），工作樹由 Tendyard 
 [實例位址](hub.zh-TW.md#instance-addresses)）。內網和 VPN 位址仍然允許，所以 hub 和它網路上的主機
 之間，界線依然是各主機的金鑰（見[Token 讓受信任主機共用存取權](hub.zh-TW.md#token-讓受信任主機共用存取權)）。
 
-每台主機用自己的金鑰為它的事件、供應商同步和 launcher 的 token 請求簽章，金鑰由 `agentapi hub join`
+每台主機用自己的金鑰為它的事件、供應商同步和用量回報簽章，金鑰由 `agentapi hub join`
 以 hub 頁面上的加入碼取得，或由 hub 從設定頁發給它，不會在網路上傳送。hub 只接受以請求所聲稱主機的金鑰簽章的請求，所以一台主機
-不能新增、搬動或停止別台的實例，不能替別台的 job 拿 token，也打不開替別台加密的供應商。金鑰仍然是那台
+不能新增、搬動或停止別台的實例，不能冒充別台回報用量，也打不開替別台加密的供應商。金鑰仍然是那台
 主機上任何 agent 都讀得到的檔案：可能外洩時，到 hub 設定的[主機](hub.zh-TW.md#主機)撤銷它；讓 agent
 以獨立的使用者或在沙箱裡執行，就拿不到它。6.1 之前架設的 hub 也會接受沒有金鑰的主機用共用的
 `--secret`，直到以 `--refuse-shared-secret` 執行（見[讓主機改用自己的金鑰](hub.zh-TW.md#讓主機改用自己的金鑰)）。
 
-金鑰為網路上傳送的內容簽章，也加密 hub 回應裡的機密：供應商的金鑰、登入憑證，以及 job 的 GitHub token
-（hub 和 launcher 都要 6.11 以上）。其餘內容不加密。走一般 HTTP 時，能監聽網路的人讀得到對話，也讀得到 hub 和
-launcher 送出的實例與 launcher 的 API token，並能拿來使用。請把 hub 和主機放在你信任的網路或 VPN 裡。
+金鑰為網路上傳送的內容簽章，也加密 hub 回應裡的機密：供應商的金鑰和登入憑證。其餘內容不加密。走一般 HTTP 時，能監聽網路的人讀得到對話，也讀得到 hub
+送出的實例 API token，並能拿來使用。請把 hub 和主機放在你信任的網路或 VPN 裡。
 
 hub 也可以把 Claude Code 和 Codex 的[登入憑證](hub.zh-TW.md#登入憑證)交給主機。它只回應你選取的主機以自己的金鑰簽章的
 請求，共用密鑰一律不行，並以那把金鑰加密。這種 token 在到期或你到該服務撤銷之前，都能代表你的帳號；它放在使用它的
 agent 的環境變數裡，所以那個 agent，以及提示讓它執行的任何指令，都讀得到它。hub 把 token 存在資料庫，也就包含在快照裡，
 只有它的使用者讀得到。
 
-主機的 launcher 會用主機自己的金鑰簽章，向 hub 回報這台主機的用量（見 [`agentapi host`](hub.zh-TW.md#agentapi-host)）：
+用量回報程式（[`agentapi host`](hub.zh-TW.md#agentapi-host)）會用主機自己的金鑰簽章，向 hub 回報這台主機的用量：
 每個有工作階段紀錄檔的 agent 和工作目錄，最近 48 小時每小時依模型供應商和模型分開的費用和 token、最近
 24 小時和 7 天的數字，以及更早每一天的數字（只送一次），再加上 agent 和目錄名稱，不含路徑。它也會讀在
 Tendyard 之外執行的工作階段紀錄檔，但不送任何提示、標題、檔案或路徑。hub 會拒絕它記在其他主機下的 scope、
-用共用密鑰簽章的回報，以及已收過的回報副本。`--no-usage-report` 會關掉回報。
+用共用密鑰簽章的回報，以及已收過的回報副本。`--no-usage-report` 會關掉回報。用量回報程式不監聽任何 port，
+hub 也無法透過它啟動任何程式。
+
+hub 的 GitHub App 在你安裝的 repo 上可以讀寫 issue、讀取 metadata。它的私鑰留在 hub 的資料庫，token 也只留在 hub：
+任何主機和 agent 都拿不到。hub 只會把已登入使用者送出的 issue 或留言寫到 GitHub。7.0 之前連接的 App 拿到的權限較多；
+hub 要求的 token 只含上述權限，你也[可以到 GitHub 調低](setup.zh-TW.md#github-app)。公開 repo 上任何人都能寫 issue，
+所以內容可能帶有 prompt injection。[把 issue 交給 agent](hub.zh-TW.md#issues) 時，內容會先放進輸入框：送出前請先讀過。
 
 頁面和實例會為 hub 記錄[使用情形](hub.zh-TW.md#使用情形)：哪些功能有人用、使用者在哪裡卡住，以固定事件清單的計數表示。
 瀏覽器只會把事件名稱和幾個小值送到自己的伺服器（手機或桌機、是否在 hub 的框架裡、結果、事件自己清單裡的變體和錯誤代碼、
@@ -276,19 +281,18 @@ agent 要透過 `agentapi mcp` [查詢這些卡片](hub.zh-TW.md#讓-agent-查�
 token。查到的是使用者和其他 agent 寫的文字，所以卡片可能把一台主機上的提示注入帶給另一台的 agent；server 會標明這些是
 資料，能降低風險，但無法完全排除。已加入的主機上有你不信任的工作時，請不要開啟。
 
-hub 的登入也有自己的限制。同一個位址 10 分鐘內送錯 10 次 token（登入、bearer token，或在
-`POST /api/dispatch` 送的 dispatch token 都算），hub 就會拒絕那個位址（429），連正確的 token 也一樣，直到
+hub 的登入也有自己的限制。同一個位址 10 分鐘內送錯 10 次 token（登入或 bearer token 都算），hub 就會拒絕那個位址（429），連正確的 token 也一樣，直到
 最早的一次滿 10 分鐘；只有登入成功會清掉計數；在反向代理後面時，所有瀏覽器共用代理的位址。hub 設定裡的
 **Sign out everywhere…** 會結束所有瀏覽器的 session，不必更換 token（見
 [登出所有瀏覽器](hub.zh-TW.md#sign-out-everywhere)）；以 bearer token 帶 hub token 仍然有效。
 
 ## hub 的資料庫和它的備份含有機密
 
-hub 的資料庫 `~/.agentapi/hub/hub.db` 保存手動加入的實例的 token、launcher 的 token、GitHub App 的私鑰、
+hub 的資料庫 `~/.agentapi/hub/hub.db` 保存手動加入的實例的 token、GitHub App 的私鑰、
 模型供應商的 API 金鑰和推播金鑰（見[檔案](hub.zh-TW.md#檔案)），以及 agent 訂閱帳號的電子郵件地址
 （見[用量上限](hub.zh-TW.md#用量上限)）和[任務卡片](hub.zh-TW.md#任務)裡的訊息與回覆，hub 只顯示給已登入的瀏覽器，從不寫進記錄。hub 建立它時權限是 0600、目錄是 0700。
 `~/.agentapi/hub/backups/` 裡每天的快照含有相同的機密，所以 hub 也以 0600 寫入，並以 0700 建立目錄；
 已經存在的 `--backup-dir` 會維持原本的權限（見[儲存、備份與降版](hub.zh-TW.md#儲存備份與降版)）。
 還原時被取代的資料庫 `hub.db.before-restore-<UTC 時間>` 同樣是 0600。請像對待 hub secret 一樣對待這些
 檔案的副本：存到別台機器時要加密，舊的要刪掉。拿到快照的人，在你更換那些金鑰之前，可以用裡面的 token
-連到實例和 launcher、呼叫供應商，並以 GitHub App 的身分操作。
+連到實例、呼叫供應商，並以 GitHub App 的身分操作。

@@ -91,7 +91,7 @@ type usageSeries struct {
 	Key     string `json:"key" doc:"What identifies the series: the agent's machine and name (machine/name), the agent type, the machine, the provider's ID (default for the agent's own), the model or the group; empty when not reported (no group, a model an older instance didn't say)."`
 	Label   string `json:"label" doc:"The series' name: the agent's name, the agent type's display name, else the key."`
 	Machine string `json:"machine,omitempty" doc:"The agent's machine, for by=agent."`
-	Outside bool   `json:"outside,omitempty" doc:"For by=agent: sessions run outside Tendyard in a directory of the machine, which its launcher reported (the key is machine/outside/agent/directory)."`
+	Outside bool   `json:"outside,omitempty" doc:"For by=agent: sessions run outside Tendyard in a directory of the machine, which its usage reporter found (the key is machine/outside/agent/directory)."`
 	UsageFigures
 }
 

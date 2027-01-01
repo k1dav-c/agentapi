@@ -268,10 +268,10 @@ at `169.254.169.254`, `0.0.0.0`, or its own machine's loopback unless it runs wi
 addresses stay allowed, so the machines' keys are still the boundary between the hub and the
 machines on its network ([Tokens grant shared access across trusted machines](hub.md#tokens-and-security)).
 
-Each machine signs its events, its provider sync and its launcher's token requests with a key of
+Each machine signs its events, its provider sync and its usage report with a key of
 its own, which `agentapi hub join` gets for a join code from the hub's page, or the hub gives it from its
 settings; the key never crosses the network. The hub takes a request only with the key of the machine it claims, so one machine
-can't add, move or stop another's instances, take a token for another's job, or open the providers
+can't add, move or stop another's instances, report usage as another, or open the providers
 sealed for another. A key is still a file any agent on its machine can read: revoke it in the hub's
 [Machines](hub.md#machines) settings when it may have leaked, and run agents as a user of their own
 or in a sandbox to keep it from them. A hub set up before 6.1 also accepts its shared `--secret`
@@ -279,9 +279,8 @@ from machines without a key until it runs with `--refuse-shared-secret`
 ([Moving machines to their own keys](hub.md#moving-machines-to-their-own-keys)).
 
 The keys sign what crosses the network, and seal the hub's answers that hold a secret: the providers'
-keys, the login tokens and a job's GitHub token (from 6.11, on the hub and the launcher). They don't
-encrypt the rest. Over plain HTTP, someone who can listen on the network reads the conversations, and
-the instances' and launchers' API tokens the hub and the launchers send, and can use those tokens. Put
+keys and the login tokens. They don't encrypt the rest. Over plain HTTP, someone who can listen on the network reads the conversations, and
+the instances' API tokens the hub sends, and can use those tokens. Put
 the hub and the machines on a network you trust or a VPN.
 
 The hub can also give a machine [login tokens](hub.md#login-tokens) for Claude Code and Codex. It
@@ -291,13 +290,22 @@ it at its service, and it is in the environment of the agent that runs on it: th
 command a prompt gets it to run, can read it. The hub keeps the tokens in its database, and so in its
 snapshots, readable by its user alone.
 
-A machine's launcher reports the machine's usage to the hub, signed with its own key
-([`agentapi host`](hub.md#agentapi-host)): for each agent and working directory with session logs,
+The usage reporter ([`agentapi host`](hub.md#agentapi-host)) reports a machine's usage to the hub,
+signed with the machine's own key: for each agent and working directory with session logs,
 the cost and tokens of each of the last 48 hours by model provider and model, of the last 24 hours
 and 7 days, and once of each earlier day, with the agent and the directory's name, not its path. It
 reads the logs of sessions run outside Tendyard too, but sends no prompt, title, file or path. The
 hub refuses a scope it has of another machine, a report signed with the shared secret, and a copy
-of one it took. `--no-usage-report` turns the report off.
+of one it took. `--no-usage-report` turns the report off. The reporter listens on no port, and the hub
+can't start anything through it.
+
+The hub's GitHub App can read and write issues and read metadata, on the repositories you install it
+on. Its private key stays in the hub's database, and its tokens stay on the hub: no machine and no
+agent gets one. The hub writes to GitHub only what a signed-in user sends, an issue or a comment. An
+App connected before 7.0 was granted more; the hub asks for tokens with these permissions alone, and
+[you can lower them on GitHub](setup.md#github-app). On a public repository anyone can write an
+issue, so its text can carry a prompt injection. [Handing an issue over](hub.md#issues) puts the text in
+the box first: read it before you send it to an agent.
 
 The pages and the instances record [insights](hub.md#insights) for the hub: which features are
 used and where users get stuck, as counts of a fixed list of events. A browser sends its own
@@ -344,8 +352,7 @@ machine to an agent on another; the server labels it as data, which lowers that 
 it. Leave the switch off when a joined machine runs work you don't trust.
 
 The hub's sign-in has limits of its own. After 10 wrong tokens from one address in 10 minutes, at
-sign-in, as a bearer token or as the dispatch token on `POST /api/dispatch`, the hub refuses that
-address (429), the right token too, until the oldest is 10 minutes old; only a sign-in clears the
+sign-in or as a bearer token, the hub refuses that address (429), the right token too, until the oldest is 10 minutes old; only a sign-in clears the
 count; behind a reverse proxy every browser shares the proxy's address. **Sign out everywhere…** in
 the hub's settings ends every browser's session without changing the token
 ([Sign out everywhere](hub.md#sign-out-everywhere)); a bearer token with the hub token still works.
@@ -353,7 +360,7 @@ the hub's settings ends every browser's session without changing the token
 ## The hub's database and its backups hold secrets
 
 The hub's database, `~/.agentapi/hub/hub.db`, keeps the tokens of instances added by hand, the
-launchers' tokens, the GitHub App's private key, the model providers' API keys and the push key
+GitHub App's private key, the model providers' API keys and the push key
 ([Files](hub.md#files)), and the email addresses of the agents' subscription accounts
 ([Usage limits](hub.md#usage-limits)) and the [task cards](hub.md#tasks)' prompts and replies, which it shows signed-in browsers and never logs. The hub creates it 0600 in a 0700 directory. Its daily snapshots in
 `~/.agentapi/hub/backups/` hold the same secrets, so the hub writes them 0600 too and creates their
@@ -361,5 +368,5 @@ directory 0700; a `--backup-dir` that exists already keeps its mode
 ([Storage, backup and downgrade](hub.md#storage-backup-and-downgrade)). The database a restore
 replaces, `hub.db.before-restore-<UTC time>`, is 0600 as well. Treat a copy of these files as you
 treat the hub secret: keep it encrypted off the machine, and delete the old ones. Someone with a
-snapshot can reach the instances and launchers with their tokens, call the providers and act as
+snapshot can reach the instances with their tokens, call the providers and act as
 the GitHub App until you rotate those keys.

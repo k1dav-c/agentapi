@@ -53,7 +53,7 @@ func (u *Usage) read(db *hubdb.DB) error {
 	}); err != nil {
 		return fmt.Errorf("the hub's database %s: read the usage history: %w", db.Path(), err)
 	}
-	// The launchers' latest figures, which count for machineFresh after
+	// The reporters' latest figures, which count for machineFresh after
 	// their report (Machines leaves out the older).
 	if err := hubdb.Each(q, `SELECT machine, scope, agent, name, reported,
 day_usd, day_input, day_output, day_cache_write, day_cache_read,
@@ -257,7 +257,7 @@ week_usd, week_input, week_output, week_cache_write, week_cache_read) VALUES (?,
 		}
 	}
 	if len(p.dirtyMachines) > 0 && !p.now.IsZero() {
-		// Figures no longer counted: a machine whose launcher stopped.
+		// Figures no longer counted: a machine whose reporter stopped.
 		if err := exec("DELETE FROM usage_machine_scopes WHERE reported < ?", p.now.Unix()-int64(machineFresh/time.Second)); err != nil {
 			return err
 		}

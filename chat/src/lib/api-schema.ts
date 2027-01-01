@@ -1709,7 +1709,7 @@ export interface components {
              * @example https://example.com/schemas/HubKeyOffer.json
              */
             readonly $schema?: string;
-            /** @description The config file the key is written to, which the machine's other AgentAPIs and its launcher read. */
+            /** @description The config file the key is written to, which the machine's other AgentAPIs and its usage reporter read. */
             config_file: string;
             /** @description The machine's name on the hub: its hostname. */
             machine: string;

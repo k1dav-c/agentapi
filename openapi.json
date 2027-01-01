@@ -1178,7 +1178,7 @@
             "type": "string"
           },
           "config_file": {
-            "description": "The config file the key is written to, which the machine's other AgentAPIs and its launcher read.",
+            "description": "The config file the key is written to, which the machine's other AgentAPIs and its usage reporter read.",
             "type": "string"
           },
           "machine": {

@@ -32,7 +32,7 @@ const (
 // The key pair is made here and only its public key leaves; the hub makes
 // a join code for that public key, which this trades at the hub the config
 // file names, never at one the request names. The key goes to the config
-// file, where the launcher and the machine's other AgentAPIs find it
+// file, where the reporter and the machine's other AgentAPIs find it
 // (follow).
 type hubKeyAPI struct {
 	webhook *webhookAPI

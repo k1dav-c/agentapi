@@ -13,35 +13,35 @@ import (
 	"github.com/coder/agentapi/lib/jsonapi"
 )
 
-// A machine's launcher reports what every session of Claude Code, Codex
+// A machine's reporter reports what every session of Claude Code, Codex
 // and Pi on its machine spent, by spend scope (lib/hostapi's usage
 // report): the scopes of Tendyard instances, whose hours replace the same
 // rows, and those without one, sessions run outside Tendyard.
 
 const (
-	// machineFresh is how long a launcher's figures of a scope count in
-	// the machines' figures: a launcher reports every few minutes.
+	// machineFresh is how long a reporter's figures of a scope count in
+	// the machines' figures: a reporter reports every few minutes.
 	machineFresh = 15 * time.Minute
 	// maxMachines bounds the machines the hub keeps reports of.
 	maxMachines = 1000
-	// maxNameLength bounds a directory's name a launcher reports.
+	// maxNameLength bounds a directory's name a reporter reports.
 	maxNameLength = 255
 	// launcherHours are the hours a report lists, the one under way
 	// included.
 	launcherHours = hostapi.UsageHours
 )
 
-// launcherAgents are the agents a launcher reports the sessions of.
+// launcherAgents are the agents a reporter reports the sessions of.
 var launcherAgents = []string{string(instanceapi.AgentTypeClaude), string(instanceapi.AgentTypeCodex), string(instanceapi.AgentTypePi)}
 
-// machineInfo is what the hub keeps of a machine whose launcher reports:
+// machineInfo is what the hub keeps of a machine whose reporter reports:
 // when it last did (kept), and its scopes' figures (not).
 type machineInfo struct {
 	reported int64
 	scopes   map[string]machineScope
 }
 
-// machineScope is a scope's figures in a launcher's latest report.
+// machineScope is a scope's figures in a reporter's latest report.
 type machineScope struct {
 	agent, name string
 	day, week   figures
@@ -49,10 +49,10 @@ type machineScope struct {
 }
 
 // Live reports whether a connected Tendyard instance reports a scope's
-// hours itself: then the launcher's hours of it don't replace them.
+// hours itself: then the reporter's hours of it don't replace them.
 type Live func(scope string) bool
 
-// Report takes a report of the launcher of machine at now, which the
+// Report takes a report of the reporter of machine at now, which the
 // machine's key signed: the scopes it claims for another machine are
 // refused, and those the hub has no days of before its own hours are
 // asked for (Backfill).
@@ -121,8 +121,8 @@ func (u *Usage) Report(machine string, scopes []hostapi.UsageScope, live Live, n
 			resp.Backfill = append(resp.Backfill, hostapi.UsageBackfill{Scope: r.Scope, Before: time.Unix(sc.recordedFrom, 0).UTC()})
 		case len(sc.gaps) > 0 && r.Days != nil:
 			// The days of the gap asked for: those of the window when the
-			// launcher says it counted from its start, else the whole days
-			// in it (a launcher before 6.2 counts every call of the day).
+			// reporter says it counted from its start, else the whole days
+			// in it (a reporter before 6.2 counts every call of the day).
 			g := sc.gaps[0]
 			exact := r.DaysFrom != nil && r.DaysFrom.Unix() == g.From
 			if u.keepGapLocked(r.Scope, g, r.Days, exact) {
@@ -136,7 +136,7 @@ func (u *Usage) Report(machine string, scopes []hostapi.UsageScope, live Live, n
 	return resp
 }
 
-// directoryName is the name of a directory a launcher reports: its last
+// directoryName is the name of a directory a reporter reports: its last
 // element alone, however it came.
 func directoryName(dir string) string {
 	name := filepath.Base(strings.ReplaceAll(strings.TrimSpace(dir), `\`, "/"))
@@ -175,7 +175,7 @@ func (u *Usage) setHoursLocked(scope string, sc *scopeInfo, source string, hours
 	}
 }
 
-// keepDaysLocked keeps the days a launcher read of scope before the hub's
+// keepDaysLocked keeps the days a reporter read of scope before the hub's
 // own hours, as an instance's backfill. Caller holds u.mu.
 func (u *Usage) keepDaysLocked(scope string, sc *scopeInfo, days []instanceapi.SpendHistoryDay) {
 	last := time.Unix(sc.recordedFrom, 0).UTC().Format(time.DateOnly)
@@ -187,7 +187,7 @@ func (u *Usage) keepDaysLocked(scope string, sc *scopeInfo, days []instanceapi.S
 	u.logger.Info("Kept a launcher's usage from before the hub recorded it", "machine", sc.machine, "scope", scope, "days", len(kept))
 }
 
-// Reported is when machine's launcher last reported its usage; zero for
+// Reported is when machine's reporter last reported its usage; zero for
 // never.
 func (u *Usage) Reported(machine string) time.Time {
 	u.mu.Lock()
@@ -198,15 +198,15 @@ func (u *Usage) Reported(machine string) time.Time {
 	return time.Time{}
 }
 
-// MachineUsage is what the launcher of a machine reported: every scope
+// MachineUsage is what the reporter of a machine reported: every scope
 // of the machine with spend in the last 7 days, Tendyard's or not.
 type MachineUsage struct {
 	Machine    string              `json:"machine" doc:"The machine."`
-	ReportedAt time.Time           `json:"reported_at" doc:"When its launcher last reported."`
-	Scopes     []MachineUsageScope `json:"scopes" nullable:"false" doc:"Its scopes with spend or tokens in the last 7 days, from the launcher's reports of the last 15 minutes."`
+	ReportedAt time.Time           `json:"reported_at" doc:"When its usage reporter last reported."`
+	Scopes     []MachineUsageScope `json:"scopes" nullable:"false" doc:"Its scopes with spend or tokens in the last 7 days, from its reports of the last 15 minutes."`
 }
 
-// MachineUsageScope is a scope's figures as its machine's launcher last
+// MachineUsageScope is a scope's figures as its machine's reporter last
 // reported them.
 type MachineUsageScope struct {
 	Scope      string                    `json:"scope" doc:"The scope, as the summaries' spend has it."`
@@ -221,10 +221,10 @@ type MachineUsageScope struct {
 
 // machineUsageBody is GET /api/usage/machines.
 type machineUsageBody struct {
-	Machines []MachineUsage `json:"machines" nullable:"false" doc:"The machines whose launcher reports their usage, by name."`
+	Machines []MachineUsage `json:"machines" nullable:"false" doc:"The machines whose usage reporter reports their usage, by name."`
 }
 
-// Machines lists what the machines' launchers last reported, at now.
+// Machines lists what the machines' reporters last reported, at now.
 func (u *Usage) Machines(now time.Time) []MachineUsage {
 	u.mu.Lock()
 	defer u.mu.Unlock()

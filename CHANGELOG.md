@@ -2,8 +2,35 @@
 
 ## Unreleased
 
+### Breaking changes
+
+- The hub's issue dispatch is gone: no more jobs started on a machine for a GitHub issue, pull requests
+  followed, or reviews sent back to the agent. Issues stays, to read issues and hand them out (below).
+  - `/api/dispatch`, `/api/jobs`, `/api/hosts` and `/api/github/token` are gone, with the stream's
+    `dispatch` event, `assign` of `POST /api/github/issues`, `dispatch` of `/api/wrapped` and `issues` of
+    a push device. A GitHub workflow that calls `/api/dispatch` fails: remove it.
+  - `agentapi host` only reports what its machine's agents spent. It listens on no port any more, and
+    `agentapi host git-credential` and `gh-token` are gone. In the config file's `host` section, only
+    `usage-report` still counts. Without a hub to report to it waits, and with the reports off it exits.
+  - A hub before 7.0 refuses the database once 7.0 has opened it. The hub copies the database to its
+    backups before the change, so `agentapi hub restore` takes it back.
+  - `--dispatch-token` and `--allow-loopback-launchers` still parse, and do nothing.
+- **When you update:** stop running jobs first, or let them finish. One that still runs goes on after the
+  update, but nothing follows or stops it. Worktrees under `~/.agentapi` stay until you delete them. An
+  `agentapi host` from before 7.0 keeps reporting usage to a 7.0 hub.
+- **Your GitHub App keeps working, with more permissions than it needs.** In the App's settings on GitHub,
+  under **Permissions & events**, set Contents, Pull requests and Workflows to **No access** and leave
+  Issues at **Read and write**. See [GitHub settings](docs/hub.md#github-settings).
+
 ### Features
 
+- Issues lists the open issues of your GitHub App's repositories and finds one by title, number, label or
+  author. One opens with its text and comments, and you can comment on it as the hub's app. See
+  [Issues](docs/hub.md#issues).
+- **Hand out** puts an issue's title, link and text in the Inbox's box, with an agent of its repository
+  picked. You read and edit it before it goes, and it shows on Tasks like any other task.
+- A task about an issue can comment on it: its reply is in the box, to edit first.
+- A new GitHub App asks only for Issues (read and write) and Metadata (read).
 - The hub's Tasks page stacks each agent's tasks, as a phone does notifications: the newest is on top, and
   the ones before it are under it in a line such as **9 earlier · 1 failed**, which opens in place. What is
   queued or running stays in sight. A search or a filter still shows every task. See
@@ -20,6 +47,7 @@
 
 - The hub's logo, **×** and `Esc` always leave the open agent. They did nothing in a tab that had opened
   about 50 agents, more than the browser keeps to go back to, or when the chat had added pages of its own.
+- With reduced motion on, a text box that grows with its text no longer stays too short for it.
 - The hub's filter chips scroll with a mouse: the wheel moves the row, and an arrow shows at each end that
   has more. Chips past the edge of the list could only be reached with a touchpad, a finger or the keyboard.
 - The Tasks page reads thousands of tasks quickly again: looking for the ones done again compared each task with
@@ -1617,7 +1645,7 @@ hub's own machine.
 ### Features
 
 - Issue dispatch: the hub hands GitHub issues to agents on your machines. See
-  [Issues](docs/hub.md#issues) and [examples/issue-dispatch](examples/issue-dispatch/README.md).
+  [Issues](docs/hub.md#issues) and examples/issue-dispatch.
   - `agentapi host` is the launcher on each machine: it gives each issue a worktree on
     `agent/issue-<n>` and an AgentAPI of its own, reports the machine to the hub in signed `host.*`
     events, and hands the jobs' `git` and `gh` a token for their repository. `install` and

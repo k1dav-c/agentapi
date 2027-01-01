@@ -102,7 +102,7 @@ func TestGapFillOlderInstance(t *testing.T) {
 	assert.Equal(t, map[string]float64{"2026-12-10": 1, "2026-12-11": 8}, dayTotals(t, u, back, 7))
 }
 
-// A launcher's scope's gap is asked for in the report's answer, with from;
+// A reporter's scope's gap is asked for in the report's answer, with from;
 // the next report's days fill it.
 func TestGapFillLauncher(t *testing.T) {
 	first := time.Date(2026, 12, 10, 9, 20, 0, 0, time.UTC)

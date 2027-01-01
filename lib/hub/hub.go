@@ -444,7 +444,7 @@ func (h *Hub) Handler() http.Handler {
 		// the key it has.
 		r.Post(instanceapi.EnrollPath, h.enrollMachine)
 		r.Post(instanceapi.RotatePath, h.rotateMachine)
-		// A launcher reports its machine's usage, signed with its key.
+		// A reporter reports its machine's usage, signed with its key.
 		r.Post(hostapi.UsageReportPath, h.reportUsage)
 	})
 	r.Group(func(r chi.Router) {

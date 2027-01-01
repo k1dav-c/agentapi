@@ -4,7 +4,7 @@
 // docs/specs/machine-credentials.md.
 //
 // A machine's key is the HMAC key of instanceapi.Sign, so the instances
-// and the launcher sign with it as they signed with the shared secret.
+// and the reporter sign with it as they signed with the shared secret.
 // [Keys.Verify] checks a request with the key of the machine it claims
 // (instanceapi.ClaimedMachine, or the body's machine): a machine with a key
 // of its own is checked with it alone, a revoked one is refused, and one
@@ -23,7 +23,7 @@
 // [Keys.Revoke] drops a key and refuses the name.
 //
 // [Keys.Once] and [Keys.OnceSigned] tell a copy of a request the hub took
-// (once.go): an event by its delivery ID, a launcher's usage report
+// (once.go): an event by its delivery ID, a reporter's usage report
 // and a rotation by their signature, until it stops holding.
 // They are kept in the database's deliveries, written within a second and
 // by [Keys.Close].

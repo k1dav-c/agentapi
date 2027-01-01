@@ -61,7 +61,7 @@
 // besides that they changed; the logins event has the login tokens with a
 // last day. Each stream sends them all at first: a page knows the hub
 // sends them, and one that reconnects reads what it missed.
-// The usage history also takes each launcher's report of its machine
+// The usage history also takes each reporter's report of its machine
 // (usage_report.go, POST /api/usage/report), signed with the machine's own
 // key, with the scopes the connected instances report (liveScopes).
 //
@@ -92,7 +92,7 @@
 // # Trust
 //
 // Requests signed instead of sent with a session (/hooks, POST
-// /api/providers/sync and /api/logins/sync, a launcher's usage report, a
+// /api/providers/sync and /api/logins/sync, a reporter's usage report, a
 // key's rotation) are checked with the key of the machine they claim
 // (signed.go, with lib/hub/machinekeys, [Config].Machines): an event's
 // instance (instanceapi.ClaimedMachine), the machine the sync or the report

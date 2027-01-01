@@ -13,7 +13,7 @@ import (
 )
 
 // A machine's credential: the key a hub issues a machine that joins it
-// (agentapi hub join --code), which its instances and launcher sign with
+// (agentapi hub join --code), which its instances and reporter sign with
 // as they signed with the hub's shared secret (Sign), so it goes in the
 // same webhook-secret setting. The spec is docs/specs/machine-credentials.md.
 
@@ -37,7 +37,7 @@ type EnrollRequest struct {
 	// Code is a join code a signed-in user made on the hub.
 	Code string `json:"code"`
 	// Machine is the machine's name: its hostname, which its instance
-	// IDs (<hostname>:<port>) and its launcher (host~<hostname>) carry.
+	// IDs (<hostname>:<port>) and its reporter (host~<hostname>) carry.
 	Machine string `json:"machine"`
 	// PublicKey is the machine's X25519 public key for this exchange,
 	// in unpadded base64url.
@@ -108,12 +108,12 @@ func Fingerprint(key string) string {
 	return hex.EncodeToString(sum[:8])
 }
 
-// HostInstancePrefix starts a launcher's instance ID: host~<hostname>.
+// HostInstancePrefix starts a reporter's instance ID: host~<hostname>.
 const HostInstancePrefix = "host~"
 
 // ClaimedMachine is the machine an event's instance says it is on, which a
 // hub checks its signature with: its hostname, else the host of an ID
-// <host>:<port> or the name of a launcher's host~<name>. A launcher whose
+// <host>:<port> or the name of a reporter's host~<name>. A reporter whose
 // hostname isn't the name in its ID is an error; "" is no machine. An
 // instance may have another ID (--instance-id), so the hub also refuses an
 // event for an instance it knows on another machine.
@@ -150,7 +150,7 @@ type HubKeyOffer struct {
 	PublicKey string `json:"public_key" doc:"An X25519 public key made for this offer, in base64url."`
 	// ConfigFile is where the machine's key goes: instances that read
 	// another file wouldn't get it.
-	ConfigFile string `json:"config_file" doc:"The config file the key is written to, which the machine's other AgentAPIs and its launcher read."`
+	ConfigFile string `json:"config_file" doc:"The config file the key is written to, which the machine's other AgentAPIs and its usage reporter read."`
 }
 
 // HubKeyRequest is the join code the hub made for a [HubKeyOffer].

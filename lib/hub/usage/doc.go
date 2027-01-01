@@ -54,27 +54,27 @@
 // # Gaps
 //
 // A report that comes more than the hours it lists after the last one
-// (25 for a summary, 48 for a launcher's) leaves a gap: the hours from the
+// (25 for a summary, 48 for a reporter's) leaves a gap: the hours from the
 // one last heard of to the first the report lists, kept in the scope
 // (usage_scopes.gaps). Run asks an instance of the scope for its days
-// (GET /spend/history?from=&before=); a launcher is asked in its report's
+// (GET /spend/history?from=&before=); a reporter is asked in its report's
 // answer. The days are kept with source gap. An answer that says from back
 // counts only the gap's hours: it replaces the scope's hour last heard of,
 // which the hub recorded only up to then. One that doesn't (an instance or
-// launcher before 6.2 counts every call of the day) keeps only the days
+// reporter before 6.2 counts every call of the day) keeps only the days
 // wholly in the gap.
 //
 // # Sources
 //
 // A row's source says who reported it: instance (a summary), backfill (an
-// instance's or a launcher's logs, before the hub's own hours), gap (the
+// instance's or a reporter's logs, before the hub's own hours), gap (the
 // same logs, of hours the hub missed), launcher (a machine's launcher,
 // which reports every session on its machine), activity-import (the
 // ledger of hubs before 6.2).
 //
 // # Launchers
 //
-// [Usage.Report] takes a launcher's report (lib/hostapi's usage report),
+// [Usage.Report] takes a reporter's report (lib/hostapi's usage report),
 // which lib/hub checked was signed with the machine's own key. A scope the
 // hub has of another machine is refused. A new scope is recorded from the
 // start of the report's 48 hours, under the directory's name, as sessions
@@ -95,7 +95,7 @@
 //
 // [Usage.Notify] gives a function the usage calls, under its lock, after
 // what its answers show changed: hours, work, a backfill, names or a
-// launcher's report (not the hourly fold). lib/hub turns it into the
+// reporter's report (not the hourly fold). lib/hub turns it into the
 // browsers' usage event; it must not block or call back.
 //
 // # Locking and writes

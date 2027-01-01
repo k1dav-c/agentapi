@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// A launcher finds the directories from the logs, and a Store of each with
+// A reporter finds the directories from the logs, and a Store of each with
 // the home it found them in has the scope an instance there has.
 func TestWorkdirsFindTheDirectoriesAndTheInstancesScope(t *testing.T) {
 	config := t.TempDir()
