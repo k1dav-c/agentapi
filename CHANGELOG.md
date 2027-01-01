@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Bug fixes
+
+- The hub's filter chips scroll with a mouse: the wheel moves the row, and an arrow shows at each end that
+  has more. Chips past the edge of the list could only be reached with a touchpad, a finger or the keyboard.
+
 ## v6.13.0
 
 ### Features

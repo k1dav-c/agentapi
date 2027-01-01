@@ -833,7 +833,8 @@ watches: Claude Code, Codex, Pi, Antigravity CLI, and **Other** for the rest (`n
 again to take it out, or **Any agent** to clear them all. An agent shows when it matches the search,
 the state and one of the agents picked. Each chip counts what the other row lets through, so its number is what picking it
 shows; the search doesn't change the counts. **Show all** on an empty list clears all three. Each
-browser remembers the agents picked.
+browser remembers the agents picked. When a row is wider than the list, swipe it, turn the mouse's wheel
+over it, or click the arrow at its end.
 
 ![The list filtered to Claude Code and Codex agents that need you](screenshots/hub-agent-filter.png)
 
