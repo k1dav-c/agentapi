@@ -48,8 +48,12 @@ const (
 	// MetaSeenAt is when a client last showed the conversation to the
 	// user (RFC 3339), which tells a task that ended since as unread. A
 	// reset keeps it.
-	MetaSeenAt      = "seen_at"
-	metaNextQueueID = "next_queue_id"
+	MetaSeenAt = "seen_at"
+	// MetaLoginCounted is "true" while the agent waits for a login that the
+	// insights counted, so that a restart doesn't count it again. A reset
+	// keeps it.
+	MetaLoginCounted = "login_counted"
+	metaNextQueueID  = "next_queue_id"
 	// metaClean is set while the file is closed cleanly; see Snapshot.Clean.
 	metaClean = "clean"
 	// metaMinWriterSchema is the oldest schema that may write the file

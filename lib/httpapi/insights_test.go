@@ -2,22 +2,30 @@ package httpapi
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strconv"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/coder/quartz"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/coder/agentapi/lib/agentstate"
+	conv "github.com/coder/agentapi/lib/conversation"
 	"github.com/coder/agentapi/lib/insights"
 	"github.com/coder/agentapi/lib/instanceapi"
+	"github.com/coder/agentapi/lib/logctx"
+	"github.com/coder/agentapi/lib/native"
 	"github.com/coder/agentapi/lib/native/nativetest"
+	"github.com/coder/agentapi/lib/statedb"
 	"github.com/coder/agentapi/lib/webhook"
 )
 
@@ -173,6 +181,61 @@ func TestInsightsToHub(t *testing.T) {
 	require.Len(t, taken, 3)
 	assert.Empty(t, taken[2].Rows, "asked again without rows")
 	assert.True(t, postInsights(t, srv, insights.Event{Name: "terminal.open"}), "on again")
+}
+
+// A login the agent waits for counts once: not again after a restart of
+// AgentAPI, until the agent was up in between. The error that asks for it
+// doesn't count as an error besides.
+func TestInsightsCountALoginOnce(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "state.db")
+	hub := httptest.NewServer(&fakeHub{enabled: true})
+	t.Cleanup(hub.Close)
+	login := &native.LoginRequiredError{Login: agentstate.LoginRequired{Agent: "claude", Command: "claude auth login", Message: "Claude Code isn't logged in."}}
+	// run serves the conversation in path until its agent waits for a login,
+	// or is up, then stops, and returns what it counted.
+	run := func(signedIn bool) map[insights.EventName]int64 {
+		t.Helper()
+		db, err := statedb.Open(path, nil)
+		require.NoError(t, err)
+		factory := &nativetest.Factory{Configure: func(a *nativetest.Adapter) {
+			if !signedIn {
+				a.StartErr = login
+			}
+		}}
+		srv, err := NewServer(logctx.WithLogger(t.Context(), slog.New(slog.DiscardHandler)), ServerConfig{
+			AgentType: instanceapi.AgentTypeClaude, Native: NativeConfig{Factory: factory.New}, ChatBasePath: "/chat",
+			AllowedHosts: []string{"*"}, AllowedOrigins: []string{"*"}, Clock: quartz.NewMock(t), StateDB: db, CWD: "/work",
+			Webhook: webhook.Config{URL: hub.URL, Secret: "hub-secret", Events: []string{"instance.*"}},
+		})
+		require.NoError(t, err)
+		if signedIn {
+			require.Eventually(t, srv.native.Idle, 5*time.Second, 5*time.Millisecond)
+		} else {
+			require.Eventually(t, func() bool { return len(errorMessages(srv.emitter)) == 1 }, 5*time.Second, 5*time.Millisecond)
+			require.NotNil(t, srv.native.LoginRequired())
+		}
+		// Counted after what came before it.
+		srv.emitter.EmitError("a marker", conv.ErrorLevelError)
+		counted := map[insights.EventName]int64{}
+		require.Eventually(t, func() bool {
+			srv.insights.mu.Lock()
+			defer srv.insights.mu.Unlock()
+			for _, row := range srv.insights.agg.Drain() {
+				counted[row.Name] += row.Count
+			}
+			return counted["agent.error"] > 0
+		}, 5*time.Second, 5*time.Millisecond)
+		require.NoError(t, srv.Stop(context.Background()))
+		require.NoError(t, db.Close())
+		return counted
+	}
+	needed := map[insights.EventName]int64{"agent.login_required": 1, "agent.error": 1}
+	nothing := map[insights.EventName]int64{"agent.error": 1}
+	assert.Equal(t, needed, run(false), "the login, and the marker alone")
+	assert.Equal(t, nothing, run(false), "the same login after a restart")
+	assert.Equal(t, nothing, run(true), "signed in")
+	assert.Equal(t, needed, run(false), "signed out again")
 }
 
 func TestParseClientHint(t *testing.T) {

@@ -202,7 +202,7 @@ var Vocabulary = []Def{
 	{Name: "agent.turn_failed", Surfaces: instance, Doc: "A turn ended in an error (not a usage limit).", Agent: true},
 	{Name: "agent.error", Surfaces: instance, Doc: "The agent reported an error or a warning.", Variants: []string{"error", "warning"}, Agent: true},
 	{Name: "agent.restart", Surfaces: instance, Doc: "The agent restarted, or exited or failed.", Variants: []string{"restarting", "exited", "failed"}, Agent: true},
-	{Name: "agent.login_required", Surfaces: instance, Doc: "The agent stopped for a login.", Agent: true},
+	{Name: "agent.login_required", Surfaces: instance, Doc: "The agent stopped for a login; once until it is up again, restarts of AgentAPI in between included where it keeps its state.", Agent: true},
 	{Name: "instance.update", Surfaces: instance, Doc: "Tendyard updated itself in place (POST /update), and how that went.", Results: doneErr, Errors: true, Agent: true},
 	{Name: "agent_cli.update", Surfaces: instance, Doc: "The agent's CLI updated (POST /agent/update), and how that went.", Results: doneErr, Errors: true, Agent: true},
 }

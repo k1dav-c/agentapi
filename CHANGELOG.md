@@ -13,6 +13,12 @@
 
 - The insights no longer list the file tabs and the issue dispatch, which earlier releases removed.
 
+### Bug fixes
+
+- The insights count a login an agent waits for once, until the agent is up again. Each restart or update
+  of Tendyard counted it again, and the message that asks for it counted as an error besides. Without a
+  state database, a restart still counts it again.
+
 ## v8.2.1
 
 ### Bug fixes

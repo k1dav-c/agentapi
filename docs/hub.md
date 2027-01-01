@@ -641,7 +641,8 @@ and the instances count events, and the hub keeps the counts. It shows:
   device of the chat that answered, with how they were answered;
 - the errors the pages showed and the calls that failed, by a short code;
 - what the instances saw of their agents: usage-limit stops, failed turns, errors, restarts,
-  logins and failed updates;
+  logins and failed updates. A login an agent waits for counts once until the agent is up again, also
+  when Tendyard restarts meanwhile (if the instance keeps its [state](agents.md#persistent-sessions));
 - the share of phone and desktop, and of the chat in the hub's frame or on its own.
 
 **CSV** downloads every row of the range: a day, an event and its properties, the count, and for
