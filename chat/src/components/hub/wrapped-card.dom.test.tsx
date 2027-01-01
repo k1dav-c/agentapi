@@ -136,7 +136,20 @@ describe("the year in review's dialog", () => {
     await press("Home");
     expect(page()).toBe("total");
     await click(story);
-    expect(page()).not.toBe("card");
+    expect(page()).toBe("month");
+    const swipe = (x: number, y = 0) =>
+      act(async () => {
+        story.dispatchEvent(Object.assign(new Event("touchstart", {bubbles: true}), {touches: [{clientX: 200, clientY: 300}]}));
+        story.dispatchEvent(Object.assign(new Event("touchend", {bubbles: true}), {changedTouches: [{clientX: 200 + x, clientY: 300 + y}]}));
+      });
+    await swipe(-80);
+    expect(page()).toBe("streak");
+    await swipe(80);
+    expect(page()).toBe("month");
+    // Too short, and a scroll down.
+    await swipe(-20);
+    await swipe(-60, 200);
+    expect(page()).toBe("month");
     await shown.unmount();
   });
 
