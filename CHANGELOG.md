@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v8.1.0
 
 ### Features
 
