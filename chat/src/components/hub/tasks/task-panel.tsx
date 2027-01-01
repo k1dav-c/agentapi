@@ -1,6 +1,6 @@
 "use client";
 
-import {useState} from "react";
+import {useEffect, useState} from "react";
 import {MessageSquare, Trash2, X} from "lucide-react";
 import {MarkdownDocument} from "@/components/processed-message";
 import {Button} from "@/components/ui/button";
@@ -10,6 +10,7 @@ import {formatTokens, formatUSD} from "@/lib/format";
 import {formatTimeAndDay} from "@/lib/hub-format";
 import {issueIn} from "@/lib/hub-issues";
 import {roundOf, taskLabel, taskSeconds, verdictLabel, verdicts, type TaskDetail, type TaskSummary, type TaskVerdict} from "@/lib/hub-tasks";
+import {useStableCallback} from "@/lib/use-stable-callback";
 import {cn} from "@/lib/utils";
 import {useHubTime} from "../clock";
 import {TaskComment} from "../issues/task-comment";
@@ -31,6 +32,36 @@ const actions: Record<TaskDetail["events"][number]["action"], string> = {
   deleted: "Deleted",
 };
 
+// How long an accepted card stays open, in seconds.
+const CLOSE_AFTER = 10;
+
+// Closing counts down to closing the card. It lies over the card: what is
+// pressed there as it goes must not move. A screen reader hears it once.
+function Closing({onClose, onKeepOpen}: {onClose: () => void; onKeepOpen: () => void}) {
+  const [left, setLeft] = useState(CLOSE_AFTER);
+  useEffect(() => {
+    const timer = setInterval(() => setLeft((seconds) => seconds - 1), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const close = useStableCallback(onClose);
+  useEffect(() => {
+    if (left <= 0) close();
+  }, [left, close]);
+  return (
+    <div className="absolute inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom))] flex items-center gap-2 rounded-xl border bg-popover py-1.5 pr-1.5 pl-4 text-sm text-popover-foreground shadow-lg" data-task-closing>
+      <p className="min-w-0 flex-1 text-muted-foreground tabular-nums">
+        <span aria-hidden="true">Accepted · closes in {Math.max(left, 0)} s</span>
+        <span role="status" className="sr-only">
+          Accepted. The task closes in {CLOSE_AFTER} seconds.
+        </span>
+      </p>
+      <Button variant="ghost" size="sm" onClick={onKeepOpen}>
+        Keep open
+      </Button>
+    </div>
+  );
+}
+
 // TaskPanel is a card whole: what was asked, the reply, where it ran, the
 // review with a note, and what happened to it. detail is undefined until it
 // is read; summary, the list's, shows meanwhile.
@@ -43,6 +74,8 @@ export function TaskPanel({
   onReview,
   redo,
   waits,
+  closing = false,
+  onKeepOpen,
   onRound,
   onShow,
   onDelete,
@@ -58,6 +91,10 @@ export function TaskPanel({
   redo?: React.ReactNode;
   // waits: its agent asks the user something.
   waits?: boolean;
+  // closing: it closes by itself soon, unless the user does something in it
+  // (onKeepOpen).
+  closing?: boolean;
+  onKeepOpen: () => void;
   // onRound opens another round of it.
   onRound: (id: string) => void;
   // onShow opens the task in its agent's conversation; undefined when the
@@ -85,9 +122,10 @@ export function TaskPanel({
   const round = roundOf(task);
   // The issue it was handed out with, or the first its prompt links to.
   const issue = issueIn(task.prompt);
+  const keepOpen = closing ? onKeepOpen : undefined;
   const savedNote = task.review?.note ?? "";
   return (
-    <div className="flex h-full flex-col" data-task-panel>
+    <div className="relative flex h-full flex-col" data-task-panel onPointerDownCapture={keepOpen} onKeyDownCapture={keepOpen} onWheelCapture={keepOpen}>
       <header className="flex items-center gap-2 border-b px-5 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3">
         <TaskGlyph task={task} />
         <p className="min-w-0 flex-1 truncate text-sm font-medium">{waits ? "Waits for your answer" : taskLabel(task) || "Deleted"}</p>
@@ -246,6 +284,7 @@ export function TaskPanel({
           )}
         </div>
       </div>
+      {closing && <Closing onClose={onClose} onKeepOpen={onKeepOpen} />}
     </div>
   );
 }

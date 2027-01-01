@@ -39,12 +39,13 @@ func (m *memStore) saved() (github.App, error) {
 
 // fakeGitHub is GitHub's API for an app installed on acme/widget.
 type fakeGitHub struct {
-	t      *testing.T
-	srv    *httptest.Server
-	key    *rsa.PrivateKey
-	mu     sync.Mutex
-	bodies []map[string]any
-	tokens int
+	noIssues bool // The repository has a pull request alone.
+	t        *testing.T
+	srv      *httptest.Server
+	key      *rsa.PrivateKey
+	mu       sync.Mutex
+	bodies   []map[string]any
+	tokens   int
 }
 
 func newFakeGitHub(t *testing.T) *fakeGitHub {
@@ -117,6 +118,10 @@ func (g *fakeGitHub) serve(w http.ResponseWriter, r *http.Request) {
 			jsonapi.Write(w, 201, map[string]any{"number": 13, "title": body["title"], "body": body["body"]})
 			return
 		}
+		if g.noIssues {
+			jsonapi.Write(w, 200, []map[string]any{{"number": 14, "title": "A pull request", "pull_request": map[string]any{}}})
+			return
+		}
 		jsonapi.Write(w, 200, []map[string]any{{"number": 12, "title": "Fix it", "body": "It broke", "comments": 1}})
 	case path == "/repos/acme/widget/issues/12/comments":
 		if r.Method == "POST" {
@@ -187,6 +192,10 @@ func TestIssues(t *testing.T) {
 	status, body = call("GET", "/api/github/issues?repo=acme/widget", "")
 	require.Equal(t, http.StatusOK, status, body)
 	assert.Len(t, body["issues"], 1)
+	g.noIssues = true
+	status, body = call("GET", "/api/github/issues?repo=acme/widget", "")
+	require.Equal(t, http.StatusOK, status, body)
+	assert.Equal(t, []any{}, body["issues"], "an empty list, not null")
 	status, body = call("GET", "/api/github/comments?repo=acme/widget&issue=12", "")
 	require.Equal(t, http.StatusOK, status, body)
 	assert.Len(t, body["comments"], 1)

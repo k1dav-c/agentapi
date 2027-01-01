@@ -420,7 +420,7 @@ const maxPages = 10
 // Issues are repo's open issues, newest first, without pull requests: up
 // to maxPages pages.
 func (a As) Issues(ctx context.Context, repo string) ([]Issue, error) {
-	var issues []Issue
+	issues := []Issue{}
 	for page := 1; page <= maxPages; page++ {
 		var out []Issue
 		if err := a.do(ctx, http.MethodGet, fmt.Sprintf("%s/issues?state=open&per_page=100&page=%d", repoPath(repo), page), nil, &out); err != nil {
@@ -474,7 +474,7 @@ func (a As) Comment(ctx context.Context, repo string, number int, body string) (
 
 // Repos are the repositories the installation of t reaches.
 func (a As) Repos(ctx context.Context) ([]Repo, error) {
-	var repos []Repo
+	repos := []Repo{}
 	for page := 1; page <= maxPages; page++ {
 		var out struct {
 			Repositories []Repo `json:"repositories"`

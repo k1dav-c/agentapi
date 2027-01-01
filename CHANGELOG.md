@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Features
+
+- A task you accept in its open card closes after 10 seconds. **Keep open**, or anything else you do in the
+  card, keeps it.
+
+### Bug fixes
+
+- On a phone, **Show in chat** closes the task's sheet, which stayed over the conversation it had opened.
+  Back from the agent shows the task again. An issue's sheet does the same.
+- The hub's API answers an empty list, not `null`, for a repository without open issues.
+
 ## v7.0.0
 
 ### Breaking changes

@@ -1307,7 +1307,8 @@ reply, the errors, the cost, how long it took and when things happened to it:
   to take it back. The first two are on the list's cards too, by name. **Needs redo** asks what should
   change, as in the [Inbox](#inbox), and sends it to the agent as your next message, with the same text as
   the note. When the agent is gone, can't be reached or has another conversation open, nothing is sent:
-  the card only keeps the verdict, and the page says why. **Accept** and **Abandon** send nothing.
+  the card only keeps the verdict, and the page says why. **Accept** and **Abandon** send nothing. A card
+  you accept while it is open closes after 10 seconds, unless you press **Keep open** or do anything else in it.
 - **Delete…** empties the card for good, the database's file included. Only when it was deleted
   stays. The [backups](#storage-backup-and-downgrade) taken before keep it until they rotate out,
   about a month, and the copy an upgrade made until you delete it.

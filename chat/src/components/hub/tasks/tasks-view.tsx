@@ -37,6 +37,7 @@ export function TasksView({
   root,
   instances,
   enabled,
+  hidden = false,
   onClose,
   onOpenTask,
   onSettings,
@@ -44,6 +45,9 @@ export function TasksView({
   root: string;
   instances: ReadonlyMap<string, HubInstance>;
   enabled: boolean | undefined;
+  // An agent opened over the page: the card's sheet goes, and is back with
+  // the page.
+  hidden?: boolean;
   onClose: () => void;
   onOpenTask: (instance: string, messageID: number, startedAt: string) => void;
   onSettings: () => void;
@@ -57,6 +61,8 @@ export function TasksView({
   const [open, setOpen] = useState<TaskSummary>();
   const [detail, setDetail] = useState<{task?: TaskDetail; error?: string}>({});
   const [busy, setBusy] = useState<string>();
+  // The open card that closes by itself: the one just accepted.
+  const [closing, setClosing] = useState<string>();
   const list = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus({preventScroll: true}), []);
@@ -100,6 +106,7 @@ export function TasksView({
     if (task.id === openID) return close();
     track("hub.task_open", {agent: insightsAgent(task.agent)});
     setDetail({});
+    setClosing(undefined);
     setOpen(task);
   });
   // openRound goes to another round of the open card.
@@ -113,9 +120,13 @@ export function TasksView({
   };
   const close = () => {
     const id = openID;
+    // One that closes by itself leaves the focus where the user took it.
+    const focused = document.activeElement;
+    const back = !closing || !focused || focused === document.body || !!focused.closest("[data-task-panel], [role=dialog]");
+    setClosing(undefined);
     setOpen(undefined);
     // Back to the card it opened from.
-    if (id) requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-task-open="${CSS.escape(id)}"]`)?.focus());
+    if (id && back) requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-task-open="${CSS.escape(id)}"]`)?.focus());
   };
 
   // change does one thing to a card and shows what the hub answered.
@@ -144,7 +155,11 @@ export function TasksView({
   const [redoing, setRedoing] = useState<{id: string; panel: boolean}>();
   const review = async (task: TaskSummary, verdict: TaskVerdict | "", panel: boolean, note?: string) => {
     setRedoing(undefined);
-    if (verdict !== "redo" || task.review?.verdict === "redo") return void (await keep(task, verdict, note));
+    if (verdict !== "redo" || task.review?.verdict === "redo") {
+      const accepts = panel && verdict === "accepted" && task.review?.verdict !== "accepted";
+      if ((await keep(task, verdict, note)) && accepts) setClosing(task.id);
+      return;
+    }
     setBusy(task.id);
     const why = await whyNotSent(root, task, task.instance ? instances.get(task.instance) : undefined);
     setBusy(undefined);
@@ -227,6 +242,8 @@ export function TasksView({
       onReview={(verdict, note) => void review(summary, verdict, true, note)}
       redo={redoForm(summary, true)}
       waits={waitsForYou(summary, summary.instance ? instances.get(summary.instance) : undefined)}
+      closing={closing === summary.id && !hidden}
+      onKeepOpen={() => setClosing(undefined)}
       onRound={openRound}
       onShow={
         summary.status !== "queued" && summary.instance && instances.has(summary.instance)
@@ -357,7 +374,7 @@ export function TasksView({
           </aside>
         )
       ) : (
-        <DialogPrimitive.Root open={!!summary} onOpenChange={(next) => !next && close()}>
+        <DialogPrimitive.Root open={!!summary && !hidden} onOpenChange={(next) => !next && close()}>
           <DialogPrimitive.Portal>
             <DialogPrimitive.Overlay className="fixed inset-0 z-40 hidden bg-black/30 md:block" />
             <DialogPrimitive.Content aria-describedby={undefined} className="app-frame z-50 bg-background shadow-2xl outline-none md:left-auto md:w-[480px] md:border-l">

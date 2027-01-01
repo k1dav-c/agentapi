@@ -328,6 +328,7 @@ export function HubView() {
               <IssuesView
                 root={root}
                 instances={instances}
+                hidden={!!current}
                 onHand={() => openPage("inbox")}
                 onClose={route.closePage}
                 onGitHubSettings={() => setSettings("github")}
@@ -337,7 +338,7 @@ export function HubView() {
           {page === "tasks" && (
             <div className={cn("min-h-0 flex-1", current && "hidden")}>
               <HubLiveContext.Provider value={live}>
-                <TasksView root={root} instances={instances} enabled={tasks} onClose={route.closePage} onOpenTask={openTask} onSettings={() => setSettings("tasks")} />
+                <TasksView root={root} instances={instances} enabled={tasks} hidden={!!current} onClose={route.closePage} onOpenTask={openTask} onSettings={() => setSettings("tasks")} />
               </HubLiveContext.Provider>
             </div>
           )}
