@@ -23,6 +23,7 @@ import (
 	"github.com/coder/agentapi/lib/hub/limits"
 	"github.com/coder/agentapi/lib/hub/logins"
 	"github.com/coder/agentapi/lib/hub/machinekeys"
+	"github.com/coder/agentapi/lib/hub/orgreport"
 	"github.com/coder/agentapi/lib/hub/providers"
 	"github.com/coder/agentapi/lib/hub/repos"
 	hubtasks "github.com/coder/agentapi/lib/hub/tasks"
@@ -33,6 +34,7 @@ import (
 	"github.com/coder/agentapi/lib/jsonapi"
 	"github.com/coder/agentapi/lib/netaddr"
 	"github.com/coder/agentapi/lib/provider"
+	"github.com/coder/agentapi/lib/signinlimit"
 )
 
 // Config is how the hub runs.
@@ -131,12 +133,15 @@ type Hub struct {
 	providers *providers.Service
 	logins    *logins.Service
 	machines  *machinekeys.Keys
+	// orgReport reports the daily figures to the person's organization,
+	// when they turned it on (lib/hub/orgreport).
+	orgReport *orgreport.Service
 	push      *pusher
 	client    *http.Client
 	// sessions is the sessions' epoch, which "Sign out everywhere" moves
 	// on; signIns counts the clients' wrong tokens.
 	sessions *sessionEpoch
-	signIns  *signInLimiter
+	signIns  *signinlimit.Limiter
 	// badSignatures limits the log of events refused for their signature.
 	badSignatures logLimiter
 	clock         quartz.Clock
@@ -270,7 +275,7 @@ func newHub(config Config, storage *Storage, client *http.Client) (*Hub, error) 
 	}
 	h := &Hub{
 		config: config, logger: config.Logger, backups: backups, store: st, activity: act, usage: usageHistory, limits: lim, drift: drift, insights: ins, tasks: cards, repos: gitRepos, providers: providers, logins: tokens, machines: machines, client: client,
-		clock: config.Clock, sessions: sessions, signIns: newSignInLimiter(),
+		clock: config.Clock, sessions: sessions, signIns: signinlimit.New(),
 		interfaces: netaddr.Interfaces, watchers: map[string]context.CancelFunc{},
 		streamWriteTimeout: streamWriteTimeout,
 	}
@@ -288,6 +293,15 @@ func newHub(config Config, storage *Storage, client *http.Client) (*Hub, error) 
 	if config.Dispatch != nil {
 		st.onChange(h.sightings.see)
 	}
+	// Only a signed-in browser names the address, so it may be this
+	// machine's; never the link's.
+	orgReport, err := orgreport.New(orgreport.Config{
+		DB: db, Day: h.orgDay, Client: instancePolicy(true).Client(http.ProxyFromEnvironment, 15*time.Second), Logger: config.Logger, Clock: config.Clock,
+	})
+	if err != nil {
+		return nil, err
+	}
+	h.orgReport = orgReport
 	h.push = newPusher(devices, pushClient, config.PushServiceHosts, config.Clock, config.Logger, h.needingYou, h.groupsNow)
 	return h, nil
 }

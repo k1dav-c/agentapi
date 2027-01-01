@@ -107,7 +107,7 @@ func (p PushPrefs) follows(i Instance, groups map[string]bool) bool {
 // (follows).
 func (p PushPrefs) wants(payload pushPayload, i *Instance, now time.Time, groups map[string]bool) bool {
 	switch payload.Kind {
-	case pushTest:
+	case pushTest, pushSignedOut:
 		return true
 	case pushFinished:
 		if !p.Finished {

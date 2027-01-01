@@ -76,7 +76,7 @@ flowchart TB
 
 | 範圍 | 套件 |
 | --- | --- |
-| CLI | [`cmd/`](../cmd/)：`server`、`list`、`hub`、`host`、`account`、`restart`、`update` |
+| CLI | [`cmd/`](../cmd/)：`server`、`list`、`hub`、`host`、`account`、`restart`、`update`、`stats` |
 | 伺服器與 HTTP | [`lib/httpapi`](../lib/httpapi/)（路由、佇列、模組）、[`lib/httpmw`](../lib/httpmw/)（server 和 hub 共用的部分：Host 與來源檢查、壓縮、內嵌的聊天介面和它的 CSP） |
 | 對話狀態 | [`lib/convstate`](../lib/convstate/)（emitter）、[`lib/conversation`](../lib/conversation/)、[`lib/transcript`](../lib/transcript/)、[`lib/agentstate`](../lib/agentstate/)（native agent 回報的值；末端套件） |
 | Agent | [`lib/native`](../lib/native/) 和每個 adapter 各一個套件（`claude`、`codex`、`pi`、`agy`、`demo`），以及 [`agentio`](../lib/native/agentio/)、[`jsonrpc`](../lib/native/jsonrpc/)、[`procutil`](../lib/native/procutil/)、[`nativetest`](../lib/native/nativetest/) |
@@ -85,7 +85,8 @@ flowchart TB
 | 持久保存 | [`lib/statedb`](../lib/statedb/)（對話）、[`lib/hubdb`](../lib/hubdb/)（hub）、[`lib/writeretry`](../lib/writeretry/)、[`lib/atomicfile`](../lib/atomicfile/)、[`lib/filelock`](../lib/filelock/) |
 | 工作目錄 | [`lib/workspacefs`](../lib/workspacefs/)、[`lib/gitdraft`](../lib/gitdraft/)、[`lib/gitrepos`](../lib/gitrepos/)、[`lib/htmlpreview`](../lib/htmlpreview/)、[`lib/shellterm`](../lib/shellterm/) |
 | Webhook 與介面約定 | [`lib/webhook`](../lib/webhook/)、[`lib/instanceapi`](../lib/instanceapi/)（實例 ↔ hub）、[`lib/hostapi`](../lib/hostapi/)（launcher ↔ hub）、[`lib/handoff`](../lib/handoff/)、[`lib/insights`](../lib/insights/)（使用情形的事件清單和計數；leaf 套件） |
-| Hub | [`lib/hub`](../lib/hub/) 與 [`activity`](../lib/hub/activity/)、[`usage`](../lib/hub/usage/)、[`limits`](../lib/hub/limits/)、[`fleetdrift`](../lib/hub/fleetdrift/)、[`insights`](../lib/hub/insights/)、[`tasks`](../lib/hub/tasks/)、[`repos`](../lib/hub/repos/)、[`providers`](../lib/hub/providers/)、[`logins`](../lib/hub/logins/)、[`machinekeys`](../lib/hub/machinekeys/)，[`lib/dispatch`](../lib/dispatch/)、[`lib/github`](../lib/github/)、[`lib/webpush`](../lib/webpush/)、[`lib/jsonapi`](../lib/jsonapi/)、[`lib/sse`](../lib/sse/)、[`lib/netguard`](../lib/netguard/)、[`lib/netaddr`](../lib/netaddr/) |
+| Hub | [`lib/hub`](../lib/hub/) 與 [`activity`](../lib/hub/activity/)、[`usage`](../lib/hub/usage/)、[`limits`](../lib/hub/limits/)、[`fleetdrift`](../lib/hub/fleetdrift/)、[`insights`](../lib/hub/insights/)、[`tasks`](../lib/hub/tasks/)、[`repos`](../lib/hub/repos/)、[`providers`](../lib/hub/providers/)、[`logins`](../lib/hub/logins/)、[`orgreport`](../lib/hub/orgreport/)、[`machinekeys`](../lib/hub/machinekeys/)，[`lib/dispatch`](../lib/dispatch/)、[`lib/github`](../lib/github/)、[`lib/webpush`](../lib/webpush/)、[`lib/jsonapi`](../lib/jsonapi/)、[`lib/sse`](../lib/sse/)、[`lib/netguard`](../lib/netguard/)、[`lib/netaddr`](../lib/netaddr/) |
+| 統計 | [`lib/orgstats`](../lib/orgstats/)（hub 向組織回報的內容）和 [`collector`](../lib/orgstats/collector/)（`agentapi stats serve`）、[`lib/signinlimit`](../lib/signinlimit/)（和 hub 共用的登入次數限制） |
 | Launcher | [`lib/host`](../lib/host/) |
 | 主機 | [`lib/userconfig`](../lib/userconfig/)、[`lib/registry`](../lib/registry/)、[`lib/selfupdate`](../lib/selfupdate/)、[`lib/logctx`](../lib/logctx/)、[`lib/util`](../lib/util/) |
 | 內部 | [`internal/version`](../internal/version/)、[`internal/protorecord`](../internal/protorecord/)（錄製的協定 fixture）、[`internal/docscheck`](../internal/docscheck/)、[`internal/changelog`](../internal/changelog/) |
@@ -102,6 +103,8 @@ flowchart TB
 - `cmd/hub`、`lib/hub` → `lib/instanceapi`、`lib/httpmw`：hub 不會連伺服器一起建置。
 - `lib/hub` → `lib/dispatch` → `lib/hostapi`、`lib/github`、`lib/jsonapi`：hub 不會連 launcher
   一起建置。
+- `cmd/stats` → `lib/orgstats/collector` → `lib/orgstats` → `lib/insights`，以及 `lib/hub/orgreport` →
+  `lib/orgstats`：收集服務和 hub 只共用回報的格式。
 - `cmd/mcp` → `lib/hubmcp` → `lib/instanceapi`：hub 的用戶端，不 import hub 也不 import 伺服器。
 - `cmd/host` → `lib/host` → `lib/hostapi`、`lib/instanceapi`、`lib/jsonapi`，以及為了主機用量的
   `lib/sessions` 和 `lib/accounts`：launcher 不會連伺服器或 hub 一起建置。
@@ -457,6 +460,8 @@ API 把快照複製回去。實例的 `--state-db` 沒有備份：它只存一�
   （`insights_days`，schema 7），含時間長度的總和與分桶，保留 90 天，另記錄是否開啟（meta 列
   `insights_enabled`）。實例只在記憶體裡保留自己的計數，最多 2,000 個鍵，直到下一個 `insights.batch`
   （每 5 分鐘）和停止時（最多等一秒）；當掉會失去還沒送出的部分，沒有 hub 的實例什麼都不保留。
+- 向組織的回報（[`lib/hub/orgreport`](../lib/hub/orgreport/)）保留回報的位址、連結裡的金鑰和最後送出的日期（文件 `org_report`）。
+  每天的數字在送出時由用量紀錄、任務卡片和使用情形算出，不另外保存。
 - 任務卡片（[`lib/hub/tasks`](../lib/hub/tasks/)）保留每個任務的訊息、回覆、花費和評價（`task_cards`），
   以及發生過的事（`task_events`，兩者都是 schema 8），直到使用者刪除。卡片的 ID 由實例、任務的開始時間和訊息
   算出，重送的任務還是同一張卡片；已結束的不會變回執行中，已刪除的也不會復原。是否保留記錄在 meta 列

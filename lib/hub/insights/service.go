@@ -324,18 +324,9 @@ func (in *Insights) Summary(rangeName string, now time.Time) InsightsBody {
 	slices.SortFunc(body.Features, func(x, y InsightsFeature) int {
 		return cmp.Or(cmp.Compare(y.Count, x.Count), strings.Compare(x.Name, y.Name), strings.Compare(string(x.Surface), string(y.Surface)))
 	})
-	for _, d := range insights.Vocabulary {
-		switch d.Name {
-		case "dialog.open", "dialog.end", "error.shown":
-			continue
-		}
-		for _, s := range d.Surfaces {
-			if s == insights.SurfaceInstance {
-				continue
-			}
-			if _, used := features[featureKey{d.Name, s}]; !used {
-				body.Unused = append(body.Unused, InsightsUnused{Name: d.Name, Surface: s})
-			}
+	for _, f := range insights.Features() {
+		if _, used := features[featureKey{f.Name, f.Surface}]; !used {
+			body.Unused = append(body.Unused, InsightsUnused{Name: f.Name, Surface: f.Surface})
 		}
 	}
 	for _, f := range funnels {

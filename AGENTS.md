@@ -78,7 +78,7 @@ Each package links to its `doc.go`.
 
 | Package | Role |
 | --- | --- |
-| [`cmd`](cmd/doc.go) | The cobra commands: `server`, `account`, `list`, `hub`, `host`, `mcp`, `restart`, `update` |
+| [`cmd`](cmd/doc.go) | The cobra commands: `server`, `account`, `list`, `hub`, `host`, `mcp`, `restart`, `stats`, `update` |
 | [`lib/httpapi`](lib/httpapi/doc.go) | The server's HTTP API: routes, the conversation core, the queue, feature modules |
 | [`lib/httpmw`](lib/httpmw/doc.go) | What the server and the hub share: Host and origin checks, gzip, the embedded chat and its CSP |
 | [`lib/convstate`](lib/convstate/doc.go) | The conversation state clients read: the event emitter, tasks, window, summary |
@@ -109,8 +109,10 @@ Each package links to its `doc.go`.
 | [`lib/htmlpreview`](lib/htmlpreview/doc.go) | An HTML file as a self-contained page, for the preview |
 | [`lib/handoff`](lib/handoff/doc.go) | The human reply protocol's types |
 | [`lib/instanceapi`](lib/instanceapi/doc.go) | The instance ↔ hub contract: summary, webhook envelope and signature, agent types |
-| [`lib/hub`](lib/hub/doc.go) | `agentapi hub serve`, with the subpackages `activity`, `usage`, `limits`, `fleetdrift`, `insights`, `tasks`, `repos`, `providers`, `logins` and `machinekeys` |
+| [`lib/hub`](lib/hub/doc.go) | `agentapi hub serve`, with the subpackages `activity`, `usage`, `limits`, `fleetdrift`, `insights`, `tasks`, `repos`, `providers`, `logins`, `orgreport` and `machinekeys` |
 | [`lib/insights`](lib/insights/doc.go) | The insights' vocabulary (feature use and friction, no user, no text) and their counting |
+| [`lib/orgstats`](lib/orgstats/doc.go) | What a hub reports to its person's organization, and `collector`, `agentapi stats serve` |
+| [`lib/signinlimit`](lib/signinlimit/doc.go) | The limit on wrong tokens, for the hub and the collector |
 | [`lib/hubmcp`](lib/hubmcp/doc.go) | `agentapi mcp`: the MCP server an agent looks earlier tasks up through |
 | [`lib/hubdb`](lib/hubdb/doc.go) | The hub's SQLite database |
 | [`lib/dispatch`](lib/dispatch/doc.go) | The hub's GitHub issue dispatch |
@@ -216,7 +218,7 @@ you add a value, update every switch and map literal over its type.
   placeholder that gets replaced at runtime
 - User docs: `README.md` is the overview and indexes the guides in `docs/` (`setup.md`,
   `chat-ui.md`, `agents.md`, `providers.md`, `api.md`, `security.md`, `cli.md`, `hub.md`,
-  `architecture.md`). The Resource usage tables in `docs/cli.md` come from
+  `stats.md`, `architecture.md`). The Resource usage tables in `docs/cli.md` come from
   `bun scripts/measure-resources.mjs` (Linux; `native-demo` unless `--agents` names real agents).
   Each page has a `.zh-TW.md` twin that mirrors it section by section in Taiwan terms: change both
   together, and keep headings, which other pages link to by anchor. `go test ./internal/docscheck`

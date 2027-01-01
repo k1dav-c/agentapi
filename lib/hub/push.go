@@ -35,6 +35,11 @@ import (
 const (
 	// pushTimeout bounds a push service's answer.
 	pushTimeout = 30 * time.Second
+	// endedInterval is how often the hub looks for devices whose session
+	// ended, and maxEndedAge how long after it still tells them: a hub that
+	// was off for longer has no news.
+	endedInterval = time.Minute
+	maxEndedAge   = 24 * time.Hour
 	// pushSubject is how a push service may reach whoever sends (VAPID's
 	// sub): the project.
 	pushSubject = "https://github.com/k1dav-c/agentapi"
@@ -46,8 +51,10 @@ type pushKind string
 const (
 	pushNeedsYou pushKind = "needs-you"
 	pushFinished pushKind = "finished"
-	pushIssue    pushKind = "issue"
-	pushTest     pushKind = "test"
+	// pushSignedOut is the last push of a device whose session ended.
+	pushSignedOut pushKind = "signed-out"
+	pushIssue     pushKind = "issue"
+	pushTest      pushKind = "test"
 )
 
 // pushPayload is what the service worker gets, encrypted to the browser.
@@ -138,6 +145,25 @@ func (p *pusher) sendAll(ctx context.Context, payload pushPayload, i *Instance) 
 		wg.Go(func() {
 			err := p.send(ctx, sub, payload, urgency)
 			if err != nil && !errors.Is(err, webpush.ErrGone) {
+				p.logger.Warn("Couldn't push a notification", "push_service", pushService(sub.Endpoint), "error", err)
+			}
+		})
+	}
+	wg.Wait()
+}
+
+// sendEnded tells the devices whose session ended by now that they get no
+// more pushes, which their page, closed, can't say
+// (pushStore.takeEnded, which forgets them).
+func (p *pusher) sendEnded(ctx context.Context, now time.Time) {
+	var wg sync.WaitGroup
+	for _, sub := range p.devices.takeEnded(now) {
+		payload := pushPayload{
+			Kind: pushSignedOut, Tag: "agentapi-hub-signed-out",
+			Title: "Sign in to the hub again", Body: "This device was signed out, so it gets no more notifications until you do.",
+		}
+		wg.Go(func() {
+			if err := p.send(ctx, sub, payload, webpush.UrgencyNormal); err != nil && !errors.Is(err, webpush.ErrGone) {
 				p.logger.Warn("Couldn't push a notification", "push_service", pushService(sub.Endpoint), "error", err)
 			}
 		})

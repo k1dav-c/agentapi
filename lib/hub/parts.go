@@ -47,8 +47,10 @@ func (h *Hub) parts() []part {
 		{name: "repos", mount: func(r chi.Router) { h.repos.Mount(r, h.machineOf) }, close: h.repos.Close},
 		{name: "providers", run: h.providers.Run, mount: h.providers.Mount},
 		{name: "logins", mount: h.logins.Mount},
+		{name: "orgReport", run: h.orgReport.Run, mount: h.orgReport.Mount},
 		{name: "machines", mount: h.mountMachines, close: h.machines.Close},
 		{name: "push", run: h.notifyPush, mount: h.mountPush, close: h.push.devices.close},
+		{name: "push sessions", run: h.notifyEnded},
 	}
 	if h.backups != nil {
 		parts = append(parts, part{name: "backups", run: h.backups.Run})

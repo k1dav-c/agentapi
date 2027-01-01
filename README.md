@@ -87,6 +87,8 @@ has the complete commit history.
 - [Issue dispatch](docs/hub.md#issues) uses the hub's GitHub App to list open issues and assign one
   to Claude Code, Codex, Pi or Antigravity CLI. A [launcher](docs/cli.md#agentapi-host) starts its worktree and agent;
   the agent pushes a branch and opens a PR, reviews return to it, and the hub tracks each job's runs.
+- An organization can [collect how its people use Tendyard](docs/stats.md), in numbers only, from those who
+  turn it on in their own hub.
 - Maintain instances with checksum-verified [updates](docs/cli.md#agentapi-update) and
   [restarts in place](docs/cli.md#agentapi-restart). Opted-in machines also accept
   [updates through the API](docs/api.md#updating-through-the-api), including from the hub, and
@@ -283,9 +285,10 @@ terminal programs aren't supported.
   API and the endpoint reference.
 - [Security](docs/security.md): the API token, the bind address, allowed hosts and origins, and what
   an API client can do.
-- [CLI reference](docs/cli.md): `agentapi server`, `update`, `restart`, `list`, `account`, `hub` and `host`,
-  and resource usage.
+- [CLI reference](docs/cli.md): `agentapi server`, `update`, `restart`, `list`, `account`, `hub`, `host`
+  and `stats`, and resource usage.
 - [The hub](docs/hub.md): many Tendyard instances on one page, and GitHub issues handed to agents.
+- [An organization's statistics](docs/stats.md): the collector, adding people, and what a hub reports.
 - [Architecture](docs/architecture.md): packages, the data flow, persistence and the security
   model.
 

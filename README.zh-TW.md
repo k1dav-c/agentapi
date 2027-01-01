@@ -75,6 +75,7 @@ Tendyard 在 [`k1dav-c/agentapi`](https://github.com/k1dav-c/agentapi) 開發；
 - [Issue 派工](docs/hub.zh-TW.md#issues)透過 hub 的 GitHub App 列出 open issue，交給 Claude Code、
   Codex、Pi 或 Antigravity CLI。[Launcher](docs/cli.zh-TW.md#agentapi-host) 建立 worktree 並啟動 agent；agent 推送分支與
   開 PR，review 回到同一個 agent，hub 追蹤各 job 的 run。
+- 組織可以[了解大家怎麼使用 Tendyard](docs/stats.zh-TW.md)：只收數字，而且只來自在自己的 hub 開啟回報的人。
 - 透過比對 checksum 的[更新](docs/cli.zh-TW.md#agentapi-update)與[原地重新啟動](docs/cli.zh-TW.md#agentapi-restart)
   維護實例。允許更新的主機也能[透過 API 更新](docs/api.zh-TW.md#透過-api-更新)，包括由 hub 發起，
   也能[更新 agent 的 CLI](docs/agents.zh-TW.md#更新-agent-cli)，對話不會中斷。
@@ -251,9 +252,10 @@ agentapi server -- agy --sandbox
   以及各供應商的用量。
 - [HTTP API](docs/api.zh-TW.md)：對話 API、監看多個實例、webhook、人工回覆 API 與端點參考。
 - [安全性](docs/security.zh-TW.md)：API token、監聽位址、允許的主機與來源，以及 API 用戶端能做什麼。
-- [CLI 參考](docs/cli.zh-TW.md)：`agentapi server`、`update`、`restart`、`list`、`account`、`hub`、`host`，
+- [CLI 參考](docs/cli.zh-TW.md)：`agentapi server`、`update`、`restart`、`list`、`account`、`hub`、`host`、`stats`，
   以及資源用量。
 - [Hub](docs/hub.zh-TW.md)：在一個頁面監看多個實例，並把 GitHub issue 交給 agent。
+- [組織的使用統計](docs/stats.zh-TW.md)：收集服務、加入人員，以及 hub 回報的內容。
 - [架構](docs/architecture.zh-TW.md)：套件、資料流、持久保存與安全模型。
 
 <a id="架構"></a>

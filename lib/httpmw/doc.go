@@ -13,7 +13,9 @@
 //
 // [FileServerWithIndexFallback] serves the chat embedded from chat/ (`make
 // embed` copies the build there), with the build's base-path placeholder
-// and version replaced at startup. Every answer carries a
+// and version replaced at startup. A path it doesn't have is the chat's 404
+// page, but a build's file (_next/) is a plain 404: a page left open over
+// an update asks for the last build's. Every answer carries a
 // Content-Security-Policy (csp.go): each page's lists the hashes of its
 // inline scripts, worked out from the pages as served, and frame-ancestors
 // comes from --allowed-origins. The HTML preview's frame,

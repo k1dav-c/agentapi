@@ -259,6 +259,7 @@ export default function MessageInput({
                       const now = new Date();
                       handleFilesAdded(files.map((file) => new File([file], pastedFileName(file.name, file.type, now), {type: file.type})));
                     }}
+                    data-draft-kept
                     aria-label="Task message"
                     placeholder={composerPlaceholder({phone, serverStatus, waitingFor, steerable})}
                     className={cn(

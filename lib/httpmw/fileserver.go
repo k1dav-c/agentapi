@@ -142,6 +142,16 @@ func chatFileServer(subFS fs.FS, chatBasePath string, allowedOrigins []string) h
 
 		// If file doesn't exist, serve 404.html for any path
 		if os.IsNotExist(err) {
+			// Not for a build's file: a page of an earlier build asks for
+			// one this build doesn't have, and would run the 404 page as a
+			// script. Told it is missing, the page reloads
+			// (chat/src/lib/load-part.ts).
+			if strings.HasPrefix(trimmedPath, "_next/") {
+				w.Header().Set("Content-Security-Policy", policies.of(trimmedPath))
+				w.Header().Set("Cache-Control", "no-store")
+				http.Error(w, "This build of the chat has no such file.", http.StatusNotFound)
+				return
+			}
 			r2 := new(http.Request)
 			*r2 = *r
 			r2.URL.Path = "/404.html"

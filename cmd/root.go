@@ -11,6 +11,7 @@ import (
 	"github.com/coder/agentapi/cmd/mcp"
 	"github.com/coder/agentapi/cmd/restart"
 	"github.com/coder/agentapi/cmd/server"
+	"github.com/coder/agentapi/cmd/stats"
 	"github.com/coder/agentapi/cmd/update"
 	"github.com/coder/agentapi/internal/version"
 	"github.com/spf13/cobra"
@@ -42,4 +43,5 @@ func init() {
 	rootCmd.AddCommand(host.HostCmd())
 	rootCmd.AddCommand(account.Cmd())
 	rootCmd.AddCommand(mcp.Cmd())
+	rootCmd.AddCommand(stats.Cmd())
 }

@@ -20,11 +20,14 @@ import {CacheNotice} from "./cache-notice";
 import {Lineage} from "./lineage";
 import {BackgroundAlerts} from "./background-alerts";
 import {SeenMarker} from "./seen-marker";
+import {loadPart} from "@/lib/load-part";
 
 // The Explorer (task index, agent settings) isn't needed for the first
 // paint, so it loads right after, keeping the initial bundle small.
 // The placeholder matches its trigger button.
-const Explorer = dynamic(() => import("./explorer").then((module) => module.Explorer), {
+// Without it the chat still works.
+const ExplorerMissing = () => null;
+const Explorer = dynamic(() => loadPart(() => import("./explorer").then((module) => module.Explorer)).catch(() => ExplorerMissing), {
   ssr: false,
   loading: () => (
     <span aria-hidden="true" className="grid size-8 place-items-center rounded-full text-muted-foreground">

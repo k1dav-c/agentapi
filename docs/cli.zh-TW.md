@@ -251,6 +251,15 @@ hub 沒收下就停止；hub 還沒啟動時，可以用 `--no-check` 略過。�
 `allow-update: true`，Tendyard 重新啟動後，hub 就能[透過 API 更新它們](api.zh-TW.md#透過-api-更新)；`leave` 會保留這個設定。`rotate` 以舊金鑰簽章，替主機換一把新金鑰，舊的立刻失效，並像 `join` 一樣
 套用；`status` 會說明主機是用自己的金鑰還是共用 secret 簽章。
 
+## `agentapi stats`
+
+```bash
+agentapi stats serve --organization "Acme" --token "$STATS_TOKEN"
+```
+
+`serve` 執行組織的收集服務：接收有開啟回報的 hub 每天送來的數字，並顯示每個人怎麼使用 Tendyard。旗標、收集的內容和加入人員的方式，請見
+[組織的使用統計](stats.zh-TW.md)。
+
 ## `agentapi mcp`
 
 由 agent 啟動、走 stdin 和 stdout 的 MCP server，讓它在主機加入的 hub 上，查詢所有主機的 agent 做過什麼、哪個 agent 有某個 git repo：

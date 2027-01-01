@@ -2,6 +2,7 @@
 // the zoom and canvas sizes of its pages.
 
 import type * as PDFJS from "pdfjs-dist";
+import {loadPart} from "./load-part";
 
 export type PDFJSModule = typeof PDFJS;
 
@@ -13,7 +14,7 @@ let loading: Promise<PDFJSModule> | null = null;
 // origin, as the chat's Content-Security-Policy (worker-src 'self')
 // allows.
 export function loadPDFJS(): Promise<PDFJSModule> {
-  loading ??= import("pdfjs-dist").then(
+  loading ??= loadPart(() => import("pdfjs-dist")).then(
     (pdfjs) => {
       if (!pdfjs.GlobalWorkerOptions.workerPort) {
         pdfjs.GlobalWorkerOptions.workerPort = new Worker(new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url), {type: "module"});

@@ -16,6 +16,7 @@ import {getErrorMessage} from "@/lib/error-utils";
 import {ApiError} from "@/lib/http";
 import {browserTimeZone} from "@/lib/hub-activity";
 import {fetchWrapped, WRAPPED_COLORS, wrappedFileName, type Wrapped} from "@/lib/hub-wrapped";
+import {loadPart} from "@/lib/load-part";
 import {cn} from "@/lib/utils";
 import {WRAPPED_HEIGHT, WRAPPED_WIDTH, WrappedCard} from "./wrapped-card";
 import {useHubFunnel} from "./use-funnel";
@@ -34,7 +35,7 @@ async function readWrapped(root: string, year: number): Promise<Wrapped> {
 
 // drawPNG draws the card at twice its size, with the page's fonts in it.
 export async function drawPNG(node: HTMLElement): Promise<Blob> {
-  const {toBlob} = await import("html-to-image");
+  const {toBlob} = await loadPart(() => import("html-to-image"));
   const blob = await toBlob(node, {
     pixelRatio: 2,
     backgroundColor: WRAPPED_COLORS.ground,

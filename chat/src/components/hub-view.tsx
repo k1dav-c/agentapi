@@ -44,16 +44,18 @@ import {useHubAlerts} from "./hub/use-hub-alerts";
 import {getErrorMessage} from "@/lib/error-utils";
 import {insightsAgent, noteToastError} from "@/lib/hub-insights";
 import {startInsights, track} from "@/lib/insights";
+import {loadPart} from "@/lib/load-part";
+import {dialogPart, viewPart} from "./lazy-part";
 import {ErrorToastInsights} from "./hub/error-insights";
 
 // Issues, Tasks and the settings aren't needed for the list's first paint, so
 // they load after it, keeping the page's first load small: the settings (a
 // closed dialog until asked for) right after, and Issues when it opens or
 // in the background soon after, so it opens without waiting.
-const loadIssues = () => import("./hub/issues/issues-view").then((module) => module.IssuesView);
-const IssuesView = dynamic(loadIssues, {ssr: false});
-const TasksView = dynamic(() => import("./hub/tasks/tasks-view").then((module) => module.TasksView), {ssr: false});
-const HubSettings = dynamic(() => import("./hub/settings").then((module) => module.HubSettings), {ssr: false});
+const loadIssues = () => loadPart(() => import("./hub/issues/issues-view").then((module) => module.IssuesView));
+const IssuesView = dynamic(viewPart(loadIssues), {ssr: false});
+const TasksView = dynamic(viewPart(() => import("./hub/tasks/tasks-view").then((module) => module.TasksView)), {ssr: false});
+const HubSettings = dynamic(dialogPart(() => import("./hub/settings").then((module) => module.HubSettings), (props) => props.section !== null), {ssr: false});
 
 // HubView is the hub's page: sign in, the instances in a sidebar (what
 // needs you first), and on the right the hub's pages, the Inbox first, or

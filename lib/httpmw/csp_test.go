@@ -82,6 +82,25 @@ two()
 	assert.Contains(t, preview, "'unsafe-inline'")
 }
 
+// A page of an earlier build asks for that build's files: they are
+// missing, not the 404 page as a script.
+func TestMissingBuildFile(t *testing.T) {
+	t.Parallel()
+	handler := chatFileServer(fstest.MapFS{
+		"index.html":                 {Data: []byte(`<p>chat</p>`)},
+		"404.html":                   {Data: []byte(`<p>missing</p>`)},
+		"_next/static/chunks/new.js": {Data: []byte(`a()`)},
+	}, "/chat", nil)
+	gone := get(t, handler, "/_next/static/chunks/old.js")
+	assert.Equal(t, http.StatusNotFound, gone.StatusCode)
+	assert.Equal(t, "no-store", gone.Header.Get("Cache-Control"))
+	assert.Contains(t, gone.Header.Get("Content-Type"), "text/plain")
+	assert.NotEmpty(t, gone.Header.Get("Content-Security-Policy"))
+	kept := get(t, handler, "/_next/static/chunks/new.js")
+	assert.Equal(t, http.StatusOK, kept.StatusCode)
+	assert.Contains(t, kept.Header.Get("Cache-Control"), "immutable")
+}
+
 func TestFrameAncestors(t *testing.T) {
 	t.Parallel()
 	assert.Equal(t, "'self'", frameAncestors(nil))

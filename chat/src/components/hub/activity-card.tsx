@@ -29,11 +29,16 @@ import {useHubSetting} from "@/lib/hub-settings";
 import {cn} from "@/lib/utils";
 import {useLiveRefresh} from "./live";
 import {FoldHeading, type Fold} from "./overview-cards";
+import {dialogPart} from "../lazy-part";
 import {ApiError} from "@/lib/http";
 
 // The year in review loads when first opened, with its card and the
 // drawing of its picture, so neither adds to the hub's first load.
-const WrappedDialog = lazy(() => import("./wrapped-dialog").then((module) => ({default: module.WrappedDialog})));
+const loadWrapped = dialogPart(
+  () => import("./wrapped-dialog").then((module) => module.WrappedDialog),
+  (props) => props.open,
+);
+const WrappedDialog = lazy(() => loadWrapped().then((component) => ({default: component})));
 
 // How often the card reads the activity again from a hub before 6.2, which
 // doesn't say when it changes.

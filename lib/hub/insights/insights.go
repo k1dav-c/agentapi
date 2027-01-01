@@ -265,6 +265,20 @@ func (in *Insights) rowsSince(from string) []insights.Row {
 	return rows
 }
 
+// OfDay is a copy of the UTC day's rows.
+func (in *Insights) OfDay(day string) []insights.Row {
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	var rows []insights.Row
+	for k, f := range in.rows {
+		if k.Day == day {
+			rows = append(rows, insights.RowOf(k, *f))
+		}
+	}
+	insights.SortRows(rows)
+	return rows
+}
+
 func formatBuckets(buckets []int64) string {
 	if len(buckets) == 0 {
 		return ""

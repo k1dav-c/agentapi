@@ -5,6 +5,7 @@ views show real work on github.com. They support the [chat UI guide](../chat-ui.
 
 - **Chat and instance monitoring:** `capture-docs.mjs` runs the real server with demo agents.
 - **Issue dispatch and settings:** `capture-dispatch.mjs` combines real pages with fixed test data.
+- **Organization statistics:** `capture-stats.mjs` runs a real collector with made-up people.
 - **GitHub results:** the public demo repository supplies the issue, review and merged-PR views.
 
 Chromium captured the views from Tendyard 6.1.0, built from source with `make build VERSION=6.1.0`
@@ -188,6 +189,8 @@ device scale factor of 1.
 | [hub-settings-machines.png](hub-settings-machines.png) | Hub settings at its Machines tab: that the hub still accepts its shared secret, which one machine uses; two machines with keys of their own, one of which reported its usage, one on the shared secret and one revoked, each with Join code and Revoke…, and New join code |
 | [hub-settings-github.png](hub-settings-github.png) | Hub settings at its GitHub tab: the hub's GitHub App, the accounts it is installed on with their repositories, and Choose repositories, App settings on GitHub, Reconnect and Disconnect |
 | [hub-settings-insights.png](hub-settings-insights.png) | Hub settings at its Insights tab: what the insights keep, what they never keep and where, with the Keep insights switch on |
+| [hub-settings-organization.png](hub-settings-organization.png) | Hub settings at its Organization tab, a link looked up: who would get the numbers and under which name, what is sent and what never is, and yesterday's numbers as they would be sent |
+| [stats.png](stats.png) | The collector's page over 30 days: the totals, the cost each day and the features by how many people used them |
 | [hub-settings-accounts.png](hub-settings-accounts.png) | Hub settings at its Accounts tab: a Claude Code login token two machines took and a Codex one, with when they expire |
 | [hub-settings-tasks.png](hub-settings-tasks.png) | Hub settings at its Tasks tab: what a task card keeps, where, what deleting one leaves, with the Keep task cards switch on and Let agents look tasks up off |
 | [hub-tasks.png](hub-tasks.png) | The hub's Tasks page: a card for each task of the last days with its reply, agent, machine, time and review, and one open beside the list with its reply, cost and what happened to it |
@@ -321,7 +324,16 @@ scenes.
    node scripts/capture-dispatch.mjs
    ```
 
-5. Record the overview video after the screenshots it shows. It needs ffmpeg with libx264 (set
+5. Run the third script for the [organization's statistics](../stats.md) and the settings' Organization
+   tab. It needs two free ports (3410 and 3411 unless you set `AGENTAPI_STATS_PORT` to the first of
+   two others), and takes a few seconds. Its people and their four weeks of numbers are made up, sent as
+   hubs send them; the Organization tab shows a fixed answer to the link:
+
+   ```bash
+   node scripts/capture-stats.mjs
+   ```
+
+6. Record the overview video after the screenshots it shows. It needs ffmpeg with libx264 (set
    `FFMPEG` to its path if it isn't on `PATH`), a font with Traditional Chinese (the slides ask for
    Noto Sans TC), and eleven free ports (3330 to 3340 unless you set `AGENTAPI_VIDEO_PORT` to the
    first of eleven others). It takes about two minutes; `AGENTAPI_VIDEO_KEEP=1` keeps the recorded

@@ -21,6 +21,7 @@ import (
 	"github.com/coder/agentapi/lib/hublogin"
 	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/provider"
+	"github.com/coder/agentapi/lib/signinlimit"
 )
 
 // authorize's rules: cookie first, a wrong bearer token counted, a right
@@ -54,7 +55,7 @@ func TestAuthorizeRules(t *testing.T) {
 		ok, ended, answered := h.authorize(rec, req, other)
 		return result{ok: ok, session: ended != nil, answered: answered, status: rec.Code}
 	}
-	failures := func() int { return len(h.signIns.failures[client]) }
+	failures := func() int { return h.signIns.Failures(client) }
 
 	assert.Equal(t, result{status: http.StatusOK}, call(h, "", nil), "no bearer token")
 	assert.Equal(t, result{ok: true, session: true, status: http.StatusOK}, call(h, "wrong", cookie), "the cookie decides")
@@ -64,7 +65,7 @@ func TestAuthorizeRules(t *testing.T) {
 	assert.Equal(t, result{status: http.StatusOK}, call(h, "other", nil), "alsoRight's token doesn't sign in")
 	assert.Equal(t, result{ok: true, status: http.StatusOK}, call(h, "t", nil))
 	assert.Equal(t, 1, failures(), "right ones neither count nor clear")
-	for range signInMaxFailures - 1 {
+	for range signinlimit.MaxFailures - 1 {
 		call(h, "wrong", nil)
 	}
 	refused := call(h, "t", nil)
@@ -73,10 +74,10 @@ func TestAuthorizeRules(t *testing.T) {
 
 	open, err := New(Config{NoToken: true, Secret: "s", Clock: clock})
 	require.NoError(t, err)
-	for range 2 * signInMaxFailures {
+	for range 2 * signinlimit.MaxFailures {
 		assert.Equal(t, result{ok: true, status: http.StatusOK}, call(open, "wrong", nil))
 	}
-	assert.Empty(t, open.signIns.failures, "a hub without a token counts nothing")
+	assert.Zero(t, open.signIns.Failures(client), "a hub without a token counts nothing")
 }
 
 // notBearerRoutes are the routes that don't take a bearer token: signed
@@ -135,13 +136,13 @@ func TestEveryBearerRouteCountsWrongTokens(t *testing.T) {
 			return rec
 		}
 		path := params.ReplaceAllString(route, "x")
-		for i := range signInMaxFailures {
+		for i := range signinlimit.MaxFailures {
 			// 401, or GET /api/session's {"authenticated": false}.
 			assert.NotEqual(t, http.StatusTooManyRequests, send(method, path, "wrong").Code, "%s %s: wrong token %d", method, route, i)
 		}
 		refused := send(method, path, "wrong")
 		assert.Equal(t, http.StatusTooManyRequests, refused.Code, "%s %s: over the limit", method, route)
-		assert.Equal(t, strconv.Itoa(int(signInWindow.Seconds())), refused.Header().Get("Retry-After"), "%s %s", method, route)
+		assert.Equal(t, strconv.Itoa(int(signinlimit.Window.Seconds())), refused.Header().Get("Retry-After"), "%s %s", method, route)
 		assert.Equal(t, http.StatusTooManyRequests, send(http.MethodGet, "/api/session", "t").Code, "%s %s: the same limit as GET /api/session's", method, route)
 		return nil
 	}))

@@ -58,6 +58,36 @@ func TestPushDeviceEndsWithItsSession(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, code)
 }
 
+// A device whose session ended gets one last push that says so, after its
+// quiet hours, and none when that is old news.
+func TestPushTellsASignedOutDevice(t *testing.T) {
+	b := newBrowser(t)
+	clock := quartz.NewMock(t)
+	start := time.Date(2026, 11, 23, 10, 0, 0, 0, time.UTC)
+	clock.Set(start)
+	h, err := New(Config{Token: "t", Secret: "s", Clock: clock, PushClient: b.server.Client()})
+	require.NoError(t, err)
+	add := func(path string, expires time.Time, quiet *quietHours) {
+		_, err := h.push.devices.renew(pushSubscription{Subscription: b.subscription(path), ExpiresAt: expires, PushPrefs: PushPrefs{QuietHours: quiet}}, true)
+		require.NoError(t, err)
+	}
+	add("/now", start, nil)
+	add("/quiet", start, &quietHours{Start: "09:00", End: "11:00", TimeZone: "UTC"})
+	add("/old", start.Add(-maxEndedAge-time.Minute), nil)
+	add("/stays", start.Add(time.Hour*48), nil)
+
+	h.push.sendEnded(t.Context(), start)
+	assert.Equal(t, pushSignedOut, b.next().Kind)
+	b.none()
+	h.push.sendEnded(t.Context(), start.Add(time.Hour))
+	assert.Equal(t, "Sign in to the hub again", b.next().Title)
+	h.push.sendEnded(t.Context(), start.Add(2*time.Hour))
+	b.none()
+	subs := listed(t, h)
+	require.Len(t, subs, 1)
+	assert.Equal(t, b.server.URL+"/stays", subs[0].Endpoint)
+}
+
 // A hub started with another token forgets the devices of the one before.
 func TestPushDevicesEndWithTheHubToken(t *testing.T) {
 	b := newBrowser(t)

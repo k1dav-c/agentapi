@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/coder/agentapi/lib/jsonapi"
+	"github.com/coder/agentapi/lib/signinlimit"
 )
 
 // The browser's session: a cookie with the time it was issued, signed with
@@ -105,7 +106,7 @@ func (h *Hub) cookieSession(r *http.Request) context.Context {
 
 // authorize authenticates r for a route that takes a bearer token, which
 // every such route does through it, so none forgets the limit on wrong
-// tokens (signin_limit.go). ok is whether r is signed in: on a hub without
+// tokens (lib/signinlimit). ok is whether r is signed in: on a hub without
 // a token, with a valid session cookie (ended, the context that ends with
 // its epoch; nil otherwise, as the hub token and a hub without one outlast
 // it), or with the hub token as its bearer token.
@@ -129,17 +130,17 @@ func (h *Hub) authorize(w http.ResponseWriter, r *http.Request, alsoRight func(*
 		return false, nil, false
 	}
 	ok = h.bearerSignedIn(r)
-	client, limited := clientKey(r)
+	client, limited := signinlimit.Client(r)
 	if !limited {
 		return ok, nil, false
 	}
 	now := h.clock.Now()
-	if wait := h.signIns.retryAfter(client, now); wait > 0 {
-		refuseLimited(w, wait)
+	if wait := h.signIns.RetryAfter(client, now); wait > 0 {
+		signinlimit.Refuse(w, wait)
 		return false, nil, true
 	}
 	if !ok && (alsoRight == nil || !alsoRight(r)) {
-		h.signIns.fail(client, now)
+		h.signIns.Fail(client, now)
 	}
 	return ok, nil, false
 }
@@ -218,23 +219,23 @@ func (h *Hub) createSession(w http.ResponseWriter, r *http.Request) {
 		jsonapi.Write(w, http.StatusOK, sessionBody{Authenticated: true})
 		return
 	}
-	client, limited := clientKey(r)
+	client, limited := signinlimit.Client(r)
 	now := h.clock.Now()
 	if limited {
-		if wait := h.signIns.retryAfter(client, now); wait > 0 {
-			refuseLimited(w, wait)
+		if wait := h.signIns.RetryAfter(client, now); wait > 0 {
+			signinlimit.Refuse(w, wait)
 			return
 		}
 	}
 	if !hmac.Equal([]byte(body.Token), []byte(h.config.Token)) {
 		if limited {
-			h.signIns.fail(client, now)
+			h.signIns.Fail(client, now)
 		}
 		jsonapi.WriteStatus(w, http.StatusUnauthorized, "wrong token")
 		return
 	}
 	if limited {
-		h.signIns.reset(client)
+		h.signIns.Reset(client)
 	}
 	epoch, _ := h.sessions.current()
 	http.SetCookie(w, &http.Cookie{

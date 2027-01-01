@@ -301,6 +301,37 @@ func TestPushNeedsYou(t *testing.T) {
 	assert.Equal(t, "The account reached its limit", b.next().Body)
 }
 
+// A request still waiting is pushed again, twice; an answered one isn't,
+// nor is a login.
+func TestPushRemindsOfARequest(t *testing.T) {
+	ctx := context.Background()
+	b := newBrowser(t)
+	h, clock := pushHub(t, b, false)
+	setSummary(h, instanceapi.SummaryBody{Attention: instanceapi.AttentionNone})
+
+	pushAfterDelay(t, clock, func() { setSummary(h, approval("r1", "Which one?")) })
+	assert.Equal(t, "dev needs you", b.next().Title)
+	clock.Advance(15 * time.Minute).MustWait(ctx)
+	again := b.next()
+	assert.Equal(t, pushPayload{Kind: pushNeedsYou, Title: "dev is still waiting for you", Body: "Which one?", ID: "dev:1", Tag: "agentapi-hub-dev:1", Badge: 1}, again)
+	clock.Advance(45 * time.Minute).MustWait(ctx)
+	assert.Equal(t, "dev is still waiting for you", b.next().Title)
+	_, more := clock.Peek()
+	assert.False(t, more, "no third one")
+
+	pushAfterDelay(t, clock, func() { setSummary(h, approval("r2", "And now?")) })
+	assert.Equal(t, "And now?", b.next().Body)
+	setSummary(h, instanceapi.SummaryBody{Attention: instanceapi.AttentionNone})
+	clock.Advance(15 * time.Minute).MustWait(ctx)
+	clock.Advance(45 * time.Minute).MustWait(ctx)
+	b.none()
+
+	pushAfterDelay(t, clock, func() { setSummary(h, instanceapi.SummaryBody{Attention: instanceapi.AttentionLogin}) })
+	assert.Equal(t, "Log in to continue", b.next().Body)
+	_, more = clock.Peek()
+	assert.False(t, more, "a login isn't pushed again")
+}
+
 func TestPushFinished(t *testing.T) {
 	ended := time.Date(2026, 11, 23, 10, 0, 0, 0, time.UTC)
 	running := instanceapi.SummaryBody{Task: &instanceapi.Task{ID: 4, Prompt: "fix the build"}}

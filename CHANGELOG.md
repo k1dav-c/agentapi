@@ -1,5 +1,29 @@
 # Changelog
 
+## Unreleased
+
+### Features
+
+- An organization can see how its people use Tendyard. `agentapi stats serve` runs a collector; each
+  person gets a link from it, pastes it in Hub settings → **Organization**, sees exactly what would be
+  sent, and turns it on. Their hub then reports a day's cost, tokens, work time, task counts and feature
+  counts once the day is over, never a question, an answer, a project, a file, a machine or a key. It is
+  off until they turn it on, and they can stop and erase what was sent. See [An organization's
+  statistics](docs/stats.md).
+- Adding a Codex login in Hub settings → **Accounts** lists the steps, with a link to ChatGPT's page for
+  access tokens, and says what a workspace owner has to allow when that page doesn't open.
+- The hub reminds you of a question, an approval or a plan that nobody answered: it pushes it again 15
+  minutes and an hour after the first push.
+- A device whose sign-in to the hub ran out gets one last push that says so. Its pushes used to stop
+  without a word.
+
+### Bug fixes
+
+- A page left open while its server was updated works again when it needs a part it hasn't loaded: it
+  reloads by itself, once, or asks first when that would lose something you typed. Opening **Tasks** in
+  such a page used to stop it with "Application error", and **Hub settings** did nothing.
+- A part of the page that can't load says so in its place, with **Reload**, instead of stopping the page.
+
 ## v6.11.0
 
 ### Features

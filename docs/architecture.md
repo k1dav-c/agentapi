@@ -78,7 +78,7 @@ database is native → observer → emitter → `Persister`.
 
 | Area | Packages |
 | --- | --- |
-| CLI | [`cmd/`](../cmd/): `server`, `list`, `hub`, `host`, `account`, `restart`, `update` |
+| CLI | [`cmd/`](../cmd/): `server`, `list`, `hub`, `host`, `account`, `restart`, `update`, `stats` |
 | Server and HTTP | [`lib/httpapi`](../lib/httpapi/) (routes, queue, modules), [`lib/httpmw`](../lib/httpmw/) (what the server and the hub share: Host and origin checks, compression, the embedded chat and its CSP) |
 | Conversation state | [`lib/convstate`](../lib/convstate/) (the emitter), [`lib/conversation`](../lib/conversation/), [`lib/transcript`](../lib/transcript/), [`lib/agentstate`](../lib/agentstate/) (the values native agents report; a leaf package) |
 | Agents | [`lib/native`](../lib/native/) and one package per adapter (`claude`, `codex`, `pi`, `agy`, `demo`), with [`agentio`](../lib/native/agentio/), [`jsonrpc`](../lib/native/jsonrpc/), [`procutil`](../lib/native/procutil/) and [`nativetest`](../lib/native/nativetest/) |
@@ -87,7 +87,8 @@ database is native → observer → emitter → `Persister`.
 | Persistence | [`lib/statedb`](../lib/statedb/) (conversations), [`lib/hubdb`](../lib/hubdb/) (the hub), [`lib/writeretry`](../lib/writeretry/), [`lib/atomicfile`](../lib/atomicfile/), [`lib/filelock`](../lib/filelock/) |
 | Workspace | [`lib/workspacefs`](../lib/workspacefs/), [`lib/gitdraft`](../lib/gitdraft/), [`lib/gitrepos`](../lib/gitrepos/), [`lib/htmlpreview`](../lib/htmlpreview/), [`lib/shellterm`](../lib/shellterm/) |
 | Webhooks and contracts | [`lib/webhook`](../lib/webhook/), [`lib/instanceapi`](../lib/instanceapi/) (instance ↔ hub), [`lib/hostapi`](../lib/hostapi/) (launcher ↔ hub), [`lib/handoff`](../lib/handoff/), [`lib/insights`](../lib/insights/) (the insights' vocabulary and counting; a leaf package) |
-| Hub | [`lib/hub`](../lib/hub/) with [`activity`](../lib/hub/activity/), [`usage`](../lib/hub/usage/), [`limits`](../lib/hub/limits/), [`fleetdrift`](../lib/hub/fleetdrift/), [`insights`](../lib/hub/insights/), [`tasks`](../lib/hub/tasks/), [`repos`](../lib/hub/repos/), [`providers`](../lib/hub/providers/), [`logins`](../lib/hub/logins/) and [`machinekeys`](../lib/hub/machinekeys/), [`lib/dispatch`](../lib/dispatch/), [`lib/github`](../lib/github/), [`lib/webpush`](../lib/webpush/), [`lib/jsonapi`](../lib/jsonapi/), [`lib/sse`](../lib/sse/), [`lib/netguard`](../lib/netguard/), [`lib/netaddr`](../lib/netaddr/) |
+| Hub | [`lib/hub`](../lib/hub/) with [`activity`](../lib/hub/activity/), [`usage`](../lib/hub/usage/), [`limits`](../lib/hub/limits/), [`fleetdrift`](../lib/hub/fleetdrift/), [`insights`](../lib/hub/insights/), [`tasks`](../lib/hub/tasks/), [`repos`](../lib/hub/repos/), [`providers`](../lib/hub/providers/), [`logins`](../lib/hub/logins/), [`orgreport`](../lib/hub/orgreport/) and [`machinekeys`](../lib/hub/machinekeys/), [`lib/dispatch`](../lib/dispatch/), [`lib/github`](../lib/github/), [`lib/webpush`](../lib/webpush/), [`lib/jsonapi`](../lib/jsonapi/), [`lib/sse`](../lib/sse/), [`lib/netguard`](../lib/netguard/), [`lib/netaddr`](../lib/netaddr/) |
+| Statistics | [`lib/orgstats`](../lib/orgstats/) (what a hub reports to an organization) and [`collector`](../lib/orgstats/collector/) (`agentapi stats serve`), [`lib/signinlimit`](../lib/signinlimit/) (the sign-in limit it shares with the hub) |
 | Launcher | [`lib/host`](../lib/host/) |
 | Machine | [`lib/userconfig`](../lib/userconfig/), [`lib/registry`](../lib/registry/), [`lib/selfupdate`](../lib/selfupdate/), [`lib/logctx`](../lib/logctx/), [`lib/util`](../lib/util/) |
 | Internal | [`internal/version`](../internal/version/), [`internal/protorecord`](../internal/protorecord/) (recorded protocol fixtures), [`internal/docscheck`](../internal/docscheck/), [`internal/changelog`](../internal/changelog/) |
@@ -106,6 +107,8 @@ The internal imports point one way, from the commands to the leaves:
 - `cmd/hub`, `lib/hub` → `lib/instanceapi`, `lib/httpmw`: the hub doesn't build the server.
 - `lib/hub` → `lib/dispatch` → `lib/hostapi`, `lib/github`, `lib/jsonapi`: the hub doesn't build
   the launcher.
+- `cmd/stats` → `lib/orgstats/collector` → `lib/orgstats` → `lib/insights`, and `lib/hub/orgreport` →
+  `lib/orgstats`: the collector and the hub share only the report.
 - `cmd/mcp` → `lib/hubmcp` → `lib/instanceapi`: a client of the hub, which imports neither the hub nor
   the server.
 - `cmd/host` → `lib/host` → `lib/hostapi`, `lib/instanceapi`, `lib/jsonapi`, and `lib/sessions`
@@ -542,6 +545,9 @@ agent's own session logs also keep.
   memory only, at most 2,000 keys, until its next `insights.batch` (every 5 minutes) and as it
   stops (for at most a second); a crash loses what it hadn't sent, and an instance without a hub
   keeps none.
+- The organization's report ([`lib/hub/orgreport`](../lib/hub/orgreport/)) keeps where it goes, the
+  link's key and the last day sent (the document `org_report`). A day's numbers are put together
+  from the usage history, the task cards and the insights when it is sent, and not kept.
 - The task cards ([`lib/hub/tasks`](../lib/hub/tasks/)) keep each task with its prompt, reply,
   cost and review (`task_cards`), and what happened to it (`task_events`, both schema 8), until the
   user deletes it. A card's ID comes from the instance, the task's start and its message, so a task

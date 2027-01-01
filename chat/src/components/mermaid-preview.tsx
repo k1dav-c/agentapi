@@ -3,6 +3,7 @@
 import {useEffect, useId, useRef, useState} from "react";
 import {useTheme} from "next-themes";
 import {Minus, Plus, Workflow} from "lucide-react";
+import {loadPart} from "@/lib/load-part";
 import {track} from "@/lib/insights";
 import {Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger} from "./ui/dialog";
 import {clampZoom, diagramTitle, ZOOM_STEP} from "@/lib/mermaid";
@@ -18,7 +19,7 @@ let queue: Promise<unknown> = Promise.resolve();
 // security sanitizes the SVG and turns off click handlers and HTML labels.
 function renderMermaid(id: string, source: string, dark: boolean): Promise<string> {
   const run = queue.then(async () => {
-    const {default: mermaid} = await import("mermaid");
+    const {default: mermaid} = await loadPart(() => import("mermaid"));
     mermaid.initialize({startOnLoad: false, securityLevel: "strict", suppressErrorRendering: true, theme: dark ? "dark" : "default"});
     const {svg} = await mermaid.render(id, source);
     return svg;

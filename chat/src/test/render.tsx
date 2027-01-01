@@ -69,3 +69,11 @@ export async function renderHook<A, R>(hook: (args: A) => R, args: A) {
   const mounted = await mount(<Probe args={args} />);
   return {result, rerender: (next: A) => mounted.rerender(<Probe args={next} />), unmount: mounted.unmount};
 }
+
+// type puts text in a field, as typing it does.
+export const type = (element: Element | null | undefined, text: string) =>
+  act(async () => {
+    const field = element as HTMLInputElement;
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), "value")!.set!.call(field, text);
+    field.dispatchEvent(new window.Event("input", {bubbles: true}));
+  });

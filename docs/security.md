@@ -308,8 +308,17 @@ text. Each instance counts them by day, with what it saw of its agent (request w
 limit stops, failed turns, restarts, failed updates), and sends the counts to its hub every 5
 minutes, signed with its machine's key like its other events; without a hub it keeps nothing. The
 hub and the instances refuse any event, property or value outside the list, and the hub refuses
-counts for an instance of another machine. The hub keeps them 90 days and sends them nowhere; its
-settings turn them off.
+counts for an instance of another machine. The hub keeps them 90 days and sends them nowhere, unless
+you turn on reporting to your organization (below); its settings turn them off.
+
+The one thing a hub sends about you to someone else is a report to your organization's
+[collector](stats.md), and only after you paste its link in the hub's settings, see the report and turn
+it on. It holds [daily counts](stats.md#what-a-hub-reports) under the name the organization gave you, and has no field for text; the
+collector refuses a report with any other field, and both ends drop names that aren't on their lists. The
+hub keeps the link's key in its database and sends it to the collector's address alone: it follows no
+redirect and calls no link-local address. The collector keeps only the key's hash, and can't reach the hub. A
+person's key can report, say whose it is and erase what that person reported, and nothing else; the collector's token
+opens everyone's figures, so give it only to those people were told about. Without HTTPS or a VPN, both can be read on the way.
 
 [Task cards](hub.md#tasks) are text, unlike the insights: each instance sends its hub the start of
 your message and the agent's last reply of every task, with its errors, session, cost and directory, signed
