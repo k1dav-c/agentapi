@@ -317,7 +317,8 @@ try {
     await page.evaluate(() => document.fonts.ready);
     await page.getByLabel('Hub token').fill(hubToken);
     await page.getByRole('button', {name: 'Sign in'}).click();
-    await page.getByRole('list', {name: 'Instances'}).getByText('Approval', {exact: true}).first().waitFor();
+    // The Inbox, where a desktop and a phone start: an agent waits for an approval.
+    await page.locator('[data-inbox-item]').first().waitFor();
     await page.waitForTimeout(800);
   };
   const hubPage = await newPage(desktopBrowser, desktopOptions, [[machinesScript, hubMachines]]);
@@ -391,8 +392,7 @@ try {
   // A phone: the hub's agent that waits for an approval, allowed, and back to the list.
   const phonePage = await newPage(phoneBrowser, phoneOptions, [[machinesScript, hubMachines]]);
   await signIn(phonePage);
-  // A phone starts at the Inbox; the list is the Agents page.
-  await phonePage.locator('[data-inbox-item]').first().waitFor();
+  // The list is the Agents page.
   await phonePage.getByRole('button', {name: 'Agents', exact: true}).click();
   await phonePage.getByRole('list', {name: 'Instances'}).getByText('checkout-api').waitFor();
   await recordScene(phonePage, scene('phone'), frames, async () => {
