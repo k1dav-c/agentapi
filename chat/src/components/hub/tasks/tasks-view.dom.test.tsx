@@ -1,4 +1,4 @@
-import {afterEach, describe, expect, mock, spyOn, test} from "bun:test";
+import {afterEach, describe, expect, jest, mock, spyOn, test} from "bun:test";
 import React, {act} from "react";
 import {withDOM} from "@/test/dom";
 import {json, restoreFetch, routeFetch, type Call} from "@/test/fetch";
@@ -220,6 +220,53 @@ describe("the Tasks page", () => {
     await key("Escape", panel());
     await settle();
     expect(panel()).toBeNull();
+  });
+
+  test("a card accepted while open closes after 10 seconds, unless something is done in it", async () => {
+    let accepted = false;
+    const now = () => task("a", accepted ? {review: review("accepted")} : {});
+    routeFetch({
+      "/hub/api/tasks": () => json({enabled: true, has_more: false, tasks: [now()]}),
+      "GET /hub/api/tasks/a": () => json(whole(now())),
+      "POST /hub/api/tasks/a/review": ({init}) => {
+        accepted = JSON.parse(String(init.body)).verdict === "accepted";
+        return json(whole(now()));
+      },
+    });
+    view = await mount(page());
+    await settle();
+    await open("a");
+    const closing = () => !!panel()?.querySelector("[data-task-closing]");
+    const pass = (ms: number) => act(async () => void jest.advanceTimersByTime(ms));
+    jest.useFakeTimers();
+    try {
+      await click(button(panel()!, "Accept"));
+      await settle();
+      expect(closing()).toBe(true);
+      await click(button(panel()!, "Keep open"));
+      expect(closing()).toBe(false);
+      await pass(15_000);
+      expect(!!panel()).toBe(true);
+      // Taken back: it stays too. Accepted again, anything done in it keeps it.
+      await click(button(panel()!, "Accepted"));
+      await settle();
+      expect(closing()).toBe(false);
+      await click(button(panel()!, "Accept"));
+      await settle();
+      expect(closing()).toBe(true);
+      await key("Tab", panel()!.querySelector("form input"));
+      expect(closing()).toBe(false);
+      await click(button(panel()!, "Accepted"));
+      await settle();
+      await click(button(panel()!, "Accept"));
+      await settle();
+      await pass(9_000);
+      expect(!!panel()).toBe(true);
+      await pass(1_000);
+      expect(!!panel()).toBe(false);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   test("on a phone its sheet goes while an agent is open over the page, and is back with it", async () => {

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Features
+
+- A task you accept in its open card closes after 10 seconds. **Keep open**, or anything else you do in the
+  card, keeps it.
+
 ### Bug fixes
 
 - On a phone, **Show in chat** closes the task's sheet, which stayed over the conversation it had opened.
