@@ -267,15 +267,18 @@ const headingClass = "font-semibold leading-tight first:mt-0";
 // broken, headings stand out, and relative images and links are resolved
 // from the file. imageURL returns where a relative image loads from;
 // openLink opens a relative link (in the file viewer), or returns false to
-// leave it to the browser.
+// leave it to the browser. With imageLinks, an image is a link to it, which
+// loads nothing until it is opened.
 export const MarkdownDocument = React.memo(function MarkdownDocument({
   content,
   imageURL,
   openLink,
+  imageLinks = false,
 }: {
   content: string;
   imageURL: (ref: string) => string | undefined;
   openLink: (ref: string) => boolean;
+  imageLinks?: boolean;
 }) {
   const components = React.useMemo<Components>(
     () => ({
@@ -289,6 +292,7 @@ export const MarkdownDocument = React.memo(function MarkdownDocument({
       hr: (props) => <hr {...sourceProps(props)} className="my-6 border-border" />,
       img: ({src, alt, title, ...props}) => {
         const url = typeof src === "string" ? (imageURL(src) ?? src) : undefined;
+        if (imageLinks) return <ImageLink href={url} alt={alt} />;
         // eslint-disable-next-line @next/next/no-img-element -- served by AgentAPI, not optimizable
         return <img {...sourceProps(props)} src={url} alt={alt ?? ""} title={title} loading="lazy" className="inline-block max-w-full rounded-sm align-middle" />;
       },
@@ -308,7 +312,7 @@ export const MarkdownDocument = React.memo(function MarkdownDocument({
         </a>
       ),
     }),
-    [imageURL, openLink],
+    [imageURL, openLink, imageLinks],
   );
   return (
     <div className="prose-transcript min-w-0 text-left text-[15px] leading-[1.7]" onCopy={(event) => copiedMarkdown(event, content)}>
@@ -323,6 +327,17 @@ export const MarkdownDocument = React.memo(function MarkdownDocument({
     </div>
   );
 });
+
+// ImageLink is an image as a link to it; in a link already, its text.
+function ImageLink({href, alt}: {href?: string; alt?: string}) {
+  const text = alt ? `Image: ${alt}` : "Image";
+  if (React.useContext(InsideLink) || !href) return <span>{text}</span>;
+  return (
+    <a href={href} target="_blank" rel="noopener noreferrer" className="text-primary underline decoration-current/30 underline-offset-4 hover:decoration-current">
+      {text}
+    </a>
+  );
+}
 
 function highlightTerminalText(content: string, query: string) {
   return <HighlightedText content={content} query={query} renderText={linkifyTerminalText} />;

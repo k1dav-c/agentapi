@@ -8,9 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 
-	"github.com/coder/agentapi/lib/dispatch"
+	"github.com/coder/agentapi/lib/hub/issues"
 	"github.com/coder/agentapi/lib/hubdb"
 )
 
@@ -26,14 +25,11 @@ import (
 const (
 	docSettings  = "settings"
 	docPush      = "push"
-	docDispatch  = "dispatch"
 	docGitHubApp = "github_app"
 	// settingsVersion is the version of the settings document.
 	settingsVersion = 1
-	// dispatchVersion and appVersion are those of the dispatch's documents
-	// (dispatch.json's, and github-app.json's, which had none).
-	dispatchVersion = 1
-	appVersion      = 1
+	// appVersion is that of the GitHub App's.
+	appVersion = 1
 )
 
 // defaultStateName is the --state file's name by default, whose database
@@ -64,10 +60,9 @@ type Storage struct {
 // StorageOptions are how OpenStorage opens the hub's database.
 type StorageOptions struct {
 	Logger *slog.Logger
-	// Dispatch also checks for the dispatch's files of a hub before the
-	// database: dispatch.json, and the GitHub App at GitHubAppPath
-	// (github-app.json next to the state path when empty).
-	Dispatch      bool
+	// GitHubAppPath is the GitHub App's file of a hub before 5.17, which
+	// the hub refuses to start a new database next to (github-app.json next
+	// to the state path when empty).
 	GitHubAppPath string
 	// Backup, when set, is how the hub snapshots its database while it
 	// runs (hubdb.BackupConfig): its Dir is <the database's directory>/backups
@@ -131,9 +126,8 @@ func checkLegacyFiles(statePath, path string, opts StorageOptions) error {
 		filepath.Join(dir, "push.json"),
 		filepath.Join(dir, "providers.json"),
 		filepath.Join(dir, "openrouter.json"),
-	}
-	if opts.Dispatch {
-		files = append(files, filepath.Join(dir, "dispatch.json"), cmp.Or(opts.GitHubAppPath, filepath.Join(dir, "github-app.json")))
+		filepath.Join(dir, "dispatch.json"),
+		cmp.Or(opts.GitHubAppPath, filepath.Join(dir, "github-app.json")),
 	}
 	for _, file := range files {
 		if _, err := os.Stat(file); err == nil {
@@ -153,35 +147,23 @@ func checkLegacyFiles(statePath, path string, opts StorageOptions) error {
 func (s *Storage) Path() string { return s.db.Path() }
 
 // Close writes what the database is behind on and closes it: after the
-// hub and the dispatch closed.
+// hub closed.
 func (s *Storage) Close() error {
 	return s.db.Close()
 }
 
-// DispatchStore is the dispatch's store in the database
-// (dispatch.Config.Store).
-func (s *Storage) DispatchStore() dispatch.Store {
-	return dispatchStore{db: s.db}
-}
+// AppStore keeps the hub's GitHub App in the database (issues.Config.Store).
+func (s *Storage) AppStore() issues.Store { return appStore{db: s.db} }
 
-// dispatchStore keeps the dispatch's machines and jobs and its GitHub App
-// as documents.
-type dispatchStore struct{ db *hubdb.DB }
+// appStore keeps the GitHub App as a document, the one a hub before 7.0
+// kept it in.
+type appStore struct{ db *hubdb.DB }
 
-func (d dispatchStore) LoadState() ([]byte, error) {
-	data, _, err := hubdb.GetDocument(d.db.SQL(), docDispatch)
+func (a appStore) LoadApp() ([]byte, error) {
+	data, _, err := hubdb.GetDocument(a.db.SQL(), docGitHubApp)
 	return data, err
 }
 
-func (d dispatchStore) StateWriter(snapshot func() ([]byte, error), delay time.Duration) dispatch.StateWriter {
-	return d.db.Document(docDispatch, dispatchVersion, snapshot, delay)
-}
-
-func (d dispatchStore) LoadApp() ([]byte, error) {
-	data, _, err := hubdb.GetDocument(d.db.SQL(), docGitHubApp)
-	return data, err
-}
-
-func (d dispatchStore) SaveApp(data []byte) error {
-	return hubdb.SaveDocument(d.db, docGitHubApp, appVersion, data)
+func (a appStore) SaveApp(data []byte) error {
+	return hubdb.SaveDocument(a.db, docGitHubApp, appVersion, data)
 }

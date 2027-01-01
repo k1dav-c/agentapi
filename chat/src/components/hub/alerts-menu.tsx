@@ -42,7 +42,7 @@ export function AlertsMenu({alerts, onPushSettings}: {alerts: HubAlerts; onPushS
             <Send /> Send a test
           </DropdownMenuItem>
         )}
-        {/* What each device gets: tasks, issues, quiet hours, groups. */}
+        {/* What each device gets: tasks, quiet hours, groups. */}
         <DropdownMenuItem inset onSelect={onPushSettings}>
           <SlidersHorizontal /> Push settings…
         </DropdownMenuItem>

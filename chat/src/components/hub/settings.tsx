@@ -57,7 +57,6 @@ export function HubSettings({
   onClose,
   favorites,
   onFavoritesSaved,
-  activeJobs,
   instances,
   push,
   groups = [],
@@ -73,7 +72,6 @@ export function HubSettings({
   onClose: () => void;
   favorites: Favorite[] | undefined;
   onFavoritesSaved: (favorites: Favorite[]) => void;
-  activeJobs?: number;
   instances?: HubInstance[];
   push?: HubPushState;
   groups?: string[];
@@ -205,7 +203,6 @@ export function HubSettings({
               {seen.has("github") && (
                 <GitHubSettings
                   root={root}
-                  activeJobs={activeJobs}
                   headingRef={(heading) => {
                     headings.current.github = heading;
                   }}

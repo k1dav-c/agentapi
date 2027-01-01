@@ -135,8 +135,8 @@ func (h *Hub) revokeMachine(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// MachineKeys opens the machines' keys in the database (Config.Machines,
-// and the dispatch's): shared is the hub's shared secret, which machines
+// MachineKeys opens the machines' keys in the database (Config.Machines):
+// shared is the hub's shared secret, which machines
 // without a key may sign with unless refuseShared.
 func (s *Storage) MachineKeys(shared string, refuseShared bool, logger *slog.Logger) (*machinekeys.Keys, error) {
 	return machinekeys.Open(machinekeys.Config{DB: s.db, Shared: shared, RefuseShared: refuseShared, Logger: logger})

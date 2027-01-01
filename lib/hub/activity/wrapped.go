@@ -20,8 +20,7 @@ import (
 // The year in review (GET /api/wrapped): the hub's activity of a year,
 // summed up for the page's card. The days and their totals are those of
 // GET /api/activity (activity.totals); the agents and projects come from
-// the usage history's breakdown (usage.Breakdown), the dispatch's from its
-// counts (dispatch.go).
+// the usage history's breakdown (usage.Breakdown).
 
 const (
 	// wrappedProjects is how many projects the year in review lists.
@@ -37,7 +36,7 @@ type wrappedBody struct {
 	From           string                    `json:"from" doc:"The first day counted, as YYYY-MM-DD: January 1st, or the day the hub began keeping its activity if later. Empty when no day of the year is counted."`
 	To             string                    `json:"to" doc:"The last day counted, as YYYY-MM-DD: December 31st, or today in the current year. Empty when no day of the year is counted."`
 	Since          string                    `json:"since" doc:"The first day the hub kept its activity, as GET /api/activity has it."`
-	BreakdownSince string                    `json:"breakdown_since" doc:"The first day of the breakdown by agent, project and dispatch, as YYYY-MM-DD; empty before the hub recorded any."`
+	BreakdownSince string                    `json:"breakdown_since" doc:"The first day of the breakdown by agent and project, as YYYY-MM-DD; empty before the hub recorded any."`
 	WorkSeconds    int64                     `json:"work_seconds" doc:"How long the agents worked in the days counted, each one's time added up."`
 	USD            float64                   `json:"usd" doc:"What the agents' sessions spent in the days counted, API-equivalent at list prices."`
 	Tokens         instanceapi.SummaryTokens `json:"tokens" doc:"The tokens of the calls usd adds up."`
@@ -53,7 +52,6 @@ type wrappedBody struct {
 	Agents         []wrappedAgent            `json:"agents" nullable:"false" doc:"Each agent type's work and spend from the breakdown, the most work first."`
 	Projects       []wrappedProject          `json:"projects" nullable:"false" doc:"The projects (instances by name) with the most work from the breakdown, at most 5."`
 	Instances      int                       `json:"instances" doc:"How many projects worked in the breakdown's days."`
-	Dispatch       wrappedDispatch           `json:"dispatch" doc:"What the issue dispatch did in the breakdown's days."`
 }
 
 // TransformSchema has the best month, weekday and day null without work:
@@ -117,18 +115,10 @@ type wrappedProject struct {
 	USD         float64 `json:"usd" doc:"Its spend."`
 }
 
-// wrappedDispatch is what the issue dispatch did.
-type wrappedDispatch struct {
-	Issues       int64 `json:"issues" doc:"The jobs that started work on an issue (each round once)."`
-	PullRequests int64 `json:"pull_requests" doc:"The pull requests the jobs opened."`
-	Merged       int64 `json:"merged" doc:"The jobs that ended done with a pull request: a pull request closed, which the hub can't tell from merged, or a job stopped from the hub."`
-}
-
 // activityRow is a breakdown key's figures over the days counted.
 type activityRow struct {
-	work  int64
-	usd   float64
-	count int64
+	work int64
+	usd  float64
 }
 
 // wrappedInput is what summarizeYear sums up.
@@ -207,12 +197,6 @@ func summarizeYear(in wrappedInput) wrappedBody {
 
 	for key, sum := range in.by {
 		switch {
-		case key == byIssues:
-			body.Dispatch.Issues += sum.count
-		case key == byPullRequests:
-			body.Dispatch.PullRequests += sum.count
-		case key == byMerged:
-			body.Dispatch.Merged += sum.count
 		case sum.work <= 0 && sum.usd <= 0:
 		case strings.HasPrefix(key, "agent/"):
 			body.Agents = append(body.Agents, wrappedAgent{Agent: strings.TrimPrefix(key, "agent/"), WorkSeconds: sum.work, USD: roundUSD(sum.usd)})
@@ -296,9 +280,6 @@ func (a *Activity) wrapped(loc *time.Location, year int, now time.Time, working 
 	if len(days) > 0 {
 		for key, s := range sums {
 			in.by[key] = activityRow{work: s.WorkSeconds, usd: s.USD}
-		}
-		for key, count := range a.Counts.sums(loc, from, to) {
-			in.by[key] = activityRow{count: count}
 		}
 	}
 	return summarizeYear(in), nil

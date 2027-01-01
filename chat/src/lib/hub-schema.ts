@@ -180,225 +180,6 @@ export interface components {
          */
         Connection: "connecting" | "connected" | "unreachable" | "stopped";
         /**
-         * DispatchAction
-         * @example start
-         * @enum {string}
-         */
-        DispatchAction: "start" | "send" | "link_pr" | "stop";
-        DispatchAssign: {
-            agent?: string;
-            host?: string;
-        };
-        DispatchBoard: {
-            hosts: components["schemas"]["DispatchHost"][] | null;
-            jobs: components["schemas"]["DispatchJob"][] | null;
-        };
-        DispatchClearJobsBody: {
-            cleared: string[];
-        };
-        DispatchClearJobsRequest: {
-            keys: string[];
-        };
-        DispatchCost: {
-            /** Format: int64 */
-            calls: number;
-            /** Format: int64 */
-            tasks: number;
-            tokens: components["schemas"]["DispatchTokens"];
-            /** Format: double */
-            usd: number;
-            /** Format: double */
-            work_seconds: number;
-        };
-        DispatchCreateIssueRequest: {
-            assign?: components["schemas"]["DispatchAssign"];
-            body: string;
-            labels?: string[] | null;
-            repo: string;
-            title: string;
-        };
-        DispatchCreateIssueResponse: {
-            issue: components["schemas"]["GitHubIssue"];
-            job?: components["schemas"]["DispatchJob"];
-        };
-        DispatchGitHubStatus: {
-            connected: boolean;
-            html_url?: string;
-            install_url?: string;
-            installations: components["schemas"]["DispatchInstallationStatus"][] | null;
-            owner?: string;
-            owner_type?: string;
-            settings_url?: string;
-            slug?: string;
-        };
-        DispatchHost: {
-            /** Format: int64 */
-            active: number;
-            agentapi_version: string;
-            agents: string[] | null;
-            clone: boolean;
-            credentials_available: boolean;
-            default_agent: string;
-            /** Format: int64 */
-            heartbeat_seconds: number;
-            hostname: string;
-            hub_credentials: boolean;
-            jobs: components["schemas"]["LauncherJobInfo"][] | null;
-            /** Format: date-time */
-            last_seen: string;
-            /** Format: int64 */
-            max_jobs: number;
-            online: boolean;
-            repos: string[] | null;
-            stopped?: boolean;
-            url: string;
-        };
-        DispatchHostsBody: {
-            hosts: components["schemas"]["DispatchHost"][] | null;
-        };
-        DispatchInstallationStatus: {
-            account: string;
-            account_type?: string;
-            avatar_url: string;
-            /** Format: int64 */
-            id: number;
-            repository_selection: string;
-            settings_url?: string;
-        };
-        DispatchIssuesBody: {
-            issues: components["schemas"]["GitHubIssue"][] | null;
-        };
-        DispatchJob: {
-            agent: string;
-            /** Format: int64 */
-            cost_comment_id?: number;
-            /** Format: date-time */
-            created_at: string;
-            credentials: boolean;
-            default_branch?: string;
-            error?: string;
-            host: string;
-            instance_id: string;
-            /** Format: int64 */
-            issue: number;
-            issue_url: string;
-            key: string;
-            messages?: components["schemas"]["DispatchMessage"][] | null;
-            pr_url?: string;
-            repo: string;
-            /** Format: int64 */
-            round: number;
-            runs: components["schemas"]["DispatchRun"][] | null;
-            state: components["schemas"]["DispatchJobState"];
-            title?: string;
-            /** Format: date-time */
-            updated_at: string;
-        };
-        /**
-         * DispatchJobState
-         * @example starting
-         * @enum {string}
-         */
-        DispatchJobState: "starting" | "working" | "review" | "failed" | "done" | "stopped";
-        DispatchJobsBody: {
-            jobs: components["schemas"]["DispatchJob"][] | null;
-        };
-        DispatchMessage: {
-            agent: string;
-            /** Format: date-time */
-            at: string;
-            author?: string;
-            /** Format: int64 */
-            comments?: number;
-            review_state?: string;
-            source: components["schemas"]["DispatchMessageSource"];
-            text: string;
-        };
-        /**
-         * DispatchMessageSource
-         * @example hub
-         * @enum {string}
-         */
-        DispatchMessageSource: "hub" | "review" | "comment";
-        DispatchReposBody: {
-            repos: components["schemas"]["GitHubRepo"][] | null;
-        };
-        DispatchRequest: {
-            action: components["schemas"]["DispatchAction"];
-            agent?: string;
-            author?: string;
-            comments?: components["schemas"]["DispatchReviewComment"][] | null;
-            delivery_id?: string;
-            dispatch_mode?: string;
-            host?: string;
-            /** Format: int64 */
-            issue: number;
-            message?: string;
-            pr_url?: string;
-            replace?: boolean;
-            repo: string;
-            review_state?: string;
-        };
-        DispatchResponse: {
-            created: boolean;
-            duplicate?: boolean;
-            job: components["schemas"]["DispatchJob"];
-        };
-        DispatchReviewComment: {
-            body: string;
-            /** Format: int64 */
-            line?: number;
-            path: string;
-        };
-        DispatchRun: {
-            agent: string;
-            cost: components["schemas"]["DispatchCost"];
-            end_reason?: string;
-            /** Format: date-time */
-            ended_at?: string;
-            events?: components["schemas"]["DispatchCost"];
-            host: string;
-            instance_id: string;
-            missed?: boolean;
-            /** Format: int64 */
-            round: number;
-            seen?: components["schemas"]["DispatchSeen"];
-            server_id?: string;
-            /** Format: date-time */
-            started_at: string;
-        };
-        DispatchSeen: {
-            earlier: components["schemas"]["DispatchSpend"];
-            hours?: components["schemas"]["DispatchSpendHour"][] | null;
-            scope?: string;
-            /** Format: double */
-            work_seconds: number;
-            /** Format: date-time */
-            worked_until?: string;
-        };
-        DispatchSpend: {
-            tokens: components["schemas"]["DispatchTokens"];
-            /** Format: double */
-            usd: number;
-        };
-        DispatchSpendHour: {
-            /** Format: date-time */
-            hour: string;
-            tokens: components["schemas"]["DispatchTokens"];
-            /** Format: double */
-            usd: number;
-        };
-        DispatchTokens: {
-            /** Format: int64 */
-            cache_read: number;
-            /** Format: int64 */
-            cache_write: number;
-            /** Format: int64 */
-            input: number;
-            /** Format: int64 */
-            output: number;
-        };
-        /**
          * DriftKind
          * @example unknown
          * @enum {string}
@@ -472,8 +253,45 @@ export interface components {
         ForgetBody: {
             ids: string[];
         };
+        GitHubComment: {
+            body: string;
+            /** Format: date-time */
+            created_at?: string;
+            html_url: string;
+            /** Format: int64 */
+            id: number;
+            user: components["schemas"]["GitHubUser"];
+        };
+        GitHubCommentRequest: {
+            body: string;
+            /** Format: int64 */
+            issue: number;
+            repo: string;
+        };
+        GitHubCommentsBody: {
+            comments: components["schemas"]["GitHubComment"][];
+        };
+        GitHubCreateIssueRequest: {
+            body: string;
+            labels?: string[] | null;
+            repo: string;
+            title: string;
+        };
+        GitHubInstallationStatus: {
+            account: string;
+            account_type?: string;
+            avatar_url: string;
+            /** Format: int64 */
+            id: number;
+            repository_selection: string;
+            settings_url?: string;
+        };
         GitHubIssue: {
             body: string;
+            /** Format: int64 */
+            comments: number;
+            /** Format: date-time */
+            created_at?: string;
             html_url: string;
             labels: components["schemas"]["GitHubLabel"][] | null;
             /** Format: int64 */
@@ -482,6 +300,9 @@ export interface components {
             state: string;
             title: string;
             user: components["schemas"]["GitHubUser"];
+        };
+        GitHubIssuesBody: {
+            issues: components["schemas"]["GitHubIssue"][];
         };
         GitHubLabel: {
             name: string;
@@ -498,6 +319,19 @@ export interface components {
             pushed_at?: string;
             /** Format: date-time */
             updated_at?: string;
+        };
+        GitHubReposBody: {
+            repos: components["schemas"]["GitHubRepo"][];
+        };
+        GitHubStatus: {
+            connected: boolean;
+            html_url?: string;
+            install_url?: string;
+            installations: components["schemas"]["GitHubInstallationStatus"][];
+            owner?: string;
+            owner_type?: string;
+            settings_url?: string;
+            slug?: string;
         };
         GitHubUser: {
             login: string;
@@ -527,7 +361,6 @@ export interface components {
         HubEvents: {
             activity: components["schemas"]["ChangedEvent"];
             backup: components["schemas"]["BackupStatus"];
-            dispatch: components["schemas"]["DispatchBoard"];
             drift: components["schemas"]["FleetDrift"];
             favorites: components["schemas"]["FavoritesBody"];
             heartbeat: components["schemas"]["HeartbeatEvent"];
@@ -653,7 +486,7 @@ export interface components {
          * @example composer.send
          * @enum {string}
          */
-        InsightsEventName: "composer.send" | "composer.steer" | "composer.attach" | "file.open" | "file.tab_pin" | "file.tab_close" | "preview.open" | "changes.open" | "changes.draft" | "changes.commit" | "diff.note_add" | "terminal.open" | "terminal.paste" | "settings.change" | "sessions.resume" | "copy.markdown" | "usage.open" | "request.answer" | "hub.open_agent" | "hub.update" | "hub.agent_update" | "hub.dispatch_start" | "hub.filter" | "hub.group" | "hub.pin" | "hub.trends_range" | "hub.trends_by" | "hub.limits_expand" | "hub.card_fold" | "hub.push_enable" | "hub.settings_tab" | "hub.insights_range" | "hub.assign" | "hub.inbox_open" | "hub.inbox_answer" | "hub.tasks_open" | "hub.issues_open" | "hub.usage_open" | "hub.tasks_search" | "hub.task_open" | "hub.task_show" | "hub.task_review" | "hub.task_delete" | "dialog.open" | "dialog.end" | "error.shown" | "request.wait" | "agent.limit_stop" | "agent.turn_failed" | "agent.error" | "agent.restart" | "agent.login_required" | "instance.update" | "agent_cli.update";
+        InsightsEventName: "composer.send" | "composer.steer" | "composer.attach" | "file.open" | "file.tab_pin" | "file.tab_close" | "preview.open" | "changes.open" | "changes.draft" | "changes.commit" | "diff.note_add" | "terminal.open" | "terminal.paste" | "settings.change" | "sessions.resume" | "copy.markdown" | "usage.open" | "request.answer" | "hub.open_agent" | "hub.update" | "hub.agent_update" | "hub.dispatch_start" | "hub.filter" | "hub.group" | "hub.pin" | "hub.trends_range" | "hub.trends_by" | "hub.limits_expand" | "hub.card_fold" | "hub.push_enable" | "hub.settings_tab" | "hub.insights_range" | "hub.assign" | "hub.inbox_open" | "hub.inbox_answer" | "hub.tasks_open" | "hub.issues_open" | "hub.issue_hand" | "hub.issue_comment" | "hub.usage_open" | "hub.tasks_search" | "hub.task_open" | "hub.task_show" | "hub.task_review" | "hub.task_delete" | "dialog.open" | "dialog.end" | "error.shown" | "request.wait" | "agent.limit_stop" | "agent.turn_failed" | "agent.error" | "agent.restart" | "agent.login_required" | "instance.update" | "agent_cli.update";
         InsightsFeature: {
             /** Format: int64 */
             count: number;
@@ -817,32 +650,6 @@ export interface components {
             interface?: string;
             url: string;
         };
-        LauncherJobInfo: {
-            agent: string;
-            branch: string;
-            credentials?: string;
-            default_branch: string;
-            error?: string;
-            instance_id: string;
-            key: string;
-            /** Format: int64 */
-            pid?: number;
-            /** Format: int64 */
-            port: number;
-            /** Format: int64 */
-            run: number;
-            server_id?: string;
-            /** Format: date-time */
-            started_at: string;
-            state: components["schemas"]["LauncherJobState"];
-            worktree: string;
-        };
-        /**
-         * LauncherJobState
-         * @example starting
-         * @enum {string}
-         */
-        LauncherJobState: "starting" | "running" | "restarting" | "failed" | "stopping";
         LoginChange: {
             /**
              * @description The agent it logs in; PUT can't change it.
@@ -1224,8 +1031,6 @@ export interface components {
             groups: string[];
             /** @description The device's ID: the start of its endpoint's SHA-256, in hex. */
             id: string;
-            /** @description Push the issues' work: a pull request opened, a job failed, a job done. */
-            issues: boolean;
             label?: string;
             /** @description Why its push service last refused one, until it takes the next. */
             last_error?: string;
@@ -1259,7 +1064,6 @@ export interface components {
         PushPrefsChange: {
             finished?: boolean;
             groups?: string[];
-            issues?: boolean;
             pinned?: boolean;
             /** @description The quiet hours; {} removes them. */
             quiet_hours?: components["schemas"]["QuietHours"];
@@ -2069,7 +1873,7 @@ export interface components {
             best_month: components["schemas"]["WrappedBestMonth"] | null;
             /** @description The day of the week with the most work, the earliest of equal ones from Sunday; null without work. */
             best_weekday: components["schemas"]["WrappedBestWeekday"] | null;
-            /** @description The first day of the breakdown by agent, project and dispatch, as YYYY-MM-DD; empty before the hub recorded any. */
+            /** @description The first day of the breakdown by agent and project, as YYYY-MM-DD; empty before the hub recorded any. */
             breakdown_since: string;
             /** @description The day with the most work, the earliest of equal ones; null without work. */
             busiest_day: components["schemas"]["WrappedDay"] | null;
@@ -2080,8 +1884,6 @@ export interface components {
             current_streak: number;
             /** @description Each day counted, from from to to. */
             days: components["schemas"]["WrappedDay"][];
-            /** @description What the issue dispatch did in the breakdown's days. */
-            dispatch: components["schemas"]["WrappedDispatch"];
             /** @description The first day counted, as YYYY-MM-DD: January 1st, or the day the hub began keeping its activity if later. Empty when no day of the year is counted. */
             from: string;
             /**
@@ -2129,23 +1931,6 @@ export interface components {
              * @description Its work.
              */
             work_seconds: number;
-        };
-        WrappedDispatch: {
-            /**
-             * Format: int64
-             * @description The jobs that started work on an issue (each round once).
-             */
-            issues: number;
-            /**
-             * Format: int64
-             * @description The jobs that ended done with a pull request: a pull request closed, which the hub can't tell from merged, or a job stopped from the hub.
-             */
-            merged: number;
-            /**
-             * Format: int64
-             * @description The pull requests the jobs opened.
-             */
-            pull_requests: number;
         };
         WrappedMonth: {
             /**
@@ -2247,6 +2032,8 @@ export const insightsVocabulary = {
   "hub.inbox_answer": {"surfaces":["hub"],"results":["done","error"],"variants":["approval","question","plan"],"errors":true,"duration":false},
   "hub.inbox_open": {"surfaces":["hub"],"results":[],"variants":[],"errors":false,"duration":false},
   "hub.insights_range": {"surfaces":["hub"],"results":[],"variants":["7d","30d","90d"],"errors":false,"duration":false},
+  "hub.issue_comment": {"surfaces":["hub"],"results":["done","error"],"variants":["issue","task"],"errors":true,"duration":false},
+  "hub.issue_hand": {"surfaces":["hub"],"results":[],"variants":[],"errors":false,"duration":false},
   "hub.issues_open": {"surfaces":["hub"],"results":[],"variants":[],"errors":false,"duration":false},
   "hub.limits_expand": {"surfaces":["hub"],"results":[],"variants":[],"errors":false,"duration":false},
   "hub.open_agent": {"surfaces":["hub"],"results":[],"variants":[],"errors":false,"duration":false},

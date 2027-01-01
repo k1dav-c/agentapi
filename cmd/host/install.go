@@ -14,15 +14,14 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/coder/agentapi/lib/host"
-	"github.com/coder/agentapi/lib/userconfig"
 )
 
-// serviceName is the launcher's systemd user service.
+// serviceName is agentapi host's systemd user service.
 const serviceName = "agentapi-host.service"
 
-// unitFile is the service: KillMode=process stops the launcher alone, so
-// restarting it (an update) leaves the jobs' AgentAPIs running; the new
-// launcher takes them over.
+// unitFile is the service. KillMode=process stops agentapi host alone: the
+// service of a launcher before 7.0 may hold AgentAPIs of issue jobs still
+// at work, which installing it again must not stop.
 func unitFile(program, configPath string) string {
 	exec := quoteSystemd(program) + " host serve"
 	if configPath != "" {
@@ -30,7 +29,7 @@ func unitFile(program, configPath string) string {
 	}
 	return `# Written by agentapi host install.
 [Unit]
-Description=AgentAPI host launcher: an AgentAPI for each issue a hub dispatches here
+Description=AgentAPI host: reports the usage of this machine's agents to its hub
 After=network-online.target
 Wants=network-online.target
 
@@ -97,15 +96,12 @@ func installCmd() *cobra.Command {
 	)
 	cmd := &cobra.Command{
 		Use:   "install",
-		Short: "Run the launcher as a systemd user service, from now on at every boot",
+		Short: "Report this machine's usage from a systemd user service, from now on at every boot",
 		Long: "Writes ~/.config/systemd/user/" + serviceName + " and enables it; --now also (re)starts it. " +
-			"Running it again rewrites the service, for instance after the program moved. The Coder templates " +
-			"run it at every workspace start.",
+			"Running it again rewrites the service, for instance after the program moved. It replaces " +
+			"the service an earlier version installed.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if !host.Supported {
-				return errors.New("agentapi host runs on Linux and macOS")
-			}
 			ctx := cmd.Context()
 			out := cmd.OutOrStdout()
 			if err := checkSystemd(ctx); err != nil {
@@ -115,9 +111,11 @@ func installCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			warnHub(out, configPath)
-			if len(config.Agents) == 0 {
-				_, _ = fmt.Fprintln(out, "Warning: no agent is installed (claude, codex, pi or agy): jobs can't start until one is")
+			if !config.HasHub() {
+				_, _ = fmt.Fprintln(out, "Warning: this machine reports to no hub yet: run agentapi hub join")
+			}
+			if !config.ReportsUsage() {
+				_, _ = fmt.Fprintln(out, "Warning: "+nothingToDo)
 			}
 			program, err := host.Executable()
 			if err != nil {
@@ -138,23 +136,23 @@ func installCmd() *cobra.Command {
 				if _, err := run(ctx, "systemctl", "--user", "restart", serviceName); err != nil {
 					return err
 				}
-				_, _ = fmt.Fprintln(out, "Started the launcher: agentapi host status shows it")
+				_, _ = fmt.Fprintln(out, "Started it: agentapi host status shows it")
 			} else {
-				_, _ = fmt.Fprintf(out, "Enabled the launcher: it starts at the next boot, or now with systemctl --user start %s\n", serviceName)
+				_, _ = fmt.Fprintf(out, "Enabled it: it starts at the next boot, or now with systemctl --user start %s\n", serviceName)
 			}
 			warnLinger(cmd, out)
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&configPath, "config", "", "Config file the launcher reads (default ~/.agentapi/config.yaml)")
-	cmd.Flags().BoolVar(&now, "now", false, "Start the launcher now too (restart it if it runs)")
+	cmd.Flags().StringVar(&configPath, "config", "", "Config file it reads (default ~/.agentapi/config.yaml)")
+	cmd.Flags().BoolVar(&now, "now", false, "Start it now too (restart it if it runs)")
 	return cmd
 }
 
 func uninstallCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "uninstall",
-		Short: "Stop and remove the launcher's systemd user service; the jobs and their files stay",
+		Short: "Stop and remove the systemd user service",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			path, err := unitPath()
@@ -162,7 +160,7 @@ func uninstallCmd() *cobra.Command {
 				return err
 			}
 			if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
-				_, _ = fmt.Fprintln(cmd.OutOrStdout(), "The launcher's service isn't installed")
+				_, _ = fmt.Fprintln(cmd.OutOrStdout(), "The service isn't installed")
 				return nil
 			}
 			_, _ = run(cmd.Context(), "systemctl", "--user", "disable", "--now", serviceName)
@@ -170,28 +168,9 @@ func uninstallCmd() *cobra.Command {
 				return err
 			}
 			_, _ = run(cmd.Context(), "systemctl", "--user", "daemon-reload")
-			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Removed %s; the jobs' AgentAPIs keep running until they're stopped\n", path)
+			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Removed %s\n", path)
 			return nil
 		},
-	}
-}
-
-// warnHub says when the config file names no hub: the launcher then
-// reports to none.
-func warnHub(out io.Writer, configPath string) {
-	path := configPath
-	if path == "" {
-		var err error
-		if path, err = userconfig.DefaultPath(); err != nil {
-			return
-		}
-	}
-	config, err := userconfig.Load(path)
-	if err != nil {
-		return
-	}
-	if url, _ := config["webhook-url"].(string); url == "" {
-		_, _ = fmt.Fprintln(out, "Warning: this machine reports to no hub: run agentapi hub join first")
 	}
 }
 

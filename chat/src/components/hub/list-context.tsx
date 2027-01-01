@@ -1,7 +1,6 @@
 "use client";
 
 import {createContext, useContext} from "react";
-import type {RowJob} from "@/lib/hub-dispatch";
 
 // RowActions are what a row does to its instance; the hub keeps the same
 // object from render to render.
@@ -16,16 +15,13 @@ export interface RowActions {
   pin: (id: string, pinned: boolean) => void;
   // Moves its machine up (-1) or down (1) among the pinned ones.
   move: (id: string, step: -1 | 1) => void;
-  // Opens an issue (owner/repo#n) in Issues.
-  openIssue: (key: string) => void;
 }
 
 // HubListContext is what every row and card of the hub's list shares: the
 // hub's own version, which marks the older instances; its address, whose
 // proxy takes an instance's update; the groups in use, for a row's menu;
 // the start most machines' names share (hostPrefix), which the cards dim;
-// the dispatch's jobs, which the rows of their agents name; and what the
-// rows do. The hub keeps it the same object while none of
+// and what the rows do. The hub keeps it the same object while none of
 // them changes, so a row renders again only when its own props change
 // (the rows and cards are memoized).
 export interface HubList {
@@ -33,9 +29,6 @@ export interface HubList {
   root: string;
   groups: readonly string[];
   prefix: string;
-  // jobs are the issue dispatch's jobs by their AgentAPI's ID, what the
-  // rows of those agents show of them (rowJobs): they name their issue.
-  jobs: ReadonlyMap<string, RowJob>;
   actions: RowActions;
 }
 
@@ -46,8 +39,7 @@ export const HubListContext = createContext<HubList>({
   root: "",
   groups: [],
   prefix: "",
-  jobs: new Map(),
-  actions: {select: noAction, forget: noAction, group: noAction, newGroup: noAction, mute: noAction, pin: noAction, move: noAction, openIssue: noAction},
+  actions: {select: noAction, forget: noAction, group: noAction, newGroup: noAction, mute: noAction, pin: noAction, move: noAction},
 });
 
 export function useHubList(): HubList {

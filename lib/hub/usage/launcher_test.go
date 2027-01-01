@@ -116,7 +116,8 @@ func TestLauncherRefusedAnotherMachinesScope(t *testing.T) {
 	defer func() { require.NoError(t, db.Close()) }()
 	hour := time.Date(2026, 12, 18, 11, 0, 0, 0, time.UTC)
 	u.SetSpend("s1", alpha, []instanceapi.SummaryHour{{Hour: hour, USD: 3, Models: []instanceapi.SummaryModelSpend{model("default", "m", 3, 1)}}}, now)
-	resp := u.Report("host-b", []hostapi.UsageScope{{Scope: "s1", Agent: "claude", Directory: "x",
+	resp := u.Report("host-b", []hostapi.UsageScope{{
+		Scope: "s1", Agent: "claude", Directory: "x",
 		Hours: []instanceapi.SummaryHour{{Hour: hour, USD: 99, Models: []instanceapi.SummaryModelSpend{model("default", "m", 99, 1)}}},
 		Days:  []instanceapi.SpendHistoryDay{{Date: "2026-12-01", USD: 50}},
 	}}, noneLive, now)

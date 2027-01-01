@@ -26,22 +26,5 @@ func openActivity(t *testing.T, dir string, now time.Time) (a *Activity, u *usag
 	require.NoError(t, err)
 	u, err = usage.New(db, nil, now)
 	require.NoError(t, err)
-	a, err = New(db, u)
-	require.NoError(t, err)
-	return a, u, db, func() error { return errors.Join(a.Close(), u.Close(), db.Close()) }
-}
-
-// counts are the dispatch's counts of key on the UTC day of at.
-func (c *Counts) count(key string, at time.Time) int64 {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	day := at.Unix() - ((at.Unix()%86400)+86400)%86400
-	return c.counts[keyDay{key: key, day: day}]
-}
-
-// countJob counts what a job did from before to after.
-func (c *Counts) countJob(before, after jobRound, now time.Time) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.countJobLocked(before, after, now)
+	return New(u), u, db, func() error { return errors.Join(u.Close(), db.Close()) }
 }

@@ -32,7 +32,7 @@ func (h *Hub) parts() []part {
 	parts := []part{
 		// First: the spans of work it ends go to the usage history.
 		{name: "store", maintain: func(time.Time) { h.store.refreshWork() }, mount: h.mountInstances, close: h.store.close},
-		{name: "activity", mount: func(r chi.Router) { h.activity.Mount(r, h.store.workingNow) }, close: h.activity.Close},
+		{name: "activity", mount: func(r chi.Router) { h.activity.Mount(r, h.store.workingNow) }},
 		{
 			name:     "usage",
 			run:      func(ctx context.Context) { h.usage.Run(ctx, h.fetchSpendHistory, h.clock) },
@@ -55,13 +55,8 @@ func (h *Hub) parts() []part {
 	if h.backups != nil {
 		parts = append(parts, part{name: "backups", run: h.backups.Run})
 	}
-	if d := h.config.Dispatch; d != nil {
-		// Its caller closes it.
-		parts = append(parts,
-			part{name: "dispatch", run: func(ctx context.Context) { h.notifyIssues(ctx, d) }, maintain: func(time.Time) { d.CheckOnline() }, mount: d.MountSession},
-			part{name: "sightings", run: func(ctx context.Context) { h.sightings.run(ctx, d.Saw) }},
-			part{name: "issue counts", run: func(ctx context.Context) { h.activity.Counts.CountIssues(ctx, d, h.clock) }},
-		)
+	if h.config.Issues != nil {
+		parts = append(parts, part{name: "issues", mount: h.config.Issues.Mount})
 	}
 	return parts
 }

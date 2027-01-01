@@ -1,7 +1,6 @@
 // Package netguard keeps the hub's requests to addresses that others name
-// off the hub's own machine and the link. Those URLs are a launcher's in
-// its host.* events, an instance's in its instance.* events, or one a
-// signed-in user adds. Any machine with the hub's secret signs those
+// off the hub's own machine and the link. Those URLs are an instance's in
+// its instance.* events, or one a signed-in user adds. Any machine with the hub's secret signs those
 // events, and the hub sends a token with each request. Standard library
 // only.
 //
@@ -17,6 +16,5 @@
 // to the proxy itself be on loopback. Private addresses stay allowed: the
 // machines are on the LAN, or a VPN.
 //
-// lib/dispatch uses it for the launchers (--allow-loopback-launchers) and
-// lib/hub for the instances (--allow-loopback-instances).
+// lib/hub uses it for the instances (--allow-loopback-instances).
 package netguard

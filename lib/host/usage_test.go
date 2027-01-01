@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -22,6 +23,7 @@ import (
 	"github.com/coder/agentapi/lib/hubdb"
 	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/sessions"
+	"github.com/coder/agentapi/lib/userconfig"
 )
 
 // claudeLog writes a Claude Code session log in config's projects: a
@@ -57,8 +59,8 @@ func newUsageHub(t *testing.T, now time.Time) *usageHub {
 	return &usageHub{u: u, live: map[string]bool{}}
 }
 
-func (h *usageHub) reporter(machine string, homes []agentHome, now time.Time) *usageReporter {
-	return &usageReporter{
+func (h *usageHub) reporter(machine string, homes []agentHome, now time.Time) *Reporter {
+	return &Reporter{
 		post: func(_ context.Context, report hostapi.UsageReport) (hostapi.UsageReportResponse, error) {
 			h.reports++
 			return h.u.Report(report.Machine, report.Scopes, func(s string) bool { return h.live[s] }, now), nil
@@ -82,7 +84,7 @@ func totalUSD(t *testing.T, h *usageHub, now time.Time) float64 {
 	return body.Totals.USD
 }
 
-// The launcher reports the directory of a Tendyard instance under the
+// The machine's report has the directory of a Tendyard instance under the
 // instance's scope, which the hub then counts once, and a directory
 // without one as a scope of its own; days before the hub's hours come in
 // a second report.
@@ -159,29 +161,48 @@ func usageHistory(t *testing.T, u *usage.Usage, now time.Time, body any) {
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), body))
 }
 
-// The report goes to the hub signed with the machine's key; a hub that
-// doesn't take reports says so.
+// The report goes to the hub signed with the key agentapi hub join or
+// rotate wrote last; a hub that doesn't take reports says so.
 func TestPostUsage(t *testing.T) {
-	f := &fakeHub{}
-	srv := httptest.NewServer(f.handler(t, "machine-key"))
+	var key string
+	var machines []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != hostapi.UsageReportPath {
+			http.NotFound(w, r)
+			return
+		}
+		body, _ := io.ReadAll(r.Body)
+		if err := instanceapi.Verify(key, r.Header, body, time.Now()); err != nil {
+			http.Error(w, err.Error(), http.StatusUnauthorized)
+			return
+		}
+		assert.Equal(t, "host~dev-a", r.Header.Get(instanceapi.HeaderInstance))
+		assert.NotEmpty(t, r.Header.Get(instanceapi.HeaderDelivery))
+		var report hostapi.UsageReport
+		assert.NoError(t, json.Unmarshal(body, &report))
+		machines = append(machines, report.Machine)
+		_ = json.NewEncoder(w).Encode(hostapi.UsageReportResponse{})
+	}))
 	defer srv.Close()
-	l := &Launcher{
-		config: Config{HubURL: srv.URL + "/hooks", HubSecret: "machine-key"}, secret: &hubSecret{value: "machine-key"},
-		hostname: "dev-a", usageClient: srv.Client(), logger: slog.New(slog.DiscardHandler),
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	r := New(Config{Path: path}, slog.New(slog.DiscardHandler))
+	r.machine = "dev-a"
+	r.readHub()
+	assert.False(t, r.config.HasHub(), "no file, no hub yet")
+
+	for _, key = range []string{"shared", "amk1_new"} {
+		require.NoError(t, userconfig.Save(path, userconfig.Config{"webhook-url": srv.URL + "/hooks", "webhook-secret": key}))
+		r.readHub()
+		_, err := r.postUsage(context.Background(), hostapi.UsageReport{Machine: "dev-a"})
+		require.NoError(t, err)
 	}
-	_, err := l.postUsage(context.Background(), hostapi.UsageReport{Machine: "dev-a", Scopes: []hostapi.UsageScope{{Scope: "s1", Agent: "claude"}}})
-	require.NoError(t, err)
-	require.Len(t, f.usage, 1)
-	assert.Equal(t, "dev-a", f.usage[0].Machine)
+	assert.Equal(t, []string{"dev-a", "dev-a"}, machines)
 
-	l.config.HubURL = srv.URL + "/elsewhere/hooks"
-	_, err = l.postUsage(context.Background(), hostapi.UsageReport{Machine: "dev-a"})
+	require.NoError(t, os.Remove(path))
+	r.readHub()
+	assert.Equal(t, "amk1_new", r.config.HubSecret, "a file that is gone keeps the key it had")
+
+	r.config.HubURL = srv.URL + "/elsewhere/hooks"
+	_, err := r.postUsage(context.Background(), hostapi.UsageReport{Machine: "dev-a"})
 	assert.ErrorIs(t, err, errNoUsageRoute)
-}
-
-func TestReportsUsage(t *testing.T) {
-	off := false
-	assert.True(t, Config{HubURL: "http://hub/hooks", HubSecret: "k"}.ReportsUsage())
-	assert.False(t, Config{HubURL: "http://hub/hooks", HubSecret: "k", UsageReport: &off}.ReportsUsage())
-	assert.False(t, Config{}.ReportsUsage(), "no hub")
 }

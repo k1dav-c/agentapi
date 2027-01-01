@@ -222,6 +222,33 @@ describe("the Tasks page", () => {
     expect(panel()).toBeNull();
   });
 
+  test("a task about an issue comments on it, its reply to edit first", async () => {
+    recording = recordInsights();
+    const about = task("a", {prompt: "Work on the GitHub issue acme/shop#12: Rounding\nhttps://github.com/acme/shop/issues/12\n"});
+    const calls = routeFetch({
+      "/hub/api/tasks": () => json({enabled: true, has_more: false, tasks: [about, task("b")]}),
+      "GET /hub/api/tasks/a": () => json(whole(about, {reply: "Rounds half up now."})),
+      "GET /hub/api/tasks/b": () => json(whole(task("b"))),
+      "GET /hub/api/github": () => json({connected: true, slug: "app", installations: [{id: 1, account: "acme"}]}),
+      "GET /hub/api/github/repos": () => json({repos: [{full_name: "acme/shop"}]}),
+      "POST /hub/api/github/comments": () => json({id: 9, body: "Fixed.", html_url: "https://github.com/acme/shop/issues/12#issuecomment-9", user: {login: "app[bot]"}}, 201),
+    });
+    view = await mount(page());
+    await settle();
+    await open("b");
+    expect(panel()?.querySelector('[aria-label="The issue"]')).toBeNull();
+    await open("a");
+    await click(button(panel()!, /Comment with the reply/));
+    const box = panel()!.querySelector<HTMLTextAreaElement>("textarea")!;
+    expect(box.value).toBe("Rounds half up now.");
+    expect(calls.some(({init}) => init.method === "POST")).toBe(false);
+    await click(button(panel()!, "Comment"));
+    await settle();
+    expect(JSON.parse(String(calls.find(({init}) => init.method === "POST")?.init.body))).toEqual({repo: "acme/shop", issue: 12, body: "Rounds half up now."});
+    expect(panel()!.querySelector("textarea")).toBeNull();
+    expect(await recording.events()).toContainEqual(expect.objectContaining({name: "hub.issue_comment", variant: "task", result: "done"}));
+  });
+
   test("deleting asks first, and leaves when it was deleted", async () => {
     const deleted: TaskDetail = {id: "a", scope: "personal", message_id: 0, started_at: "2026-12-28T09:00:00Z", prompt: "", deleted_at: "2026-12-28T11:00:00Z", events: [{at: "2026-12-28T11:00:00Z", action: "deleted", actor: "owner"}]};
     const calls = routeFetch({

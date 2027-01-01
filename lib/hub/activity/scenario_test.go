@@ -1,11 +1,9 @@
 package activity
 
 import (
-	"fmt"
 	"slices"
 	"time"
 
-	"github.com/coder/agentapi/lib/dispatch"
 	"github.com/coder/agentapi/lib/instanceapi"
 )
 
@@ -38,7 +36,6 @@ type scenarioScope struct {
 const (
 	eventWork = iota
 	eventSpend
-	eventBoard
 )
 
 // scenarioEvent is what the hub hears at at.
@@ -50,7 +47,6 @@ type scenarioEvent struct {
 	start, end time.Time
 	scope      string
 	hours      []instanceapi.SummaryHour
-	board      map[string]jobRound
 }
 
 func mustTime(s string) time.Time {
@@ -161,52 +157,6 @@ func scenarioEvents(until time.Time) []scenarioEvent {
 			start := date.Add(22 * time.Hour)
 			events = append(events, scenarioEvent{at: start.Add(5 * time.Hour), kind: eventWork, instance: 0, start: start, end: start.Add(5 * time.Hour)})
 		}
-	}
-	// The dispatch: a job every 5 days that opens a pull request a day
-	// later and is done two days after; every third goes a second round.
-	jobs := map[string]jobRound{}
-	type step struct {
-		at  time.Time
-		job string
-		set func(*jobRound)
-	}
-	var steps []step
-	for n := 0; scenarioStart.Add(time.Duration(n) * 5 * 24 * time.Hour).Before(until); n++ {
-		at := scenarioStart.Add(time.Duration(n)*5*24*time.Hour + 3*time.Hour)
-		job := fmt.Sprintf("org/repo#%d", n)
-		steps = append(steps,
-			step{at, job, func(j *jobRound) { *j = jobRound{round: 1, state: dispatch.JobWorking} }},
-			step{at.Add(24 * time.Hour), job, func(j *jobRound) { j.pr = "https://example.com/pr/" + job }},
-			step{at.Add(72 * time.Hour), job, func(j *jobRound) { j.state = dispatch.JobDone }},
-		)
-		if n%3 == 0 {
-			steps = append(steps,
-				step{at.Add(96 * time.Hour), job, func(j *jobRound) { *j = jobRound{round: 2, state: dispatch.JobWorking} }},
-				step{at.Add(100 * time.Hour), job, func(j *jobRound) { j.pr = "https://example.com/pr2/" + job; j.state = dispatch.JobDone }},
-			)
-		}
-		steps = append(steps, step{at.Add(200 * time.Hour), job, nil})
-	}
-	slices.SortStableFunc(steps, func(a, b step) int { return a.at.Compare(b.at) })
-	for _, s := range steps {
-		if s.at.After(until) {
-			break
-		}
-		if s.set == nil {
-			delete(jobs, s.job)
-		} else {
-			j := jobs[s.job]
-			s.set(&j)
-			jobs[s.job] = j
-		}
-		if down(s.at) {
-			continue
-		}
-		board := make(map[string]jobRound, len(jobs))
-		for k, v := range jobs {
-			board[k] = v
-		}
-		events = append(events, scenarioEvent{at: s.at, kind: eventBoard, board: board})
 	}
 	events = slices.DeleteFunc(events, func(e scenarioEvent) bool {
 		return e.at.After(until) || down(e.at) || (e.kind == eventWork && (down(e.start) || down(e.end)))

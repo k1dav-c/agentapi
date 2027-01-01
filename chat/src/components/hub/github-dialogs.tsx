@@ -5,7 +5,7 @@ import {ArrowRight, Building2, Github, KeyRound, ListChecks, RefreshCw, RotateCc
 import {toast} from "sonner";
 import {Button} from "@/components/ui/button";
 import {Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle} from "@/components/ui/dialog";
-import type {GitHubStatus} from "@/lib/hub-dispatch";
+import type {GitHubStatus} from "@/lib/hub-issues";
 import {appSettingsURL, connectURL, orgName, ownerOrg} from "@/lib/hub-github";
 import {useAction} from "@/lib/use-action";
 import {cn} from "@/lib/utils";
@@ -54,7 +54,7 @@ export function ReconnectDialog({root, status, open, onClose}: {root: string; st
           <Note icon={<RotateCcw />}>
             <span className="font-mono text-[13px]">{status.slug}</span> keeps working until GitHub hands the new app back. Cancel on GitHub, and nothing changes.
           </Note>
-          <Note icon={<KeyRound />}>Until you install the new app, jobs at work can&apos;t get repository tokens, and the issues list is empty.</Note>
+          <Note icon={<KeyRound />}>Until you install the new app, the issues list is empty.</Note>
           <Note icon={<Trash2 />}>
             <span>
               <span className="font-mono text-[13px]">{status.slug}</span> stays on GitHub.{" "}
@@ -138,13 +138,11 @@ function OwnerOption({checked, onSelect, icon, title, body}: {checked: boolean; 
 // /api/github), with what that stops.
 export function DisconnectDialog({
   status,
-  activeJobs,
   open,
   onClose,
   onDisconnect,
 }: {
   status: GitHubStatus;
-  activeJobs: number;
   open: boolean;
   onClose: () => void;
   onDisconnect: () => Promise<void>;
@@ -159,7 +157,6 @@ export function DisconnectDialog({
       toast.success(`Disconnected ${status.slug}`, {description: "It is still on GitHub."});
       onClose();
     });
-  const jobs = activeJobs === 1 ? "The job at work" : activeJobs > 1 ? `The ${activeJobs} jobs at work` : "Jobs at work";
   return (
     <Dialog open={open} onOpenChange={(next) => !next && !busy && onClose()}>
       <DialogContent role="alertdialog" className="grid-cols-[minmax(0,1fr)] sm:max-w-md">
@@ -170,10 +167,7 @@ export function DisconnectDialog({
           <DialogDescription>The hub forgets its GitHub App: its key, and where it is installed.</DialogDescription>
         </DialogHeader>
         <ul className="divide-y rounded-xl border bg-card">
-          <Note icon={<KeyRound />}>
-            {jobs} can&apos;t get new repository tokens: their pushes and pull requests fail once the token they have expires, within the hour.
-          </Note>
-          <Note icon={<ListChecks />}>The issues list is empty until you connect GitHub again.</Note>
+          <Note icon={<ListChecks />}>The Issues page is empty, and nobody can comment from the hub, until you connect GitHub again.</Note>
           <Note icon={<Github />}>
             <span>
               The app stays on GitHub, installed where it is.{" "}

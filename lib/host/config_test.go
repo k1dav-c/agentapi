@@ -1,40 +1,46 @@
 package host
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-func TestParsePorts(t *testing.T) {
-	first, last, err := parsePorts("4100-4199")
-	require.NoError(t, err)
-	assert.Equal(t, 4100, first)
-	assert.Equal(t, 4199, last)
-	first, last, err = parsePorts("5000")
-	require.NoError(t, err)
-	assert.Equal(t, [2]int{5000, 5000}, [2]int{first, last})
-	for _, bad := range []string{"", "a-b", "200-100", "0-10", "1-70000"} {
-		_, _, err := parsePorts(bad)
-		assert.Error(t, err, bad)
-	}
+func TestReportsUsage(t *testing.T) {
+	off := false
+	assert.True(t, Config{}.ReportsUsage())
+	assert.False(t, Config{UsageReport: &off}.ReportsUsage())
 }
 
-func TestConfigDefaults(t *testing.T) {
-	home := t.TempDir()
-	config, err := Config{Agents: []string{"native-demo"}, Scan: []string{"~/src"}, AgentAPI: "/bin/agentapi"}.withDefaults(home)
+// A config file from before 7.0, with the keys of the issue jobs, loads.
+func TestLoadConfigIgnoresTheJobsKeys(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	require.NoError(t, os.WriteFile(path, []byte(`webhook-url: http://hub.example/hooks
+webhook-secret: key
+webhook-events: [task.*]
+host:
+  port: 3291
+  public-url: http://{ip}:{port}
+  github-token-file: ~/.agentapi/github.token
+  scan: [~/src]
+  ports: not-ports
+  max-jobs: 4
+  agents: [aider]
+  agent-commands: {claude: [claude]}
+  clone: false
+  usage-report: false
+`), 0o600))
+	config, err := LoadConfig(path)
 	require.NoError(t, err)
-	assert.Equal(t, DefaultPort, config.Port)
-	assert.Equal(t, home+"/work", config.Workdir)
-	assert.Equal(t, []string{home + "/work", home + "/src"}, config.Scan)
-	assert.Equal(t, "native-demo", config.Agent)
-	assert.Equal(t, home+"/.agentapi/host.token", config.TokenFile)
-	assert.True(t, config.CloneMissing())
-	assert.Equal(t, []string{"pi", "--approve"}, config.AgentCommands["pi"])
+	assert.True(t, config.HasHub())
+	assert.Equal(t, "key", config.HubSecret)
+	assert.False(t, config.ReportsUsage())
 
-	_, err = Config{Agents: []string{"aider"}}.withDefaults(home)
-	assert.ErrorContains(t, err, "no command")
-	_, err = Config{Agents: []string{"native-demo"}, Agent: "claude"}.withDefaults(home)
-	assert.ErrorContains(t, err, "isn't one of")
+	config, err = LoadConfig(filepath.Join(t.TempDir(), "none.yaml"))
+	require.NoError(t, err)
+	assert.False(t, config.HasHub())
+	assert.True(t, config.ReportsUsage())
 }

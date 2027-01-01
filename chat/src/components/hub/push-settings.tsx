@@ -166,7 +166,6 @@ function DeviceCard({device, here, groups, now, onChange, onRemove}: {device: Pu
         <legend className="sr-only">What it gets</legend>
         <p className="text-xs text-muted-foreground">What needs you, and:</p>
         <Check checked={device.finished} onChange={(finished) => onChange({finished})} label="Finished tasks" />
-        <Check checked={device.issues} onChange={(issues) => onChange({issues})} label="Issues: a pull request opened, a job failed or done" />
       </fieldset>
       <fieldset className="space-y-1.5">
         <legend className="text-xs text-muted-foreground">Agents {all ? "(all of them)" : "(only these)"}</legend>

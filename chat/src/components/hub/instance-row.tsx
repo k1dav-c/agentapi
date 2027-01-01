@@ -34,7 +34,6 @@ import {AgentUpdateChip, AgentUpdateDialog, AgentUpdateMenuItems, cancelAgentFro
 import {useHubTime} from "./clock";
 import {DriftMark, driftTitle} from "./drift-card";
 import {useHubList, type PinPlace} from "./list-context";
-import {JobChip} from "./issues/job-chip";
 import {VersionTag, quietVersion} from "./version-tag";
 
 // activityTone is the color of the line that says what a row's instance does.
@@ -189,8 +188,6 @@ export const InstanceRow = memo(function InstanceRow({instance, order, selected,
           </span>
         </button>
         <RowMenu instance={instance} pinned={pinned} />
-        {/* Below the row's button: a button of its own. */}
-        <JobChip instanceID={id} name={displayName(instance)} className="-mt-1.5 pr-3 pb-2.5 pl-[46px]" />
       </div>
     </li>
   );

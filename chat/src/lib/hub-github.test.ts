@@ -1,5 +1,5 @@
 import {describe, expect, test} from "bun:test";
-import type {GitHubRepo, GitHubStatus} from "./hub-dispatch";
+import type {GitHubRepo, GitHubStatus} from "./hub-issues";
 import {appSettingsURL, connectURL, installationURL, orgName, ownerOrg, reposOf, selectionLabel, type GitHubInstallation} from "./hub-github";
 
 const status = (extra: Partial<GitHubStatus> = {}): GitHubStatus => ({

@@ -18,15 +18,11 @@ const maxPushGroups = 50
 type PushPrefs struct {
 	// Finished pushes the finished tasks too, besides what needs you.
 	Finished bool `json:"finished" doc:"Push when an agent finishes a task, not only when it needs you."`
-	// Issues pushes how the issues' work goes: a pull request opened, a
-	// job that failed, one done.
-	Issues bool `json:"issues" doc:"Push the issues' work: a pull request opened, a job failed, a job done."`
 	// QuietHours, when set, are when nothing is pushed.
 	QuietHours *quietHours `json:"quiet_hours,omitempty" doc:"When nothing is pushed to the device; missing for never."`
 	// Groups and Pinned pick the agents whose needs and tasks are pushed:
 	// those in Groups ("" for the ungrouped ones), and with Pinned the
-	// pinned ones; neither is every agent. The issues' pushes aren't
-	// picked by them.
+	// pinned ones; neither is every agent.
 	Groups []string `json:"groups" nullable:"false" doc:"The groups whose agents are pushed (\"\" for the ungrouped ones); with pinned false, none is every agent."`
 	Pinned bool     `json:"pinned" doc:"Push the pinned agents, besides those of groups."`
 }
@@ -103,7 +99,7 @@ func (p PushPrefs) follows(i Instance, groups map[string]bool) bool {
 }
 
 // wants says whether the device gets payload at now; i is the agent it
-// is about, nil for an issue's, and groups the agents' groups now
+// is about, nil for a test, and groups the agents' groups now
 // (follows).
 func (p PushPrefs) wants(payload pushPayload, i *Instance, now time.Time, groups map[string]bool) bool {
 	switch payload.Kind {
@@ -111,10 +107,6 @@ func (p PushPrefs) wants(payload pushPayload, i *Instance, now time.Time, groups
 		return true
 	case pushFinished:
 		if !p.Finished {
-			return false
-		}
-	case pushIssue:
-		if !p.Issues {
 			return false
 		}
 	case pushNeedsYou:
@@ -129,7 +121,6 @@ func (p PushPrefs) wants(payload pushPayload, i *Instance, now time.Time, groups
 // the others left out.
 type pushPrefsChange struct {
 	Finished *bool `json:"finished,omitempty"`
-	Issues   *bool `json:"issues,omitempty"`
 	// QuietHours sets the quiet hours; an empty object removes them.
 	QuietHours *quietHours `json:"quiet_hours,omitempty" doc:"The quiet hours; {} removes them."`
 	Groups     *[]string   `json:"groups,omitempty"`
@@ -158,9 +149,6 @@ func (c pushPrefsChange) validate() error {
 func (c pushPrefsChange) apply(p *PushPrefs) {
 	if c.Finished != nil {
 		p.Finished = *c.Finished
-	}
-	if c.Issues != nil {
-		p.Issues = *c.Issues
 	}
 	if c.QuietHours != nil {
 		if *c.QuietHours == (quietHours{}) {

@@ -84,13 +84,12 @@ function wrappedOf(year: number, from: string, to: string, list: WrappedDay[], e
     agents: [],
     projects: [],
     instances: 0,
-    dispatch: {issues: 0, pull_requests: 0, merged: 0},
     ...extra,
   };
 }
 
 // fullYear is 2025 from January 1 to December 31: four agents, a dozen
-// projects, the dispatch busy.
+// projects.
 export function fullYear(): Wrapped {
   const list = days("2025-01-01", "2025-12-31", 2025);
   const work = list.reduce((sum, day) => sum + day.work_seconds, 0);
@@ -109,7 +108,6 @@ export function fullYear(): Wrapped {
       {name: "infra", work_seconds: Math.round(work * 0.05), usd: 210},
     ],
     instances: 12,
-    dispatch: {issues: 148, pull_requests: 121, merged: 97},
   });
 }
 

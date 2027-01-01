@@ -1315,6 +1315,8 @@
           "hub.inbox_answer",
           "hub.inbox_open",
           "hub.insights_range",
+          "hub.issue_comment",
+          "hub.issue_hand",
           "hub.issues_open",
           "hub.limits_expand",
           "hub.open_agent",

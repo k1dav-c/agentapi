@@ -95,8 +95,10 @@ func (u *Usage) Report(machine string, scopes []hostapi.UsageScope, live Live, n
 			if len(u.scopes) >= maxScopes {
 				continue
 			}
-			sc = &scopeInfo{source: sourceLauncher, machine: machine, agent: r.Agent, name: name,
-				recordedFrom: hourNow - (launcherHours-1)*3600, updated: now.Unix()}
+			sc = &scopeInfo{
+				source: sourceLauncher, machine: machine, agent: r.Agent, name: name,
+				recordedFrom: hourNow - (launcherHours-1)*3600, updated: now.Unix(),
+			}
 			u.scopes[r.Scope] = sc
 			u.dirtyScopes[r.Scope] = struct{}{}
 		} else if sc.instanceID == "" && (sc.name != name || sc.agent != r.Agent) {

@@ -6,9 +6,6 @@ import {toast} from "sonner";
 import {Button} from "@/components/ui/button";
 import {hubRoot, type HubInstance} from "@/lib/hub";
 import type {TaskToShow} from "@/lib/hub-frame-messages";
-import type {OpenTarget} from "@/lib/hub-push-browser";
-import {active, rowJobs, type RowJob} from "@/lib/hub-dispatch";
-import {needsYou} from "@/lib/hub-issues";
 import {groupNames, groupOf} from "@/lib/hub-groups";
 import {hostPrefix, machineOf} from "@/lib/hub-machines";
 import {movePin, pinnedMachines, pinOf} from "@/lib/hub-order";
@@ -63,7 +60,7 @@ const HubSettings = dynamic(dialogPart(() => import("./hub/settings").then((modu
 // time, with the pages in a bar below.
 export function HubView() {
   const root = useMemo(() => (typeof window === "undefined" ? "" : hubRoot(basePath, window.location.origin)), []);
-  const {session, signedIn, signedOut, retrySession, instances, hubVersion, favorites, setFavorites, dispatch, backup, logins, live, drift, insights, setInsights, tasks, setTasks, unreachable, status} =
+  const {session, signedIn, signedOut, retrySession, instances, hubVersion, favorites, setFavorites, backup, logins, live, drift, insights, setInsights, tasks, setTasks, unreachable, status} =
     useHubStream(root);
   // The page's insights go to the hub while signed in (POST /api/insights).
   const signedInNow = session === "signed-in";
@@ -101,18 +98,8 @@ export function HubView() {
     else route.open(to);
   });
   const [adding, setAdding] = useState(false);
-  // The issue open in its detail, which a list row's chip opens too.
-  const [issueKey, setIssueKey] = useState<string | null>(null);
-  // The jobs by the ID of each AgentAPI that worked on one, for the rows'
-  // chips: the same map while the chips show the same (rowJobs); and how
-  // many issues need you, for the navigation.
-  const shownJobs = useRef<ReadonlyMap<string, RowJob>>(undefined);
-  const jobsByInstance = useMemo(() => (shownJobs.current = rowJobs(dispatch?.jobs ?? [], shownJobs.current)), [dispatch]);
-  const issuesNeedYou = useMemo(() => (dispatch ? needsYou(dispatch.jobs, instances) : 0), [dispatch, instances]);
   const [naming, setNaming] = useState<Naming | null>(null);
   const [settings, setSettings] = useState<SettingsSection | null>(null);
-  // The jobs at work, which push with the app's tokens.
-  const activeJobs = useMemo(() => (dispatch?.jobs ?? []).filter((job) => active(job) && job.credentials).length, [dispatch]);
   // The stopped agents the dialog asks to forget.
   const [forgetting, setForgetting] = useState<HubInstance[] | null>(null);
   const search = useRef<HTMLInputElement>(null);
@@ -127,7 +114,7 @@ export function HubView() {
   const all = useMemo(() => [...instances.values()], [instances]);
   const filters = useListFilters(all, view);
   const {counts, sections} = filters;
-  const needYou = {inbox: counts["needs-you"], issues: issuesNeedYou};
+  const needYou = {inbox: counts["needs-you"]};
   const spend = useMemo(() => spendTotals(all), [all]);
     // The same list while the names are the same, so the rows don't render
   // again for it.
@@ -142,17 +129,8 @@ export function HubView() {
   const current = selected ? instances.get(selected) : undefined;
 
   // Tell people who aren't looking: a screen reader, the tab, a
-  // notification, a push; one clicked opens its agent, or its issue in
-  // Issues.
-  const openTarget = useStableCallback((target: OpenTarget) => {
-    if ("agent" in target) {
-      select(target.agent);
-      return;
-    }
-    setIssueKey(target.issue);
-    openPage("issues");
-  });
-  const alerts = useHubAlerts({root, signedIn: session === "signed-in", instances: all, needYou: counts["needs-you"], open: openTarget});
+  // notification, a push; one clicked opens its agent.
+  const alerts = useHubAlerts({root, signedIn: session === "signed-in", instances: all, needYou: counts["needs-you"], open: select});
   const {push, announcement} = alerts;
   // Signing out stops the pushes to this browser too.
   const signOut = async () => {
@@ -193,12 +171,6 @@ export function HubView() {
     },
   });
 
-  // A row's chip opens its issue in Issues.
-  const openIssue = useStableCallback((key: string) => {
-    setIssueKey(key);
-    openPage("issues");
-  });
-
   // Forget closes the agent once the hub forgot it.
   const forget = useStableCallback(async (id: string) => {
     if ((await actions.forget(id)) && selected === id) select(undefined);
@@ -227,13 +199,12 @@ export function HubView() {
       mute: (id, muted) => void actions.setMuted(id, muted),
       pin: (id, pinned) => void actions.setPinned(id, pinned),
       move: (id, step) => void movePinned(id, step),
-      openIssue,
     }),
-    [select, forget, actions, movePinned, openIssue],
+    [select, forget, actions, movePinned],
   );
   const list = useMemo<HubListShared>(
-    () => ({hubVersion, root, groups: names, prefix, jobs: jobsByInstance, actions: rowActions}),
-    [hubVersion, root, names, prefix, jobsByInstance, rowActions],
+    () => ({hubVersion, root, groups: names, prefix, actions: rowActions}),
+    [hubVersion, root, names, prefix, rowActions],
   );
   const renameGroup = async (from: string, to: string) => {
     // A folded group stays folded under its new name.
@@ -357,11 +328,8 @@ export function HubView() {
               <IssuesView
                 root={root}
                 instances={instances}
-                live={dispatch}
-                selectedKey={issueKey}
-                onSelect={setIssueKey}
+                onHand={() => openPage("inbox")}
                 onClose={route.closePage}
-                onOpenChat={select}
                 onGitHubSettings={() => setSettings("github")}
               />
             </div>
@@ -387,7 +355,6 @@ export function HubView() {
           onClose={() => setSettings(null)}
           favorites={favorites}
           onFavoritesSaved={setFavorites}
-          activeJobs={activeJobs}
           instances={all}
           push={push}
           groups={names}

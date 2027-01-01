@@ -1,5 +1,5 @@
 import {describe, expect, test} from "bun:test";
-import type {GitHubRepo, GitHubStatus} from "./hub-dispatch";
+import type {GitHubRepo, GitHubStatus} from "./hub-issues";
 import {createGitHubStore, type GitHubAPI, type ShowEvents} from "./hub-github-store";
 import {ApiError} from "./http";
 import {getErrorMessage} from "./error-utils";

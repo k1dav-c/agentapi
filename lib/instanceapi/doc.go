@@ -14,7 +14,7 @@
 //     signature: [Sign] is the hex HMAC-SHA256 of "<timestamp>.<body>"
 //     keyed with the secret, and [Verify] refuses one more than [MaxSkew]
 //     (10 minutes) away from now. [SignRequest] signs any request that
-//     way (a launcher's events and token requests, the providers' sync,
+//     way (a launcher's usage reports, the providers' sync,
 //     agentapi hub join's check); [SignRequestAt] signs a webhook event at
 //     the time it was made, on every attempt;
 //   - a machine's own key, which signs in place of the hub's shared secret
@@ -28,8 +28,7 @@
 //   - [MinSupportedVersion], the oldest release the hub, its launchers and
 //     agentapi hub join support as a peer;
 //   - [AgentType] and [Agents]: the agents Tendyard runs, with the name
-//     --type, the launcher and the dispatch know each by and its display
-//     name. cmd/server, lib/host and lib/dispatch share it.
+//     --type knows each by and its display name.
 //
 // It holds types and small pure functions only, so a client depends on it
 // rather than on the server. It imports only lib/agentstate and lib/util of

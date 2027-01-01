@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/coder/agentapi/lib/dispatch"
+	"github.com/coder/agentapi/lib/hub/issues"
 	"github.com/coder/agentapi/lib/hubdb"
 )
 
@@ -28,7 +28,7 @@ func TestStorageRefusesLegacyFiles(t *testing.T) {
 		path := filepath.Join(dir, name)
 		require.NoError(t, os.WriteFile(path, []byte(`{"version": 1}`), 0o600))
 		statePath := filepath.Join(dir, "instances.json")
-		_, err := OpenStorage(statePath, StorageOptions{Dispatch: true})
+		_, err := OpenStorage(statePath, StorageOptions{})
 		require.Error(t, err, name)
 		assert.Contains(t, err.Error(), path, name)
 		assert.Contains(t, err.Error(), "Tendyard 5.24", name)
@@ -36,57 +36,36 @@ func TestStorageRefusesLegacyFiles(t *testing.T) {
 		assert.ErrorIs(t, err, os.ErrNotExist, "%s: no database made", name)
 
 		require.NoError(t, os.Rename(path, path+".aside"))
-		storage, err := OpenStorage(statePath, StorageOptions{Dispatch: true})
+		storage, err := OpenStorage(statePath, StorageOptions{})
 		require.NoError(t, err, name)
 		require.NoError(t, storage.Close())
 		require.NoError(t, os.Rename(path+".aside", path))
-		storage, err = OpenStorage(statePath, StorageOptions{Dispatch: true})
+		storage, err = OpenStorage(statePath, StorageOptions{})
 		require.NoError(t, err, "%s: next to a database", name)
 		require.NoError(t, storage.Close())
 	}
 
-	// The dispatch's files only for a hub with the dispatch, the GitHub
-	// App where --github-app-file says.
+	// The GitHub App where --github-app-file says.
 	dir := t.TempDir()
 	app := filepath.Join(t.TempDir(), "app.json")
 	require.NoError(t, os.WriteFile(app, []byte(`{}`), 0o600))
-	_, err := OpenStorage(filepath.Join(dir, "instances.json"), StorageOptions{Dispatch: true, GitHubAppPath: app})
+	_, err := OpenStorage(filepath.Join(dir, "instances.json"), StorageOptions{GitHubAppPath: app})
 	require.ErrorContains(t, err, app)
-	storage, err := OpenStorage(filepath.Join(dir, "instances.json"), StorageOptions{GitHubAppPath: app})
-	require.NoError(t, err)
-	require.NoError(t, storage.Close())
 }
 
-// The dispatch keeps its machines and jobs and the GitHub App in the
-// database: a change is there after a restart, and removing the app
-// removes its document.
-func TestDispatchStore(t *testing.T) {
-	dir := t.TempDir()
-	statePath := filepath.Join(dir, "instances.json")
-	storage, err := OpenStorage(statePath, StorageOptions{Dispatch: true})
+// The GitHub App is in the document a hub before 7.0 kept it in: an
+// upgrade keeps the hub connected, and removing the App removes it.
+func TestAppStore(t *testing.T) {
+	statePath := filepath.Join(t.TempDir(), "instances.json")
+	app := []byte(`{"app_id": 42, "slug": "tendyard", "pem": "x", "webhook_secret": "w"}`)
+	storage, err := OpenStorage(statePath, StorageOptions{})
 	require.NoError(t, err)
-	require.NoError(t, hubdb.SaveDocument(storage.db, docDispatch, dispatchVersion,
-		[]byte(`{"version": 1, "hosts": [{"hostname": "box", "url": "http://box:3300", "token": "lt"}], "jobs": [], "deliveries": {}}`)))
-	require.NoError(t, storage.Close())
-	open := func() (*Storage, *dispatch.Service) {
-		storage, err := OpenStorage(statePath, StorageOptions{Dispatch: true})
-		require.NoError(t, err)
-		d, err := dispatch.New(dispatch.Config{Store: storage.DispatchStore(), Secret: "s"})
-		require.NoError(t, err)
-		return storage, d
-	}
-
-	storage, d := open()
-	require.Len(t, d.Hosts(), 1)
-	require.NoError(t, d.ForgetHost("box"))
-	d.Close()
+	require.NoError(t, hubdb.SaveDocument(storage.db, "github_app", 1, app))
 	require.NoError(t, storage.Close())
 
-	storage, d = open()
-	assert.Empty(t, d.Hosts(), "forgotten across a restart")
-	store := storage.DispatchStore()
-	app := []byte(`{"app_id": 42, "slug": "tendyard", "pem": "-----BEGIN RSA PRIVATE KEY-----\nx\n-----END RSA PRIVATE KEY-----\n", "webhook_secret": "w"}`)
-	require.NoError(t, store.SaveApp(app))
+	storage, err = OpenStorage(statePath, StorageOptions{})
+	require.NoError(t, err)
+	store := storage.AppStore()
 	got, err := store.LoadApp()
 	require.NoError(t, err)
 	assert.Equal(t, app, got)
@@ -94,6 +73,16 @@ func TestDispatchStore(t *testing.T) {
 	got, err = store.LoadApp()
 	require.NoError(t, err)
 	assert.Nil(t, got)
-	d.Close()
 	require.NoError(t, storage.Close())
+}
+
+// newIssues is the issues' service without an App, on a store of its own.
+func newIssues(t *testing.T) *issues.Service {
+	t.Helper()
+	storage, err := OpenStorage(filepath.Join(t.TempDir(), "instances.json"), StorageOptions{})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = storage.Close() })
+	s, err := issues.New(issues.Config{Store: storage.AppStore()})
+	require.NoError(t, err)
+	return s
 }

@@ -17,7 +17,6 @@ export type WrappedMonth = HubWire["WrappedMonth"];
 export type WrappedDay = HubWire["WrappedDay"];
 export type WrappedAgent = HubWire["WrappedAgent"];
 export type WrappedProject = HubWire["WrappedProject"];
-export type WrappedDispatch = HubWire["WrappedDispatch"];
 export type Wrapped = HubWire["WrappedBody"];
 
 // parseWrapped checks the hub's answer; undefined when it isn't one.
@@ -238,11 +237,6 @@ export function topProjects(projects: WrappedProject[], n = 3): WrappedProject[]
     .filter((project) => project.work_seconds > 0)
     .sort((a, b) => b.work_seconds - a.work_seconds)
     .slice(0, n);
-}
-
-// hasDispatch says whether the dispatch did anything in the year.
-export function hasDispatch(dispatch: WrappedDispatch | undefined): dispatch is WrappedDispatch {
-  return !!dispatch && dispatch.issues + dispatch.pull_requests + dispatch.merged > 0;
 }
 
 // A day of the card's heatmap: its level 0 to 4 by the work quantiles of

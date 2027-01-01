@@ -1,7 +1,6 @@
 import {describe, expect, test} from "bun:test";
 import {renderToStaticMarkup} from "react-dom/server";
 import type {InstanceState} from "@/lib/hub";
-import {JobGlyph, lookLabel, type Look} from "./issues/job-glyph";
 import {StatusGlyph, stateTone} from "./status-glyph";
 
 const states: InstanceState[] = ["needs-you", "working", "unread", "idle", "muted", "connecting", "unreachable", "stopped", "unknown"];
@@ -19,12 +18,5 @@ describe("StatusGlyph", () => {
 
   test("is still when it first shows", () => {
     for (const state of states) expect(renderToStaticMarkup(<StatusGlyph state={state} />)).not.toContain("creature-hop");
-  });
-});
-
-describe("JobGlyph", () => {
-  test("every look has a shape of its own", () => {
-    const looks = Object.keys(lookLabel) as Look[];
-    expect(new Set(looks.map((look) => shape(renderToStaticMarkup(<JobGlyph look={look} />)))).size).toBe(looks.length);
   });
 });

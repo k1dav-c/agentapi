@@ -10,12 +10,11 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
-	"github.com/coder/agentapi/lib/dispatch"
 	"github.com/coder/agentapi/lib/github"
-	"github.com/coder/agentapi/lib/hostapi"
 	"github.com/coder/agentapi/lib/hub/activity"
 	"github.com/coder/agentapi/lib/hub/fleetdrift"
 	hubinsights "github.com/coder/agentapi/lib/hub/insights"
+	"github.com/coder/agentapi/lib/hub/issues"
 	"github.com/coder/agentapi/lib/hub/limits"
 	"github.com/coder/agentapi/lib/hub/logins"
 	"github.com/coder/agentapi/lib/hub/machinekeys"
@@ -74,30 +73,15 @@ var wireTypes = slices.Concat([]reflect.Type{
 	reflect.TypeFor[pushDevicesBody](),
 	reflect.TypeFor[pushPrefsChange](),
 	reflect.TypeFor[jsonapi.ErrorBody](),
-	// The issue dispatch's (lib/dispatch), named Dispatch*, Launcher* and
-	// GitHub* by the package they come from (schemaNamer).
-	reflect.TypeFor[dispatch.Request](),
-	reflect.TypeFor[dispatch.Response](),
-	reflect.TypeFor[dispatch.HostsBody](),
-	reflect.TypeFor[dispatch.JobsBody](),
-	reflect.TypeFor[dispatch.ClearJobsRequest](),
-	reflect.TypeFor[dispatch.ClearJobsBody](),
-	reflect.TypeFor[dispatch.GitHubStatus](),
-	reflect.TypeFor[dispatch.ReposBody](),
-	reflect.TypeFor[dispatch.IssuesBody](),
-	reflect.TypeFor[dispatch.CreateIssueRequest](),
-	reflect.TypeFor[dispatch.CreateIssueResponse](),
-}, providers.WireTypes, activity.WireTypes, usage.WireTypes, limits.WireTypes, logins.WireTypes, fleetdrift.WireTypes, machinekeys.WireTypes, hubinsights.WireTypes, hubtasks.WireTypes, repos.WireTypes, orgreport.WireTypes, collector.WireTypes)
+}, providers.WireTypes, issues.WireTypes, activity.WireTypes, usage.WireTypes, limits.WireTypes, logins.WireTypes, fleetdrift.WireTypes, machinekeys.WireTypes, hubinsights.WireTypes, hubtasks.WireTypes, repos.WireTypes, orgreport.WireTypes, collector.WireTypes)
 
-// schemaPrefixes name the types of the dispatch's packages, and Web
-// Push's, apart from the hub's, whose names they share (hostapi.JobInfo
-// and dispatch.Job's) or would say too little alone (webpush.Keys).
+// schemaPrefixes name the types of some packages apart from the hub's,
+// whose names would say too little alone (issues.Status, webpush.Keys).
 var schemaPrefixes = map[string]string{
-	reflect.TypeFor[dispatch.Job]().PkgPath():    "Dispatch",
-	reflect.TypeFor[hostapi.JobInfo]().PkgPath(): "Launcher",
-	reflect.TypeFor[github.Issue]().PkgPath():    "GitHub",
-	reflect.TypeFor[webpush.Keys]().PkgPath():    "WebPush",
-	reflect.TypeFor[orgstats.Day]().PkgPath():    "OrgStats",
+	reflect.TypeFor[issues.Status]().PkgPath(): "GitHub",
+	reflect.TypeFor[github.Issue]().PkgPath():  "GitHub",
+	reflect.TypeFor[webpush.Keys]().PkgPath():  "WebPush",
+	reflect.TypeFor[orgstats.Day]().PkgPath():  "OrgStats",
 }
 
 // schemaNamer is huma's namer, with the prefix of the type's package.

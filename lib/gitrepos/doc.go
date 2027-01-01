@@ -9,6 +9,5 @@
 // the path, so credentials in it stay on the machine.
 //
 // lib/httpapi scans and sends (gitrepos.go there); lib/hub/repos keeps what
-// comes. The launcher finds the clones it starts jobs in by itself
-// (lib/host.ScanRepos).
+// comes.
 package gitrepos

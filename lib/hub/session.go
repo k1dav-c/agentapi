@@ -115,11 +115,10 @@ func (h *Hub) cookieSession(r *http.Request) context.Context {
 // framed chat's own (an instance's token, which the proxy drops) is no
 // guess at the hub's, and a hub without a token counts nothing. Otherwise
 // a client over the limit gets 429 with Retry-After whatever it sends,
-// and answered says authorize answered so; a bearer token that is neither
-// the hub's nor one alsoRight takes (nil: none; POST /api/dispatch takes
-// the dispatch token) counts toward the limit. A right one doesn't clear
-// the count: only a sign-in does. A request without one isn't counted.
-func (h *Hub) authorize(w http.ResponseWriter, r *http.Request, alsoRight func(*http.Request) bool) (ok bool, ended context.Context, answered bool) {
+// and answered says authorize answered so; a wrong one counts toward the
+// limit. A right one doesn't clear the count: only a sign-in does. A
+// request without one isn't counted.
+func (h *Hub) authorize(w http.ResponseWriter, r *http.Request) (ok bool, ended context.Context, answered bool) {
 	if h.config.NoToken {
 		return true, nil, false
 	}
@@ -139,7 +138,7 @@ func (h *Hub) authorize(w http.ResponseWriter, r *http.Request, alsoRight func(*
 		signinlimit.Refuse(w, wait)
 		return false, nil, true
 	}
-	if !ok && (alsoRight == nil || !alsoRight(r)) {
+	if !ok {
 		h.signIns.Fail(client, now)
 	}
 	return ok, nil, false
@@ -155,21 +154,12 @@ func bearerToken(r *http.Request) (string, bool) {
 	return strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 }
 
-// authorizeDispatch is authorize for POST /api/dispatch, which takes the
-// dispatch token as well as the hub's: signedIn is whether r is signed in
-// to the hub, the dispatch token aside (dispatch.Service.MountDispatch
-// checks it).
-func (h *Hub) authorizeDispatch(w http.ResponseWriter, r *http.Request) (signedIn, answered bool) {
-	ok, _, answered := h.authorize(w, r, h.config.Dispatch.HasDispatchToken)
-	return ok, answered
-}
-
 // requireSession lets through a request signed in; one with a session
 // cookie ends when every browser is signed out (its event stream, a chat
 // or terminal through the proxy).
 func (h *Hub) requireSession(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		ok, ended, answered := h.authorize(w, r, nil)
+		ok, ended, answered := h.authorize(w, r)
 		if answered {
 			return
 		}
@@ -202,7 +192,7 @@ type signInBody struct {
 func (h *Hub) getSession(w http.ResponseWriter, r *http.Request) {
 	// It would tell a guessed bearer token from a wrong one: authorize
 	// counts it.
-	ok, _, answered := h.authorize(w, r, nil)
+	ok, _, answered := h.authorize(w, r)
 	if answered {
 		return
 	}

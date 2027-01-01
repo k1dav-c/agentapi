@@ -27,11 +27,10 @@ describe("the year in review's card", () => {
     expect(content).toContain("My 2025");
     expect(content).toContain("4 agents · 12 projects");
     expect(content).not.toContain("Since");
-    for (const label of ["Work", "Streak", "Best month", "Best day", "Spend", "Agents", "Top projects", "Issues → PRs", "Power level"]) expect(content).toContain(label);
+    for (const label of ["Work", "Streak", "Best month", "Best day", "Spend", "Agents", "Top projects", "Power level"]) expect(content).toContain(label);
     expect(content).toContain("Claude Code");
     expect(content).toContain("checkout-api");
     expect(content).not.toContain("mobile-app");
-    expect(content).toContain("97 merged");
     expect(content).toContain("hub.example");
     expect(content).toContain("Tendyard");
     // A cell a day of 2025, in 53 weeks.
@@ -40,12 +39,11 @@ describe("the year in review's card", () => {
     await card.unmount();
   });
 
-  test("a partial year says since when, and since when the breakdown is; no dispatch, no Issues block", async () => {
+  test("a partial year says since when, and since when the breakdown is", async () => {
     const card = await mount(<WrappedCard wrapped={partialYear()} host="hub.example" />);
     const content = text(card.container);
     expect(content).toContain("Since Nov 3");
     expect(content).toContain("Breakdown since Dec 1");
-    expect(content).not.toContain("Issues → PRs");
     expect(card.container.querySelectorAll('[data-level="outside"]').length).toBeGreaterThan(300);
     await card.unmount();
   });

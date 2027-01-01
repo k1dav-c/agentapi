@@ -2,18 +2,15 @@ package hub
 
 import (
 	"context"
-	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
 
-	"github.com/coder/agentapi/lib/dispatch"
 	"github.com/coder/agentapi/lib/instanceapi"
 )
 
 // The notifiers: what needs you and the finished tasks, from the store's
-// changes (notifyPush), the issues' work, from the dispatch's
-// (notifyIssues), and the devices signed out (notifyEnded).
+// changes (notifyPush), and the devices signed out (notifyEnded).
 
 // pushDelay is how long a change of an agent waits before the hub pushes
 // it, and is pushed only if it still holds: an approval answered at once,
@@ -203,7 +200,7 @@ func pushFor(i Instance, kind pushKind, seen pushSeen) (pushPayload, bool) {
 		if payload.Body == "" && i.Summary.Task != nil {
 			payload.Body = i.Summary.Task.Prompt
 		}
-	case pushTest, pushIssue, pushSignedOut:
+	case pushTest, pushSignedOut:
 		return pushPayload{}, false
 	}
 	payload.Body = clip(strings.Join(strings.Fields(payload.Body), " "), maxPushText)
@@ -239,67 +236,6 @@ func clip(s string, max int) string {
 	}
 	runes := []rune(s)
 	return string(runes[:max-1]) + "…"
-}
-
-// jobSeen is what the issues' notifier last saw of a job.
-type jobSeen struct {
-	state dispatch.JobState
-	pr    string
-}
-
-// notifyIssues follows the dispatch's jobs until ctx ends, and pushes a
-// pull request opened, a job that failed and one done. The jobs it sees
-// first only tell it where they stand.
-func (h *Hub) notifyIssues(ctx context.Context, d *dispatch.Service) {
-	changed, cancel := d.Subscribe()
-	defer cancel()
-	seen := map[string]jobSeen{}
-	for _, job := range d.Board().Jobs {
-		seen[job.Key] = jobSeen{state: job.State, pr: job.PRURL}
-	}
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-changed:
-		}
-		jobs := d.Board().Jobs
-		next := make(map[string]jobSeen, len(jobs))
-		for _, job := range jobs {
-			now := jobSeen{state: job.State, pr: job.PRURL}
-			next[job.Key] = now
-			before, known := seen[job.Key]
-			if !known {
-				continue
-			}
-			if payload, ok := issuePush(job, before, now); ok && h.push.devices.any() {
-				h.push.goSendAll(ctx, payload, nil)
-			}
-		}
-		seen = next
-	}
-}
-
-// issuePush is the push for a job that went from before to now, if one.
-func issuePush(job dispatch.Job, before, now jobSeen) (pushPayload, bool) {
-	payload := pushPayload{Kind: pushIssue, Issue: job.Key, Tag: "agentapi-hub-issue-" + job.Key, Body: job.Title}
-	name := job.Repo + "#" + strconv.Itoa(job.Issue)
-	switch {
-	case now.state == dispatch.JobFailed && before.state != dispatch.JobFailed:
-		payload.Title = name + " failed"
-		if job.Error != "" {
-			payload.Body = job.Error
-		}
-	case now.state == dispatch.JobDone && before.state != dispatch.JobDone:
-		payload.Title = name + " done"
-	case now.pr != "" && now.pr != before.pr:
-		payload.Title = name + ": pull request opened"
-	default:
-		return pushPayload{}, false
-	}
-	payload.Body = clip(strings.Join(strings.Fields(payload.Body), " "), maxPushText)
-	payload.Title = clip(payload.Title, maxPushText)
-	return payload, true
 }
 
 // needingYou counts the agents that need you, for the app icon's badge.

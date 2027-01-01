@@ -8,7 +8,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/coder/agentapi/lib/dispatch"
 	"github.com/coder/agentapi/lib/hubdb"
 )
 
@@ -18,14 +17,11 @@ func TestEveryPartIsDriven(t *testing.T) {
 	elsewhere := map[string]string{
 		"ownStorage.Close": "Hub.Close, after the parts",
 	}
-	d, err := dispatch.New(dispatch.Config{Secret: "s", DispatchToken: "d"})
-	require.NoError(t, err)
-	t.Cleanup(d.Close)
 	// Everything on, so no part is left out.
 	storage, err := OpenStorage(filepath.Join(t.TempDir(), "hub.json"), StorageOptions{Backup: &hubdb.BackupConfig{}})
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = storage.Close() })
-	h, err := New(Config{Token: "t", Secret: "s", Dispatch: d, Storage: storage})
+	h, err := New(Config{Token: "t", Secret: "s", Issues: newIssues(t), Storage: storage})
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = h.Close() })
 

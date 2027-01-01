@@ -1,13 +1,17 @@
 package host
 
 import (
+	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -16,12 +20,13 @@ import (
 	"github.com/coder/agentapi/lib/agenthome"
 	"github.com/coder/agentapi/lib/agentlog"
 	"github.com/coder/agentapi/lib/hostapi"
+	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/jsonapi"
 	"github.com/coder/agentapi/lib/providerlog"
 	"github.com/coder/agentapi/lib/sessions"
 )
 
-// The launcher's usage report: every few minutes, it reads the session
+// The usage report: every few minutes, agentapi host reads the session
 // logs of Claude Code, Codex and Pi on its machine (their default homes
 // and each account's, lib/accounts), sessions run outside Tendyard
 // included, and sends the hub what each spend scope spent: the scope a
@@ -30,16 +35,18 @@ import (
 // title, file or path.
 
 const (
-	// usageInterval is how often the launcher reports the machine's
-	// usage.
+	// usageInterval is how often the machine's usage is reported.
 	usageInterval = 5 * time.Minute
+	// hubInterval is how often the config file is read while it names no
+	// hub.
+	hubInterval = time.Minute
 	// usageBatch and usageDaysBatch are how many scopes one report holds,
 	// with their hours or with their days.
 	usageBatch     = 50
 	usageDaysBatch = 10
 	// usageDays bounds the days a backfill goes back.
 	usageDays = 3660
-	// maxUsageStores bounds the directories the launcher reads the logs
+	// maxUsageStores bounds the directories agentapi host reads the logs
 	// of.
 	maxUsageStores = 2000
 )
@@ -49,9 +56,9 @@ type agentHome struct {
 	agent, home string
 }
 
-// usageReporter reads the machine's session logs and reports what they
-// spent to the hub. Its run is the only one to use it.
-type usageReporter struct {
+// Reporter reads the machine's session logs and reports what they spent to
+// the hub. Only its Run uses it.
+type Reporter struct {
 	// post sends a report to the hub and decodes its answer.
 	post func(ctx context.Context, report hostapi.UsageReport) (hostapi.UsageReportResponse, error)
 	// homes lists where the agents keep their logs.
@@ -61,6 +68,10 @@ type usageReporter struct {
 	logger  *slog.Logger
 	now     func() time.Time
 
+	// config names the hub and holds the machine's key, as last read.
+	config Config
+	client *http.Client
+
 	workdirs map[agentHome]*sessions.Workdirs
 	stores   map[string]*sessions.Store
 	// introduced says the hub got every scope of this run once, those
@@ -69,19 +80,23 @@ type usageReporter struct {
 	failing    bool
 }
 
-// newUsageReporter is the launcher's usage reporter.
-func (l *Launcher) newUsageReporter() *usageReporter {
-	root := accounts.Root(l.config.Path)
-	return &usageReporter{
-		post:     l.postUsage,
+// New is the reporter of this machine's usage, with config's hub.
+func New(config Config, logger *slog.Logger) *Reporter {
+	root := accounts.Root(config.Path)
+	hostname, _ := os.Hostname()
+	r := &Reporter{
 		homes:    func() []agentHome { return machineHomes(root) },
-		machine:  l.hostname,
-		ledger:   providerlog.Open(filepath.Join(l.config.Dir, providerlog.FileName), providerlog.Options{}),
-		logger:   l.logger,
+		machine:  hostname,
+		ledger:   providerlog.Open(filepath.Join(filepath.Dir(config.Path), providerlog.FileName), providerlog.Options{}),
+		logger:   logger,
 		now:      time.Now,
+		config:   config,
+		client:   &http.Client{Timeout: 2 * time.Minute},
 		workdirs: map[agentHome]*sessions.Workdirs{},
 		stores:   map[string]*sessions.Store{},
 	}
+	r.post = r.postUsage
+	return r
 }
 
 // machineHomes lists where the agents keep their logs on this machine:
@@ -122,7 +137,7 @@ type scopeUsage struct {
 
 // scan reads every log of the machine's agents and returns each scope's
 // figures at now.
-func (r *usageReporter) scan(now time.Time) []scopeUsage {
+func (r *Reporter) scan(now time.Time) []scopeUsage {
 	var found []scopeUsage
 	seen := map[string]bool{}
 	for _, h := range r.homes() {
@@ -177,7 +192,7 @@ func (r *usageReporter) scan(now time.Time) []scopeUsage {
 // report scans the machine and reports it: the scopes with calls this
 // week, or all of them the first time, then the days of those the hub
 // asks for.
-func (r *usageReporter) report(ctx context.Context) error {
+func (r *Reporter) report(ctx context.Context) error {
 	now := r.now()
 	found := r.scan(now)
 	byScope := map[string]scopeUsage{}
@@ -233,29 +248,53 @@ func chunks[T any](s []T, n int) func(func([]T) bool) {
 	}
 }
 
-// run reports the machine's usage now and every usageInterval until ctx
-// ends.
-func (r *usageReporter) run(ctx context.Context) {
-	tick := time.NewTicker(usageInterval)
-	defer tick.Stop()
+// Run reports the machine's usage now and every usageInterval until ctx
+// ends. While the config file names no hub, it waits for one.
+func (r *Reporter) Run(ctx context.Context) {
+	waiting := false
 	for {
-		if err := r.report(ctx); err != nil {
-			if ctx.Err() != nil {
-				return
+		r.readHub()
+		wait := usageInterval
+		if r.config.HasHub() {
+			waiting = false
+			r.reportOnce(ctx)
+		} else {
+			if !waiting {
+				r.logger.Warn("This machine reports to no hub yet: run agentapi hub join", "config", r.config.Path)
 			}
-			if !r.failing {
-				r.logger.Warn("Couldn't report the machine's usage to the hub; trying again later", "error", err)
-			}
-			r.failing = true
-		} else if r.failing {
-			r.logger.Info("Reporting the machine's usage to the hub again")
-			r.failing = false
+			waiting, wait = true, hubInterval
 		}
 		select {
 		case <-ctx.Done():
 			return
-		case <-tick.C:
+		case <-time.After(wait):
 		}
+	}
+}
+
+// reportOnce reports, and logs when reporting starts to fail and when it
+// works again.
+func (r *Reporter) reportOnce(ctx context.Context) {
+	err := r.report(ctx)
+	switch {
+	case ctx.Err() != nil:
+	case err != nil:
+		if !r.failing {
+			r.logger.Warn("Couldn't report the machine's usage to the hub; trying again later", "error", err)
+		}
+		r.failing = true
+	case r.failing:
+		r.logger.Info("Reporting the machine's usage to the hub again")
+		r.failing = false
+	}
+}
+
+// readHub takes the hub and the machine's key from the config file, where
+// agentapi hub join and rotate write them while this runs. A file that
+// can't be read, or is gone, keeps those it had.
+func (r *Reporter) readHub() {
+	if config, err := LoadConfig(r.config.Path); err == nil && config.HasHub() {
+		r.config.HubURL, r.config.HubSecret = config.HubURL, config.HubSecret
 	}
 }
 
@@ -263,7 +302,7 @@ func (r *usageReporter) run(ctx context.Context) {
 var errNoUsageRoute = errors.New("the hub doesn't take usage reports: update it")
 
 // postUsage sends report to the hub, signed with the machine's key.
-func (l *Launcher) postUsage(ctx context.Context, report hostapi.UsageReport) (hostapi.UsageReportResponse, error) {
+func (r *Reporter) postUsage(ctx context.Context, report hostapi.UsageReport) (hostapi.UsageReportResponse, error) {
 	var answer hostapi.UsageReportResponse
 	body, err := json.Marshal(report)
 	if err != nil {
@@ -271,7 +310,7 @@ func (l *Launcher) postUsage(ctx context.Context, report hostapi.UsageReport) (h
 	}
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
-	resp, err := signedPost(ctx, l.usageClient, hubBase(l.config.HubURL)+hostapi.UsageReportPath, l.secret.get(), "usage.report", "host~"+l.hostname, body, l.hostToken)
+	resp, err := r.send(ctx, body)
 	if err != nil {
 		return answer, err
 	}
@@ -290,7 +329,24 @@ func (l *Launcher) postUsage(ctx context.Context, report hostapi.UsageReport) (h
 		return answer, fmt.Errorf("the hub's answer: %w", err)
 	}
 	if len(answer.Refused) > 0 {
-		l.logger.Warn("The hub refused some of the machine's usage as another machine's", "scopes", len(answer.Refused))
+		r.logger.Warn("The hub refused some of the machine's usage as another machine's", "scopes", len(answer.Refused))
 	}
 	return answer, nil
+}
+
+// send posts body to the hub's route for usage reports, signed as an
+// instance signs its webhook events.
+func (r *Reporter) send(ctx context.Context, body []byte) (*http.Response, error) {
+	hub := strings.TrimSuffix(strings.TrimSuffix(r.config.HubURL, "/"), "/hooks")
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, hub+hostapi.UsageReportPath, bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	instanceapi.SignRequest(req, r.config.HubSecret, body)
+	delivery := make([]byte, 16)
+	_, _ = rand.Read(delivery)
+	req.Header.Set(instanceapi.HeaderDelivery, hex.EncodeToString(delivery))
+	req.Header.Set(instanceapi.HeaderEvent, "usage.report")
+	req.Header.Set(instanceapi.HeaderInstance, instanceapi.HostInstancePrefix+r.machine)
+	return r.client.Do(req)
 }

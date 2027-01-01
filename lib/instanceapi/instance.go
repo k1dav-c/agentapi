@@ -28,8 +28,7 @@ const (
 
 // Agent is an agent AgentAPI runs.
 type Agent struct {
-	// Name is what --type, the launcher and the dispatch call it, and its
-	// command's usual name.
+	// Name is what --type calls it, and its command's usual name.
 	Name string
 	Type AgentType
 	// DisplayName is how messages and comments name it.

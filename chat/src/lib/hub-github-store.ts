@@ -4,7 +4,7 @@
 // GitHub, where they change), and after a disconnect. Each read stands for
 // all that came before it: an earlier one that answers late is dropped.
 
-import {createDispatchAPI, type GitHubRepo, type GitHubStatus} from "./hub-dispatch";
+import {createGitHubAPI, type GitHubRepo, type GitHubStatus} from "./hub-issues";
 import type {Loaded} from "./use-loaded";
 import {getErrorMessage} from "./error-utils";
 
@@ -19,7 +19,7 @@ export interface HubGitHub {
   reading: boolean;
 }
 
-export type GitHubAPI = Pick<ReturnType<typeof createDispatchAPI>, "github" | "repos" | "disconnect">;
+export type GitHubAPI = Pick<ReturnType<typeof createGitHubAPI>, "github" | "repos" | "disconnect">;
 
 // Where the store hears that the page shows again.
 export interface ShowEvents {
@@ -122,7 +122,7 @@ const stores = new Map<string, GitHubStore>();
 export function gitHubStore(root: string): GitHubStore {
   let store = stores.get(root);
   if (!store) {
-    store = createGitHubStore(createDispatchAPI(root));
+    store = createGitHubStore(createGitHubAPI(root));
     stores.set(root, store);
   }
   return store;

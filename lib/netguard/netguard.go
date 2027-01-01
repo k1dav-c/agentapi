@@ -20,7 +20,7 @@ type Policy struct {
 	AllowLoopback bool
 	// LoopbackFlag names the flag that sets AllowLoopback, which a refusal
 	// of a loopback address tells to set, such as
-	// "--allow-loopback-launchers".
+	// "--allow-loopback-instances".
 	LoopbackFlag string
 }
 

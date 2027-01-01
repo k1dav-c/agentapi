@@ -29,7 +29,7 @@ const (
 )
 
 // bodyReadTimeout bounds reading the body of a request the hub's secret
-// signs (/hooks, the provider sync, a launcher's token request), which
+// signs (/hooks, the provider sync, a usage report), which
 // anyone who reaches the hub may send: a sender that trickles one in
 // doesn't hold a connection and its handler. Only those routes have one; a
 // server-wide ReadTimeout would end the browsers' event streams.
@@ -131,27 +131,10 @@ func (h *Hub) receiveWebhook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if strings.HasPrefix(event.Type, "host.") {
-		// A launcher's (agentapi host): the machine, for the dispatch.
-		// The machine it describes must be the one that signed it.
-		var data struct {
-			Hostname string `json:"hostname"`
-		}
-		if json.Unmarshal(event.Data, &data) == nil && data.Hostname != event.machine {
-			http.Error(w, fmt.Sprintf("the launcher's event describes the machine %s, not %s it came from", data.Hostname, event.machine), http.StatusBadRequest)
-			return
-		}
-		if h.config.Dispatch != nil {
-			if err := h.config.Dispatch.HostEvent(event.Type, event.Data); err != nil {
-				http.Error(w, err.Error(), http.StatusBadRequest)
-				return
-			}
-		}
+		// The launcher of a machine before 7.0: its jobs went with the
+		// issue dispatch, and its usage comes by POST /api/usage/report.
 		w.WriteHeader(http.StatusNoContent)
 		return
-	}
-	if h.config.Dispatch != nil && strings.HasPrefix(event.Type, "task.") {
-		// A job's task: its state and cost.
-		h.config.Dispatch.TaskEvent(r.Context(), instance.ID, instance.ServerID, h.taskInstanceURL(instance), event.Type, event.Data)
 	}
 	switch event.Type {
 	case instanceapi.EventInstanceStarted, instanceapi.EventInstanceHeartbeat:
@@ -293,20 +276,6 @@ func (h *Hub) readEvent(w http.ResponseWriter, r *http.Request) (webhookEvent, b
 		return webhookEvent{}, false
 	}
 	return event, true
-}
-
-// taskInstanceURL is where the hub reads instance as the run its event
-// names, from that instance's own summary: the address the dispatch checks
-// against the job's machine. Empty when the hub doesn't read it there, or
-// read another run there last; the event's own URL counts for nothing, as
-// any machine with the secret can name one.
-func (h *Hub) taskInstanceURL(instance instanceapi.WebhookInstance) string {
-	i, ok := h.store.get(instance.ID)
-	if !ok || i.Connection == instanceapi.ConnectionStopped || i.confirmedURL == "" || i.URL != i.confirmedURL ||
-		instance.ServerID == "" || i.confirmedRun != instance.ServerID {
-		return ""
-	}
-	return i.confirmedURL
 }
 
 // sameRun reports whether an event of the run serverID is of the run the

@@ -17,6 +17,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -31,8 +32,6 @@ type App struct {
 	ClientSecret  string `json:"client_secret"`
 	PEM           string `json:"pem"`
 	WebhookSecret string `json:"webhook_secret"`
-	// BotUserID is the user ID of <slug>[bot], for its commits' email.
-	BotUserID int64 `json:"bot_user_id"`
 	// Owner is the account the app belongs to; OwnerType is its kind,
 	// "User" or "Organization", where its settings live on GitHub (empty
 	// for an app registered before the hub kept it).
@@ -81,13 +80,6 @@ func (i Installation) SettingsURL(web string) string {
 	return ""
 }
 
-// BotName and BotEmail are who the app's commits are by.
-func (a *App) BotName() string { return a.Slug + "[bot]" }
-
-func (a *App) BotEmail() string {
-	return fmt.Sprintf("%d+%s[bot]@users.noreply.github.com", a.BotUserID, a.Slug)
-}
-
 // InstallURL is where a user installs the app on their repositories.
 func (a *App) InstallURL(web, state string) string {
 	u := strings.TrimSuffix(web, "/") + "/apps/" + url.PathEscape(a.Slug) + "/installations/new"
@@ -101,29 +93,12 @@ func (a *App) InstallURL(web, state string) string {
 type Token struct {
 	Value     string    `json:"token"`
 	ExpiresAt time.Time `json:"expires_at"`
-	// WithoutWorkflows is set on a token of an installation that hasn't
-	// granted the workflows permission: a push that changes
-	// .github/workflows/ is refused with it.
-	WithoutWorkflows bool `json:"-"`
 }
 
-// Permissions are what a token for a job, and the hub's own, may do.
-// workflows lets a job's branch change .github/workflows/, which GitHub
-// refuses a GitHub App without it.
-var Permissions = map[string]string{
-	"contents":      "write",
-	"pull_requests": "write",
-	"issues":        "write",
-	"workflows":     "write",
-}
-
-// basePermissions are Permissions but workflows: what an installation of an
-// app made before it asked for, until its owner grants workflows too.
-var basePermissions = map[string]string{
-	"contents":      "write",
-	"pull_requests": "write",
-	"issues":        "write",
-}
+// Permissions are what the hub's tokens for a repository may do, and the App
+// asks for: read its issues, open one and comment. An App that was granted
+// more, as the one of a hub before 7.0 was, gets no more than these.
+var Permissions = map[string]string{"issues": "write"}
 
 // Client calls GitHub.
 type Client struct {
@@ -142,10 +117,6 @@ type Client struct {
 	installations map[string]int64
 	// generation counts Forget: a token asked for before one isn't kept.
 	generation int
-	// noWorkflows are when the installations that refused workflows did:
-	// their tokens are asked for with basePermissions for an hour, then
-	// with workflows again, as their owner may have granted it since.
-	noWorkflows map[int64]time.Time
 }
 
 // NewClient returns a client of github.com.
@@ -237,19 +208,7 @@ func (c *Client) ConvertManifest(ctx context.Context, code string) (App, error) 
 	if _, err := parseKey(app.PEM); err != nil {
 		return App{}, err
 	}
-	if id, err := c.UserID(ctx, app.BotName()); err == nil {
-		app.BotUserID = id
-	}
 	return app, nil
-}
-
-// UserID is the ID of the user login.
-func (c *Client) UserID(ctx context.Context, login string) (int64, error) {
-	var out struct {
-		ID int64 `json:"id"`
-	}
-	err := c.do(ctx, http.MethodGet, "/users/"+url.PathEscape(login), "", nil, &out)
-	return out.ID, err
 }
 
 func parseKey(pemText string) (*rsa.PrivateKey, error) {
@@ -345,26 +304,10 @@ func (c *Client) RepoToken(ctx context.Context, app *App, repo string) (Token, e
 		}
 		installation = out.ID
 	}
-	c.mu.Lock()
-	refused, ok := c.noWorkflows[installation]
-	withoutWorkflows := ok && c.Now().Before(refused.Add(time.Hour))
-	c.mu.Unlock()
-	t, err := c.installationToken(ctx, jwt, installation, name, !withoutWorkflows)
-	if !withoutWorkflows && IsStatus(err, http.StatusUnprocessableEntity) {
-		// An installation answers 422 to a permission it hasn't granted:
-		// one of an app made before workflows was asked for.
-		withoutWorkflows = true
-		t, err = c.installationToken(ctx, jwt, installation, name, false)
-		if err == nil {
-			c.mu.Lock()
-			if c.noWorkflows == nil {
-				c.noWorkflows = map[int64]time.Time{}
-			}
-			c.noWorkflows[installation] = c.Now()
-			c.mu.Unlock()
-		}
-	}
-	t.WithoutWorkflows = withoutWorkflows
+	// The repository's name alone: the installation's account owns it.
+	var t Token
+	body := map[string]any{"repositories": []string{name}, "permissions": Permissions}
+	err = c.do(ctx, http.MethodPost, "/app/installations/"+strconv.FormatInt(installation, 10)+"/access_tokens", "Bearer "+jwt, body, &t)
 	if err != nil {
 		if IsStatus(err, http.StatusNotFound) {
 			c.mu.Lock()
@@ -384,29 +327,16 @@ func (c *Client) RepoToken(ctx context.Context, app *App, repo string) (Token, e
 	return t, nil
 }
 
-// installationToken asks for a token of installation for the repository
-// name alone, with Permissions, or basePermissions without workflows.
-func (c *Client) installationToken(ctx context.Context, jwt string, installation int64, name string, workflows bool) (Token, error) {
-	permissions := basePermissions
-	if workflows {
-		permissions = Permissions
-	}
-	var t Token
-	body := map[string]any{"repositories": []string{name}, "permissions": permissions}
-	err := c.do(ctx, http.MethodPost, "/app/installations/"+strconv.FormatInt(installation, 10)+"/access_tokens", "Bearer "+jwt, body, &t)
-	return t, err
-}
-
 // Forget drops the tokens kept, as when the app changes; a token asked for
 // meanwhile isn't kept either.
 func (c *Client) Forget() {
 	c.mu.Lock()
-	c.tokens, c.installations, c.noWorkflows = nil, nil, nil
+	c.tokens, c.installations = nil, nil
 	c.generation++
 	c.mu.Unlock()
 }
 
-// Issue is an issue or a pull request, as the dispatch reads it.
+// Issue is an issue or a pull request, as the hub reads it.
 type Issue struct {
 	Number  int     `json:"number"`
 	Title   string  `json:"title"`
@@ -415,11 +345,23 @@ type Issue struct {
 	HTMLURL string  `json:"html_url"`
 	Labels  []Label `json:"labels"`
 	User    User    `json:"user"`
+	// Comments is how many it has.
+	Comments  int       `json:"comments"`
+	CreatedAt time.Time `json:"created_at,omitzero"`
 	// PullRequest is set on a pull request, which the issues API lists too.
 	PullRequest *PullRequestRef `json:"pull_request,omitempty"`
 }
 
-// User is an issue's author.
+// Comment is a comment on an issue.
+type Comment struct {
+	ID        int64     `json:"id"`
+	Body      string    `json:"body"`
+	HTMLURL   string    `json:"html_url"`
+	User      User      `json:"user"`
+	CreatedAt time.Time `json:"created_at,omitzero"`
+}
+
+// User is an issue's or a comment's author.
 type User struct {
 	Login string `json:"login"`
 }
@@ -472,18 +414,6 @@ func repoPath(repo string) string {
 	return "/repos/" + url.PathEscape(owner) + "/" + url.PathEscape(name)
 }
 
-func (a As) Repo(ctx context.Context, repo string) (Repo, error) {
-	var out Repo
-	err := a.do(ctx, http.MethodGet, repoPath(repo), nil, &out)
-	return out, err
-}
-
-func (a As) Issue(ctx context.Context, repo string, number int) (Issue, error) {
-	var out Issue
-	err := a.do(ctx, http.MethodGet, repoPath(repo)+"/issues/"+strconv.Itoa(number), nil, &out)
-	return out, err
-}
-
 // maxPages bounds the pages of a list the client reads (100 items each).
 const maxPages = 10
 
@@ -518,36 +448,28 @@ func (a As) CreateIssue(ctx context.Context, repo, title, body string, labels []
 	return out, err
 }
 
-// Comment adds a comment to issue (or pull request) number, returning its
-// ID.
-func (a As) Comment(ctx context.Context, repo string, number int, body string) (int64, error) {
-	var out struct {
-		ID int64 `json:"id"`
+// Comments are the comments on issue number, the oldest first: up to
+// maxPages pages.
+func (a As) Comments(ctx context.Context, repo string, number int) ([]Comment, error) {
+	comments := []Comment{}
+	for page := 1; page <= maxPages; page++ {
+		var out []Comment
+		if err := a.do(ctx, http.MethodGet, fmt.Sprintf("%s/issues/%d/comments?per_page=100&page=%d", repoPath(repo), number, page), nil, &out); err != nil {
+			return nil, err
+		}
+		comments = append(comments, out...)
+		if len(out) < 100 {
+			break
+		}
 	}
-	err := a.do(ctx, http.MethodPost, repoPath(repo)+"/issues/"+strconv.Itoa(number)+"/comments", map[string]string{"body": body}, &out)
-	return out.ID, err
+	return comments, nil
 }
 
-func (a As) EditComment(ctx context.Context, repo string, id int64, body string) error {
-	return a.do(ctx, http.MethodPatch, repoPath(repo)+"/issues/comments/"+strconv.FormatInt(id, 10), map[string]string{"body": body}, nil)
-}
-
-// RemoveLabel removes a label; one the issue doesn't have is no error.
-func (a As) RemoveLabel(ctx context.Context, repo string, number int, label string) error {
-	err := a.do(ctx, http.MethodDelete, repoPath(repo)+"/issues/"+strconv.Itoa(number)+"/labels/"+url.PathEscape(label), nil, nil)
-	if IsStatus(err, http.StatusNotFound) {
-		return nil
-	}
-	return err
-}
-
-// DeleteBranch deletes a branch; one already gone is no error.
-func (a As) DeleteBranch(ctx context.Context, repo, branch string) error {
-	err := a.do(ctx, http.MethodDelete, repoPath(repo)+"/git/refs/heads/"+escapeRef(branch), nil, nil)
-	if IsStatus(err, http.StatusNotFound) || IsStatus(err, http.StatusUnprocessableEntity) {
-		return nil
-	}
-	return err
+// Comment adds a comment to issue number, as the app.
+func (a As) Comment(ctx context.Context, repo string, number int, body string) (Comment, error) {
+	var out Comment
+	err := a.do(ctx, http.MethodPost, fmt.Sprintf("%s/issues/%d/comments", repoPath(repo), number), map[string]string{"body": body}, &out)
+	return out, err
 }
 
 // Repos are the repositories the installation of t reaches.
@@ -580,10 +502,17 @@ func (c *Client) InstallationToken(ctx context.Context, app *App, id int64) (Tok
 	return t, err
 }
 
-func escapeRef(ref string) string {
-	parts := strings.Split(ref, "/")
-	for i, p := range parts {
-		parts[i] = url.PathEscape(p)
+// nameRE is what GitHub allows in an owner or repository name.
+var nameRE = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
+
+// ValidName reports whether s can be an account's or a repository's name.
+func ValidName(s string) bool { return nameRE.MatchString(s) && s != "." && s != ".." }
+
+// CheckRepo refuses what isn't owner/name, by names GitHub allows.
+func CheckRepo(s string) error {
+	owner, name, ok := strings.Cut(s, "/")
+	if !ok || !ValidName(owner) || !ValidName(name) {
+		return fmt.Errorf("repository %q: want owner/name", s)
 	}
-	return strings.Join(parts, "/")
+	return nil
 }

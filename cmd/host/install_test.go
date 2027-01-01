@@ -15,7 +15,7 @@ import (
 func TestUnitFile(t *testing.T) {
 	unit := unitFile("/home/me/.local/bin/agentapi", "")
 	assert.Contains(t, unit, "\nExecStart=/home/me/.local/bin/agentapi host serve\n")
-	// Restarting the launcher leaves the jobs' AgentAPIs running.
+	// Replacing a launcher before 7.0 leaves its jobs' AgentAPIs running.
 	assert.Contains(t, unit, "\nKillMode=process\n")
 	assert.Contains(t, unit, "\nWantedBy=default.target\n")
 

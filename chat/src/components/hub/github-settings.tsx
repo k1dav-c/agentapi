@@ -4,7 +4,7 @@ import {useState} from "react";
 import {RefreshCw, RotateCcw, Unplug} from "lucide-react";
 import {toast} from "sonner";
 import {Button} from "@/components/ui/button";
-import type {GitHubStatus} from "@/lib/hub-dispatch";
+import type {GitHubStatus} from "@/lib/hub-issues";
 import type {ReposLoad} from "@/lib/hub-github-store";
 import type {Loaded} from "@/lib/use-loaded";
 import {cn} from "@/lib/utils";
@@ -18,9 +18,8 @@ import {getErrorMessage} from "@/lib/error-utils";
 // GitHubSettings is the GitHub section of the hub's settings: the hub's
 // GitHub App, where it is installed and on which repositories, and the
 // ways to change that on GitHub, connect another app, or disconnect.
-// activeJobs is how many jobs at work push with the app's tokens. What it
-// reads, and a disconnect, is the Issues page's too (useHubGitHub).
-export function GitHubSettings({root, activeJobs = 0, headingRef}: {root: string; activeJobs?: number; headingRef?: React.Ref<HTMLHeadingElement>}) {
+// What it reads, and a disconnect, is the Issues page's too (useHubGitHub).
+export function GitHubSettings({root, headingRef}: {root: string; headingRef?: React.Ref<HTMLHeadingElement>}) {
   const github = useHubGitHub(root);
   const shown = github.status.state === "ready";
   return (
@@ -29,7 +28,6 @@ export function GitHubSettings({root, activeJobs = 0, headingRef}: {root: string
       status={github.status}
       repos={github.repos}
       reading={github.reading}
-      activeJobs={activeJobs}
       headingRef={headingRef}
       onRetry={async () => {
         // What it read stays: a toast says this read failed.
@@ -47,7 +45,6 @@ export function GitHubSettingsView({
   status,
   repos,
   reading,
-  activeJobs,
   headingRef,
   onRetry,
   onDisconnect,
@@ -56,7 +53,6 @@ export function GitHubSettingsView({
   status: Loaded<GitHubStatus>;
   repos: ReposLoad;
   reading: boolean;
-  activeJobs: number;
   headingRef?: React.Ref<HTMLHeadingElement>;
   onRetry: () => void;
   onDisconnect: () => Promise<void>;
@@ -71,7 +67,7 @@ export function GitHubSettingsView({
             GitHub
             {status.state === "ready" && <ConnectionPill connected={!!app} />}
           </h3>
-          <p className="text-sm text-muted-foreground">The hub&apos;s own GitHub App lists your issues, and its jobs push branches and open pull requests as it.</p>
+          <p className="text-sm text-muted-foreground">The hub&apos;s own GitHub App lists your repositories&apos; issues, opens new ones and comments on them.</p>
         </div>
         {status.state !== "loading" && (
           <Button
@@ -121,7 +117,7 @@ export function GitHubSettingsView({
             </ActionRow>
           </ul>
           <ReconnectDialog root={root} status={app} open={asking === "reconnect"} onClose={() => setAsking(null)} />
-          <DisconnectDialog status={app} activeJobs={activeJobs} open={asking === "disconnect"} onClose={() => setAsking(null)} onDisconnect={onDisconnect} />
+          <DisconnectDialog status={app} open={asking === "disconnect"} onClose={() => setAsking(null)} onDisconnect={onDisconnect} />
         </>
       )}
     </section>

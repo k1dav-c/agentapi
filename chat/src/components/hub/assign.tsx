@@ -1,6 +1,6 @@
 "use client";
 
-import {useEffect, useId, useState, type FormEvent} from "react";
+import {useEffect, useId, useRef, useState, type FormEvent} from "react";
 import {Send} from "lucide-react";
 import TextareaAutosize from "react-textarea-autosize";
 import {toast} from "sonner";
@@ -11,6 +11,7 @@ import {formatAge} from "@/lib/format";
 import {displayName, instanceState, stateLabel, type HubInstance} from "@/lib/hub";
 import {cloneFor, fetchRepos, fetchSimilar, namedRepo, projectsOf, suggested, withClone, type Project, type Repo, type SimilarTask} from "@/lib/hub-assign";
 import {insightsAgent, noteToastError} from "@/lib/hub-insights";
+import {issueIn} from "@/lib/hub-issues";
 import {changedAt} from "@/lib/hub-order";
 import {useHubSetting} from "@/lib/hub-settings";
 import {handOut} from "@/lib/hub-tasks";
@@ -25,6 +26,19 @@ import {agentName} from "./instance-row";
 
 // What is typed and not sent, kept while an agent is open in the page.
 let draft = "";
+// What handOver put in the box last, and whether the box has shown it.
+let handed = "";
+let arrived = false;
+
+// handOver puts a task in the box from elsewhere on the hub's page (an
+// issue), for the box to show when its page opens. It takes the place of
+// one handed over before; anything typed stays below it.
+export function handOver(text: string) {
+  const typed = (handed && draft.startsWith(handed) ? draft.slice(handed.length) : draft).trim();
+  draft = typed ? `${text}\n${typed}` : text;
+  handed = text;
+  arrived = true;
+}
 
 const selectClass =
   "h-9 min-w-0 max-w-full rounded-lg border bg-background px-2 text-base outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40 sm:text-sm";
@@ -50,10 +64,21 @@ export function Assign({root, instances, onOpen, className}: {root: string; inst
   const [untold, setUntold] = useState<string>();
   const [sending, setSending] = useState(false);
   const label = useId();
+  const box = useRef<HTMLTextAreaElement>(null);
+  // One handed over is there to add to: the cursor goes to its end.
+  useEffect(() => {
+    if (!arrived || !box.current) return;
+    arrived = false;
+    box.current.focus();
+    box.current.setSelectionRange(box.current.value.length, box.current.value.length);
+  }, []);
   const typed = text.trim() !== "";
   const repos = useRepos(root);
   const similar = useSimilar(root, text.trim());
-  const named = namedRepo(text, repos);
+  // The repository of the issue it links to, before one its text names.
+  const linked = issueIn(text)?.repo.toLowerCase();
+  const home = linked && repos.find(({name}) => name.toLowerCase() === linked);
+  const named = home ? {name: home.name, whole: true} : namedRepo(text, repos);
   const projects = projectsOf(instances, {repos, named: named?.name, similar});
   const project =
     projects.find(({key}) => key === picked.project) ??
@@ -105,6 +130,7 @@ export function Assign({root, instances, onOpen, className}: {root: string; inst
         Hand a task to an agent
       </label>
       <TextareaAutosize
+        ref={box}
         id={`${label}-text`}
         minRows={1}
         maxRows={10}

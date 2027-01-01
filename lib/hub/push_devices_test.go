@@ -17,7 +17,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/coder/agentapi/lib/dispatch"
 	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/webpush"
 )
@@ -143,11 +142,10 @@ func TestPushDeviceRoutes(t *testing.T) {
 		code, _ = rawRequest(t, srv, http.MethodPatch, "/api/push/devices/"+id, bad)
 		assert.Equal(t, http.StatusBadRequest, code, bad)
 	}
-	code, body = rawRequest(t, srv, http.MethodPatch, "/api/push/devices/"+id, `{"issues": true, "groups": ["Client work", "", "Client work"], "pinned": true, "quiet_hours": {"start": "22:00", "end": "08:00", "time_zone": "Asia/Taipei"}}`)
+	code, body = rawRequest(t, srv, http.MethodPatch, "/api/push/devices/"+id, `{"groups": ["Client work", "", "Client work"], "pinned": true, "quiet_hours": {"start": "22:00", "end": "08:00", "time_zone": "Asia/Taipei"}}`)
 	require.Equal(t, http.StatusOK, code)
 	var device pushDevice
 	require.NoError(t, json.Unmarshal(body, &device))
-	assert.True(t, device.Issues)
 	assert.False(t, device.Finished, "left as it was")
 	assert.Equal(t, []string{"", "Client work"}, device.Groups)
 	assert.Equal(t, &quietHours{Start: "22:00", End: "08:00", TimeZone: "Asia/Taipei"}, device.QuietHours)
@@ -157,9 +155,9 @@ func TestPushDeviceRoutes(t *testing.T) {
 	require.NoError(t, json.Unmarshal(body, &device))
 	assert.Nil(t, device.QuietHours)
 	assert.Empty(t, device.Groups)
-	assert.True(t, device.Issues)
+	assert.False(t, device.Finished)
 
-	code, _ = rawRequest(t, srv, http.MethodPatch, "/api/push/devices/nope", `{"issues": true}`)
+	code, _ = rawRequest(t, srv, http.MethodPatch, "/api/push/devices/nope", `{"finished": true}`)
 	assert.Equal(t, http.StatusNotFound, code)
 	code, _ = pushRequest(t, srv, http.MethodDelete, "/api/push/devices/"+id, nil)
 	assert.Equal(t, http.StatusNoContent, code)
@@ -193,9 +191,7 @@ func TestPushPrefsWants(t *testing.T) {
 	every := PushPrefs{}
 	assert.True(t, every.wants(needs, &ungrouped, now, groupsNow))
 	assert.False(t, every.wants(pushPayload{Kind: pushFinished}, &ungrouped, now, groupsNow))
-	assert.False(t, every.wants(pushPayload{Kind: pushIssue}, nil, now, groupsNow))
 	assert.True(t, PushPrefs{Finished: true}.wants(pushPayload{Kind: pushFinished}, &ungrouped, now, groupsNow))
-	assert.True(t, PushPrefs{Issues: true}.wants(pushPayload{Kind: pushIssue}, nil, now, groupsNow))
 
 	groups := PushPrefs{Groups: []string{"Client work"}}
 	assert.True(t, groups.wants(needs, &grouped, now, groupsNow))
@@ -205,7 +201,6 @@ func TestPushPrefsWants(t *testing.T) {
 	assert.True(t, onlyPinned.wants(needs, &pinned, now, groupsNow))
 	assert.False(t, onlyPinned.wants(needs, &grouped, now, groupsNow))
 	assert.True(t, PushPrefs{Groups: []string{""}}.wants(needs, &ungrouped, now, groupsNow), `"" is the ungrouped ones`)
-	assert.True(t, PushPrefs{Groups: []string{"Other"}, Issues: true}.wants(pushPayload{Kind: pushIssue}, nil, now, groupsNow), "issues aren't picked by group")
 
 	// A group no agent is in any more (renamed, or emptied) counts for
 	// nothing: following only such groups is following every agent.
@@ -236,37 +231,6 @@ func TestPushFollowsTheDevicesGroups(t *testing.T) {
 	_, _ = h.store.update("dev:1", false, func(i *Instance) { i.Group = "Client work" })
 	pushAfterDelay(t, clock, func() { setSummary(h, approval("r2", "ls -la")) })
 	assert.Equal(t, "ls -la", b.next().Body)
-}
-
-func TestIssuePush(t *testing.T) {
-	job := dispatch.Job{Key: "acme~widget~12", Repo: "acme/widget", Issue: 12, Title: "Fix   the build"}
-	working := jobSeen{state: dispatch.JobWorking}
-	for _, tt := range []struct {
-		name   string
-		before jobSeen
-		now    jobSeen
-		error  string
-		title  string
-		body   string
-	}{
-		{"pull request", working, jobSeen{state: dispatch.JobReview, pr: "https://github.com/acme/widget/pull/13"}, "", "acme/widget#12: pull request opened", "Fix the build"},
-		{"failed", working, jobSeen{state: dispatch.JobFailed}, "the agent exited", "acme/widget#12 failed", "the agent exited"},
-		{"done", jobSeen{state: dispatch.JobReview, pr: "x"}, jobSeen{state: dispatch.JobDone, pr: "x"}, "", "acme/widget#12 done", "Fix the build"},
-		{"nothing new", working, working, "", "", ""},
-		{"still failed", jobSeen{state: dispatch.JobFailed}, jobSeen{state: dispatch.JobFailed}, "", "", ""},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			job := job
-			job.Error = tt.error
-			payload, ok := issuePush(job, tt.before, tt.now)
-			if tt.title == "" {
-				assert.False(t, ok)
-				return
-			}
-			require.True(t, ok)
-			assert.Equal(t, pushPayload{Kind: pushIssue, Title: tt.title, Body: tt.body, Issue: job.Key, Tag: "agentapi-hub-issue-" + job.Key}, payload)
-		})
-	}
 }
 
 func jsonBody(t *testing.T, v any) *strings.Reader {

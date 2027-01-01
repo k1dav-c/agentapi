@@ -196,6 +196,13 @@ CREATE INDEX task_cards_queued ON task_cards (instance) WHERE status = 'queued';
 CREATE INDEX task_cards_handoff ON task_cards (handoff) WHERE handoff != '';
 CREATE INDEX task_cards_redo_of ON task_cards (redo_of) WHERE redo_of != '';
 CREATE INDEX task_cards_thread ON task_cards (thread) WHERE thread != '';`,
+	// The issue dispatch went with 7.0: its machines and jobs, and the
+	// counts the year in review had of it. The GitHub App (the document
+	// github_app) stays, for the issues.
+	`DELETE FROM documents WHERE name = 'dispatch';
+DROP TABLE dispatch_counts;
+DROP TABLE dispatch_jobs;
+DELETE FROM meta WHERE key = 'dispatch_jobs_tracked';`,
 }
 
 // Schema is the newest schema this hub knows.

@@ -111,14 +111,12 @@ export function deviceLabel(userAgent: string, standalone: boolean, touch = 0): 
 }
 
 // The service worker's messages to the page that a click on a
-// notification focused: open the agent, or the issue in Issues.
-export type OpenTarget = {agent: string} | {issue: string};
+// notification focused: open the agent.
 
-export function parseOpenMessage(data: unknown): OpenTarget | undefined {
+export function parseOpenMessage(data: unknown): string | undefined {
   if (typeof data !== "object" || data === null) return undefined;
-  const message = data as {type?: unknown; id?: unknown; key?: unknown};
-  if (message.type === "agentapi-hub-open" && typeof message.id === "string" && message.id) return {agent: message.id};
-  if (message.type === "agentapi-hub-issue" && typeof message.key === "string" && message.key) return {issue: message.key};
+  const message = data as {type?: unknown; id?: unknown};
+  if (message.type === "agentapi-hub-open" && typeof message.id === "string" && message.id) return message.id;
   return undefined;
 }
 

@@ -1,13 +1,13 @@
 import {describe, expect, test} from "bun:test";
 import {renderToStaticMarkup} from "react-dom/server";
-import type {GitHubRepo, GitHubStatus} from "@/lib/hub-dispatch";
+import type {GitHubRepo, GitHubStatus} from "@/lib/hub-issues";
 import type {ReposLoad} from "@/lib/hub-github-store";
 import type {Loaded} from "@/lib/use-loaded";
 import {GitHubSettingsView} from "./github-settings";
 
 const text = (html: string) => html.replace(/<[^>]+>/g, " ").replaceAll("&#x27;", "'").replaceAll("&amp;", "&").replace(/\s+/g, " ");
 const render = (status: Loaded<GitHubStatus>, repos: ReposLoad = {state: "none"}) =>
-  renderToStaticMarkup(<GitHubSettingsView root="/hub" status={status} repos={repos} reading={false} activeJobs={0} onRetry={() => {}} onDisconnect={async () => {}} />);
+  renderToStaticMarkup(<GitHubSettingsView root="/hub" status={status} repos={repos} reading={false} onRetry={() => {}} onDisconnect={async () => {}} />);
 
 const connected: GitHubStatus = {
   connected: true,

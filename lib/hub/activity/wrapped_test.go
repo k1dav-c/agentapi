@@ -53,7 +53,6 @@ func TestSummarizeYear(t *testing.T) {
 				assert.Len(t, body.Days, 1)
 				assert.NotNil(t, body.Agents)
 				assert.NotNil(t, body.Projects)
-				assert.Equal(t, wrappedDispatch{}, body.Dispatch)
 			},
 		},
 		{
@@ -135,7 +134,6 @@ func TestSummarizeYear(t *testing.T) {
 				"agent/claude": {work: 100, usd: 1.25}, "agent/codex": {work: 300, usd: 0.5}, "agent/pi": {usd: 0.1}, "agent/agy": {},
 				"project/a": {work: 50}, "project/b": {work: 60}, "project/c": {work: 70}, "project/d": {work: 80}, "project/e": {work: 90},
 				"project/f": {work: 10, usd: 3}, "project/g": {usd: 9}, "project/h": {},
-				byIssues: {count: 14}, byPullRequests: {count: 9}, byMerged: {count: 7},
 			}},
 			check: func(t *testing.T, body wrappedBody) {
 				assert.Equal(t, "2026-12-01", body.BreakdownSince)
@@ -146,7 +144,6 @@ func TestSummarizeYear(t *testing.T) {
 				}
 				assert.Equal(t, []string{"e", "d", "c", "b", "a"}, names)
 				assert.Equal(t, 6, body.Instances, "a to f worked")
-				assert.Equal(t, wrappedDispatch{Issues: 14, PullRequests: 9, Merged: 7}, body.Dispatch)
 			},
 		},
 	} {

@@ -12,13 +12,12 @@
 // instances reported (lib/hub/fleetdrift), the insights the pages and
 // instances recorded (lib/hub/insights), the task cards (lib/hub/tasks), the git
 // repositories the instances reported (lib/hub/repos), the
-// model providers (lib/hub/providers), the login tokens (lib/hub/logins) and the machines' keys
-// (lib/hub/machinekeys) are subpackages that take the hub's database, a
+// model providers (lib/hub/providers), the login tokens (lib/hub/logins), the machines' keys
+// (lib/hub/machinekeys) and the GitHub App with its issues
+// (lib/hub/issues) are subpackages that take the hub's database, a
 // clock and what they need of the store, not the [Hub]. parts.go lists
 // them once with what the hub drives of each (its work in the background,
-// its upkeep, its routes and its closing). The
-// issue dispatch (lib/dispatch) is mounted when [Config].Dispatch is set,
-// which agentapi hub serve always does. The page is
+// its upkeep, its routes and its closing). The page is
 // chat/src/components/hub-view.tsx, with its logic in chat/src/lib/hub*.ts.
 //
 // # Instances
@@ -43,7 +42,7 @@
 // recorded it, or while it missed it, from its instance's GET
 // /spend/history; a summary's spend reaches it at least once an hour, so
 // it knows when it last heard of each scope), the usage
-// limits (limits_follow.go), the protocol drift (drift_follow.go), the dispatch's sightings (sightings.go), the push
+// limits (limits_follow.go), the protocol drift (drift_follow.go), the push
 // notifier (push_notify.go) and the browsers' streams (events.go). A
 // subscriber may call back into the store. One upkeep ticker in [Hub.Run]
 // (maintain) has each part do its own: it refreshes the work times and the machines that went offline,
@@ -73,9 +72,8 @@
 // instances.json, <name>.db for <name>.json). [OpenStorage] refuses to start
 // a new database next to the JSON files of a hub before 5.17, or next to
 // the hub.db of a 5.17 hub with another --state (checkLegacyFiles). Each
-// part (the store, the usage history, the dispatch's counts, the usage limits, the
-// protocol drift, the insights, the task cards, the git repositories, the delivery IDs, push,
-// the dispatch)
+// part (the store, the usage history, the usage limits, the
+// protocol drift, the insights, the task cards, the git repositories, the delivery IDs, push)
 // marks what changed and lib/hubdb writes them together.
 //
 // With [StorageOptions].Backup (agentapi hub serve sets it unless
@@ -94,15 +92,15 @@
 // # Trust
 //
 // Requests signed instead of sent with a session (/hooks, POST
-// /api/providers/sync and /api/logins/sync, a launcher's token request, a
+// /api/providers/sync and /api/logins/sync, a launcher's usage report, a
 // key's rotation) are checked with the key of the machine they claim
 // (signed.go, with lib/hub/machinekeys, [Config].Machines): an event's
-// instance (instanceapi.ClaimedMachine), the sync's machine, the token
-// request's hostname. A machine without a key of its own may sign with the
+// instance (instanceapi.ClaimedMachine), the machine the sync or the report
+// names. A machine without a key of its own may sign with the
 // shared secret ([Config].Secret) unless [Config].RefuseSharedSecret. An
 // event for an instance the hub knows on another machine is refused
-// (receiveWebhook), and so is a launcher's event that describes another
-// machine. The syncs' answers are sealed with the key that signed them;
+// (receiveWebhook). A launcher's own events (host.*, before 7.0) are taken
+// and dropped. The syncs' answers are sealed with the key that signed them;
 // the login tokens go only to a machine that signed with its own.
 // machines_api.go has the machines' routes: enroll (a join code), rotate,
 // and the signed-in list, join codes and revoke; own_key.go moves a machine
@@ -112,8 +110,8 @@
 // These routes get 10 seconds to send their body (boundBodyRead).
 //
 // The hub sends an instance's token only to a URL from a signed event or
-// one a signed-in user added (tokenFor: the instance's own token, its
-// dispatch job's launcher token, else --instance-token). An instance URL
+// one a signed-in user added (tokenFor: the instance's own token, else
+// --instance-token). An instance URL
 // must be http or https without credentials, a query or a fragment, and
 // never link-local; loopback needs --allow-loopback-instances
 // (instance_url.go, through lib/netguard). It is checked when an event

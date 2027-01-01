@@ -79,14 +79,6 @@ func TestHubMachineKeys(t *testing.T) {
 	assert.Equal(t, http.StatusNoContent, postEvent(t, hubURL, machineEvent("b1", "dev-b:3284", "dev-b"), keyB, time.Now()))
 	// An instance stays on its machine, whatever ID another one names.
 	assert.Equal(t, http.StatusForbidden, postEvent(t, hubURL, machineEvent("a4", "dev-b:3284", "dev-a"), keyA, time.Now()))
-	// A launcher's event that describes another machine.
-	launcher := map[string]any{
-		"id": "h1", "type": "host.heartbeat", "created_at": time.Now(),
-		"instance": map[string]any{"id": "host~dev-a", "hostname": "dev-a", "server_id": "r1"},
-		"data":     map[string]any{"hostname": "dev-b", "url": "http://10.0.0.2:3291", "token": "t"},
-	}
-	assert.Equal(t, http.StatusUnauthorized, postEvent(t, hubURL, launcher, keyB, time.Now()))
-	assert.Equal(t, http.StatusBadRequest, postEvent(t, hubURL, launcher, keyA, time.Now()))
 
 	// A machine without a key still signs with the shared secret, and
 	// the list says so.

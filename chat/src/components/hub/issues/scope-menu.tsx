@@ -3,28 +3,25 @@
 import {useRef, useState} from "react";
 import {Check, ChevronDown, FolderGit2, Layers, Search, Settings2} from "lucide-react";
 import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger} from "@/components/ui/dropdown-menu";
-import {active, type DispatchJob} from "@/lib/hub-dispatch";
 import {useDialogFromMenu} from "@/lib/menu-dialog";
 import {cn} from "@/lib/utils";
 
 // How many repositories the menu lists before it asks for a search.
 const listed = 8;
 
-// ScopeMenu picks the repositories the board shows: the recent ones (the
+// ScopeMenu picks the repositories whose issues show: the recent ones (the
 // first of repos, which the hub lists the latest pushed or changed first),
-// or any one, found by its name; each with the work going on in it. Its
+// or any one, found by its name. Its
 // foot opens the hub settings at GitHub, where the app picks them.
 export function ScopeMenu({
   repos,
   recent,
-  jobs,
   scope,
   onScope,
   onGitHubSettings,
 }: {
   repos: string[];
   recent: number;
-  jobs: DispatchJob[];
   scope: string;
   onScope: (repo: string) => void;
   onGitHubSettings?: () => void;
@@ -34,7 +31,6 @@ export function ScopeMenu({
   const openSettings = useRef(onGitHubSettings);
   openSettings.current = onGitHubSettings;
   const settings = useDialogFromMenu(() => openSettings.current?.());
-  const busy = (repo: string) => jobs.filter((job) => active(job) && (repo === "" || job.repo === repo)).length;
   const q = query.trim().toLowerCase();
   const found = q ? repos.filter((repo) => repo.toLowerCase().includes(q)) : repos.slice(0, listed);
   const allLabel = repos.length > recent ? `${recent} most recent repositories` : "All repositories";
@@ -42,7 +38,6 @@ export function ScopeMenu({
     <DropdownMenuItem key={repo || "all"} onSelect={() => onScope(repo)} className="gap-2.5 rounded-lg py-2">
       {icon}
       <span className={cn("min-w-0 flex-1 truncate", repo && "font-mono text-[13px]")}>{label}</span>
-      {busy(repo) > 0 && <span className="text-xs text-state-working tabular-nums">{busy(repo)} active</span>}
       <Check className={cn("size-3.5", scope !== repo && "invisible")} aria-hidden="true" />
     </DropdownMenuItem>
   );
@@ -58,7 +53,7 @@ export function ScopeMenu({
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" sideOffset={6} className="w-80 rounded-xl p-1 shadow-lg" onCloseAutoFocus={settings.onCloseAutoFocus}>
         {item("", allLabel, <Layers className="size-4" aria-hidden="true" />)}
-        {repos.length > recent && <p className="px-2 pb-1.5 text-[11px] text-muted-foreground">The issues of those pushed or changed latest; jobs show from all.</p>}
+        {repos.length > recent && <p className="px-2 pb-1.5 text-[11px] text-muted-foreground">The issues of those pushed or changed latest.</p>}
         <DropdownMenuSeparator />
         {repos.length > listed && (
           <div className="relative mx-1 mb-1">

@@ -20,8 +20,8 @@ import (
 )
 
 // Web Push: the hub tells the browsers that subscribed (a phone with the
-// page closed) that an agent needs them, that it finished a task, or how
-// an issue's work went, through their push services. The page's service
+// page closed) that an agent needs them, or that it finished a task,
+// through their push services. The page's service
 // worker (chat/public/hub/sw.js) shows the notification.
 //
 //   - push.go: what a push is, and the pusher, which sends them.
@@ -29,8 +29,8 @@ import (
 //     push.json with the hub's VAPID key.
 //   - push_prefs.go: what each device gets (PushPrefs).
 //   - push_api.go: the routes of the page (/api/push, /api/push/devices).
-//   - push_notify.go: the notifiers, which turn the store's and the
-//     dispatch's changes into pushes.
+//   - push_notify.go: the notifiers, which turn the store's changes
+//     into pushes.
 
 const (
 	// pushTimeout bounds a push service's answer.
@@ -53,7 +53,6 @@ const (
 	pushFinished pushKind = "finished"
 	// pushSignedOut is the last push of a device whose session ended.
 	pushSignedOut pushKind = "signed-out"
-	pushIssue     pushKind = "issue"
 	pushTest      pushKind = "test"
 )
 
@@ -62,12 +61,10 @@ type pushPayload struct {
 	Kind  pushKind `json:"kind"`
 	Title string   `json:"title"`
 	Body  string   `json:"body"`
-	// ID is the instance to open; Issue the issue's job to open in
-	// Issues. Neither, for a test.
-	ID    string `json:"id,omitempty"`
-	Issue string `json:"issue,omitempty"`
-	// Tag groups the notifications of an instance or issue: a new one
-	// replaces the last.
+	// ID is the instance to open; empty for a test.
+	ID string `json:"id,omitempty"`
+	// Tag groups the notifications of an instance: a new one replaces the
+	// last.
 	Tag string `json:"tag"`
 	// Badge is how many agents need you as the hub sends it, for the app
 	// icon's badge.
@@ -125,7 +122,7 @@ func (p *pusher) stop() {
 }
 
 // sendAll sends payload to every device that wants it now; i is the
-// agent it is about, nil for an issue's.
+// agent it is about, nil for a test.
 func (p *pusher) sendAll(ctx context.Context, payload pushPayload, i *Instance) {
 	if ctx.Err() != nil {
 		return

@@ -219,6 +219,7 @@ export function TasksView({
   const panel = summary && (
     <TaskPanel
       key={summary.id}
+      root={root}
       summary={summary}
       detail={detail.task?.id === summary.id ? detail.task : undefined}
       error={detail.error}

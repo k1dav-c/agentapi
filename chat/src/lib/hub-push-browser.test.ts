@@ -27,9 +27,7 @@ test("pushScope is the hub's page", () => {
 });
 
 test("parseOpenMessage takes only the worker's open messages", () => {
-  expect(parseOpenMessage({type: "agentapi-hub-open", id: "dev:1"})).toEqual({agent: "dev:1"});
-  expect(parseOpenMessage({type: "agentapi-hub-issue", key: "acme~widget~12"})).toEqual({issue: "acme~widget~12"});
-  expect(parseOpenMessage({type: "agentapi-hub-issue", key: 12})).toBeUndefined();
+  expect(parseOpenMessage({type: "agentapi-hub-open", id: "dev:1"})).toBe("dev:1");
   expect(parseOpenMessage({type: "agentapi-hub-open", id: ""})).toBeUndefined();
   expect(parseOpenMessage({type: "other", id: "dev:1"})).toBeUndefined();
   expect(parseOpenMessage("agentapi-hub-open")).toBeUndefined();

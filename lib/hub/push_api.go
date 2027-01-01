@@ -159,7 +159,7 @@ func (h *Hub) listPushDevices(w http.ResponseWriter, _ *http.Request) {
 func (h *Hub) patchPushDevice(w http.ResponseWriter, r *http.Request) {
 	var change pushPrefsChange
 	if err := jsonapi.ReadLimit(w, r, &change, 8<<10); err != nil {
-		jsonapi.WriteStatus(w, http.StatusBadRequest, "send the settings to change: {\"finished\", \"issues\", \"quiet_hours\", \"groups\", \"pinned\"}")
+		jsonapi.WriteStatus(w, http.StatusBadRequest, "send the settings to change: {\"finished\", \"quiet_hours\", \"groups\", \"pinned\"}")
 		return
 	}
 	if err := change.validate(); err != nil {

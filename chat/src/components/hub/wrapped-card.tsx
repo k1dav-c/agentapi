@@ -8,7 +8,6 @@ import {
   breakdownNote,
   formatCount,
   formatSpend,
-  hasDispatch,
   monthBars,
   monthName,
   partialSince,
@@ -185,7 +184,7 @@ function Blocks({wrapped}: {wrapped: Wrapped}) {
         </Block>
       </div>
       <Agents wrapped={wrapped} />
-      <ProjectsAndIssues wrapped={wrapped} />
+      <Projects wrapped={wrapped} />
     </>
   );
 }
@@ -235,45 +234,25 @@ function Agents({wrapped}: {wrapped: Wrapped}) {
   );
 }
 
-// ProjectsAndIssues are the top projects beside the dispatch's issues and
-// pull requests; either alone takes the row.
-function ProjectsAndIssues({wrapped}: {wrapped: Wrapped}) {
+// Projects are the top projects.
+function Projects({wrapped}: {wrapped: Wrapped}) {
   const projects = topProjects(wrapped.projects);
-  const dispatch = hasDispatch(wrapped.dispatch) ? wrapped.dispatch : undefined;
-  if (projects.length === 0 && !dispatch) return null;
+  if (projects.length === 0) return null;
   return (
-    <div className={cn("grid gap-2", projects.length > 0 && dispatch && "grid-cols-[minmax(0,1fr)_132px]")}>
-      {projects.length > 0 && (
-        <Block color={C.panel} className="gap-1.5 py-2.5 text-white">
-          <Label className="text-white/60">Top projects</Label>
-          <ol className="space-y-0.5">
-            {projects.map((project, i) => (
-              <li key={project.name} className="flex items-baseline gap-2 text-[12px]">
-                <span className="w-2.5 shrink-0 font-mono text-[10px]" style={{color: C.lime}}>
-                  {i + 1}
-                </span>
-                <span className="min-w-0 flex-1 truncate font-semibold">{project.name}</span>
-                <span className="shrink-0 font-mono text-[10px] text-white/55 tabular-nums">{formatWork(project.work_seconds)}</span>
-              </li>
-            ))}
-          </ol>
-        </Block>
-      )}
-      {dispatch && (
-        <Block color={C.panel} className="gap-1.5 py-2.5 text-white">
-          <Label className="text-white/60">Issues → PRs</Label>
-          <p
-            className="mt-auto flex items-baseline gap-1 leading-none font-black tracking-[-0.03em] tabular-nums"
-            style={{fontSize: fitSize(`${formatCount(dispatch.issues)}${formatCount(dispatch.pull_requests)}xx`, 104, 24)}}
-          >
-            <span>{formatCount(dispatch.issues)}</span>
-            <span className="text-[0.6em] text-white/40">→</span>
-            <span style={{color: C.lime}}>{formatCount(dispatch.pull_requests)}</span>
-          </p>
-          <p className="font-mono text-[10px] text-white/55">{formatCount(dispatch.merged)} merged</p>
-        </Block>
-      )}
-    </div>
+    <Block color={C.panel} className="gap-1.5 py-2.5 text-white">
+      <Label className="text-white/60">Top projects</Label>
+      <ol className="space-y-0.5">
+        {projects.map((project, i) => (
+          <li key={project.name} className="flex items-baseline gap-2 text-[12px]">
+            <span className="w-2.5 shrink-0 font-mono text-[10px]" style={{color: C.lime}}>
+              {i + 1}
+            </span>
+            <span className="min-w-0 flex-1 truncate font-semibold">{project.name}</span>
+            <span className="shrink-0 font-mono text-[10px] text-white/55 tabular-nums">{formatWork(project.work_seconds)}</span>
+          </li>
+        ))}
+      </ol>
+    </Block>
   );
 }
 
