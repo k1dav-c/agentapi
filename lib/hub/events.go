@@ -50,20 +50,18 @@ type hubEvents struct {
 	Usage    changedEvent `json:"usage"`
 	Activity changedEvent `json:"activity"`
 	// Drift is the protocol drift the hub kept, whole, at first and at most
-	// every 30 s after a change; a hub before 6.2 sends none.
+	// every 30 s after a change.
 	Drift fleetdrift.FleetDrift `json:"drift"`
 	// Insights says whether the hub takes insights, at first and at most
 	// every 30 s after new figures or the switch moved: the Usage page
-	// reads again, and a page stops sending while it is off. A hub before
-	// 6.5 sends none, and a page sends nothing.
+	// reads again, and a page stops sending while it is off.
 	Insights hubinsights.InsightsState `json:"insights"`
 	// Tasks says whether the hub keeps task cards, at first and at most
 	// every 2 s after a card changed or the switch moved: the Tasks page
-	// reads again. A hub before 6.6 sends none, and the page has no Tasks.
+	// reads again.
 	Tasks hubtasks.TasksState `json:"tasks"`
 	// Logins are the login tokens with a last day, whole, at first and
-	// after each change, for the page's reminder; a hub before 6.10 sends
-	// none, and the page has no Accounts.
+	// after each change, for the page's reminder.
 	Logins logins.LoginsState `json:"logins"`
 }
 

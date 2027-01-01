@@ -203,7 +203,7 @@ func TestTaskCardsResent(t *testing.T) {
 // is asked again with an empty batch.
 func TestTaskCardsOff(t *testing.T) {
 	t.Parallel()
-	for name, answer := range map[string]int{"off": http.StatusOK, "an older hub": http.StatusNoContent} {
+	for name, answer := range map[string]int{"off": http.StatusOK, "no hub": http.StatusNoContent} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			hub := &cardHub{joined: true, status: answer}

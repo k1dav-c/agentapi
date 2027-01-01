@@ -86,6 +86,26 @@ func TestInsightsKeepAndPrune(t *testing.T) {
 	assert.Equal(t, 2, n, "pruned in the database too")
 }
 
+// Rows of an event that left the vocabulary, which the database has until
+// their day is pruned, don't show.
+func TestInsightsSkipGoneEvents(t *testing.T) {
+	now := time.Date(2026, 12, 21, 12, 0, 0, 0, time.UTC)
+	dir := t.TempDir()
+	_, db := open(t, dir, now)
+	for _, name := range []string{"hub.dispatch_start", "hub.pin"} {
+		_, err := db.SQL().Exec("INSERT INTO insights_days (day, name, surface, device, framed, agent, result, variant, error, count, sum_ms, buckets) VALUES ('2026-12-20', ?, 'hub', 'desktop', '', '', '', '', '', 3, 0, '')", name)
+		require.NoError(t, err)
+	}
+	require.NoError(t, db.Close())
+	in, db := open(t, dir, now)
+	defer func() { require.NoError(t, db.Close()) }()
+	body := in.Summary("7d", now)
+	assert.Equal(t, int64(3), body.Total)
+	require.Len(t, body.Features, 1)
+	assert.Equal(t, "hub.pin", body.Features[0].Name)
+	assert.Len(t, in.OfDay("2026-12-20"), 1)
+}
+
 func TestInsightsSummary(t *testing.T) {
 	now := time.Date(2026, 12, 21, 12, 0, 0, 0, time.UTC)
 	in, err := New(nil, now)

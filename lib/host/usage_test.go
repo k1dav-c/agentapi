@@ -204,5 +204,5 @@ func TestPostUsage(t *testing.T) {
 
 	r.config.HubURL = srv.URL + "/elsewhere/hooks"
 	_, err := r.postUsage(context.Background(), hostapi.UsageReport{Machine: "dev-a"})
-	assert.ErrorIs(t, err, errNoUsageRoute)
+	assert.ErrorContains(t, err, "the hub answered 404")
 }

@@ -37,7 +37,7 @@ export function inboxOf(instances: Iterable<HubInstance>): Inbox {
 }
 
 // cardOf is the task card of an instance's latest task; none while the hub
-// has none (its cards are off, or an instance before 6.6).
+// has none (its cards are off).
 export function cardOf(instance: HubInstance, cards: readonly TaskSummary[]): TaskSummary | undefined {
   const task = instance.summary?.task;
   if (!task) return undefined;

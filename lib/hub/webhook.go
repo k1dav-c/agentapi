@@ -152,7 +152,6 @@ func (h *Hub) receiveWebhook(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		// An older AgentAPI doesn't say how often it sends a heartbeat.
 		var state instanceapi.WebhookInstanceState
 		_ = json.Unmarshal(event.Data, &state)
 		h.upsertFromWebhook(instance, url, state.HeartbeatSeconds)
@@ -235,12 +234,6 @@ func (h *Hub) readEvent(w http.ResponseWriter, r *http.Request) (webhookEvent, b
 	}
 	var event webhookEvent
 	if err := json.Unmarshal(body, &event); err != nil || event.Instance == nil || event.Instance.ID == "" {
-		// Signed, it is something else; else the signature is what's
-		// wrong.
-		if _, err := h.verifyAny(r, body); err != nil {
-			http.Error(w, "invalid or missing signature", http.StatusUnauthorized)
-			return webhookEvent{}, false
-		}
 		http.Error(w, "not an AgentAPI event", http.StatusBadRequest)
 		return webhookEvent{}, false
 	}

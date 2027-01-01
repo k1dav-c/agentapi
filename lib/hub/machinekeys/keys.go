@@ -162,21 +162,6 @@ func (k *Keys) Verify(claim string, header http.Header, body []byte) (Signer, er
 	return Signer{Machine: claim, Key: m.Key}, nil
 }
 
-// VerifyAny checks a request that names no machine (a provider sync of
-// Tendyard 5.24 or older) with each machine's key.
-func (k *Keys) VerifyAny(header http.Header, body []byte) (Signer, error) {
-	now := k.config.Now()
-	k.mu.Lock()
-	defer k.mu.Unlock()
-	for _, m := range k.machines {
-		if m.RevokedAt == nil && instanceapi.Verify(m.Key, header, body, now) == nil {
-			m.lastUsed = now
-			return Signer{Machine: m.Name, Key: m.Key}, nil
-		}
-	}
-	return Signer{}, refused("not signed with the key of a machine the hub knows: join the machine with a join code")
-}
-
 // hashCode is a join code as the hub keeps it.
 func hashCode(code string) string {
 	sum := sha256.Sum256([]byte(strings.TrimSpace(code)))

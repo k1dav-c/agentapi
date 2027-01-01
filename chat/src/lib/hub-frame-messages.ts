@@ -76,11 +76,10 @@ type InstanceToFrame = {source: "agentapi.hub"; type: "instance"; v: number; app
 type FavoritesToFrame = {source: "agentapi.hub"; type: "favorites"; favorites: Favorite[]};
 // shown: false while the hub keeps the chat loaded behind another agent's
 // (or a page), true again when it shows it; a chat shows until told
-// otherwise. A chat before 4.5 ignores it.
+// otherwise.
 type ShownToFrame = {source: "agentapi.hub"; type: "shown"; shown: boolean};
 // task: show the conversation's task that the user's message id started at
-// startedAt; ask counts the asks, so the same one again is another. A chat
-// before 6.6 ignores it.
+// startedAt; ask counts the asks, so the same one again is another.
 export type TaskToShow = {id: number; startedAt: string; ask: number};
 type TaskToFrame = {source: "agentapi.hub"; type: "task"; task: TaskToShow};
 export type ToFrame = InstanceToFrame | FavoritesToFrame | ShownToFrame | TaskToFrame;

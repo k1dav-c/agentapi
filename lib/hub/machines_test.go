@@ -145,10 +145,8 @@ func TestHubProvidersSealedPerMachine(t *testing.T) {
 
 	status, _ = syncAs(t, hubURL, keyA, "dev-b")
 	assert.Equal(t, http.StatusUnauthorized, status, "A's key can't ask as B")
-	status, answer = syncAs(t, hubURL, keyB, "")
-	require.Equal(t, http.StatusOK, status, "one that names no machine (5.24 and older) is checked with every key")
-	_, err = provider.Open(keyB, answer.Sealed)
-	require.NoError(t, err)
+	status, _ = syncAs(t, hubURL, keyB, "")
+	assert.Equal(t, http.StatusBadRequest, status, "one that names no machine")
 
 	// HubSync, as an instance runs it: it names this machine, whose key
 	// alone signs for it.

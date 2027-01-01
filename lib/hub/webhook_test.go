@@ -121,7 +121,7 @@ func TestBadSignaturesLogOnceAMinute(t *testing.T) {
 	h, err := New(Config{Token: "t", Clock: clock, Logger: slog.New(slog.NewTextHandler(&logs, nil))})
 	require.NoError(t, err)
 	post := func() {
-		req := httptest.NewRequest(http.MethodPost, "/hooks", strings.NewReader("{}"))
+		req := httptest.NewRequest(http.MethodPost, "/hooks", strings.NewReader(`{"type":"instance.started","instance":{"id":"dev-1:3284","hostname":"dev-1"}}`))
 		w := httptest.NewRecorder()
 		h.receiveWebhook(w, req)
 		require.Equal(t, http.StatusUnauthorized, w.Code)

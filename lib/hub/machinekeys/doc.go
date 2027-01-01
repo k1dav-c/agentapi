@@ -6,8 +6,6 @@
 // instances and its reporter sign. [Keys.Verify] checks a request with the
 // key of the machine it claims (instanceapi.ClaimedMachine, or the body's
 // machine) alone, and refuses a machine without a key, or a revoked one.
-// [Keys.VerifyAny] tries every key, for a provider sync of a Tendyard that
-// names no machine.
 //
 // [Keys.NewCode] makes a join code (single use, an hour), kept hashed;
 // [Keys.Enroll] trades one for a key, which both sides derive from an

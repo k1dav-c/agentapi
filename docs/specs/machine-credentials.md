@@ -141,7 +141,7 @@ Every signed request names a machine, from its body (which the signature covers)
 | `/hooks`, launcher event (`host.*`; since 7.0 accepted and dropped) | `<name>` of the instance ID `host~<name>`; its data's `hostname` must be the same |
 | `/api/github/token` (removed in 7.0) | the body's `hostname` |
 | `/api/usage/report` | the body's `machine`; the shared secret never signs it |
-| `/api/providers/sync` | the body's `machine` (5.24 and older send none: see below) |
+| `/api/providers/sync` | the body's `machine` (5.24 and older sent none; since 8.3 such a request gets 400) |
 | `join`'s test event | the instance's `hostname` |
 
 An event whose instance names a `hostname` other than the machine its ID claims is refused.

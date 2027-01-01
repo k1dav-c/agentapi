@@ -376,7 +376,7 @@ func NewServer(ctx context.Context, config ServerConfig) (*Server, error) {
 	s.providers.startHealth(s.shutdownCtx)
 	s.drift.start(s.shutdownCtx)
 	s.insights.start(s.shutdownCtx)
-	s.observeInsights(s.shutdownCtx)
+	s.observeInsights(s.shutdownCtx, restored.snapshot.Meta[statedb.MetaLoginCounted] == "true")
 	s.taskCards = s.newTaskCards(config, started, logger)
 	s.taskCards.start(s.shutdownCtx)
 	if config.Native.Factory != nil {

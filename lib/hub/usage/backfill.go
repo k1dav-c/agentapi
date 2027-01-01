@@ -21,11 +21,6 @@ const (
 	backfillScan = 10 * time.Minute
 )
 
-// ErrNoHistory is what a Fetch returns for an instance that has no GET
-// /spend/history (before 6.1): it is asked again only once its run or
-// version changes.
-var ErrNoHistory = errors.New("the instance is older than 6.1: it has no GET /spend/history")
-
 // Fetch reads GET /spend/history?from=&before= of the instance id: the
 // days its scope spent in the hours from from (zero for its first) to
 // before.
@@ -59,7 +54,6 @@ func (u *Usage) Run(ctx context.Context, fetch Fetch, clock quartz.Clock) {
 		if filled > 0 {
 			u.logger.Info(fmt.Sprintf("Read the hours the hub missed of %d scopes from their instances' logs", filled))
 		}
-		u.tellTooOld()
 		select {
 		case <-ctx.Done():
 			return
@@ -70,22 +64,20 @@ func (u *Usage) Run(ctx context.Context, fetch Fetch, clock quartz.Clock) {
 }
 
 // attempt is a backfill or gap fill tried: of which run and version of
-// the instance, when, and whether the instance was too old to answer.
+// the instance, and when.
 type attempt struct {
 	serverID, version string
 	at                time.Time
-	tooOld            bool
 }
 
 // waitLocked reports whether the try key of sc waits at now: one tried
-// of the same run within backfillRetry, or of an instance too old to
-// answer until its run or version changes. Caller holds u.mu.
+// of the same run and version within backfillRetry. Caller holds u.mu.
 func (u *Usage) waitLocked(key string, sc *scopeInfo, now time.Time) bool {
 	a, ok := u.attempts[key]
 	if !ok || a.serverID != sc.serverID || a.version != sc.version {
 		return false
 	}
-	return a.tooOld || now.Sub(a.at) < backfillRetry
+	return now.Sub(a.at) < backfillRetry
 }
 
 // toBackfill lists the scopes to backfill at now: those recorded from a
@@ -129,40 +121,16 @@ func (u *Usage) tryLocked(key string, sc *scopeInfo, now time.Time) bool {
 }
 
 // failed notes that the try key of scope from the instance id failed with
-// err: logged once a hub run (Debug after), and for an instance too old,
-// at Debug alone, counted for tellTooOld.
-func (u *Usage) failed(ctx context.Context, key, scope, id string, retry bool, what string, err error) {
+// err: logged once a hub run, at Debug after.
+func (u *Usage) failed(ctx context.Context, scope, id string, retry bool, what string, err error) {
 	if ctx.Err() != nil {
 		return
 	}
-	u.mu.Lock()
-	tooOld := errors.Is(err, ErrNoHistory)
-	if tooOld {
-		if a, ok := u.attempts[key]; ok {
-			a.tooOld = true
-			u.attempts[key] = a
-		}
-		u.tooOld[id] = struct{}{}
-	}
-	u.mu.Unlock()
 	log := u.logger.Info
-	if retry || tooOld {
+	if retry {
 		log = u.logger.Debug
 	}
 	log("Couldn't read an instance's usage "+what+"; trying again later", "instance", id, "scope", scope, "error", err)
-}
-
-// tellTooOld logs how many instances are too old to read their days, once
-// that grows.
-func (u *Usage) tellTooOld() {
-	u.mu.Lock()
-	n := len(u.tooOld)
-	tell := n > u.told
-	u.told = n
-	u.mu.Unlock()
-	if tell {
-		u.logger.Info(fmt.Sprintf("%d instances are older than 6.1: the usage history can't read their usage before the hub recorded it, or while it missed them, until they are updated", n))
-	}
 }
 
 // backfill reads scope's days before its own record from the instance
@@ -183,7 +151,7 @@ func (u *Usage) backfill(ctx context.Context, scope string, fetch Fetch, now tim
 		err = fmt.Errorf("it answers for another scope (%s)", history.Scope)
 	}
 	if err != nil {
-		u.failed(ctx, scope, scope, id, retry, "before the hub recorded it", err)
+		u.failed(ctx, scope, id, retry, "before the hub recorded it", err)
 		return
 	}
 	last := before.Truncate(24 * time.Hour).Format(time.DateOnly)
@@ -195,7 +163,6 @@ func (u *Usage) backfill(ctx context.Context, scope string, fetch Fetch, now tim
 	if !ok || sc.backfilled {
 		return
 	}
-	delete(u.tooOld, id)
 	sc.backfilled = true
 	u.backfills[scope] = days
 	u.dirtyScopes[scope] = struct{}{}
@@ -221,28 +188,27 @@ func (u *Usage) fill(ctx context.Context, scope string, fetch Fetch, now time.Ti
 	if err == nil && history.Scope != scope {
 		err = fmt.Errorf("it answers for another scope (%s)", history.Scope)
 	}
+	if err == nil && (history.From == nil || !history.From.Equal(from)) {
+		err = errors.New("it doesn't count from the hour asked for")
+	}
 	if err != nil {
-		u.failed(ctx, "gap "+scope, scope, id, retry, "while the hub missed it", err)
+		u.failed(ctx, scope, id, retry, "while the hub missed it", err)
 		return false
 	}
-	// An instance before 6.2 doesn't take from: its days count every call
-	// of the day.
-	exact := history.From != nil && history.From.Equal(from)
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	delete(u.tooOld, id)
-	if !u.keepGapLocked(scope, g, history.Days, exact) {
+	if !u.keepGapLocked(scope, g, history.Days) {
 		return false
 	}
 	delete(u.attempts, "gap "+scope)
 	u.logger.Debug("Kept an instance's usage of the hours the hub missed", "instance", id, "scope", scope,
-		"from", from, "before", before, "days", len(history.Days), "exact", exact)
+		"from", from, "before", before, "days", len(history.Days))
 	return true
 }
 
 // keepGapLocked keeps days as what scope spent in the gap g, if the scope
 // still waits for it, and reports whether it did. Caller holds u.mu.
-func (u *Usage) keepGapLocked(scope string, g gap, days []instanceapi.SpendHistoryDay, exact bool) bool {
+func (u *Usage) keepGapLocked(scope string, g gap, days []instanceapi.SpendHistoryDay) bool {
 	sc, ok := u.scopes[scope]
 	if !ok {
 		return false
@@ -252,7 +218,7 @@ func (u *Usage) keepGapLocked(scope string, g gap, days []instanceapi.SpendHisto
 		return false
 	}
 	sc.gaps = slices.Delete(sc.gaps, n, n+1)
-	u.gapFills[scope] = append(u.gapFills[scope], gapFill{gap: g, days: slices.Clone(days), exact: exact})
+	u.gapFills[scope] = append(u.gapFills[scope], gapFill{gap: g, days: slices.Clone(days)})
 	u.dirtyScopes[scope] = struct{}{}
 	u.changedLocked()
 	return true

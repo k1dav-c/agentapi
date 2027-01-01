@@ -1067,7 +1067,7 @@
             "type": "integer"
           },
           "min_instance_version": {
-            "const": "5.20.0",
+            "const": "6.8.0",
             "description": "The oldest Tendyard release the hub supports on an instance; the page marks an older one unsupported.",
             "type": "string"
           }
@@ -1263,8 +1263,6 @@
           "composer.steer",
           "composer.attach",
           "file.open",
-          "file.tab_pin",
-          "file.tab_close",
           "preview.open",
           "changes.open",
           "changes.draft",
@@ -1280,7 +1278,6 @@
           "hub.open_agent",
           "hub.update",
           "hub.agent_update",
-          "hub.dispatch_start",
           "hub.filter",
           "hub.group",
           "hub.pin",
@@ -1770,24 +1767,6 @@
             "errors": false,
             "duration": false
           },
-          "file.tab_close": {
-            "surfaces": [
-              "chat"
-            ],
-            "results": [],
-            "variants": [],
-            "errors": false,
-            "duration": false
-          },
-          "file.tab_pin": {
-            "surfaces": [
-              "chat"
-            ],
-            "results": [],
-            "variants": [],
-            "errors": false,
-            "duration": false
-          },
           "hub.agent_update": {
             "surfaces": [
               "hub"
@@ -1825,18 +1804,6 @@
               "unfold"
             ],
             "errors": false,
-            "duration": false
-          },
-          "hub.dispatch_start": {
-            "surfaces": [
-              "hub"
-            ],
-            "results": [
-              "done",
-              "error"
-            ],
-            "variants": [],
-            "errors": true,
             "duration": false
           },
           "hub.filter": {

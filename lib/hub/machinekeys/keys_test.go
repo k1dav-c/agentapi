@@ -91,12 +91,6 @@ func TestMachineKeySignsOnlyAsItsMachine(t *testing.T) {
 	require.Error(t, err, "unsigned")
 	_, err = keys.Verify("", signed(t, clock, keyA, body), body)
 	require.ErrorContains(t, err, "names no machine")
-
-	signer, err = keys.VerifyAny(signed(t, clock, keyB, body), body)
-	require.NoError(t, err)
-	assert.Equal(t, "dev-b", signer.Machine)
-	_, err = keys.VerifyAny(signed(t, clock, "another", body), body)
-	require.Error(t, err)
 }
 
 func TestRevokedMachineIsRefused(t *testing.T) {
@@ -107,8 +101,6 @@ func TestRevokedMachineIsRefused(t *testing.T) {
 	body := []byte(`{}`)
 	_, err := keys.Verify("dev-a", signed(t, clock, key, body), body)
 	require.ErrorContains(t, err, "revoked")
-	_, err = keys.VerifyAny(signed(t, clock, key, body), body)
-	require.Error(t, err)
 
 	// A code for anyone doesn't admit it again; one made for it does.
 	code, _, err := keys.NewCode("")

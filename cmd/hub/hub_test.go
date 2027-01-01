@@ -221,13 +221,13 @@ func TestJoinIP(t *testing.T) {
 
 	hostname, _ := os.Hostname()
 	fakes := map[string]*fakeAgentAPI{}
-	for i, v := range []string{"5.24.0", "5.20.0"} {
+	for i, v := range []string{"6.11.0", "6.8.0"} {
 		fake := &fakeAgentAPI{current: map[string]any{"url": "", "timeout_seconds": 5, "max_attempts": 3}}
 		srv := httptest.NewServer(fake)
 		t.Cleanup(srv.Close)
 		port := srv.Listener.Addr().(*net.TCPAddr).Port
 		url := srv.URL
-		if v == "5.20.0" {
+		if v == "6.8.0" {
 			// Its public URL, from before DHCP gave the machine another
 			// address.
 			url = "http://127.0.0.2:1"
@@ -257,8 +257,8 @@ func TestJoinIP(t *testing.T) {
 		require.Len(t, fake.puts, 1, v)
 		return fake.puts[0]["public_url"]
 	}
-	assert.Regexp(t, `^http://\{ip\}:\d+$`, publicURL("5.24.0"), "fills it in itself")
-	assert.Regexp(t, `^http://\{ip\}:\d+$`, publicURL("5.20.0"), "reached on localhost")
+	assert.Regexp(t, `^http://\{ip\}:\d+$`, publicURL("6.11.0"), "fills it in itself")
+	assert.Regexp(t, `^http://\{ip\}:\d+$`, publicURL("6.8.0"), "reached on localhost")
 
 	// No address for {ip}: nothing is written.
 	resolveIP = func(string) (string, error) { return "", errors.New("no interface has an IPv4 address") }

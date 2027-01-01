@@ -65,6 +65,11 @@ func New(db *hubdb.DB, now time.Time) (*Insights, error) {
 			if err := scan(&k.Day, &k.Name, &surface, &device, &k.Framed, &agent, &result, &k.Variant, &code, &f.Count, &f.SumMS, &buckets); err != nil {
 				return err
 			}
+			if !insights.Known(k.Name) {
+				// An event an earlier release recorded, of a feature that is
+				// gone: its rows go with their day (Maintain).
+				return nil
+			}
 			k.Surface, k.Device, k.Agent, k.Result, k.Error = insights.Surface(surface), insights.Device(device), insights.Agent(agent), insights.Result(result), insights.ErrorCode(code)
 			f.Buckets = parseBuckets(buckets)
 			in.rows[k] = &f

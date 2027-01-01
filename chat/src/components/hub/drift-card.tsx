@@ -3,19 +3,11 @@
 import {Fragment} from "react";
 import {Unplug} from "lucide-react";
 import {AgentMark} from "@/components/agent-mark";
-import {displayName, type HubDriftEntry, type HubInstance} from "@/lib/hub";
-import {agentLabel, driftKindLabel, fleetDrift, keptDrift, isLogKind, type DriftGroup} from "@/lib/drift";
+import {displayName, type HubInstance} from "@/lib/hub";
+import {agentLabel, driftKindLabel, isLogKind, type DriftGroup} from "@/lib/drift";
 
 // How many instances a key names before "and n more".
 const NAMED = 3;
-
-// driftGroups is the protocol drift of every agent the hub follows, by
-// agent and CLI version: kept is what the hub kept for 30 days, across
-// restarts (the stream's drift event); a hub before 6.2 sends none, and it
-// is the instances' summaries'.
-export function driftGroups(instances: HubInstance[], kept?: readonly HubDriftEntry[]): DriftGroup[] {
-  return kept ? keptDrift(kept) : fleetDrift(instances);
-}
 
 // DriftBody lists groups: what the agents' CLIs sent or their session logs
 // held that this Tendyard doesn't understand, and which agents see each,

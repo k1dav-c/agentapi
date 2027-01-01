@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+### Upgrading
+
+- The hub, the usage reporters and `agentapi hub join` no longer keep compatibility with Tendyard before
+  6.8.0. The hub marks an older instance **unsupported**; update it, and the usage reporters, before the
+  hub. An instance of 5.24 or older no longer gets the hub's model providers, and the usage history
+  can't read the earlier days of one before 6.2.
+
+### Changes
+
+- The insights no longer list the file tabs and the issue dispatch, which earlier releases removed.
+
+### Bug fixes
+
+- The insights count a login an agent waits for once, until the agent is up again. Each restart or update
+  of Tendyard counted it again, and the message that asks for it counted as an error besides. Without a
+  state database, a restart still counts it again.
+
 ## v8.2.1
 
 ### Bug fixes

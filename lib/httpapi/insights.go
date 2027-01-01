@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -16,6 +17,7 @@ import (
 	"github.com/coder/agentapi/lib/convstate"
 	"github.com/coder/agentapi/lib/insights"
 	"github.com/coder/agentapi/lib/instanceapi"
+	"github.com/coder/agentapi/lib/statedb"
 )
 
 const (
@@ -193,8 +195,8 @@ func (m *insightsAPI) flush(ctx context.Context) {
 			m.mu.Unlock()
 		}
 	case status >= 200 && status < 300:
-		// A hub before 6.3 takes any event as a sign of life and answers
-		// 204: it keeps no insights.
+		// A webhook that isn't a hub's takes any event: it keeps no
+		// insights.
 		m.mu.Lock()
 		m.hubOff = true
 		m.mu.Unlock()
@@ -269,9 +271,15 @@ func (s *Server) registerInsightsRoutes() {
 
 // observeInsights counts what the instance sees of its agent, from the
 // conversation's events, until ctx ends: requests and their wait, usage
-// limit stops, failed turns, errors, restarts and logins.
-func (s *Server) observeInsights(ctx context.Context) {
-	o := &insightsObserver{m: s.insights, source: s.emitter, open: map[string]bool{}}
+// limit stops, failed turns, errors, restarts and logins. loginCounted says
+// that an earlier run counted the login the agent waited for.
+func (s *Server) observeInsights(ctx context.Context, loginCounted bool) {
+	o := &insightsObserver{m: s.insights, source: s.emitter, open: map[string]bool{}, loginCounted: loginCounted}
+	if s.stateDB != nil {
+		o.keepLoginCounted = func(counted bool) {
+			s.stateDB.SetMeta(statedb.MetaLoginCounted, strconv.FormatBool(counted))
+		}
+	}
 	go o.run(ctx)
 }
 
@@ -290,6 +298,12 @@ type insightsObserver struct {
 	lastError uint64
 	// ended is the latest task seen ended.
 	ended taskMark
+	// loginCounted is set from the login the agent stops for until it is up
+	// again: what it tries in between, a restart of AgentAPI included, is
+	// the same one. keepLoginCounted keeps it for the next run; nil keeps
+	// nothing.
+	loginCounted     bool
+	keepLoginCounted func(counted bool)
 }
 
 type taskMark struct {
@@ -352,14 +366,12 @@ func (o *insightsObserver) handle(event convstate.Event, quiet bool) {
 	case convstate.StatusChangeBody:
 		previous := o.status
 		o.status = p
+		o.loginChanged(p)
 		if quiet {
 			return
 		}
 		if previous.LimitStop == nil && p.LimitStop != nil {
 			o.m.record(insights.Event{Name: "agent.limit_stop"})
-		}
-		if previous.LoginRequired == nil && p.LoginRequired != nil {
-			o.m.record(insights.Event{Name: "agent.login_required"})
 		}
 		if p.Lifecycle != previous.Lifecycle {
 			switch p.Lifecycle {
@@ -375,7 +387,10 @@ func (o *insightsObserver) handle(event convstate.Event, quiet bool) {
 			return
 		}
 		o.lastError = max(o.lastError, p.Number())
-		if !quiet {
+		// The error that asks for the login is the login, counted above.
+		login := o.status.LoginRequired
+		asksLogin := login != nil && login.Message != "" && strings.HasPrefix(p.Message, login.Message)
+		if !quiet && !asksLogin {
 			o.m.record(insights.Event{Name: "agent.error", Variant: string(p.Level)})
 		}
 	case convstate.TaskUpdateBody:
@@ -391,6 +406,24 @@ func (o *insightsObserver) handle(event convstate.Event, quiet bool) {
 		if !quiet && task.Status == instanceapi.TaskStatusFailed {
 			o.m.record(insights.Event{Name: "agent.turn_failed"})
 		}
+	}
+}
+
+// loginChanged counts the login the agent stops for, once until it is up
+// again.
+func (o *insightsObserver) loginChanged(status convstate.StatusChangeBody) {
+	up := status.Lifecycle == instanceapi.LifecycleReady || status.Lifecycle == instanceapi.LifecycleRunning
+	switch {
+	case status.LoginRequired != nil && !o.loginCounted:
+		o.m.record(insights.Event{Name: "agent.login_required"})
+		o.loginCounted = true
+	case status.LoginRequired == nil && up && o.loginCounted:
+		o.loginCounted = false
+	default:
+		return
+	}
+	if o.keepLoginCounted != nil {
+		o.keepLoginCounted(o.loginCounted)
 	}
 }
 

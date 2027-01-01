@@ -198,11 +198,7 @@ type Usage struct {
 	attempts map[string]attempt
 	// gapFills are the gaps' days to write, by scope.
 	gapFills map[string][]gapFill
-	// tooOld are the instances too old to answer GET /spend/history, by
-	// ID, and told how many the log last said.
-	tooOld map[string]struct{}
-	told   int
-	wake   chan struct{}
+	wake     chan struct{}
 	// started is when the hub began keeping its activity (metaStarted),
 	// bySince when the ledger began its breakdown; zero for none.
 	started, bySince time.Time
@@ -224,7 +220,7 @@ func New(db *hubdb.DB, logger *slog.Logger, now time.Time) (*Usage, error) {
 		hours: map[scopeHour]hourRows{}, work: map[instanceHour]int64{},
 		backfills: map[string][]instanceapi.SpendHistoryDay{}, dirtyScopes: map[string]struct{}{}, dirtyInstances: map[string]struct{}{},
 		machines: map[string]*machineInfo{}, dirtyMachines: map[string]struct{}{},
-		attempts: map[string]attempt{}, gapFills: map[string][]gapFill{}, tooOld: map[string]struct{}{},
+		attempts: map[string]attempt{}, gapFills: map[string][]gapFill{},
 		wake: make(chan struct{}, 1), db: db, logger: logger, started: now.UTC().Truncate(time.Second),
 	}
 	if db == nil {

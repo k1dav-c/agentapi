@@ -1,6 +1,6 @@
 import {describe, expect, test} from "bun:test";
 import {hubInstance, summary} from "./hub-fixtures";
-import {driftHeadline, driftKindLabel, fleetDrift, groupDrift, instanceDriftKeys} from "./drift";
+import {driftHeadline, driftKindLabel, groupDrift, instanceDriftKeys} from "./drift";
 import type {components} from "@/lib/api-schema";
 
 type WireDrift = components["schemas"]["DriftEntry"];
@@ -41,13 +41,12 @@ describe("groupDrift", () => {
     expect(driftKindLabel("from_a_newer_release")).toBe("from_a_newer_release");
   });
 
-  test("the fleet's: instances without drift don't count", () => {
+  test("an instance's mark counts its keys", () => {
     const instances = [
       hubInstance("a", {summary: summary({drift: [entry()]})}),
       hubInstance("b", {summary: summary()}),
       hubInstance("c"),
     ];
-    expect(fleetDrift(instances).map((g) => g.instances)).toEqual([["a"]]);
     expect(instances.map(instanceDriftKeys)).toEqual([1, 0, 0]);
   });
 });

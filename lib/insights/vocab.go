@@ -153,8 +153,6 @@ var Vocabulary = []Def{
 	{Name: "composer.steer", Surfaces: chat, Doc: "A queued message added to the running turn.", Results: doneErr, Errors: true},
 	{Name: "composer.attach", Surfaces: chat, Doc: "A file attached to a message.", Variants: []string{"image", "file"}, Results: doneErr, Errors: true},
 	{Name: "file.open", Surfaces: chat, Doc: "A file opened in the file viewer, by how it shows.", Variants: []string{"text", "markdown", "image", "pdf", "html", "diff", "other"}},
-	{Name: "file.tab_pin", Surfaces: chat, Doc: "A file viewer tab pinned, from an instance of v6.7 or older."},
-	{Name: "file.tab_close", Surfaces: chat, Doc: "A file viewer tab closed, from an instance of v6.7 or older."},
 	{Name: "preview.open", Surfaces: chat, Doc: "A rendered preview shown: a PDF, an HTML page, a Mermaid diagram.", Variants: []string{"pdf", "html", "mermaid"}},
 	{Name: "changes.open", Surfaces: chat, Doc: "The Changes tab opened."},
 	{Name: "changes.draft", Surfaces: chat, Doc: "A commit message or pull request description drafted.", Variants: []string{"commit", "pr"}, Results: doneErr, Errors: true},
@@ -171,7 +169,6 @@ var Vocabulary = []Def{
 	{Name: "hub.open_agent", Surfaces: hub, Doc: "An instance's chat opened in the hub.", Agent: true},
 	{Name: "hub.update", Surfaces: hub, Doc: "Tendyard updated on one instance or on all.", Variants: []string{"one", "all"}, Results: doneErr, Errors: true},
 	{Name: "hub.agent_update", Surfaces: hub, Doc: "An agent CLI updated from the hub.", Agent: true, Results: doneErr, Errors: true},
-	{Name: "hub.dispatch_start", Surfaces: hub, Doc: "A GitHub issue dispatched to a machine, from a hub before 7.0.", Agent: true, Results: doneErr, Errors: true},
 	{Name: "hub.filter", Surfaces: hub, Doc: "A filter chip of the instance list chosen.", Variants: []string{"all", "needs-you", "working", "unread", "offline", "agent"}},
 	{Name: "hub.group", Surfaces: hub, Doc: "An instance put in a group, or taken out.", Variants: []string{"set", "clear"}},
 	{Name: "hub.pin", Surfaces: hub, Doc: "An instance pinned or unpinned.", Variants: []string{"pin", "unpin"}},
@@ -205,7 +202,7 @@ var Vocabulary = []Def{
 	{Name: "agent.turn_failed", Surfaces: instance, Doc: "A turn ended in an error (not a usage limit).", Agent: true},
 	{Name: "agent.error", Surfaces: instance, Doc: "The agent reported an error or a warning.", Variants: []string{"error", "warning"}, Agent: true},
 	{Name: "agent.restart", Surfaces: instance, Doc: "The agent restarted, or exited or failed.", Variants: []string{"restarting", "exited", "failed"}, Agent: true},
-	{Name: "agent.login_required", Surfaces: instance, Doc: "The agent stopped for a login.", Agent: true},
+	{Name: "agent.login_required", Surfaces: instance, Doc: "The agent stopped for a login; once until it is up again, restarts of AgentAPI in between included where it keeps its state.", Agent: true},
 	{Name: "instance.update", Surfaces: instance, Doc: "Tendyard updated itself in place (POST /update), and how that went.", Results: doneErr, Errors: true, Agent: true},
 	{Name: "agent_cli.update", Surfaces: instance, Doc: "The agent's CLI updated (POST /agent/update), and how that went.", Results: doneErr, Errors: true, Agent: true},
 }
@@ -218,6 +215,9 @@ var byName = func() map[string]*Def {
 	}
 	return m
 }()
+
+// Known reports whether name is in the vocabulary.
+func Known(name string) bool { return byName[name] != nil }
 
 // EventName is an event's name, which the schemas list as an enum.
 type EventName string

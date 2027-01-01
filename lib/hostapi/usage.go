@@ -43,8 +43,7 @@ type UsageScope struct {
 	// Days answer UsageReportResponse.Backfill: the UTC days from its From
 	// and before its Before, as GET /spend/history counts them.
 	Days []instanceapi.SpendHistoryDay `json:"days,omitempty" doc:"The UTC days with calls before the hub's backfill time for the scope, when the hub asked for them."`
-	// DaysFrom is the From the days count from, said back: an agentapi host
-	// before 6.2 doesn't take From and leaves it out.
+	// DaysFrom is the From the days count from, said back.
 	DaysFrom *time.Time `json:"days_from,omitempty" doc:"The from the days count the calls from, when the hub asked for one."`
 }
 

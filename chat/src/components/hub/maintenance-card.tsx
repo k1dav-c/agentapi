@@ -8,13 +8,14 @@
 import {ChevronRight} from "lucide-react";
 import {useMemo} from "react";
 import {olderAgents} from "@/lib/agent-cli";
+import {keptDrift} from "@/lib/drift";
 import type {HubDriftEntry, HubInstance} from "@/lib/hub";
 import {fetchInsightsCSV} from "@/lib/hub-insights";
 import {useHubSetting} from "@/lib/hub-settings";
 import {versionTotals} from "@/lib/hub-version";
 import {track} from "@/lib/insights";
 import {cn} from "@/lib/utils";
-import {DriftBody, driftGroups} from "./drift-card";
+import {DriftBody} from "./drift-card";
 import {insightsHeadline, InsightsView, useInsights} from "./insights-card";
 import {CardHeading, VersionsBody} from "./overview-cards";
 
@@ -31,8 +32,7 @@ export function MaintenanceCard({
   root: string;
   instances: HubInstance[];
   hubVersion: string;
-  // drift is the protocol drift the hub kept; undefined from a hub before
-  // 6.2.
+  // drift is the protocol drift the hub kept; undefined until it says.
   drift?: readonly HubDriftEntry[];
   onOpen: (id: string) => void;
   // onInsightsSettings opens the hub settings' Insights section.
@@ -40,7 +40,7 @@ export function MaintenanceCard({
 }) {
   const [range, setRange] = useHubSetting("insightsRange");
   const insights = useInsights(root, range);
-  const groups = useMemo(() => driftGroups(instances, drift), [instances, drift]);
+  const groups = useMemo(() => keptDrift(drift ?? []), [drift]);
   const keys = groups.reduce((n, group) => n + group.keys.length, 0);
   const versions = useMemo(() => versionsLine(instances, hubVersion), [instances, hubVersion]);
   if (!versions && groups.length === 0 && !insights.body && !insights.error) return null;
