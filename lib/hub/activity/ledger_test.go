@@ -178,8 +178,6 @@ func TestLedgerAnswersFromHistory(t *testing.T) {
 				u.AddWork(subjectOf(e.instance), e.start, e.end, e.at)
 			case eventSpend:
 				u.SetSpend(e.scope, subjectOf(e.instance), e.hours, e.at)
-			case eventBoard:
-				a.Counts.countJobs(e.board, e.at)
 			}
 		}
 	}
@@ -232,11 +230,4 @@ func TestLedgerMigrates(t *testing.T) {
 		lacked[key] = activityRow{work: l.work}
 	}
 	compare(t, a, want, scenarioEnd, lacked, false)
-
-	// The counter goes on from where the ledger's stood.
-	a.Counts.mu.Lock()
-	tracked, jobs := a.Counts.jobsTracked, len(a.Counts.jobs)
-	a.Counts.mu.Unlock()
-	assert.True(t, tracked)
-	assert.NotZero(t, jobs)
 }

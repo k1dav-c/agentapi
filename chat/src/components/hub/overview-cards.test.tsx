@@ -236,7 +236,7 @@ describe("SpendCard", () => {
     expect(shown).toContain("Spent the most this week 24 hours 7 days web dev-2 $5.00 $50 api dev-1 $4.00 $40 docs dev-3 $0.50 $5.00");
   });
 
-  test("a machine whose launcher reports counts the sessions outside Tendyard too, each scope once", () => {
+  test("a machine whose usage reporter reports counts the sessions outside Tendyard too, each scope once", () => {
     const tokens = {input: 0, output: 0, cache_write: 0, cache_read: 0, total: 0};
     const scope = (id: string, week: number, outside: boolean) => ({scope: id, agent: "claude", directory: id, outside, day_usd: week / 10, week_usd: week, day_tokens: tokens, week_tokens: tokens});
     const shown = text(
@@ -250,7 +250,7 @@ describe("SpendCard", () => {
     );
     expect(shown).toContain("Last 7 days $90");
     expect(shown).toContain("By machine 24 hours 7 days dev-1 all sessions $7.00 $70 dev-2 $5.00 $50");
-    expect(shown).toContain("counts every session its launcher reports");
+    expect(shown).toContain("counts every session its usage reporter finds");
   });
 });
 

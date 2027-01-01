@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/coder/agentapi/lib/dispatch"
 	"github.com/coder/agentapi/lib/hub/fleetdrift"
 	hubinsights "github.com/coder/agentapi/lib/hub/insights"
 	"github.com/coder/agentapi/lib/hub/logins"
@@ -40,14 +39,11 @@ type hubEvents struct {
 	Removed   removedEvent   `json:"removed"`
 	Favorites favoritesBody  `json:"favorites"`
 	Heartbeat heartbeatEvent `json:"heartbeat"`
-	// Dispatch is the issue dispatch's machines and jobs, whole, at first
-	// and after each change; a hub without the dispatch sends none.
-	Dispatch dispatch.Board `json:"dispatch"`
 	// Backup is how the snapshots of the hub's database go, at first and
 	// after each snapshot; a hub that takes none sends none.
 	Backup backupStatus `json:"backup"`
 	// Limits, Usage and Activity say that the accounts' limits, the usage
-	// history (or the launchers' figures) and the activity changed: at
+	// history (or the reporters' figures) and the activity changed: at
 	// first, then at most every 10 s, 30 s and a minute, and on each hour.
 	// The Usage page's cards read them again; a hub before 6.2 sends none,
 	// and the cards read them on a timer.
@@ -75,8 +71,7 @@ type hubEvents struct {
 // streamEvents sends the browser the instances and the hub's version
 // (instances) and the settings (favorites), and then each change:
 // instance, with the instance, removed, with its ID, or favorites, with
-// all of them; with the dispatch, its machines and jobs (dispatch) at
-// first and after each change; with backups, how they go (backup) at
+// all of them; with backups, how they go (backup) at
 // first and after each snapshot; that the Usage page's limits, usage and
 // activity changed (limits, usage, activity), the drift (drift) and
 // whether the hub takes insights (insights) and keeps task cards (tasks),
@@ -114,28 +109,12 @@ func (h *Hub) streamEvents(w http.ResponseWriter, r *http.Request) {
 		}
 		return sendRaw(event, encoded)
 	}
-	// The board, marshalled once for every browser after each change.
-	sendBoard := func(d *dispatch.Service) bool {
-		data, err := d.BoardJSON()
-		return err == nil && sendRaw("dispatch", data)
-	}
 	if !send("instances", newInstanceList(instances, h.clock.Now())) {
 		return
 	}
 	// A page before 3.5 doesn't listen for it.
 	if !send("favorites", favoritesBody{Favorites: settings.Favorites}) {
 		return
-	}
-	// The dispatch's changes; nil, a channel that never says anything. A
-	// page before 3.12 doesn't listen for them.
-	var board <-chan struct{}
-	if d := h.config.Dispatch; d != nil {
-		var cancel func()
-		board, cancel = d.Subscribe()
-		defer cancel()
-		if !sendBoard(d) {
-			return
-		}
 	}
 	// The backups' snapshots; nil, a channel that never says anything.
 	var backup <-chan struct{}
@@ -174,10 +153,6 @@ func (h *Hub) streamEvents(w http.ResponseWriter, r *http.Request) {
 			}
 		case <-backup:
 			if !send("backup", newBackupStatus(h.backups.Status())) {
-				return
-			}
-		case <-board:
-			if !sendBoard(h.config.Dispatch) {
 				return
 			}
 		case <-live.wake:

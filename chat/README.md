@@ -201,4 +201,4 @@ permission mode, model, and context controls take a second row when you ask for 
 
 The [screenshot guide](../docs/screenshots/README.md) includes native question and plan cards, the
 file viewer, the model menu, the hub, and instructions for regenerating the images with
-[scripts/capture-docs.mjs](../scripts/capture-docs.mjs) and [scripts/capture-dispatch.mjs](../scripts/capture-dispatch.mjs).
+[scripts/capture-docs.mjs](../scripts/capture-docs.mjs) and [scripts/capture-hub.mjs](../scripts/capture-hub.mjs).

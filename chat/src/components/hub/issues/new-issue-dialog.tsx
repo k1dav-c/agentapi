@@ -3,28 +3,22 @@
 import {useState} from "react";
 import {ChevronDown, FolderGit2} from "lucide-react";
 import TextareaAutosize from "react-textarea-autosize";
-import {AgentMark} from "@/components/agent-mark";
 import {Button} from "@/components/ui/button";
 import {Dialog, DialogContent, DialogDescription, DialogTitle} from "@/components/ui/dialog";
 import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from "@/components/ui/dropdown-menu";
-import {jobAgentName, hostAgents, hostsFor, type CreateIssueRequest, type DispatchHost} from "@/lib/hub-dispatch";
-import {suggest} from "@/lib/hub-issues";
-import {cn} from "@/lib/utils";
+import type {CreateIssueRequest} from "@/lib/hub-issues";
 import {useHubFunnel} from "../use-funnel";
 
 const chip =
   "inline-flex h-8 items-center gap-1.5 rounded-full border bg-background px-3 text-xs font-medium outline-none transition-colors hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[state=open]:bg-accent dark:bg-input/30";
 
-// NewIssueDialog opens an issue on GitHub as the hub's app, and with
-// Assign on, hands it to an agent at once. What was typed stays when that
-// fails.
+// NewIssueDialog opens an issue on GitHub as the hub's app. What was typed
+// stays when that fails.
 export function NewIssueDialog({
   open,
   onOpenChange,
   repos,
   initialRepo,
-  hosts,
-  preferred,
   busy,
   onCreate,
 }: {
@@ -32,26 +26,18 @@ export function NewIssueDialog({
   onOpenChange: (open: boolean) => void;
   repos: string[];
   initialRepo: string;
-  hosts: DispatchHost[];
-  preferred: string;
   busy: boolean;
   onCreate: (request: CreateIssueRequest) => Promise<boolean>;
 }) {
   const [repo, setRepo] = useState(initialRepo);
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
-  const [assign, setAssign] = useState(true);
-  const [agent, setAgent] = useState<string | null>(null);
   const target = repo || repos[0] || "";
-  const suggestion = suggest(hosts, target, preferred);
-  const chosen = agent ?? suggestion?.agent ?? "";
-  const agents = hostAgents(hosts).filter((a) => hostsFor(hosts, target, a).length > 0);
-  const canAssign = agents.length > 0;
-  // The dialog's funnel: done once the issue is open (and handed over).
+  // The dialog's funnel: done once the issue is open.
   const funnel = useHubFunnel("hub_dispatch", open);
   const submit = async () => {
     if (!title.trim() || !target || busy) return;
-    if (!(await onCreate({repo: target, title: title.trim(), body, assign: assign && canAssign ? {agent: chosen} : undefined}))) {
+    if (!(await onCreate({repo: target, title: title.trim(), body}))) {
       funnel.failed(undefined);
       return;
     }
@@ -108,7 +94,7 @@ export function NewIssueDialog({
               <span className="font-mono text-xs">{target}</span>
             )}
           </div>
-          <DialogDescription className="sr-only">Opens an issue on GitHub as the hub&apos;s app, and hands it to an agent when Assign is on.</DialogDescription>
+          <DialogDescription className="sr-only">Opens an issue on GitHub as the hub&apos;s app.</DialogDescription>
           <div className="px-5 pt-4 pb-2">
             <input
               autoFocus
@@ -130,43 +116,12 @@ export function NewIssueDialog({
             />
           </div>
           <div className="flex flex-wrap items-center gap-2 border-t bg-muted/30 px-5 py-3">
-            <label className={cn("flex items-center gap-2.5 text-sm", !canAssign && "opacity-50")}>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={assign && canAssign}
-                disabled={!canAssign}
-                onClick={() => setAssign(!assign)}
-                className={cn(
-                  "relative h-5 w-9 shrink-0 rounded-full outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50",
-                  assign && canAssign ? "bg-primary" : "bg-input",
-                )}
-              >
-                <span className={cn("absolute top-0.5 left-0.5 size-4 rounded-full bg-background shadow transition-transform duration-200", assign && canAssign && "translate-x-4")} />
-              </button>
-              Assign to
-            </label>
-            <DropdownMenu>
-              <DropdownMenuTrigger className={chip} disabled={!assign || !canAssign} aria-label={`Agent: ${jobAgentName(chosen)}`}>
-                {chosen && <AgentMark agentType={chosen} className="size-3.5" />}
-                {canAssign ? jobAgentName(chosen) : "no machine with room"}
-                <ChevronDown className="size-3.5 text-muted-foreground" aria-hidden="true" />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className="rounded-xl">
-                {agents.map((name) => (
-                  <DropdownMenuItem key={name} onSelect={() => setAgent(name)} className="gap-2.5">
-                    <AgentMark agentType={name} className="size-4" />
-                    {jobAgentName(name)}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
             <span className="flex-1" />
             <span className="hidden text-[11px] text-muted-foreground sm:inline">
               <kbd className="font-mono">⌘↵</kbd>
             </span>
             <Button type="submit" size="sm" disabled={busy || !title.trim() || !target}>
-              {busy ? "Opening…" : assign && canAssign ? "Open and assign" : "Open issue"}
+              {busy ? "Opening…" : "Open issue"}
             </Button>
           </div>
         </form>

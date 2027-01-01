@@ -20,7 +20,6 @@ import {activityTone, agentName, RowMenu, RowWork, UsageBar} from "./instance-ro
 import {useHubList, type PinPlace} from "./list-context";
 import {AgentTabMark, shortAgent} from "./machine-tabs";
 import {stateTone} from "./status-glyph";
-import {JobChip} from "./issues/job-chip";
 import {UpdateChip} from "./update-chip";
 import {AgentUpdateChip} from "./agent-update";
 import {VersionTag, quietVersion} from "./version-tag";
@@ -342,7 +341,6 @@ const AgentPanel = memo(function AgentPanel({instance, named, versioned, selecte
           )}
         </button>
         <RowMenu instance={instance} pinned={pinned} className="size-8" />
-        <JobChip instanceID={id} name={displayName(instance)} className="-mt-0.5 pr-2 pb-2 pl-2.5" />
       </div>
     </div>
   );

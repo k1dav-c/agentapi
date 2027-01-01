@@ -110,7 +110,7 @@ an error, a failed command's exit code), how long it took and a preview of its r
 its whole result. File names on the row, from the tools that read, write or edit files, open the
 [file viewer](#files). An expanded call lists its files and shows its change as a diff, with the raw
 input a click away. Tool results that are images (Claude Code reading a screenshot, Codex's
-`view_image`) show as thumbnails that open in full size.
+`view_image`) show as thumbnails that open in a window, where you can [zoom](#image-zoom).
 
 <a id="thinking"></a>
 
@@ -204,7 +204,7 @@ earlier tasks to search them too.
 Enter sends; Shift+Enter starts a new line. The paperclip attaches files of up to 100 MB each, and
 pasting an image attaches it too (pasted text stays text); an image over 10 MB reaches the agent as
 its path rather than as an image. Attachments show in the composer, images
-as thumbnails that open in full size (in sent messages too), and can be removed before you send.
+as thumbnails that open in a window to zoom (in sent messages too), and can be removed before you send.
 
 ![The composer with an image attached](screenshots/attachments.png)
 
@@ -495,6 +495,13 @@ text, without the line numbers; on a preview it copies the file's source.
 
 HTML, Markdown, Mermaid (`.mmd`, `.mermaid`), SVG and PDF files have a **Preview** tab, and an
 image file shows as the image.
+
+<a id="image-zoom"></a>
+
+An image, here or opened from the chat, starts fitted to its window and zooms: **+** and **−** below it
+(or the keys), a double click or a double tap, a pinch on a phone or a touchpad, and Ctrl/⌘ with the
+wheel. Zoomed in, drag it to move around. **Fit to window** (or `0`) goes back. It zooms to 400% of
+the image's size.
 
 ![The preview of index.html: the page with its stylesheet and logo](screenshots/file-preview.png)
 

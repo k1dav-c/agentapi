@@ -305,7 +305,7 @@
             "description": "The tokens of the calls usd adds up."
           },
           "usd": {
-            "description": "What the agents' sessions spent that day, API-equivalent at list prices; each scope once, the sessions machines' launchers report outside Tendyard included. AgentAPIs before 4.2 don't count.",
+            "description": "What the agents' sessions spent that day, API-equivalent at list prices; each scope once, the sessions machines' usage reporters find outside Tendyard included. AgentAPIs before 4.2 don't count.",
             "format": "double",
             "type": "number"
           },
@@ -395,811 +395,6 @@
         ],
         "title": "Connection",
         "type": "string"
-      },
-      "DispatchAction": {
-        "enum": [
-          "start",
-          "send",
-          "link_pr",
-          "stop"
-        ],
-        "examples": [
-          "start"
-        ],
-        "title": "DispatchAction",
-        "type": "string"
-      },
-      "DispatchAssign": {
-        "additionalProperties": false,
-        "properties": {
-          "agent": {
-            "type": "string"
-          },
-          "host": {
-            "type": "string"
-          }
-        },
-        "type": "object"
-      },
-      "DispatchBoard": {
-        "additionalProperties": false,
-        "properties": {
-          "hosts": {
-            "items": {
-              "$ref": "#/components/schemas/DispatchHost"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
-          },
-          "jobs": {
-            "items": {
-              "$ref": "#/components/schemas/DispatchJob"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
-          }
-        },
-        "required": [
-          "jobs",
-          "hosts"
-        ],
-        "type": "object"
-      },
-      "DispatchClearJobsBody": {
-        "additionalProperties": false,
-        "properties": {
-          "cleared": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "cleared"
-        ],
-        "type": "object"
-      },
-      "DispatchClearJobsRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "keys": {
-            "items": {
-              "type": "string"
-            },
-            "maxItems": 1000,
-            "type": "array"
-          }
-        },
-        "required": [
-          "keys"
-        ],
-        "type": "object"
-      },
-      "DispatchCost": {
-        "additionalProperties": false,
-        "properties": {
-          "calls": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "tasks": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "tokens": {
-            "$ref": "#/components/schemas/DispatchTokens"
-          },
-          "usd": {
-            "format": "double",
-            "type": "number"
-          },
-          "work_seconds": {
-            "format": "double",
-            "type": "number"
-          }
-        },
-        "required": [
-          "usd",
-          "tokens",
-          "calls",
-          "tasks",
-          "work_seconds"
-        ],
-        "type": "object"
-      },
-      "DispatchCreateIssueRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "assign": {
-            "$ref": "#/components/schemas/DispatchAssign"
-          },
-          "body": {
-            "type": "string"
-          },
-          "labels": {
-            "items": {
-              "type": "string"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
-          },
-          "repo": {
-            "type": "string"
-          },
-          "title": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "repo",
-          "title",
-          "body"
-        ],
-        "type": "object"
-      },
-      "DispatchCreateIssueResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "issue": {
-            "$ref": "#/components/schemas/GitHubIssue"
-          },
-          "job": {
-            "$ref": "#/components/schemas/DispatchJob"
-          }
-        },
-        "required": [
-          "issue"
-        ],
-        "type": "object"
-      },
-      "DispatchGitHubStatus": {
-        "additionalProperties": false,
-        "properties": {
-          "connected": {
-            "type": "boolean"
-          },
-          "html_url": {
-            "type": "string"
-          },
-          "install_url": {
-            "type": "string"
-          },
-          "installations": {
-            "items": {
-              "$ref": "#/components/schemas/DispatchInstallationStatus"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
-          },
-          "owner": {
-            "type": "string"
-          },
-          "owner_type": {
-            "type": "string"
-          },
-          "settings_url": {
-            "type": "string"
-          },
-          "slug": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "connected",
-          "installations"
-        ],
-        "type": "object"
-      },
-      "DispatchHost": {
-        "additionalProperties": false,
-        "properties": {
-          "active": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "agentapi_version": {
-            "type": "string"
-          },
-          "agents": {
-            "items": {
-              "type": "string"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
-          },
-          "clone": {
-            "type": "boolean"
-          },
-          "credentials_available": {
-            "type": "boolean"
-          },
-          "default_agent": {
-            "type": "string"
-          },
-          "heartbeat_seconds": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "hostname": {
-            "type": "string"
-          },
-          "hub_credentials": {
-            "type": "boolean"
-          },
-          "jobs": {
-            "items": {
-              "$ref": "#/components/schemas/LauncherJobInfo"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
-          },
-          "last_seen": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "max_jobs": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "online": {
-            "type": "boolean"
-          },
-          "repos": {
-            "items": {
-              "type": "string"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
-          },
-          "stopped": {
-            "type": "boolean"
-          },
-          "url": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "heartbeat_seconds",
-          "last_seen",
-          "online",
-          "active",
-          "hostname",
-          "url",
-          "agentapi_version",
-          "repos",
-          "agents",
-          "default_agent",
-          "max_jobs",
-          "clone",
-          "credentials_available",
-          "hub_credentials",
-          "jobs"
-        ],
-        "type": "object"
-      },
-      "DispatchHostsBody": {
-        "additionalProperties": false,
-        "properties": {
-          "hosts": {
-            "items": {
-              "$ref": "#/components/schemas/DispatchHost"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
-          }
-        },
-        "required": [
-          "hosts"
-        ],
-        "type": "object"
-      },
-      "DispatchInstallationStatus": {
-        "additionalProperties": false,
-        "properties": {
-          "account": {
-            "type": "string"
-          },
-          "account_type": {
-            "type": "string"
-          },
-          "avatar_url": {
-            "type": "string"
-          },
-          "id": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "repository_selection": {
-            "type": "string"
-          },
-          "settings_url": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "account",
-          "repository_selection",
-          "avatar_url"
-        ],
-        "type": "object"
-      },
-      "DispatchIssuesBody": {
-        "additionalProperties": false,
-        "properties": {
-          "issues": {
-            "items": {
-              "$ref": "#/components/schemas/GitHubIssue"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
-          }
-        },
-        "required": [
-          "issues"
-        ],
-        "type": "object"
-      },
-      "DispatchJob": {
-        "additionalProperties": false,
-        "properties": {
-          "agent": {
-            "type": "string"
-          },
-          "cost_comment_id": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "created_at": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "credentials": {
-            "type": "boolean"
-          },
-          "default_branch": {
-            "type": "string"
-          },
-          "error": {
-            "type": "string"
-          },
-          "host": {
-            "type": "string"
-          },
-          "instance_id": {
-            "type": "string"
-          },
-          "issue": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "issue_url": {
-            "type": "string"
-          },
-          "key": {
-            "type": "string"
-          },
-          "messages": {
-            "items": {
-              "$ref": "#/components/schemas/DispatchMessage"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
-          },
-          "pr_url": {
-            "type": "string"
-          },
-          "repo": {
-            "type": "string"
-          },
-          "round": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "runs": {
-            "items": {
-              "$ref": "#/components/schemas/DispatchRun"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
-          },
-          "state": {
-            "$ref": "#/components/schemas/DispatchJobState"
-          },
-          "title": {
-            "type": "string"
-          },
-          "updated_at": {
-            "format": "date-time",
-            "type": "string"
-          }
-        },
-        "required": [
-          "key",
-          "repo",
-          "issue",
-          "host",
-          "agent",
-          "instance_id",
-          "state",
-          "issue_url",
-          "credentials",
-          "created_at",
-          "updated_at",
-          "runs",
-          "round"
-        ],
-        "type": "object"
-      },
-      "DispatchJobState": {
-        "enum": [
-          "starting",
-          "working",
-          "review",
-          "failed",
-          "done",
-          "stopped"
-        ],
-        "examples": [
-          "starting"
-        ],
-        "title": "DispatchJobState",
-        "type": "string"
-      },
-      "DispatchJobsBody": {
-        "additionalProperties": false,
-        "properties": {
-          "jobs": {
-            "items": {
-              "$ref": "#/components/schemas/DispatchJob"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
-          }
-        },
-        "required": [
-          "jobs"
-        ],
-        "type": "object"
-      },
-      "DispatchMessage": {
-        "additionalProperties": false,
-        "properties": {
-          "agent": {
-            "type": "string"
-          },
-          "at": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "author": {
-            "type": "string"
-          },
-          "comments": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "review_state": {
-            "type": "string"
-          },
-          "source": {
-            "$ref": "#/components/schemas/DispatchMessageSource"
-          },
-          "text": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "at",
-          "source",
-          "agent",
-          "text"
-        ],
-        "type": "object"
-      },
-      "DispatchMessageSource": {
-        "enum": [
-          "hub",
-          "review",
-          "comment"
-        ],
-        "examples": [
-          "hub"
-        ],
-        "title": "DispatchMessageSource",
-        "type": "string"
-      },
-      "DispatchReposBody": {
-        "additionalProperties": false,
-        "properties": {
-          "repos": {
-            "items": {
-              "$ref": "#/components/schemas/GitHubRepo"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
-          }
-        },
-        "required": [
-          "repos"
-        ],
-        "type": "object"
-      },
-      "DispatchRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "action": {
-            "$ref": "#/components/schemas/DispatchAction"
-          },
-          "agent": {
-            "type": "string"
-          },
-          "author": {
-            "type": "string"
-          },
-          "comments": {
-            "items": {
-              "$ref": "#/components/schemas/DispatchReviewComment"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
-          },
-          "delivery_id": {
-            "type": "string"
-          },
-          "dispatch_mode": {
-            "type": "string"
-          },
-          "host": {
-            "type": "string"
-          },
-          "issue": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "message": {
-            "type": "string"
-          },
-          "pr_url": {
-            "type": "string"
-          },
-          "replace": {
-            "type": "boolean"
-          },
-          "repo": {
-            "type": "string"
-          },
-          "review_state": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "action",
-          "repo",
-          "issue"
-        ],
-        "type": "object"
-      },
-      "DispatchResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "created": {
-            "type": "boolean"
-          },
-          "duplicate": {
-            "type": "boolean"
-          },
-          "job": {
-            "$ref": "#/components/schemas/DispatchJob"
-          }
-        },
-        "required": [
-          "job",
-          "created"
-        ],
-        "type": "object"
-      },
-      "DispatchReviewComment": {
-        "additionalProperties": false,
-        "properties": {
-          "body": {
-            "type": "string"
-          },
-          "line": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "path": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "path",
-          "body"
-        ],
-        "type": "object"
-      },
-      "DispatchRun": {
-        "additionalProperties": false,
-        "properties": {
-          "agent": {
-            "type": "string"
-          },
-          "cost": {
-            "$ref": "#/components/schemas/DispatchCost"
-          },
-          "end_reason": {
-            "type": "string"
-          },
-          "ended_at": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "events": {
-            "$ref": "#/components/schemas/DispatchCost"
-          },
-          "host": {
-            "type": "string"
-          },
-          "instance_id": {
-            "type": "string"
-          },
-          "missed": {
-            "type": "boolean"
-          },
-          "round": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "seen": {
-            "$ref": "#/components/schemas/DispatchSeen"
-          },
-          "server_id": {
-            "type": "string"
-          },
-          "started_at": {
-            "format": "date-time",
-            "type": "string"
-          }
-        },
-        "required": [
-          "round",
-          "agent",
-          "host",
-          "instance_id",
-          "started_at",
-          "cost"
-        ],
-        "type": "object"
-      },
-      "DispatchSeen": {
-        "additionalProperties": false,
-        "properties": {
-          "earlier": {
-            "$ref": "#/components/schemas/DispatchSpend"
-          },
-          "hours": {
-            "items": {
-              "$ref": "#/components/schemas/DispatchSpendHour"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
-          },
-          "scope": {
-            "type": "string"
-          },
-          "work_seconds": {
-            "format": "double",
-            "type": "number"
-          },
-          "worked_until": {
-            "format": "date-time",
-            "type": "string"
-          }
-        },
-        "required": [
-          "earlier",
-          "work_seconds"
-        ],
-        "type": "object"
-      },
-      "DispatchSpend": {
-        "additionalProperties": false,
-        "properties": {
-          "tokens": {
-            "$ref": "#/components/schemas/DispatchTokens"
-          },
-          "usd": {
-            "format": "double",
-            "type": "number"
-          }
-        },
-        "required": [
-          "usd",
-          "tokens"
-        ],
-        "type": "object"
-      },
-      "DispatchSpendHour": {
-        "additionalProperties": false,
-        "properties": {
-          "hour": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "tokens": {
-            "$ref": "#/components/schemas/DispatchTokens"
-          },
-          "usd": {
-            "format": "double",
-            "type": "number"
-          }
-        },
-        "required": [
-          "hour",
-          "usd",
-          "tokens"
-        ],
-        "type": "object"
-      },
-      "DispatchTokens": {
-        "additionalProperties": false,
-        "properties": {
-          "cache_read": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "cache_write": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "input": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "output": {
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "input",
-          "output",
-          "cache_write",
-          "cache_read"
-        ],
-        "type": "object"
       },
       "DriftKind": {
         "enum": [
@@ -1396,10 +591,143 @@
         ],
         "type": "object"
       },
+      "GitHubComment": {
+        "additionalProperties": false,
+        "properties": {
+          "body": {
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "html_url": {
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "user": {
+            "$ref": "#/components/schemas/GitHubUser"
+          }
+        },
+        "required": [
+          "id",
+          "body",
+          "html_url",
+          "user"
+        ],
+        "type": "object"
+      },
+      "GitHubCommentRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "body": {
+            "type": "string"
+          },
+          "issue": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "repo": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "repo",
+          "issue",
+          "body"
+        ],
+        "type": "object"
+      },
+      "GitHubCommentsBody": {
+        "additionalProperties": false,
+        "properties": {
+          "comments": {
+            "items": {
+              "$ref": "#/components/schemas/GitHubComment"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "comments"
+        ],
+        "type": "object"
+      },
+      "GitHubCreateIssueRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "body": {
+            "type": "string"
+          },
+          "labels": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "repo": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "repo",
+          "title",
+          "body"
+        ],
+        "type": "object"
+      },
+      "GitHubInstallationStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "account": {
+            "type": "string"
+          },
+          "account_type": {
+            "type": "string"
+          },
+          "avatar_url": {
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "repository_selection": {
+            "type": "string"
+          },
+          "settings_url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "account",
+          "repository_selection",
+          "avatar_url"
+        ],
+        "type": "object"
+      },
       "GitHubIssue": {
         "additionalProperties": false,
         "properties": {
           "body": {
+            "type": "string"
+          },
+          "comments": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
             "type": "string"
           },
           "html_url": {
@@ -1438,7 +766,23 @@
           "state",
           "html_url",
           "labels",
-          "user"
+          "user",
+          "comments"
+        ],
+        "type": "object"
+      },
+      "GitHubIssuesBody": {
+        "additionalProperties": false,
+        "properties": {
+          "issues": {
+            "items": {
+              "$ref": "#/components/schemas/GitHubIssue"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "issues"
         ],
         "type": "object"
       },
@@ -1492,6 +836,58 @@
           "default_branch",
           "private",
           "html_url"
+        ],
+        "type": "object"
+      },
+      "GitHubReposBody": {
+        "additionalProperties": false,
+        "properties": {
+          "repos": {
+            "items": {
+              "$ref": "#/components/schemas/GitHubRepo"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "repos"
+        ],
+        "type": "object"
+      },
+      "GitHubStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "connected": {
+            "type": "boolean"
+          },
+          "html_url": {
+            "type": "string"
+          },
+          "install_url": {
+            "type": "string"
+          },
+          "installations": {
+            "items": {
+              "$ref": "#/components/schemas/GitHubInstallationStatus"
+            },
+            "type": "array"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "owner_type": {
+            "type": "string"
+          },
+          "settings_url": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "connected",
+          "installations"
         ],
         "type": "object"
       },
@@ -1575,9 +971,6 @@
           "backup": {
             "$ref": "#/components/schemas/BackupStatus"
           },
-          "dispatch": {
-            "$ref": "#/components/schemas/DispatchBoard"
-          },
           "drift": {
             "$ref": "#/components/schemas/FleetDrift"
           },
@@ -1618,7 +1011,6 @@
           "removed",
           "favorites",
           "heartbeat",
-          "dispatch",
           "backup",
           "limits",
           "usage",
@@ -1904,6 +1296,8 @@
           "hub.inbox_answer",
           "hub.tasks_open",
           "hub.issues_open",
+          "hub.issue_hand",
+          "hub.issue_comment",
           "hub.usage_open",
           "hub.tasks_search",
           "hub.task_open",
@@ -2511,6 +1905,30 @@
             "errors": false,
             "duration": false
           },
+          "hub.issue_comment": {
+            "surfaces": [
+              "hub"
+            ],
+            "results": [
+              "done",
+              "error"
+            ],
+            "variants": [
+              "issue",
+              "task"
+            ],
+            "errors": true,
+            "duration": false
+          },
+          "hub.issue_hand": {
+            "surfaces": [
+              "hub"
+            ],
+            "results": [],
+            "variants": [],
+            "errors": false,
+            "duration": false
+          },
           "hub.issues_open": {
             "surfaces": [
               "hub"
@@ -3091,84 +2509,6 @@
         ],
         "type": "object"
       },
-      "LauncherJobInfo": {
-        "additionalProperties": false,
-        "properties": {
-          "agent": {
-            "type": "string"
-          },
-          "branch": {
-            "type": "string"
-          },
-          "credentials": {
-            "type": "string"
-          },
-          "default_branch": {
-            "type": "string"
-          },
-          "error": {
-            "type": "string"
-          },
-          "instance_id": {
-            "type": "string"
-          },
-          "key": {
-            "type": "string"
-          },
-          "pid": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "port": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "run": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "server_id": {
-            "type": "string"
-          },
-          "started_at": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "state": {
-            "$ref": "#/components/schemas/LauncherJobState"
-          },
-          "worktree": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "key",
-          "agent",
-          "run",
-          "port",
-          "instance_id",
-          "branch",
-          "default_branch",
-          "worktree",
-          "state",
-          "started_at"
-        ],
-        "type": "object"
-      },
-      "LauncherJobState": {
-        "enum": [
-          "starting",
-          "running",
-          "restarting",
-          "failed",
-          "stopping"
-        ],
-        "examples": [
-          "starting"
-        ],
-        "title": "LauncherJobState",
-        "type": "string"
-      },
       "LoginChange": {
         "additionalProperties": false,
         "properties": {
@@ -3378,12 +2718,12 @@
             "type": "string"
           },
           "reported_at": {
-            "description": "When its launcher last reported.",
+            "description": "When its usage reporter last reported.",
             "format": "date-time",
             "type": "string"
           },
           "scopes": {
-            "description": "Its scopes with spend or tokens in the last 7 days, from the launcher's reports of the last 15 minutes.",
+            "description": "Its scopes with spend or tokens in the last 7 days, from its reports of the last 15 minutes.",
             "items": {
               "$ref": "#/components/schemas/MachineUsageScope"
             },
@@ -3401,7 +2741,7 @@
         "additionalProperties": false,
         "properties": {
           "machines": {
-            "description": "The machines whose launcher reports their usage, by name.",
+            "description": "The machines whose usage reporter reports their usage, by name.",
             "items": {
               "$ref": "#/components/schemas/MachineUsage"
             },
@@ -4189,10 +3529,6 @@
             "description": "The device's ID: the start of its endpoint's SHA-256, in hex.",
             "type": "string"
           },
-          "issues": {
-            "description": "Push the issues' work: a pull request opened, a job failed, a job done.",
-            "type": "boolean"
-          },
           "label": {
             "type": "string"
           },
@@ -4227,7 +3563,6 @@
           "id",
           "created_at",
           "finished",
-          "issues",
           "groups",
           "pinned"
         ],
@@ -4284,9 +3619,6 @@
               "type": "string"
             },
             "type": "array"
-          },
-          "issues": {
-            "type": "boolean"
           },
           "pinned": {
             "type": "boolean"
@@ -5175,6 +4507,10 @@
             "description": "The agent's working directory.",
             "type": "string"
           },
+          "earlier": {
+            "$ref": "#/components/schemas/TaskEarlier",
+            "description": "The instance's cards under this one, its newest; only with stacked=true, and missing when there are none."
+          },
           "ended_at": {
             "format": "date-time",
             "type": "string"
@@ -5295,6 +4631,29 @@
           "message_id",
           "started_at",
           "prompt"
+        ],
+        "type": "object"
+      },
+      "TaskEarlier": {
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "failed": {
+            "description": "Those that failed or stopped at a usage limit, and have no review.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "to_review": {
+            "description": "Those the user handed out that completed, neither accepted nor abandoned yet.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count"
         ],
         "type": "object"
       },
@@ -5475,6 +4834,10 @@
             "description": "The agent's working directory.",
             "type": "string"
           },
+          "earlier": {
+            "$ref": "#/components/schemas/TaskEarlier",
+            "description": "The instance's cards under this one, its newest; only with stacked=true, and missing when there are none."
+          },
           "ended_at": {
             "format": "date-time",
             "type": "string"
@@ -5627,6 +4990,75 @@
           "enabled",
           "tasks",
           "has_more"
+        ],
+        "type": "object"
+      },
+      "TasksDay": {
+        "additionalProperties": false,
+        "properties": {
+          "completed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "date": {
+            "description": "The day, as YYYY-MM-DD in the time zone asked for.",
+            "type": "string"
+          },
+          "failed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "limited": {
+            "description": "Those a usage limit stopped.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "seconds": {
+            "description": "How long they took, added up.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "usd": {
+            "description": "What they cost, at list prices.",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "date",
+          "completed",
+          "failed",
+          "limited",
+          "seconds",
+          "usd"
+        ],
+        "type": "object"
+      },
+      "TasksOverview": {
+        "additionalProperties": false,
+        "properties": {
+          "days": {
+            "description": "The last 7 days, the earliest first and today last.",
+            "items": {
+              "$ref": "#/components/schemas/TasksDay"
+            },
+            "type": "array"
+          },
+          "running": {
+            "description": "The tasks an agent works on now.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "to_review": {
+            "description": "Those the user handed out and neither accepted nor abandoned yet: what handed=open lists.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "running",
+          "to_review",
+          "days"
         ],
         "type": "object"
       },
@@ -5883,7 +5315,7 @@
             "type": "string"
           },
           "outside": {
-            "description": "For by=agent: sessions run outside Tendyard in a directory of the machine, which its launcher reported (the key is machine/outside/agent/directory).",
+            "description": "For by=agent: sessions run outside Tendyard in a directory of the machine, which its usage reporter found (the key is machine/outside/agent/directory).",
             "type": "boolean"
           },
           "tokens": {
@@ -6057,7 +5489,7 @@
             "description": "The day of the week with the most work, the earliest of equal ones from Sunday; null without work."
           },
           "breakdown_since": {
-            "description": "The first day of the breakdown by agent, project and dispatch, as YYYY-MM-DD; empty before the hub recorded any.",
+            "description": "The first day of the breakdown by agent and project, as YYYY-MM-DD; empty before the hub recorded any.",
             "type": "string"
           },
           "busiest_day": {
@@ -6082,10 +5514,6 @@
               "$ref": "#/components/schemas/WrappedDay"
             },
             "type": "array"
-          },
-          "dispatch": {
-            "$ref": "#/components/schemas/WrappedDispatch",
-            "description": "What the issue dispatch did in the breakdown's days."
           },
           "from": {
             "description": "The first day counted, as YYYY-MM-DD: January 1st, or the day the hub began keeping its activity if later. Empty when no day of the year is counted.",
@@ -6174,8 +5602,7 @@
           "days",
           "agents",
           "projects",
-          "instances",
-          "dispatch"
+          "instances"
         ],
         "type": "object"
       },
@@ -6195,32 +5622,6 @@
         "required": [
           "date",
           "work_seconds"
-        ],
-        "type": "object"
-      },
-      "WrappedDispatch": {
-        "additionalProperties": false,
-        "properties": {
-          "issues": {
-            "description": "The jobs that started work on an issue (each round once).",
-            "format": "int64",
-            "type": "integer"
-          },
-          "merged": {
-            "description": "The jobs that ended done with a pull request: a pull request closed, which the hub can't tell from merged, or a job stopped from the hub.",
-            "format": "int64",
-            "type": "integer"
-          },
-          "pull_requests": {
-            "description": "The pull requests the jobs opened.",
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "issues",
-          "pull_requests",
-          "merged"
         ],
         "type": "object"
       },

@@ -118,8 +118,6 @@ export function useHubStream(root: string) {
     // Each undefined until the hub says, which an older one, or one
     // without the feature, never does.
     favorites: latest.favorites?.favorites,
-    // The issue dispatch's machines and jobs.
-    dispatch: latest.dispatch?.board,
     // How the snapshots of the hub's database go.
     backup: latest.backup?.backup,
     // The login tokens with a last day.

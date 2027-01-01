@@ -37,23 +37,21 @@ async function show(data) {
     tag: data.tag || "agentapi-hub",
     renotify: true,
     icon: "icon-192.png",
-    data: {id: typeof data.id === "string" ? data.id : "", issue: typeof data.issue === "string" ? data.issue : ""},
+    data: {id: typeof data.id === "string" ? data.id : ""},
   });
 }
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const id = event.notification.data?.id || "";
-  const issue = event.notification.data?.issue || "";
   const url = new URL(self.registration.scope);
   if (id) url.hash = encodeURIComponent(id);
-  else if (issue) url.searchParams.set("issue", issue);
-  const message = id ? {type: "agentapi-hub-open", id} : issue ? {type: "agentapi-hub-issue", key: issue} : null;
+  const message = id ? {type: "agentapi-hub-open", id} : null;
   event.waitUntil(open(url, message));
 });
 
-// open focuses the hub's page and has it open the agent or the issue, or
-// opens the page at it.
+// open focuses the hub's page and has it open the agent, or opens the page
+// at it.
 async function open(url, message) {
   const page = (await hubPages())[0];
   if (page) {

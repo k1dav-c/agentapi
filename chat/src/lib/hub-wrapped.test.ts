@@ -8,7 +8,6 @@ import {
   fetchWrapped,
   formatCount,
   formatSpend,
-  hasDispatch,
   monthBars,
   monthName,
   parseWrapped,
@@ -150,12 +149,9 @@ describe("the card's charts", () => {
     expect(many[3].work_seconds).toBe(fullYear().agents[3].work_seconds + 1);
   });
 
-  test("top projects and the dispatch", () => {
+  test("top projects", () => {
     expect(topProjects(fullYear().projects).map((project) => project.name)).toEqual(["checkout-api", "billing-service", "design-system"]);
     expect(topProjects([{name: "a", work_seconds: 0, usd: 1}])).toEqual([]);
-    expect(hasDispatch({issues: 0, pull_requests: 0, merged: 0})).toBe(false);
-    expect(hasDispatch({issues: 1, pull_requests: 0, merged: 0})).toBe(true);
-    expect(hasDispatch(undefined)).toBe(false);
   });
 
   test("heatmap: the whole year in weeks from the Sunday before January 1, levels by work quantiles", () => {

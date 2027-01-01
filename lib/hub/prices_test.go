@@ -149,8 +149,10 @@ func TestHubProviderPrices(t *testing.T) {
 
 	// Picks: another OpenRouter model, and no price.
 	code, _, _ = putProvidersAtRevision(t, hubURL, body.Revision, []map[string]any{
-		{"id": "kimi", "base_url": "https://gw.example.com/v1", "models": []map[string]string{{"id": "Kimi-K3-NVFP4"}, {"id": "Kimi-K3.1-Pro-NVFP4"}, {"id": "local-model"}},
-			"openrouter": map[string]string{"Kimi-K3-NVFP4": "moonshotai/kimi-k3:batch", "Kimi-K3.1-Pro-NVFP4": "none", "local-model": "moonshotai/kimi-k2.6"}},
+		{
+			"id": "kimi", "base_url": "https://gw.example.com/v1", "models": []map[string]string{{"id": "Kimi-K3-NVFP4"}, {"id": "Kimi-K3.1-Pro-NVFP4"}, {"id": "local-model"}},
+			"openrouter": map[string]string{"Kimi-K3-NVFP4": "moonshotai/kimi-k3:batch", "Kimi-K3.1-Pro-NVFP4": "none", "local-model": "moonshotai/kimi-k2.6"},
+		},
 		{"id": "gw", "base_url": gateway.URL + "/v1", "openrouter": map[string]string{"gone-model": "moonshotai/kimi-k9"}},
 	})
 	require.Equal(t, http.StatusOK, code)

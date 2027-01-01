@@ -33,14 +33,9 @@ import (
 // instance is the machine's only by its events' word: the hub gives no key
 // while the instances under the name are at more than one address.
 
-var (
-	// ownKeySince is the first release whose instances offer a key pair and
-	// follow the config file's key.
-	ownKeySince = semver.MustParse("6.11.0")
-	// launcherKeySince is the first whose launcher reads a key written to
-	// the config file while it runs.
-	launcherKeySince = semver.MustParse("6.1.0")
-)
+// ownKeySince is the first release whose instances offer a key pair and
+// follow the config file's key.
+var ownKeySince = semver.MustParse("6.11.0")
 
 // ownKeyTimeout bounds all of it: the instance waits up to 10 seconds
 // (hubjoin.Timeout) for the hub in it.
@@ -98,13 +93,6 @@ func (h *Hub) ownKeyInstances(name string) ([]Instance, error) {
 		return nil, fmt.Errorf("its instances are at %d addresses, so they may be several machines: join it with a join code", len(addresses))
 	case len(old) > 0:
 		return nil, fmt.Errorf("%s must run %s or later: update it first", strings.Join(old, ", "), ownKeySince)
-	}
-	if d := h.config.Dispatch; d != nil {
-		for _, host := range d.Hosts() {
-			if host.Hostname == name && !host.Stopped && olderThan(host.AgentAPIVersion, launcherKeySince) {
-				return nil, fmt.Errorf("its launcher must run %s or later: run agentapi host install --now there", launcherKeySince)
-			}
-		}
 	}
 	slices.SortFunc(connected, func(a, b Instance) int { return strings.Compare(a.ID, b.ID) })
 	return connected, nil

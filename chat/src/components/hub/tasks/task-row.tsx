@@ -75,10 +75,10 @@ export const TaskRow = memo(function TaskRow({
   const ago = useHubTime((now) => formatAgo(task.deleted_at ?? task.started_at, now));
   if (task.deleted_at) {
     return (
-      <li className="flex items-center gap-3 rounded-2xl border border-dashed px-4 py-3 text-sm text-muted-foreground" data-task-deleted>
+      <div className="flex items-center gap-3 rounded-2xl border border-dashed px-4 py-3 text-sm text-muted-foreground" data-task-deleted>
         <Trash2 className="size-4 shrink-0" aria-hidden="true" />
         <span title={new Date(task.deleted_at).toLocaleString()}>Deleted {ago}</span>
-      </li>
+      </div>
     );
   }
   const seconds = taskSeconds(task);
@@ -90,9 +90,9 @@ export const TaskRow = memo(function TaskRow({
   const queued = task.status === "queued";
   const meta = [round && `Round ${round.round} of ${round.of}`, task.machine, ago, seconds !== undefined && formatDuration(seconds), round ? round.usd > 0 && `${formatUSD(round.usd)} in all` : task.cost && formatUSD(task.cost.usd)].filter(Boolean);
   return (
-    <li
+    <div
       className={cn(
-        "relative rounded-2xl border bg-card px-4 py-3.5 transition-colors has-[[data-task-open]:hover]:border-foreground/20",
+        "@container relative z-10 rounded-2xl border bg-card px-4 py-3.5 transition-colors has-[[data-task-open]:hover]:border-foreground/20",
         selected && "border-foreground/30 ring-1 ring-foreground/10",
       )}
     >
@@ -125,8 +125,8 @@ export const TaskRow = memo(function TaskRow({
           {(failure || task.excerpt) && (
             <p className={cn("mt-1 line-clamp-2 text-[13px] break-words text-muted-foreground", failure && "text-state-fault")}>{failure || task.excerpt}</p>
           )}
-          <div className="mt-2.5 flex items-center gap-2 max-sm:flex-wrap">
-            <p className="flex min-w-0 flex-1 items-center max-sm:basis-full gap-1.5 text-xs text-muted-foreground">
+          <div className="mt-2.5 flex items-center gap-2 @max-lg:flex-wrap">
+            <p className="flex min-w-0 flex-1 items-center gap-1.5 @max-lg:basis-full text-xs text-muted-foreground">
               {task.agent && <AgentMark agentType={task.agent} className="size-3 shrink-0" />}
               <span className="min-w-0 truncate">
                 <span className="font-medium text-foreground/80">{task.instance_name || task.instance}</span>
@@ -149,6 +149,39 @@ export const TaskRow = memo(function TaskRow({
           {children && <div className="relative z-10 mt-3">{children}</div>}
         </div>
       </div>
-    </li>
+    </div>
+  );
+});
+
+// EarlierRow is a card under its agent's newest, in short: what was asked,
+// how it stands, and your verdict. It opens as any other.
+export const EarlierRow = memo(function EarlierRow({task, selected, onOpen}: {task: TaskSummary; selected: boolean; onOpen: (task: TaskSummary) => void}) {
+  const ago = useHubTime((now) => formatAgo(task.started_at, now));
+  const round = roundOf(task);
+  const seconds = taskSeconds(task);
+  const usd = round?.usd || task.cost?.usd;
+  const Verdict = task.review && verdictIcons[task.review.verdict];
+  return (
+    <button
+      type="button"
+      data-task-open={task.id}
+      aria-current={selected || undefined}
+      onClick={() => onOpen(task)}
+      className="flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left outline-none transition-colors hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-[current]:bg-accent"
+    >
+      <TaskGlyph task={task} className="my-0 size-5" />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[13px]">{(round && task.rounds![0].prompt) || task.prompt || "(no text)"}</span>
+        <span className="block truncate text-xs text-muted-foreground tabular-nums">
+          {[taskLabel(task), ago, seconds !== undefined && formatDuration(seconds), usd && formatUSD(usd)].filter(Boolean).join(" · ")}
+        </span>
+      </span>
+      {Verdict && (
+        <span title={verdictLabel(task.review!.verdict)} className="shrink-0 text-muted-foreground">
+          <Verdict className="size-3.5" aria-hidden="true" />
+          <span className="sr-only">{verdictLabel(task.review!.verdict)}</span>
+        </span>
+      )}
+    </button>
   );
 });

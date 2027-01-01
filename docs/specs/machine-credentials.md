@@ -1,6 +1,9 @@
 # Spec: a credential per machine instead of one shared hub secret
 
-- Status: implemented (arch11), with the transition described below
+- Status: implemented (arch11), with the transition described below. 7.0 removed the GitHub issue
+  dispatch and its launcher: what this spec says of `host.*` events, launcher tokens, jobs and
+  `POST /api/github/token` describes releases before 7.0. `agentapi host` is now the usage reporter,
+  which signs `POST /api/usage/report` with the machine's own key
 - Scope: `agentapi hub serve`, `agentapi hub join`/`rotate`, the launcher, the instances' webhook and
   provider sync
 - Date: 2026-12-18
@@ -132,8 +135,9 @@ Every signed request names a machine, from its body (which the signature covers)
 | Request | The machine it claims |
 | --- | --- |
 | `/hooks`, instance or task event | the host of the instance ID `<host>:<port>`; else the instance's `hostname` |
-| `/hooks`, launcher event (`host.*`) | `<name>` of the instance ID `host~<name>`; its data's `hostname` must be the same |
-| `/api/github/token` | the body's `hostname` |
+| `/hooks`, launcher event (`host.*`; since 7.0 accepted and dropped) | `<name>` of the instance ID `host~<name>`; its data's `hostname` must be the same |
+| `/api/github/token` (removed in 7.0) | the body's `hostname` |
+| `/api/usage/report` | the body's `machine`; the shared secret never signs it |
 | `/api/providers/sync` | the body's `machine` (5.24 and older send none: see below) |
 | `join`'s test event | the instance's `hostname` |
 
@@ -163,6 +167,8 @@ cache, sealed with the old key, is dropped quietly and filled by the next sync.
 
 ### 3.6 Dispatch tokens, scoped to the machine's jobs
 
+Removed in 7.0, with the dispatch: no machine gets a GitHub token from the hub any more.
+
 A token request must be signed with the key of the machine its body names, come with that
 machine's launcher token (as today), and ask for a job that works on that machine (as today). A
 launcher's `host.*` event must be signed by the machine it describes. So A's key gets tokens only
@@ -174,7 +180,7 @@ for A's jobs, and can't register or re-point another machine's launcher.
 settings. The hub drops the key and keeps the name as revoked: every event, sync and token request
 that claims it is refused, signed with the old key or the shared secret alike. The machine's
 instances already in the list stay until forgotten (the hub reads them, they don't push to it); its
-dispatch machine stays and can be forgotten as today. A code made for the name admits it again.
+dispatch machine stays and can be forgotten as today (before 7.0). A code made for the name admits it again.
 
 ### 3.8 The Machines view
 
@@ -210,7 +216,7 @@ One hub, about 18 machines, every running instance on 5.22 or later.
 2. Click **Give N machines their own key** in the Machines tab (the instances need 6.11). For a
    machine it refuses: make a join code, run `agentapi hub join <hub>/hooks --code <code>
    --public-url '…'` with the flags it joined with, and restart the instances `join` couldn't
-   reach. The launcher picks the key up from the config file by itself.
+   reach. The usage reporter picks the key up from the config file by itself.
 3. Watch the Machines tab until no machine uses the shared secret for a day.
 4. Restart the hub with `--refuse-shared-secret`, then remove `AGENTAPI_HUB_SECRET` from its
    environment.
@@ -223,14 +229,14 @@ One hub, about 18 machines, every running instance on 5.22 or later.
   token and the instance token in files that user can't read, and `/proc/<pid>/environ` of
   Tendyard's processes out of reach), or in a sandbox that denies it `~/.agentapi` (Landlock,
   bubblewrap, a container). We recommend running agents as a separate user, started by the
-  launcher and the Coder template; this change doesn't do it.
+  Coder template; this change doesn't do it.
 - **Provider keys go to every machine.** Per-machine sealing keeps an answer for A from opening
   with B's key, but A gets the same keys as B. An agent on A can read them from A's sync. Giving a
   machine only some providers would need a per-machine provider list.
 - **The instance token is shared.** `--instance-token` (or `AGENTAPI_API_TOKEN`) is the same on
   every instance, and an agent can read its own instance's. With it, an attacker who reaches
-  another instance's port can use it directly, without the hub. Jobs' instances already have their
-  launcher's token; a token per machine for the others would close this.
+  another instance's port can use it directly, without the hub. A token per machine would
+  close this.
 - **Instances of the machine itself.** With A's key, an agent can announce an instance of A at any
   address the hub may reach, and the hub sends that instance the instance token.
 - **The hub keeps the keys** (§3.1).

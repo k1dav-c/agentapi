@@ -105,7 +105,7 @@ describe("the Tasks page", () => {
     await view.rerender(page({tasks: 1}));
     await settle();
     expect(queries(calls)).toEqual([
-      {limit: "50", offset: "0", latest: "true"},
+      {limit: "50", offset: "0", stacked: "true"},
       {limit: "50", offset: "0", q: "登入"},
       {limit: "50", offset: "0", q: "登入", status: "failed"},
       {limit: "100", offset: "0", q: "登入", status: "failed"},
@@ -220,6 +220,33 @@ describe("the Tasks page", () => {
     await key("Escape", panel());
     await settle();
     expect(panel()).toBeNull();
+  });
+
+  test("a task about an issue comments on it, its reply to edit first", async () => {
+    recording = recordInsights();
+    const about = task("a", {prompt: "Work on the GitHub issue acme/shop#12: Rounding\nhttps://github.com/acme/shop/issues/12\n"});
+    const calls = routeFetch({
+      "/hub/api/tasks": () => json({enabled: true, has_more: false, tasks: [about, task("b")]}),
+      "GET /hub/api/tasks/a": () => json(whole(about, {reply: "Rounds half up now."})),
+      "GET /hub/api/tasks/b": () => json(whole(task("b"))),
+      "GET /hub/api/github": () => json({connected: true, slug: "app", installations: [{id: 1, account: "acme"}]}),
+      "GET /hub/api/github/repos": () => json({repos: [{full_name: "acme/shop"}]}),
+      "POST /hub/api/github/comments": () => json({id: 9, body: "Fixed.", html_url: "https://github.com/acme/shop/issues/12#issuecomment-9", user: {login: "app[bot]"}}, 201),
+    });
+    view = await mount(page());
+    await settle();
+    await open("b");
+    expect(panel()?.querySelector('[aria-label="The issue"]')).toBeNull();
+    await open("a");
+    await click(button(panel()!, /Comment with the reply/));
+    const box = panel()!.querySelector<HTMLTextAreaElement>("textarea")!;
+    expect(box.value).toBe("Rounds half up now.");
+    expect(calls.some(({init}) => init.method === "POST")).toBe(false);
+    await click(button(panel()!, "Comment"));
+    await settle();
+    expect(JSON.parse(String(calls.find(({init}) => init.method === "POST")?.init.body))).toEqual({repo: "acme/shop", issue: 12, body: "Rounds half up now."});
+    expect(panel()!.querySelector("textarea")).toBeNull();
+    expect(await recording.events()).toContainEqual(expect.objectContaining({name: "hub.issue_comment", variant: "task", result: "done"}));
   });
 
   test("deleting asks first, and leaves when it was deleted", async () => {
@@ -342,6 +369,67 @@ describe("the Tasks page", () => {
     await click(list[0]);
     await settle();
     expect(panel()?.querySelector('section[aria-label="What was asked"]')?.textContent).toContain("Fix the login");
+  });
+
+  test("an agent's earlier tasks are under its newest, and open in place", async () => {
+    const earlier = {count: 12, failed: 1, to_review: 2};
+    const other = task("z", {instance: "dev-b:3284", instance_name: "docs", machine: "dev-b"});
+    const under = Array.from({length: 12}, (_, i) => task(`e${i}`, i === 0 ? {review: review("accepted", "ship it")} : {}));
+    const calls = routeFetch({
+      "/hub/api/tasks": ({url}) =>
+        new URL(url, "http://x").searchParams.has("instance")
+          ? json({enabled: true, has_more: false, tasks: [task("q", {status: "queued"}), task("r", {status: "running", ended_at: undefined}), ...under]})
+          : json({enabled: true, has_more: false, tasks: [task("q", {status: "queued", earlier}), other, task("r", {status: "running", ended_at: undefined})]}),
+      "GET /hub/api/tasks/e0": () => json(whole(under[0])),
+      "POST /hub/api/tasks/e0/review": () => json(whole(task("e0", {review: review("redo", "ship it")}))),
+    });
+    view = await mount(page());
+    await settle();
+    const ids = () => [...view!.container.querySelectorAll("[data-task-open]")].map((card) => card.getAttribute("data-task-open"));
+    // The running one stays in sight, with its agent's.
+    expect(ids()).toEqual(["q", "r", "z"]);
+    expect(view.container.querySelectorAll("[data-earlier]")).toHaveLength(1);
+    const fold = view.container.querySelector<HTMLButtonElement>("[data-earlier] button")!;
+    expect(fold.textContent).toBe("12 earlier· 2 to review· 1 failed");
+    expect(fold.getAttribute("aria-expanded")).toBe("false");
+    await click(fold);
+    await settle();
+    expect(queries(calls).at(-1)).toEqual({limit: "12", offset: "0", latest: "true", instance: "dev-a:3284"});
+    expect(ids()).toEqual(["q", "r", ...under.slice(0, 10).map(({id}) => id), "z"]);
+    await click(button(view.container, "Show 2 more"));
+    await settle();
+    expect(ids()).toHaveLength(15);
+    // One of them opens as any card, and keeps its note with another verdict.
+    await open("e0");
+    expect(panel()?.textContent).toContain("Ask e0");
+    expect(panel()!.querySelector<HTMLInputElement>("form input")!.value).toBe("ship it");
+    await click(button(panel()!, "Needs redo"));
+    await settle();
+    expect(JSON.parse(String(calls.find(({init}) => init.method === "POST")?.init.body))).toEqual({verdict: "redo", note: "ship it"});
+    // A filter shows each on its own.
+    await click(button(view.container, "Completed"));
+    await settle();
+    expect(view.container.querySelectorAll("[data-earlier]")).toHaveLength(0);
+  });
+
+  test("the overview says what runs, waits and ended, and leads to those tasks", async () => {
+    const day = (date: string, over = {}) => ({date, completed: 0, failed: 0, limited: 0, seconds: 0, usd: 0, ...over});
+    const calls = routeFetch({
+      "/hub/api/tasks": () => json({enabled: true, has_more: false, tasks: [task("a")]}),
+      "/hub/api/tasks/overview": () => json({running: 2, to_review: 3, days: [day("2026-12-27", {completed: 4, usd: 1}), day("2026-12-28", {completed: 5, failed: 1, limited: 1, seconds: 5400, usd: 2.5})]}),
+    });
+    view = await mount(page());
+    await settle();
+    const card = () => view!.container.querySelector("[data-tasks-overview]");
+    expect(card()!.textContent).toContain("Done today5");
+    expect(card()!.textContent).toContain("Failed today2");
+    expect(card()!.textContent).toContain("1.5h");
+    expect(card()!.textContent).toContain("$2.50");
+    expect(card()!.querySelectorAll("li")[1].title).toBe("Mon, Dec 28, 2026: 7 tasks, 2 failed or stopped at a limit, $2.50");
+    await click(card()!.querySelector('button[aria-label="3 to review: show them"]'));
+    await settle();
+    expect(queries(calls).at(-1)).toEqual({limit: "50", offset: "0", latest: "true", handed: "open"});
+    expect(card()).toBeNull();
   });
 
   test("off, empty, and a hub that fails say so", async () => {

@@ -16,7 +16,7 @@ import (
 	"github.com/coder/agentapi/lib/instanceapi"
 )
 
-// reportUsage posts a launcher's usage report signed with key, and returns
+// reportUsage posts a reporter's usage report signed with key, and returns
 // the status and the answer.
 func reportUsage(t *testing.T, hubURL, key string, report hostapi.UsageReport) (int, hostapi.UsageReportResponse) {
 	t.Helper()
@@ -34,7 +34,7 @@ func reportUsage(t *testing.T, hubURL, key string, report hostapi.UsageReport) (
 	return resp.StatusCode, answer
 }
 
-// A launcher's usage report is taken signed with its machine's own key
+// A reporter's usage report is taken signed with its machine's own key
 // only, once; the Machines tab says when it last came, and the overview
 // gets the machine's figures.
 func TestHubTakesALaunchersUsageReport(t *testing.T) {
@@ -94,7 +94,7 @@ func TestHubTakesALaunchersUsageReport(t *testing.T) {
 	assert.Equal(t, http.StatusUnauthorized, request(t, http.MethodGet, hubURL+"/api/usage/machines", "", nil, nil), "for signed-in users")
 }
 
-// The launchers' figures of the machines' scopes survive a restart of the
+// The reporters' figures of the machines' scopes survive a restart of the
 // hub.
 func TestHubKeepsLaunchersFiguresAcrossRestart(t *testing.T) {
 	statePath := filepath.Join(t.TempDir(), "instances.json")

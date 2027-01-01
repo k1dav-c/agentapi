@@ -13,8 +13,8 @@ import (
 
 // What a SessionCost adds up to as a hub takes it: the spend of the last
 // day and week with the last hours (a Tendyard instance's summary, a
-// launcher's usage report) and the days (GET /spend/history, a launcher's
-// backfill). Tendyard instances and the launcher (lib/host) share these, so
+// reporter's usage report) and the days (GET /spend/history, a reporter's
+// backfill). Tendyard instances and the reporter (lib/host) share these, so
 // they report a scope alike.
 
 // SpendOf adds up the hours of cost that end within the last day and week

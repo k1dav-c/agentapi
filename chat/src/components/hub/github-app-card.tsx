@@ -3,7 +3,7 @@
 import {useState} from "react";
 import {ArrowUpRight, Building2, Github, ListChecks, User} from "lucide-react";
 import {Button} from "@/components/ui/button";
-import type {GitHubStatus} from "@/lib/hub-dispatch";
+import type {GitHubStatus} from "@/lib/hub-issues";
 import {appSettingsURL, installationURL, ownerOrg, reposOf, selectionLabel, type GitHubInstallation} from "@/lib/hub-github";
 import type {ReposLoad} from "@/lib/hub-github-store";
 import {cn} from "@/lib/utils";
@@ -92,7 +92,7 @@ export function AppCard({status, repos}: {status: GitHubStatus; repos: ReposLoad
       {installations.length === 0 ? (
         <div role="status" className="flex flex-wrap items-center gap-3 border-t border-state-needs/25 bg-state-needs/[0.06] px-4 py-3 text-sm">
           <p className="min-w-0 flex-1">
-            <span className="font-medium">Installed nowhere yet.</span> <span className="text-muted-foreground">Install it on the repositories its agents work on.</span>
+            <span className="font-medium">Installed nowhere yet.</span> <span className="text-muted-foreground">Install it on the repositories whose issues you want here.</span>
           </p>
           <Button asChild size="sm" className="h-9">
             <GitHubLink href={status.install_url}>

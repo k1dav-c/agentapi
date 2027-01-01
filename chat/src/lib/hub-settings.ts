@@ -78,7 +78,6 @@ export type HubSettings = {
   byMachine: boolean;
   listWidth: number;
   issuesRepo: string;
-  issuesAgent: string;
   assignProject: string;
 };
 export type HubSettingName = keyof HubSettings;
@@ -112,9 +111,6 @@ export const hubSettings: {readonly [N in HubSettingName]: Setting<HubSettings[N
   listWidth: {key: "agentapi.hub.list-width", parse: parseListWidth, serialize: String},
   // The repository the Issues view shows, as owner/name; "" is all of them.
   issuesRepo: {key: "agentapi.hub.issues-repo", parse: (stored) => (stored && /^[\w.-]+\/[\w.-]+$/.test(stored) ? stored : ""), serialize: (value) => value},
-  // The agent last picked by hand for an issue, which Assign suggests
-  // where a machine runs it; "" for none.
-  issuesAgent: {key: "agentapi.hub.issues-agent", parse: (stored) => (stored && /^[\w.-]+$/.test(stored) ? stored : ""), serialize: (value) => value},
   // The project a task was last handed to (Project.key); "" for none.
   assignProject: {key: "agentapi.hub.assign-project", parse: (stored) => (stored && /^(group|machine) ./.test(stored) ? stored : ""), serialize: (value) => value},
 };

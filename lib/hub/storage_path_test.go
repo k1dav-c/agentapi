@@ -30,7 +30,7 @@ func TestDatabasePath(t *testing.T) {
 func TestHubsShareADirectory(t *testing.T) {
 	dir := t.TempDir()
 	open := func(name string) *Storage {
-		storage, err := OpenStorage(filepath.Join(dir, name), StorageOptions{Dispatch: true})
+		storage, err := OpenStorage(filepath.Join(dir, name), StorageOptions{})
 		require.NoError(t, err, name)
 		t.Cleanup(func() { _ = storage.Close() })
 		return storage

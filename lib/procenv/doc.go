@@ -13,7 +13,7 @@
 //
 // [WithoutAgentAPI] drops every AGENTAPI_* variable, so an agentapi started
 // from it isn't configured by ours. The terminal's shell (lib/httpapi) and
-// the launcher's jobs (lib/host) get both filters.
+// the reporter's jobs (lib/host) get both filters.
 //
 // Users: the native adapters, lib/gitdraft, lib/httpapi, lib/host and
 // cmd/server.

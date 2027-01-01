@@ -56,12 +56,12 @@ export function TasksSettings({
         <h3 id="hub-settings-tasks" ref={headingRef} tabIndex={-1} className="text-base font-semibold outline-none">
           Tasks
         </h3>
-        <p className="text-sm text-muted-foreground">A card for each task your agents worked on, for the Tasks page: it stays after the agent is gone.</p>
+        <p className="text-sm text-muted-foreground">A card for each task, kept after its agent is gone.</p>
       </div>
       <label className="flex items-center justify-between gap-4 rounded-xl border p-3">
         <span className="min-w-0">
           <span className="block text-sm font-medium">Keep task cards</span>
-          <span className="block text-xs text-muted-foreground">Off, the hub keeps no new ones and the agents stop sending them. The ones it has stay.</span>
+          <span className="block text-xs text-muted-foreground">Off, no new cards; the ones it has stay.</span>
         </span>
         <Switch label="Keep task cards" on={enabled ?? false} disabled={busy || enabled === undefined} onChange={(next) => void change({enabled: next})} />
       </label>
@@ -70,14 +70,14 @@ export function TasksSettings({
           <span className="min-w-0">
             <span className="block text-sm font-medium">Let agents look tasks up</span>
             <span className="block text-xs text-muted-foreground">
-              An agent can then find earlier tasks itself. Every joined machine can read the cards of all the others, so leave it off if one of them shouldn&apos;t.
+              Every joined machine can then read the cards of all the others.
             </span>
           </span>
           <Switch label="Let agents look tasks up" on={agents ?? false} disabled={busy || agents === undefined} onChange={(next) => void change({agents: next})} />
         </label>
         {agents && (
           <div className="space-y-2 text-xs text-muted-foreground">
-            <p>Then add it once on each machine, for the agent you use there, and start the agent again:</p>
+            <p>Add it once on each machine, then start the agent again:</p>
             <CopyCommand text="claude mcp add --scope user tendyard -- agentapi mcp" wrap />
             <CopyCommand text="codex mcp add tendyard -- agentapi mcp" wrap />
           </div>
@@ -92,17 +92,17 @@ export function TasksSettings({
         <div>
           <dt className="font-medium">What it keeps</dt>
           <dd className="text-muted-foreground">
-            Your message (its first 1 KiB), the agent&apos;s last reply (up to 64 KiB), errors, cost, times, the agent, its machine and directory, and your review.
+            Your message (first 1 KiB), the last reply (up to 64 KiB), errors, cost, times, agent, machine, directory and your review.
           </dd>
         </div>
         <div>
           <dt className="font-medium">Where</dt>
-          <dd className="text-muted-foreground">On this hub only, until you delete a card. Nothing is sent anywhere else, unless you let agents look tasks up.</dd>
+          <dd className="text-muted-foreground">On this hub only, until you delete a card. Letting agents look tasks up shares them.</dd>
         </div>
         <div>
           <dt className="font-medium">Deleting</dt>
           <dd className="text-muted-foreground">
-            Empties the card; only when it was deleted stays. The hub&apos;s daily backups taken before still have it, for about a month.
+            Empties the card. The hub&apos;s earlier daily backups keep it for about a month.
           </dd>
         </div>
       </dl>

@@ -12,7 +12,7 @@ import (
 // The store is a state machine: a change of it records typed changes
 // (change) under its lock, and hands them to its subscribers after it
 // unlocks, in the order they happened. What a change sets off elsewhere,
-// the usage history, the dispatch's sightings, the browsers' streams and the
+// the usage history, the browsers' streams and the
 // push notifier, happens in a subscriber, which may call back into the
 // store: the store's lock isn't held then.
 
@@ -51,10 +51,7 @@ type change struct {
 	// (its work time); shown that its pin moved or its work time did in
 	// whole minutes (refreshWork): either way the browsers hear of it.
 	worked, shown bool
-	// readAt is the URL at which the change read the instance's summary
-	// (applySummary), for the dispatch; empty for a change that didn't.
-	readAt   string
-	settings hubSettings
+	settings      hubSettings
 	// subject, start and end are changeWork's; subject and spend
 	// changeSpend's: the instance as the usage history has it.
 	subject    usage.Subject

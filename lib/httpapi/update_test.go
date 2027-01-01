@@ -461,6 +461,8 @@ func TestUpdate_Blocked(t *testing.T) {
 	code, _, _ = u.post("")
 	assert.Equal(t, http.StatusAccepted, code)
 	assert.Empty(t, u.update().Blocked)
+	// It writes to the directory until then, which the test removes.
+	require.Eventually(t, func() bool { return u.restarts.Load() == 1 }, 10*time.Second, 5*time.Millisecond)
 }
 
 // A page of another site can't have the server update itself.

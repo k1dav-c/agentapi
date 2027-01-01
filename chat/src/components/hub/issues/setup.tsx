@@ -1,20 +1,19 @@
 "use client";
 
 import {useState} from "react";
-import {ArrowRight, Github, Play, Server} from "lucide-react";
-import {CopyCommand} from "@/components/copy-command";
+import {ArrowRight, Github} from "lucide-react";
 import {Button} from "@/components/ui/button";
-import {jobAgentName, parseIssueRef, type DispatchHost, type GitHubStatus} from "@/lib/hub-dispatch";
 import {connectURL} from "@/lib/hub-github";
-import {suggest} from "@/lib/hub-issues";
+import type {GitHubStatus} from "@/lib/hub-issues";
 import {cn} from "@/lib/utils";
 import {cardFieldClass} from "../styles";
 
-// The way from no GitHub to an issue at work, as the connect card draws it.
+// The way from no GitHub to an issue with an agent, as the connect card
+// draws it.
 const steps = [
   {title: "Connect", body: "The hub registers its own GitHub App, from a manifest."},
-  {title: "Install", body: "Pick the repositories the app may read and push to."},
-  {title: "Assign", body: "Open issues show here; one tap hands one to an agent."},
+  {title: "Install", body: "Pick the repositories whose issues it may read and comment on."},
+  {title: "Hand out", body: "Open issues show here; hand one to an agent you pick."},
 ];
 
 // ConnectGitHub is the first thing a hub without GitHub shows: what
@@ -38,8 +37,7 @@ export function ConnectGitHub({root, compact = false}: {root: string; compact?: 
           Connect GitHub
         </Heading>
         <p className={cn("mt-2 max-w-prose text-pretty text-muted-foreground", compact ? "text-sm" : "text-[15px]")}>
-          List your repositories&apos; open issues here, and have agents push branches and open pull requests as the hub&apos;s app, with their spend in a comment. Reviews on the pull
-          request go back to the same agent.
+          List your repositories&apos; open issues here, comment on them, and hand one to an agent. The hub&apos;s app reads and writes issues, and has no access to your code.
         </p>
       </div>
       <ol className="grid gap-px bg-border sm:grid-cols-3">
@@ -86,59 +84,5 @@ export function InstallApp({status}: {status: GitHubStatus}) {
         </a>
       </Button>
     </div>
-  );
-}
-
-// NoLaunchers says no machine takes issues yet, and how one does: its
-// launcher, installed once on a machine that joined the hub.
-export function NoLaunchers({compact = false}: {compact?: boolean}) {
-  return (
-    <section aria-labelledby="no-launchers" className={cn("rounded-2xl border border-dashed bg-card/50", compact ? "px-4 py-3.5" : "px-5 py-5")}>
-      <div className="flex items-start gap-3">
-        <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-muted">
-          <Server className="size-4 text-muted-foreground" aria-hidden="true" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <h3 id="no-launchers" className="text-sm font-semibold">
-            No machine takes issues yet
-          </h3>
-          <p className="mt-0.5 text-[13px] text-muted-foreground">
-            On a machine that joined the hub, install its launcher once. It reports here within a minute, with the agents it runs and the repositories it has.
-          </p>
-          <CopyCommand text="agentapi host install --now" />
-        </div>
-      </div>
-    </section>
-  );
-}
-
-// StartByRef starts an issue by its reference, owner/repo#12 or its URL:
-// for a hub without GitHub, whose machines use their own login.
-export function StartByRef({hosts, busy, onStart}: {hosts: DispatchHost[]; busy: boolean; onStart: (repo: string, issue: number, agent: string) => Promise<boolean>}) {
-  const [ref, setRef] = useState("");
-  const parsed = parseIssueRef(ref);
-  const pick = parsed ? suggest(hosts, parsed.repo) : undefined;
-  return (
-    <form
-      className="rounded-2xl border bg-card p-4 shadow-xs"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (parsed) void onStart(parsed.repo, parsed.issue, pick?.agent ?? "").then((ok) => ok && setRef(""));
-      }}
-    >
-      <label htmlFor="issue-ref" className="text-sm font-semibold">
-        Start an issue by its reference
-      </label>
-      <p className="mt-0.5 text-[13px] text-muted-foreground">Without GitHub connected, the machine works with its own GitHub login.</p>
-      <div className="mt-3 flex gap-2">
-        <input id="issue-ref" className={cardFieldClass} placeholder="owner/repo#12, or the issue's URL" value={ref} onChange={(e) => setRef(e.target.value)} aria-invalid={ref.trim() !== "" && !parsed} />
-        <Button type="submit" className="h-10 shrink-0 rounded-xl" disabled={busy || !parsed}>
-          <Play className="size-3.5" /> Start
-        </Button>
-      </div>
-      <p className="mt-2 h-4 text-xs text-muted-foreground" aria-live="polite">
-        {ref.trim() && !parsed ? "That isn't an issue's reference." : parsed && pick ? `Goes to ${jobAgentName(pick.agent)} on ${pick.host.hostname}.` : parsed ? "The hub picks a machine that has the repository or may clone it." : ""}
-      </p>
-    </form>
   );
 }

@@ -13,6 +13,7 @@ import {PathLabel} from "./file-path";
 import {MarkdownDocument} from "./processed-message";
 import {MermaidDiagram} from "./mermaid-preview";
 import {PDFPreview} from "./pdf-preview";
+import {ZoomImage} from "./zoom-image";
 import {lineNotesContainer, lineNumberClass, useLineNotes} from "./line-notes";
 import {ReviewNotesPanel, countNotes, useReviewNotes} from "./review-notes";
 import {useFileViewer, type FileViewerRequest, type FileViewerTab} from "./file-viewer-context";
@@ -66,6 +67,9 @@ export function FileViewerDialog({
 // scrolling, so it shows it.
 const panelClass =
   "min-h-0 overflow-auto overscroll-contain pb-[env(safe-area-inset-bottom)] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
+
+// One that fills its panel scrolls in its own way.
+const fillClass = "flex flex-col overflow-hidden pb-0";
 
 // The dialog's content for one request. A new request remounts it, so every
 // open reads the file again.
@@ -195,7 +199,7 @@ function FileViewerBody({request}: {request: FileViewerRequest}) {
             </TabsList>
             {tab !== "diff" && file?.state === "ready" && !file.data.binary && file.data.content && <CopyFile file={file.data} />}
           </div>
-          <TabsContent value="file" className={panelClass}>
+          <TabsContent value="file" className={cn(panelClass, kind === "image" && file?.state === "ready" && file.data.binary && fillClass)}>
             <FilePane
               loaded={file}
               path={path}
@@ -208,7 +212,7 @@ function FileViewerBody({request}: {request: FileViewerRequest}) {
             />
           </TabsContent>
           {hasPreview && kind && (
-            <TabsContent value="preview" className={cn(panelClass, (kind === "html" || kind === "pdf") && "flex flex-col overflow-hidden pb-0")}>
+            <TabsContent value="preview" className={cn(panelClass, (kind === "html" || kind === "pdf" || kind === "image") && fillClass)}>
               <PreviewPane kind={kind} path={path} file={file} page={page} imageVersion={imageVersion} onRetry={kind === "html" ? loadPage : loadFile} request={request} />
             </TabsContent>
           )}
@@ -483,7 +487,7 @@ const MarkdownPreview = memo(function MarkdownPreview({file}: {file: FileContent
   );
 });
 
-// An image file from the working directory, fitted to the panel.
+// An image file from the working directory, fitted to the panel, to zoom.
 function ImageView({path, size, version}: {path: string; size?: number; version: number}) {
   const {fileImageURL} = useChatActions();
   const [failed, setFailed] = useState<number | null>(null);
@@ -491,16 +495,7 @@ function ImageView({path, size, version}: {path: string; size?: number; version:
     return <Notice alert icon={ImageOff} title="Couldn't show the image" text="It may have been deleted, or it isn't an image the browser can show." />;
   }
   return (
-    <div className="flex min-h-full flex-col items-center justify-center gap-2 bg-muted/30 p-4">
-      {/* eslint-disable-next-line @next/next/no-img-element -- served by AgentAPI, not optimizable */}
-      <img
-        src={fileImageURL(path, version)}
-        alt={path}
-        onError={() => setFailed(version)}
-        className="max-h-[calc(100dvh-12rem)] max-w-full rounded-sm bg-[repeating-conic-gradient(var(--muted)_0_25%,transparent_0_50%)] bg-[length:16px_16px] object-contain sm:max-h-[min(70dvh,52rem)]"
-      />
-      {size !== undefined && <p className="text-xs text-muted-foreground">{formatBytes(size)}</p>}
-    </div>
+    <ZoomImage key={path} src={fileImageURL(path, version)} alt={path} onError={() => setFailed(version)} note={size !== undefined && formatBytes(size)} />
   );
 }
 

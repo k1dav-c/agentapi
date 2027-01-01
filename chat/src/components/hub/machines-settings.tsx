@@ -91,7 +91,7 @@ export function MachinesSettingsView({
             Machines
           </h3>
           <p className="text-sm text-muted-foreground">
-            Each machine signs its events, its provider sync and its launcher&apos;s token requests with a key of its own. A join code gives a machine its key.
+            Each machine signs what it sends with its own key. A join code gives it one.
           </p>
         </div>
         <Button type="button" variant="ghost" size="icon" onClick={onReload} aria-label="Read the machines again">

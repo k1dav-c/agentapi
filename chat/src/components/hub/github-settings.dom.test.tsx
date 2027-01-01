@@ -4,7 +4,7 @@ import {withDOM} from "@/test/dom";
 import {json, restoreFetch, routeFetch} from "@/test/fetch";
 import {renderHook, settle} from "@/test/render";
 import {useHubGitHub} from "./use-hub-github";
-import {useDispatch} from "./issues/use-dispatch";
+import {useIssues} from "./issues/use-issues";
 
 withDOM();
 
@@ -33,7 +33,7 @@ describe("the settings' GitHub and the Issues page's, one", () => {
       },
     });
     const settings = await renderHook(() => useHubGitHub("/hub-shared"), {});
-    const issues = await renderHook(() => useDispatch("/hub-shared", {hosts: [], jobs: []}), {});
+    const issues = await renderHook(() => useIssues("/hub-shared", ""), {});
     await settle();
     expect(reads).toBe(2);
 

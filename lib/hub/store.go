@@ -63,10 +63,6 @@ type Instance struct {
 	// summary, kept in the database: after a restart the hub follows it there
 	// first, not at a URL an event moved it to that never answered.
 	confirmedURL string
-	// confirmedRun is the server ID of the summary the hub last read at
-	// confirmedURL, since the hub started: whose task events the dispatch
-	// takes (taskInstanceURL).
-	confirmedRun string
 	// refusedRun is the server ID of the last run whose URL change the hub
 	// refused, to log it once.
 	refusedRun string
@@ -81,9 +77,6 @@ type Instance struct {
 	// heard, set by a change that loses its summary stream, is when the
 	// stream last said anything: a span of work ends there.
 	heard time.Time
-	// readAt, set by a change that read its summary, is the URL it read it
-	// at: the dispatch's sighting (change.readAt).
-	readAt string
 	// activityOf is what activity stands for, to hash it again only once
 	// that changes (trackActivity).
 	activityOf activityFields
@@ -587,8 +580,6 @@ func (s *store) update(id string, create bool, apply func(*Instance)) (Instance,
 	}
 	worked := i.work.track(i.working(), now, i.heard)
 	i.heard = time.Time{}
-	readAt := i.readAt
-	i.readAt = ""
 	if worked && !since.IsZero() && i.work.since.IsZero() && len(i.work.spans) > 0 {
 		// The span that ended: the last, unless it was empty.
 		span := i.work.spans[len(i.work.spans)-1]
@@ -606,7 +597,7 @@ func (s *store) update(id string, create bool, apply func(*Instance)) (Instance,
 		s.changedLocked(idsOf(renumbered)...)
 	}
 	changed := *i
-	s.emitLocked(change{kind: changeInstance, at: now, instance: changed, before: previous, worked: worked, readAt: readAt})
+	s.emitLocked(change{kind: changeInstance, at: now, instance: changed, before: previous, worked: worked})
 	s.emitEachLocked(renumbered, i)
 	return changed, true
 }
@@ -872,15 +863,6 @@ func (s *store) emitEachLocked(changed []*Instance, except *Instance) {
 // scopedSpend is the spend of summary when it has a scope; nil otherwise.
 func scopedSpend(summary *instanceapi.SummaryBody) *instanceapi.SummarySpend {
 	if summary == nil || summary.Spend == nil || summary.Spend.Scope == "" {
-		return nil
-	}
-	return summary.Spend
-}
-
-// spendHours is the spend of summary when it lists its hours; nil
-// otherwise: an AgentAPI before 4.2's, or one whose spend isn't worked out.
-func spendHours(summary *instanceapi.SummaryBody) *instanceapi.SummarySpend {
-	if summary == nil || summary.Spend == nil || len(summary.Spend.Hours) == 0 {
 		return nil
 	}
 	return summary.Spend

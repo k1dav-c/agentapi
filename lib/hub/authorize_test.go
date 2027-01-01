@@ -16,7 +16,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/coder/agentapi/lib/dispatch"
 	"github.com/coder/agentapi/lib/hostapi"
 	"github.com/coder/agentapi/lib/hublogin"
 	"github.com/coder/agentapi/lib/instanceapi"
@@ -25,7 +24,7 @@ import (
 )
 
 // authorize's rules: cookie first, a wrong bearer token counted, a right
-// one (the hub's, or one alsoRight takes) not counted and not clearing the
+// one not counted and not clearing the
 // count, no bearer token nothing to count, a hub without a token counting
 // nothing, and a client over the limit refused whatever it sends.
 func TestAuthorizeRules(t *testing.T) {
@@ -37,7 +36,6 @@ func TestAuthorizeRules(t *testing.T) {
 	client := netip.MustParsePrefix("192.0.2.1/32")
 	epoch, _ := h.sessions.current()
 	cookie := &http.Cookie{Name: sessionCookie, Value: h.sessionValue(clock.Now(), epoch)}
-	other := func(r *http.Request) bool { return r.Header.Get("Authorization") == "Bearer other" }
 	type result struct {
 		ok, session, answered bool
 		status                int
@@ -52,7 +50,7 @@ func TestAuthorizeRules(t *testing.T) {
 			req.AddCookie(cookie)
 		}
 		rec := httptest.NewRecorder()
-		ok, ended, answered := h.authorize(rec, req, other)
+		ok, ended, answered := h.authorize(rec, req)
 		return result{ok: ok, session: ended != nil, answered: answered, status: rec.Code}
 	}
 	failures := func() int { return h.signIns.Failures(client) }
@@ -62,9 +60,8 @@ func TestAuthorizeRules(t *testing.T) {
 	assert.Equal(t, 0, failures())
 	assert.Equal(t, result{status: http.StatusOK}, call(h, "wrong", nil))
 	assert.Equal(t, 1, failures(), "a wrong bearer token counts")
-	assert.Equal(t, result{status: http.StatusOK}, call(h, "other", nil), "alsoRight's token doesn't sign in")
 	assert.Equal(t, result{ok: true, status: http.StatusOK}, call(h, "t", nil))
-	assert.Equal(t, 1, failures(), "right ones neither count nor clear")
+	assert.Equal(t, 1, failures(), "a right one neither counts nor clears")
 	for range signinlimit.MaxFailures - 1 {
 		call(h, "wrong", nil)
 	}
@@ -88,7 +85,6 @@ func notBearerRoutes(chatBasePath string) map[string]bool {
 		"POST /hooks":                        true,
 		"POST " + provider.SyncPath:          true,
 		"POST " + hublogin.SyncPath:          true,
-		"POST " + hostapi.HubTokenPath:       true,
 		"POST " + hostapi.UsageReportPath:    true,
 		"POST " + instanceapi.EnrollPath:     true,
 		"POST " + instanceapi.RotatePath:     true,
@@ -108,10 +104,7 @@ func notBearerRoutes(chatBasePath string) map[string]bool {
 func TestEveryBearerRouteCountsWrongTokens(t *testing.T) {
 	clock := quartz.NewMock(t)
 	clock.Set(time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC))
-	d, err := dispatch.New(dispatch.Config{Secret: "s", DispatchToken: "dispatch-token"})
-	require.NoError(t, err)
-	t.Cleanup(d.Close)
-	h, err := New(Config{Token: "t", Secret: "s", Clock: clock, Dispatch: d})
+	h, err := New(Config{Token: "t", Secret: "s", Clock: clock, Issues: newIssues(t)})
 	require.NoError(t, err)
 	handler := h.Handler()
 	skip := notBearerRoutes(h.config.ChatBasePath)
@@ -147,7 +140,7 @@ func TestEveryBearerRouteCountsWrongTokens(t *testing.T) {
 		return nil
 	}))
 	assert.Contains(t, checked, "GET /api/session")
-	assert.Contains(t, checked, "POST /api/dispatch")
+	assert.Contains(t, checked, "POST /api/github/comments")
 	assert.Contains(t, checked, "GET /api/events")
 	assert.Contains(t, checked, "GET /i/{id}/*")
 }

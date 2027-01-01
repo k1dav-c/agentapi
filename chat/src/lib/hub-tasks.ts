@@ -104,18 +104,61 @@ async function detail(answer: Promise<Response>): Promise<TaskDetail> {
 export interface TaskQuery {
   q: string;
   status: TaskFilter;
+  // instance: its cards alone.
+  instance?: string;
+  // stacked: each agent's newest card, over its earlier ones; without q,
+  // status and instance.
+  stacked?: boolean;
+}
+
+// TaskStack is an agent's cards shown together: the newest first, with the
+// rest queued or running, over how many earlier ones.
+export interface TaskStack {
+  key: string;
+  tasks: TaskSummary[];
+  earlier?: TaskSummary["earlier"];
+}
+
+// stacksOf puts the cards of a stacked list together by agent, each where
+// its newest is.
+export function stacksOf(tasks: readonly TaskSummary[]): TaskStack[] {
+  const stacks = new Map<string, TaskStack>();
+  for (const task of tasks) {
+    const key = task.instance || task.id;
+    const stack = stacks.get(key) ?? {key, tasks: []};
+    stack.tasks.push(task);
+    stack.earlier ??= task.earlier;
+    stacks.set(key, stack);
+  }
+  return [...stacks.values()];
+}
+
+// earlierText says what is under an agent's newest card.
+export function earlierText({count, failed, to_review}: NonNullable<TaskSummary["earlier"]>): {count: string; failed?: string; review?: string} {
+  return {count: `${count} earlier`, ...(failed && {failed: `${failed} failed`}), ...(to_review && {review: `${to_review} to review`})};
+}
+
+export type TasksOverview = HubWire["TasksOverview"];
+export type TasksDay = HubWire["TasksDay"];
+
+// fetchTasksOverview reads where the tasks stand, the days in timeZone.
+export async function fetchTasksOverview(root: string, timeZone: string, fetcher?: Fetcher): Promise<TasksOverview> {
+  const body = (await (await hubCall(root, fetcher)(`/api/tasks/overview?tz=${encodeURIComponent(timeZone)}`)).json().catch(() => null)) as TasksOverview | null;
+  if (!Array.isArray(body?.days) || body.days.length === 0) throw new Error("The hub's answer has no days.");
+  return body;
 }
 
 // fetchTasks reads the first count cards of query, the latest first, and
 // whether there are more; it throws ApiError. A task done again is its last
 // round's card, but in a search, which finds the words of each.
-export async function fetchTasks(root: string, {q, status}: TaskQuery, count: number, fetcher?: Fetcher): Promise<{tasks: TaskSummary[]; more: boolean}> {
+export async function fetchTasks(root: string, {q, status, instance, stacked}: TaskQuery, count: number, fetcher?: Fetcher): Promise<{tasks: TaskSummary[]; more: boolean}> {
   const tasks = new Map<string, TaskSummary>();
   for (let offset = 0; ; offset += PAGE) {
     const limit = Math.min(PAGE, count - offset);
     const query = new URLSearchParams({limit: String(limit), offset: String(offset)});
     if (q) query.set("q", q);
-    else query.set("latest", "true");
+    else query.set(stacked ? "stacked" : "latest", "true");
+    if (instance) query.set("instance", instance);
     if (status === "open") query.set("handed", "open");
     else if (status) query.set("status", status);
     const body = (await (await hubCall(root, fetcher)(`/api/tasks?${query}`)).json().catch(() => null)) as HubWire["TasksBody"] | null;

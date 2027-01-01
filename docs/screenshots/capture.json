@@ -1,12 +1,12 @@
 {
-  "captured_at": "2026-12-29T04:32:12.106Z",
-  "agentapi_version": "6.1.0",
+  "captured_at": "2027-01-01T10:29:37.721Z",
+  "agentapi_version": "7.0.0",
   "agents": [
     "native-demo",
     "native-demo posing as Claude Code",
     "nine native-demo instances behind agentapi hub serve, posing as Claude Code, Codex, Pi and Antigravity CLI"
   ],
-  "browser": "153.0.8010.12",
+  "browser": "161.0.8219.4",
   "desktop_viewport": {
     "width": 1440,
     "height": 1000
@@ -72,6 +72,7 @@
     "hub-settings-push.png",
     "hub-desktop.png",
     "hub-assign.png",
+    "appearance.png",
     "hub-usage.png",
     "hub-trends.png",
     "hub-limits.png",
@@ -84,6 +85,7 @@
     "hub-add.png",
     "hub-settings-favorites.png",
     "hub-settings-machines.png",
+    "hub-settings-accounts.png",
     "hub-settings-insights.png",
     "hub-settings-tasks.png",
     "hub-tasks.png",

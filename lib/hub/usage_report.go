@@ -10,15 +10,15 @@ import (
 	"github.com/coder/agentapi/lib/jsonapi"
 )
 
-// A machine's launcher reports what every session on its machine spent
+// A machine's reporter reports what every session on its machine spent
 // (POST hostapi.UsageReportPath), signed with the machine's own key: the
 // usage history (lib/hub/usage) takes it.
 
-// maxUsageReport bounds a launcher's usage report: it sends its scopes a
+// maxUsageReport bounds a reporter's usage report: it sends its scopes a
 // few dozen at a time.
 const maxUsageReport = 8 << 20
 
-// reportUsage takes a launcher's usage report: signed with the key of the
+// reportUsage takes a reporter's usage report: signed with the key of the
 // machine it names (not the shared secret, which doesn't name one), once.
 func (h *Hub) reportUsage(w http.ResponseWriter, r *http.Request) {
 	body, err := io.ReadAll(io.LimitReader(r.Body, maxUsageReport+1))

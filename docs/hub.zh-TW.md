@@ -2,14 +2,14 @@
 
 [English](hub.md) | [繁體中文](hub.zh-TW.md)
 
-hub 把跨主機的 agent 監看、請求回覆與 GitHub issue 派工集中到同一個工作介面。
+hub 把跨主機的 agent 監看、請求回覆與交辦工作集中到同一個介面，GitHub issue 也包含在內。
 使用同一個執行檔的 `agentapi hub serve` 即可啟動。
 
 - **連接主機：**每台工作主機加入一次，讓實例向 hub 回報。
 - **監看工作：**清單顯示每個 agent 的狀態，需要你處理的排最前面；Usage 頁顯示用量上限、花費和工作時間。
 - **就地處理：**收件匣集中所有主機上等你的事，可以直接回覆；輸入框可以把新任務交給閒置的 agent，依專案或 git repo 找到它。
 - **介入處理：**從桌面或手機開啟實例的聊天介面，傳送訊息或回答請求。
-- **交辦 issue：**Launcher 在工作主機啟動 issue job，Issues 頁追蹤進度。
+- **GitHub issue：**讀取你的 repo 裡的 open issue、留言，或把 issue 交給 agent。
 
 ![hub：所有實例、需要你處理的排最前面，以及在聊天介面中開啟的一個](screenshots/hub-desktop.png)
 
@@ -19,7 +19,7 @@ hub 把跨主機的 agent 監看、請求回覆與 GitHub issue 派工集中到�
 
 - [hub 透過事件發現實例，再讀取各自的摘要](#運作方式)
 - [先設定憑證與啟動 hub，再讓工作主機加入](#架設)
-- [工作介面整合監看、人工處理與 issue 派工](#使用-hub)
+- [工作介面整合監看、人工處理與 GitHub issue](#使用-hub)
 - [Token 讓受信任主機共用存取權](#token-與安全性)
 - [先依錯誤現象找原因，再調整設定](#疑難排解)
 - [參考](#參考)
@@ -66,8 +66,8 @@ hub 和各個 Tendyard 透過你掌控的網路互連，例如你自己的 VPN�
 
 ## 先設定憑證與啟動 hub，再讓工作主機加入
 
-這一節設定監看。[架設 Tendyard](setup.zh-TW.md) 接著說明 issue 派工需要的 launcher、GitHub App、runner
-與 workflow，每一步後面都附上檢查方式。
+這一節設定監看。[架設 Tendyard](setup.zh-TW.md) 有同樣的步驟，每一步後面都附上檢查方式，
+再接著設定整台主機的用量和 GitHub。
 
 範例用三個虛構的名稱：hub 在 `hub.vpn`，Tendyard 在 `dev-1.vpn` 和 `dev-2.vpn`。請換成你主機的
 VPN 名稱或位址。
@@ -149,7 +149,7 @@ agentapi hub join http://hub.vpn:3290/hooks --public-url 'http://{ip}:{port}'
 hub 的頁面已經備好這行指令，填好 hub 的位址和新的加入碼，另附一段給那台主機上 agent 的提示：
 見[新增對話框會備好讓主機加入的指令](#從頁面讓主機加入)。
 
-- `join` 用加入碼換取這台主機自己的金鑰，它的實例和 launcher 都用這把金鑰簽章。加入碼只能用一次，
+- `join` 用加入碼換取這台主機自己的金鑰，它的實例和[用量回報程式](#agentapi-host)都用這把金鑰簽章。加入碼只能用一次，
   一小時內有效；金鑰不會在網路上傳送：兩端各自推導出來。
 - `join` 接著送給 hub 一個有簽章的測試事件，hub 沒收下就停止（連不到、被登入頁擋住，或 hub 拒絕了
   加入碼），見[參考資料](#agentapi-hub-joinleavestatus)。
@@ -204,7 +204,7 @@ http://hub.vpn:3290 的 hub」。
 
 <a id="使用-hub"></a>
 
-## 工作介面整合監看、人工處理與 issue 派工
+## 工作介面整合監看、人工處理與 GitHub issue
 
 <a id="登入"></a>
 
@@ -214,9 +214,9 @@ http://hub.vpn:3290 的 hub」。
 
 token 只送給 hub 一次，換回一個以 token 簽章的 HttpOnly cookie；頁面不會保存 token。cookie
 從登入起有效 30 天，由 hub 自己檢查。token 錯誤時會當場拒絕，眼睛按鈕可以顯示你貼上的內容。同一個位址
-10 分鐘內送錯 10 次 token（登入、以 bearer token 帶 token 的請求，以及在 `POST /api/dispatch` 送錯的
-[dispatch token](#issues) 一起算），hub 就會拒絕那個位址，連正確的 token 也一樣，直到其中最早的一次滿
-10 分鐘（429，附 `Retry-After`）；登入成功會清掉計數，正確的 bearer token 或 dispatch token 則不會。位址是連線的位址
+10 分鐘內送錯 10 次 token（登入和以 bearer token 帶 token 的請求一起算），hub 就會拒絕那個位址，連正確的
+token 也一樣，直到其中最早的一次滿 10 分鐘（429，附 `Retry-After`）；登入成功會清掉計數，正確的 bearer
+token 則不會。位址是連線的位址
 （IPv6 則以它的 /64 計）：在反向代理後面時，所有瀏覽器共用代理的位址。
 
 <a id="sign-out-everywhere"></a>
@@ -243,7 +243,7 @@ hub 沒有回應時（它停了，或它前面的 proxy 回了錯誤頁），頁
 
 - **[Inbox](#收件匣)**：hub 的首頁，先是[交辦任務](#交辦任務)的輸入框，再來是等你處理的事。
 - **[Tasks](#任務)**：agent 做過的任務。
-- **[Issues](#issues)**：GitHub issue，以及處理它們的 agent。
+- **[Issues](#issues)**：你的 GitHub repo 裡的 open issue。
 - **[Usage](#用量頁)**：用量上限、花費、token 和工作時間。
 
 名稱旁的數字是那一頁有幾件事需要你。開啟 agent 時，它會占用頁面的位置；按 **×** 回到收件匣。手機上，這些頁面在
@@ -376,11 +376,11 @@ scope 只算一次，取最新的數字（`updated_at`）。hub 目前沒在追�
 會以淡色顯示最後一次的數字，標示為最後已知的金額，不算進合計。一個 scope 只屬於一台主機，所以各主機的
 小計加起來就是合計。
 
-[launcher](#agentapi-host) 有回報用量的主機，在 **By machine** 會算得更多：launcher 會讀這台主機上
+裝了[用量回報程式](#agentapi-host)的主機，在 **By machine** 會算得更多：用量回報程式會讀這台主機上
 Claude Code、Codex 和 Pi 的所有工作階段紀錄檔，包括直接在終端機執行、或在沒有 Tendyard 實例的目錄執行的，
 hub 再把沒有任何已計入的 agent 回報的 scope 加進這台主機的那一列，並標上 **all sessions**。agent 有回報的
 scope 仍只算一次，用 agent 的數字。卡片的合計和其他表格仍只算 agent，所以有這種主機時，各列加起來可能
-超過合計；卡片會在表格下方說明。hub 會把每個 launcher 最新的數字存在資料庫裡，在它們有效的期間（15 分鐘）
+超過合計；卡片會在表格下方說明。hub 會把每個用量回報程式最新的數字存在資料庫裡，在它們有效的期間（15 分鐘）
 保留，所以 hub 重新啟動後，**all sessions** 那幾列會立刻出現，不必等下一次回報。
 
 不同主機上的 agent 常常同名（都是家目錄的名稱），所以卡片的表格會在每個 agent 的名稱後面標出主機。
@@ -452,7 +452,7 @@ hub 通知活動有變動時，頁面就會重新讀取，最多每分鐘一次�
 Activity 卡片的某一天就是趨勢的同一天。hub 開始記錄之前的日子是空白的，卡片會寫出從哪天開始記錄。
 工作時間把每個 agent 的區段加起來，算法和 Work time 卡片相同；第一次啟動時，hub 會補上它已有的實例
 7 天內的工作區段。花費和 token 的算法和趨勢相同，每個 scope 只算一次：包括 agent 摘要裡的小時、hub
-開始記錄之前或漏掉期間從紀錄檔讀到的日子，以及主機的 [launcher](#agentapi-host) 回報的 Tendyard 之外
+開始記錄之前或漏掉期間從紀錄檔讀到的日子，以及主機的[用量回報程式](#agentapi-host)找到的 Tendyard 之外
 的工作階段。用量紀錄把小時資料保留一年又一天，所以每一小時都會算在你所在時區的那一天。
 
 6.2 之前，活動是另一份獨立的帳：每小時的合計，沒有 scope。6.2 第一次啟動時，會把這份帳併進用量紀錄；
@@ -464,17 +464,15 @@ Activity 卡片的某一天就是趨勢的同一天。hub 開始記錄之前的�
 `agy`、`custom`，或 `other`）和每個專案（同名的實例；沒有名稱的用它的 ID）的工作時間與花費，從紀錄的
 第一天開始（`breakdown_since`），每一小時和合計一樣算在它所在的那一天。scope 的花費算給最後回報它的
 實例所屬的 agent 和專案，用它目前的名稱。6.2 之前那份帳依 UTC 日期記錄的細目，只在用量紀錄比較少時
-補上差額。hub 也依 UTC 日期記錄[issue 派工](#issues)的三個數字，保留一年又一天：開始的 job、它們開的
-pull request，以及帶著 pull request 結束為 done 的 job。一個 job 的每一輪在每項只算一次。
+補上差額。
 
 #### 年度回顧
 
-![年度回顧：883 小時的工作與每月長條圖、連續 12 天、November 與星期四、$1,985 和 2.5B token、各 agent 的占比、前幾名專案、117 個 issue 到 88 個 pull request，以及這一年的熱度圖](screenshots/hub-wrapped.png)
+![年度回顧：883 小時的工作與每月長條圖、連續 12 天、December 與星期四、$1,985 和 2.5B token、各 agent 的占比、前幾名專案，以及這一年的熱度圖](screenshots/hub-wrapped.png)
 
 Activity 卡片的上色選項旁有 **Your <year>** 按鈕，會把這一年整理成一張可以分享的卡片：深色直式卡片，
 用彩色區塊呈現 hub 看到的所有 agent 和機器。卡片上有這一年的工作時數和每月長條圖、連續有工作的最長
-天數、最忙的月份和星期幾、花費和 token、各 agent 的工作占比、前三名的專案、派工接下的 GitHub issue
-和開出的 pull request、隨工作時數升級的等級（從 Seedling 到 Forest Maker），以及這一年每天的熱度圖。
+天數、最忙的月份和星期幾、花費和 token、各 agent 的工作占比、前三名的專案、隨工作時數升級的等級（從 Seedling 到 Forest Maker），以及這一年每天的熱度圖。
 **Download PNG** 會以兩倍大小存成 `tendyard-wrapped-<year>.png`；瀏覽器允許的話，**Copy image** 會把它
 複製到剪貼簿。卡片預設是今年，一月時則是剛過完的那一年；前一年有工作的話，會多一個切換年份的按鈕。
 
@@ -508,18 +506,18 @@ hub 第一次記錄某個 scope 時，還會向它的一個 Tendyard 實例詢�
 刪除後仍會保留。6.1 之前的實例無法回答；hub 會在實例重新啟動或更新後再問一次，這件事只記在 debug
 層級的 log，並只說一次有幾個這樣的實例。
 
-摘要列出 25 小時，launcher 的回報列出 48 小時，所以 hub 停機比這更久，或更久連不到某個實例時，就會漏掉
+摘要列出 25 小時，用量回報程式的回報列出 48 小時，所以 hub 停機比這更久，或更久連不到某個實例時，就會漏掉
 一些小時。hub 會記住每個 scope 最後一次收到回報的那一小時；回報隔了更久才再來時，hub 會要那段漏掉的
-小時的每日數字，從那一小時到新回報列出的第一小時為止（`GET /spend/history?from=&before=`，或 launcher
+小時的每日數字，從那一小時到新回報列出的第一小時為止（`GET /spend/history?from=&before=`，或用量回報程式
 的下一次回報），以日期的形式保存。最後收到回報的那一小時，hub 只記到當時為止，改用紀錄檔的數字。6.2
 之前的實例不接受 `from`：它每一天的數字包含當天所有呼叫，所以 hub 只保留完全落在漏掉期間內的日子。
 
-主機的 [launcher](#agentapi-host) 會補上沒有 Tendyard 實例在讀的工作階段。它每五分鐘回報這台主機的每個
+主機的[用量回報程式](#agentapi-host)會補上沒有 Tendyard 實例在讀的工作階段。它每五分鐘回報這台主機的每個
 scope（和在該目錄執行的 Tendyard 實例回報的是同一個 scope），附上最近 48 小時依供應商和模型分開的數字。
-有已連線的 Tendyard 實例回報的 scope，以實例的小時為準；否則 launcher 的數字會取代同樣的資料列，所以
+有已連線的 Tendyard 實例回報的 scope，以實例的小時為準；否則用量回報程式的數字會取代同樣的資料列，所以
 不論是誰回報，一個 scope 的一個小時只有一列。從沒有實例回報過的 scope，依 agent 分時顯示為
-**<目錄> (<agent>, outside Tendyard)**，依主機分時算在它的主機底下。hub 第一次從 launcher 得知某個
-scope、又沒有它之前的日子時，會像詢問實例一樣向 launcher 要那些日子：它們在 hub 自己記錄的小時開始處結束。
+**<目錄> (<agent>, outside Tendyard)**，依主機分時算在它的主機底下。hub 第一次從用量回報程式得知某個
+scope、又沒有它之前的日子時，會像詢問實例一樣向它要那些日子：它們在 hub 自己記錄的小時開始處結束。
 
 日期依瀏覽器的時區劃分：每一小時算在它在該時區開始的那一天，已加總的 UTC 日期則算在它中午所在的
 那一天。和其他地方一樣，每個 scope 的花費只算一次；工作時間則把每個 agent 的加起來。工作時間沒有
@@ -595,7 +593,7 @@ hub 設定裡的 **Insights** 可以關閉它（預設開啟）。關閉時，hu
 滑鼠或焦點移到一列上，名稱旁會顯示實例執行的 Tendyard 版本（`v2.0.0`）；桌面上開啟的 agent 上方那一列則一直顯示。
 比 hub 舊的版本會一直顯示在列上，並標上 **older**：hub 對所有實例都提供它自己版本的聊天介面（見[限制](#限制)），
 所以這些就是該更新的實例。滑鼠移上去可以看到兩邊的版本。比 hub 支援的最舊版本 5.20.0 還舊的，不論 hub
-是哪個版本，都改標 **unsupported**：hub、它的 launcher 和 `join` 已經不再處理這種實例需要的東西，請先更新它。開發版本（`0.0.0-dev`，或 release 之後用
+是哪個版本，都改標 **unsupported**：hub、用量回報程式和 `join` 已經不再處理這種實例需要的東西，請先更新它。開發版本（`0.0.0-dev`，或 release 之後用
 `make build` 建置出的版本，例如 `2.0.0-21-g61be34f`）無從比較：不會標上 older；hub 本身是開發版本
 時，也不會標記任何實例。hub 目前沒在追蹤的 agent（已停止、連不到或連線中）以淡色顯示它最後一次
 執行的版本，不加標記。更新並重新啟動之後，Tendyard 一回來，那一列就會顯示新版本。
@@ -707,7 +705,8 @@ Tendyard 無法更新那個 CLI）。
 符合任一個就顯示；再點一次取消，或點 **Any agent** 全部清掉。agent 要同時符合搜尋、狀態和其中一個
 選取的 agent 才會顯示。每個標籤
 的數量是另一排篩選後的結果，也就是點下去會看到的筆數；搜尋不影響這些數量。清單篩到沒東西時，
-**Show all** 會把三者一起清除。每個瀏覽器會記住選了哪些 agent。
+**Show all** 會把三者一起清除。每個瀏覽器會記住選了哪些 agent。一排標籤比清單寬時，可以用手指滑、在上面轉滑鼠滾輪，
+或按那一端的箭頭。
 
 ![清單篩選成需要你處理的 Claude Code 和 Codex agent](screenshots/hub-agent-filter.png)
 
@@ -961,185 +960,130 @@ hub 設定裡的 **Machines** 列出每台加入的主機：**Own key**（附金
 **Revoked**。最上面一行說明 hub 是否仍接受共用 secret，以及有幾台主機還在用。
 
 - **Give own key** 讓主機從共用 secret 改用自己的金鑰，不必登入那台主機；**Give N machines their own key**
-  一次處理所有可以換的主機。上面的實例和 launcher 不會中斷，幾秒內就改用新金鑰簽章。不能這樣換的主機會顯示原因
+  一次處理所有可以換的主機。上面的實例和用量回報程式不會中斷，幾秒內就改用新金鑰簽章。不能這樣換的主機會顯示原因
   （見[讓主機改用自己的金鑰](#讓主機改用自己的金鑰)）。
 - **New join code** 產生一組加入碼，給還沒加入的主機，或還在用共用 secret 的主機。加入碼只能用一次，
   一小時內有效。主機那一列的 **Join code** 產生只限那台主機使用的加入碼，例如主機重新架設後要給它新的金鑰。
-- **Revoke…** 會再確認一次，然後立刻拒絕那台主機的金鑰：它的事件、供應商同步和 launcher 的請求。
+- **Revoke…** 會再確認一次，然後立刻拒絕那台主機的金鑰：它的事件、供應商同步和用量回報。
   hub 會繼續追蹤已經在讀的實例；要停止就把它們移除。替那台主機產生的加入碼可以讓它換一把新金鑰重新加入。
 
 在主機上，`agentapi hub rotate` 會用目前的金鑰簽章，換一把新的金鑰，舊的立刻失效。它和 `join`
-一樣把新金鑰套用到執行中的 Tendyard，launcher 則從設定檔讀取。
+一樣把新金鑰套用到執行中的 Tendyard，用量回報程式則從設定檔讀取。
 
-launcher 有回報用量的主機，會顯示最後一次回報的時間（**usage reported**）。hub 只接受用這台主機自己的
+有回報用量的主機，會顯示最後一次回報的時間（**usage reported**）。hub 只接受用這台主機自己的
 金鑰簽章的回報，不接受共用密鑰。
 
 ### GitHub 設定
 
 ![Hub settings：hub 的 GitHub App、安裝在哪些帳號、可存取哪些 repo](screenshots/hub-settings-github.png)
 
-**Hub settings** 的 **GitHub** 分頁顯示 hub 的 GitHub App：[Issues](#issues) 靠它列出 issue，job 也以它
-的身分推分支、開 PR。在 Issues 頁上，**Issues** 旁的 App 名稱，以及 repo 選單最下面的
-**GitHub settings…**，也會開到這裡。分頁上有 App 的名稱（連到它在 GitHub 的頁面）和擁有它的帳號或組織；
-下面列出安裝了 App 的每個帳號，附上大頭貼、**All repositories** 或選了幾個 repo，以及前幾個 repo 的名稱。
-hub 的頁面重新顯示時，這個分頁和 Issues 頁都會再讀一次，所以從 GitHub 切回來就看得到改動。
+**Hub settings** 的 **GitHub** 分頁顯示 hub 的 GitHub App：hub 用它讀取 [Issues](#issues) 並在上面留言。
+那一頁 **New issue** 旁的 **GitHub settings**，以及 repo 選單最下面的 **GitHub settings…**，也會開到這裡。
+分頁上有 App 的名稱（連到它在 GitHub 的頁面）和擁有它的帳號或組織；下面列出安裝了 App 的每個帳號，附上大頭貼、
+**All repositories** 或選了幾個 repo，以及前幾個 repo 的名稱。hub 的頁面重新顯示時，這個分頁和 Issues 頁都會
+再讀一次，所以從 GitHub 切回來就看得到改動。
 
-App 要求 Contents、Pull requests、Issues 和 Workflows 的讀寫權限。GitHub App 沒有 Workflows 時，
-GitHub 會拒絕它推送修改 `.github/workflows/` 的提交，所以 job 也能修改 CI：合併前請先檢查這類修改，
-因為從 repo 自己的分支開的 PR，會帶著 repo 的 secret 執行 workflow。App 沒有 Workflows 時，
-它的 job 拿到的 token 也沒有，hub 會在 log 裡為每個 repo 提醒一次，GitHub 也會拒絕這類推送。
-請在 **App settings on GitHub**（Permissions & events、Repository permissions）加上
-**Workflows: Read and write**，再到每個安裝處接受新的權限；hub 一小時內會再次要求這項權限。
+App 只要求兩項權限：**Issues: Read and write**，用來列出、開新 issue 和留言；以及每個 App 都有的
+**Metadata: Read-only**。它讀不到也改不了你的程式碼。
+
+<a id="an-app-from-before-70"></a>
+
+**7.0 之前建立的 App** 另外有 Contents、Pull requests 和 Workflows，當時的 issue 派工需要它們。這種 App 可以
+照常使用，hub 向 GitHub 要 token 時也只要上面兩項權限。要收回其他權限，請開啟 **App settings on GitHub**，
+到 **Permissions & events** 的 **Repository permissions**，把 **Contents**、**Pull requests** 和 **Workflows**
+設為 **No access**，**Issues** 保持 **Read and write**，然後儲存。也可以用 **Reconnect…** 建立只有這兩項權限的新 App。
 
 - **Choose repositories** 在新分頁開啟 GitHub，可以把 App 裝到其他帳號，或改選已安裝帳號的 repo。帳號旁的
   **Change** 直接開到那個帳號的安裝設定。
 - **App settings on GitHub** 開啟 App 的設定：名稱、權限，以及 **Delete GitHub App**。
 - **Reconnect…** 從 hub 的 `/github/connect` 建立新的 App，可以建在你的帳號或組織底下（目前的 App
   屬於組織時，預設就是那個組織）。GitHub 把新 App 交回來之前，hub 照常使用目前的 App，所以在 GitHub
-  上取消不會有任何改變。接著要安裝新 App；裝好之前，job 拿不到 repo 的 token，Issues 也列不出 issue。
-  舊的 App 會留在 GitHub 上，請到它的設定頁刪除。
+  上取消不會有任何改變。接著要安裝新 App；裝好之前，Issues 列不出 issue。舊的 App 會留在 GitHub 上，
+  請到它的設定頁刪除。
 - **Disconnect…** 會先確認，然後 hub 忘掉它的 App（`DELETE /api/github`）：金鑰和安裝在哪裡都不留。
-  正在跑的 job 拿不到新的 repo token，手上的 token 到期後（一小時內）推送和開 PR 都會失敗；Issues 要
-  重新連接 GitHub 才能用。App 本身留在 GitHub 上，仍裝在原來的地方，要到 GitHub 刪除。
+  Issues 要重新連接 GitHub 才有內容。App 本身留在 GitHub 上，仍裝在原來的地方，要到 GitHub 刪除。
 
 還沒有 App 時，這個分頁顯示和 Issues 一樣的 **Connect GitHub**，可以建在你的帳號或組織底下。
 
 ### Issues
 
-![Issues：依階段排列的看板，需要你處理的排最前面](screenshots/dispatch-issues.png)
+![Issues：最近的 repo 裡的 open issue，每張卡片都有 Hand out](screenshots/issues.png)
 
-**Issues** 把 GitHub issue 交給你各台主機上的 agent，背後是 hub 的
-[issue 派工](specs/issue-dispatch.zh-TW.md)（[流程圖解](specs/issue-dispatch-flow.zh-TW.md)）。按頁面上方那一列
-（手機上是畫面底部那一列）的 **Issues** 或按 `i` 開啟；名稱旁的數字是需要你處理的 issue 數：失敗的 job、等你 review 的
-PR，以及在等你回應的 agent。按 `Esc` 回到收件匣。
+**Issues** 列出 hub 的 [GitHub App](#github-設定) 所安裝的 repo 裡的 open issue。你可以閱讀 issue 和它的留言、
+在上面留言，或把它交給 agent。按頁面上方那一列（手機上是畫面底部那一列）的 **Issues** 或按 `i` 開啟；`Esc`
+回到收件匣。
 
-這一頁把目前範圍內各 repo 的 issue 放在同一個看板上。大標題說明有多少需要你處理，下一行是各階段的
-數量。再下面的長條依比例顯示 To do、In progress、In review、Done 各有幾個 issue；In progress 另外標出
-其中有幾個在等你、幾個失敗。接著是有 launcher 回報的主機：是否在線、job 數與上限（●●●○）、能跑的
-agent。離線的主機有 **×**，確認後 hub 會移除這台主機，以及為它的名稱記下的 launcher token，讓重新安裝、
-換了 token 的 launcher 能以同一個名稱加入。它還有進行中的 job（done、stopped、failed 以外）時按鈕無法
-使用，請先停掉 job。主機本身不受影響，launcher 再次回報時它就會重新出現。最後依區塊列出 issue：
+最新的 issue 排最前面。卡片上有 repo 和編號、標題、標籤、誰在多久前開的，以及留言數。repo 選單決定這一頁顯示
+什麼：**Recent repositories** 是最近有 push 或變動的 20 個 repo（20 個以下則是 **All repositories**），選一個
+repo 就只看它的 issue；超過八個時，選單裡的搜尋框可以找到要的那個。頁面會記住你的選擇。旁邊的輸入框在這些 issue
+裡搜尋，每個詞都會比對標題、編號、repo、標籤和作者。上方的重新整理按鈕或 `r` 會重新讀取 issue。
 
-- **Needs you**：失敗的 job，接著是在等你回應（核准、問題）的 agent，再來是等你 review 的 PR。
-- **Working**：正在工作的 agent，做最久的排前面，各自附上正在做的事。
-- **To do**：還沒有 agent 處理的 open issue。
-- **Done**：已完成或已停止的，最新的在前；超過三個時按 **Show all** 展開。hub 會保留結束的 job 30 天；
-  按標題旁的 **Clear** 並確認後，會移除這一區目前列出的 job：它們的 run 和花費紀錄一併移除，GitHub 上的花費
-  留言保留，還開著的 issue 會回到 To do。主機離線時停止的 job，要等主機放掉它才能清除。
+#### 一個 issue 和它的留言
 
-![Clear 會先確認，並列出要移除的已結束 job](screenshots/dispatch-clear.png)
+![清單旁開啟的 issue：內容、留言，以及正在寫的一則留言](screenshots/issues-detail.png)
 
-每張卡片顯示 issue 編號、狀態和標題，負責的 agent 與主機、PR、各次 run 的花費與次數，以及這個狀態
-下該做的那件事：**Assign**、**Answer**、**Review #21**、**Retry**。卡片換狀態時，會移到新的區塊。主機
-和 job 有變動時，hub 會透過串流推給頁面。你在頁面上做的操作，hub 一回應就會顯示，之後再以串流為準。
+點卡片會開啟整個 issue，寬螢幕上出現在清單旁邊，窄螢幕上蓋在清單上面：先是內容，再是由舊到新的留言。**GitHub**
+會在 GitHub 上開啟它。圖片顯示成連結，點了才會開啟，所以 issue 沒辦法自己把東西載入 hub 的頁面。GitHub 不會顯示
+的 HTML 註解（`<!-- … -->`），在這裡和交給 agent 的內容裡都會拿掉。
 
-上方的 repo 選單決定看板的範圍。**Recent repositories** 從 hub 的 GitHub App 看得到的 repo 中，取最近
-有 push 或變動的 20 個，顯示它們的 open issue，以及所有 repo 的 job。選一個 repo 就只看它的 issue；超過八個時
-有搜尋框可以找。頁面會記住你的選擇。
+留言下方的輸入框可以寫新的留言（⌘/Ctrl+Enter 送出）。看得到這個 issue 的人都會讀到，署名是 hub 的 App，不是你：
+所有人共用一個 hub token，hub 分不出是誰寫的。送出失敗時內容會留在輸入框；在一個 issue 上寫到一半去看別的，
+寫的內容也會留著。一則留言最多 65,536 個字元，和 GitHub 的限制相同。
 
-#### 交辦 issue
+#### 把 issue 交給 agent
 
-![issue 可以交給哪些 agent 和主機](screenshots/dispatch-assign.png)
+![收件匣的輸入框，裡面是 issue 的標題、連結和內容，以及會交給哪個 agent](screenshots/issues-hand.png)
 
-**Assign** 把 issue 交給按鈕上標示的 agent 和主機：也就是 hub 自己會挑的主機（先挑有這個 repo 的，
-再挑最不忙的）和它的預設 agent；如果你上次手動選過某個 agent，就改用能跑它的主機。旁邊的箭頭會列出
-每個 agent 和能接這個 issue 的主機，接不了的主機以灰色列出並附上原因：離線、已滿、沒有這個 agent，
-或沒有這個 repo 也不允許 clone。從這裡選的主機就會接到 issue。焦點所在的卡片按 `a` 即可交辦。沒有
-主機能接時，按鈕會說明原因。
+卡片上的 **Hand out**，或開啟 issue 後的 **Hand to an agent**，會開啟收件匣，並把 issue 放進
+[交辦任務](#交辦任務)的輸入框：標題、連結和內容。這時還沒有送出任何東西。有 agent 在 issue 的 repo 裡工作時，
+會先選它；你可以換成別的、補上你要它做什麼，再按 **Send**。留言不會一起帶過去，agent 需要的話請自己貼上。
 
-交辦後 issue 立刻在那台主機上顯示 **Starting**：hub 先替它保留主機上的名額，主機再 clone 或 fetch
-repo、啟動 agent，大的 repo 可能要幾分鐘。完成後卡片會顯示 agent 在工作，或 job 失敗與原因。主機實際
-上已滿時，issue 會改交給 hub 會挑的另一台主機；手動選的主機則不會換。
+之後它就和其他任務一樣，會出現在[任務](#任務)的 **Handed out**。hub 不會為它啟動 agent、不會建立分支，也不會追蹤
+pull request：agent 在自己的目錄裡、用那台主機自己的 GitHub 登入，照內容做事。沒有 agent 能接任務時，這些按鈕
+無法使用。
 
-#### issue 的詳細資料
+**送出前請先讀過 issue。**公開的 repo 任何人都能開 issue，而它的內容會變成給 agent 的指示。輸入框會顯示全部內容。
 
-| 等 review 的 issue | 失敗的 job |
-| --- | --- |
-| ![等 review 的 issue 的詳細資料，以及送給它的訊息](screenshots/dispatch-review.png) | ![失敗的 job：原因、log 與 Retry](screenshots/dispatch-failed.png) |
+#### 從任務留言
 
-點卡片會開啟 issue 的詳細資料：寬螢幕上出現在看板旁邊，窄螢幕上蓋在看板上面。最上面的區塊用一句話
-說明 issue 的狀態，附上 agent 正在做什麼或問了什麼，以及可以做的事：**Retry with …**、**Answer in the
-chat**、**Review #…**、**Open chat**；再下面是 **Switch agent**（保留分支、worktree 和 PR）與
-**Stop**（會刪除分支）。兩者都會先確認：
+![和 issue 有關的任務：agent 的回覆已放進留言框，可以先修改](screenshots/issues-task-comment.png)
 
-| Switch agent | Stop |
-| --- | --- |
-| ![換 agent 前先確認](screenshots/dispatch-confirm-switch.png) | ![Stop 前先確認](screenshots/dispatch-confirm-stop.png) |
-
-接著是這個 job 的花費、run 數、agent 工作時間、總經歷時間和 token 數、issue 的說明，以及由新到舊的時間軸：每次 run（agent 與
-主機、執行時間、花費、怎麼結束），和每則送給 agent 的訊息，不論來自這一頁，還是 GitHub 上的 review 或
-`/agent` 留言。hub 為每個 job 保留最近 50 則訊息。**On the machine** 列出分支和 worktree，可以複製。
-agent 還在工作時，可以從最下面的輸入框傳訊息給它（⌘/Ctrl+Enter 送出）。
-
-每次 run 只採計自己那個實例程序的任務事件（launcher 回報的 `server_id`），所以前一次 run
-晚到的事件不會改變目前 run 的狀態或花費。
-
-hub 也要自己讀得到那個實例：只有在 hub 正從 job 所在主機的位址（launcher 網址的主機，或解析到
-同一個位址的名稱）讀到事件所指的實例、而且是同一次執行時，才採計它的任務事件。在 hub 連上實例之前
-送到的事件（例如剛啟動時）會丟掉。hub 在別台主機上讀到的實例，
-事件不會改變任何東西，hub 會記下 "Refused a task event of an instance the hub doesn't reach on
-its job's machine"。同一台主機上的 launcher 和 Tendyard 在各自的 `public-url` 裡用不同方式指名主機時
-（一個寫位址、一個寫解析到別的位址的名稱），也會這樣。事件以它所聲稱主機的金鑰簽章，所以別台主機無法冒用 job 的 Tendyard
-送出事件；但讀得到金鑰的 job 所在主機上的 agent 仍然可以（[Token 讓受信任主機共用存取權](#token-與安全性)）。
-
-run 的花費和 agent 工作時間不靠這些事件。hub 在同樣的檢查下，從它讀到的 run 的 Tendyard 取得：摘要裡
-每個小時的花費（job worktree 裡 agent 的工作階段，含 subagent；摘要列出最近 25 小時，所以 hub 重新啟動
-或一段時間連不上實例之後都補得回來），以及 hub 看到它在工作的時間。任務數仍然來自任務事件；事件加總
-比 hub 讀到的多時（hub 連上實例時，有些小時已經不在摘要裡），run 顯示事件的金額，這時花費留言才會註明
-hub 可能漏算。詳細資料的 **Elapsed** 和留言的「總經歷時間」是從第一次 run 開始到最後一次結束。
-
-#### 清單上的列
-
-![清單上處理 issue 的 agent，各自標出它的 issue](screenshots/dispatch-list.png)
-
-處理 issue 的 agent，在清單上那一列下方會有一個標籤：issue 目前的階段和 PR；如果這一列不是以 issue
-命名，就直接顯示 issue。點標籤會在 Issues 開啟這個 issue。
+內容裡有 issue 連結的[任務](#任務)，在 hub 的 App 存取得到那個 repo 時，會多一個 **Issue** 區塊。
+**Comment with the reply…** 把 agent 的回覆放進輸入框，修改後按 **Comment** 送出。hub 不會自己留言。
 
 #### 開新 issue，以及沒有 GitHub 的 hub
 
-**New issue**（或 `n`）會以 hub 的 App 身分，在選定的 repo 開一個 issue；打開 **Assign to** 時，會立刻
-交給 agent（⌘/Ctrl+Enter 送出）。
+![在選定的 repo 開新 issue](screenshots/issues-new.png)
 
-![還沒接上 GitHub 時的 Issues](screenshots/dispatch-no-github.png)
+**New issue**（或 `n`）以 hub 的 App 身分，在你選的 repo 開一個 issue（⌘/Ctrl+Enter）。
 
-hub 還沒有 GitHub App 時，Issues 會顯示 **Connect GitHub**，從 manifest 為你的帳號或組織建立一個 App。
-[GitHub 設定](#github-設定)可以改 App 的 repo、換一個新的 App，或中斷連接。
-沒有 App 也能用 issue 的代號（`owner/repo#12` 或 issue 網址）開工，這時主機用自己的 GitHub 登入。
-上方會列出主機，離線的同樣有 **×**。沒有任何主機裝了 launcher 時，頁面會顯示安裝指令。
-加入 hub 的主機不裝 launcher，主機上的 Tendyard 也會出現在清單上；只有要接 issue 才需要 launcher（見
-[`agentapi host`](cli.zh-TW.md#agentapi-host)，也說明沒有 systemd 的主機怎麼辦）。
+![還沒接上 GitHub 時的 Issues](screenshots/issues-no-github.png)
 
-| 手機上的看板 | 手機上的 issue |
+hub 還沒有 GitHub App 時，Issues 會顯示 **Connect GitHub**，從 manifest 為你的帳號或組織建立一個 App，接著選它
+可以讀取的 repo。[GitHub 設定](#github-設定)可以改選 repo、換一個 App，或中斷連接。
+
+![GitHub 依 hub 的 manifest 建立 App](screenshots/github-connect.png)
+
+| 手機上的 issue 清單 | 手機上的一個 issue |
 | --- | --- |
-| ![手機上的 Issues](screenshots/dispatch-phone.png) | ![手機上 issue 的詳細資料](screenshots/dispatch-phone-detail.png) |
-
-#### 在 GitHub 上
-
-以下是一個 issue 的工作在 GitHub 上的樣子，取自專為這些截圖保留的公開 repo
-[k1dav-c/agentapi-demo](https://github.com/k1dav-c/agentapi-demo)。agent 開始工作時，hub 以它的
-GitHub App 在 issue 上留言，並附上在 hub 開啟的實例：
-
-![hub 在 issue 上的留言：Claude Code 已在某台主機上開始，以及要開啟的實例](screenshots/github-issue.png)
-
-agent 開的 PR 會關閉這個 issue。要求修改的 review，或以 `/agent` 開頭的留言，會經過
-[workflow](../examples/issue-dispatch/README.md) 交給同一個 agent；它 push 到同一個分支，並在 PR
-上說明改了什麼：
-
-![PR 上的 review 和 /agent 留言，agent 各自 push 並回覆摘要](screenshots/github-pr-review.png)
-
-PR 合併或關閉時，hub 留言列出這個 job 的花費：各次 run、任務數、工作時間、tokens 和總經歷時間，並刪除
-分支：
-
-![hub 在已合併的 PR 上留的花費彙總，以及它刪除的分支](screenshots/github-pr-cost.png)
+| ![手機上的 Issues](screenshots/issues-phone.png) | ![手機上的一個 issue](screenshots/issues-phone-detail.png) |
 
 <a id="任務"></a>
 
 ### 任務
 
-![Tasks 頁面：agent 做過的每個任務各有一張卡片，列出回覆、agent、主機和評價；清單旁打開的一張卡片有 Show in chat](screenshots/hub-tasks.png)
+![Tasks 頁面：今天的總覽，每個 agent 最新的任務下面收著先前的任務，其中一疊已展開；清單旁打開的一張卡片有 Show in chat](screenshots/hub-tasks.png)
 
-頁面上方那一列的 **Tasks**（或按 `t`）會列出 agent 做過的每個任務，一個任務一張卡片，最新的在前。agent、工作階段或主機
-不在了，卡片仍然留著。搜尋範圍包括你的訊息、回覆、agent、工作階段、目錄、主機和你的備註：每個詞都要出現，
+頁面上方那一列的 **Tasks**（或按 `t`）會列出 agent 做過的每個任務，一個任務一張卡片，最新的在前。
+同一個 agent 的任務會像手機通知一樣疊在一起：最新的在最上面，下面一行寫著先前還有幾個、其中哪些該看一下，
+例如 **9 earlier · 2 to review · 1 failed**，按一下就在原地展開。排隊中和執行中的任務不會被收起來。搜尋或按上方的按鈕時，
+找到的任務會一個一個列出。
+
+清單上方的總覽列出正在執行的任務數、你[交辦](#追蹤交辦的任務)後還沒接受也沒放棄的任務數（**To review**），以及今天完成和
+失敗（含因用量上限停下）的任務數、工作時間和依定價計算的花費。按 **Running** 或 **To review** 就會列出那些任務。長條圖是最近 7 天
+每天結束的任務數，寬度不夠時（例如手機）不顯示。
+
+agent、工作階段或主機不在了，卡片仍然留著。搜尋範圍包括你的訊息、回覆、agent、工作階段、目錄、主機和你的備註：每個詞都要出現，
 順序和大小寫不拘，中文兩個字就能找。上方的按鈕可以只看你[交辦的](#追蹤交辦的任務)，或執行中、完成、失敗、因用量上限停下的任務。
 任務還在執行，它的實例卻已停止或被移除時，卡片會顯示 **Cut off**；agent 有事問你時，會顯示 **Waits for your answer**。
 
@@ -1229,8 +1173,8 @@ agent 可以自己搜尋任務卡片，所以你可以直接說「照上週在 b
 調整後的寬度，在邊緣按兩下則恢復預設。清單窄於預設寬度時，標題列只留下 hub 標誌，把空間讓給按鈕。
 
 `/`、`i`、`t`、`u` 和 `Esc` 在 hub 頁面上輸入框以外的任何地方都有效；`j`、`k`、方向鍵和 `p` 只在焦點位於清單或沒有焦點時有效，
-所以在其他地方，方向鍵照常捲動頁面。在 Issues 裡，`j`、`k` 在卡片之間移動，`Enter` 開啟，`a` 交辦，
-`c` 開啟它的聊天介面，`n` 開新 issue，`r` 重新讀取 issue。在 Tasks 裡，`j`、`k`（或方向鍵）在卡片之間移動，`Enter` 開啟。在開啟的聊天介面裡，按鍵會交給聊天介面。
+所以在其他地方，方向鍵照常捲動頁面。在 Issues 裡，`j`、`k`（或方向鍵）在卡片之間移動，`Enter` 開啟，
+`n` 開新 issue，`r` 重新讀取 issue。在 Tasks 裡，`j`、`k`（或方向鍵）在卡片之間移動，`Enter` 開啟。在開啟的聊天介面裡，按鍵會交給聊天介面。
 
 鈴鐺的選單決定有 agent 開始需要你時怎麼提醒你：
 **Notifications** 在 hub 分頁位於背景時由瀏覽器顯示通知（只限 https 頁面）；**Sound** 在你沒在看這個頁面時
@@ -1280,11 +1224,9 @@ agent 開始需要你 5 秒後，hub 才推播，而且那時它還在等才送�
 以及上一次失敗的原因。每台裝置有自己的設定，保存在 hub 上，所以在筆電上也能改手機的設定：
 
 - **Finished tasks**：除了需要你的事，每個完成的任務也送一則。
-- **Issues**：[issue](#issues) 的 PR 開出時，以及它的 job 失敗或完成時，各送一則。點通知會在 Issues
-  開啟那個 issue。
 - **Agents**：要收哪些群組的 agent，**Pinned** 是釘選主機上的 agent，**Ungrouped** 是沒有群組的；都沒選時，
   收所有 agent。已經沒有 agent 的群組（改了名或清空了）不算數，所以只剩這種群組的裝置，又會收所有
-  agent。Issues 的推播不受它影響。
+  agent。
 - **Quiet hours**：一天中的一段時間，這段時間不推播到這台裝置，時區是開啟時瀏覽器的時區。落在這段時間的
   推播會直接捨棄，不會留到之後再送。
 
@@ -1362,7 +1304,7 @@ agent 要重新啟動一次。Tendyard 自己的聊天介面也有針對它所�
 | 值 | 誰持有 | 用途 |
 | --- | --- | --- |
 | hub token（`--token`） | 你和 hub | 讓瀏覽器登入 hub |
-| 主機金鑰（`agentapi hub join --code`） | hub 和那台主機的設定檔 | 為這台主機的事件、供應商同步和 launcher 的請求簽章，只有你的主機能新增實例，而且只能以自己的名義；可取得[模型供應商](#模型供應商)和它們的金鑰，以及選給它的[登入憑證](#登入憑證) |
+| 主機金鑰（`agentapi hub join --code`） | hub 和那台主機的設定檔 | 為這台主機的事件、供應商同步和用量回報簽章，只有你的主機能新增實例，而且只能以自己的名義；可取得[模型供應商](#模型供應商)和它們的金鑰，以及選給它的[登入憑證](#登入憑證) |
 | 共用 secret（`--secret`，已淘汰） | hub，以及加入 6.1 之前架設的 hub 的每台主機的設定檔 | 替沒有自己金鑰的主機簽章，直到 hub 以 `--refuse-shared-secret` 執行（見[讓主機改用自己的金鑰](#讓主機改用自己的金鑰)） |
 | 實例 token（`--instance-token`，或手動加入時各自的） | hub 和各實例 | 讓 hub 呼叫 Tendyard；瀏覽器永遠拿不到 |
 
@@ -1370,10 +1312,10 @@ agent 要重新啟動一次。Tendyard 自己的聊天介面也有針對它所�
   timestamp 誤差不超過 10 分鐘、而且 delivery ID（`id`）沒處理過的事件。Tendyard 一定會送
   delivery ID；沒有的事件一律拒絕，否則同一份事件在這 10 分鐘內重送也會生效。這很重要：事件裡的
   網址，就是 hub 送出實例 token 的地方。hub 會把 delivery ID 保存在
-  資料庫裡，直到事件的簽章失效，所以重新啟動後也照樣拒絕重送的事件；launcher 的 token
-  請求、用量回報，以及更換金鑰的請求也一樣，以簽章辨認。hub 讀一個
-  事件最多花 10 秒、最多讀 1 MiB。其他以主機金鑰簽章、不需要 session 的請求（Tendyard 同步供應商、
-  launcher 換 token）也一樣要在 10 秒內送完 body。
+  資料庫裡，直到事件的簽章失效，所以重新啟動後也照樣拒絕重送的事件；用量
+  回報和更換金鑰的請求也一樣，以簽章辨認。hub 讀一個
+  事件最多花 10 秒、最多讀 1 MiB。其他以主機金鑰簽章、不需要 session 的請求（例如 Tendyard
+  同步供應商）也一樣要在 10 秒內送完 body。
 - 有簽章的事件可以新增 hub 還沒有的實例，也可以把 hub 確定舊網址已失效的實例（超過 10 秒寬限仍
   Unreachable、錯過 heartbeat 而視為已停止，或那裡回應的是另一個實例）改到事件裡的網址。hub
   已連上或還在連線中的實例，不論事件寫的是哪一次執行，事件都改不了它的網址；手動加入的實例也一樣。
@@ -1381,9 +1323,8 @@ agent 要重新啟動一次。Tendyard 自己的聊天介面也有針對它所�
   執行（`server_id`）。實例換了網址後，hub 不再送出為舊網址設定的
   token；`--instance-token` 照常適用。
 - 每台主機用自己的金鑰簽章，hub 只接受以請求所聲稱主機的金鑰簽章的請求：實例的事件寫明它的主機
-  （`hostname`，或 launcher 的 `host~<name>` ID），供應商同步和 launcher 換 token 的請求也寫明自己的
-  主機，hub 也會把已知的每個實例綁定到它的主機。一台主機的金鑰不能新增、搬動或停止別台主機的實例，
-  不能替別台主機的 job 拿 token，也打不開替別台主機加密的供應商。但金鑰存在那台主機上任何 agent
+  （`hostname`），供應商同步和用量回報也寫明自己的主機，hub 也會把已知的每個實例綁定到它的主機。一台主機的金鑰不能新增、搬動或停止別台主機的實例，
+  不能替別台主機回報用量，也打不開替別台主機加密的供應商。但金鑰存在那台主機上任何 agent
   都讀得到的檔案裡（bypass 權限模式的 agent 讀檔不會先問）：這樣的 agent 若受到讀到的內容誘導，
   仍然可以用它這台主機的新實例 ID，或這台主機上位址已經不回應的實例 ID（例如主機正在重新開機），
   宣告一個它自己的位址；hub 就會把 `--instance-token` 送到那個位址，等它以那個實例的身分回應後，
@@ -1392,19 +1333,10 @@ agent 要重新啟動一次。Tendyard 自己的聊天介面也有針對它所�
   就拿不到金鑰（見[設計的限制](specs/machine-credentials.md#6-limits)）。
 - hub 仍接受共用 secret 時，沒有自己金鑰的主機仍然可以冒充任何同樣沒有金鑰的主機。請讓每台主機都改用
   自己的金鑰，再拒絕共用 secret。
-- job 的任務事件會改變它的狀態、累加它的花費。hub 只採計它在 job 所在主機上讀到的那個實例
-  送來的事件（[issue 的詳細資料](#issue-的詳細資料)），所以在自己的位址宣告某個 job 實例 ID 的主機，
-  改不了那個 job 的狀態或花費。但送出的事件若帶著 job 的 Tendyard 的實例 ID 和執行（`server_id`，兩者都在
-  摘要裡），hub 仍然會採計，但必須有 job 所在主機的金鑰：這裡的界線同樣是那把金鑰。
-- launcher 的事件寫明 hub 要以那個 launcher 的 token 呼叫它的網址，而 hub 會主動呼叫這個網址，停掉沒人
-  要求啟動的 job。所以 hub 只呼叫其他主機的位址，每次連線都檢查，直接連線、不跟隨重新導向：絕不連到
-  自己的 loopback（除非設了 `--allow-loopback-launchers`）、雲端 metadata 這類 link-local 位址或
-  `0.0.0.0`（見 [`agentapi host`](#agentapi-host)）。內網位址都還連得到，所以持有金鑰的機器仍然
-  可以讓 hub 對網路上的其他機器送出請求（`POST /jobs`、`DELETE /jobs/<key>`）。
 - 實例的事件寫明 hub 要把它的 token 送去的網址，已登入的使用者手動加入的網址也是。所以 hub 只連到其他
   主機的位址，每次請求前和每次連線都檢查，也不跟隨重新導向：絕不連到雲端 metadata 這類 link-local
   位址、`0.0.0.0`，也不連自己的 loopback，除非設了 `--allow-loopback-instances`（見[實例位址](#instance-addresses)）。
-  和 launcher 一樣，內網位址都還連得到。
+  內網位址都還連得到，所以持有金鑰的主機仍然可以讓 hub 對網路上的其他機器送出請求。
 - 只有在已連上時，也就是 hub 正從那個網址讀到這個實例的摘要時，hub 才會轉送這個實例的請求
   （對話、核准、更新）。hub 重新啟動、串流斷線或事件把實例搬走後，連線中的期間 proxy 一律回 503，
   什麼都不送出。
@@ -1422,12 +1354,12 @@ agent 要重新啟動一次。Tendyard 自己的聊天介面也有針對它所�
   workspace 被人控制，也無法透過你的瀏覽器碰到其他 workspace。經由 hub 只能讀取實例的 webhook，
   不能修改：webhook 決定 hub 把 token 送到哪裡。
 - 以網址加入不會搬動 hub 已有的實例；要先把它移除。
-- `~/.agentapi/hub/hub.db` 保存手動加入的實例的 token、launcher 的 token、供應商的金鑰、主機的金鑰和 GitHub App
+- `~/.agentapi/hub/hub.db` 保存手動加入的實例的 token、供應商的金鑰、主機的金鑰和 GitHub App
   的私鑰；它和所在的目錄建立時都只有擁有者能讀取，`~/.agentapi/hub/backups` 裡的快照也是
   （見[安全性](security.zh-TW.md#hub-的資料庫和它的備份含有機密)）。`~/.agentapi/config.yaml` 保存主機的金鑰，`agentapi hub join` 也以同樣的權限寫入。
 - 登入時會送出 hub token。hub 請只開在 VPN 上，或放在 HTTPS 後面。
 - 登入 hub 的人能做的事，等同各實例允許的事：送任務、回覆核准、使用終端機，以及更新主機允許
-  更新的 Tendyard。hub token 只給你也願意給實例 token 的人。
+  更新的 Tendyard；也能以 hub 的 GitHub App 身分，在它安裝的每個 repo 開 issue 和留言。hub token 只給你也願意給實例 token 的人。
 - 登入的人可以產生讓主機加入的加入碼（見[主機](#主機)和[新增對話框](#從頁面讓主機加入)），也可以
   撤銷主機。用 `--no-token` 時，連得到 hub 的人都可以。仍接受共用 secret 的 hub 也會把它送給登入的人
   （`GET /api/join`），用 `--no-token` 時例外。
@@ -1449,14 +1381,14 @@ agent 要重新啟動一次。Tendyard 自己的聊天介面也有針對它所�
 仍然接受，並對每台主機最多每小時記一次 "A machine signs with the hub's shared secret"；不會有東西停擺。
 要讓主機改用自己的金鑰：
 
-1. 先更新 hub，再更新每台主機的 Tendyard（`agentapi update`，或[從 hub 更新](#從-hub-更新)）和
-   launcher（`agentapi host install --now`）。6.1 之前的 Tendyard 在主機金鑰改變後，到重新啟動前都拿不到
-   hub 的供應商；6.1 之前的 launcher 只在啟動時讀取金鑰。
+1. 先更新 hub，再更新每台主機的 Tendyard（`agentapi update`，或[從 hub 更新](#從-hub-更新)），
+   有裝[用量回報程式](#agentapi-host)的也要更新它（`agentapi host install --now`）。6.1 之前的 Tendyard 在主機金鑰改變後，到重新啟動前都拿不到
+   hub 的供應商；6.1 之前的 `agentapi host` 只在啟動時讀取金鑰。
 2. 在 hub 設定的 [**Machines**](#主機) 按 **Give N machines their own key**，或先在其中一台按
-   **Give own key** 試試。hub 會請那台主機上的一個實例取得金鑰並寫進設定檔，其他實例和 launcher 再從設定檔讀取。
+   **Give own key** 試試。hub 會請那台主機上的一個實例取得金鑰並寫進設定檔，其他實例和用量回報程式再從設定檔讀取。
    金鑰不會在網路上傳送。
 
-   遇到以下情況，hub 會拒絕並說明原因：主機沒有連線中的實例、有實例早於 6.11、launcher 早於 6.1、
+   遇到以下情況，hub 會拒絕並說明原因：主機沒有連線中的實例、有實例早於 6.11、
    實例讀取不同的設定檔、有實例的 secret 來自 `--webhook-secret` 或 `AGENTAPI_WEBHOOK_SECRET`，或實例位在
    不同的位址，因為任何有共用 secret 的人都能以別台主機的名義回報。換金鑰前，先確認清單上的每台主機你都認得。
 3. 無法從 hub 換金鑰的主機，在上面用當初加入時的旗標再執行一次 `agentapi hub join`，但用加入碼取代 `--secret`：
@@ -1479,7 +1411,6 @@ agent 要重新啟動一次。Tendyard 自己的聊天介面也有針對它所�
 | 看到的狀況 | 原因 | 處理方式 |
 | --- | --- | --- |
 | 實例一直沒出現 | Tendyard 在 `join` 之前就啟動了 | 重新啟動它，或重開它的 workspace |
-| job 推送時出現「refusing to allow a GitHub App to create or update workflow … without `workflows` permission」 | hub 的 GitHub App 沒有 Workflows 權限 | 在 GitHub 上替 App 加上 Workflows（讀寫），並在安裝處接受（[GitHub 設定](#github-設定)） |
 | `join` 說 hub 前面有登入頁 | hub 的網址是 Coder 的 port 網址（或其他需要登入的網址） | 改用 hub 在你的網路或 VPN 上的位址；事件是由 Tendyard 自己送出的 |
 | `join` 說 hub 在另一台主機上 | `--public-url` 寫的是 `localhost` | 改成 hub 連得到這台主機的位址 |
 | `join` 說加入碼不存在、已用過或已過期 | 加入碼只能用一次、一小時內有效，替某台主機產生的只能在那台用 | 重新產生一組：新增對話框，或[主機](#主機)裡的 **New join code** |
@@ -1517,9 +1448,8 @@ agent 要重新啟動一次。Tendyard 自己的聊天介面也有針對它所�
 | hub 無法啟動：`needs a migration from schema … its copy before it failed, so it isn't migrated` | 新版本會變更 schema，但遷移前的資料庫副本無法寫入備份目錄 | 修正目錄（空間、權限、`--backup-dir`）後再啟動；`--backup-interval 0` 則不留副本直接遷移 |
 | `agentapi hub restore` 顯示資料庫 `is in use by another hub: stop the hub first` | hub 正在執行 | 停掉 hub（`systemctl --user stop agentapi-hub`），還原後再啟動 |
 | hub 無法啟動：`hub.db is in use by another hub`（或 `<name>.db`） | 另一個 hub 正在用同一個 `--state` | 停掉另一個 hub，或給這個 hub 自己的 `--state`，例如 `--state ~/.agentapi/hub/test.json` |
-| Issues 裡某台主機一直離線，hub 的 log 有 "Refused a host event with another launcher's token than the machine's" | hub 會把主機名稱綁定到它第一次帶來的 launcher token。launcher 換了 token（刪掉了 `~/.agentapi/host.token`，或主機重新安裝），或是這台主機上有別的程式用它的金鑰簽章 | 是你自己的 launcher 時：先停掉它的 job，等它顯示離線後在 [Issues](#issues) 按它的 **×** 移除，下一次 heartbeat 就會重新加入。不是時，撤銷這台主機的金鑰（見[主機](#主機)），再讓它重新加入 |
-| 主機沒出現在 Issues，或一直離線；hub 的 log 有 "Refused a host event with a URL the hub doesn't call" | launcher 回報的網址是 hub 不會呼叫的：loopback（在 hub 這台主機上以 `localhost` 加入）、link-local，或含有帳號密碼（見 [`agentapi host`](#agentapi-host)） | 用 hub 的內網位址讓主機加入（`agentapi hub join http://<hub 的內網位址>:3290/hooks …`）再重新啟動 launcher，或設定 `host` 區段的 `public-url`；hub 這台主機上的 launcher，也可以改用 `--allow-loopback-launchers` 啟動 hub |
-| issue 停在 **Starting** 好幾分鐘 | 主機正在 clone 或 fetch 大的 repo（最多 10 分鐘），之後再等 agent 最多 1 分鐘 | 稍候；主機上的 `~/.agentapi/jobs/<owner>~<repo>~<issue>/agentapi.log` 有 agent 這端的紀錄。hub 沒收到回應的啟動，會在主機下一次 heartbeat 時改為工作中或失敗 |
+| Issues 顯示讀不到某個 repo 的 issue，或留言失敗 | App 已從那個 repo 移除，或沒有 **Issues: Read and write** 權限 | 在 GitHub 上檢查這兩項（見 [GitHub 設定](#github-設定)），再重新讀取 issue（`r`） |
+| 7.0 之前的 hub 無法再用這個資料庫啟動 | 7.0 移除了 issue 派工的資料表 | [還原](#儲存備份與降版)升級時留下的副本 |
 
 在實例所在的主機上執行 `agentapi hub status`，可以看到設定檔指向哪個 hub，以及每個執行中的
 Tendyard 回報到哪裡。hub 的 log 會記下開始追蹤、已停止和連不到的實例（附上錯誤），以及拒絕的事件；
@@ -1541,10 +1471,10 @@ Tendyard 的 log 會記下傳送失敗的 webhook。
 | `--bind` | 所有介面 | 監聽的位址，例如 VPN 位址 |
 | `--allowed-hosts` | 任何名稱 | 瀏覽器開啟 hub 用的名稱，IP 位址和 `localhost` 以外（以逗號分隔，`*` 表示任何名稱）；實例的事件不受限制 |
 | `--log-level` | `AGENTAPI_HUB_LOG_LEVEL`，否則 `info` | 記錄的最低層級：`debug`、`info`、`warn` 或 `error` |
-| `--dispatch-token` | `AGENTAPI_HUB_DISPATCH_TOKEN` | 用戶端（GitHub workflow 的 runner）呼叫 `POST /api/dispatch` 用的 token，不能做別的事（見 [Issues](#issues)） |
+| `--dispatch-token` | | 已棄用：7.0 移除了 issue 派工，這個旗標從此沒有作用；啟動指令裡有它仍可啟動 |
 | `--github-app-file` | `--state` 旁的 `github-app.json` | 已棄用：5.17 之前的 hub 的 GitHub App 檔案，還沒有資料庫的 hub 看到它就不啟動；`/github/connect` 註冊的 app 存在資料庫裡 |
 | `--push-service-hosts` | 瀏覽器的推播服務 | 除了 Google、Apple、Mozilla 和 Microsoft 的推播服務，hub 還會送[推播](#推播)到的主機：主機名稱，或以 `.domain` 表示它的子網域（以逗號分隔） |
-| `--allow-loopback-launchers` | `false` | 允許呼叫 loopback 位址上的 launcher，例如在 hub 這台主機上、以 `localhost` 加入的 launcher（[`agentapi host`](#agentapi-host)） |
+| `--allow-loopback-launchers` | `false` | 已棄用：7.0 起 hub 不再呼叫 launcher，這個旗標沒有作用 |
 | `--backup-interval` | `24h` | hub 除了啟動時和 schema 遷移前之外，多久做一次資料庫快照；`0` 表示不做（見[儲存、備份與降版](#儲存備份與降版)） |
 | `--backup-dir` | 資料庫旁的 `backups` | 快照存放的位置 |
 | `--backup-keep-days` | `7` | 保留的快照：最近這幾天（UTC）每天最新的一份 |
@@ -1555,7 +1485,7 @@ hub 透過環境變數中的 proxy 連到實例和瀏覽器的推播服務：`ht
 值可以是 `http://`、`https://` 或 `socks5://` 網址，`NO_PROXY` 列出直接連線的主機（小寫的名稱也可以；不讀 `ALL_PROXY`，
 loopback 位址一律不經 proxy）。連線 30 秒內沒建立（TLS
 交握 10 秒）、回應的標頭 15 秒內沒來，就放棄；摘要串流和經 proxy 開啟的頁面則一直保持連線。hub 不跟隨
-實例的重新導向。hub 連 launcher 則不經 proxy、直接連線，也不跟隨 launcher 的重新導向。
+實例的重新導向。
 
 <a id="instance-addresses"></a>
 
@@ -1586,37 +1516,21 @@ instances on its own machine (loopback) without --allow-loopback-instances」，
 
 ### `agentapi host`
 
-[Issues](#issues) 透過每台主機上的 launcher（`agentapi host`）啟動 job：它用主機的 webhook 設定
-（`agentapi hub join`）向 hub 回報，hub 派一個 issue 到這台主機，它就啟動一個實例。在每台主機上：
+`agentapi host` 是用量回報程式：它告訴 hub 這台主機上 Claude Code、Codex 和 Pi 每個工作階段的花費，包括直接在
+終端機執行的。它不是必要的：沒有它，主機上的 Tendyard 仍會回報自己的用量，也照樣出現在 hub 上、接任務。在已經用
+自己的金鑰[加入 hub](#從頁面讓主機加入) 的主機上：
 
 ```sh
-agentapi hub join http://<hub>:3290/hooks --code "$JOIN_CODE" --public-url 'http://{ip}:{port}'
 agentapi host install --now  # 裝成 systemd user service；agentapi host serve 則在前景執行
 agentapi host status
 ```
 
-launcher 的設定（`~/.agentapi/config.yaml` 的 `host` 區段）、它的檔案和 `agentapi host uninstall`
-見 [CLI 參考](cli.zh-TW.md#agentapi-host)；[examples/issue-dispatch](../examples/issue-dispatch/README.md)
-另外說明 hub 的 dispatch token、GitHub App 和 workflow 的架設。launcher 用主機的金鑰簽章，`join` 或
-`rotate` 改了金鑰時會重新從設定檔讀取；hub 只接受以那台主機的金鑰簽章、屬於那台主機的 launcher 事件和
-token 請求。hub 會把主機名稱綁定到它第一次帶來的
-launcher token（`~/.agentapi/host.token`）：重灌過、或刪掉了 token 檔的主機，要先
-在 hub 上移除它，才能以原名稱加入：在 [Issues](#issues) 按主機的 **×**，或呼叫 `DELETE /api/hosts/{name}`
-（見[先依錯誤現象找原因，再調整設定](#疑難排解)）。
-
-hub 依 launcher 事件裡的網址呼叫它（`host` 區段的 `public-url`，預設 `http://{ip}:3291`），所以只接受
-http 或 https、不含帳號密碼的網址，而且只連到其他主機的位址：內網和 VPN 位址都可以；hub 自己這台主機的
-loopback（`127.0.0.1`、`::1`）、link-local 位址（`169.254.0.0/16`、`fe80::/10`，例如雲端的 metadata
-`169.254.169.254`）和 `0.0.0.0` 則不行。名稱解析出的位址，每次連線都會檢查。hub 這台主機上的 launcher
-請用 hub 的內網位址加入（啟動 log 列出的那個），它回報的就是那個位址。以 `localhost` 加入的 launcher 會
-回報 `127.0.0.1`，除非 hub 以 `--allow-loopback-launchers` 啟動，否則 hub 會拒絕。
-
-launcher 也會每五分鐘回報這台主機的用量，除非以 `--no-usage-report`、`host` 區段的
-`usage-report: false` 或 `AGENTAPI_HOST_NO_USAGE_REPORT=1` 關掉：主機上 Claude Code、Codex 和 Pi
-所有工作階段的花費，涵蓋每個 agent 自己的目錄（`~/.claude`、`~/.codex`、`~/.pi/agent`，或改變它們的
-環境變數）和每個[帳號](cli.zh-TW.md#agentapi-account)的目錄，依 scope 分開（見[趨勢](#趨勢)、[花費](#花費)）。
+它每五分鐘讀一次每個 agent 自己的目錄（`~/.claude`、`~/.codex`、`~/.pi/agent`，或改變它們的環境變數）和每個
+[帳號](cli.zh-TW.md#agentapi-account)的工作階段紀錄檔，依 scope 回報（見[趨勢](#趨勢)、[花費](#花費)）。
 它只送數字和每個目錄的名稱，絕不送提示、標題、檔案或路徑
-（見[安全性](security.zh-TW.md#hub-限制-token-送往哪裡誰能保持登入)）。第一次回報會讀完所有紀錄檔，歷史
+（見[安全性](security.zh-TW.md#hub-限制-token-送往哪裡誰能保持登入)）。它不監聽任何 port，也不接受 hub 的指令；
+每次回報前會重新讀取 hub 的位址和主機的金鑰，所以 `join` 和 `rotate` 之後不必重新啟動。指令和關閉方式見
+[CLI 參考](cli.zh-TW.md#agentapi-host)。第一次回報會讀完所有紀錄檔，歷史
 很長的主機要花一點時間；之後只讀新寫入的部分。Pi 放在別處的紀錄檔（`--session-dir`、它的 `sessionDir`
 設定）不會被找到。
 
@@ -1691,19 +1605,17 @@ Tendyard 也拿到原樣的 `{ip}`，由它們自己填入。`join` 透過登記
 | `POST /api/logins` | `{"name", "agent", "token", "expires_on", "machines"}` 保存一個給 `claude` 或 `codex` 的 token；`expires_on`（`YYYY-MM-DD`）可以省略。送來的是 API 金鑰、登入檔，或主機沒有自己的金鑰時回 400；主機已有同一種 agent 的另一個 token 時回 409 |
 | `PUT /api/logins/{id}`、`DELETE /api/logins/{id}` | 修改它，欄位同 `POST`（省略 `token` 時保留原本的；agent 不能改），或刪除它 |
 | `POST /api/logins/sync` | Tendyard 取得所在主機的登入憑證，加密方式和供應商同步相同。只回應以主機自己的金鑰簽章的請求，用共用密鑰的拿不到 |
-| `GET /api/events` | Server-sent events：先送 `instances`（全部實例和 `hub_version`，格式同 `GET /api/instances`）和 `favorites`（格式同 `GET /api/favorites`），再送 `instance`（某個實例有頁面看得到的變動，或工作時間變動滿一分鐘；最後聯絡時間只在它離線時才算）、`removed`（`{"id"}`）、`favorites`（有變動時送出全部）、`dispatch`（[issue 派工](#issues)的主機和 job，格式同 `GET /api/hosts` 和 `GET /api/jobs`，一開始和每次變動時送出）、`backup`（[資料庫快照](#儲存備份與降版)的狀況：`last`，失敗時還有 `failing_since` 和 `error`；一開始和每次快照後送出；`--backup-interval 0` 時不送）、`limits`、`usage` 和 `activity`（`{"time"}`：[用量上限](#用量上限)、用量歷史或 launcher 的數字，以及[活動](#活動)有變動，請重新讀取；一開始送出，之後分別最多每 10 秒、30 秒和一分鐘一次，另外每小時一次）、`insights`（`{"enabled", "time"}`：hub 是否接收[使用情形](#使用情形)；一開始、開關切換後，以及有新計數時最多每 30 秒一次）、`tasks`（`{"enabled", "time"}`：hub 是否保留[任務卡片](#任務)；一開始、開關切換後，以及卡片有變動時最多每 2 秒一次）、`logins`（`{"expiring": [{"id", "name", "agent", "expires_on"}]}`：有填期限的[登入憑證](#登入憑證)，一開始和每次變動後送出）、`drift`（hub 保留的[協定漂移](#協定漂移)：`entries`，每筆有 `instance_id`、`kind`、`agent`、`version`、`key`、`count`、`first_seen` 和 `last_seen`；一開始送出，有變動時最多每 30 秒一次），以及每 15 秒一次的 `heartbeat`。瀏覽器 30 秒沒有讀取串流，就會失去串流 |
-| `GET /api/hosts` | 有 launcher 回報的主機：能跑的 agent、有的 repo、job 與上限，以及是否在線（`online`） |
-| `DELETE /api/hosts/{name}` | 移除主機，以及 hub 為這個主機名稱記下的 launcher token，讓換了 token 的 launcher 能以同一個名稱重新加入。主機在線（`host_online`）或還有進行中的 job（`host_busy`）時回 409，請先停掉它的 job；hub 沒有這台主機時回 404 |
-| `POST /api/jobs/clear` | 移除 `{"keys": [...]}`（最多 1,000 個）中已結束的 job：已完成，或已停止且主機上已經沒有它的；其他的保留。回應 `{"cleared": [...]}`，即實際移除的 key |
-| `GET /api/jobs` | 各 job（一個 issue 的工作）：狀態、agent 與主機、PR、各次 run 與花費，以及最近 50 則送給 agent 的訊息（`messages`：`at`；`source` 為 `hub`、`review` 或 `comment`；`author`、`agent`；`text`，最多 2,000 字；review 另有 `review_state` 和 `comments`，即 review 的狀態和其中有幾則是針對程式碼行的留言） |
+| `GET /api/events` | Server-sent events：先送 `instances`（全部實例和 `hub_version`，格式同 `GET /api/instances`）和 `favorites`（格式同 `GET /api/favorites`），再送 `instance`（某個實例有頁面看得到的變動，或工作時間變動滿一分鐘；最後聯絡時間只在它離線時才算）、`removed`（`{"id"}`）、`favorites`（有變動時送出全部）、`backup`（[資料庫快照](#儲存備份與降版)的狀況：`last`，失敗時還有 `failing_since` 和 `error`；一開始和每次快照後送出；`--backup-interval 0` 時不送）、`limits`、`usage` 和 `activity`（`{"time"}`：[用量上限](#用量上限)、用量歷史或 launcher 的數字，以及[活動](#活動)有變動，請重新讀取；一開始送出，之後分別最多每 10 秒、30 秒和一分鐘一次，另外每小時一次）、`insights`（`{"enabled", "time"}`：hub 是否接收[使用情形](#使用情形)；一開始、開關切換後，以及有新計數時最多每 30 秒一次）、`tasks`（`{"enabled", "time"}`：hub 是否保留[任務卡片](#任務)；一開始、開關切換後，以及卡片有變動時最多每 2 秒一次）、`logins`（`{"expiring": [{"id", "name", "agent", "expires_on"}]}`：有填期限的[登入憑證](#登入憑證)，一開始和每次變動後送出）、`drift`（hub 保留的[協定漂移](#協定漂移)：`entries`，每筆有 `instance_id`、`kind`、`agent`、`version`、`key`、`count`、`first_seen` 和 `last_seen`；一開始送出，有變動時最多每 30 秒一次），以及每 15 秒一次的 `heartbeat`。瀏覽器 30 秒沒有讀取串流，就會失去串流 |
 | `GET /api/github` | hub 的 GitHub App（若有：`slug`、`owner`、hub 知道時的 `owner_type`（`User` 或 `Organization`）、`html_url`、`settings_url`、`install_url`）及安裝在哪些帳號（`installations`：`account`、`account_type`、`repository_selection`（`all` 或 `selected`）、`avatar_url`、`settings_url`）；`DELETE` 讓 hub 忘掉 App，GitHub 上的 App 不受影響 |
 | `GET /api/github/repos` | App 看得到的 repo，最近有 push 或變動的在前（`pushed_at`、`updated_at`） |
-| `GET /api/github/issues?repo=` | repo 的 open issue；`POST` 開新 issue，帶 `assign` 時直接開工 |
-| `POST /api/dispatch` | 開工、傳訊息、連結 PR、停止（`action`：`start`、`send`、`link_pr`、`stop`；`link_pr` 的 `pr_url` 必須是該 issue 所屬 repository 的 `https://github.com/<owner>/<repo>/pull/<n>`，否則回 400）；也接受 `--dispatch-token`。`start` 在 job 於主機上進入 `starting` 時就回應，之後的狀態由串流和 `GET /api/jobs` 得知 |
+| `GET /api/github/issues?repo=` | repo 的 open issue |
+| `POST /api/github/issues` | `{"repo", "title", "body", "labels"}` 以 hub 的 App 身分開新 issue，並回傳它（201） |
+| `GET /api/github/comments?repo=&issue=` | issue 的留言，由舊到新 |
+| `POST /api/github/comments` | `{"repo", "issue", "body"}` 以 hub 的 App 身分在 issue 上留言，並回傳那則留言（201）。以上端點在沒有 App（`github_not_connected`）或 App 沒裝在那個 repo（`github_not_installed`）時回 412，不接受的 repo 或內容回 400（超過 65,536 個字元是 `too_long`），GitHub 拒絕時回 502（`github_failed`） |
 | `GET /api/activity?tz=&days=` | 最近 `days` 天（1 到 371，預設 371，即 53 週）每天的[活動](#活動)（來自用量紀錄），由舊到新，依 `tz` 指定的時區（IANA 名稱，例如 `Asia/Taipei`；預設 UTC）劃分：`{"days": [{"date": "2026-11-10", "work_seconds", "usd", "tokens": {"input", "output", "cache_write", "cache_read", "total"}}, …], "since", "time_zone"}`。`since` 是 hub 開始記錄的那一天（同一時區）；每一小時算在它開始的那一天。不接受的時區或天數回 400 |
 | `GET /api/accounts/limits` | 訂閱帳號的[用量上限](#用量上限)：`{"accounts": [{"id", "agent", "label", "email", "organization", "plan", "inferred", "names", "instances": [{"id", "name", "hostname", "account", "connected", "last_seen"}], "machines", "last_seen", "observed_at", "stale", "windows": [{"id", "label", "used_percent", "resets_at", "window_seconds", "status", "reset", "observed_at"}]}]}`，最接近上限的在前，過期的（一天內沒有取樣）在後；每個帳號的時段以最滿的在前。`id` 和摘要中的相同（`usage.account.id`）；`names` 是它使用的 Tendyard 帳號；`reset` 表示時段的重置時間已過；`inferred` 標示不說明自己帳號的 agent（Antigravity CLI），每台機器一個 |
 | `GET /api/accounts/limits/{id}?days=` | 一個帳號最近 `days` 天（1 到 30，預設 14）的取樣：`{"id", "days", "windows": [{"id", "label", "samples": [{"observed_at", "used_percent", "resets_at", "status"}]}]}`，由舊到新，從那段期間之前的最後一筆開始。時段的數值維持到下一筆取樣，或在它的 `resets_at` 先到時歸零。不接受的天數回 400，hub 沒有的帳號回 404 |
-| `GET /api/wrapped?year=&tz=` | 年度回顧：`year`（預設是 `tz` 時區的今年；1970 到今年）在 `tz` 指定時區的[活動](#活動)，算法和 `GET /api/activity` 相同，從 1 月 1 日或 `since` 中較晚的一天（`from`）到 12 月 31 日或今天（`to`；`since` 之前的年份兩者都是空字串）：`{"year", "time_zone", "from", "to", "since", "breakdown_since", "work_seconds", "usd", "tokens", "active_days", "longest_streak": {"days", "from", "to"}, "current_streak", "best_month": {"month", "work_seconds"}, "best_weekday": {"weekday", "work_seconds"}, "busiest_day": {"date", "work_seconds"}, "months": [{"work_seconds", "usd"}, …12], "weekdays": [{"work_seconds"}, …7，星期日在前], "days": [{"date", "work_seconds"}, …], "agents": [{"agent", "work_seconds", "usd"}, …], "projects": [{"name", "work_seconds", "usd"}, …5], "instances", "dispatch": {"issues", "pull_requests", "merged"}}`。有工作的一天算活躍；`current_streak` 連續到今天，今天還沒有工作時連續到昨天（過去的年份為 0）；同分取最早的；沒有工作時 `best_month`、`best_weekday` 和 `busiest_day` 為 `null`。`agents`、`projects`（工作最多的五個）和 `instances`（有工作的專案數）來自用量紀錄，從 `breakdown_since` 開始（沒有任何資料時是空字串），每一小時算在它所在的當地日期；`dispatch` 來自派工的數字，UTC 日期算在它中午所在的當地日期。`merged` 計算帶著 pull request 結束為 done 的 job：hub 分不出 pull request 是合併還是關閉。不接受的年份或時區回 400 |
+| `GET /api/wrapped?year=&tz=` | 年度回顧：`year`（預設是 `tz` 時區的今年；1970 到今年）在 `tz` 指定時區的[活動](#活動)，算法和 `GET /api/activity` 相同，從 1 月 1 日或 `since` 中較晚的一天（`from`）到 12 月 31 日或今天（`to`；`since` 之前的年份兩者都是空字串）：`{"year", "time_zone", "from", "to", "since", "breakdown_since", "work_seconds", "usd", "tokens", "active_days", "longest_streak": {"days", "from", "to"}, "current_streak", "best_month": {"month", "work_seconds"}, "best_weekday": {"weekday", "work_seconds"}, "busiest_day": {"date", "work_seconds"}, "months": [{"work_seconds", "usd"}, …12], "weekdays": [{"work_seconds"}, …7，星期日在前], "days": [{"date", "work_seconds"}, …], "agents": [{"agent", "work_seconds", "usd"}, …], "projects": [{"name", "work_seconds", "usd"}, …5], "instances"}`。有工作的一天算活躍；`current_streak` 連續到今天，今天還沒有工作時連續到昨天（過去的年份為 0）；同分取最早的；沒有工作時 `best_month`、`best_weekday` 和 `busiest_day` 為 `null`。`agents`、`projects`（工作最多的五個）和 `instances`（有工作的專案數）來自用量紀錄，從 `breakdown_since` 開始（沒有任何資料時是空字串），每一小時算在它所在的當地日期。不接受的年份或時區回 400 |
 | `GET /api/usage/history?range=&by=&tz=&format=` | `range`（`7d`、`30d`、`90d` 或 `365d`，即含今天的最近幾天；`month` 或 `year`，即本月或今年；預設 `30d`）每天的[用量紀錄](#趨勢)，依 `tz` 指定的時區（預設 UTC）劃分，並依 `by`（`agent`、`type`、`machine`、`provider`、`model` 或 `group`；預設不分）分成系列：`{"range", "by", "time_zone", "from", "to", "since", "totals", "series": [{"key", "label", "machine", "usd", "tokens", "work_seconds"}, …], "days": [{"date", "usd", "tokens", "work_seconds", "series": [{"key", "usd", "tokens", "work_seconds"}, …]}, …]}`，`tokens` 和 `GET /api/activity` 的相同。`series` 花費最多的在前；`since` 是 hub 有用量資料的第一天。`work_seconds` 不依 `provider` 或 `model` 分開。`format=csv` 以 CSV 回傳相同內容（`text/csv`，附件）：`date`、`by` 的鍵和它的 `label`、`usd`、`input_tokens`、`output_tokens`、`cache_write_tokens`、`cache_read_tokens`、`total_tokens`、`work_seconds`，每天每個有數字的系列一列（沒有 `by` 時每天一列）。不接受的區間、分段、時區或格式回 400；沒有資料庫的 hub 回 404 |
 | `GET /api/insights?range=&format=` | `range`（`7d`、`30d` 或 `90d`，含今天在內的最近幾天，UTC；預設 `30d`）的[使用情形](#使用情形)：`{"enabled", "range", "from", "to", "total", "devices", "framing", "features": [{"name", "surface", "count", "phone", "desktop"}], "unused": [{"name", "surface"}], "funnels": [{"dialog", "opened", "done", "cancelled", "failed"}], "waits": [{"kind", "by", "count", "p50_ms", "p90_ms", "approve", "deny", "answer", "cancel"}], "errors": [{"name", "surface", "variant", "error", "count"}], "friction": [{"name", "variant", "error", "count"}]}`。`format=csv` 以 CSV 回傳這段期間的每一列：`date`、`event`、`surface`、`device`、`framed`、`agent`、`result`、`variant`、`error`、`count`、`sum_ms`、`p50_ms`、`p90_ms`。不接受的期間或格式回 400 |
 | `POST /api/insights` | hub 頁面的事件：`{"events": [{"name", "device", "variant", "result", "error", "agent"}, …]}`，最多 200 筆，每筆都必須是清單裡的事件，且只帶它允許的內容；回應 `{"enabled"}`，關閉時為 false（事件已丟棄）。清單以外的事件、屬性或值，或不認得的欄位，回 400 |
@@ -1713,7 +1625,8 @@ Tendyard 也拿到原樣的 `{ip}`，由它們自己填入。`join` 透過登記
 | `POST /api/org-report/look-up` | `{"link"}`：這是誰的連結，並以昨天的數字作為 `example`；不會開啟任何東西。不是連結時回 400，收集服務拒絕或沒有回應時回 502 |
 | `PUT /api/org-report` | `{"link"}`：從今天起向那裡回報 |
 | `DELETE /api/org-report?erase=` | 停止回報；加上 `erase=true` 時先請收集服務清除回報過的數字，清除失敗（502）就維持回報 |
-| `GET /api/tasks?q=&status=&instance=&handed=&latest=&limit=&offset=` | [任務卡片](#任務)，最近開始的在前：`{"enabled", "agents", "tasks", "has_more"}`，`agents` 表示 [agent 能不能查詢](#讓-agent-查詢任務)。`q` 是要找的詞，每個都要符合（最多 200 個字元）；`status` 是 `running`、`completed`、`failed` 或 `limited`；`instance` 是實例的 ID；`handed=open` 只列[交辦的](#追蹤交辦的任務)、還沒接受也沒放棄的任務；`latest=true` 略過已有下一輪重做的；`limit` 為 1 到 100（預設 50）。每個任務有 `id`、`instance`、`instance_name`、`machine`、`agent`、`directory`、`session_id`、`session_name`、`message_id`、`status`（另有 `queued`，表示已交辦但還沒開始；實例已不在執行它，或沒有這個排隊中的任務時有 `gone`）、`started_at`、`ended_at`、`prompt`、回覆的節錄 `excerpt`、`errors`、`cost`、`review`、`handed_at`、`redo_of`，重做過的還有各輪的 `rounds`，每筆是 `{"id", "status", "gone", "started_at", "prompt", "review", "usd"}` |
+| `GET /api/tasks?q=&status=&instance=&handed=&latest=&stacked=&limit=&offset=` | [任務卡片](#任務)，最近開始的在前：`{"enabled", "agents", "tasks", "has_more"}`，`agents` 表示 [agent 能不能查詢](#讓-agent-查詢任務)。`q` 是要找的詞，每個都要符合（最多 200 個字元）；`status` 是 `running`、`completed`、`failed` 或 `limited`；`instance` 是實例的 ID；`handed=open` 只列[交辦的](#追蹤交辦的任務)、還沒接受也沒放棄的任務；`latest=true` 略過已有下一輪重做的；`stacked=true` 只列每個實例最新的一張，其他的只在排隊中或執行中時列出（不能和 `q`、`status`、`instance`、`handed` 併用）；`limit` 為 1 到 100（預設 50）。每個任務有 `id`、`instance`、`instance_name`、`machine`、`agent`、`directory`、`session_id`、`session_name`、`message_id`、`status`（另有 `queued`，表示已交辦但還沒開始；實例已不在執行它，或沒有這個排隊中的任務時有 `gone`）、`started_at`、`ended_at`、`prompt`、回覆的節錄 `excerpt`、`errors`、`cost`、`review`、`handed_at`、`redo_of`，重做過的還有各輪的 `rounds`，每筆是 `{"id", "status", "gone", "started_at", "prompt", "review", "usd"}`。使用 `stacked=true` 時，實例最新的一張有 `earlier`，說明下面收著什麼：`{"count", "failed", "to_review"}` |
+| `GET /api/tasks/overview?tz=` | 任務的概況：`running`、`to_review`（也就是 `handed=open` 列出的數量）和 `days`，即時區 `tz`（例如 `Asia/Taipei`，預設 UTC）的最近 7 天，每天是當天結束的任務的 `{"date", "completed", "failed", "limited", "seconds", "usd"}` |
 | `POST /api/tasks` | `{"instance", "prompt", "redo_of"}` 為即將送給實例的任務（`POST /i/{id}/message`，內容相同）保留一張 `queued` 卡片，`redo_of` 是它要重做的卡片（可省略）。這個呼叫本身不會送出任何內容。回 201 和卡片；任務開始後，用同一個 `id` 仍找得到它的卡片。hub 收不到該實例的任務時回 404，任務卡片關閉時回 409 |
 | `GET /api/tasks/{id}` | 完整的卡片：清單有的欄位，加上 `reply`、回覆更長時的 `reply_cut`，以及 `events`，每筆是 `{"at", "action", "actor"}`。hub 沒有的卡片回 404 |
 | `POST /api/tasks/{id}/review` | `{"verdict", "note"}`，`verdict` 是 `accepted`、`redo` 或 `abandoned`，`""` 則取消評價；備註最多 2,000 個字元。回應卡片；排隊中的卡片回 409 |
@@ -1722,12 +1635,12 @@ Tendyard 也拿到原樣的 `{ip}`，由它們自己填入。`join` 透過登記
 | `GET /api/tasks/similar?text=` | 做過類似 `text` 的每個實例，各列出最相似的一個[任務](#任務)：`{"tasks": [{"id", "instance", "prompt", "score"}]}`，`score` 是它含有多少 `text` 的用詞，少見的詞比重較高，從 0 到 1，你接受過的任務再加四分之一；最相似的在前，不含需要重做或放棄的 |
 | `GET /api/repos` | 各主機的 [git repo](#git-repo)，最近使用的在前：`{"repos": [{"name", "host", "path", "branch", "used_at", "machine", "instances"}]}`，`instances` 是有它的實例 ID |
 | `POST /api/agents/query` | [`agentapi mcp`](cli.zh-TW.md#agentapi-mcp) 的查詢：`{"machine", "tool"}`，`tool` 是 `search_tasks`（`query`、`status`、`offset`）、`get_task`（`id`）或 `list_agents`（`repo`），以主機自己的金鑰簽章，不需要登入。回應多張卡片、一張卡片或 `{"agents"}`；簽章錯誤回 401，使用共用 secret 或不開放 agent 查詢時回 403，已刪除的卡片回 410 |
-| `GET /api/usage/machines` | 每台主機的 launcher 最近一次的回報（見[花費](#花費)）：`{"machines": [{"machine", "reported_at", "scopes": [{"scope", "agent", "directory", "outside", "day_usd", "week_usd", "day_tokens", "week_tokens"}, …]}, …]}`，只列最近 15 分鐘內回報、且最近 7 天有花費或 token 的 scope；`outside` 表示從沒有 Tendyard 實例回報過的 scope |
-| `POST /api/usage/report` | launcher 的用量回報，用它的主機自己的金鑰簽章（不接受共用密鑰），不需要登入：`{"machine", "scopes": [{"scope", "agent", "directory", "day_usd", "week_usd", "day_tokens", "week_tokens", "hours", "days"}, …]}`，`hours` 和摘要的 `spend.hours` 相同（48 個），`days` 和 `GET /spend/history` 的相同。hub 以 `from` 要求時，scope 的 `days` 會附上 `days_from`。回傳 `{"backfill": [{"scope", "from", "before"}, …], "refused": [scope, …]}`：hub 想要 `before` 之前那些日子的 scope（有 `from` 時，是從它開始那些小時的日子：hub 漏掉的小時），以及 hub 記在其他主機下的 scope。簽章不是所指主機的回 401，共用密鑰回 403，重送的副本回 409 |
+| `GET /api/usage/machines` | 每台主機的用量回報程式最近一次的回報（見[花費](#花費)）：`{"machines": [{"machine", "reported_at", "scopes": [{"scope", "agent", "directory", "outside", "day_usd", "week_usd", "day_tokens", "week_tokens"}, …]}, …]}`，只列最近 15 分鐘內回報、且最近 7 天有花費或 token 的 scope；`outside` 表示從沒有 Tendyard 實例回報過的 scope |
+| `POST /api/usage/report` | 主機的用量回報，用它自己的金鑰簽章（不接受共用密鑰），不需要登入：`{"machine", "scopes": [{"scope", "agent", "directory", "day_usd", "week_usd", "day_tokens", "week_tokens", "hours", "days"}, …]}`，`hours` 和摘要的 `spend.hours` 相同（48 個），`days` 和 `GET /spend/history` 的相同。hub 以 `from` 要求時，scope 的 `days` 會附上 `days_from`。回傳 `{"backfill": [{"scope", "from", "before"}, …], "refused": [scope, …]}`：hub 想要 `before` 之前那些日子的 scope（有 `from` 時，是從它開始那些小時的日子：hub 漏掉的小時），以及 hub 記在其他主機下的 scope。簽章不是所指主機的回 401，共用密鑰回 403，重送的副本回 409 |
 | `GET /api/push` | hub 的[推播](#推播)金鑰，瀏覽器以它訂閱：`{"public_key"}`（VAPID，base64url） |
 | `PUT /api/push/subscription` | `{"endpoint", "keys": {"p256dh", "auth"}, "label", "enable"}`，即瀏覽器的 `PushSubscription.toJSON()` 加上 `label`（這是什麼裝置）和 `enable`（正在這台裝置上開啟推播時），把這個瀏覽器加進 hub 推播的裝置，或為它續期並保留它的設定，回傳這台裝置，格式同 `GET /api/push/devices` 列出的。endpoint 必須是 https，而且位在瀏覽器的推播服務（或 `--push-service-hosts`），否則回 400。以 `DELETE /api/push/devices/{id}` 移除的裝置，除非 `enable` 為 true，否則回 410。帶著 session cookie 時，裝置會保留到那個 session 結束；頁面每次載入都會再送一次。最多 50 個：超過時，新的取代最舊的 |
-| `GET /api/push/devices` | hub 推播的裝置，不含 endpoint 和金鑰：`{"devices": [{"id", "label", "created_at", "renewed_at", "expires_at", "last_sent_at", "last_error", "last_error_at", "finished", "issues", "groups", "pinned", "quiet_hours"}]}`。`id` 是 endpoint 的 SHA-256 開頭，以十六進位表示；`quiet_hours` 是 `{"start", "end", "time_zone"}`（`HH:MM` 和 IANA 時區），沒有設定時省略 |
-| `PATCH /api/push/devices/{id}` | 修改裝置的設定，只改有送的欄位：`finished`、`issues`、`groups`（`""` 代表沒有群組的 agent；空的且 `pinned` 為 false 時，代表所有 agent）、`pinned`、`quiet_hours`（`{}` 會移除）。回傳這台裝置；不接受的時間或時區回 400，沒有這台裝置時回 404 |
+| `GET /api/push/devices` | hub 推播的裝置，不含 endpoint 和金鑰：`{"devices": [{"id", "label", "created_at", "renewed_at", "expires_at", "last_sent_at", "last_error", "last_error_at", "finished", "groups", "pinned", "quiet_hours"}]}`。`id` 是 endpoint 的 SHA-256 開頭，以十六進位表示；`quiet_hours` 是 `{"start", "end", "time_zone"}`（`HH:MM` 和 IANA 時區），沒有設定時省略 |
+| `PATCH /api/push/devices/{id}` | 修改裝置的設定，只改有送的欄位：`finished`、`groups`（`""` 代表沒有群組的 agent；空的且 `pinned` 為 false 時，代表所有 agent）、`pinned`、`quiet_hours`（`{}` 會移除）。回傳這台裝置；不接受的時間或時區回 400，沒有這台裝置時回 404 |
 | `DELETE /api/push/devices/{id}` | 停止推播到某台裝置，並拒絕它的頁面續期，直到那台裝置重新開啟推播（`enable`）；回 204，沒有這台裝置時回 404 |
 | `DELETE /api/push/subscription` | `{"endpoint"}`，停止推播到這個瀏覽器；回 204 |
 | `POST /api/push/test` | `{"endpoint"}`，送一則測試通知到這個瀏覽器，推播服務收下後回 204；hub 沒在推播的瀏覽器回 404，推播服務已結束訂閱時回 410（hub 隨即忘掉它），其他拒絕回 502 |
@@ -1735,21 +1648,20 @@ Tendyard 也拿到原樣的 `{ip}`，由它們自己填入。`join` 透過登記
 | `/i/{id}/…` | 透過 hub 存取實例自己的 API 和聊天介面；頁面用 `POST /i/{id}/update` 更新實例，用 `DELETE` 取消，並用 `POST /i/{id}/agent/update` 更新它的 agent CLI，同樣用 `DELETE` 取消（見[更新 agent CLI](api.zh-TW.md#更新-agent-cli)）。`GET /api/instances` 的摘要裡有各實例的 `agent_cli`：CLI 的版本、能否更新，以及更新進行到哪裡 |
 
 瀏覽器 API 需要 session cookie 或 `Authorization: Bearer <hub token>`；`/api/session` 負責登入。同一個位址
-10 分鐘內送錯 10 次 token 後，它的登入和帶 bearer token 的請求不論送什麼 token 都會回 429，附 `Retry-After`；
-在 `/api/dispatch` 送錯的 bearer token（既不是 dispatch token 也不是 hub token）也算在內。
-主機對 `/hooks`、`/api/providers/sync`、`/api/logins/sync`、`/api/machines/rotate` 與 `/api/github/token` 的請求改用主機的簽章；其中換取 token 的請求
-還需要 launcher 的 host token。`/api/machines/enroll` 需要加入碼。`/api/dispatch` 也接受 dispatch token。任何回應裡都不會出現實例 token。
+10 分鐘內送錯 10 次 token 後，它的登入和帶 bearer token 的請求不論送什麼 token 都會回 429，附 `Retry-After`。
+主機對 `/hooks`、`/api/providers/sync`、`/api/logins/sync`、`/api/usage/report`、`/api/agents/query` 與
+`/api/machines/rotate` 的請求改用主機的簽章。`/api/machines/enroll` 需要加入碼。任何回應裡都不會出現實例 token。
 請求被拒或失敗時回
-`{"code": …, "message": …, "error": …}`：`code` 是端點自己的錯誤碼（例如 `host_online`），或 snake
+`{"code": …, "message": …, "error": …}`：`code` 是端點自己的錯誤碼（例如 `github_not_connected`），或 snake
 case 的 HTTP 狀態（例如 `not_found`）；`error` 和 `message` 相同。
 
 ### 檔案
 
 | 檔案 | 寫入者 | 內容 |
 | --- | --- | --- |
-| `~/.agentapi/config.yaml` | `agentapi hub join` | hub 的 webhook、主機的金鑰（`webhook-secret`）和名稱（`hub-machine`），以及 `allow-update`，每個 `agentapi server` 和 launcher 都會讀取 |
+| `~/.agentapi/config.yaml` | `agentapi hub join` | hub 的 webhook、主機的金鑰（`webhook-secret`）和名稱（`hub-machine`），以及 `allow-update`，每個 `agentapi server` 和用量回報程式都會讀取 |
 | `~/.agentapi/instances/` | `agentapi server` | 這台主機上執行中的實例，供 `join` 和 `agentapi list` 使用 |
-| `~/.agentapi/hub/hub.db` | `agentapi hub serve` | hub 的 SQLite 資料庫（0600，hub 執行時旁邊會有 `hub.db-wal`；`--state <name>.json` 則是 `<name>.db`）：hub 記得的實例、它們的群組和釘選、各自最近一次變動的時間、最近 7 天各自工作的區段、hub 最後一次讀到各自摘要的網址，以及手動加入的實例的 token；[我的最愛](#我的最愛)；[用量紀錄](#趨勢)：每個 scope 依供應商和模型分開的花費和每個實例的工作時間，一年又一天內逐小時（UTC）、兩年內逐 UTC 日期，含 6.2 之前的 hub 記錄的[活動](#活動)；年度回顧用的派工數字；訂閱帳號的[用量上限](#用量上限)，含電子郵件地址和 30 天的取樣；[使用情形](#使用情形)依 UTC 日期保留 90 天的計數，以及是否開啟；簽章仍有效的事件的 delivery ID；[issue 派工](#issues)的主機（含 launcher 的 token）和 job；GitHub App 與它的私鑰；[模型供應商](#模型供應商)和它們的金鑰；[主機](#主機)的金鑰和加入碼的雜湊；[推播](#推播)金鑰（VAPID）和裝置；[向組織回報](#向組織回報)的位址和連結裡的金鑰；以及 OpenRouter 價格的副本 |
+| `~/.agentapi/hub/hub.db` | `agentapi hub serve` | hub 的 SQLite 資料庫（0600，hub 執行時旁邊會有 `hub.db-wal`；`--state <name>.json` 則是 `<name>.db`）：hub 記得的實例、它們的群組和釘選、各自最近一次變動的時間、最近 7 天各自工作的區段、hub 最後一次讀到各自摘要的網址，以及手動加入的實例的 token；[我的最愛](#我的最愛)；[用量紀錄](#趨勢)：每個 scope 依供應商和模型分開的花費和每個實例的工作時間，一年又一天內逐小時（UTC）、兩年內逐 UTC 日期，含 6.2 之前的 hub 記錄的[活動](#活動)；訂閱帳號的[用量上限](#用量上限)，含電子郵件地址和 30 天的取樣；[使用情形](#使用情形)依 UTC 日期保留 90 天的計數，以及是否開啟；簽章仍有效的事件的 delivery ID；[GitHub App](#github-設定) 與它的私鑰；[模型供應商](#模型供應商)和它們的金鑰；[主機](#主機)的金鑰和加入碼的雜湊；[推播](#推播)金鑰（VAPID）和裝置；[向組織回報](#向組織回報)的位址和連結裡的金鑰；以及 OpenRouter 價格的副本 |
 | `~/.agentapi/hub/backups/` | `agentapi hub serve` | hub 資料庫的快照 `hub-<UTC 時間>.db`，以及 schema 遷移前的副本 `hub-<UTC 時間>-before-v<N>.db`（0600，目錄 0700），含有相同的機密（見[儲存、備份與降版](#儲存備份與降版)） |
 | `~/.agentapi/hub-providers.json` | `agentapi server` | 每台主機上、設定檔旁邊：hub 上次回應的供應商，以主機的金鑰加密；下次啟動時在 hub 回應前先拿來用 |
 | `~/.agentapi/hub-logins.json` | `agentapi server` | 每台主機上、設定檔旁邊：hub 上次給它的[登入憑證](#登入憑證)，以主機的金鑰加密 |
@@ -1758,8 +1670,8 @@ case 的 HTTP 狀態（例如 `not_found`）；`error` 和 `message` 相同。
 
 hub 把它知道的一切保存在 `--state` 旁的一個資料庫，以 `--state` 命名：預設的 `instances.json` 是
 `hub.db`，`<name>.json`（或不以 `.json` 結尾的 `--state`）是 `<name>.db`。每個變動會立刻反映在記憶體，並在一秒內寫進
-資料庫，和一起發生的變動放在同一個 transaction：派工的一輪和它加到年度回顧裡的數字要嘛都保留、要嘛都遺失，
-所以當機也不會把一輪算兩次。hub 停止時會寫入還沒寫的部分。同一時間只有一個 hub 能開啟同一個資料庫；
+資料庫，和一起發生的變動放在同一個 transaction：事件的 ID 和它造成的變動要嘛都保留、要嘛都遺失，
+所以當機也不會把一個事件算兩次。hub 停止時會寫入還沒寫的部分。同一時間只有一個 hub 能開啟同一個資料庫；
 `--state` 相同的第二個 hub 無法啟動。`--state` 不同的 hub 可以放在同一個目錄，各用各的資料庫
 （`--state hub.json` 會和預設的 hub 共用 `hub.db`，所以別在它旁邊用這個名稱）。較新的 hub 的資料庫會讓較舊的 hub 停下，以免不認得那些資料表的 hub 寫入它。
 
@@ -1796,9 +1708,9 @@ systemctl --user start agentapi-hub
 
 **降版**：停掉 hub，再用舊版的程式在同一個資料庫上啟動，前提是那個程式認得資料庫的 schema：較新的 hub 的
 資料庫會讓較舊的 hub 停下。5.17 到 6.0 的 hub 共用同一個 schema。Tendyard 6.1 為[用量上限](#用量上限)新增了
-資料表，所以 6.1 之前的 hub 會拒絕它的資料庫；6.2 把[活動](#活動)併進用量紀錄，又為 launcher 的數字和
+資料表，所以 6.1 之前的 hub 會拒絕它的資料庫；6.2 把[活動](#活動)併進用量紀錄，又為用量回報程式的數字和
 協定漂移新增了資料表，所以 6.2 之前的 hub 會拒絕 6.2 的資料庫；6.5 為 [使用情形](#使用情形) 新增了
-資料表（schema 7），6.5 之前的 hub 會拒絕；6.6 新增了[任務卡片](#任務)（schema 8），6.6 之前的 hub 會拒絕；6.9 又記下任務是不是你交辦的和它的各輪（schema 9），6.9 之前的 hub 會拒絕：要回到舊版，請[還原](#儲存備份與降版)升級時留下的副本
+資料表（schema 7），6.5 之前的 hub 會拒絕；6.6 新增了[任務卡片](#任務)（schema 8），6.6 之前的 hub 會拒絕；6.9 又記下任務是不是你交辦的和它的各輪（schema 9），6.9 之前的 hub 會拒絕；7.0 移除了 issue 派工的資料表（schema 10），7.0 之前的 hub 會拒絕。要回到其中某一版之前，請[還原](#儲存備份與降版)升級時留下的副本
 （`hub-<UTC time>-before-v<N>.db`），之後的變動會遺失。
 
 <a id="限制"></a>
@@ -1812,9 +1724,7 @@ systemctl --user start agentapi-hub
   不算。一個 hub 也不知道另一個 hub 算了多少。
 - [活動](#活動)從 hub 執行有這項功能的版本那天，或用量紀錄從 agent 紀錄檔讀到的第一天開始。hub 沒聽到的
   小時，會在 agent 再次回報、而它的紀錄檔還留著時，以整天的形式從紀錄檔補回來；那些小時 hub 自己的工作
-  時間仍然不會計入。派工的數字從 hub 執行有這項功能的版本那天開始，而且沒合併就關閉的 pull request 也算成
-  已合併。
+  時間仍然不會計入。
 - 實例清單會監看手動啟動的實例、開啟它們的聊天介面，也能在主機允許時更新，但不能啟動或停止它們。
-  Issues 頁則透過各主機的 launcher 啟動或停止 issue job。
 - [推播](#推播)需要以 https 開啟 hub 的頁面，hub 也要連得到網際網路；iPhone 只有把 hub 加到主畫面
   才收得到。每個實例只有一個 webhook，而 hub 已經用掉了。

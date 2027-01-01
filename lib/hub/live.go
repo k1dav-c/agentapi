@@ -133,7 +133,6 @@ func (h *Hub) newLiveTopics() liveTopics {
 		t.hourly = true
 	}
 	h.limits.Notify(limits.changed)
-	h.activity.Notify(activity.changed)
 	// The Activity card and the year in review read the usage history.
 	h.usage.Notify(func() { usage.changed(); activity.changed() })
 

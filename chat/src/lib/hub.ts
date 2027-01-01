@@ -150,9 +150,6 @@ export type HubDriftEntry = Omit<HubWire["FleetDriftEntry"], "kind"> & {kind: st
 // HubBackup is how the snapshots of the hub's database go.
 export type HubBackup = HubWire["BackupStatus"];
 
-// DispatchBoard is the issue dispatch's machines and jobs.
-export type DispatchBoard = {jobs: HubWire["DispatchJob"][]; hosts: HubWire["DispatchHost"][]};
-
 // objectsWith are the items of value that are objects with a string field
 // key that isn't empty.
 export function objectsWith<T>(value: unknown, key: string): T[] {
@@ -198,10 +195,6 @@ const hubEventParsers = {
     const favorites = parseFavorites(body.favorites);
     return favorites ? {favorites} : undefined;
   },
-  // The issue dispatch's machines and jobs, whole, on every change.
-  dispatch: (body: Fields<HubWire["DispatchBoard"]>): {board: DispatchBoard} => ({
-    board: {jobs: objectsWith(body.jobs, "key"), hosts: objectsWith(body.hosts, "hostname")},
-  }),
   // How the snapshots of the hub's database go, after each one (a hub that
   // takes none sends none).
   backup: (body: Fields<HubBackup>): {backup: HubBackup} => ({
@@ -238,7 +231,7 @@ export type HubEventOf<N extends HubEventName> = N extends HubEventName ? {type:
 export type HubEvent = HubEventOf<HubEventName>;
 
 // HubTopic is what of the pages' cards a hub's event says changed: the
-// accounts' limits, the usage history and the launchers' figures, the
+// accounts' limits, the usage history and the reporters' figures, the
 // activity, the insights, or the task cards. The cards, and the Tasks page,
 // read it again (useLiveRefresh).
 export const hubTopics = ["limits", "usage", "activity", "insights", "tasks"] as const satisfies readonly HubEventName[];

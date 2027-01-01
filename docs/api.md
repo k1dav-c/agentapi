@@ -288,10 +288,9 @@ one to open it in the chat. On a phone the list and the chat take turns.
   [model providers](hub.md#model-providers) every machine's sessions can switch to, with their
   models' prices from OpenRouter, and
   connect the hub's [GitHub App](hub.md#github-settings).
-- ◎ (or `i`) opens [Issues](hub.md#issues), the issue dispatch: the open issues of your
-  repositories by stage, the machines whose launchers report (an offline one can be forgotten
-  there), and each job's agent, pull request and cost. Machines take issues with
-  [`agentapi host`](cli.md#agentapi-host).
+- ◎ (or `i`) opens [Issues](hub.md#issues): the open GitHub issues of the repositories the hub's App
+  is installed on. Hand one to an agent through the Inbox's box, or comment on it. It needs no more than
+  the GitHub App.
 - The hub opens an instance through itself (`/i/<id>/...`), sending the instance's API token
   (`--instance-token`, or the one given when it was added) in place of your credentials. The
   browser never holds the instances' tokens or reaches them itself, so no instance needs CORS for

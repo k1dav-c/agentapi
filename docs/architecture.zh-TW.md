@@ -2,13 +2,13 @@
 
 [English](architecture.md) | 繁體中文
 
-Tendyard 用單一 Go 執行檔 `agentapi` 分別執行 agent、協調主機與啟動 issue job。
+Tendyard 用單一 Go 執行檔 `agentapi` 分別執行 agent、協調主機與回報主機的用量。
 實作上把程序控制、狀態與用戶端分開處理。
 
 - **執行：**Native adapter 驅動 Claude Code、Codex、Pi 與 Antigravity CLI，每個 `agentapi server` 執行一個 agent。
 - **狀態：**對話 emitter 保存用戶端讀取的狀態，搭配佇列與持久保存。
 - **存取：**HTTP API、事件串流與內建聊天介面透過共用控制提供狀態。
-- **協調：**hub 監看實例並派發 issue，主機上的 launcher 負責執行 job。
+- **協調：**hub 監看實例並把任務交給它們，用量回報程式計入主機上其他的工作階段。
 
 本指南說明各部分怎麼接在一起。每個套件自己的註解（`go doc ./lib/<pkg>`，寫在它的 `doc.go`）列出它的
 型別、檔案和鎖的規則；本指南只連到套件，不重複這些內容。功能與用法見 [README](../README.zh-TW.md)。
@@ -84,10 +84,10 @@ flowchart TB
 | 供應商與帳號 | [`lib/provider`](../lib/provider/)、[`lib/hublogin`](../lib/hublogin/)（hub 的登入 token）、[`lib/hubsync`](../lib/hubsync/)（兩者如何從 hub 取得）、[`lib/hubjoin`](../lib/hubjoin/)（主機的金鑰）、[`lib/providerproxy`](../lib/providerproxy/)、[`lib/providerlog`](../lib/providerlog/)、[`lib/accounts`](../lib/accounts/)、[`lib/agenthome`](../lib/agenthome/)、[`lib/procenv`](../lib/procenv/) |
 | 持久保存 | [`lib/statedb`](../lib/statedb/)（對話）、[`lib/hubdb`](../lib/hubdb/)（hub）、[`lib/writeretry`](../lib/writeretry/)、[`lib/atomicfile`](../lib/atomicfile/)、[`lib/filelock`](../lib/filelock/) |
 | 工作目錄 | [`lib/workspacefs`](../lib/workspacefs/)、[`lib/gitdraft`](../lib/gitdraft/)、[`lib/gitrepos`](../lib/gitrepos/)、[`lib/htmlpreview`](../lib/htmlpreview/)、[`lib/shellterm`](../lib/shellterm/) |
-| Webhook 與介面約定 | [`lib/webhook`](../lib/webhook/)、[`lib/instanceapi`](../lib/instanceapi/)（實例 ↔ hub）、[`lib/hostapi`](../lib/hostapi/)（launcher ↔ hub）、[`lib/handoff`](../lib/handoff/)、[`lib/insights`](../lib/insights/)（使用情形的事件清單和計數；leaf 套件） |
-| Hub | [`lib/hub`](../lib/hub/) 與 [`activity`](../lib/hub/activity/)、[`usage`](../lib/hub/usage/)、[`limits`](../lib/hub/limits/)、[`fleetdrift`](../lib/hub/fleetdrift/)、[`insights`](../lib/hub/insights/)、[`tasks`](../lib/hub/tasks/)、[`repos`](../lib/hub/repos/)、[`providers`](../lib/hub/providers/)、[`logins`](../lib/hub/logins/)、[`orgreport`](../lib/hub/orgreport/)、[`machinekeys`](../lib/hub/machinekeys/)，[`lib/dispatch`](../lib/dispatch/)、[`lib/github`](../lib/github/)、[`lib/webpush`](../lib/webpush/)、[`lib/jsonapi`](../lib/jsonapi/)、[`lib/sse`](../lib/sse/)、[`lib/netguard`](../lib/netguard/)、[`lib/netaddr`](../lib/netaddr/) |
+| Webhook 與介面約定 | [`lib/webhook`](../lib/webhook/)、[`lib/instanceapi`](../lib/instanceapi/)（實例 ↔ hub）、[`lib/hostapi`](../lib/hostapi/)（用量回報程式 → hub）、[`lib/handoff`](../lib/handoff/)、[`lib/insights`](../lib/insights/)（使用情形的事件清單和計數；leaf 套件） |
+| Hub | [`lib/hub`](../lib/hub/) 與 [`activity`](../lib/hub/activity/)、[`usage`](../lib/hub/usage/)、[`limits`](../lib/hub/limits/)、[`fleetdrift`](../lib/hub/fleetdrift/)、[`insights`](../lib/hub/insights/)、[`tasks`](../lib/hub/tasks/)、[`repos`](../lib/hub/repos/)、[`providers`](../lib/hub/providers/)、[`logins`](../lib/hub/logins/)、[`orgreport`](../lib/hub/orgreport/)、[`issues`](../lib/hub/issues/)、[`machinekeys`](../lib/hub/machinekeys/)，[`lib/github`](../lib/github/)、[`lib/webpush`](../lib/webpush/)、[`lib/jsonapi`](../lib/jsonapi/)、[`lib/sse`](../lib/sse/)、[`lib/netguard`](../lib/netguard/)、[`lib/netaddr`](../lib/netaddr/) |
 | 統計 | [`lib/orgstats`](../lib/orgstats/)（hub 向組織回報的內容）和 [`collector`](../lib/orgstats/collector/)（`agentapi stats serve`）、[`lib/signinlimit`](../lib/signinlimit/)（和 hub 共用的登入次數限制） |
-| Launcher | [`lib/host`](../lib/host/) |
+| 用量回報程式 | [`lib/host`](../lib/host/) |
 | 主機 | [`lib/userconfig`](../lib/userconfig/)、[`lib/registry`](../lib/registry/)、[`lib/selfupdate`](../lib/selfupdate/)、[`lib/logctx`](../lib/logctx/)、[`lib/util`](../lib/util/) |
 | 內部 | [`internal/version`](../internal/version/)、[`internal/protorecord`](../internal/protorecord/)（錄製的協定 fixture）、[`internal/docscheck`](../internal/docscheck/)、[`internal/changelog`](../internal/changelog/) |
 | 用戶端與測試 | [`chat/`](../chat/)（Next.js）、[`e2e/`](../e2e/) |
@@ -101,13 +101,13 @@ flowchart TB
 - `lib/statedb`、`lib/hubdb` 和 `lib/webhook` → `lib/writeretry`，它不 import 這個 repo 的任何套件。
 - `lib/httpapi`、`lib/hub` 和 `lib/hub/insights` → `lib/insights` → `lib/util`：頁面、實例和 hub 共用同一份使用情形的事件清單。
 - `cmd/hub`、`lib/hub` → `lib/instanceapi`、`lib/httpmw`：hub 不會連伺服器一起建置。
-- `lib/hub` → `lib/dispatch` → `lib/hostapi`、`lib/github`、`lib/jsonapi`：hub 不會連 launcher
-  一起建置。
+- `lib/hub` → `lib/hub/issues` → `lib/github`、`lib/jsonapi`，以及 `lib/hub` → `lib/hostapi`：hub 不會連
+  用量回報程式一起建置。
 - `cmd/stats` → `lib/orgstats/collector` → `lib/orgstats` → `lib/insights`，以及 `lib/hub/orgreport` →
   `lib/orgstats`：收集服務和 hub 只共用回報的格式。
 - `cmd/mcp` → `lib/hubmcp` → `lib/instanceapi`：hub 的用戶端，不 import hub 也不 import 伺服器。
 - `cmd/host` → `lib/host` → `lib/hostapi`、`lib/instanceapi`、`lib/jsonapi`，以及為了主機用量的
-  `lib/sessions` 和 `lib/accounts`：launcher 不會連伺服器或 hub 一起建置。
+  `lib/sessions` 和 `lib/accounts`：用量回報程式不會連伺服器或 hub 一起建置。
 
 <a id="啟動與關閉"></a>
 
@@ -428,8 +428,8 @@ agent 的每一次替換，不論是誰發起的，也看得到更新模組登�
   `<checksum>/<name>`。每小時，以及對話清空之後，伺服器移除對話中沒有任何地方參照、且超過 7 天的上傳。
 
 hub 把狀態存在 `--state` 旁的一個 SQLite 資料庫，依它命名（預設的 `instances.json` 對應 `hub.db`），
-透過 [`lib/hubdb`](../lib/hubdb/) 存取。hub 的每個部分（實例、工作區段、用量紀錄、派工數字、用量上限、協定漂移、webhook 傳送 ID、設定、
-推播、供應商、派工）把狀態放在記憶體並標記變更。一個背景寫入器在一秒內把所有標記的部分寫進同一個交易，
+透過 [`lib/hubdb`](../lib/hubdb/) 存取。hub 的每個部分（實例、工作區段、用量紀錄、用量上限、協定漂移、webhook 傳送 ID、設定、
+推播、供應商）把狀態放在記憶體並標記變更。一個背景寫入器在一秒內把所有標記的部分寫進同一個交易，
 一起做的變更會一起提交。必須先保存才能回應的變更（供應商、新的推播金鑰、GitHub App）會立即寫入。文件
 帶有版本；版本不同或解析失敗的文件會讓 hub 停止，快取除外。同一時間只有一個 hub 能開啟資料庫。還沒有
 資料庫的 hub，旁邊有 5.17 之前的 hub 留下的 JSON 檔時會拒絕啟動（[儲存、備份與降版](hub.zh-TW.md#儲存備份與降版)）。
@@ -445,13 +445,11 @@ API 把快照複製回去。實例的 `--state-db` 沒有備份：它只存一�
   都讀它。每個 scope 會從實例的 `GET /spend/history` 補一次 hub 自己記錄之前的日子，比一次回報列出的
   小時更長的空檔，也會用同一個端點帶 `from` 和 `before` 補上（`usage_scopes.heard` 和 `gaps`）。每一列都有
   `source`（`instance`、`backfill`、`gap`、`launcher`，或 `activity-import`：6.2 之前的 hub 的活動帳，
-  由 schema 5 併入，只計入用量紀錄本身在同一小時或同一個 UTC 日期沒有的部分），scope 也記下它的主機：主機的 launcher 會回報這台主機的每個 scope
+  由 schema 5 併入，只計入用量紀錄本身在同一小時或同一個 UTC 日期沒有的部分），scope 也記下它的主機：主機的用量回報程式（來源 `launcher`）會回報這台主機的每個 scope
   （`POST /api/usage/report`），雜湊和在該目錄執行的實例相同（`sessions.Store.SpendScope`），所以不論
-  誰回報，一個 scope 的一個小時只有一列。`usage_machines`（schema 4）記錄每台主機的 launcher 最後一次
+  誰回報，一個 scope 的一個小時只有一列。`usage_machines`（schema 4）記錄每台主機的用量回報程式最後一次
   回報的時間，`usage_machine_scopes`（schema 6）則在數字有效的期間（15 分鐘）保留它最新的每個 scope
   一天和一週的數字，重新啟動後仍在。
-- 年度回顧用的派工數字（`dispatch_counts`、`dispatch_jobs`）保留一年又一天內開始、開出 pull request 和
-  結束為 done 的每一輪，每輪只算一次。
 - 用量上限保留每個訂閱帳號最近一次由摘要回報的各個時段、使用它的實例，以及 30 天的取樣，每個時段每 10
   分鐘最多一筆。
 - 協定漂移（[`lib/hub/fleetdrift`](../lib/hub/fleetdrift/)）依實例和每次執行，保留各實例摘要回報的漂移
@@ -480,8 +478,9 @@ API 把快照複製回去。實例的 `--state-db` 沒有備份：它只存一�
   自己的檔案找出它們（[`lib/gitrepos`](../lib/gitrepos/)），不執行 git，也不保留任何東西。頁面的交辦輸入框在瀏覽器裡
   比對這些 repo（`chat/src/lib/hub-assign.ts`），並向 hub 查詢類似的任務（`lib/hub/tasks` 的 `Similar`）。
 
-launcher 把 job 存在 `~/.agentapi/jobs.json`，透過 `lib/atomicfile` 整份寫入；檔案損壞或版本不同時
-launcher 會停止。
+GitHub App（[`lib/hub/issues`](../lib/hub/issues/)）是一份文件，也是 Issues 頁在 hub 裡唯一保存的東西：issue 是頁面
+要求時才向 GitHub 讀取。Schema 10 移除了 7.0 之前的 hub 的 issue 派工（它的文件、`dispatch_counts` 和
+`dispatch_jobs`）。用量回報程式不在磁碟上保存任何東西。
 
 供應商帳本（[`lib/providerlog`](../lib/providerlog/)）是設定檔旁的 `provider-ledger.jsonl`，權限 0600，
 同一台主機上這個使用者的所有實例共用。每一行是
@@ -567,7 +566,7 @@ diff 和「變更」分頁（[`lib/gitdraft`](../lib/gitdraft/)）從不執行 r
   位址，用來防範 DNS rebinding），`--allowed-origins` 決定哪些來源可以從瀏覽器呼叫 API。其他來源的網頁
   送出會造成改動的請求時，除非那個來源列在清單上，否則一律拒絕；server 和 hub 都以同樣方式檢查 WebSocket
   升級請求。這些檢查在 [`lib/httpmw`](../lib/httpmw/)。
-- server、hub 和 launcher 給用戶端 10 秒送完請求標頭，閒置 2 分鐘的 keep-alive 連線會關閉。hub 以
+- server 和 hub 給用戶端 10 秒送完請求標頭，閒置 2 分鐘的 keep-alive 連線會關閉。hub 以
   主機金鑰簽章、不需要 session 的路由也只給 10 秒送完 body。
 - 上傳的檔案存放在私有目錄，只回傳圖片。工作目錄和暫存目錄以外的檔案無法開啟。
 - webhook 會把設定要送的事件（包括對話）送到它的網址，而 `PUT /webhook` 可以修改網址；它的 HMAC
@@ -578,19 +577,18 @@ diff 和「變更」分頁（[`lib/gitdraft`](../lib/gitdraft/)）從不執行 r
   [規格](specs/machine-credentials.md)），金鑰由 `agentapi hub join --code` 以加入碼取得，`rotate` 更換
   （[`lib/hubjoin`](../lib/hubjoin/)）。hub 的頁面可以透過主機上的一個實例，讓還在用共用 secret 的主機換成自己的金鑰：
   實例提供公鑰（`POST /hub/key/offer`），hub 的加入碼只對這把公鑰有效。
-  hub 只用請求所聲稱主機的金鑰檢查事件、供應商同步和 token 請求，拒絕已撤銷的主機，並在
+  hub 只用請求所聲稱主機的金鑰檢查事件、供應商同步和用量回報，拒絕已撤銷的主機，並在
   `--refuse-shared-secret` 之前接受沒有金鑰的主機用共用的 `--secret`。hub 把金鑰（HMAC 需要原值）存在
-  資料庫，加入碼則只存雜湊。hub 收過的事件、token 請求、用量回報和更換金鑰的請求也記在資料庫，直到簽章失效，
-  重送的一律拒絕。job 的 GitHub token 和供應商同步的回應一樣用這把金鑰加密，前提是 launcher 有送 nonce
-  （6.11 以上）。
+  資料庫，加入碼則只存雜湊。hub 收過的事件、用量回報和更換金鑰的請求也記在資料庫，直到簽章失效，
+  重送的一律拒絕。
 - hub 持有實例的 API token，只會送到有簽章的事件（timestamp 和 body 的 HMAC，不超過 10 分鐘，
   每次傳送只處理一次）或已登入者加入的實例網址。代理只轉送到已連上的實例。事件只能搬動 hub 確定網址已
   失效、而且屬於簽章主機的實例。一台主機的金鑰仍然可以把這台主機的新實例 ID 指向自己的位址，拿到
-  `--instance-token`。job 的 Tendyard 改用它的 launcher 的 token，只會送給
-  位在那個 job 所在主機位址上的實例。
-- 派工只採計 job 目前這次執行送來的 `task.*` 事件，而且 hub 要在那次執行所在主機的位址上讀到它。hub 只
-  呼叫 http 或 https、不含帳密的實例、launcher 和推播服務網址，絕不連 link-local 或未指定位址，loopback
-  只在設了 `--allow-loopback-instances` 或 `--allow-loopback-launchers` 時才允許。網址檢查一次，名稱解析
+  `--instance-token`。
+- hub 的 GitHub App（[`lib/hub/issues`](../lib/hub/issues/)）有 `issues: write` 和 `metadata: read`，不論 7.0 之前註冊的
+  App 拿到多少權限，每個 token 都只要求這兩項。私鑰和 token 留在 hub，hub 也只寫入已登入使用者送出的 issue 和留言。
+- hub 只呼叫 http 或 https、不含帳密的實例和推播服務網址，絕不連 link-local 或未指定位址，loopback
+  只在設了 `--allow-loopback-instances` 時才允許。網址檢查一次，名稱解析
   後每次連線再檢查一次，client 也不跟隨重新導向（[`lib/netguard`](../lib/netguard/)）。推播 endpoint
   必須屬於瀏覽器的推播服務或 `--push-service-hosts`。
 - 瀏覽器以 hub token 登入，換取 HttpOnly、SameSite=Lax 的 cookie，以 token 和 session 的 epoch 簽章，

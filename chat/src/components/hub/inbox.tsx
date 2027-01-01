@@ -20,6 +20,7 @@ import {cn} from "@/lib/utils";
 import {AgentMeta} from "./agent-meta";
 import {useHubTime} from "./clock";
 import {useLiveRefresh} from "./live";
+import {cardGrid} from "./page-frame";
 import {RedoForm} from "./redo-form";
 import {Creature} from "./creature";
 import {TaskGlyph} from "./tasks/task-row";
@@ -58,7 +59,7 @@ export function Inbox({root, instances, hubVersion, tasks, onOpen}: InboxProps) 
         <InboxSection title="Finished since you looked" count={finished.length}>
           <FinishedItems root={root} instances={shown} hubVersion={hubVersion} tasks={tasks} onOpen={onOpen} />
           {finished.length > shown.length && (
-            <Button variant="outline" size="sm" className="justify-self-start" onClick={() => setAll(true)}>
+            <Button variant="outline" size="sm" className="col-span-full justify-self-start" onClick={() => setAll(true)}>
               Show {finished.length - shown.length} more
             </Button>
           )}
@@ -75,7 +76,7 @@ function InboxSection({title, count, children}: {title: string; count: number; c
         {title}
         <span className="text-muted-foreground/60 tabular-nums">{count}</span>
       </h3>
-      <div className="mt-3 grid gap-3">{children}</div>
+      <div className={cn("mt-3", cardGrid)}>{children}</div>
     </section>
   );
 }

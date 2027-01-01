@@ -2,12 +2,11 @@
 
 [English](README.md) | 繁體中文
 
-Tendyard 讓開發者在自己的主機上執行 Claude Code、Codex、Pi 與 Antigravity CLI，管理從 issue 到完成 review 的
-pull request。處理單一 agent 可用聊天介面；跨筆電、工作區與伺服器工作則使用 hub。
+Tendyard 讓開發者在自己的主機上執行 Claude Code、Codex、Pi 與 Antigravity CLI，管理從交辦任務到檢查成果的
+整個過程。處理單一 agent 可用聊天介面；跨筆電、工作區與伺服器工作則使用 hub。
 
-- **跨主機派工。** 在 hub 的 [Issues 頁](docs/hub.zh-TW.md#issues)指派 GitHub issue。launcher 會在
-  issue 分支的 worktree 裡啟動 agent；GitHub workflow 把 review 意見送回同一個 agent，PR 關閉時停止 job。
-  hub 會顯示進度、花費與 provider 的健康狀態。
+- **在一個頁面看所有主機。** [hub](docs/hub.zh-TW.md) 列出每台主機上的 agent，需要你處理的排在最前面。
+  你可以在收件匣回覆請求、把任務交給閒置的 agent，也看得到花費、用量上限與 provider 的健康狀態。
 - **與 agent 協作。** 在桌機或手機上的內建聊天介面閱讀回覆與工具結果、檢查 diff、回覆請求。支援的 agent 有
   [Claude Code](https://github.com/anthropics/claude-code)、[Codex](https://github.com/openai/codex)、
   [Pi](https://pi.dev/) 與 [Antigravity CLI](https://github.com/google-antigravity/antigravity-cli)（`agy`）。
@@ -16,14 +15,14 @@ pull request。處理單一 agent 可用聊天介面；跨筆電、工作區與�
   控制與監看同一份工作。
 
 Tendyard 是產品名稱，目前以 `agentapi` 執行檔提供：`agentapi server` 執行一個 agent，
-`agentapi hub serve` 提供集中管理的工作介面，`agentapi host` 則是各主機上的 launcher。
+`agentapi hub serve` 提供集中管理的工作介面，`agentapi host` 則是主機上選用的用量回報程式。
 現有設定使用 `~/.agentapi/`，下方的 API 與 repo 連結沿用目前名稱。聊天介面、hub 與 hub 在 GitHub
 上留的內容都顯示 Tendyard；舊版發行、命令列的說明與訊息，以及 API 的說明仍沿用 AgentAPI。
 
 [![Tendyard 90 秒功能導覽：hub、Issues、聊天介面、手機、佇列與 API](docs/videos/tendyard-overview.zh-TW.png)](docs/videos/tendyard-overview.zh-TW.mp4)
 
-[功能導覽影片](docs/videos/tendyard-overview.zh-TW.mp4)（1 分 33 秒，另有[英文字幕版](docs/videos/tendyard-overview.mp4)）
-使用 Tendyard v5.7.0，截圖使用 v5.24.0，兩者都搭配內建的 `native-demo` agent；回覆、工具結果、模型和用量都是模擬的。
+[功能導覽影片](docs/videos/tendyard-overview.zh-TW.mp4)（1 分 28 秒，另有[英文字幕版](docs/videos/tendyard-overview.mp4)）
+和截圖都使用 Tendyard v7.0.0，搭配內建的 `native-demo` agent；回覆、工具結果、模型和用量都是模擬的。
 功能與動畫見[聊天介面導覽](docs/chat-ui.zh-TW.md)，重新擷取的方法見[截圖說明](docs/screenshots/README.md)。
 
 請部署在你信任的環境中：存取權限以 token 管理，沒有個別使用者或角色。
@@ -49,20 +48,20 @@ Tendyard 在 [`k1dav-c/agentapi`](https://github.com/k1dav-c/agentapi) 開發；
 
 ## 目錄
 
-- [四項能力串起 agent 從接案到 review 的工作](#功能總覽)
+- [四項能力涵蓋 agent 從任務到 review 的工作](#功能總覽)
 - [先啟動一個 agent，再按需要連接其他主機](#快速開始)
 - [目前版本透過原生協定執行 Claude Code、Codex、Pi 與 Antigravity CLI](#agent)
 - [依照要完成的工作選擇指南](#文件)
 - [單一執行檔把 agent 協定接到 API 與聊天介面](#架構)
 - [後端與聊天介面一起建置及測試](#開發)
 - [穩定性修正涵蓋長工作階段與執行中斷](#執行穩定性)
-- [下一步優先改善上手、恢復與追蹤](#開發藍圖)與[開發者應能掌握從 issue 到完成 review 的 PR](#長期願景)
+- [下一步優先改善上手、恢復與追蹤](#開發藍圖)與[開發者應能掌握從任務到 review 的過程](#長期願景)
 
 <a id="功能總覽"></a>
 
-## 四項能力串起 agent 從接案到 review 的工作
+## 四項能力涵蓋 agent 從任務到 review 的工作
 
-**hub 跨主機派工並監看工作**
+**hub 跨主機監看工作**
 
 - [hub](docs/api.zh-TW.md#執行-hub) 集中列出各主機的實例，優先顯示需要你處理的事，並在桌面或手機
   開啟聊天介面。每台主機以 `agentapi hub join` [加入一次](docs/api.zh-TW.md#加入-hub)，
@@ -72,9 +71,10 @@ Tendyard 在 [`k1dav-c/agentapi`](https://github.com/k1dav-c/agentapi) 開發；
   你允許後，agent 可以透過 MCP [查詢這些卡片](docs/hub.zh-TW.md#讓-agent-查詢任務)。
 - hub 的[收件匣](docs/hub.zh-TW.md#收件匣)集中所有主機的核准、提問和已完成的任務，可以就地處理；輸入框可以把
   [新任務交給](docs/hub.zh-TW.md#交辦任務)閒置、而且有你提到的專案或 git repo 的 agent。
-- [Issue 派工](docs/hub.zh-TW.md#issues)透過 hub 的 GitHub App 列出 open issue，交給 Claude Code、
-  Codex、Pi 或 Antigravity CLI。[Launcher](docs/cli.zh-TW.md#agentapi-host) 建立 worktree 並啟動 agent；agent 推送分支與
-  開 PR，review 回到同一個 agent，hub 追蹤各 job 的 run。
+- [Issues 頁](docs/hub.zh-TW.md#issues)列出你連接的 repo 裡還開著的 GitHub issue。你可以用同一個輸入框把
+  issue 交給 agent，也可以從 hub 留言，需要時帶入 agent 的回覆。
+- 選用的[用量回報程式](docs/cli.zh-TW.md#agentapi-host)會計入主機在 Tendyard 之外執行的工作階段，讓 hub 的花費和
+  趨勢涵蓋整台主機。
 - 組織可以[了解大家怎麼使用 Tendyard](docs/stats.zh-TW.md)：只收數字，而且只來自在自己的 hub 開啟回報的人。
 - 透過比對 checksum 的[更新](docs/cli.zh-TW.md#agentapi-update)與[原地重新啟動](docs/cli.zh-TW.md#agentapi-restart)
   維護實例。允許更新的主機也能[透過 API 更新](docs/api.zh-TW.md#透過-api-更新)，包括由 hub 發起，
@@ -151,7 +151,7 @@ agentapi --help
 ```
 
 這行 `export` 只對目前的 shell 生效；之後的工作階段也要使用，請把 `~/.local/bin` 加進 shell 的 `PATH`。
-上游 `coder/agentapi` 的執行檔不包含此 fork 的 hub、issue 派工與 native agent 功能。
+上游 `coder/agentapi` 的執行檔不包含此 fork 的 hub 與 native agent 功能。
 在 macOS 上，如果系統提示無法驗證執行檔，請到 `System Settings → Privacy & Security`，
 點選 **Open Anyway** 後再執行。
 
@@ -175,26 +175,20 @@ agentapi server --bind 127.0.0.1 -- claude
 再次啟動時接續；在 `--` 前加上 `--state-db off` 可以關閉。
 詳見[持久保存的工作階段](docs/agents.zh-TW.md#持久保存的工作階段)。
 
-<a id="把一個-issue-做成-pull-request"></a>
+<a id="連接你的主機"></a>
 
-### hub 與 launcher 把 issue 推進到 pull request
+### hub 把每台主機的 agent 集中在一個頁面
 
-你需要一個瀏覽器與各台 agent 主機都連得到的 hub、各主機上的 launcher，以及用來列出 repo issue 的
-GitHub App。若要把 GitHub review 傳回 agent，並在 PR 關閉時停止 job，還要在連得到 hub 的
-self-hosted GitHub Actions runner 上設好派工 workflow。[架設 Tendyard](docs/setup.zh-TW.md)
-依序說明全部步驟，每一步後面都附上檢查方式。
+你需要一個瀏覽器與各台 agent 主機都連得到的 hub。[架設 Tendyard](docs/setup.zh-TW.md)依序說明全部步驟，
+每一步後面都附上檢查方式。
 
-1. 在一台會持續開機的主機上[架設 hub](docs/hub.zh-TW.md#架設)，再讓各台 agent 主機加入。
-   請使用這些主機連得到的位址；上方單一 agent 範例中的 loopback 位址只供本機使用。
-2. 依[issue 派工架設說明](examples/issue-dispatch/README.md)（繁體中文）安裝 launcher、
-   連接 GitHub App，並設定 runner 與 workflow。
-3. 在 hub 開啟 **Issues**，選擇 repo，在一個 issue 上按 **Assign**，挑選 agent 與主機。
-   issue 應從 **Starting** 進入工作中；如果失敗，開啟詳細資訊查看原因。
-4. 開啟 agent 的聊天介面追蹤工作或回覆請求。agent 開好 PR 後，到 GitHub review。
-   設好 workflow 後，review 意見會回到該 agent；merge 或關閉 PR 就會停止 job。
-   issue 詳細資訊會列出各次 run 與花費。
-
-看板與操作方式見 [Issues](docs/hub.zh-TW.md#issues)。
+1. 在一台會持續開機的主機上[架設 hub](docs/hub.zh-TW.md#架設)。請使用其他主機連得到的位址；
+   上方單一 agent 範例中的 loopback 位址只供本機使用。
+2. 在每台主機上，用 hub 頁面給的加入碼執行 `agentapi hub join`。它的實例會立即出現在 hub 的清單。
+3. 在[收件匣](docs/hub.zh-TW.md#交辦任務)輸入任務並選一個閒置的 agent，或從清單開啟 agent 的聊天介面。
+   [任務頁](docs/hub.zh-TW.md#任務)會保留你交辦的內容和結果。
+4. 要從 GitHub issue 開始工作，就[連接 hub 的 GitHub App](docs/setup.zh-TW.md#github-app)。
+   [Issues 頁](docs/hub.zh-TW.md#issues)會列出 issue，讓你交給 agent 或留言。
 
 <a id="使用-http-api"></a>
 
@@ -242,8 +236,8 @@ agentapi server -- agy --sandbox
 
 ## 依照要完成的工作選擇指南
 
-- [架設 Tendyard](docs/setup.zh-TW.md)：從空白主機到派出 issue：hub、工作主機與 launcher、GitHub App、
-  runner 與 workflow，每一步都附上檢查方式。
+- [架設 Tendyard](docs/setup.zh-TW.md)：從空白主機到工作主機都加入的 hub，以及選用的用量回報程式與
+  GitHub issue，每一步都附上檢查方式。
 - [聊天介面](docs/chat-ui.zh-TW.md)：`/chat` 的聊天介面，桌面與手機都適用：任務、輸入框、決策卡片、
   檔案檢視器與筆記、Explorer 和終端機。
 - [Agent 與 native transport](docs/agents.zh-TW.md)：登入、請求、steer 與佇列、設定、用量限制與帳號、終端機、
@@ -254,7 +248,7 @@ agentapi server -- agy --sandbox
 - [安全性](docs/security.zh-TW.md)：API token、監聽位址、允許的主機與來源，以及 API 用戶端能做什麼。
 - [CLI 參考](docs/cli.zh-TW.md)：`agentapi server`、`update`、`restart`、`list`、`account`、`hub`、`host`、`stats`，
   以及資源用量。
-- [Hub](docs/hub.zh-TW.md)：在一個頁面監看多個實例，並把 GitHub issue 交給 agent。
+- [Hub](docs/hub.zh-TW.md)：在一個頁面監看多個實例，包含收件匣、任務、用量與 GitHub issue。
 - [組織的使用統計](docs/stats.zh-TW.md)：收集服務、加入人員，以及 hub 回報的內容。
 - [架構](docs/architecture.zh-TW.md)：套件、資料流、持久保存與安全模型。
 
@@ -300,20 +294,20 @@ agent 就能開發介面。CI 怎麼測試和發布一個 commit，見 [MAINTAIN
 
 後續開發應讓你更容易在自己的主機上完成並監督開發任務，優先處理：
 
-- 縮短從安裝 Tendyard 到完成第一個 issue 與 pull request 的架設流程。
+- 縮短從安裝 Tendyard 到完成第一個任務的架設流程。
 - 讓長時間執行的 job 在 agent 失敗、碰到用量限制或主機重新啟動後能恢復，
   需要介入時清楚說明原因。
-- 讓 hub 更容易追溯一個 issue 的各次 run、review 意見與花費。
+- 讓 hub 更容易追溯一個任務的各輪工作、review 意見與花費。
 
 MCP、Agent2Agent 等協定整合應服務這些工作流程。
 [HTTP API](docs/api.zh-TW.md) 會繼續提供給其他介面與整合工具使用。
 
 <a id="長期願景"></a>
 
-## 開發者應能掌握從 issue 到完成 review 的 PR
+## 開發者應能掌握從任務到 review 的過程
 
-Tendyard 要讓開發者把工作交給自己主機上的 coding agent，從 issue 到經過 review 的 pull request，
-都能掌握進度並介入。聊天介面、hub 與 launcher 負責這段過程中的對話、派工、人工決策和工作恢復。
+Tendyard 要讓開發者把工作交給自己主機上的 coding agent，直到看過成果為止，都能掌握進度並介入。
+聊天介面與 hub 負責這段過程中的對話、人工決策和工作恢復。
 
 官方 agent SDK 或共同協定可以簡化 adapter。Tendyard 的角色是管理跨 agent、跨主機的工作，
 讓工作狀態、成果與花費都能從內建介面和 API 取得。

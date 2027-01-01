@@ -17,8 +17,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/coder/agentapi/lib/dispatch"
-	"github.com/coder/agentapi/lib/hostapi"
 	"github.com/coder/agentapi/lib/hublogin"
 	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/provider"
@@ -144,14 +142,11 @@ func TestBadSignaturesLogOnceAMinute(t *testing.T) {
 func TestSignedBodyReadTimeout(t *testing.T) {
 	defer func(d time.Duration) { bodyReadTimeout = d }(bodyReadTimeout)
 	bodyReadTimeout = 200 * time.Millisecond
-	d, err := dispatch.New(dispatch.Config{Secret: "s"})
-	require.NoError(t, err)
-	t.Cleanup(d.Close)
-	h, err := New(Config{Token: "t", Secret: "s", Dispatch: d})
+	h, err := New(Config{Token: "t", Secret: "s"})
 	require.NoError(t, err)
 	srv := httptest.NewServer(h.Handler())
 	defer srv.Close()
-	for _, path := range []string{"/hooks", provider.SyncPath, hublogin.SyncPath, hostapi.HubTokenPath} {
+	for _, path := range []string{"/hooks", provider.SyncPath, hublogin.SyncPath} {
 		conn, err := net.Dial("tcp", srv.Listener.Addr().String())
 		require.NoError(t, err)
 		_, err = conn.Write([]byte("POST " + path + " HTTP/1.1\r\nHost: hub\r\nContent-Length: 100\r\n\r\n{"))
@@ -236,21 +231,16 @@ func TestMoveNeedsADeadURL(t *testing.T) {
 	}
 }
 
-// What the hub read of an instance goes to the dispatch: its spend hours,
-// its run, and the spans of work it saw that ended.
-func TestSighting(t *testing.T) {
-	start := time.Date(2026, 11, 14, 8, 0, 0, 0, time.UTC)
-	spend := &instanceapi.SummarySpend{Scope: "s", Hours: []instanceapi.SummaryHour{{Hour: start, USD: 1}}}
-	i := Instance{work: workLog{spans: []workSpan{{start: start, end: start.Add(time.Minute)}}, since: start.Add(time.Hour)}}
-	i.ID = "a~acme~widget~1"
-	i.Summary = &instanceapi.SummaryBody{Spend: spend}
-	i.Summary.Instance.ServerID = "server-1"
-	seen := sighting(i, "http://192.0.2.1:4100")
-	assert.Equal(t, dispatch.Sighting{
-		InstanceID: "a~acme~widget~1", ServerID: "server-1", URL: "http://192.0.2.1:4100", Spend: spend,
-		Work: []dispatch.WorkSpan{{Start: start, End: start.Add(time.Minute)}},
-	}, seen)
-	// A summary without hours (before 4.2) has no spend to give.
-	i.Summary.Spend = &instanceapi.SummarySpend{Scope: "s"}
-	assert.Nil(t, sighting(i, "u").Spend)
+// The launcher of a machine before 7.0 still sends its host.* events: the
+// hub takes them, so it doesn't send them again, and adds no instance.
+func TestOldLauncherEvents(t *testing.T) {
+	h, err := New(Config{Token: "t", Secret: "s"})
+	require.NoError(t, err)
+	body := []byte(`{"id": "h-1", "type": "host.heartbeat", "instance": {"id": "host~box", "hostname": "box"}, "data": {"hostname": "box"}}`)
+	req := httptest.NewRequest(http.MethodPost, "/hooks", bytes.NewReader(body))
+	instanceapi.SignRequest(req, "s", body)
+	rec := httptest.NewRecorder()
+	h.Handler().ServeHTTP(rec, req)
+	assert.Equal(t, http.StatusNoContent, rec.Code, rec.Body)
+	assert.Empty(t, h.store.list())
 }

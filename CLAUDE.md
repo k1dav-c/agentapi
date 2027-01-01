@@ -5,7 +5,7 @@ Use these commands and conventions when working on Tendyard with Claude Code (cl
 ## Project overview
 
 Tendyard runs coding agents on your own machines. Its `agentapi` Go binary provides the agent
-server, a hub for monitoring and GitHub issue dispatch, and the host launcher. It embeds a
+server, a hub for monitoring agents and handing them tasks, and a usage reporter. It embeds a
 Next.js chat UI and drives Claude Code, Codex, Pi and Antigravity CLI (`agy`) through their
 structured protocols (the native transport). Other agents are refused at startup.
 
@@ -104,21 +104,20 @@ Each package links to its `doc.go`.
 | [`lib/htmlpreview`](lib/htmlpreview/doc.go) | An HTML file as a self-contained page, for the preview |
 | [`lib/handoff`](lib/handoff/doc.go) | The human reply protocol's types |
 | [`lib/instanceapi`](lib/instanceapi/doc.go) | The instance ↔ hub contract: summary, webhook envelope and signature, agent types |
-| [`lib/hub`](lib/hub/doc.go) | `agentapi hub serve`, with the subpackages `activity`, `usage`, `limits`, `fleetdrift`, `insights`, `tasks`, `repos`, `providers`, `logins`, `orgreport` and `machinekeys` |
+| [`lib/hub`](lib/hub/doc.go) | `agentapi hub serve`, with the subpackages `activity`, `usage`, `limits`, `fleetdrift`, `insights`, `tasks`, `repos`, `providers`, `logins`, `orgreport`, `issues` and `machinekeys` |
 | [`lib/insights`](lib/insights/doc.go) | The insights' vocabulary (feature use and friction, no user, no text) and their counting |
 | [`lib/orgstats`](lib/orgstats/doc.go) | What a hub reports to its person's organization, and `collector`, `agentapi stats serve` |
 | [`lib/signinlimit`](lib/signinlimit/doc.go) | The limit on wrong tokens, for the hub and the collector |
 | [`lib/hubmcp`](lib/hubmcp/doc.go) | `agentapi mcp`: the MCP server an agent looks earlier tasks up through |
 | [`lib/hubdb`](lib/hubdb/doc.go) | The hub's SQLite database |
-| [`lib/dispatch`](lib/dispatch/doc.go) | The hub's GitHub issue dispatch |
-| [`lib/github`](lib/github/doc.go) | The hub's GitHub App |
+| [`lib/github`](lib/github/doc.go) | The client of the hub's GitHub App: its tokens, repositories, issues and comments |
 | [`lib/webpush`](lib/webpush/doc.go) | Web Push encryption, VAPID and sending |
-| [`lib/jsonapi`](lib/jsonapi/doc.go) | JSON bodies and errors for the hub, the dispatch and the launcher |
+| [`lib/jsonapi`](lib/jsonapi/doc.go) | JSON bodies and errors that the hub and its clients share |
 | [`lib/sse`](lib/sse/doc.go) | Server-sent events for the hub's streams |
 | [`lib/netguard`](lib/netguard/doc.go) | The address checks on URLs others give the hub |
 | [`lib/netaddr`](lib/netaddr/doc.go) | The machine's IPv4 addresses |
-| [`lib/host`](lib/host/doc.go) | `agentapi host serve`, the launcher |
-| [`lib/hostapi`](lib/hostapi/doc.go) | The launcher ↔ hub contract |
+| [`lib/host`](lib/host/doc.go) | `agentapi host serve`, the usage reporter |
+| [`lib/hostapi`](lib/hostapi/doc.go) | The usage reporter → hub contract |
 | [`lib/userconfig`](lib/userconfig/doc.go) | `~/.agentapi/config.yaml` |
 | [`lib/registry`](lib/registry/doc.go) | The instances running on a machine |
 | [`lib/selfupdate`](lib/selfupdate/doc.go) | Installing the latest release in place |
@@ -143,9 +142,7 @@ users of Tendyard, not for working on this repository.
     the state database's);
   - `lib/statedb`: `writeMu`, then `mu`; `lib/hubdb`: a flush holds `writeMu` while each part's
     `Persist` takes the part's lock;
-  - `lib/hub`: the store's lock is never held while subscribers run;
-  - `lib/dispatch`: a job's lock, then `Service.mu`;
-  - `lib/host`: `job:<key>`, then `repo:<owner/name>`, then `Launcher.mu`.
+  - `lib/hub`: the store's lock is never held while subscribers run.
 - **The agent's lifecycle** is a state machine, specified in
   [docs/specs/native-lifecycle.md](docs/specs/native-lifecycle.md). Only `lib/native/machine.go`
   changes the phase, the attempt and the adapter. `TestLifecycleModel` checks the invariants.
@@ -171,8 +168,8 @@ factory). There is no `--transport` flag.
 ### Adding a new agent type
 
 1. Write its native adapter under `lib/native/<agent>`: a `native.Factory` and an `Adapter` that follows the `Sink` contract
-2. Add the `AgentType` constant and its `Agent` in `agents` (`lib/instanceapi/instance.go`): the name `--type`, the launcher and the dispatch know it by, and its display name
-3. Add its `agentSpec` in `agentSpecs` (`cmd/server/agents.go`): the adapter's factory, `providers` if the adapter is a `native.ProviderRunner`, `accounts` if it runs on the accounts of `lib/accounts`, and the command that updates its CLI (`update`, run before a restart and by `POST /agent/update`; the version comes from `<program> --version`). Help, `--type` and the launcher's agents follow from these two tables; arguments the launcher starts it with go in `defaultAgentArgs` (`lib/host/config.go`). If its CLI runs headless, `gitDraftAgent` (`cmd/server/agent.go`) can return a `lib/gitdraft` agent for it
+2. Add the `AgentType` constant and its `Agent` in `agents` (`lib/instanceapi/instance.go`): the name `--type` knows it by, and its display name
+3. Add its `agentSpec` in `agentSpecs` (`cmd/server/agents.go`): the adapter's factory, `providers` if the adapter is a `native.ProviderRunner`, `accounts` if it runs on the accounts of `lib/accounts`, and the command that updates its CLI (`update`, run before a restart and by `POST /agent/update`; the version comes from `<program> --version`). Help and `--type` follow from these two tables. If its CLI runs headless, `gitDraftAgent` (`cmd/server/agent.go`) can return a `lib/gitdraft` agent for it
 4. If it keeps session logs, add their format in `lib/agentlog/<agent>log` and read them in `lib/sessions`
 5. Add its entry to `AGENTS` in `chat/src/lib/agents.ts` (name, mark, login command, whether a restart updates it); the chat and the hub page derive the rest from it
 

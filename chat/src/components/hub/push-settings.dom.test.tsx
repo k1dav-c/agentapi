@@ -11,7 +11,6 @@ const device = (id: string, more: Partial<PushDevice> = {}): PushDevice => ({
   id,
   created_at: "2026-11-20T00:00:00Z",
   finished: false,
-  issues: false,
   groups: [],
   pinned: false,
   ...more,
@@ -42,16 +41,16 @@ describe("the Push settings", () => {
     expect(cards[1].textContent).toContain("(only these)");
     expect(cards[1].textContent).toContain("Last push failed: the push service answered 429");
 
-    // The phone: issues on, then follow the pinned agents.
+    // The phone: finished tasks off, then follow the pinned agents.
     const checkboxes = cards[0].querySelectorAll<HTMLInputElement>('input[type="checkbox"]');
-    expect([...checkboxes].map((box) => box.checked)).toEqual([true, false, false]);
-    await click(checkboxes[1]);
+    expect([...checkboxes].map((box) => box.checked)).toEqual([true, false]);
+    await click(checkboxes[0]);
     await click(button(cards[0], /Pinned/));
     // The Mac: stop following its group.
     await click(button(cards[1], "Client work"));
     await click(button(cards[1], "Remove Mac · Chrome"));
     expect(changes).toEqual([
-      ["phone", {issues: true}],
+      ["phone", {finished: false}],
       ["phone", {pinned: true}],
       ["mac", {groups: []}],
     ]);
@@ -63,14 +62,14 @@ describe("the Push settings", () => {
     const changes: PushPrefsChange[] = [];
     const props = {error: "", thisDevice: "phone", pushHere: true, groups: [], now, onRetry() {}, onPushHere() {}, onRemove() {}, onChange: (_: string, prefs: PushPrefsChange) => changes.push(prefs)};
     const off = await mount(<PushSettingsView devices={[device("phone")]} {...props} />);
-    await click(off.container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')[2]);
+    await click(off.container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')[1]);
     expect(changes[0]).toEqual({quiet_hours: {start: "22:00", end: "08:00", time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone}});
     await off.unmount();
 
     const on = await mount(<PushSettingsView devices={[device("phone", {quiet_hours: {start: "23:00", end: "07:00", time_zone: "Asia/Taipei"}})]} {...props} />);
     expect(on.container.querySelector<HTMLInputElement>('input[aria-label="Quiet from"]')?.value).toBe("23:00");
     expect(on.container.textContent).toContain("Asia/Taipei");
-    await click(on.container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')[2]);
+    await click(on.container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')[1]);
     expect(changes[1]).toEqual({quiet_hours: {} as PushPrefsChange["quiet_hours"]});
     await on.unmount();
   });

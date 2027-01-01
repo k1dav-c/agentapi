@@ -12,7 +12,6 @@ import {
   PushPermissionError,
   pushSupport,
   setAppBadge,
-  type OpenTarget,
   type PushSupport,
 } from "@/lib/hub-push-browser";
 import {useHubSetting} from "@/lib/hub-settings";
@@ -42,9 +41,8 @@ export interface HubPushState {
 // device gets is kept on the hub (the settings' Devices). While it is on,
 // the page tells the hub its subscription again once signed in, which
 // keeps the device for that session; a click on a notification of a page
-// already open, or the page it opened, opens the agent or the issue here
-// (open). needYou is how many agents need you, for the app icon's badge.
-export function usePush(root: string, signedIn: boolean, open: (target: OpenTarget) => void, needYou: number): HubPushState {
+// already open, or the page it opened, opens the agent here (open). needYou is how many agents need you, for the app icon's badge.
+export function usePush(root: string, signedIn: boolean, open: (agent: string) => void, needYou: number): HubPushState {
   const [push, setPush] = useHubSetting("push");
   // Known after the first render: the page is rendered ahead without a
   // browser.
@@ -73,22 +71,11 @@ export function usePush(root: string, signedIn: boolean, open: (target: OpenTarg
   useEffect(() => {
     if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
     const onMessage = (event: MessageEvent) => {
-      const target = parseOpenMessage(event.data);
-      if (target) open(target);
+      const agent = parseOpenMessage(event.data);
+      if (agent) open(agent);
     };
     navigator.serviceWorker.addEventListener("message", onMessage);
     return () => navigator.serviceWorker.removeEventListener("message", onMessage);
-  }, [open]);
-
-  // The page a click on an issue's notification opened, with none open
-  // (?issue=): that issue, once.
-  useEffect(() => {
-    const url = new URL(window.location.href);
-    const issue = url.searchParams.get("issue");
-    if (!issue) return;
-    url.searchParams.delete("issue");
-    window.history.replaceState(window.history.state, "", url);
-    open({issue});
   }, [open]);
 
   // The badge says what the page does while it is open; the pushes, while

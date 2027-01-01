@@ -1,6 +1,7 @@
 "use client";
 
-import type {ReactNode} from "react";
+import {useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode} from "react";
+import {ChevronLeft, ChevronRight} from "lucide-react";
 import {AgentMark} from "@/components/agent-mark";
 import {knownAgentName} from "@/lib/agents";
 import {toggleAgent, type HubAgent, type HubFilter} from "@/lib/hub-filter";
@@ -16,15 +17,82 @@ const filters: {id: HubFilter; label: string}[] = [
 ];
 
 // A row of chips that scrolls sideways when the list is narrower than it.
+// A mouse has only a wheel that goes up and down, so the wheel scrolls it
+// too, and an arrow shows at each end with more; fingers swipe it.
 function ChipRow({label, children}: {label: string; children: ReactNode}) {
+  const row = useRef<HTMLDivElement>(null);
+  const [more, setMore] = useState({left: false, right: false});
+  const measure = useCallback(() => {
+    const e = row.current;
+    if (!e) return;
+    const left = e.scrollLeft > 1;
+    const right = e.scrollLeft + e.clientWidth < e.scrollWidth - 1;
+    setMore((was) => (was.left === left && was.right === right ? was : {left, right}));
+  }, []);
+  // After every render: the counts change the chips' widths.
+  useLayoutEffect(measure);
+  useEffect(() => {
+    const e = row.current;
+    if (!e) return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(e);
+    // Not React's onWheel, which can't keep the page from scrolling.
+    const onWheel = (event: WheelEvent) => {
+      if (event.ctrlKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY) || e.scrollWidth <= e.clientWidth) return;
+      event.preventDefault();
+      // Firefox counts a mouse's wheel in lines.
+      e.scrollLeft += event.deltaY * (event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : 1);
+    };
+    e.addEventListener("wheel", onWheel, {passive: false});
+    return () => {
+      observer.disconnect();
+      e.removeEventListener("wheel", onWheel);
+    };
+  }, [measure]);
+  const step = (way: 1 | -1) => row.current?.scrollBy({left: way * row.current.clientWidth * 0.6, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"});
   return (
-    <div
-      role="group"
-      aria-label={label}
-      className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pt-px pb-1 [mask-image:linear-gradient(to_right,black_calc(100%-28px),transparent)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-    >
-      {children}
+    <div className="relative -mx-4">
+      <div
+        ref={row}
+        role="group"
+        aria-label={label}
+        onScroll={measure}
+        className={cn(
+          "flex scroll-px-12 gap-1.5 overflow-x-auto px-4 pt-px pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+          more.left && more.right
+            ? "[mask-image:linear-gradient(to_right,transparent,black_52px,black_calc(100%-52px),transparent)]"
+            : more.right
+              ? "[mask-image:linear-gradient(to_right,black_calc(100%-52px),transparent)]"
+              : more.left && "[mask-image:linear-gradient(to_right,transparent,black_52px)]",
+        )}
+      >
+        {children}
+      </div>
+      {more.left && <MoreChips way="left" onClick={() => step(-1)} />}
+      {more.right && <MoreChips way="right" onClick={() => step(1)} />}
     </div>
+  );
+}
+
+// MoreChips is the arrow at an end of the row, for a mouse. The keyboard
+// doesn't need it: a chip that gets the focus scrolls into view.
+function MoreChips({way, onClick}: {way: "left" | "right"; onClick: () => void}) {
+  const Icon = way === "left" ? ChevronLeft : ChevronRight;
+  return (
+    <button
+      type="button"
+      tabIndex={-1}
+      aria-hidden="true"
+      title="More filters"
+      data-more-chips={way}
+      onClick={onClick}
+      className={cn(
+        "absolute top-0.5 flex size-7 items-center justify-center rounded-full border bg-card text-muted-foreground hover:text-foreground pointer-coarse:hidden",
+        way === "left" ? "left-1.5" : "right-1.5",
+      )}
+    >
+      <Icon className="size-4" />
+    </button>
   );
 }
 

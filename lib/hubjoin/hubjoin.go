@@ -35,7 +35,7 @@ func hubBase(hooksURL string) string {
 }
 
 // MachineName is this machine's name on the hub: its hostname, which its
-// instances' IDs and its launcher carry.
+// instances' IDs and its reporter carry.
 func MachineName() (string, error) {
 	name, err := os.Hostname()
 	if err != nil || name == "" {

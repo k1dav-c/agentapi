@@ -45,7 +45,7 @@
 //
 // [Store.SpendScope] hashes the machine's host name and ID with
 // [Store.Scope]: every Tendyard instance of the agent in the directory, and
-// the machine's launcher, find the same one. [SpendOf] and [SpendHistoryOf]
+// the machine's reporter, find the same one. [SpendOf] and [SpendHistoryOf]
 // add a [SessionCost] up as a summary's spend and GET /spend/history do;
 // lib/httpapi and lib/host share them.
 //
@@ -54,7 +54,7 @@
 // [Config].Home reads another home of the agent's logs than lib/agenthome's
 // (an account's CLAUDE_CONFIG_DIR or CODEX_HOME). [Workdirs] finds the
 // working directories an agent's logs in one home record, from the start
-// of each log, read once, so lib/host's launcher makes a Store of each and
+// of each log, read once, so lib/host's reporter makes a Store of each and
 // reports every session on the machine, those outside Tendyard too.
 // Stores of one Codex home share the first lines of its logs
 // ([Config].CodexMetas).

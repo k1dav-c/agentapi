@@ -15,7 +15,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/coder/agentapi/lib/dispatch"
 	"github.com/coder/agentapi/lib/hostapi"
 	"github.com/coder/agentapi/lib/hub/machinekeys"
 	"github.com/coder/agentapi/lib/hublogin"
@@ -31,9 +30,6 @@ import (
 type signedRoute struct {
 	body        func(machine string, n int) any
 	own, shared int
-	// ownSays is part of own's answer, for one that a refused signature
-	// has the status of too.
-	ownSays string
 }
 
 func signedRoutes(publicKey string) map[string]signedRoute {
@@ -57,11 +53,6 @@ func signedRoutes(publicKey string) map[string]signedRoute {
 		hostapi.UsageReportPath: {body: func(machine string, _ int) any {
 			return hostapi.UsageReport{Machine: machine}
 		}, own: http.StatusOK, shared: http.StatusForbidden},
-		// The launcher's token, which the hub has from its events, is asked
-		// for besides.
-		hostapi.HubTokenPath: {body: func(machine string, _ int) any {
-			return hostapi.HubTokenRequest{Hostname: machine, Job: "acme/widget#3"}
-		}, own: http.StatusUnauthorized, ownSays: "send the launcher's token", shared: http.StatusUnauthorized},
 		// It gives dev-a another key: called last.
 		instanceapi.RotatePath: {body: func(machine string, _ int) any {
 			return instanceapi.RotateRequest{Machine: machine, PublicKey: publicKey}
@@ -79,10 +70,7 @@ func TestSignedRoutes(t *testing.T) {
 	const secret = "shared-secret"
 	keys, err := machinekeys.Open(machinekeys.Config{Shared: secret})
 	require.NoError(t, err)
-	d, err := dispatch.New(dispatch.Config{Secret: secret, DispatchToken: "dispatch-token", Machines: keys})
-	require.NoError(t, err)
-	t.Cleanup(d.Close)
-	h, err := New(Config{Token: "t", Secret: secret, Machines: keys, Dispatch: d, StatePath: filepath.Join(t.TempDir(), "hub.json")})
+	h, err := New(Config{Token: "t", Secret: secret, Machines: keys, Issues: newIssues(t), StatePath: filepath.Join(t.TempDir(), "hub.json")})
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = h.Close() })
 	require.NoError(t, h.tasks.SetAgents(true))
@@ -155,11 +143,7 @@ func TestSignedRoutes(t *testing.T) {
 			"the shared secret for a revoked machine":  {"dev-revoked", secret},
 			"a wrong key for a machine without one":    {"dev-c", "wrong"},
 		} {
-			refused := send(route, by.machine, by.key)
-			assert.Equal(t, http.StatusUnauthorized, refused.Code, "%s: %s", route, name)
-			if want.ownSays != "" {
-				assert.NotContains(t, refused.Body.String(), want.ownSays, "%s: %s", route, name)
-			}
+			assert.Equal(t, http.StatusUnauthorized, send(route, by.machine, by.key).Code, "%s: %s", route, name)
 		}
 		assert.Equal(t, want.shared, send(route, "dev-c", secret).Code, "%s: the shared secret for a machine without a key", route)
 	}
@@ -169,7 +153,6 @@ func TestSignedRoutes(t *testing.T) {
 		}
 		got := send(route, "dev-a", keyA)
 		assert.Equal(t, want.own, got.Code, "%s: its own key: %s", route, got.Body)
-		assert.Contains(t, got.Body.String(), want.ownSays, route)
 	}
 	assert.Equal(t, routes[instanceapi.RotatePath].own, send(instanceapi.RotatePath, "dev-a", keyA).Code)
 	assert.Equal(t, http.StatusUnauthorized, send("/hooks", "dev-a", keyA).Code, "the key it had before the rotation")

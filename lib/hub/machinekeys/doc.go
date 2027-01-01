@@ -4,7 +4,7 @@
 // docs/specs/machine-credentials.md.
 //
 // A machine's key is the HMAC key of instanceapi.Sign, so the instances
-// and the launcher sign with it as they signed with the shared secret.
+// and the reporter sign with it as they signed with the shared secret.
 // [Keys.Verify] checks a request with the key of the machine it claims
 // (instanceapi.ClaimedMachine, or the body's machine): a machine with a key
 // of its own is checked with it alone, a revoked one is refused, and one
@@ -23,8 +23,8 @@
 // [Keys.Revoke] drops a key and refuses the name.
 //
 // [Keys.Once] and [Keys.OnceSigned] tell a copy of a request the hub took
-// (once.go): an event by its delivery ID, a launcher's token request and
-// usage report and a rotation by their signature, until it stops holding.
+// (once.go): an event by its delivery ID, a reporter's usage report
+// and a rotation by their signature, until it stops holding.
 // They are kept in the database's deliveries, written within a second and
 // by [Keys.Close].
 //
@@ -32,6 +32,6 @@
 // codes in one document of the hub's database (lib/hubdb), written at once
 // on every change. Keys.mu guards them, and what was taken has a
 // lock of its own; neither is held while another is taken but the
-// database's. lib/hub and lib/dispatch use it; cmd/hub opens
-// it on the hub's database.
+// database's. lib/hub uses it; cmd/hub opens it on
+// the hub's database.
 package machinekeys

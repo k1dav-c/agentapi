@@ -13,7 +13,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/coder/agentapi/lib/dispatch"
 	"github.com/coder/agentapi/lib/jsonapi"
 	"github.com/coder/agentapi/lib/signinlimit"
 )
@@ -60,22 +59,18 @@ func TestHubLimitsWrongTokens(t *testing.T) {
 	assert.Equal(t, http.StatusOK, signIn("t").StatusCode)
 }
 
-// POST /api/dispatch counts wrong bearer tokens toward the same limit:
-// the dispatch token and the hub token are right ones. A client over the
-// limit gets 429 with Retry-After whichever it sends, as at sign-in; the
-// dispatch token still works from another address, and only a sign-in
-// clears the count.
-func TestHubLimitsWrongDispatchTokens(t *testing.T) {
+// A route behind a session counts wrong bearer tokens toward the same
+// limit. A client over the limit gets 429 with Retry-After whichever it
+// sends, as at sign-in; the hub token still works from another address, and
+// only a sign-in clears the count.
+func TestHubLimitsWrongBearerTokens(t *testing.T) {
 	clock := quartz.NewMock(t)
 	clock.Set(time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC))
-	d, err := dispatch.New(dispatch.Config{Secret: "s", DispatchToken: "dispatch-token"})
-	require.NoError(t, err)
-	t.Cleanup(d.Close)
-	h, err := New(Config{Token: "t", Secret: "s", Clock: clock, Dispatch: d})
+	h, err := New(Config{Token: "t", Secret: "s", Clock: clock})
 	require.NoError(t, err)
 	handler := h.Handler()
 	send := func(remote, bearer string) *httptest.ResponseRecorder {
-		req := httptest.NewRequest(http.MethodPost, "/api/dispatch", strings.NewReader(`{}`))
+		req := httptest.NewRequest(http.MethodGet, "/api/instances", nil)
 		req.RemoteAddr = remote
 		req.Header.Set("Content-Type", "application/json")
 		if bearer != "" {
@@ -86,9 +81,7 @@ func TestHubLimitsWrongDispatchTokens(t *testing.T) {
 		return rec
 	}
 	const attacker, runner = "192.0.2.1:4000", "192.0.2.2:4000"
-	// A right token gets past the check, to the request's own 400.
-	assert.Equal(t, http.StatusBadRequest, send(attacker, "dispatch-token").Code)
-	assert.Equal(t, http.StatusBadRequest, send(attacker, "t").Code, "the hub token")
+	assert.Equal(t, http.StatusOK, send(attacker, "t").Code)
 	for i := range signinlimit.MaxFailures {
 		assert.Equal(t, http.StatusUnauthorized, send(attacker, "wrong").Code, "wrong token %d", i)
 	}
@@ -99,8 +92,8 @@ func TestHubLimitsWrongDispatchTokens(t *testing.T) {
 	require.NoError(t, json.Unmarshal(refused.Body.Bytes(), &body))
 	assert.Equal(t, "too_many_requests", body.Code)
 	assert.Contains(t, body.Message, "too many wrong tokens")
-	assert.Equal(t, http.StatusTooManyRequests, send(attacker, "dispatch-token").Code, "the right token too")
-	assert.Equal(t, http.StatusBadRequest, send(runner, "dispatch-token").Code, "another address")
+	assert.Equal(t, http.StatusTooManyRequests, send(attacker, "t").Code, "the right token too")
+	assert.Equal(t, http.StatusOK, send(runner, "t").Code, "another address")
 	// The same limit as sign-in's.
 	signInReq := httptest.NewRequest(http.MethodPost, "/api/session", strings.NewReader(`{"token":"t"}`))
 	signInReq.RemoteAddr = attacker
@@ -112,8 +105,8 @@ func TestHubLimitsWrongDispatchTokens(t *testing.T) {
 	for range signinlimit.MaxFailures - 1 {
 		assert.Equal(t, http.StatusUnauthorized, send(attacker, "wrong").Code)
 	}
-	assert.Equal(t, http.StatusBadRequest, send(attacker, "dispatch-token").Code)
+	assert.Equal(t, http.StatusOK, send(attacker, "t").Code)
 	assert.Equal(t, http.StatusUnauthorized, send(attacker, "wrong").Code)
-	assert.Equal(t, http.StatusTooManyRequests, send(attacker, "wrong").Code, "the right dispatch token didn't clear the count")
+	assert.Equal(t, http.StatusTooManyRequests, send(attacker, "wrong").Code, "the right token didn't clear the count")
 	assert.Equal(t, http.StatusUnauthorized, send("192.0.2.3:1", "").Code, "no token: nothing to count")
 }

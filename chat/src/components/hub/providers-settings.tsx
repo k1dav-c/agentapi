@@ -112,7 +112,7 @@ export function ProvidersSettings({
             )}
           </h3>
           <p className="text-sm text-pretty text-muted-foreground">
-            Gateways your Claude Code and Codex sessions can switch to. Every machine joined to this hub gets them within a minute.
+            Gateways Claude Code and Codex can switch to, on every joined machine.
           </p>
         </div>
         {list.length > 0 && snapshot?.prices?.enabled && <RefreshPrices refreshing={refreshing} onRefresh={() => void refreshPrices()} />}
@@ -161,7 +161,7 @@ export function ProvidersSettings({
           </div>
           <p className="text-sm font-medium">No providers yet</p>
           <p className="mx-auto mt-1 max-w-sm text-sm text-pretty text-muted-foreground">
-            Add a LiteLLM, vLLM or other OpenAI- or Anthropic-compatible gateway once, and every session on every machine can switch to its models.
+            Add a LiteLLM, vLLM or other OpenAI- or Anthropic-compatible gateway.
           </p>
           <Button type="button" size="sm" className="mt-5 h-9" onClick={startAdding}>
             <Plus /> Add a provider
@@ -249,8 +249,7 @@ export function ProvidersSettings({
         <p className="flex gap-2 text-xs leading-5 text-pretty text-muted-foreground">
           <ShieldCheck className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
           <span>
-            Keys travel sealed with the hub&apos;s secret, and every joined machine gets them; an agent running on a provider calls it through Tendyard&apos;s local proxy and never sees its key. A provider with
-            the same ID in a machine&apos;s <code className="font-mono">~/.agentapi/config.yaml</code> wins there.
+            Every joined machine gets the keys, sealed; agents never see them. The same ID in a machine&apos;s <code className="font-mono">~/.agentapi/config.yaml</code> wins there.
           </span>
         </p>
       )}

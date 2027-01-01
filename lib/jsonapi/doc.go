@@ -1,6 +1,5 @@
-// Package jsonapi is the JSON plumbing that the launcher's API (lib/host)
-// and the hub (lib/hub, its subpackages, lib/dispatch) share, with the
-// standard library only.
+// Package jsonapi is the JSON plumbing that the hub (lib/hub and its
+// subpackages) and its clients share, with the standard library only.
 //
 //   - [Read] decodes a request body of at most [MaxBody] (1 MiB), or
 //     answers 400. [ReadLimit] decodes the first value of a body of at most
@@ -13,7 +12,7 @@
 //     [WriteStatus] answers a status with its own code ([StatusCode], such
 //     as not_found).
 //   - [Do] sends a request and returns an answer that isn't 2xx as an
-//     *Error, read by [ReadError]; the dispatch calls the launchers with it.
+//     *Error, read by [ReadError].
 //
 // Every error the hub answers has the ErrorBody shape.
 package jsonapi

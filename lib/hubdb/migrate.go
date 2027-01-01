@@ -61,7 +61,7 @@ CREATE INDEX deliveries_expires ON deliveries (expires);`,
 	// who reported a row: instance (a Tendyard instance's summary) or
 	// backfill (its session logs, read once); the scopes' machine and
 	// source leave room for another reporter, such as a machine's
-	// launcher.
+	// reporter.
 	`CREATE TABLE usage_scopes (
 	scope TEXT PRIMARY KEY, source TEXT NOT NULL, instance_id TEXT NOT NULL,
 	machine TEXT NOT NULL, agent TEXT NOT NULL, name TEXT NOT NULL, grp TEXT NOT NULL,
@@ -100,7 +100,7 @@ CREATE TABLE limit_samples (
 	PRIMARY KEY (account_id, limit_id, observed_at)
 ) WITHOUT ROWID;
 CREATE INDEX limit_samples_observed ON limit_samples (observed_at);`,
-	// The machines whose launcher reports their usage (lib/hub/usage):
+	// The machines whose reporter reports their usage (lib/hub/usage):
 	// when each last did.
 	`CREATE TABLE usage_machines (machine TEXT PRIMARY KEY, reported INTEGER NOT NULL);`,
 	// The usage history replaces the activity ledger (lib/hub/activity
@@ -137,7 +137,7 @@ DROP TABLE activity_scopes;
 ALTER TABLE usage_scopes ADD COLUMN heard INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE usage_scopes ADD COLUMN gaps TEXT NOT NULL DEFAULT '';
 UPDATE usage_scopes SET heard = coalesce((SELECT max(at) FROM usage_hours h WHERE h.scope = usage_scopes.scope), 0);`,
-	// What a restart lost before: each launcher's latest figures of its
+	// What a restart lost before: each reporter's latest figures of its
 	// machine's scopes, the last 24 hours' and 7 days' (lib/hub/usage), kept
 	// while they count (15 minutes); and the protocol drift the instances'
 	// summaries reported (lib/hub/fleetdrift), by instance and by run of it
@@ -196,6 +196,13 @@ CREATE INDEX task_cards_queued ON task_cards (instance) WHERE status = 'queued';
 CREATE INDEX task_cards_handoff ON task_cards (handoff) WHERE handoff != '';
 CREATE INDEX task_cards_redo_of ON task_cards (redo_of) WHERE redo_of != '';
 CREATE INDEX task_cards_thread ON task_cards (thread) WHERE thread != '';`,
+	// The issue dispatch went with 7.0: its machines and jobs, and the
+	// counts the year in review had of it. The GitHub App (the document
+	// github_app) stays, for the issues.
+	`DELETE FROM documents WHERE name = 'dispatch';
+DROP TABLE dispatch_counts;
+DROP TABLE dispatch_jobs;
+DELETE FROM meta WHERE key = 'dispatch_jobs_tracked';`,
 }
 
 // Schema is the newest schema this hub knows.

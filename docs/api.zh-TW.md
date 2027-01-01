@@ -242,9 +242,8 @@ agentapi hub serve --token "$HUB_TOKEN" --instance-token "$AGENTAPI_TOKEN"
   聊天介面裡，輸入框的 ☆ 會把它插入訊息。也可以在那裡保存每台主機的工作階段都能換用的
   [模型供應商](hub.zh-TW.md#模型供應商)（附上 OpenRouter 的模型價格），以及連接 hub 的
   [GitHub App](hub.zh-TW.md#github-設定)。
-- ◎（或 `i`）開啟 [Issues](hub.zh-TW.md#issues)，也就是 issue 派工：依階段列出各 repo 的 open
-  issue、有 launcher 回報的主機（離線的可以在這裡移除），以及每個 job 的 agent、PR 和花費。主機要用
-  [`agentapi host`](cli.zh-TW.md#agentapi-host) 才能接 issue。
+- ◎（或 `i`）開啟 [Issues](hub.zh-TW.md#issues)：列出 hub 的 App 所安裝的 repo 裡還開著的 GitHub issue，可以
+  透過收件匣的輸入框交給 agent，也可以留言。只需要 GitHub App。
 - hub 透過自己開啟實例（`/i/<id>/...`），以實例的 API token（`--instance-token`，或加入時給的）
   取代你的憑證。瀏覽器不會拿到實例的 token，也不會直接連到實例，所以實例不必為它設定 CORS。
 - 只接受以事件所寫主機的金鑰簽章（每台主機加入時取得自己的金鑰；6.1 之前架設的 hub 在

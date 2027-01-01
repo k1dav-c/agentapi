@@ -65,7 +65,7 @@ const dialog = (target: HubInstance, error = "") =>
     ),
   );
 
-const LIST = {hubVersion: "5.13.0", root: "", groups: [], prefix: "", jobs: new Map(), actions: {select() {}, forget() {}, group() {}, newGroup() {}, mute() {}, pin() {}, move() {}, openIssue() {}}};
+const LIST = {hubVersion: "5.13.0", root: "", groups: [], prefix: "", actions: {select() {}, forget() {}, group() {}, newGroup() {}, mute() {}, pin() {}, move() {}}};
 
 describe("the row", () => {
   test("shows the agent's CLI version, and its update under way in a chip", () => {

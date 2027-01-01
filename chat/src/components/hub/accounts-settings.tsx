@@ -113,7 +113,7 @@ export function AccountsSettings({
             Accounts
           </h3>
           <p className="text-sm text-pretty text-muted-foreground">
-            Login tokens for Claude Code and Codex. The machines you pick get one within a minute, and an agent that isn&apos;t logged in there starts on it. An agent with a login of its own keeps it.
+            Login tokens for agents that aren&apos;t logged in, on the machines you pick.
           </p>
         </div>
         {list && list.length > 0 && (
@@ -143,7 +143,7 @@ export function AccountsSettings({
       {list?.length === 0 && !editing && (
         <div className="rounded-2xl border border-dashed px-6 py-8 text-center">
           <p className="text-sm font-medium">No login tokens yet</p>
-          <p className="mx-auto mt-1 max-w-sm text-sm text-pretty text-muted-foreground">Make a token once on your own computer, and log agents in on other machines without a terminal there.</p>
+          <p className="mx-auto mt-1 max-w-sm text-sm text-pretty text-muted-foreground">Log agents in on other machines without a terminal there.</p>
           <Button type="button" size="sm" className="mt-5 h-9" onClick={() => setEditing({})}>
             <Plus /> Add a login token
           </Button>
@@ -192,7 +192,7 @@ export function AccountsSettings({
 
       <p className="flex gap-2 text-xs leading-5 text-pretty text-muted-foreground">
         <ShieldCheck className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-        <span>A token travels sealed with the machine&apos;s own key. The agent that runs on it can read it, so pick only machines whose agents you trust with the account.</span>
+        <span>Tokens travel sealed, but the agent that runs on one can read it: pick only machines you trust with the account.</span>
       </p>
     </section>
   );
@@ -299,9 +299,9 @@ function LoginForm({
       )}
       {agent === "claude" ? (
         <div className="space-y-1.5 text-sm">
-          <p>On your own computer, make a token that works for a year, with a Pro, Max, Team or Enterprise plan:</p>
+          <p>On your own computer, make a one-year token (Pro, Max, Team or Enterprise plan):</p>
           <CopyCommand text="claude setup-token" />
-          <p className="text-xs text-muted-foreground">On it, Claude Code has no claude.ai connectors or Remote Control, and Tendyard may not see the account&apos;s usage limits.</p>
+          <p className="text-xs text-muted-foreground">Without claude.ai connectors or Remote Control; usage limits may not show.</p>
         </div>
       ) : (
         <CodexGuide />

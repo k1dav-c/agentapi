@@ -1,4 +1,4 @@
-// What each machine's launcher reports of its usage (GET
+// What each machine's reporter reports of its usage (GET
 // /api/usage/machines): every spend scope of the machine with spend in the
 // last 7 days, sessions run outside Tendyard included. The Usage page's
 // Spend and Tokens cards add the scopes no counted agent reports to the
@@ -11,7 +11,7 @@ import type {Fetcher} from "./http";
 export type MachineUsage = HubWire["MachineUsage"];
 export type MachineUsageScope = HubWire["MachineUsageScope"];
 
-// fetchMachineUsage reads the launchers' reports.
+// fetchMachineUsage reads the reporters' reports.
 export async function fetchMachineUsage(root: string, fetcher?: Fetcher): Promise<MachineUsage[]> {
   const response = await hubCall(root, fetcher)("/api/usage/machines", {cache: "no-store"});
   const body = (await response.json()) as Partial<HubWire["MachineUsageBody"]>;
@@ -24,10 +24,10 @@ export interface MachineExtra {
   week: number;
 }
 
-// extraByMachine adds up, by machine, what the launchers report of the
+// extraByMachine adds up, by machine, what the reporters report of the
 // scopes that aren't among counted (the scopes the cards count already
 // from the agents' own figures): figure picks the day and week of one.
-// A machine whose launcher reports is in it even with nothing to add: its
+// A machine whose reporter reports is in it even with nothing to add: its
 // row is the whole machine's.
 export function extraByMachine(
   reports: readonly MachineUsage[] | undefined,

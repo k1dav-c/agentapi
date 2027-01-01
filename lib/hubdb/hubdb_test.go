@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"database/sql"
 	"errors"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sync"
@@ -139,4 +140,35 @@ func TestFlushRetries(t *testing.T) {
 
 	bad.set("", false)
 	require.Eventually(t, func() bool { return document(t, db) != "" }, 5*time.Second, 10*time.Millisecond, "tried again after retryDelay")
+}
+
+// What the issue dispatch kept goes with the upgrade to 7.0; the GitHub
+// App stays.
+func TestMigrateDropsTheDispatch(t *testing.T) {
+	saved := migrations
+	t.Cleanup(func() { migrations = saved })
+	migrations = saved[:9]
+	path := filepath.Join(t.TempDir(), FileName)
+	db, err := Open(path, slog.New(slog.DiscardHandler))
+	require.NoError(t, err)
+	for _, name := range []string{"dispatch", "github_app"} {
+		require.NoError(t, SaveDocument(db, name, 1, []byte(`{}`)))
+	}
+	_, err = db.SQL().Exec("INSERT INTO dispatch_counts (key, day, count) VALUES ('dispatch/issues', 0, 1)")
+	require.NoError(t, err)
+	require.NoError(t, db.Close())
+
+	migrations = saved
+	db, err = Open(path, slog.New(slog.DiscardHandler))
+	require.NoError(t, err)
+	defer func() { require.NoError(t, db.Close()) }()
+	data, _, err := GetDocument(db.SQL(), "dispatch")
+	require.NoError(t, err)
+	assert.Nil(t, data)
+	data, _, err = GetDocument(db.SQL(), "github_app")
+	require.NoError(t, err)
+	assert.NotNil(t, data)
+	var tables int
+	require.NoError(t, db.SQL().QueryRow("SELECT count(*) FROM sqlite_master WHERE name LIKE 'dispatch%'").Scan(&tables))
+	assert.Zero(t, tables)
 }

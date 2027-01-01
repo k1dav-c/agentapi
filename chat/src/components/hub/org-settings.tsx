@@ -61,7 +61,7 @@ export function OrgSettings({root, api: given, onChanged, headingRef}: {root: st
           Organization
         </h3>
         <p className="text-sm text-muted-foreground">
-          Your organization may ask how you use Tendyard. It is off until you turn it on, and you see exactly what would be sent first.
+          Report how you use Tendyard to your organization. Off until you turn it on; you see what would be sent first.
         </p>
       </div>
       {state && !state.enabled && !offer && (
@@ -91,7 +91,7 @@ export function OrgSettings({root, api: given, onChanged, headingRef}: {root: st
               {busy ? "Looking…" : "Look first"}
             </Button>
           </div>
-          <p className="text-xs text-muted-foreground">This sends nothing of yours: it only asks whose link it is.</p>
+          <p className="text-xs text-muted-foreground">This only asks whose link it is; nothing of yours is sent.</p>
         </form>
       )}
       {state && !state.enabled && offer && (
@@ -110,7 +110,7 @@ export function OrgSettings({root, api: given, onChanged, headingRef}: {root: st
           )}
           <WhatGoes />
           <Payload day={offer.example} title={`See it all: ${offer.example.day}, as it would be sent`} />
-          <p className="text-xs text-muted-foreground">It starts with today; nothing from before is sent. You can stop any time, and erase what was sent.</p>
+          <p className="text-xs text-muted-foreground">Nothing from before today is sent. You can stop any time and erase what was sent.</p>
           <div className="flex flex-wrap gap-2">
             <Button size="sm" disabled={busy} onClick={() => void turnOn()}>
               Report to {offer.organization}
@@ -183,12 +183,12 @@ function WhatGoes() {
       <div>
         <dt className="font-medium">What is sent</dt>
         <dd className="text-muted-foreground">
-          For each day: cost and tokens by agent and model, how long the agents worked, how many tasks were done, failed or hit a limit, and how often each feature was used, on a phone or a desktop.
+          Daily cost and tokens by agent and model, working time, tasks done, failed or stopped by a limit, and feature use by phone or desktop.
         </dd>
       </div>
       <div>
         <dt className="font-medium">What is never sent</dt>
-        <dd className="text-muted-foreground">Your questions and the answers, projects, repositories, files, machines&apos; names, accounts, emails, keys. A model of a provider you set up is only “other”.</dd>
+        <dd className="text-muted-foreground">Your questions and the answers, projects, repositories, files, machine names, accounts, emails, keys. Your own providers&apos; models show as “other”.</dd>
       </div>
     </dl>
   );

@@ -24,7 +24,11 @@ const agents: NavItem = {page: "agents", label: "Agents", Icon: Users};
 const items = {top: [inbox, tasks, issues, usage], bottom: [inbox, tasks, issues, agents]};
 
 // Every page's column: the same place and width, whatever it shows.
-const column = "mx-auto w-full max-w-4xl px-4 md:px-10";
+const column = "mx-auto w-full max-w-[112rem] px-4 md:px-10";
+
+// cardGrid is how a page lays its cards out: in as many columns as it has
+// room for.
+export const cardGrid = "grid grid-cols-1 items-start gap-2.5 @3xl:grid-cols-2 @7xl:grid-cols-3";
 
 // HubNav is the way between the hub's pages, by name: a row over the page
 // (top), or on a phone a bar below it (bottom). needYou counts what waits
@@ -80,7 +84,8 @@ function Count({n, className}: {n: number; className?: string}) {
 
 // PageFrame is what every page of the hub is laid out in: its title with a
 // line on where things stand and the page's own actions, a bar to find and
-// filter that stays while the rest scrolls, and one column of cards.
+// filter that stays while the rest scrolls, and its cards (cardGrid), over the
+// whole width.
 export function PageFrame({
   title,
   note,
@@ -114,7 +119,9 @@ export function PageFrame({
           <div className={column}>{bar}</div>
         </div>
       )}
-      <div className={cn(column, "pt-4 pb-16")}>{children}</div>
+      <div className={cn(column, "pt-4 pb-16")}>
+        <div className="@container">{children}</div>
+      </div>
     </div>
   );
 }

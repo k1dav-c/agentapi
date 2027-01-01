@@ -181,7 +181,7 @@ type Usage struct {
 	work map[instanceHour]int64
 	// backfills are the backfills to write, by scope.
 	backfills map[string][]instanceapi.SpendHistoryDay
-	// machines are the machines whose launcher reports, by name.
+	// machines are the machines whose reporter reports, by name.
 	machines map[string]*machineInfo
 	// dirtyScopes, dirtyInstances and dirtyMachines are the rows to write
 	// again.

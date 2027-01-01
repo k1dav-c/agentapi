@@ -8,9 +8,11 @@ import {knownAgentName} from "@/lib/agents";
 import {formatDuration} from "@/lib/clock";
 import {formatTokens, formatUSD} from "@/lib/format";
 import {formatTimeAndDay} from "@/lib/hub-format";
+import {issueIn} from "@/lib/hub-issues";
 import {roundOf, taskLabel, taskSeconds, verdictLabel, verdicts, type TaskDetail, type TaskSummary, type TaskVerdict} from "@/lib/hub-tasks";
 import {cn} from "@/lib/utils";
 import {useHubTime} from "../clock";
+import {TaskComment} from "../issues/task-comment";
 import {sectionClass} from "../styles";
 import {TaskGlyph, VerdictButton} from "./task-row";
 
@@ -33,6 +35,7 @@ const actions: Record<TaskDetail["events"][number]["action"], string> = {
 // review with a note, and what happened to it. detail is undefined until it
 // is read; summary, the list's, shows meanwhile.
 export function TaskPanel({
+  root,
   summary,
   detail,
   error,
@@ -45,6 +48,7 @@ export function TaskPanel({
   onDelete,
   onClose,
 }: {
+  root: string;
   summary: TaskSummary;
   detail: TaskDetail | undefined;
   error?: string;
@@ -79,6 +83,8 @@ export function TaskPanel({
   ];
   const queued = task.status === "queued";
   const round = roundOf(task);
+  // The issue it was handed out with, or the first its prompt links to.
+  const issue = issueIn(task.prompt);
   const savedNote = task.review?.note ?? "";
   return (
     <div className="flex h-full flex-col" data-task-panel>
@@ -194,6 +200,7 @@ export function TaskPanel({
             </form>
           )}
         </section>}
+        {issue && detail && !queued && <TaskComment root={root} issue={issue} reply={detail.reply ?? ""} />}
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm">
           {facts.map(([name, value]) =>
             value ? (

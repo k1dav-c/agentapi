@@ -99,9 +99,6 @@ func TestHubWrapped(t *testing.T) {
 		BestMonth *struct{}  `json:"best_month"`
 		Months    []struct{} `json:"months"`
 		Days      []struct{} `json:"days"`
-		Dispatch  struct {
-			Issues int `json:"issues"`
-		} `json:"dispatch"`
 	}
 	require.Equal(t, http.StatusOK, request(t, http.MethodGet, hubSrv.URL+"/api/wrapped", hubToken, nil, &body))
 	today := now.Format(time.DateOnly)

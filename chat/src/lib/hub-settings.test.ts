@@ -19,7 +19,6 @@ const stored: Record<string, string> = {
   "agentapi.hub.by-machine": "true",
   "agentapi.hub.list-width": "420",
   "agentapi.hub.issues-repo": "acme/widget",
-  "agentapi.hub.issues-agent": "codex",
   "agentapi.hub.assign-project": "group Shop",
 };
 
@@ -40,7 +39,6 @@ const read: HubSettings = {
   byMachine: true,
   listWidth: 420,
   issuesRepo: "acme/widget",
-  issuesAgent: "codex",
   assignProject: "group Shop",
 };
 
@@ -58,7 +56,6 @@ const defaults: HubSettings = {
   byMachine: false,
   listWidth: 360,
   issuesRepo: "",
-  issuesAgent: "",
   assignProject: "",
 };
 

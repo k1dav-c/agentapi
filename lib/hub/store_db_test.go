@@ -69,7 +69,6 @@ func TestStateKeepsTheSettings(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, review, again.getSettings().Favorites)
 	require.NoError(t, again.close())
-
 }
 
 // A change of the settings that fails changes nothing and tells no one;

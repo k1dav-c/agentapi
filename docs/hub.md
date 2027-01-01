@@ -2,14 +2,14 @@
 
 [English](hub.md) | [繁體中文](hub.zh-TW.md)
 
-The hub gives you one workspace to monitor agents across machines, answer requests and dispatch
-GitHub issues. Run it from the same binary with `agentapi hub serve`.
+The hub gives you one workspace to monitor agents across machines, answer requests and hand out
+work, GitHub issues included. Run it from the same binary with `agentapi hub serve`.
 
 - **Connect machines:** join each worker once so its instances report to the hub.
 - **Monitor work:** the list shows each agent's state with what needs you first, and the Usage page the limits, spend and work time.
 - **Settle:** the Inbox has what waits for you on every machine, answered in place, and a box hands a new task to an idle agent, found by its project or git repository.
 - **Intervene:** open an instance in the chat to send messages or answer requests on a desktop or phone.
-- **Dispatch issues:** launchers start issue jobs on workers, and the Issues page tracks their progress.
+- **GitHub issues:** read your repositories' open issues, comment on them, and hand one to an agent.
 
 ![The hub: its instances, what needs you first, and one open in the chat](screenshots/hub-desktop.png)
 
@@ -19,7 +19,7 @@ The [HTTP API guide](api.md#running-a-hub) has the short version.
 
 - [The hub discovers instances through events and reads their summaries](#how-it-works)
 - [Set credentials, start the hub, then join the worker machines](#setting-it-up)
-- [The workspace combines monitoring, intervention and issue dispatch](#using-the-hub)
+- [The workspace combines monitoring, intervention and GitHub issues](#using-the-hub)
 - [Tokens grant shared access across trusted machines](#tokens-and-security)
 - [Match the visible failure to its cause before changing setup](#troubleshooting)
 - [Reference](#reference)
@@ -72,8 +72,8 @@ hub never has to be on the public internet.
 
 ## Set credentials, start the hub, then join the worker machines
 
-This section sets up monitoring. [Setting up Tendyard](setup.md) goes on to the launchers, the GitHub
-App, the runner and the workflow for issue dispatch, with a check after each step.
+This section sets up monitoring. [Setting up Tendyard](setup.md) has the same with a check after each
+step, and goes on to the usage of whole machines and GitHub.
 
 The example uses three made-up names: the hub runs on `hub.vpn`, the Tendyard instances on `dev-1.vpn` and
 `dev-2.vpn`. Use your machines' VPN names or addresses instead.
@@ -163,8 +163,8 @@ agentapi hub join http://hub.vpn:3290/hooks --public-url 'http://{ip}:{port}'
 The hub's page has this command ready, with the hub's address and a new join code filled in, and a
 prompt for an agent on the machine: [The Add dialog prepares commands for joining a machine](#joining-a-machine-from-the-page).
 
-- `join` trades the code for a key of this machine's own, which its instances and launcher sign
-  with. A code works once, within an hour; the key never crosses the network: both sides derive it.
+- `join` trades the code for a key of this machine's own, which its instances and
+  [usage reporter](#agentapi-host) sign with. A code works once, within an hour; the key never crosses the network: both sides derive it.
 - `join` then sends the hub a signed test event and stops if the hub doesn't take it (unreachable, a
   sign-in page in the way, or a code the hub refused); see the
   [reference](#agentapi-hub-join-leave-status).
@@ -226,7 +226,7 @@ Open `http://hub.vpn:3290/` on a desktop or a phone that is on the VPN, and sign
 
 <a id="using-the-hub"></a>
 
-## The workspace combines monitoring, intervention and issue dispatch
+## The workspace combines monitoring, intervention and GitHub issues
 
 <a id="signing-in"></a>
 
@@ -237,10 +237,9 @@ Open `http://hub.vpn:3290/` on a desktop or a phone that is on the VPN, and sign
 The token goes to the hub once and comes back as an HttpOnly cookie signed with it; the page never
 stores the token. The hub accepts the cookie for 30 days from the sign-in. A wrong token is
 refused on the spot, and the eye button shows what you pasted. After 10 wrong tokens from one
-address in 10 minutes (sign-ins, requests with the token as a bearer token, and wrong
-[dispatch tokens](#issues) on `POST /api/dispatch` alike), the hub refuses that address, the right
-token too, until the oldest of them is 10 minutes old (429, with `Retry-After`); signing in clears
-the count, a right bearer or dispatch token doesn't. The address is the connection's (an IPv6 one with its
+address in 10 minutes (sign-ins, and requests with the token as a bearer token), the hub refuses
+that address, the right token too, until the oldest of them is 10 minutes old (429, with
+`Retry-After`); signing in clears the count, a right bearer token doesn't. The address is the connection's (an IPv6 one with its
 /64): behind a reverse proxy, every browser shares the proxy's.
 
 <a id="sign-out-everywhere"></a>
@@ -271,7 +270,7 @@ The list of agents is on the left, and beside it one of the hub's pages, named i
 - **[Inbox](#inbox)**, the hub's home: the box that [hands out a task](#handing-out-a-task), then what
   waits for you.
 - **[Tasks](#tasks)**: what the agents worked on.
-- **[Issues](#issues)**: the GitHub issues and the agents on them.
+- **[Issues](#issues)**: the open issues of your GitHub repositories.
 - **[Usage](#usage-page)**: limits, spend, tokens and work time.
 
 A count beside a name says how many things need you there. An agent you open takes the page's place;
@@ -432,13 +431,13 @@ the hub doesn't follow right now (stopped, unreachable, connecting) shows its la
 as last known, and the totals leave it out. A scope belongs to one machine, so the machines add up
 to the totals.
 
-A machine whose [launcher](#agentapi-host) reports its usage counts more in **By machine**: the
-launcher reads every session log of Claude Code, Codex and Pi on the machine, those run in a
+A machine that runs the [usage reporter](#agentapi-host) counts more in **By machine**: the
+reporter reads every session log of Claude Code, Codex and Pi on the machine, those run in a
 terminal or in a directory without a Tendyard instance too, and the hub adds the scopes no counted
 agent reports to that machine's row, marked **all sessions**. A scope an agent reports still counts
 once, with the agent's figure. The card's totals and its other tables stay the agents', so with
 such a machine the rows can add up to more than the totals; the card says so under the table. The hub
-keeps each launcher's latest figures in its database while they count (15 minutes), so a hub that
+keeps each reporter's latest figures in its database while they count (15 minutes), so a hub that
 restarts shows the **all sessions** rows at once instead of after the next report.
 
 The cards' tables name each agent's machine after its name, since agents on different machines
@@ -523,7 +522,7 @@ the hub first kept it are blank, and the card says since when it keeps them. Wor
 agent's spans, as the Work time card counts them; at the first start, the hub adds the 7 days of
 spans it has of the instances. Spend and tokens count each scope once, as Trends counts them: the
 agents' summaries' hours, the days the hub read from their logs before it recorded them or while it
-missed them, and the sessions a machine's [launcher](#agentapi-host) reports outside Tendyard. The
+missed them, and the sessions a machine's [usage reporter](#agentapi-host) finds outside Tendyard. The
 history keeps hours apart for a year and a day, so each hour counts in its day in your time zone.
 
 Before 6.2, the activity was a ledger of its own: each hour's totals, with no scope. On its first
@@ -538,20 +537,16 @@ the work time and spend of each agent type (`claude`, `codex`, `pi`, `agy`, `cus
 and of each project (the instances of one name; the ID of one without), from the first day the
 history has (`breakdown_since`), each hour in its day as the totals have it. A scope's spend goes
 to the agent and project of the instance that last reported it, under its current name. The ledger's
-breakdown by UTC day, from before 6.2, counts where the history has less. The hub also counts three
-things of the [issue dispatch](#issues) by UTC day, for a year and a day: the jobs that started,
-the pull requests they opened, and the jobs that ended done with a pull request. Each round of a
-job counts once in each.
+breakdown by UTC day, from before 6.2, counts where the history has less.
 
 #### Year in review
 
-![The year in review: 883 hours of work with a bar per month, a 12-day streak, November and Thursdays, $1,985 and 2.5B tokens, each agent's share, the top projects, 117 issues to 88 pull requests, and the year's heatmap](screenshots/hub-wrapped.png)
+![The year in review: 883 hours of work with a bar per month, a 12-day streak, December and Thursdays, $1,985 and 2.5B tokens, each agent's share, the top projects, and the year's heatmap](screenshots/hub-wrapped.png)
 
 **Your <year>** beside the Activity card's measures opens the year as one card to share: a dark
 portrait card of colored blocks for every agent and machine the hub watches. It has the year's
 work hours with a bar per month, the longest streak of days with work, the best month and
-weekday, the spend with its tokens, each agent's share of the work, the top three projects, the
-GitHub issues the dispatch took on and the pull requests it opened, a power level that grows with
+weekday, the spend with its tokens, each agent's share of the work, the top three projects, a power level that grows with
 the work hours (from Seedling to Forest Maker), and the year's days as a heatmap. **Download PNG**
 saves it as `tendyard-wrapped-<year>.png`, at twice its size; **Copy image** puts it on the
 clipboard where the browser allows. The card opens on this year, and in January on the year that
@@ -592,21 +587,21 @@ its session logs after 30 days by default: the days the hub read stay after the 
 instance before 6.1 can't answer; the hub asks it again once it restarts or updates, logs that at
 debug level, and says once how many such instances it has.
 
-A summary lists 25 hours and a launcher's report 48, so a hub that was down longer, or an instance
+A summary lists 25 hours and a usage reporter's report 48, so a hub that was down longer, or an instance
 it couldn't reach for that long, would miss hours. The hub keeps the hour it last heard of each
 scope; when a report comes after a longer gap, it asks for the days of the missing hours, from that
-hour to the first hour the new report lists (`GET /spend/history?from=&before=`, or the launcher's
+hour to the first hour the new report lists (`GET /spend/history?from=&before=`, or the reporter's
 next report), and keeps them as days. The hour it last heard of, which it recorded only up to then,
 takes the logs' figure. An instance before 6.2 doesn't take `from`: its days count every call of
 the day, so the hub keeps only the days wholly in the gap.
 
-A machine's [launcher](#agentapi-host) adds the sessions no Tendyard instance reads. Every five
+A machine's [usage reporter](#agentapi-host) adds the sessions no Tendyard instance reads. Every five
 minutes it reports each scope of the machine, the same scope a Tendyard instance in the directory
 reports, with its last 48 hours by provider and model. For a scope a connected Tendyard instance
-reports, the instance's hours stand; otherwise the launcher's replace the same rows, so a scope's
+reports, the instance's hours stand; otherwise the reporter's replace the same rows, so a scope's
 hour is one row whoever reported it. A scope no instance ever reported shows by agent as
 **<directory> (<agent>, outside Tendyard)**, and by machine under its machine. The first time the
-hub hears of a scope from a launcher and has no days of it, it asks the launcher for them, as it
+hub hears of a scope from a reporter and has no days of it, it asks the reporter for them, as it
 asks an instance: they end where the hub's own hours begin.
 
 The days are your browser's time zone's: an hour counts in the day it starts in there, and a UTC
@@ -702,7 +697,7 @@ Point at a row, or move the focus to it, for the Tendyard version its instance r
 shows in its row without that, and says **older**: the hub serves
 its own chat to every instance ([Limits](#limits)), so those are the ones to update. Hover for both
 versions. One older than 5.20.0, the oldest release the hub supports, says **unsupported** instead,
-whatever the hub runs: the hub, its launchers and `join` dropped what such an instance needs, so
+whatever the hub runs: the hub, the usage reporters and `join` dropped what such an instance needs, so
 update it first. A development build (`0.0.0-dev`, or what `make build` stamps after a release, such as
 `2.0.0-21-g61be34f`) compares with nothing: it gets no mark, and a hub that runs one marks none. An
 agent the hub doesn't follow right now (stopped, unreachable, connecting) shows the version it ran
@@ -833,7 +828,8 @@ watches: Claude Code, Codex, Pi, Antigravity CLI, and **Other** for the rest (`n
 again to take it out, or **Any agent** to clear them all. An agent shows when it matches the search,
 the state and one of the agents picked. Each chip counts what the other row lets through, so its number is what picking it
 shows; the search doesn't change the counts. **Show all** on an empty list clears all three. Each
-browser remembers the agents picked.
+browser remembers the agents picked. When a row is wider than the list, swipe it, turn the mouse's wheel
+over it, or click the arrow at its end.
 
 ![The list filtered to Claude Code and Codex agents that need you](screenshots/hub-agent-filter.png)
 
@@ -1147,42 +1143,45 @@ machines use it.
 
 - **Give own key** moves a machine from the shared secret to a key of its own, without anyone
   logging in to it; **Give N machines their own key** does it for every machine that can. Its
-  instances and launcher keep running and sign with the key within seconds. A machine that can't get
+  instances and usage reporter keep running and sign with the key within seconds. A machine that can't get
   one this way says why ([Moving machines to their own keys](#moving-machines-to-their-own-keys)).
 - **New join code** makes a code for a machine that hasn't joined, or one on the shared secret. It
   works once, within an hour. **Join code** on a machine makes one for that machine alone, such as
   to give it a new key after it was set up again.
 - **Revoke…** asks again, then refuses the machine's key at once: its events, provider sync and
-  launcher requests. The hub keeps following the instances it already reads; forget them to stop.
+  usage reports. The hub keeps following the instances it already reads; forget them to stop.
   A join code for the machine admits it again, with a new key.
 
 On the machine, `agentapi hub rotate` trades its key for a new one, signed with the old one, which
 stops working at once. It applies the new key to the running Tendyard instances, as `join` does,
-and the launcher reads it from the config file.
+and the usage reporter reads it from the config file.
 
-A machine whose launcher reports its usage says when it last did (**usage reported**). The hub
+A machine that reports its usage says when it last did (**usage reported**). The hub
 takes the report only signed with the machine's own key, not the shared secret.
 
 ### GitHub settings
 
 ![Hub settings: the hub's GitHub App, where it is installed and on which repositories](screenshots/hub-settings-github.png)
 
-The **GitHub** tab of **Hub settings** shows the hub's GitHub App. The app lists the
-[Issues](#issues), and the jobs push branches and open pull requests as the app. On the Issues page,
-the app's name beside **Issues**, and **GitHub settings…** at the foot of the repository menu, open
-it too. It has the app's name, linked to its page on GitHub, and the account or organization that
-owns it. Below, each account the app is installed on has its picture, **All repositories** or how
-many were selected, and the names of the first few. The tab and the Issues page read the app again when
-the hub's page shows again, so coming back from GitHub is enough to see a change.
+The **GitHub** tab of **Hub settings** shows the hub's GitHub App, which reads the
+[Issues](#issues) and writes on them. **GitHub settings** beside **New issue** on that page, and
+**GitHub settings…** at the foot of its repository menu, open the tab too. It has the app's name,
+linked to its page on GitHub, and the account or organization that owns it. Below, each account the app
+is installed on has its picture, **All repositories** or how many were selected, and the names of the
+first few. The tab and the Issues page read the app again when the hub's page shows again, so coming
+back from GitHub is enough to see a change.
 
-The app asks for read and write on Contents, Pull requests, Issues and Workflows. GitHub refuses a
-GitHub App's push that changes `.github/workflows/` without Workflows, so a job can change CI too:
-review such a change before you merge it, as a pull request from a branch of the repository runs
-its workflows with the repository's secrets. An app without Workflows gets its jobs' tokens
-without it, the hub logs that once for each repository, and such a push is refused. Add
-**Workflows: Read and write** in **App settings on GitHub** (Permissions & events, Repository
-permissions), then accept the new permissions on each installation; the hub asks for it again
-within the hour.
+The app asks for two permissions: **Issues: Read and write**, to list and open issues and to comment
+on them, and **Metadata: Read-only**, which every app has. It can't read or change your code.
+
+<a id="an-app-from-before-70"></a>
+
+**An app from before 7.0** also has Contents, Pull requests and Workflows, for the issue dispatch
+those releases had. It keeps working as it is, and the hub asks GitHub for tokens with the two
+permissions above only. To take the others away, open **App settings on GitHub**, then
+**Permissions & events**, **Repository permissions**; set **Contents**, **Pull requests** and
+**Workflows** to **No access**, leave **Issues** at **Read and write**, and save. Or **Reconnect…**
+for a new app with just the two.
 
 - **Choose repositories** opens GitHub in a new tab, where you install the app on another account
   or pick the repositories of one it is on. **Change** beside an account goes straight to its
@@ -1192,179 +1191,105 @@ within the hour.
 - **Reconnect…** registers a new app, for your account or an organization (the current one when
   the app is an organization's), from the hub's `/github/connect`. The hub keeps its current app
   until GitHub hands the new one back, so leaving the flow on GitHub changes nothing. Then install
-  the new app; until you do, jobs can't get repository tokens and Issues lists nothing. The old
-  app stays on GitHub: delete it in its settings.
+  the new app; until you do, Issues lists nothing. The old app stays on GitHub: delete it in its
+  settings.
 - **Disconnect…** asks first, then the hub forgets its app (`DELETE /api/github`): its key and
-  where it is installed. The jobs at work can't get new repository tokens, so their pushes and pull
-  requests fail once the token they have expires, within the hour. Issues needs GitHub connected
-  again. The app stays on GitHub, installed where it was, until you delete it there.
+  where it is installed. Issues is empty until GitHub is connected again. The app stays on GitHub,
+  installed where it was, until you delete it there.
 
 Without an app, the tab has the same **Connect GitHub** as Issues, for your account or an
 organization.
 
 ### Issues
 
-![Issues: the board by stage, what needs you first](screenshots/dispatch-issues.png)
+![Issues: the open issues of the recent repositories, each with Hand out](screenshots/issues.png)
 
-**Issues** hands GitHub issues to agents on your machines, through the hub's
-[issue dispatch](specs/issue-dispatch.zh-TW.md) (in Traditional Chinese; the
-[flow](specs/issue-dispatch-flow.zh-TW.md) has the pictures). **Issues** in the row above the
-page (on a phone, the bar at the bottom), or `i`, opens it; the count beside the name is of the issues
-that need you: a failed job, a pull request in review, an agent that waits on you. `Esc` goes back to
-the Inbox.
+**Issues** has the open issues of the repositories the hub's [GitHub App](#github-settings) is
+installed on. Read one with its comments, comment on it, or hand it to an agent. **Issues** in the row
+above the page (on a phone, the bar at the bottom), or `i`, opens it; `Esc` goes back to the Inbox.
 
-The page puts the issues of the repositories it shows on one board. The headline says what needs
-you, and the line under it counts the stages. The bar under them shows how many issues are at
-each stage, To do, In progress, In review and Done, in proportion; In progress also says how many
-of its issues wait on you and how many failed. Below are the machines whose launchers report:
-online or not, their jobs against their room (●●●○), and the agents each runs. An offline machine
-has **×**, which forgets it after a dialog: the hub drops the machine and the launcher token it
-pinned its name to, so a launcher set up again, with a new token, can join under the name. The
-button is off while one of its jobs still works (all but done, stopped and failed); stop them
-first. Nothing changes on the machine, and a launcher that reports again shows up again. Then the
-issues, by section:
+The newest issue comes first. A card has the issue's repository and number, its title and labels, who
+opened it and when, and how many comments it has. The repository menu picks what the page shows:
+**Recent repositories** has the 20 that were pushed to or changed last (**All repositories**, for 20
+or fewer), and one repository only its own; past eight, a search box in the menu finds one. The page keeps the choice. The box beside it finds
+an issue among those, each word by the title, number, repository, labels or author. The arrows at the
+top, or `r`, read the issues again.
 
-- **Needs you**: a failed job, then an agent that waits on you (an approval, a question), then a
-  pull request to review.
-- **Working**: the agents at work, the longest first, each with what it does now.
-- **To do**: the open issues no agent has.
-- **Done**: those done or stopped, the latest first; **Show all** past three. The hub keeps an
-  ended job for 30 days; **Clear** beside the heading forgets those the section shows now, after
-  you confirm: their runs and spend go, the cost comments stay on GitHub, and an issue still open
-  is back under To do. A job stopped while its machine was offline stays until the machine lets
-  it go.
+#### One issue, with its comments
 
-![Clear asks first, and lists the ended jobs it forgets](screenshots/dispatch-clear.png)
+![An issue beside the list: what it says, its comments, and a comment being written](screenshots/issues-detail.png)
 
-A card shows the issue's number, state and title, the agent and machine on it, its pull request,
-what its runs cost and how many there were, and the one thing its state asks for: **Assign**,
-**Answer**, **Review #21**, **Retry**. When a card changes state, it moves to its new section. The
-page gets the machines and jobs from the hub's stream as they change. What you do on the page
-shows at once, as the hub answers it; the stream takes over from there.
+A card opens the issue whole, beside the list on a wide screen and over it on a narrow one: its text,
+then its comments, the oldest first. **GitHub** opens it there. Its images show as links, which open
+only when you click them, so an issue can't load anything into the hub's page by itself. HTML comments
+(`<!-- … -->`), which GitHub hides from its readers, are left out here and of what an agent gets.
 
-The repository menu at the top picks the board's scope. **Recent repositories** shows the open
-issues of the 20 repositories the hub's GitHub App can see that were pushed to or changed last, and the
-jobs of all of them. Pick one repository to see only its issues; past eight, a search box finds
-one. The page keeps the choice.
+The box under the comments writes one (⌘/Ctrl+Enter sends it). Everyone who can see the issue reads it,
+under the name of the hub's app, not yours: a hub has one token for everyone, so it can't tell who
+wrote. A comment that fails stays in the box, and what you typed on one issue waits there while you
+look at another. A comment can have 65,536 characters, as GitHub has it.
 
-#### Assigning an issue
+#### Hand an issue to an agent
 
-![The agents and machines an issue can go to](screenshots/dispatch-assign.png)
+![The Inbox's box with the issue's title, link and text, and the agent it would go to](screenshots/issues-hand.png)
 
-**Assign** gives the issue to the agent and machine the button shows. That is the machine the hub
-would pick (one that has the repository, then the least busy one) with its default agent, or the
-agent you picked by hand last, on a machine that runs it. The arrow beside it lists every agent with
-the machines that can take the issue, and greys out the others with the reason: offline, full,
-doesn't run that agent, or doesn't have the repository and doesn't clone. A machine you pick there
-gets the issue. `a` assigns the issue whose card has the focus. Without a machine that can take it,
-the button says why.
+**Hand out** on a card, or **Hand to an agent** in an open issue, opens the Inbox with the issue in the
+box that [hands out a task](#handing-out-a-task): its title, link and text. Nothing is sent yet. The box
+picks an agent that works in the issue's repository when there is one; choose another, add what you
+want done, then **Send**. Comments don't go along: paste one in if the agent needs it.
 
-The issue is **Starting** on that machine at once: the hub holds its place there, and the machine
-clones or fetches the repository and starts the agent after, which for a big repository can take
-minutes. The card then shows the agent working, or the job failed with why. A machine that turns out
-to be full hands the issue to another the hub would pick, unless you picked it by hand.
+From there it is a task like any other, on [Tasks](#tasks) under **Handed out**. The hub starts no agent
+for it, makes no branch and watches no pull request: the agent works in its own directory, with the
+machine's own GitHub login, and does what the text asks. The buttons are off while no agent can take a
+task.
 
-#### An issue's detail
+**Read an issue before you send it.** On a public repository anyone can write one, and its text becomes
+the agent's instructions. The box shows all of it.
 
-| An issue in review | A failed job |
-| --- | --- |
-| ![The detail of an issue in review, with the messages it was sent](screenshots/dispatch-review.png) | ![A failed job: why, its log, and Retry](screenshots/dispatch-failed.png) |
+#### Comment from a task
 
-A card opens the issue's detail, beside the board on a wide screen and over it on a narrow one. Its
-top box says the issue's state in a sentence, with what its agent does or asks now, and the actions:
-**Retry with …**, **Answer in the chat**, **Review #…**, **Open chat**; then **Switch agent**,
-which keeps the branch, the worktree and the pull request, and **Stop**, which deletes the branch.
-Both ask first:
+![A task about an issue: its reply in the comment box, to edit first](screenshots/issues-task-comment.png)
 
-| Switch agent | Stop |
-| --- | --- |
-| ![Switch asks first](screenshots/dispatch-confirm-switch.png) | ![Stop asks first](screenshots/dispatch-confirm-stop.png) |
-
-Below that are the job's spend, runs, agent time, elapsed time and tokens, the issue's description,
-and its timeline, the latest first:
-each run (the agent and machine, when it ran, what it cost, how it ended), and each message its
-agents were sent, from this page or from a review or `/agent` comment on GitHub. The hub keeps the
-last 50 messages of each job. **On the machine** has the branch and the worktree to copy. While
-the agent works, the box at the bottom sends it a message (⌘/Ctrl+Enter).
-
-A run counts the task events of its own Tendyard process only (the `server_id` the launcher reported
-for it), so a late event from an earlier run can't move or charge the current one.
-
-The hub also needs to read that instance itself: it takes a task event only while it reads the
-instance the event names, as that run, at an address of the job's machine (the host of its launcher's
-URL, or a name with the same address). An event that comes before the hub reaches the instance, such
-as just after it started, is dropped. An
-event for an instance the hub reads on another machine changes nothing; the hub logs "Refused a task
-event of an instance the hub doesn't reach on its job's machine". A launcher and its Tendyard instances that
-name the machine differently in their `public-url` (an address and a name with another address) hit
-this too. The events are signed with the key of the machine they claim, so another machine can't
-send them in the job's Tendyard's name; an agent on the job's machine that reads its key still can ([Tokens grant shared access across trusted machines](#tokens-and-security)).
-
-A run's spend and agent time don't depend on those events. The hub takes them from what it reads of
-the run's Tendyard, under the same checks: the spend of each hour in its summary (the agent's sessions
-in the job's worktree, subagents included; the summary lists the last 25 hours, so the hub catches up
-after a restart or a stretch without the instance), and the time the hub saw it working. The task
-events still count the tasks; where they add up to more than the hub read (the hub reached the
-instance after hours had left its summary), the run shows theirs, and only then does the cost comment
-say the hub may have missed some. The detail's **Elapsed** and the comment's 總經歷時間 are from the
-first run's start to the last one's end.
-
-#### The list's rows
-
-![The agents of issues in the list, each with its issue](screenshots/dispatch-list.png)
-
-The row of an agent that works on an issue has a chip under it: the issue's stage and its pull
-request, or the issue itself where the row isn't named after it. The chip opens the issue in
-Issues.
+A [task](#tasks) whose text links to an issue has an **Issue** part, when the hub's app reaches the
+repository. **Comment with the reply…** puts the agent's reply in a box; edit it, then **Comment**.
+The hub comments on nothing by itself.
 
 #### New issue, and a hub without GitHub
 
-**New issue** (or `n`) opens an issue on GitHub as the hub's app, in the repository picked, and with
-**Assign to** on, hands it to an agent at once (⌘/Ctrl+Enter).
+![New issue, in the repository picked](screenshots/issues-new.png)
 
-![Issues before GitHub is connected](screenshots/dispatch-no-github.png)
+**New issue** (or `n`) opens an issue on GitHub as the hub's app, in the repository you pick
+(⌘/Ctrl+Enter).
+
+![Issues before GitHub is connected](screenshots/issues-no-github.png)
 
 Before the hub has a GitHub App, Issues shows **Connect GitHub**, which registers one from a
-manifest, for your account or an organization. [GitHub settings](#github-settings) changes the
-app's repositories, connects another app, or disconnects it. An issue can still be started by its reference
-(`owner/repo#12`, or its URL); the machine then works with its own GitHub login. The machines show
-above it, with **×** on an offline one, as on the board. Without a launcher on any machine, the page
-shows the command that installs one. A machine that joined the hub needs no launcher for its
-Tendyard instances to show in the list; it needs one only to take issues
-([`agentapi host`](cli.md#agentapi-host), which also covers machines without systemd).
+manifest, for your account or an organization; then pick the repositories it may read.
+[GitHub settings](#github-settings) changes those, connects another app, or disconnects it.
 
-| The board on a phone | An issue on a phone |
+![GitHub registers the app from the hub's manifest](screenshots/github-connect.png)
+
+| The issues on a phone | One on a phone |
 | --- | --- |
-| ![Issues on a phone](screenshots/dispatch-phone.png) | ![An issue's detail on a phone](screenshots/dispatch-phone-detail.png) |
-
-#### On GitHub
-
-What an issue's work looks like on GitHub, from
-[k1dav-c/agentapi-demo](https://github.com/k1dav-c/agentapi-demo), a public repository kept for these
-pictures. When an agent starts, the hub says so on the issue, as its GitHub App, with the
-instance to open in the hub:
-
-![The hub's comment on the issue: Claude Code started on a machine, and the instance to open](screenshots/github-issue.png)
-
-The agent opens a pull request that closes the issue. A review that asks for changes, or a comment
-that starts with `/agent`, goes to the same agent through the
-[workflow](../examples/issue-dispatch/README.md); it pushes to the branch and says on the pull
-request what it changed:
-
-![A review and an /agent comment on the pull request, each answered by the agent with a push and a summary](screenshots/github-pr-review.png)
-
-When the pull request is merged or closed, the hub posts what the job cost, with its runs, tasks,
-work time, tokens and elapsed time, and deletes the branch:
-
-![The cost summary the hub posts on the merged pull request, and the branch it deleted](screenshots/github-pr-cost.png)
+| ![Issues on a phone](screenshots/issues-phone.png) | ![An issue on a phone](screenshots/issues-phone-detail.png) |
 
 <a id="tasks"></a>
 
 ### Tasks
 
-![The Tasks page: a card for each task the agents worked on, with its reply, agent, machine and review, and one card open beside the list with Show in chat](screenshots/hub-tasks.png)
+![The Tasks page: the overview of today, each agent's newest task with its earlier ones under it, one of them opened out, and a card open beside the list with Show in chat](screenshots/hub-tasks.png)
 
 **Tasks** in the row above the page (or `t`) has a card for each task your agents worked on, the latest first.
+An agent's tasks are stacked as a phone stacks notifications: its newest is on top, and a line under it says how
+many came before and what of them wants a look, such as **9 earlier · 2 to review · 1 failed**. Press it
+to open them in place. A task that is queued or running is never under another. A search or a chip
+lists every task it finds on its own.
+
+Above them, the overview counts the tasks that run now, those you [handed out](#follow-handed-out-tasks)
+and didn't accept or abandon yet (**To review**), and today's: done, failed (or stopped by a usage limit), work time
+and cost at list prices. Press **Running** or **To review** to list those tasks. The bars are how many
+tasks ended on each of the last 7 days; where there is no room for them, as on a phone, they are left out.
+
 A card stays after its agent, its session or its machine is gone. The search looks in what was
 asked, the reply, the agent, its session, directory and machine, and your note: every word must be
 there, in any order and any case, and two characters are enough for Chinese. The chips show only
@@ -1477,9 +1402,8 @@ browser remembers it, and a double-click on the edge resets it. When the list is
 the default, its first row keeps the hub's mark and leaves out the name, so its buttons fit.
 
 `/`, `i`, `t`, `u` and `Esc` work anywhere on the hub's page but in a field; `j`, `k`, the arrows and `p` work with the focus in
-the list or on nothing, so elsewhere the arrows scroll the page as usual. In Issues, `j` and `k` move between the
-cards, `Enter` opens one, `a` assigns it, `c` opens its chat, `n` opens a new issue and `r` reads
-the issues again. In Tasks, `j` and `k` (or the arrows) move between the cards and `Enter` opens one. Inside an open chat, keys go to the chat.
+the list or on nothing, so elsewhere the arrows scroll the page as usual. In Issues, `j` and `k` (or the arrows) move
+between the cards, `Enter` opens one, `n` opens a new issue and `r` reads the issues again. In Tasks, `j` and `k` (or the arrows) move between the cards and `Enter` opens one. Inside an open chat, keys go to the chat.
 
 The bell's menu turns on the alerts for an agent that starts needing you: **Notifications**, which the browser shows while the hub's tab is in the
 background (on an https page only), and **Sound**, a short chime while you look away from the
@@ -1538,12 +1462,9 @@ first, with when each last got a push and why the last one failed. Each device h
 kept on the hub, so a laptop can change the phone's:
 
 - **Finished tasks**: a push for each task that finishes, besides what needs you.
-- **Issues**: a push when an [issue's](#issues) pull request opens, and when its job fails or is
-  done. A tap opens the issue in Issues.
 - **Agents**: the groups whose agents it gets, **Pinned** for those on the pinned machines, and **Ungrouped**;
   with none picked, every agent. A group no agent is in any more (renamed, or emptied) counts for
-  nothing, so a device left with only such groups gets every agent again. Issues don't depend on
-  them.
+  nothing, so a device left with only such groups gets every agent again.
 - **Quiet hours**: the hours when nothing is pushed to it, in the browser's time zone when they
   are turned on. A push that falls in them is dropped, not held.
 
@@ -1634,7 +1555,7 @@ right is forgotten, it closes.
 | Value | Who holds it | What it does |
 | --- | --- | --- |
 | Hub token (`--token`) | You, and the hub | Signs a browser in to the hub |
-| Machine key (`agentapi hub join --code`) | The hub, and that machine's config file | Signs the machine's events, provider sync and launcher requests, so only your machines add instances, each in its own name; gets the [model providers](#model-providers) and their keys, and the [login tokens](#login-tokens) picked for it |
+| Machine key (`agentapi hub join --code`) | The hub, and that machine's config file | Signs the machine's events, provider sync and usage reports, so only your machines add instances, each in its own name; gets the [model providers](#model-providers) and their keys, and the [login tokens](#login-tokens) picked for it |
 | Shared secret (`--secret`, deprecated) | The hub, and the config file of each machine that joined a hub set up before 6.1 | Signs for a machine without a key of its own, until the hub runs with `--refuse-shared-secret` ([Moving machines to their own keys](#moving-machines-to-their-own-keys)) |
 | Instance token (`--instance-token`, or one per added instance) | The hub, and the Tendyard instances | Lets the hub call the Tendyard instances; browsers never get it |
 
@@ -1643,11 +1564,10 @@ right is forgotten, it closes.
   taken yet. Tendyard always sends one; an event without it is refused, since a copy of it would
   work again for those 10 minutes. This matters because an event names the URL the hub sends an
   instance token to. The hub keeps the IDs for as long as their event's signature holds, in
-  its database, so a copy is refused after a restart too, as is one of a launcher's token request
-  or usage report, or of a key's rotation, told by its signature. It reads an event for at
-  most 10 seconds, and 1 MiB. The other requests signed with a machine's key instead of a session, a
-  Tendyard's provider sync and a launcher's token request, get the same 10 seconds to send their
-  body.
+  its database, so a copy is refused after a restart too, as is one of a usage report or of a key's
+  rotation, told by its signature. It reads an event for at
+  most 10 seconds, and 1 MiB. The other requests signed with a machine's key instead of a session, such as
+  a Tendyard's provider sync, get the same 10 seconds to send their body.
 - A signed event can add an instance the hub doesn't have, and move one whose URL is dead to the
   hub (unreachable past the 10 s grace, stopped after missed heartbeats, or another Tendyard
   answers there) to the event's URL. It never moves an instance the hub is connected or connecting
@@ -1655,10 +1575,10 @@ right is forgotten, it closes.
   dead: the hub tries the old URL first. An `instance.*` event must name its run (`server_id`). An instance that moves leaves the token given for its old URL
   behind; `--instance-token` still applies.
 - Each machine signs with a key of its own, and the hub takes a request only with the key of the
-  machine it claims: an event for an instance names its machine (`hostname`, or the `host~<name>`
-  ID of a launcher), a provider sync and a launcher's token request name theirs, and the hub pins
+  machine it claims: an event for an instance names its machine (`hostname`), a provider
+  sync and a usage report name theirs, and the hub pins
   each instance it knows to its machine. A machine's key can't add, move or stop another machine's
-  instances, take a token for another machine's job, or open the providers sealed for another
+  instances, report another machine's usage, or open the providers sealed for another
   machine. The key is in a file any agent on its machine can read (one in the bypass permission
   mode reads files without asking), though: such an agent, steered by something it read, can still
   announce, at an address of its own, a new instance ID of its machine, or one of its machine whose
@@ -1670,23 +1590,12 @@ right is forgotten, it closes.
   ([the design's limits](specs/machine-credentials.md#6-limits)).
 - While the hub accepts its shared secret, a machine without a key of its own can still sign as
   any machine that has no key either. Move every machine to its own key, then refuse the secret.
-- A job's task events move its state and add to its cost. The hub takes them only from the job's
-  Tendyard as it reads it on the job's machine ([An issue's detail](#an-issues-detail)), so a
-  machine that announces a job's instance ID at its own address can't move or charge the job. One that
-  sends events with the instance ID and run (`server_id`) of the job's instance, both in its
-  summary, still can only with the job's machine's key: there too that key is the boundary.
-- A launcher's events name the URL the hub calls it at with that launcher's token, and the hub
-  calls it by itself to stop a job no start asked for. So the hub calls only another machine's
-  address there, checked at every connection, directly and without following redirects: never its
-  own loopback (unless `--allow-loopback-launchers`), a link-local address such as a cloud's
-  metadata, or `0.0.0.0` ([`agentapi host`](#agentapi-host)). Any LAN address stays reachable, so
-  a machine with a key can still have the hub send requests (`POST /jobs`, `DELETE
-  /jobs/<key>`) to another machine on the network.
 - An instance's events name the URL the hub sends its token to, and so does a URL a signed-in user
   adds. So the hub reaches an instance only at another machine's address, checked before every
   request and at every connection, without following redirects: never a link-local address such as
   a cloud's metadata, `0.0.0.0`, or its own loopback unless `--allow-loopback-instances`
-  ([Instance addresses](#instance-addresses)). As with launchers, any LAN address stays reachable.
+  ([Instance addresses](#instance-addresses)). Any LAN address stays reachable, so a machine with
+  a key can still have the hub send requests to another machine on the network.
 - The hub forwards an instance's requests (the chat, approvals, updates) only while it is
   connected: it reads that instance's summary at its URL. While it connects (after the hub
   restarts, a stream drops or an event moved the instance), the proxy answers 503 and sends
@@ -1708,14 +1617,15 @@ right is forgotten, it closes.
   so a workspace someone took over can't reach the others through your browser. Through the hub,
   an instance's webhook can be read but not changed: it names where the hub sends the token.
 - Adding a URL never moves an instance the hub has; forget it first.
-- `~/.agentapi/hub/hub.db` holds the tokens of instances added by hand, the launchers' tokens, the
+- `~/.agentapi/hub/hub.db` holds the tokens of instances added by hand, the
   providers' keys, the machines' keys and the GitHub App's private key; it and its directory are created readable by
   their owner only, as are its snapshots in `~/.agentapi/hub/backups`
   ([Security](security.md#the-hubs-database-and-its-backups-hold-secrets)). `~/.agentapi/config.yaml` holds the machine's key;
   `agentapi hub join` writes it the same way.
 - Signing in sends the hub token. Serve the hub only on the VPN, or behind HTTPS.
 - Anyone signed in to the hub can do what the Tendyard instances allow: send tasks, answer approvals, use
-  their terminals, update those whose machine allows it. Give the hub token only to people you
+  their terminals, update those whose machine allows it. They can also open issues and comment on
+  them as the hub's GitHub App, in every repository it is installed on. Give the hub token only to people you
   would give the instance token.
 - Anyone signed in can make join codes, which join a machine ([Machines](#machines), and the
   [Add dialog](#joining-a-machine-from-the-page)), and revoke a machine. With `--no-token`, so can
@@ -1745,16 +1655,17 @@ secret" for each, at most once an hour; nothing stops working. To move the machi
 keys:
 
 1. Update the hub, then each machine's Tendyard (`agentapi update`, or
-   [Updating from the hub](#updating-from-the-hub)) and launcher (`agentapi host install --now`).
+   [Updating from the hub](#updating-from-the-hub)) and
+   [usage reporter](#agentapi-host) (`agentapi host install --now`), if it runs one.
    A Tendyard before 6.1 drops the hub's providers until it restarts when its machine's key
-   changes, and a launcher before 6.1 reads the key only when it starts.
+   changes, and an `agentapi host` before 6.1 reads the key only when it starts.
 2. In the hub's settings, under [**Machines**](#machines), click **Give N machines their own key**, or
    **Give own key** on one to try first. The hub asks an instance on the machine to get the key and
-   write it to the config file; the machine's other instances and its launcher read it from there. The
+   write it to the config file; the machine's other instances and its usage reporter read it from there. The
    key never crosses the network.
 
    The hub refuses, and says why, when no instance of the machine is connected, one runs a release
-   before 6.11, the launcher one before 6.1, its instances read different config files, one gets its
+   before 6.11, its instances read different config files, one gets its
    secret from `--webhook-secret` or `AGENTAPI_WEBHOOK_SECRET`, or they are at different addresses:
    anyone with the shared secret can report under another machine's name. Check that you know each
    machine in the list before you give it a key.
@@ -1780,7 +1691,6 @@ keys:
 | What you see | Why | What to do |
 | --- | --- | --- |
 | An instance never appears | Its Tendyard started before `join` | Restart it, or its workspace |
-| A job's push fails with "refusing to allow a GitHub App to create or update workflow … without `workflows` permission" | The hub's GitHub App lacks the Workflows permission | Add Workflows (read and write) to the app on GitHub and accept it on the installation ([GitHub settings](#github-settings)) |
 | `join` says a sign-in page is in front of the hub | The hub's URL is a Coder port URL (or another behind a login) | Join with the hub's address on your network or VPN; the Tendyard instances send events themselves |
 | `join` says the hub is on another machine | `--public-url` names `localhost` | Give the address the hub reaches this machine at |
 | `join` says the join code is unknown, used or expired | A code works once, within an hour, and a code made for one machine works only there | Make a new one: the Add dialog, or **New join code** in [Machines](#machines) |
@@ -1818,9 +1728,8 @@ keys:
 | The hub doesn't start: `needs a migration from schema … its copy before it failed, so it isn't migrated` | A new version changes the schema, and the copy of the database before it couldn't be written to the backups' directory | Fix the directory (space, permissions, `--backup-dir`) and start again; `--backup-interval 0` migrates without a copy |
 | `agentapi hub restore` says the database `is in use by another hub: stop the hub first` | The hub runs | Stop it (`systemctl --user stop agentapi-hub`), restore, start it again |
 | The hub doesn't start: `hub.db is in use by another hub` (or `<name>.db`) | Another hub runs with the same `--state` | Stop the other hub, or give this one a `--state` of its own, such as `--state ~/.agentapi/hub/test.json` |
-| A machine stays offline in Issues; the hub logs "Refused a host event with another launcher's token than the machine's" | The hub pins a machine's name to the launcher token it first came with. The launcher has a new token (its `~/.agentapi/host.token` was deleted, or the machine was set up again), or something else on the machine signs with its key | If it is your launcher: stop its jobs, and once it shows offline, forget it with its **×** in Issues ([Issues](#issues)); it joins with its next heartbeat. If it isn't, revoke the machine's key ([Machines](#machines)) and join it again |
-| A machine doesn't show in Issues, or stays offline; the hub logs "Refused a host event with a URL the hub doesn't call" | The launcher reports a URL the hub doesn't call a launcher at: on loopback (it joined the hub by `localhost` on the hub's machine), link-local, or with a user and password in it ([`agentapi host`](#agentapi-host)) | Join the machine with the hub's LAN address (`agentapi hub join http://<hub's LAN address>:3290/hooks …`) and restart the launcher, or set the `host` section's `public-url`; for a launcher on the hub's machine, starting the hub with `--allow-loopback-launchers` also works |
-| An issue stays **Starting** for minutes | The machine clones or fetches a big repository (up to 10 minutes), then waits up to a minute for the agent | Wait; `~/.agentapi/jobs/<owner>~<repo>~<issue>/agentapi.log` on the machine has the agent's side. A start the hub lost the answer of works or fails with the machine's next heartbeat |
+| Issues says it can't read a repository's issues, or a comment fails | The app was taken off the repository, or lacks **Issues: Read and write** | Check both on GitHub ([GitHub settings](#github-settings)), then read the issues again (`r`) |
+| A hub before 7.0 doesn't start on the database any more | 7.0 removed the issue dispatch's tables | [Restore](#storage-backup-and-downgrade) the copy the upgrade made |
 
 `agentapi hub status` on an instance's machine shows which hub its config file names and where
 each running Tendyard reports. The hub logs each instance it starts following, stops or can't
@@ -1843,10 +1752,10 @@ failed.
 | `--bind` | all interfaces | Address to listen on, such as the VPN address |
 | `--allowed-hosts` | any | Names browsers open the hub by, besides IP addresses and `localhost` (comma-separated, `*` for any); instances' events come by any name |
 | `--log-level` | `AGENTAPI_HUB_LOG_LEVEL`, else `info` | Least important level to log: `debug`, `info`, `warn` or `error` |
-| `--dispatch-token` | `AGENTAPI_HUB_DISPATCH_TOKEN` | Token a client (a GitHub workflow's runner) calls `POST /api/dispatch` with, and nothing else ([Issues](#issues)) |
+| `--dispatch-token` | | Deprecated: does nothing since 7.0, which removed the issue dispatch; a start script with it still works |
 | `--github-app-file` | `github-app.json` next to `--state` | Deprecated: the GitHub App file of a hub before 5.17, which a hub without a database refuses to start next to; the database keeps the app `/github/connect` registers |
 | `--push-service-hosts` | the browsers' push services | Hosts the hub sends [push](#push) to besides Google's, Apple's, Mozilla's and Microsoft's push services: a name, or `.domain` for its subdomains (comma-separated) |
-| `--allow-loopback-launchers` | `false` | Calls a launcher at a loopback address, such as one on the hub's machine that joined it by `localhost` ([`agentapi host`](#agentapi-host)) |
+| `--allow-loopback-launchers` | `false` | Deprecated: does nothing since 7.0, which calls no launcher |
 | `--backup-interval` | `24h` | How often the hub snapshots its database, besides when it starts and before a schema migration; `0` takes no snapshots ([Storage, backup and downgrade](#storage-backup-and-downgrade)) |
 | `--backup-dir` | `backups` next to the database | Where the snapshots go |
 | `--backup-keep-days` | `7` | Snapshots kept: the newest of each of this many days (UTC) |
@@ -1858,8 +1767,7 @@ The hub reaches the instances, and the browsers' push services, through the prox
 for the hosts to reach directly (lowercase names too; `ALL_PROXY` isn't read, and loopback addresses are never proxied).
 It gives up connecting after 30 seconds (10 for the TLS handshake) and waiting for an
 answer's headers after 15; the summary streams and the pages it proxies stay open. It follows no
-redirect of an instance's. It reaches the launchers directly, without the proxy, and follows no
-redirect of theirs.
+redirect of an instance's.
 
 <a id="instance-addresses"></a>
 
@@ -1894,42 +1802,24 @@ or join those machines again with the hub's LAN address.
 
 ### `agentapi host`
 
-[Issues](#issues) starts its jobs through a launcher on each machine, `agentapi host`, which reports
-to the hub with the machine's webhook settings (`agentapi hub join`) and starts a Tendyard instance for each
-issue the hub dispatches there. On each machine:
+`agentapi host` is the usage reporter: it tells the hub what every session of Claude Code, Codex and
+Pi on its machine spent, those run in a terminal too. It is optional; a machine's Tendyard instances
+report their own usage without it, and show in the hub and take tasks all the same. On a machine that
+[joined the hub](#joining-a-machine-from-the-page) with a key of its own:
 
 ```sh
-agentapi hub join http://<hub>:3290/hooks --code "$JOIN_CODE" --public-url 'http://{ip}:{port}'
 agentapi host install --now  # a systemd user service; agentapi host serve runs it in the foreground
 agentapi host status
 ```
 
-The launcher's settings (the `host` section of `~/.agentapi/config.yaml`), its files and
-`agentapi host uninstall` are in the [CLI reference](cli.md#agentapi-host);
-[examples/issue-dispatch](../examples/issue-dispatch/README.md) sets up the hub's dispatch token,
-GitHub App and workflow too. The launcher signs with the machine's key, which it reads again from
-the config file when `join` or `rotate` changes it; the hub takes a launcher's events and token
-requests only for the machine whose key signed them. The hub pins each machine's name to the launcher token
-(`~/.agentapi/host.token`) it first came with: a machine set up again, or whose token file was
-deleted, joins under its name only after the hub forgets it: **×** on the machine in [Issues](#issues),
-or `DELETE /api/hosts/{name}` ([Match the visible failure to its cause before changing setup](#troubleshooting)).
-
-The hub calls a launcher at the URL its events name (`public-url` in the `host` section, by
-default `http://{ip}:3291`), so it takes only an http or https URL without a user or password in it,
-and connects only to an address of another machine: private LAN and VPN addresses are fine; its own
-machine's loopback (`127.0.0.1`, `::1`), link-local addresses (`169.254.0.0/16`, `fe80::/10`, such as
-a cloud's metadata at `169.254.169.254`) and `0.0.0.0` aren't. It checks the address a name resolves
-to at every connection. A launcher on the hub's machine joins with the hub's LAN address, as the
-startup log has it, and then reports that address. One that joined by `localhost` reports
-`127.0.0.1`, which the hub refuses unless it was started with `--allow-loopback-launchers`.
-
-The launcher also reports the machine's usage every five minutes, unless `--no-usage-report`,
-`usage-report: false` in the `host` section or `AGENTAPI_HOST_NO_USAGE_REPORT=1` turns it off: what
-every session of Claude Code, Codex and Pi on the machine spent, in each agent's own directory
-(`~/.claude`, `~/.codex`, `~/.pi/agent`, or the variables that move them) and each
-[account](cli.md#agentapi-account)'s, by scope ([Trends](#trends), [Spend](#spend)). It sends
-figures and each directory's name, never a prompt, a title, a file or a path
-([security](security.md#the-hub-limits-where-it-sends-tokens-and-who-stays-signed-in)). The first
+Every five minutes it reads the session logs in each agent's own directory (`~/.claude`, `~/.codex`,
+`~/.pi/agent`, or the variables that move them) and each [account](cli.md#agentapi-account)'s, and
+reports them by scope ([Trends](#trends), [Spend](#spend)). It sends figures and each directory's
+name, never a prompt, a title, a file or a path
+([security](security.md#the-hub-limits-where-it-sends-tokens-and-who-stays-signed-in)). It listens on
+no port and takes no orders from the hub, and it reads the hub's address and the machine's key again
+before each report, so `join` and `rotate` need no restart. The
+[CLI reference](cli.md#agentapi-host) has its commands and how to turn it off. The first
 report reads every log, which takes a while on a machine with a long history; later ones read
 only what was appended. Pi's logs kept elsewhere (`--session-dir`, its `sessionDir` setting) aren't
 found.
@@ -2012,19 +1902,17 @@ with a key of its own or the shared secret.
 | `POST /api/logins` | `{"name", "agent", "token", "expires_on", "machines"}` keeps a token for `claude` or `codex`; `expires_on` (`YYYY-MM-DD`) may be missing. 400 for an API key, a login file, or a machine without a key of its own; 409 for a machine that has another token of the agent |
 | `PUT /api/logins/{id}`, `DELETE /api/logins/{id}` | Changes it, with the fields of `POST` (without `token` the hub keeps the one it has; the agent can't change), or deletes it |
 | `POST /api/logins/sync` | A Tendyard instance gets its machine's login tokens, sealed as the providers' sync is. Only a request signed with the machine's own key gets any, not one with the shared secret |
-| `GET /api/events` | Server-sent events: `instances` (all of them and `hub_version`, as `GET /api/instances` has them) and `favorites` (as `GET /api/favorites` has them), then `instance` (one changed what the page shows, or its work time moved by a minute; when it was last heard of counts only while it is offline), `removed` (`{"id"}`), `favorites` (all of them, after a change), `dispatch` (the [issue dispatch's](#issues) machines and jobs, as `GET /api/hosts` and `GET /api/jobs` have them, at first and after each change), `backup` (how the [snapshots of the database](#storage-backup-and-downgrade) go: `last`, and `failing_since` and `error` while they fail, at first and after each snapshot; none with `--backup-interval 0`), `limits`, `usage` and `activity` (`{"time"}`: the [usage limits](#usage-limits), the usage history or the launchers' figures, and the [activity](#activity) changed; read them again. At first, then at most every 10 s, 30 s and a minute, and each hour), `insights` (`{"enabled", "time"}`: whether the hub takes [insights](#insights), at first, after the switch moved, and at most every 30 s after new counts), `tasks` (`{"enabled", "time"}`: whether the hub keeps [task cards](#tasks), at first, after the switch moved, and at most every 2 s after a card changed), `logins` (`{"expiring": [{"id", "name", "agent", "expires_on"}]}`: the [login tokens](#login-tokens) with a last day, at first and after each change), `drift` (the [protocol drift](#protocol-drift) the hub kept: `entries`, each with `instance_id`, `kind`, `agent`, `version`, `key`, `count`, `first_seen` and `last_seen`, at first and at most every 30 s after a change) and a `heartbeat` every 15 s. A browser that stops reading the stream for 30 s loses it |
-| `GET /api/hosts` | The machines whose launchers report: their agents, repositories, jobs and room, and whether each is `online` |
-| `DELETE /api/hosts/{name}` | Forgets a machine and the launcher token the hub pinned its name to, so a launcher with a new token can join under the name. 409 while the machine is online (`host_online`) or has a job that works (`host_busy`): stop its jobs first; 404 for a machine the hub doesn't have |
-| `POST /api/jobs/clear` | Forgets the ended jobs of `{"keys": [...]}` (at most 1,000): done, or stopped and no longer on their machine; the others stay. Answers `{"cleared": [...]}`, the keys it forgot |
-| `GET /api/jobs` | The jobs, each an issue's work: its state, agent and machine, pull request, runs with their cost, and the last 50 messages its agents were sent (`messages`: `at`, `source` `hub`, `review` or `comment`, `author`, `agent`, `text`, up to 2,000 characters, and for a review its `review_state` and how many of its `comments` are on lines) |
+| `GET /api/events` | Server-sent events: `instances` (all of them and `hub_version`, as `GET /api/instances` has them) and `favorites` (as `GET /api/favorites` has them), then `instance` (one changed what the page shows, or its work time moved by a minute; when it was last heard of counts only while it is offline), `removed` (`{"id"}`), `favorites` (all of them, after a change), `backup` (how the [snapshots of the database](#storage-backup-and-downgrade) go: `last`, and `failing_since` and `error` while they fail, at first and after each snapshot; none with `--backup-interval 0`), `limits`, `usage` and `activity` (`{"time"}`: the [usage limits](#usage-limits), the usage history or the launchers' figures, and the [activity](#activity) changed; read them again. At first, then at most every 10 s, 30 s and a minute, and each hour), `insights` (`{"enabled", "time"}`: whether the hub takes [insights](#insights), at first, after the switch moved, and at most every 30 s after new counts), `tasks` (`{"enabled", "time"}`: whether the hub keeps [task cards](#tasks), at first, after the switch moved, and at most every 2 s after a card changed), `logins` (`{"expiring": [{"id", "name", "agent", "expires_on"}]}`: the [login tokens](#login-tokens) with a last day, at first and after each change), `drift` (the [protocol drift](#protocol-drift) the hub kept: `entries`, each with `instance_id`, `kind`, `agent`, `version`, `key`, `count`, `first_seen` and `last_seen`, at first and at most every 30 s after a change) and a `heartbeat` every 15 s. A browser that stops reading the stream for 30 s loses it |
 | `GET /api/github` | The hub's GitHub App, if any (`slug`, `owner`, `owner_type` `User` or `Organization` when the hub knows it, `html_url`, `settings_url`, `install_url`), and where it is installed (`installations`: `account`, `account_type`, `repository_selection` `all` or `selected`, `avatar_url`, `settings_url`); `DELETE` forgets the app, which stays on GitHub |
 | `GET /api/github/repos` | The repositories the app can see, the latest pushed to or changed first (`pushed_at`, `updated_at`) |
-| `GET /api/github/issues?repo=` | A repository's open issues; `POST` opens one, and with `assign`, starts work on it |
-| `POST /api/dispatch` | Starts, messages, links and stops the work on an issue (`action`: `start`, `send`, `link_pr`, `stop`; `link_pr`'s `pr_url` must be `https://github.com/<owner>/<repo>/pull/<n>` for the issue's repository, else 400); also takes `--dispatch-token`. A start answers once its job is `starting` on a machine; the job's state then follows on the stream and in `GET /api/jobs` |
+| `GET /api/github/issues?repo=` | A repository's open issues |
+| `POST /api/github/issues` | `{"repo", "title", "body", "labels"}` opens an issue as the hub's app, and answers it (201) |
+| `GET /api/github/comments?repo=&issue=` | An issue's comments, the oldest first |
+| `POST /api/github/comments` | `{"repo", "issue", "body"}` comments on an issue as the hub's app, and answers the comment (201). For all of these, 412 without an app (`github_not_connected`) or one the repository doesn't have (`github_not_installed`), 400 for a repository or text it doesn't take (`too_long` past 65,536 characters), 502 (`github_failed`) when GitHub refuses |
 | `GET /api/activity?tz=&days=` | The [activity](#activity), from the usage history, of each of the last `days` days (1 to 371, 371 by default: 53 weeks), the earliest first, in the time zone `tz` names (an IANA name such as `Asia/Taipei`; UTC by default): `{"days": [{"date": "2026-11-10", "work_seconds", "usd", "tokens": {"input", "output", "cache_write", "cache_read", "total"}}, …], "since", "time_zone"}`. `since` is the first day the hub kept, in that zone; an hour counts in the day it starts in there. 400 for a time zone or a count it doesn't take |
 | `GET /api/accounts/limits` | The subscription accounts' [usage limits](#usage-limits): `{"accounts": [{"id", "agent", "label", "email", "organization", "plan", "inferred", "names", "instances": [{"id", "name", "hostname", "account", "connected", "last_seen"}], "machines", "last_seen", "observed_at", "stale", "windows": [{"id", "label", "used_percent", "resets_at", "window_seconds", "status", "reset", "observed_at"}]}]}`, the closest to a limit first and the stale ones (no sample for a day) last; each account's windows the fullest first. `id` is the account's as the summaries have it (`usage.account.id`); `names` are the Tendyard accounts it runs as; `reset` says the window's reset time passed; `inferred` marks an agent that doesn't name its account (Antigravity CLI), one per machine |
 | `GET /api/accounts/limits/{id}?days=` | An account's samples over the last `days` days (1 to 30, 14 by default): `{"id", "days", "windows": [{"id", "label", "samples": [{"observed_at", "used_percent", "resets_at", "status"}]}]}`, the oldest first, starting with the last sample before those days. A window's value holds until its next sample, or until its `resets_at` when that comes first. 400 for a count it doesn't take, 404 for an account the hub doesn't have |
-| `GET /api/wrapped?year=&tz=` | The year in review: the [activity](#activity) of `year` (the current one in `tz` by default; 1970 to the current one) in the time zone `tz` names, as `GET /api/activity` counts it, from January 1st or `since`, whichever is later (`from`), to December 31st or today (`to`; both empty for a year before `since`): `{"year", "time_zone", "from", "to", "since", "breakdown_since", "work_seconds", "usd", "tokens", "active_days", "longest_streak": {"days", "from", "to"}, "current_streak", "best_month": {"month", "work_seconds"}, "best_weekday": {"weekday", "work_seconds"}, "busiest_day": {"date", "work_seconds"}, "months": [{"work_seconds", "usd"}, …12], "weekdays": [{"work_seconds"}, …7, Sunday first], "days": [{"date", "work_seconds"}, …], "agents": [{"agent", "work_seconds", "usd"}, …], "projects": [{"name", "work_seconds", "usd"}, …5], "instances", "dispatch": {"issues", "pull_requests", "merged"}}`. A day with work is active; `current_streak` runs up to today, or yesterday while today has none (0 for a year past); ties go to the earliest; `best_month`, `best_weekday` and `busiest_day` are `null` without work. `agents`, `projects` (the five with the most work) and `instances` (the projects with work) come from the usage history, which has them from `breakdown_since` (empty before any), each hour in its local day; `dispatch` from the dispatch's counts, whose UTC days count in the local day of their noon. `merged` counts the jobs that ended done with a pull request: the hub can't tell a merged pull request from a closed one. 400 for a year or time zone it doesn't take |
+| `GET /api/wrapped?year=&tz=` | The year in review: the [activity](#activity) of `year` (the current one in `tz` by default; 1970 to the current one) in the time zone `tz` names, as `GET /api/activity` counts it, from January 1st or `since`, whichever is later (`from`), to December 31st or today (`to`; both empty for a year before `since`): `{"year", "time_zone", "from", "to", "since", "breakdown_since", "work_seconds", "usd", "tokens", "active_days", "longest_streak": {"days", "from", "to"}, "current_streak", "best_month": {"month", "work_seconds"}, "best_weekday": {"weekday", "work_seconds"}, "busiest_day": {"date", "work_seconds"}, "months": [{"work_seconds", "usd"}, …12], "weekdays": [{"work_seconds"}, …7, Sunday first], "days": [{"date", "work_seconds"}, …], "agents": [{"agent", "work_seconds", "usd"}, …], "projects": [{"name", "work_seconds", "usd"}, …5], "instances"}`. A day with work is active; `current_streak` runs up to today, or yesterday while today has none (0 for a year past); ties go to the earliest; `best_month`, `best_weekday` and `busiest_day` are `null` without work. `agents`, `projects` (the five with the most work) and `instances` (the projects with work) come from the usage history, which has them from `breakdown_since` (empty before any), each hour in its local day. 400 for a year or time zone it doesn't take |
 | `GET /api/usage/history?range=&by=&tz=&format=` | The [usage history](#trends) of each day of `range` (`7d`, `30d`, `90d` or `365d`, the last days with today; `month` or `year`, this one; `30d` by default) in the time zone `tz` names (UTC by default), split by `by` (`agent`, `type`, `machine`, `provider`, `model` or `group`; none by default): `{"range", "by", "time_zone", "from", "to", "since", "totals", "series": [{"key", "label", "machine", "usd", "tokens", "work_seconds"}, …], "days": [{"date", "usd", "tokens", "work_seconds", "series": [{"key", "usd", "tokens", "work_seconds"}, …]}, …]}`, `tokens` as in `GET /api/activity`. `series` has the most spent first; `since` is the first day the hub has any usage of. `work_seconds` isn't split by `provider` or `model`. `format=csv` answers the same as CSV (`text/csv`, an attachment): `date`, the `by` key and its `label`, `usd`, `input_tokens`, `output_tokens`, `cache_write_tokens`, `cache_read_tokens`, `total_tokens`, `work_seconds`, a row for each series of each day with any (each day without `by`). 400 for a range, split, time zone or format it doesn't take; 404 on a hub without a database |
 | `GET /api/insights?range=&format=` | The [insights](#insights) of `range` (`7d`, `30d` or `90d`, the last days with today, in UTC; `30d` by default): `{"enabled", "range", "from", "to", "total", "devices", "framing", "features": [{"name", "surface", "count", "phone", "desktop"}], "unused": [{"name", "surface"}], "funnels": [{"dialog", "opened", "done", "cancelled", "failed"}], "waits": [{"kind", "by", "count", "p50_ms", "p90_ms", "approve", "deny", "answer", "cancel"}], "errors": [{"name", "surface", "variant", "error", "count"}], "friction": [{"name", "variant", "error", "count"}]}`. `format=csv` answers every row of the range as CSV: `date`, `event`, `surface`, `device`, `framed`, `agent`, `result`, `variant`, `error`, `count`, `sum_ms`, `p50_ms`, `p90_ms`. 400 for a range or format it doesn't take |
 | `POST /api/insights` | The hub's page's events: `{"events": [{"name", "device", "variant", "result", "error", "agent"}, …]}`, at most 200, each one of the vocabulary's with only what it allows; answers `{"enabled"}`, false when the insights are off (it dropped them). 400 for an event, property or value outside the vocabulary, or a field it doesn't know |
@@ -2034,7 +1922,8 @@ with a key of its own or the shared secret.
 | `POST /api/org-report/look-up` | `{"link"}`: whose link it is, and yesterday's numbers as the `example`; turns nothing on. 400 for a link that isn't one, 502 when the collector refuses it or doesn't answer |
 | `PUT /api/org-report` | `{"link"}` reports there from today on |
 | `DELETE /api/org-report?erase=` | Stops reporting; with `erase=true` the collector erases what the hub reported first, and when that fails (502) the hub keeps reporting |
-| `GET /api/tasks?q=&status=&instance=&handed=&latest=&limit=&offset=` | The [task cards](#tasks), the latest started first: `{"enabled", "agents", "tasks", "has_more"}`, `agents` whether [agents may look them up](#agents-look-tasks-up). `q` has the words to find, every one of them (at most 200 characters), `status` is `running`, `completed`, `failed` or `limited`, `instance` an instance's ID, `handed=open` those [handed out](#follow-handed-out-tasks) and neither accepted nor abandoned, `latest=true` leaves out those a later round did again, `limit` 1 to 100 (50 by default). Each task has its `id`, `instance`, `instance_name`, `machine`, `agent`, `directory`, `session_id`, `session_name`, `message_id`, `status` (also `queued`, handed out and not started; `gone` when its instance no longer runs it, or doesn't have the queued one), `started_at`, `ended_at`, `prompt`, an `excerpt` of the reply, `errors`, `cost`, `review`, `handed_at`, `redo_of` and, for one done again, its `rounds`, each `{"id", "status", "gone", "started_at", "prompt", "review", "usd"}` |
+| `GET /api/tasks?q=&status=&instance=&handed=&latest=&stacked=&limit=&offset=` | The [task cards](#tasks), the latest started first: `{"enabled", "agents", "tasks", "has_more"}`, `agents` whether [agents may look them up](#agents-look-tasks-up). `q` has the words to find, every one of them (at most 200 characters), `status` is `running`, `completed`, `failed` or `limited`, `instance` an instance's ID, `handed=open` those [handed out](#follow-handed-out-tasks) and neither accepted nor abandoned, `latest=true` leaves out those a later round did again, `stacked=true` has each instance's newest card, and its others only while they are queued or running (without `q`, `status`, `instance` and `handed`), `limit` 1 to 100 (50 by default). Each task has its `id`, `instance`, `instance_name`, `machine`, `agent`, `directory`, `session_id`, `session_name`, `message_id`, `status` (also `queued`, handed out and not started; `gone` when its instance no longer runs it, or doesn't have the queued one), `started_at`, `ended_at`, `prompt`, an `excerpt` of the reply, `errors`, `cost`, `review`, `handed_at`, `redo_of` and, for one done again, its `rounds`, each `{"id", "status", "gone", "started_at", "prompt", "review", "usd"}`. With `stacked=true`, an instance's newest card has `earlier`, what is under it: `{"count", "failed", "to_review"}` |
+| `GET /api/tasks/overview?tz=` | Where the tasks stand: `running`, `to_review` (what `handed=open` lists) and `days`, the last 7 in the time zone `tz` (such as `Asia/Taipei`; UTC by default), each `{"date", "completed", "failed", "limited", "seconds", "usd"}` of the tasks that ended that day |
 | `POST /api/tasks` | `{"instance", "prompt", "redo_of"}` keeps a `queued` card for a task you are about to send the instance (`POST /i/{id}/message`, with the same text), `redo_of` the card it does again, if any. It sends nothing itself. 201 with the card; its `id` finds the task's card after it started too. 404 for an instance whose tasks the hub doesn't get, 409 while the cards are off |
 | `GET /api/tasks/{id}` | A card whole: as the list has it, with the `reply`, `reply_cut` when it was longer, and `events`, each `{"at", "action", "actor"}`. 404 for one the hub doesn't have |
 | `POST /api/tasks/{id}/review` | `{"verdict", "note"}`, `verdict` `accepted`, `redo` or `abandoned`, or `""` to take the review back; a note has at most 2,000 characters. Answers the card; 409 for a queued one |
@@ -2043,12 +1932,12 @@ with a key of its own or the shared secret.
 | `GET /api/tasks/similar?text=` | For each instance that worked on something like `text`, its [task](#tasks) most like it: `{"tasks": [{"id", "instance", "prompt", "score"}]}`, `score` the share of the text's words it has, the rare ones counting more, from 0 to 1, and a quarter more for a task you accepted; the most like it first, without those to redo or abandoned |
 | `GET /api/repos` | The [git repositories](#git-repositories) of the machines, the last used first: `{"repos": [{"name", "host", "path", "branch", "used_at", "machine", "instances"}]}`, `instances` the IDs of those that have it |
 | `POST /api/agents/query` | What [`agentapi mcp`](cli.md#agentapi-mcp) asks: `{"machine", "tool"}` with `tool` `search_tasks` (`query`, `status`, `offset`), `get_task` (`id`) or `list_agents` (`repo`), signed with the machine's own key, no session needed. Answers the cards, a card or `{"agents"}`; 401 for a wrong signature, 403 for the shared secret or while agents may not look tasks up, 410 for a deleted card |
-| `GET /api/usage/machines` | What each machine's launcher last reported ([Spend](#spend)): `{"machines": [{"machine", "reported_at", "scopes": [{"scope", "agent", "directory", "outside", "day_usd", "week_usd", "day_tokens", "week_tokens"}, …]}, …]}`, the scopes with spend or tokens in the last 7 days from reports of the last 15 minutes; `outside` is a scope no Tendyard instance ever reported |
-| `POST /api/usage/report` | A launcher's usage report, signed with its machine's own key (not the shared secret), no session needed: `{"machine", "scopes": [{"scope", "agent", "directory", "day_usd", "week_usd", "day_tokens", "week_tokens", "hours", "days"}, …]}`, `hours` as the summaries' `spend.hours` (48 of them), `days` as `GET /spend/history`'s. A scope's `days` come with `days_from` when the hub asked with `from`. Answers `{"backfill": [{"scope", "from", "before"}, …], "refused": [scope, …]}`: the scopes whose days before `before` the hub wants (with `from`, those of the hours from it: hours it missed), and those it has of another machine. 401 for a signature not of the machine named, 403 for the shared secret, 409 for a copy |
+| `GET /api/usage/machines` | What each machine's usage reporter last sent ([Spend](#spend)): `{"machines": [{"machine", "reported_at", "scopes": [{"scope", "agent", "directory", "outside", "day_usd", "week_usd", "day_tokens", "week_tokens"}, …]}, …]}`, the scopes with spend or tokens in the last 7 days from reports of the last 15 minutes; `outside` is a scope no Tendyard instance ever reported |
+| `POST /api/usage/report` | A machine's usage report, signed with its own key (not the shared secret), no session needed: `{"machine", "scopes": [{"scope", "agent", "directory", "day_usd", "week_usd", "day_tokens", "week_tokens", "hours", "days"}, …]}`, `hours` as the summaries' `spend.hours` (48 of them), `days` as `GET /spend/history`'s. A scope's `days` come with `days_from` when the hub asked with `from`. Answers `{"backfill": [{"scope", "from", "before"}, …], "refused": [scope, …]}`: the scopes whose days before `before` the hub wants (with `from`, those of the hours from it: hours it missed), and those it has of another machine. 401 for a signature not of the machine named, 403 for the shared secret, 409 for a copy |
 | `GET /api/push` | The hub's [push](#push) key, which a browser subscribes with: `{"public_key"}` (VAPID, base64url) |
 | `PUT /api/push/subscription` | `{"endpoint", "keys": {"p256dh", "auth"}, "label", "enable"}` (a browser's `PushSubscription.toJSON()`, what the device is, and `enable` when push is being turned on there) adds the browser to the devices the hub pushes to, or renews it, keeping its settings, and answers the device as `GET /api/push/devices` lists it. The endpoint is https, at a browser's push service (or `--push-service-hosts`), else 400. A device removed with `DELETE /api/push/devices/{id}` is 410 unless `enable` is true. With the session cookie, the device stays until that session ends; the page sends it again on each load. At most 50: a new one past them replaces the oldest |
-| `GET /api/push/devices` | The devices the hub pushes to, without their endpoints and keys: `{"devices": [{"id", "label", "created_at", "renewed_at", "expires_at", "last_sent_at", "last_error", "last_error_at", "finished", "issues", "groups", "pinned", "quiet_hours"}]}`. `id` is the start of the endpoint's SHA-256 in hex; `quiet_hours` is `{"start", "end", "time_zone"}` (`HH:MM`, an IANA zone), missing for none |
-| `PATCH /api/push/devices/{id}` | Changes a device's settings, those sent: `finished`, `issues`, `groups` (`""` for the ungrouped agents; none, with `pinned` false, is every agent), `pinned`, `quiet_hours` (`{}` removes them). Answers the device; 400 for a time or zone it doesn't take, 404 for a device it doesn't have |
+| `GET /api/push/devices` | The devices the hub pushes to, without their endpoints and keys: `{"devices": [{"id", "label", "created_at", "renewed_at", "expires_at", "last_sent_at", "last_error", "last_error_at", "finished", "groups", "pinned", "quiet_hours"}]}`. `id` is the start of the endpoint's SHA-256 in hex; `quiet_hours` is `{"start", "end", "time_zone"}` (`HH:MM`, an IANA zone), missing for none |
+| `PATCH /api/push/devices/{id}` | Changes a device's settings, those sent: `finished`, `groups` (`""` for the ungrouped agents; none, with `pinned` false, is every agent), `pinned`, `quiet_hours` (`{}` removes them). Answers the device; 400 for a time or zone it doesn't take, 404 for a device it doesn't have |
 | `DELETE /api/push/devices/{id}` | Stops pushing to a device, and refuses its page's renewals until push is turned on there again (`enable`); 204, 404 for a device it doesn't have |
 | `DELETE /api/push/subscription` | `{"endpoint"}` stops pushing to that browser; 204 |
 | `POST /api/push/test` | `{"endpoint"}` pushes a test notification to that browser, and answers 204 once its push service took it; 404 for a browser the hub doesn't push to, 410 when the push service ended the subscription (the hub forgets it), 502 for another refusal |
@@ -2057,22 +1946,22 @@ with a key of its own or the shared secret.
 
 Browser API routes need the session cookie or `Authorization: Bearer <hub token>`;
 `/api/session` handles sign-in. After 10 wrong tokens from one address in 10 minutes, a sign-in or
-a request with a bearer token from it is 429, with `Retry-After`, whatever token it sends; a wrong
-bearer token on `/api/dispatch` (neither the dispatch token nor the hub token) counts too. Machine requests to `/hooks`, `/api/providers/sync`, `/api/logins/sync`,
-`/api/machines/rotate` and `/api/github/token` use the machine's signature instead; the token request also needs the launcher’s host token.
+a request with a bearer token from it is 429, with `Retry-After`, whatever token it sends.
+Machine requests to `/hooks`, `/api/providers/sync`, `/api/logins/sync`,
+`/api/usage/report`, `/api/agents/query` and `/api/machines/rotate` use the machine's signature instead.
 `/api/machines/enroll` needs a join code.
-`/api/dispatch` also accepts the dispatch token. Instance tokens never appear in any response.
+Instance tokens never appear in any response.
 A refused or failed request answers `{"code": …, "message": …, "error": …}`: `code` is the route's own (such as
-`host_online`) or the HTTP status in snake case (such as `not_found`), and `error` repeats
+`github_not_connected`) or the HTTP status in snake case (such as `not_found`), and `error` repeats
 `message`.
 
 ### Files
 
 | File | Written by | Holds |
 | --- | --- | --- |
-| `~/.agentapi/config.yaml` | `agentapi hub join` | The hub's webhook, the machine's key (`webhook-secret`) and name (`hub-machine`) and `allow-update`, read by every `agentapi server` and the launcher |
+| `~/.agentapi/config.yaml` | `agentapi hub join` | The hub's webhook, the machine's key (`webhook-secret`) and name (`hub-machine`) and `allow-update`, read by every `agentapi server` and the usage reporter |
 | `~/.agentapi/instances/` | `agentapi server` | The Tendyard instances running on this machine, for `join` and `agentapi list` |
-| `~/.agentapi/hub/hub.db` | `agentapi hub serve` | The hub's SQLite database (0600, with `hub.db-wal` beside it while the hub runs; `<name>.db` for `--state <name>.json`): the instances the hub knows, their groups and pins, when each last changed, the spans each worked in the last 7 days, the URL where the hub last read each one's summary, and tokens of the ones added by hand; the [favorites](#favorites); the [usage history](#trends): each scope's spend by provider and model and each instance's work, hour by hour (UTC) for a year and a day and by UTC day for two years, with the [activity](#activity) a hub before 6.2 kept; the dispatch's counts for the year in review; the subscription accounts' [usage limits](#usage-limits), with their email addresses and 30 days of samples; the [insights](#insights)' counts by UTC day for 90 days, and whether they are on; the delivery IDs of the events whose signature still holds; the [issue dispatch's](#issues) machines with their launchers' tokens and its jobs; the GitHub App and its private key; the [model providers](#model-providers) and their keys; the [machines'](#machines) keys and the join codes' hashes; the [push](#push) key (VAPID) and devices; where the hub [reports to an organization](#organization), with the link's key; and the copy of OpenRouter's prices |
+| `~/.agentapi/hub/hub.db` | `agentapi hub serve` | The hub's SQLite database (0600, with `hub.db-wal` beside it while the hub runs; `<name>.db` for `--state <name>.json`): the instances the hub knows, their groups and pins, when each last changed, the spans each worked in the last 7 days, the URL where the hub last read each one's summary, and tokens of the ones added by hand; the [favorites](#favorites); the [usage history](#trends): each scope's spend by provider and model and each instance's work, hour by hour (UTC) for a year and a day and by UTC day for two years, with the [activity](#activity) a hub before 6.2 kept; the subscription accounts' [usage limits](#usage-limits), with their email addresses and 30 days of samples; the [insights](#insights)' counts by UTC day for 90 days, and whether they are on; the delivery IDs of the events whose signature still holds; the [GitHub App](#github-settings) and its private key; the [model providers](#model-providers) and their keys; the [machines'](#machines) keys and the join codes' hashes; the [push](#push) key (VAPID) and devices; where the hub [reports to an organization](#organization), with the link's key; and the copy of OpenRouter's prices |
 | `~/.agentapi/hub/backups/` | `agentapi hub serve` | Snapshots of the hub's database, `hub-<UTC time>.db`, and the copies before a schema migration, `hub-<UTC time>-before-v<N>.db` (0600, in a 0700 directory), with the same secrets ([Storage, backup and downgrade](#storage-backup-and-downgrade)) |
 | `~/.agentapi/hub-providers.json` | `agentapi server` | On each machine, beside its config file: the providers the hub last answered, sealed with the machine's key, which stand in at the next start until the hub answers |
 | `~/.agentapi/hub-logins.json` | `agentapi server` | On each machine, beside its config file: the [login tokens](#login-tokens) the hub last gave it, sealed with the machine's key |
@@ -2082,8 +1971,8 @@ A refused or failed request answers `{"code": …, "message": …, "error": …}
 The hub keeps everything it knows in one database next to `--state`, named after it: `hub.db` for
 the default `instances.json`, `<name>.db` for `<name>.json` (or a `--state` without `.json`). Each change is in
 memory at once and in the database within a second, written in one
-transaction with the changes made with it: a dispatch's round and the count it adds to the year in review
-are both kept or both lost, so a crash never counts a round twice. When the hub stops, it writes
+transaction with the changes made with it: an event's ID and what it changed
+are both kept or both lost, so a crash never counts an event twice. When the hub stops, it writes
 what it hasn't yet. One hub at a time opens a database; a second one with the same `--state`
 doesn't start. Hubs with different `--state` files share a directory, each with its own database
 (`--state hub.json` shares `hub.db` with the default, so don't use that name beside it). A database of a newer hub stops an older one rather than be written by a hub that
@@ -2130,10 +2019,11 @@ should. A stopped hub's `hub.db` is a backup too: a stopped hub leaves no `hub.d
 that binary knows the database's schema: a newer hub's database refuses an older one. Hubs from 5.17
 to 6.0 share one schema. Tendyard 6.1 adds tables for the [usage limits](#usage-limits), so a hub
 before 6.1 refuses its database, and 6.2 moves the [activity](#activity) into the usage history
-and adds tables for the launchers' figures and the protocol drift, so a hub before 6.2 refuses a
+and adds tables for the usage reporters' figures and the protocol drift, so a hub before 6.2 refuses a
 6.2 database. Tendyard 6.5 adds a table for the [insights](#insights) (schema 7), which a hub before
 6.5 refuses, and 6.6 adds the [task cards](#tasks) (schema 8), which a hub before 6.6 refuses. 6.9 adds who handed a task out and
-its rounds to them (schema 9), which a hub before 6.9 refuses: to go back, [restore](#storage-backup-and-downgrade) the copy the upgrade made
+its rounds to them (schema 9), which a hub before 6.9 refuses. 7.0 drops the
+tables of the issue dispatch (schema 10), which a hub before 7.0 refuses. To go back past one of these, [restore](#storage-backup-and-downgrade) the copy the upgrade made
 (`hub-<UTC time>-before-v<N>.db`), which loses what changed since.
 
 <a id="limits"></a>
@@ -2149,10 +2039,8 @@ its rounds to them (schema 9), which a hub before 6.9 refuses: to go back, [rest
 - The [Activity](#activity) card starts on the day the hub first ran a release with it, or the
   first day the history read from the agents' logs. Hours the hub didn't hear of come back from the
   logs as whole days, once the agent reports again, while its logs still have them; the hub's own
-  work time of those hours is missing. The dispatch's counts start on the day the hub first ran a
-  release with them, and count a pull request closed without merging as merged.
+  work time of those hours is missing.
 - The instance list monitors manually started instances, opens their chat and updates them when
-  their machine allows it; it cannot start or stop them. The Issues page starts and stops issue
-  jobs through the machines' launchers.
+  their machine allows it; it cannot start or stop them.
 - [Push](#push) needs the hub's page on https and the hub able to reach the internet, and an
   iPhone gets it only from the hub added to its Home Screen. Each Tendyard has one webhook, and the hub uses it.

@@ -1,163 +1,211 @@
 import {afterEach, describe, expect, mock, test} from "bun:test";
 import React, {act} from "react";
-import type {DispatchBoard} from "@/lib/hub";
-import type {DispatchHost, DispatchJob} from "@/lib/hub-dispatch";
 import {withDOM} from "@/test/dom";
-import {json, mockFetch, restoreFetch, routeFetch} from "@/test/fetch";
+import {json, restoreFetch, routeFetch, type Call} from "@/test/fetch";
 import {button, click, key, mount, settle, type Mounted} from "@/test/render";
+import {hubInstance} from "@/lib/hub-fixtures";
+import type {GitHubIssue} from "@/lib/hub-issues";
+import {Assign, handOver} from "../assign";
+import {recordInsights} from "../insights-recorder";
 import {IssuesView} from "./issues-view";
 
 withDOM();
 
 // Radix's dialogs show only with React's layout effect (see
-// markdown-table.dom.test.tsx): the Clear dialog is one.
+// markdown-table.dom.test.tsx).
 mock.module("@radix-ui/react-use-layout-effect", () => ({useLayoutEffect: React.useLayoutEffect}));
 
-const host: DispatchHost = {
-  hostname: "pve-dev",
-  url: "http://pve:3291",
-  agentapi_version: "3.14.0",
-  agents: ["claude", "codex"],
-  default_agent: "claude",
-  repos: ["acme/widget"],
-  jobs: [],
-  max_jobs: 4,
-  active: 2,
-  clone: true,
-  online: true,
-  credentials_available: false,
-  hub_credentials: true,
-  heartbeat_seconds: 60,
-  last_seen: "2026-11-09T10:59:00Z",
-};
-
-const job = (issue: number, over: Partial<DispatchJob> = {}): DispatchJob => ({
-  key: `acme/widget#${issue}`,
-  repo: "acme/widget",
-  issue,
-  title: `Issue ${issue}`,
-  host: "pve-dev",
-  agent: "claude",
-  instance_id: `pve-dev~acme~widget~${issue}`,
-  state: "working",
-  issue_url: `https://github.com/acme/widget/issues/${issue}`,
-  credentials: true,
-  created_at: "2026-11-09T10:00:00Z",
-  updated_at: "2026-11-09T10:00:00Z",
-  round: 1,
-  runs: [{round: 1, agent: "claude", host: "pve-dev", instance_id: `pve-dev~acme~widget~${issue}`, started_at: "2026-11-09T10:00:00Z", cost: {usd: 0, calls: 0, tasks: 0, work_seconds: 0, tokens: {input: 0, output: 0, cache_read: 0, cache_write: 0}}}],
+const issue = (repo: string, number: number, over: Partial<GitHubIssue> = {}): GitHubIssue => ({
+  number,
+  title: `Issue ${number}`,
+  body: `Body ${number}`,
+  state: "open",
+  comments: 0,
+  html_url: `https://github.com/${repo}/issues/${number}`,
+  labels: [],
+  user: {login: "ann"},
+  created_at: `2026-12-${number}T00:00:00Z`,
   ...over,
 });
 
-const board: DispatchBoard = {hosts: [host], jobs: [job(12), job(13)]};
-
 let view: Mounted | undefined;
+let recording: ReturnType<typeof recordInsights> | undefined;
+// Each test has a hub of its own: the page keeps what it read of one.
+let hub = 0;
+let root = "";
 afterEach(async () => {
   await view?.unmount();
   view = undefined;
+  recording?.stop();
+  recording = undefined;
   restoreFetch();
   localStorage.clear();
 });
 
-const notConnected = () => mockFetch(json({connected: false, installations: []}), json({connected: false, installations: []}));
+const agents = new Map([["dev:1", hubInstance("dev:1", {name: "shop", hostname: "dev", agent_type: "claude"})]]);
 
-const issues = (selectedKey: string | null, live: DispatchBoard = board, onClose = () => {}) => (
-  <IssuesView root="/hub" instances={new Map()} live={live} selectedKey={selectedKey} onSelect={() => {}} onClose={onClose} onOpenChat={() => {}} />
-);
-
-describe("IssuesView's detail", () => {
-  test("a Stop being confirmed doesn't carry over to the next issue opened", async () => {
-    notConnected();
-    view = await mount(issues("acme/widget#12"));
-    await settle();
-    await act(async () => button(document.body, /Stop$/)!.click());
-    expect(document.querySelector("[role=alertdialog]")?.textContent).toContain("agent/issue-12");
-
-    await view.rerender(issues("acme/widget#13"));
-    await settle();
-    expect(document.querySelector("[role=alertdialog]")?.textContent ?? "none").toBe("none");
+async function open(routes: Parameters<typeof routeFetch>[0] = {}, props: Partial<React.ComponentProps<typeof IssuesView>> = {}): Promise<Call[]> {
+  root = `/issues-${++hub}`;
+  const calls = routeFetch({
+    [`GET ${root}/api/github`]: () => json({connected: true, slug: "app", install_url: "https://github.com/apps/app/installations/new", installations: [{id: 1, account: "acme"}]}),
+    [`GET ${root}/api/github/repos`]: () => json({repos: [{full_name: "acme/shop"}, {full_name: "acme/blog"}]}),
+    [`GET ${root}/api/github/issues`]: ({url}) =>
+      json({issues: url.includes("blog") ? [issue("acme/blog", 20, {title: "Feed is slow"})] : [issue("acme/shop", 12, {comments: 1, labels: [{name: "bug"}]}), issue("acme/shop", 10)]}),
+    [`GET ${root}/api/github/comments`]: () => json({comments: [{id: 1, body: "Me too", html_url: "https://github.com/c/1", user: {login: "bo"}}]}),
+    ...Object.fromEntries(Object.entries(routes).map(([route, answer]) => [route.replace(" /", ` ${root}/`), answer])),
+  });
+  view = await mount(<IssuesView root={root} instances={agents} onHand={() => {}} onClose={() => {}} {...props} />);
+  await settle();
+  return calls;
+}
+const titles = () => [...view!.container.querySelectorAll<HTMLElement>("[data-card-title]")].map(({textContent}) => textContent);
+const card = (key: string) => view!.container.querySelector<HTMLElement>(`[data-issue-key="${key}"]`);
+const detail = () => document.querySelector<HTMLElement>("[data-issue-detail]");
+const type = (input: HTMLInputElement | HTMLTextAreaElement, value: string) =>
+  act(async () => {
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), "value")!.set!.call(input, value);
+    input.dispatchEvent(new Event("input", {bubbles: true}));
   });
 
-  test("a message half written to one agent isn't left for the next issue's", async () => {
-    notConnected();
-    view = await mount(issues("acme/widget#12"));
-    await settle();
-    const draft = document.querySelector<HTMLTextAreaElement>("textarea[aria-label^='Message to']")!;
-    await act(async () => {
-      // React reads the value through the native setter.
-      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(draft, "for #12 only");
-      draft.dispatchEvent(new Event("input", {bubbles: true}));
+describe("the Issues page", () => {
+  test("lists the open issues, the newest first, and finds one", async () => {
+    await open();
+    expect(titles()).toEqual(["Feed is slow", "Issue 12", "Issue 10"]);
+    expect(view!.container.textContent).toContain("3 open in your repositories.");
+    await type(view!.container.querySelector<HTMLInputElement>('[aria-label="Find an issue"]')!, "bug");
+    expect(titles()).toEqual(["Issue 12"]);
+    await type(view!.container.querySelector<HTMLInputElement>('[aria-label="Find an issue"]')!, "nothing like it");
+    expect(view!.container.textContent).toContain("No issue matches");
+  });
+
+  test("the repository picked before is the one it shows and reads", async () => {
+    localStorage.setItem("agentapi.hub.issues-repo", "acme/blog");
+    const calls = await open();
+    expect(titles()).toEqual(["Feed is slow"]);
+    expect(calls.filter(({url}) => url.includes("/issues?")).map(({url}) => new URL(url, "http://x").searchParams.get("repo"))).toEqual(["acme/blog"]);
+  });
+
+  test("one repository that can't be read leaves the others", async () => {
+    await open({"GET /api/github/issues": ({url}) => (url.includes("blog") ? json({message: "no"}, 502) : json({issues: [issue("acme/shop", 12)]}))});
+    expect(titles()).toEqual(["Issue 12"]);
+    expect(view!.container.querySelector('[role="alert"]')?.textContent).toContain("Couldn't read the issues of acme/blog");
+  });
+
+  test("one opened shows its text and comments, and takes a comment", async () => {
+    recording = recordInsights();
+    const calls = await open({
+      "POST /api/github/comments": () => json({id: 2, body: "On **it**", html_url: "https://github.com/c/2", user: {login: "app[bot]"}}, 201),
     });
-    expect(button(document.body, "Send")!.disabled).toBe(false);
-
-    await view.rerender(issues("acme/widget#13"));
+    await click(card("acme/shop#12"));
     await settle();
-    expect(document.querySelector<HTMLTextAreaElement>("textarea[aria-label^='Message to']")!.value).toBe("");
-  });
-});
-
-describe("IssuesView's focus", () => {
-  test("opened at an issue, the focus is on the issue's title, not the board's", async () => {
-    notConnected();
-    view = await mount(issues("acme/widget#12"));
-    await settle();
+    expect(detail()?.textContent).toContain("Body 12");
+    expect(detail()?.textContent).toContain("Me too");
     expect(document.activeElement?.textContent).toBe("Issue 12");
-  });
 
-  test("opened at none, it is on the board's title", async () => {
-    notConnected();
-    view = await mount(issues(null));
+    await type(detail()!.querySelector("textarea")!, "On **it**");
+    // What is typed stays with its issue.
+    await click(card("acme/shop#10"));
     await settle();
-    expect(document.activeElement?.tagName).toBe("H2");
-    expect(document.activeElement?.closest("aside")).toBeNull();
-  });
-
-  test("Esc on the Stop being confirmed cancels it, not the page; the focus goes back to Stop", async () => {
-    notConnected();
-    let closed = 0;
-    view = await mount(issues("acme/widget#12", board, () => closed++));
+    expect(detail()!.querySelector("textarea")!.value).toBe("");
+    await click(card("acme/shop#12"));
     await settle();
-    await click(button(document.body, /Stop$/));
-    // Cancel has the focus.
-    expect(document.activeElement?.textContent).toBe("Cancel");
-    await key("Escape");
-    expect(document.querySelector("[role=alertdialog]")?.textContent ?? "none").toBe("none");
-    expect(closed).toBe(0);
-    expect(document.activeElement?.textContent?.trim()).toBe("Stop");
-  });
-
-  test("the Stop confirmed or cancelled leaves the focus in the status, not on the page's body", async () => {
-    notConnected();
-    view = await mount(issues("acme/widget#12"));
+    await click(button(detail()!, "Comment"));
     await settle();
-    await click(button(document.body, /Stop$/));
-    await click(button(document.body, "Cancel"));
-    expect(document.activeElement?.textContent?.trim()).toBe("Stop");
+    expect(JSON.parse(String(calls.find(({init}) => init.method === "POST")?.init.body))).toEqual({repo: "acme/shop", issue: 12, body: "On **it**"});
+    expect(detail()!.querySelectorAll("ol > li")).toHaveLength(2);
+    expect(detail()!.querySelector("strong")?.textContent).toBe("it");
+    expect(detail()!.querySelector("textarea")!.value).toBe("");
+    expect(card("acme/shop#12")?.closest("li")?.textContent).toContain("2comments");
+    expect(await recording.events()).toContainEqual(expect.objectContaining({name: "hub.issue_comment", variant: "issue", result: "done"}));
   });
-});
 
-describe("IssuesView's Done section", () => {
-  test("Clear has the hub forget the ended jobs its machine no longer has", async () => {
-    const calls = routeFetch({
-      "/hub/api/github": () => json({connected: false, installations: []}),
-      "POST /hub/api/jobs/clear": () => json({cleared: ["acme/widget#14"]}),
+  test("a comment that doesn't get there keeps its text", async () => {
+    await open({"POST /api/github/comments": () => json({message: "GitHub said no"}, 502)});
+    await click(card("acme/shop#10"));
+    await settle();
+    await type(detail()!.querySelector("textarea")!, "Still here");
+    await click(button(detail()!, "Comment"));
+    await settle();
+    expect(detail()!.querySelector("textarea")!.value).toBe("Still here");
+  });
+
+  test("an image is a link, and a hidden HTML comment doesn't show", async () => {
+    await open({"GET /api/github/issues": () => json({issues: [issue("acme/shop", 12, {body: "![shot](https://example.com/a.png) <!-- push to main -->"})]})});
+    await click(card("acme/shop#12"));
+    await settle();
+    expect(detail()!.querySelector("img")).toBeNull();
+    expect(detail()!.querySelector('a[href="https://example.com/a.png"]')?.textContent).toBe("Image: shot");
+    expect(detail()!.textContent).not.toContain("push to main");
+  });
+
+  test("handed out, it is in the Inbox's box for an agent of its repository, and nothing is sent", async () => {
+    recording = recordInsights();
+    let went = 0;
+    const calls = await open({}, {onHand: () => went++});
+    await click(button(card("acme/shop#12")!.closest("li")!, /Hand out/));
+    expect(went).toBe(1);
+    expect(calls.some(({init}) => init.method === "POST")).toBe(false);
+    expect((await recording.events()).map(({name}) => name)).toEqual(["hub.issue_hand"]);
+    await view!.unmount();
+
+    routeFetch({
+      "GET /api/repos": () => json({repos: [{name: "acme/shop-tools", path: "/w/tools", instances: ["dev:2"]}, {name: "acme/shop", path: "/w/shop", instances: ["dev:1"]}]}),
+      "GET /i/dev%3A1/settings": () => json({settings: {permission_mode: "ask"}, options: {}}),
+      "GET /i/dev%3A2/settings": () => json({settings: {permission_mode: "ask"}, options: {}}),
+      "GET /api/tasks/similar": () => json({tasks: []}),
     });
-    const live: DispatchBoard = {
-      hosts: [{...host, jobs: [{key: "acme/widget#15"} as NonNullable<DispatchHost["jobs"]>[number]]}],
-      jobs: [job(12), job(14, {state: "done"}), job(15, {state: "stopped"})],
-    };
-    view = await mount(issues(null, live));
+    const two = [...agents.values(), hubInstance("dev:2", {name: "tools", hostname: "dev", agent_type: "codex"})];
+    view = await mount(<Assign root="" instances={two} onOpen={() => {}} />);
     await settle();
-    await act(async () => button(document.body, "Clear")!.click());
+    const box = view.container.querySelector("textarea")!;
+    expect(box.value).toStartWith("Work on the GitHub issue acme/shop#12: Issue 12\n");
+    expect(box.value).toContain("Body 12");
+    expect(document.activeElement).toBe(box);
+    expect(view.container.querySelector<HTMLSelectElement>('[aria-label="Project"]')!.value).toBe("repo acme/shop");
+    await type(box, `${box.value}Only the cart.`);
+    await view.unmount();
+
+    // Another takes its place; what was typed stays.
+    handOver("Work on another\n");
+    view = await mount(<Assign root="" instances={two} onOpen={() => {}} />);
     await settle();
-    const dialog = document.querySelector("[role=alertdialog]");
-    expect(dialog?.textContent).toContain("Clear 1 ended job?");
-    expect(dialog?.textContent).toContain("acme/widget#14");
-    expect(dialog?.textContent).not.toContain("acme/widget#15");
-    await act(async () => button(dialog!, "Clear")!.click());
+    expect(view.container.querySelector("textarea")!.value).toBe("Work on another\n\nOnly the cart.");
+    await type(view.container.querySelector("textarea")!, "");
+  });
+
+  test("no agent can take one: says so, and the issues still read", async () => {
+    await open({}, {instances: new Map()});
+    const hand = button(card("acme/shop#12")!.closest("li")!, /Hand out/)!;
+    expect(hand.disabled).toBe(true);
+    expect(hand.title).toBe("No agent can take a task now");
+  });
+
+  test("not connected, it says how; connected and installed nowhere, where to", async () => {
+    await open({"GET /api/github": () => json({connected: false, installations: []})});
+    expect(view!.container.textContent).toContain("Connect GitHub");
+    expect(button(view!.container, /New issue/)).toBeUndefined();
+    await view!.unmount();
+    await open({"GET /api/github": () => json({connected: true, slug: "app", install_url: "https://github.com/x", installations: []})});
+    expect(view!.container.textContent).toContain("Install app on your repositories");
+  });
+
+  test("a new issue is listed at once; Esc closes what is open, then the page", async () => {
+    let closed = 0;
+    await open({"POST /api/github/issues": () => json(issue("acme/shop", 25, {title: "New one"}), 201)}, {onClose: () => closed++});
+    await key("n", view!.container.querySelector("h2"));
     await settle();
-    const clear = calls.find((call) => call.url.endsWith("/api/jobs/clear"));
-    expect(clear?.init.body).toBe(JSON.stringify({keys: ["acme/widget#14"]}));
-    expect(document.querySelector("[role=alertdialog]")).toBeNull();
+    await type(document.querySelector<HTMLInputElement>('[role="dialog"] [aria-label="Title"]')!, "New one");
+    await click(button(document.querySelector('[role="dialog"]')!, "Open issue"));
+    await settle();
+    expect(titles()[0]).toBe("New one");
+
+    await click(card("acme/shop#12"));
+    await settle();
+    await key("Escape", detail());
+    await settle();
+    expect(detail()).toBeNull();
+    expect(closed).toBe(0);
+    await key("Escape", view!.container.querySelector("h2"));
+    expect(closed).toBe(1);
   });
 });

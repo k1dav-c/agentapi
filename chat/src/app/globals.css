@@ -397,15 +397,6 @@
 .hub-node { animation: hub-float 6s ease-in-out infinite; }
 .hub-link { stroke-dasharray: 4 6; animation: hub-flow 2.8s linear infinite; }
 .hub-shake { animation: hub-shake 0.42s cubic-bezier(0.36, 0.07, 0.19, 0.97); }
-.hub-shimmer { position: relative; overflow: hidden; }
-.hub-shimmer::after {
-  content: "";
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 35%;
-  background: linear-gradient(90deg, transparent, var(--state-working), transparent);
-  animation: state-scan 1.8s cubic-bezier(0.2, 0.8, 0.2, 1) infinite;
-}
 .hub-grid {
   background-image: radial-gradient(circle at 1px 1px, color-mix(in oklch, var(--muted-foreground) 22%, transparent) 1px, transparent 0);
   background-size: 22px 22px;
@@ -415,15 +406,8 @@
 @keyframes hub-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
 @keyframes hub-flow { to { stroke-dashoffset: -20; } }
 @keyframes hub-shake { 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
-/* Issues: a card that changed flashes a ring in its new state's color
-   (--flash); the detail panel slides in beside the board. */
-.issue-flash { animation: issue-flash 1.6s cubic-bezier(0.2, 0.8, 0.2, 1); }
+/* Issues: the detail panel slides in beside the list. */
 .issue-panel { animation: issue-panel 0.34s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
-@keyframes issue-flash {
-  0% { box-shadow: 0 0 0 0 color-mix(in oklch, var(--flash) 60%, transparent); border-color: var(--flash); }
-  35% { box-shadow: 0 0 0 6px color-mix(in oklch, var(--flash) 18%, transparent); border-color: color-mix(in oklch, var(--flash) 60%, transparent); }
-  100% { box-shadow: 0 0 0 10px transparent; }
-}
 @keyframes issue-panel { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: none; } }
 @keyframes hub-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 
@@ -439,8 +423,11 @@
 
   /* Inside an SVG the transform attribute is a CSS property too, so a
      transition of 0.01ms delays it: Mermaid measures a node right after
-     placing it and lays the diagram out from the old position. */
-  svg * {
+     placing it and lays the diagram out from the old position. A box that
+     grows with its text is measured the same way, right after a hidden
+     textarea took its font. */
+  svg *,
+  textarea {
     transition-duration: 0s !important;
   }
 }

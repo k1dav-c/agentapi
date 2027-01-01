@@ -2,11 +2,11 @@
 // it is installed and on which repositories, and the links to GitHub
 // that change it.
 
-import type {GitHubRepo, GitHubStatus} from "./hub-dispatch";
+import type {GitHubRepo, GitHubStatus} from "./hub-issues";
 
 export type GitHubInstallation = NonNullable<GitHubStatus["installations"]>[number];
 
-// connectURL is where the hub registers a GitHub App (lib/dispatch's
+// connectURL is where the hub registers a GitHub App (lib/hub/issues'
 // /github/connect): under the signed-in user's account, or org's.
 export function connectURL(root: string, org = ""): string {
   const name = org.trim();

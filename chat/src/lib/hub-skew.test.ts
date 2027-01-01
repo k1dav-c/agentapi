@@ -54,9 +54,11 @@ function readStream(name: string): SSE[] {
 }
 
 // parseStream reads each event of a stream as the page does, failing on
-// one it doesn't take.
+// one it doesn't take; but for the issue dispatch of a hub before 7.0,
+// which it passes over.
 function parseStream(name: string): HubEvent[] {
-  return readStream(name).map(({event, data}) => {
+  const events = readStream(name).filter(({event}) => event !== "dispatch");
+  return events.map(({event, data}) => {
     expect(hubEventNames as readonly string[]).toContain(event);
     const parsed = parseHubEvent(event as HubEventName, data);
     expect(parsed, `${name}: ${event}`).toBeDefined();
@@ -152,7 +154,7 @@ describe("this hub's stream with a 5.20.0 and a current instance", () => {
   test("every event parses", () => {
     for (const name of streams) {
       const events = parseStream(name);
-      expect(events.map((event) => event.type).slice(0, 3)).toEqual(["instances", "favorites", "dispatch"]);
+      expect(events.map((event) => event.type).slice(0, 2)).toEqual(["instances", "favorites"]);
     }
   });
 
@@ -245,10 +247,9 @@ describe("this hub's stream with a 5.20.0 and a current instance", () => {
     expect([...after.keys()]).toEqual([OLD]);
   });
 
-  test("favorites and dispatch", () => {
+  test("favorites", () => {
     const events = parseStream("events-needs-you.sse");
     expect(events[1]).toEqual({type: "favorites", favorites: []});
-    expect(events[2]).toEqual({type: "dispatch", board: {jobs: [], hosts: []}});
   });
 });
 

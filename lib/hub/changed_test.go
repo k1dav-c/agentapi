@@ -168,5 +168,4 @@ func TestChangedAtAfterARestart(t *testing.T) {
 	assert.Equal(t, stopped, gone.ChangedAt.UTC())
 	clock.Advance(time.Minute)
 	assert.Equal(t, clock.Now(), follow(again.store, "dev:1", working).ChangedAt)
-
 }

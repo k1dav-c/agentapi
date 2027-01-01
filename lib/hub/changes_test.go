@@ -8,8 +8,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"github.com/coder/agentapi/lib/instanceapi"
 )
 
 // A subscriber gets the store's changes once the store unlocked: it may
@@ -94,34 +92,4 @@ func TestChannelSubscribersGetVisibleChanges(t *testing.T) {
 	assert.Equal(t, eventInstance, event.Kind)
 	assert.Contains(t, string(event.Data), `"id":"dev:1"`, "marshalled once for the browsers")
 	assert.NotContains(t, string(event.Data), `"token"`)
-}
-
-// A summary the hub read is a sighting for the dispatch; the newest of an
-// instance's replaces one the dispatch hasn't taken yet.
-func TestSightings(t *testing.T) {
-	clock := workClock(t)
-	s, err := newStore(nil, slog.New(slog.DiscardHandler), clock)
-	require.NoError(t, err)
-	q := newSightings()
-	s.onChange(q.see)
-	_, _ = s.update("dev:1", true, func(i *Instance) { i.URL = "http://dev:1" })
-	_, ok := q.next()
-	assert.False(t, ok, "a change that read no summary")
-	for _, usd := range []float64{1, 2} {
-		summary := idleSummary
-		summary.Spend = &instanceapi.SummarySpend{Scope: "s", Hours: []instanceapi.SummaryHour{{Hour: clock.Now(), USD: usd}}}
-		_, _ = s.update("dev:1", false, func(i *Instance) {
-			i.Connection = instanceapi.ConnectionConnected
-			i.Summary = &summary
-			i.readAt = "http://dev:1"
-		})
-	}
-	seen, ok := q.next()
-	require.True(t, ok)
-	assert.Equal(t, "http://dev:1", seen.URL)
-	assert.InDelta(t, 2.0, seen.Spend.Hours[0].USD, 0)
-	_, ok = q.next()
-	assert.False(t, ok, "the newest only")
-	current, _ := s.get("dev:1")
-	assert.Empty(t, current.readAt, "not kept")
 }

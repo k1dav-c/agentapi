@@ -10,7 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/coder/agentapi/lib/dispatch"
 	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/sse"
 )
@@ -186,8 +185,7 @@ func (h *Hub) streamFailed(ctx context.Context, id string, err error, heard, now
 // confirmed it. One that comes after the instance stopped, or from a URL
 // it left, is from a watch that ends. It ends the instance's mute once
 // what it waits for changed (it logged in, or asks something else): the
-// next thing counts again. One change of the store, so one event; the
-// dispatch gets what the hub read as a sighting (sightings).
+// next thing counts again. One change of the store, so one event.
 func (h *Hub) applySummary(ctx context.Context, id, url string, summary instanceapi.SummaryBody) bool {
 	now := h.clock.Now()
 	applied := false
@@ -196,7 +194,6 @@ func (h *Hub) applySummary(ctx context.Context, id, url string, summary instance
 			return
 		}
 		applied = true
-		i.readAt = url
 		if i.Muted != "" && i.Muted != instanceapi.AttentionKey(&summary) {
 			h.logger.Info("An instance's mute ended: what it waits for changed", "instance", id)
 			i.Muted = ""
@@ -207,7 +204,6 @@ func (h *Hub) applySummary(ctx context.Context, id, url string, summary instance
 		i.answeredBy = ""
 		i.failed = false
 		i.confirmedURL = url
-		i.confirmedRun = summary.Instance.ServerID
 		i.LastSeen = now
 		// Who it is, as it says: after a restart in place, another run
 		// with its own server ID and version, also before its events say
@@ -218,19 +214,6 @@ func (h *Hub) applySummary(ctx context.Context, id, url string, summary instance
 		i.ID, i.URL = id, url
 	})
 	return applied
-}
-
-// sighting is what the hub read of instance at url for the issue
-// dispatch: its spend, and the spans of work it saw that ended.
-func sighting(instance Instance, url string) dispatch.Sighting {
-	seen := dispatch.Sighting{InstanceID: instance.ID, URL: url, Spend: spendHours(instance.Summary)}
-	if instance.Summary != nil {
-		seen.ServerID = instance.Summary.Instance.ServerID
-	}
-	for _, span := range instance.work.spans {
-		seen.Work = append(seen.Work, dispatch.WorkSpan{Start: span.start, End: span.end})
-	}
-	return seen
 }
 
 // otherInstanceError: another AgentAPI answers at an instance's URL.

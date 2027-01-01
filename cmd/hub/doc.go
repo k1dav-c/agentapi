@@ -8,9 +8,9 @@
 // shared secret instead. rotate replaces the key with one the hub gives
 // for a request signed with it.
 //
-// It also holds `agentapi hub serve`, which runs lib/hub with the dispatch
-// (lib/dispatch) mounted, both checking the machines' keys it opens on the
-// hub's database, and snapshots its database (--backup-*); restore puts a
+// It also holds `agentapi hub serve`, which runs lib/hub with the machines'
+// keys and the GitHub App (lib/hub/issues) it opens on the hub's database,
+// and snapshots its database (--backup-*); restore puts a
 // snapshot back while the hub is stopped. leave removes the hub's webhook
 // again; status shows what the machine is joined to, and what it signs with.
 package hub

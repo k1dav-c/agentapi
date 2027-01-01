@@ -74,12 +74,8 @@ func newTrackedStore(path string, logger *slog.Logger, clock quartz.Clock) (*tra
 	if err != nil {
 		return fail(err)
 	}
-	a, err := activity.New(db, u)
-	if err != nil {
-		return fail(err)
-	}
 	followUsage(u, s)
-	return &trackedStore{store: s, usage: u, activity: a, storage: storage}, nil
+	return &trackedStore{store: s, usage: u, activity: activity.New(u), storage: storage}, nil
 }
 
 // activityDays is GET /api/activity, as the activity answers it.
@@ -149,10 +145,10 @@ func (s *trackedStore) wrapped(year int) wrappedYear {
 	return body
 }
 
-// close closes the store and the activity, as the hub does, and their
+// close closes the store and the usage history, as the hub does, and their
 // database.
 func (s *trackedStore) close() error {
-	err := errors.Join(s.store.close(), s.activity.Close(), s.usage.Close())
+	err := errors.Join(s.store.close(), s.usage.Close())
 	if s.storage != nil {
 		err = errors.Join(err, s.storage.Close())
 	}

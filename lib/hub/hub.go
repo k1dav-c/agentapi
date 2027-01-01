@@ -14,12 +14,12 @@ import (
 	"github.com/coder/quartz"
 	"github.com/go-chi/chi/v5"
 
-	"github.com/coder/agentapi/lib/dispatch"
 	"github.com/coder/agentapi/lib/hostapi"
 	"github.com/coder/agentapi/lib/httpmw"
 	"github.com/coder/agentapi/lib/hub/activity"
 	"github.com/coder/agentapi/lib/hub/fleetdrift"
 	hubinsights "github.com/coder/agentapi/lib/hub/insights"
+	"github.com/coder/agentapi/lib/hub/issues"
 	"github.com/coder/agentapi/lib/hub/limits"
 	"github.com/coder/agentapi/lib/hub/logins"
 	"github.com/coder/agentapi/lib/hub/machinekeys"
@@ -51,8 +51,7 @@ type Config struct {
 	// RefuseSharedSecret; empty takes only machines' own keys.
 	Secret             string
 	RefuseSharedSecret bool
-	// Machines are the machines' keys (lib/hub/machinekeys), which the
-	// dispatch checks the launchers with too; nil opens them on the hub's
+	// Machines are the machines' keys (lib/hub/machinekeys); nil opens them on the hub's
 	// database with Secret and RefuseSharedSecret.
 	Machines *machinekeys.Keys
 	// InstanceToken is sent to the instances that don't have their own.
@@ -91,10 +90,9 @@ type Config struct {
 	// ConnectGrace is how long the hub keeps trying an instance it can't
 	// reach before it calls it unreachable; zero is 10 seconds.
 	ConnectGrace time.Duration
-	// Dispatch, when set, is the issue dispatch: the launchers' host.*
-	// events and the instances' task.* events go to it, and it serves its
-	// routes (POST /api/dispatch, the machines, the jobs, GitHub).
-	Dispatch *dispatch.Service
+	// Issues, when set, is the hub's GitHub App and the issues of its
+	// repositories, whose routes the hub serves.
+	Issues *issues.Service
 	// OpenRouterURL is where the hub gets OpenRouter's models and their
 	// prices (providers.OpenRouterModelsURL), for its providers' models; empty looks
 	// no price up.
@@ -129,7 +127,6 @@ type Hub struct {
 	repos *repos.Repos
 	// live are the topics of the browsers' stream (live.go).
 	live      liveTopics
-	sightings *sightings
 	providers *providers.Service
 	logins    *logins.Service
 	machines  *machinekeys.Keys
@@ -181,8 +178,8 @@ func New(config Config) (*Hub, error) {
 	if client == nil {
 		client = newInstanceClient(instancePolicy(config.AllowLoopbackInstances))
 	}
-	// The database: the caller's (agentapi hub serve, whose dispatch keeps
-	// its state in it too), else one of the hub's own next to StatePath.
+	// The database: the caller's (agentapi hub serve, which keeps the
+	// GitHub App in it too), else one of the hub's own next to StatePath.
 	storage, owned := config.Storage, false
 	if storage == nil && config.StatePath != "" {
 		var err error
@@ -216,10 +213,6 @@ func newHub(config Config, storage *Storage, client *http.Client) (*Hub, error) 
 		return nil, err
 	}
 	usageHistory, err := usage.New(db, config.Logger, config.Clock.Now())
-	if err != nil {
-		return nil, err
-	}
-	act, err := activity.New(db, usageHistory)
 	if err != nil {
 		return nil, err
 	}
@@ -274,7 +267,7 @@ func newHub(config Config, storage *Storage, client *http.Client) (*Hub, error) 
 		pushClient = newPushClient()
 	}
 	h := &Hub{
-		config: config, logger: config.Logger, backups: backups, store: st, activity: act, usage: usageHistory, limits: lim, drift: drift, insights: ins, tasks: cards, repos: gitRepos, providers: providers, logins: tokens, machines: machines, client: client,
+		config: config, logger: config.Logger, backups: backups, store: st, activity: activity.New(usageHistory), usage: usageHistory, limits: lim, drift: drift, insights: ins, tasks: cards, repos: gitRepos, providers: providers, logins: tokens, machines: machines, client: client,
 		clock: config.Clock, sessions: sessions, signIns: signinlimit.New(),
 		interfaces: netaddr.Interfaces, watchers: map[string]context.CancelFunc{},
 		streamWriteTimeout: streamWriteTimeout,
@@ -289,10 +282,6 @@ func newHub(config Config, storage *Storage, client *http.Client) (*Hub, error) 
 	followUsage(h.usage, st)
 	followLimits(h.limits, st)
 	followDrift(h.drift, st)
-	h.sightings = newSightings()
-	if config.Dispatch != nil {
-		st.onChange(h.sightings.see)
-	}
 	// Only a signed-in browser names the address, so it may be this
 	// machine's; never the link's.
 	orgReport, err := orgreport.New(orgreport.Config{
@@ -429,12 +418,6 @@ func (h *Hub) tokenFor(instance Instance) string {
 	if instance.Token != "" {
 		return instance.Token
 	}
-	if h.config.Dispatch != nil {
-		// A job's AgentAPI takes its launcher's token.
-		if token := h.config.Dispatch.InstanceToken(instance.ID, instance.URL); token != "" {
-			return token
-		}
-	}
 	return h.config.InstanceToken
 }
 
@@ -461,12 +444,8 @@ func (h *Hub) Handler() http.Handler {
 		// the key it has.
 		r.Post(instanceapi.EnrollPath, h.enrollMachine)
 		r.Post(instanceapi.RotatePath, h.rotateMachine)
-		// A launcher reports its machine's usage, signed with its key.
+		// A reporter reports its machine's usage, signed with its key.
 		r.Post(hostapi.UsageReportPath, h.reportUsage)
-		if h.config.Dispatch != nil {
-			// Signed with the hub's secret, as the events are.
-			h.config.Dispatch.MountLauncher(r)
-		}
 	})
 	r.Group(func(r chi.Router) {
 		r.Use(h.checkHost)
@@ -484,11 +463,6 @@ func (h *Hub) routes(r chi.Router) {
 	r.Get("/api/session", h.getSession)
 	r.Post("/api/session", h.createSession)
 	r.Delete("/api/session", h.deleteSession)
-	if h.config.Dispatch != nil {
-		// A signed-in browser, or the dispatch token alone; wrong bearer
-		// tokens count toward the client's limit (authorizeDispatch).
-		h.config.Dispatch.MountDispatch(r, h.authorizeDispatch)
-	}
 	r.Group(func(r chi.Router) {
 		r.Use(h.requireSession)
 		r.Post("/api/session/revoke-all", h.revokeSessions)

@@ -29,7 +29,7 @@ func rows(t *testing.T, u *Usage, scope string, at time.Time) (int, []string) {
 	return len(sources), sources
 }
 
-// An instance and the machine's launcher reporting the same scope-hour
+// An instance and the machine's reporter reporting the same scope-hour
 // leave one row of each split: the same rows replaced, never added.
 func TestLauncherAndInstanceShareAScopeHour(t *testing.T) {
 	now := time.Date(2026, 12, 18, 12, 30, 0, 0, time.UTC)
@@ -39,14 +39,14 @@ func TestLauncherAndInstanceShareAScopeHour(t *testing.T) {
 	listed := []instanceapi.SummaryHour{{Hour: hour, USD: 3, Tokens: tokens(30, 0, 0, 0), Models: []instanceapi.SummaryModelSpend{model("default", "m-a", 3, 30)}}}
 
 	u.SetSpend("s1", alpha, listed, now)
-	// The launcher's report: the instance is gone, so its hours count.
+	// The reporter's report: the instance is gone, so its hours count.
 	resp := u.Report("host-a", []hostapi.UsageScope{{Scope: "s1", Agent: "claude", Directory: "/home/someone/api", WeekUSD: 3, Hours: listed}}, noneLive, now)
 	assert.Empty(t, resp.Refused)
 	n, sources := rows(t, u, "s1", hour)
 	assert.Equal(t, 1, n)
 	assert.Equal(t, []string{"launcher"}, sources)
 
-	// The instance again, and the launcher while it is connected: one row,
+	// The instance again, and the reporter while it is connected: one row,
 	// the instance's.
 	u.SetSpend("s1", alpha, listed, now)
 	u.Report("host-a", []hostapi.UsageScope{{Scope: "s1", Agent: "claude", Directory: "api", Hours: []instanceapi.SummaryHour{{Hour: hour, USD: 9, Models: []instanceapi.SummaryModelSpend{model("default", "m-a", 9, 30)}}}}}, func(string) bool { return true }, now)
@@ -109,14 +109,15 @@ func TestLauncherScopesOfTwoAccounts(t *testing.T) {
 	assert.Equal(t, 3.0, body.Totals.USD)
 }
 
-// A launcher can't report a scope the hub has of another machine.
+// A reporter can't report a scope the hub has of another machine.
 func TestLauncherRefusedAnotherMachinesScope(t *testing.T) {
 	now := time.Date(2026, 12, 18, 12, 30, 0, 0, time.UTC)
 	u, db := open(t, t.TempDir(), now)
 	defer func() { require.NoError(t, db.Close()) }()
 	hour := time.Date(2026, 12, 18, 11, 0, 0, 0, time.UTC)
 	u.SetSpend("s1", alpha, []instanceapi.SummaryHour{{Hour: hour, USD: 3, Models: []instanceapi.SummaryModelSpend{model("default", "m", 3, 1)}}}, now)
-	resp := u.Report("host-b", []hostapi.UsageScope{{Scope: "s1", Agent: "claude", Directory: "x",
+	resp := u.Report("host-b", []hostapi.UsageScope{{
+		Scope: "s1", Agent: "claude", Directory: "x",
 		Hours: []instanceapi.SummaryHour{{Hour: hour, USD: 99, Models: []instanceapi.SummaryModelSpend{model("default", "m", 99, 1)}}},
 		Days:  []instanceapi.SpendHistoryDay{{Date: "2026-12-01", USD: 50}},
 	}}, noneLive, now)
@@ -128,7 +129,7 @@ func TestLauncherRefusedAnotherMachinesScope(t *testing.T) {
 	assert.Equal(t, []string{"instance"}, sources)
 }
 
-// A launcher's days fill in before the hub's own hours, once, and never
+// A reporter's days fill in before the hub's own hours, once, and never
 // replace an hour the hub recorded.
 func TestLauncherBackfillDoesNotOverwrite(t *testing.T) {
 	now := time.Date(2026, 12, 18, 12, 30, 0, 0, time.UTC)
@@ -141,7 +142,7 @@ func TestLauncherBackfillDoesNotOverwrite(t *testing.T) {
 	before := resp.Backfill[0].Before
 	days := []instanceapi.SpendHistoryDay{
 		{Date: "2026-12-10", USD: 5, Models: []instanceapi.SummaryModelSpend{model("default", "m", 5, 1)}},
-		// A day after the hub's hours begin: not the launcher's to say.
+		// A day after the hub's hours begin: not the reporter's to say.
 		{Date: "2026-12-18", USD: 100, Models: []instanceapi.SummaryModelSpend{model("default", "m", 100, 1)}},
 	}
 	resp = u.Report("host-a", []hostapi.UsageScope{{Scope: "s1", Agent: "claude", Directory: "w", Hours: hours, Days: days}}, noneLive, now)

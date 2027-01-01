@@ -1,20 +1,15 @@
 # Documentation screenshots
 
-The documentation images show real Tendyard pages with simulated agent data; the `github-*.png`
-views show real work on github.com. They support the [chat UI guide](../chat-ui.md) and [README](../../README.md).
+The documentation images show real Tendyard pages with simulated agent data. They support the [chat UI guide](../chat-ui.md) and [README](../../README.md).
 
 - **Chat and instance monitoring:** `capture-docs.mjs` runs the real server with demo agents.
-- **Issue dispatch and settings:** `capture-dispatch.mjs` combines real pages with fixed test data.
+- **Issues and settings:** `capture-hub.mjs` combines real pages with fixed test data.
 - **Organization statistics:** `capture-stats.mjs` runs a real collector with made-up people.
-- **GitHub results:** the public demo repository supplies the issue, review and merged-PR views.
 
-Chromium captured the views from Tendyard 6.1.0, built from source with `make build VERSION=6.1.0`
+Chromium captured the views from Tendyard 7.0.0, built from source with `make build VERSION=7.0.0`
 and serving the production chat UI and API. `capture-docs.mjs` captures the chat and the hub's list, Inbox, Tasks and Usage.
-`capture-dispatch.mjs` captures Issues, an issue's chat, GitHub App setup, Activity, GitHub and
-Providers settings, and the model menu with the hub's providers.
-
-The `github-*.png` images show the public demo repository on github.com; their
-capture setup is described below.
+`capture-hub.mjs` captures Issues, GitHub App setup, Activity, GitHub and Providers settings, and the
+model menu with the hub's providers.
 
 [scripts/capture-docs.mjs](../../scripts/capture-docs.mjs) starts its own servers on a small sample
 project, `my-app` (a page with a stylesheet, a script, release notes in Markdown and as a two-page
@@ -82,7 +77,7 @@ PDF the script writes, two commits and uncommitted changes):
   them into the hub's database before it starts, and the page's list leaves out those the demo
   agents sent while it ran.
 
-[scripts/capture-dispatch.mjs](../../scripts/capture-dispatch.mjs) runs a real `agentapi hub
+[scripts/capture-hub.mjs](../../scripts/capture-hub.mjs) runs a real `agentapi hub
 serve` on a scratch home directory: it serves the page, signs the browser in, keeps the favorites
 and two model providers, `gateway` (LiteLLM gateway, three models, a key) and `local` (Local vLLM,
 one model), priced from an OpenRouter list the script writes as the hub's copy, and reads a GitHub
@@ -90,32 +85,15 @@ App the script writes (a key made on the spot, `acme-agents`, installed on the o
 with selected repositories and on a user, `dave`). The Usage page's Activity card reads the hub's own
 `/api/activity`, from the usage history the script writes into the hub's database before the hub
 starts: a year of work and spend, hour by hour, mostly on weekdays, more of it lately, with two
-weeks off, shared between ten instances on `dev-1`, an agent in a project each, and the dispatch's
-issues, pull requests and merges by day, which the year in review (`/api/wrapped`) adds up by agent
+weeks off, shared between ten instances on `dev-1`, an agent in a project each, which the year in review (`/api/wrapped`) adds up by agent
 and project. At the end, the script disconnects
 the app so `/github/connect` shows the setup page. Machine, agent and GitHub responses are supplied
-as fixed test data: the hub's stream gives it the script's agents and its board of three
-machines (`pve-dev` and `mac-mini` online, `gpu-box` offline) and the issues and jobs of
-`acme/web`, `acme/api` and `acme/infra`; Playwright answers the calls that would go to GitHub and
+as fixed test data: the hub's stream gives it the script's agents, and Playwright answers the calls
+that would go to GitHub (the issues of `acme/web`, `acme/api` and `acme/infra`, and their comments) and
 refuses any other address off the machine; the page's clock is fixed. For the model menu, an
 `agentapi server` joins the hub and runs a small stand-in for Claude Code that the script writes;
 for Check connection, a fake OpenAI-compatible endpoint lists six models. The hub has no shared
-secret: that server's machine joins with a join code the script asks the hub for. For
-`dispatch-chat.png`, another `agentapi server` runs `native-demo` posing as Claude Code under the name and instance ID a
-launcher gives the job of `acme/web#12`, joins the hub, and gets the review prompt the dispatch
-sends, rendered as `lib/dispatch/prompts.go` renders it (the review fenced between `BEGIN-` and
-`END-` markers); the list shows the hub's own row for it among the script's, and that page's clock
-is the real one, as the conversation's times are.
-
-The `github-*.png` views are of github.com, signed out, at 1280 pixels wide: the issue and pull
-request of [k1dav-c/agentapi-demo](https://github.com/k1dav-c/agentapi-demo), a public repository
-kept for them. A real hub dispatched the issue to Claude Code on a real machine; the review, the
-`/agent` comment, the approval and the merge are a person's. That repository has no dispatch
-workflow (a public repository shouldn't run jobs on self-hosted runners), so the pull request's
-events reached the hub as the workflow sends them, through `POST /api/dispatch` with the hub's
-dispatch token. The reviewer's GitHub name and pictures, and the machine's name, which has
-a person's account in it, are blurred. They predate 5.7.0, so the hub's
-comments and its app there still say agentapi.
+secret: that server's machine joins with a join code the script asks the hub for.
 
 <a id="gallery"></a>
 
@@ -198,7 +176,7 @@ device scale factor of 1.
 | [hub-recent.png](hub-recent.png) | The hub's list by the agents' latest changes: the pinned machine, then one list without group headers, the most recent first, and each row's group where it has room |
 | [hub-machines.png](hub-machines.png) | The hub's list By machine in the groups: the pinned machine, then each group with a card per machine: the machine with its version and spend once, a tab per agent with its state's dot, and the picked agent below, one older than the hub |
 | [hub-machines-recent.png](hub-machines-recent.png) | The hub's list By machine in the recent order: the pinned machine, then a card per machine without group headers, the machine of the latest change first, each with the age of that change and the agent that changed last |
-| [hub-wrapped.png](hub-wrapped.png) | The year in review the Activity card opens: a year of the dispatch hub's seeded work, broken down by agent and project, with the dispatch's issues and pull requests |
+| [hub-wrapped.png](hub-wrapped.png) | The year in review the Activity card opens: a year of the script's seeded work, broken down by agent and project |
 | [hub-agent-filter.png](hub-agent-filter.png) | The hub's list filtered by agent and state: Claude Code and Codex, those that need you |
 | [hub-phone.png](hub-phone.png) | The hub's list on a phone, the Agents page: the pinned machine, then the groups, with the bar of pages at the bottom |
 | [hub-phone-inbox.png](hub-phone-inbox.png) | The Inbox on a phone: the box to hand out a task, then what needs you, a request with its buttons first, and the bar of pages at the bottom |
@@ -231,25 +209,15 @@ small.
 | [demo-terminal.gif](demo-terminal.gif) | The shell terminal: a command, a link above it, and a held Ctrl |
 | [demo-phone.gif](demo-phone.gif) | The terminal on a phone, typed with the key bar |
 | [demo-hub.gif](demo-hub.gif) | On a phone: opening the instance that needs you, allowing its command, and back to the list where it no longer does |
-| [dispatch-issues.png](dispatch-issues.png) | The hub's Issues page: the stages, the machines, and the issues by section, what needs you first |
-| [dispatch-assign.png](dispatch-assign.png) | Assign's menu: each agent's machines that can take the issue, and those that can't, with why |
-| [dispatch-repos.png](dispatch-repos.png) | The repository menu: the 20 most recent, or any one, found by its name |
-| [dispatch-detail.png](dispatch-detail.png) | An issue's detail beside the board: an agent switch under way, its spend, runs, agent time, elapsed time and tokens, its description, its runs and a comment from GitHub |
-| [dispatch-clear.png](dispatch-clear.png) | Clear asks first: the ended jobs of the Done section it forgets |
-| [dispatch-review.png](dispatch-review.png) | The detail of an issue in review: a review and a message from the hub in its timeline |
-| [dispatch-failed.png](dispatch-failed.png) | A job whose Tendyard exited 6 times in 30 minutes: why, its log, and Retry |
-| [dispatch-confirm-stop.png](dispatch-confirm-stop.png) | Stop asks first: the worktree and the branch are deleted |
-| [dispatch-confirm-switch.png](dispatch-confirm-switch.png) | Switch asks first: Codex takes over on the same branch |
-| [dispatch-new-issue.png](dispatch-new-issue.png) | New issue: open an issue and assign it to an agent |
-| [dispatch-list.png](dispatch-list.png) | The list: the agents of issues, each with its issue's stage and pull request; the badge on ◎ |
-| [dispatch-phone.png](dispatch-phone.png) | Issues on a phone |
-| [dispatch-phone-detail.png](dispatch-phone-detail.png) | An issue's detail on a phone |
-| [dispatch-chat.png](dispatch-chat.png) | Open chat on an issue's job: the review that came in from GitHub, fenced as the user's content |
-| [dispatch-no-github.png](dispatch-no-github.png) | Issues before GitHub is connected: Connect GitHub, and start an issue by its reference |
-| [dispatch-github-connect.png](dispatch-github-connect.png) | `/github/connect`, the hub's page that creates its GitHub App |
-| [github-issue.png](github-issue.png) | On github.com: the issue, and the hub's comment that Claude Code started on a machine |
-| [github-pr-review.png](github-pr-review.png) | On github.com: a review asking for a change and an `/agent` comment, each answered by the agent with a push and a summary |
-| [github-pr-cost.png](github-pr-cost.png) | On github.com: the merge, the cost summary the hub posted, and the branch it deleted |
+| [issues.png](issues.png) | The hub's Issues page: the open issues of the 20 most recent repositories, the newest first, each with Hand out |
+| [issues-detail.png](issues-detail.png) | An issue beside the list: its text, its comments, and a comment being written |
+| [issues-hand.png](issues-hand.png) | The Inbox's box with an issue's title, link and text, and the agent that has its repository |
+| [issues-task-comment.png](issues-task-comment.png) | A task about an issue: its reply in the comment box, to edit first |
+| [issues-new.png](issues-new.png) | New issue, in the repository picked |
+| [issues-phone.png](issues-phone.png) | Issues on a phone |
+| [issues-phone-detail.png](issues-phone-detail.png) | An issue on a phone |
+| [issues-no-github.png](issues-no-github.png) | Issues before GitHub is connected: Connect GitHub |
+| [github-connect.png](github-connect.png) | `/github/connect`, the hub's page that creates its GitHub App |
 
 The login card names the host and user to log in as; the script shows `dev-machine` and `dev` in
 their place. The servers get a clean environment (no tokens or workspace links of the shell that
@@ -271,8 +239,7 @@ the chat's `native-demo` posing as Claude Code on the sample project, and the hu
 instances. It records the live scenes from Chromium's screencast, a frame each time the page
 changes: desktop scenes in a 1440 × 810 window shown at 1600 × 900, phone scenes at 390 × 844 shown
 at 468 × 1013. The queue, files and approval scenes play up to 1.6 times faster. The Issues and
-usage limit scenes are `dispatch-issues.png`, `dispatch-detail.png`, `github-pr-review.png` and
-`limit-card.png` from this directory. Chromium draws the slides around them (the window bar, the
+usage limit scenes are `issues.png`, `issues-hand.png` and `limit-card.png` from this directory. Chromium draws the slides around them (the window bar, the
 phone's bezel, the captions, the title, API and end cards), so both languages get the same footage,
 and ffmpeg puts each scene on its slide, fades it in and out, and joins them.
 [capture.json](../videos/capture.json) records the binary version, browser, ffmpeg, length and
@@ -316,13 +283,13 @@ scenes.
    For the older binary, build the same source stamped with an earlier version:
    `go build -ldflags "-X github.com/coder/agentapi/internal/version.Version=6.0.0" -o /tmp/agentapi-6.0.0 main.go`.
 
-4. Run the second script for the Issues page and its chat, `/github/connect`, the Activity card,
-   the GitHub and Providers settings and the model menu. It needs four free ports (3400 to 3403
-   unless you set `AGENTAPI_DISPATCH_PORT` to the first of four others), and takes about two
+4. Run the second script for the Issues page, `/github/connect`, the Activity card,
+   the GitHub and Providers settings and the model menu. It needs three free ports (3400 to 3402
+   unless you set `AGENTAPI_HUB_CAPTURE_PORT` to the first of three others), and takes about two
    minutes:
 
    ```bash
-   node scripts/capture-dispatch.mjs
+   node scripts/capture-hub.mjs
    ```
 
 5. Run the third script for the [organization's statistics](../stats.md) and the settings' Organization

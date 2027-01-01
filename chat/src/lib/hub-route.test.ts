@@ -1,5 +1,5 @@
 import {describe, expect, test} from "bun:test";
-import {agentDepth, createHubRouter, routeOf, type HubRouter, type RouteWindow} from "./hub-route";
+import {agentDepth, createHubRouter, routeOf, type HubRoute, type HubRouter, type RouteWindow} from "./hub-route";
 
 describe("agentDepth", () => {
   test("the agents opened that lead to a page of the history", () => {
@@ -48,7 +48,7 @@ class FakeHistory {
   }
 
   // The page's window; open (again) is the page loaded (or reloaded).
-  open(): HubRouter {
+  open(wait?: number): HubRouter {
     const page = () => this.pages[this.at];
     const url = () => new URL(page().url, "http://hub.test");
     const win: RouteWindow = {
@@ -64,7 +64,6 @@ class FakeHistory {
           this.pages[this.at] = {state, url: this.resolve(url)};
         },
         go: (delta = 0) => this.go(delta),
-        back: () => this.go(-1),
       },
       location: {
         get hash() {
@@ -78,7 +77,7 @@ class FakeHistory {
         },
       },
     };
-    this.router = createHubRouter(win);
+    this.router = createHubRouter(win, wait);
     return this.router;
   }
 
@@ -303,5 +302,40 @@ describe("the hub's route", () => {
     router.select("a");
     expect(history.pages).toHaveLength(2);
     expect(told).toBe(1);
+  });
+
+  test("home, close and a page when the history no longer has the page to go back to", async () => {
+    // The browser keeps its last pages only; a go past them does nothing.
+    const trimmed = (state: unknown) => new FakeHistory("/hub/#a", state);
+    for (const [leave, expected] of [
+      [(router) => router.home(), {agent: undefined}],
+      [(router) => router.select(undefined), {agent: undefined, page: "tasks"}],
+      [(router) => router.open("usage"), {agent: undefined, page: "usage"}],
+    ] as [(router: HubRouter) => void, HubRoute][]) {
+      const history = trimmed({hub: "agent", depth: 60, tasks: true});
+      const router = history.open(5);
+      leave(router);
+      await Bun.sleep(20);
+      expect(router.get()).toEqual(expected);
+      expect(history.url).toBe("/hub/");
+      expect(agentDepth(history.state)).toBe(0);
+    }
+    const page = new FakeHistory("/hub/", {hub: "issues"});
+    const router = page.open(5);
+    router.closePage();
+    await Bun.sleep(20);
+    expect(router.get()).toEqual({agent: undefined});
+  });
+
+  test("home that lands on another agent, the pages of a chat's frame between them", async () => {
+    const history = new FakeHistory();
+    const router = history.open();
+    router.select("a");
+    history.pages.push({...history.pages[1]}, {...history.pages[1]});
+    history.at = 3;
+    router.home();
+    await popped();
+    expect(router.get()).toEqual({agent: undefined});
+    expect(history.url).toBe("/hub/");
   });
 });

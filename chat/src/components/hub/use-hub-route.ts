@@ -5,7 +5,7 @@ import {createHubRouter, type HubRoute, type HubRouter, type RouteWindow} from "
 
 // The page's static build has no history: nothing is open there.
 const noWindow: RouteWindow = {
-  history: {state: null, pushState: () => {}, replaceState: () => {}, go: () => {}, back: () => {}},
+  history: {state: null, pushState: () => {}, replaceState: () => {}, go: () => {}},
   location: {hash: "", pathname: "", search: ""},
 };
 const nowhere: HubRoute = {agent: undefined};
