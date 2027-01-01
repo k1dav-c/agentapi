@@ -37,10 +37,6 @@ import {useHubTime} from "./clock";
 import {useLiveCount, useLiveRefresh} from "./live";
 import {FoldHeading, type Fold} from "./overview-cards";
 
-// How often the card reads the limits again from a hub before 6.2, which
-// doesn't say when they change.
-const REFRESH_MS = 60 * 1000;
-
 // The stroke of a window's line in each tone, as its bar's fill.
 const TONE_STROKE: Record<UsageTone, string> = {
   ok: "stroke-foreground/60",
@@ -57,7 +53,7 @@ export function useAccountLimits(root: string): {accounts?: AccountLimits[]; err
       .then((accounts) => setState({accounts}))
       .catch((error: unknown) => setState((last) => ({...last, error: error instanceof Error ? error.message : String(error)})));
   }, [root]);
-  useLiveRefresh("limits", load, REFRESH_MS);
+  useLiveRefresh("limits", load);
   return state;
 }
 

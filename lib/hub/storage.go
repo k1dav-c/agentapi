@@ -1,7 +1,6 @@
 package hub
 
 import (
-	"cmp"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -60,10 +59,6 @@ type Storage struct {
 // StorageOptions are how OpenStorage opens the hub's database.
 type StorageOptions struct {
 	Logger *slog.Logger
-	// GitHubAppPath is the GitHub App's file of a hub before 5.17, which
-	// the hub refuses to start a new database next to (github-app.json next
-	// to the state path when empty).
-	GitHubAppPath string
 	// Backup, when set, is how the hub snapshots its database while it
 	// runs (hubdb.BackupConfig): its Dir is <the database's directory>/backups
 	// when empty. With it, a migration of the database's schema takes a
@@ -80,7 +75,7 @@ func OpenStorage(statePath string, opts StorageOptions) (*Storage, error) {
 		opts.Logger = slog.New(slog.DiscardHandler)
 	}
 	path := DatabasePath(statePath)
-	if err := checkLegacyFiles(statePath, path, opts); err != nil {
+	if err := checkLegacyFiles(statePath, path); err != nil {
 		return nil, err
 	}
 	// With backups, a migration of the schema takes a copy first, in the
@@ -114,7 +109,7 @@ const legacyUpgrade = "start Tendyard 5.24 on it once, which imports it into the
 // imported once, and the hub.db of a 5.17 hub with this --state, which 5.18
 // to 5.24 renamed after it. A database that exists is the hub's; the files
 // next to it are left alone.
-func checkLegacyFiles(statePath, path string, opts StorageOptions) error {
+func checkLegacyFiles(statePath, path string) error {
 	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
@@ -127,7 +122,7 @@ func checkLegacyFiles(statePath, path string, opts StorageOptions) error {
 		filepath.Join(dir, "providers.json"),
 		filepath.Join(dir, "openrouter.json"),
 		filepath.Join(dir, "dispatch.json"),
-		cmp.Or(opts.GitHubAppPath, filepath.Join(dir, "github-app.json")),
+		filepath.Join(dir, "github-app.json"),
 	}
 	for _, file := range files {
 		if _, err := os.Stat(file); err == nil {

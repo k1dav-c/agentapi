@@ -219,9 +219,8 @@ agentapi hub restore ~/.agentapi/hub/backups/hub-20261218T030000Z.db
 `AGENTAPI_HUB_INSTANCE_TOKEN`，否則 `AGENTAPI_API_TOKEN`）會送給它們。`--state` 保存實例，
 `--port` 和 `--bind` 設定監聽位置，`--allowed-hosts` 是瀏覽器可以用來開啟 hub 的名稱（不設定時任何名稱都可以），`--log-level`（或 `AGENTAPI_HUB_LOG_LEVEL`）設定要記錄多少。
 hub 把 [Issues 頁](hub.zh-TW.md#issues)用的 GitHub App 存在 `--state`
-旁的資料庫（預設的 `instances.json` 是 `hub.db`，`<name>.json` 是 `<name>.db`）；已棄用的
-`--github-app-file` 只用來指出 5.17 之前的 hub 的檔案，還沒有資料庫的 hub 看到它就不啟動。
-`--dispatch-token` 和 `--allow-loopback-launchers` 已棄用，從 7.0 起沒有作用。`--allow-loopback-instances`（或
+旁的資料庫（預設的 `instances.json` 是 `hub.db`，`<name>.json` 是 `<name>.db`）。
+`--allow-loopback-instances`（或
 `AGENTAPI_HUB_ALLOW_LOOPBACK_INSTANCES=1`）讓 hub 可以連到 loopback 位址上的實例，例如 hub 這台主機上位於
 `http://127.0.0.1:3284` 的實例；沒設時這種實例會顯示無法連線，而 link-local 位址上的實例 hub 一律不連
 （見[實例位址](hub.zh-TW.md#instance-addresses)）。`--push-service-hosts` 在瀏覽器的推播服務之外，加上 hub 可以送出

@@ -265,7 +265,8 @@ and send it ([Issues](hub.md#issues)).
   ([Storage, backup and downgrade](hub.md#storage-backup-and-downgrade)). Issue jobs still running
   keep running after `agentapi host` is updated, but nothing watches or stops them: finish them
   first, or stop them yourself. Remove the `AGENTAPI_HUB_DISPATCH_TOKEN` of the hub, and the workflow
-  and runner that called it.
+  and runner that called it. Take `--dispatch-token`, `--allow-loopback-launchers` and
+  `--github-app-file` out of the hub's service too: since 8.0 the hub doesn't start with them.
 
 <a id="setup-problems"></a>
 

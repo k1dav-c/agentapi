@@ -246,6 +246,8 @@ Issues 頁也列出這些 repo 的 open issue。在其中一個按 **Hand out**�
   遷移前會先複製一份（[儲存、備份與降版](hub.zh-TW.md#儲存備份與降版)）。還在執行的 issue job 在
   `agentapi host` 更新後會繼續執行，但不再有程式監看或停止它們：請先讓它們做完，或自己停掉。hub 的
   `AGENTAPI_HUB_DISPATCH_TOKEN`，以及呼叫它的 workflow 與 runner，都可以移除。
+  hub 的服務設定裡若有 `--dispatch-token`、`--allow-loopback-launchers` 或 `--github-app-file` 也要拿掉：
+  從 8.0 起，帶著它們的 hub 無法啟動。
 
 <a id="架設問題"></a>
 

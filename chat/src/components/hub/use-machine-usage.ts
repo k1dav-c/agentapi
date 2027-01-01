@@ -9,10 +9,6 @@ import {useCallback, useState} from "react";
 import {fetchMachineUsage, type MachineUsage} from "@/lib/hub-machine-usage";
 import {useLiveRefresh} from "./live";
 
-// How often it reads them again from a hub before 6.2, which doesn't say
-// when they change.
-const REFRESH_MS = 60_000;
-
 export function useMachineUsage(root: string): MachineUsage[] | undefined {
   const [machines, setMachines] = useState<MachineUsage[]>();
   const load = useCallback(() => {
@@ -21,6 +17,6 @@ export function useMachineUsage(root: string): MachineUsage[] | undefined {
       // cards count the agents alone.
     });
   }, [root]);
-  useLiveRefresh("usage", load, REFRESH_MS);
+  useLiveRefresh("usage", load);
   return machines;
 }

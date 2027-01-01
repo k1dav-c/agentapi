@@ -44,13 +44,6 @@ func TestStorageRefusesLegacyFiles(t *testing.T) {
 		require.NoError(t, err, "%s: next to a database", name)
 		require.NoError(t, storage.Close())
 	}
-
-	// The GitHub App where --github-app-file says.
-	dir := t.TempDir()
-	app := filepath.Join(t.TempDir(), "app.json")
-	require.NoError(t, os.WriteFile(app, []byte(`{}`), 0o600))
-	_, err := OpenStorage(filepath.Join(dir, "instances.json"), StorageOptions{GitHubAppPath: app})
-	require.ErrorContains(t, err, app)
 }
 
 // The GitHub App is in the document a hub before 7.0 kept it in: an

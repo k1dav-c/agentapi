@@ -16,18 +16,20 @@ func ms(n int64) *int64 { return &n }
 
 func TestVocabularyIsWellFormed(t *testing.T) {
 	seen := map[string]bool{}
+	var surfaces []insights.Surface
 	for _, d := range insights.Vocabulary {
 		assert.False(t, seen[d.Name], "%s twice", d.Name)
 		seen[d.Name] = true
 		assert.NotEmpty(t, d.Surfaces, d.Name)
 		assert.NotEmpty(t, d.Doc, d.Name)
+		surfaces = append(surfaces, d.Surfaces...)
 		for _, v := range d.Variants {
 			// Variants are short tokens, never free text.
 			assert.Regexp(t, `^[a-z0-9_-]{1,32}$`, v, d.Name)
 		}
 	}
 	for _, s := range []insights.Surface{insights.SurfaceChat, insights.SurfaceHub, insights.SurfaceInstance} {
-		assert.NotEmpty(t, insights.Names(s), s)
+		assert.Contains(t, surfaces, s)
 	}
 }
 

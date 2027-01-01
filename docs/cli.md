@@ -248,9 +248,7 @@ instances, `--port` and `--bind` set where it listens, `--allowed-hosts` the nam
 open it by (any without it), and `--log-level` (or
 `AGENTAPI_HUB_LOG_LEVEL`) how much it logs. The hub keeps its GitHub App, for the
 [Issues page](hub.md#issues), in its database next to `--state` (`hub.db` for the default
-`instances.json` and `<name>.db` for `<name>.json`), and the deprecated `--github-app-file` only names
-the file of a hub before 5.17 that a hub without a database refuses to start next to.
-`--dispatch-token` and `--allow-loopback-launchers` are deprecated and do nothing since 7.0.
+`instances.json` and `<name>.db` for `<name>.json`).
 `--allow-loopback-instances` (or
 `AGENTAPI_HUB_ALLOW_LOOPBACK_INSTANCES=1`) lets the hub reach instances at a loopback address, such
 as one at `http://127.0.0.1:3284` on the hub's machine; without it such an instance shows unreachable, and the

@@ -15,6 +15,10 @@
   - **Give own key** is gone from the hub's page, with `POST /api/machines/{name}/own-key` of the hub and
     `/hub/key` and `/hub/key/offer` of each Tendyard. `GET /api/join` has only `urls`, and
     `GET /api/machines` no `shared_secret`.
+- `agentapi hub serve` no longer takes `--dispatch-token`, `--allow-loopback-launchers` and
+  `--github-app-file`, which were deprecated, and doesn't start with them. Take them out of the hub's
+  service before you update. A new database still refuses to start next to the `github-app.json` of a hub
+  before 5.17.
 
 ### Bug fixes
 

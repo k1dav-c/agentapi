@@ -371,7 +371,7 @@ browser remembers which cards you folded.
 The cards follow the hub's stream rather than a timer: when the limits, the usage or the activity
 change, the hub tells the page (at most every 10 s, 30 s and a minute, and each hour, for a new day),
 and the cards that show them read them again. A page in a background tab reads them once you come
-back to it. With a hub before 6.2, which doesn't tell, the cards read on a timer as before.
+back to it.
 
 ### Usage limits
 
@@ -1723,10 +1723,7 @@ failed.
 | `--bind` | all interfaces | Address to listen on, such as the VPN address |
 | `--allowed-hosts` | any | Names browsers open the hub by, besides IP addresses and `localhost` (comma-separated, `*` for any); instances' events come by any name |
 | `--log-level` | `AGENTAPI_HUB_LOG_LEVEL`, else `info` | Least important level to log: `debug`, `info`, `warn` or `error` |
-| `--dispatch-token` | | Deprecated: does nothing since 7.0, which removed the issue dispatch; a start script with it still works |
-| `--github-app-file` | `github-app.json` next to `--state` | Deprecated: the GitHub App file of a hub before 5.17, which a hub without a database refuses to start next to; the database keeps the app `/github/connect` registers |
 | `--push-service-hosts` | the browsers' push services | Hosts the hub sends [push](#push) to besides Google's, Apple's, Mozilla's and Microsoft's push services: a name, or `.domain` for its subdomains (comma-separated) |
-| `--allow-loopback-launchers` | `false` | Deprecated: does nothing since 7.0, which calls no launcher |
 | `--backup-interval` | `24h` | How often the hub snapshots its database, besides when it starts and before a schema migration; `0` takes no snapshots ([Storage, backup and downgrade](#storage-backup-and-downgrade)) |
 | `--backup-dir` | `backups` next to the database | Where the snapshots go |
 | `--backup-keep-days` | `7` | Snapshots kept: the newest of each of this many days (UTC) |

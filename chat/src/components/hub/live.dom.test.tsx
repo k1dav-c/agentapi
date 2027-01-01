@@ -84,18 +84,6 @@ describe("the overview's cards and the hub's events", () => {
     await card.unmount();
   });
 
-  test("with a hub that sends no events, the card reads on its timer", async () => {
-    jest.useFakeTimers();
-    const calls = limitsCalls();
-    const card = await mount(withLive(undefined));
-    await settle();
-    expect(calls).toHaveLength(1);
-    await act(async () => void jest.advanceTimersByTime(60_000));
-    await settle();
-    expect(calls).toHaveLength(2);
-    await card.unmount();
-  });
-
   test("the Trends card reads its two histories again on a usage event", async () => {
     jest.useFakeTimers();
     const calls = routeFetch({"/hub/api/usage/history": () => json({code: "not_found", message: "no database"}, 404)});

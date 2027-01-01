@@ -40,7 +40,6 @@ func serveCmd() *cobra.Command {
 		statePath     string
 		allowedHosts  []string
 		logLevel      string
-		githubApp     string
 		loopbackInst  bool
 		pushHosts     []string
 		backup        backupFlags
@@ -97,7 +96,7 @@ func serveCmd() *cobra.Command {
 				_ = listener.Close()
 				return err
 			}
-			storage, err := hub.OpenStorage(statePath, hub.StorageOptions{Logger: logger, GitHubAppPath: githubApp, Backup: backupConfig})
+			storage, err := hub.OpenStorage(statePath, hub.StorageOptions{Logger: logger, Backup: backupConfig})
 			if err != nil {
 				_ = listener.Close()
 				return err
@@ -192,15 +191,8 @@ func serveCmd() *cobra.Command {
 	cmd.Flags().StringVar(&instanceToken, "instance-token", "", "API token sent to the AgentAPIs (default $AGENTAPI_HUB_INSTANCE_TOKEN, else $AGENTAPI_API_TOKEN)")
 	cmd.Flags().StringVar(&statePath, "state", "", "The hub's state: its database is next to this path, named after it (hub.db for instances.json, <name>.db for <name>.json) (default ~/.agentapi/hub/instances.json)")
 	cmd.Flags().BoolVar(&loopbackInst, "allow-loopback-instances", false, "Reach instances at a loopback address, such as one on this machine at http://127.0.0.1:3284 (default $AGENTAPI_HUB_ALLOW_LOOPBACK_INSTANCES; by default the hub reaches instances on other addresses only, and shows one on loopback unreachable)")
-	cmd.Flags().StringVar(&githubApp, "github-app-file", "", "The GitHub App file of a hub before 5.17, which the hub refuses to start a new database next to (default github-app.json next to --state); the database keeps the app /github/connect registers")
-	_ = cmd.Flags().MarkDeprecated("github-app-file", "the hub keeps its GitHub App in its database; the flag only names a file of a hub before 5.17, which it refuses to start a new database next to")
-	// The issue dispatch's, which went with 7.0: a unit that still has them
+	// The shared secret's, which went with 8.0: a unit that still has them
 	// starts the hub all the same.
-	cmd.Flags().String("dispatch-token", "", "No effect: the hub dispatches no issues")
-	_ = cmd.Flags().MarkDeprecated("dispatch-token", "the hub dispatches no issues since 7.0")
-	cmd.Flags().Bool("allow-loopback-launchers", false, "No effect: the hub calls no launcher")
-	_ = cmd.Flags().MarkDeprecated("allow-loopback-launchers", "the hub calls no launcher since 7.0")
-	// The shared secret's, which went with 8.0: the same.
 	cmd.Flags().String("secret", "", "No effect: machines sign with their own keys")
 	_ = cmd.Flags().MarkDeprecated("secret", "the hub has no shared secret since 8.0: machines join with a join code")
 	cmd.Flags().Bool("refuse-shared-secret", false, "No effect: the hub has no shared secret")

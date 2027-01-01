@@ -326,7 +326,7 @@ hub 也會忘掉它們說過的內容。hub 和實例都要是 Tendyard 6.8 以�
 
 這些卡片跟著 hub 的串流更新，不靠計時器：用量上限、用量或活動有變動時，hub 會通知頁面（分別最多每 10 秒、
 30 秒和一分鐘一次，另外每小時一次，以便換日），顯示它們的卡片就會重新讀取。背景分頁中的頁面會在你回到
-它時才讀取。6.2 之前的 hub 不會通知，卡片就和以前一樣定時讀取。
+它時才讀取。
 
 ### 用量上限
 
@@ -1454,10 +1454,7 @@ Tendyard 的 log 會記下傳送失敗的 webhook。
 | `--bind` | 所有介面 | 監聽的位址，例如 VPN 位址 |
 | `--allowed-hosts` | 任何名稱 | 瀏覽器開啟 hub 用的名稱，IP 位址和 `localhost` 以外（以逗號分隔，`*` 表示任何名稱）；實例的事件不受限制 |
 | `--log-level` | `AGENTAPI_HUB_LOG_LEVEL`，否則 `info` | 記錄的最低層級：`debug`、`info`、`warn` 或 `error` |
-| `--dispatch-token` | | 已棄用：7.0 移除了 issue 派工，這個旗標從此沒有作用；啟動指令裡有它仍可啟動 |
-| `--github-app-file` | `--state` 旁的 `github-app.json` | 已棄用：5.17 之前的 hub 的 GitHub App 檔案，還沒有資料庫的 hub 看到它就不啟動；`/github/connect` 註冊的 app 存在資料庫裡 |
 | `--push-service-hosts` | 瀏覽器的推播服務 | 除了 Google、Apple、Mozilla 和 Microsoft 的推播服務，hub 還會送[推播](#推播)到的主機：主機名稱，或以 `.domain` 表示它的子網域（以逗號分隔） |
-| `--allow-loopback-launchers` | `false` | 已棄用：7.0 起 hub 不再呼叫 launcher，這個旗標沒有作用 |
 | `--backup-interval` | `24h` | hub 除了啟動時和 schema 遷移前之外，多久做一次資料庫快照；`0` 表示不做（見[儲存、備份與降版](#儲存備份與降版)） |
 | `--backup-dir` | 資料庫旁的 `backups` | 快照存放的位置 |
 | `--backup-keep-days` | `7` | 保留的快照：最近這幾天（UTC）每天最新的一份 |
