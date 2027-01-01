@@ -1,4 +1,4 @@
-// The hub's insights for the Usage page's Insights card (GET /api/insights):
+// The hub's insights for the Usage page's Maintenance card (GET /api/insights):
 // which features the pages used in a range, which they never did, how the
 // dialogs ended, how long approvals, questions and plans waited, the
 // errors the pages showed and what the instances saw of their agents; the
@@ -103,8 +103,8 @@ const eventLabels: Record<string, string> = {
   "hub.filter": "Filter the list",
   "hub.group": "Group an agent",
   "hub.pin": "Pin an agent",
-  "hub.trends_range": "Trends range",
-  "hub.trends_by": "Trends split",
+  "hub.trends_range": "Usage range",
+  "hub.trends_by": "Usage split",
   "hub.limits_expand": "Limits history",
   "hub.card_fold": "Fold a card",
   "hub.push_enable": "Turn on push",

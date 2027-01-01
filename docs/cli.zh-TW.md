@@ -272,7 +272,7 @@ hub 的位址和主機的金鑰都從 `agentapi hub join` 寫入的 `~/.agentapi
 ## `agentapi host`
 
 用量回報程式：在已加入 hub 的主機上，回報那裡所有 agent 工作階段的用量，包括在 Tendyard 之外執行的，
-讓 hub 的[趨勢](hub.zh-TW.md#趨勢)和 **By machine** 算到整台主機。
+讓 hub 的 [Spend & tokens](hub.zh-TW.md#花費) 卡片算到整台主機。
 
 它是選用的。光是 `agentapi hub join`，主機上的 Tendyard 就會出現在 hub，它們自己的花費也會計入。
 用量回報程式不監聽任何 port，也不啟動任何 agent。

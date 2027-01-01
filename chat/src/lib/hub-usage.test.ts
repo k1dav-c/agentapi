@@ -39,7 +39,7 @@ function history(series: {key: string; usd: number}[], days: {date: string; poin
   };
 }
 
-describe("the Trends card's bars", () => {
+describe("the Spend & tokens card's bars", () => {
   test("the series the hub ordered, each with its color; past the colors, the rest in Other", () => {
     const keys = Array.from({length: MAX_SERIES + 2}, (_, i) => `m${i}`);
     const h = history(

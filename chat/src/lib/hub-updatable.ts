@@ -3,7 +3,7 @@
 // (lib/agent-cli.ts: POST /agent/update). Each is an Updatable, an adapter
 // that says what the instance's summary offers (its action), how its update
 // under way reads (its badge) and how to ask for one or cancel it; the
-// row's menu item, the dialog and the Versions card's parts take one
+// row's menu item, the dialog and the Versions line's parts take one
 // (components/hub/updatable.tsx).
 
 import type {HubInstance} from "./hub";

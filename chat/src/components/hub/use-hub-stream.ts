@@ -123,7 +123,7 @@ export function useHubStream(root: string) {
     // The login tokens with a last day.
     logins: latest.logins?.logins,
     live,
-    // The protocol drift the hub kept; without it, the Protocol drift card
+    // The protocol drift the hub kept; without it, the Maintenance card
     // reads the instances' summaries.
     drift: latest.drift?.entries,
     // Whether the hub takes insights.

@@ -441,8 +441,8 @@ API 把快照複製回去。實例的 `--state-db` 沒有備份：它只存一�
   hub 的 token 改變時失效。在設定中移除的裝置會被拒絕，直到它的頁面再次開啟推播。最多保留 50 個裝置。
 - 用量紀錄（[`lib/hub/usage`](../lib/hub/usage/)）是 agent 花費和工作時間唯一的一份紀錄：每個花費 scope
   依模型供應商和模型分開的花費，以及每個實例的工作時間，一年又一天內逐小時，之後兩年內逐 UTC 日期
-  （`usage_*` 資料表，schema 2）。活動卡片、年度回顧（[`lib/hub/activity`](../lib/hub/activity/)）和趨勢
-  都讀它。每個 scope 會從實例的 `GET /spend/history` 補一次 hub 自己記錄之前的日子，比一次回報列出的
+  （`usage_*` 資料表，schema 2）。Usage 頁的 Spend & tokens 和 Work 卡片，以及
+  年度回顧（[`lib/hub/activity`](../lib/hub/activity/)）都讀它。每個 scope 會從實例的 `GET /spend/history` 補一次 hub 自己記錄之前的日子，比一次回報列出的
   小時更長的空檔，也會用同一個端點帶 `from` 和 `before` 補上（`usage_scopes.heard` 和 `gaps`）。每一列都有
   `source`（`instance`、`backfill`、`gap`、`launcher`，或 `activity-import`：6.2 之前的 hub 的活動帳，
   由 schema 5 併入，只計入用量紀錄本身在同一小時或同一個 UTC 日期沒有的部分），scope 也記下它的主機：主機的用量回報程式（來源 `launcher`）會回報這台主機的每個 scope

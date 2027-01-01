@@ -78,7 +78,7 @@ export function FoldHeading({
 }
 
 // What a version that isn't older is to the hub's, next to it in the
-// Versions card.
+// Versions line.
 const relationNote: Partial<Record<VersionRelation, string>> = {same: "the hub's", newer: "newer than the hub"};
 
 // VersionsBody is the AgentAPI versions of the agents the hub follows: how

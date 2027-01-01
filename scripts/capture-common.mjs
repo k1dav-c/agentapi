@@ -247,7 +247,7 @@ export const seeded = seed => () => {
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 };
 // historyDays is how far back the made-up usage goes: the logs of the hub's demo instances and the
-// stand-in launcher's report, which the hub backfills its usage history (Trends) from.
+// stand-in launcher's report, which the hub backfills its usage history from.
 export const historyDays = 42;
 // callsPerDay spreads about perWeek calls a week over the days of the last historyDays days, today
 // first: fewer at weekends and fewer the further back, as a team's work grows.
@@ -613,7 +613,7 @@ const reportUsage = async (api, key) => {
   }
 };
 
-// The Insights card's weeks, which a demo can't live through. Each day's counts come from a seeded
+// The insights' weeks, which a demo can't live through. Each day's counts come from a seeded
 // random walk: fewer at weekends and further back. Some features never show up, for the card's
 // unused ones.
 const insightsDays = 45;
@@ -1023,7 +1023,7 @@ export async function startDemoHub({root, env, hubPort, instancePort}) {
   // One agent at work, for the overview.
   const startWork = () => instances['billing-service'].request('/message', 'POST', {content: 'long migration of the invoices table', type: 'user'});
   // The hub backfills the instances' scopes from their logs (GET /spend/history) once it recorded
-  // them: Trends shows the weeks before.
+  // them: Spend & tokens shows the weeks before.
   await poll(async () => {
     const body = await (await request('/api/usage/history?range=90d&by=agent')).json();
     const early = new Set(body.days.slice(0, -10).flatMap(day => (day.series ?? []).map(series => series.key)));

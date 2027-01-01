@@ -1,6 +1,6 @@
 // Updating the AgentAPIs from the hub: what an instance's summary says of
 // updates through its API (POST /update), what its ⋯ menu, its chip and
-// the Versions card offer, and the requests, which go through the hub's
+// the Versions line offer, and the requests, which go through the hub's
 // proxy with the instance's token. It is one of the hub's Updatables
 // (lib/hub-updatable.ts), as the agent's CLI is.
 
@@ -45,7 +45,7 @@ function liveUpdate(instance: HubInstance): InstanceUpdate | undefined {
 export type UpdateAction = UpdatableAction<InstanceUpdate>;
 
 // updateAction is none for an instance the hub doesn't follow now, and for
-// an AgentAPI from before updates through the API: the Versions card says
+// an AgentAPI from before updates through the API: the Versions line says
 // how to update those by hand.
 export function updateAction(instance: HubInstance): UpdateAction | undefined {
   const update = liveUpdate(instance);

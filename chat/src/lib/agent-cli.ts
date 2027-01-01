@@ -2,7 +2,7 @@
 // version, whether Tendyard can update it, and how far an update got
 // (agent_cli in GET /status and the summary). The chat's Session tab
 // updates its own agent (POST /agent/update); the hub updates an
-// instance's through its proxy, one at a time for the Versions card: it is
+// instance's through its proxy, one at a time for the Versions line: it is
 // one of the hub's Updatables (lib/hub-updatable.ts), as Tendyard is.
 
 import {agentInfo} from "./agents";
@@ -267,7 +267,7 @@ export function agentUpToDateText(instance: HubInstance): string {
   return `${displayName(instance)} runs the latest ${cliName(instance.agent_type)} already`;
 }
 
-// The Versions card: the CLI versions per agent type.
+// The Versions line: the CLI versions per agent type.
 
 // A version of an agent type's CLI, as the card counts it.
 export interface CLIVersionCount {
@@ -354,7 +354,7 @@ function newestFirst(a: string, b: string): number {
 }
 
 // OlderAgents sorts the instances on an older CLI than the newest of their
-// type by what the Versions card can do for them.
+// type by what the Versions line can do for them.
 export interface OlderAgents {
   // targets can update from here now.
   targets: HubInstance[];
@@ -391,7 +391,7 @@ export function agentCantUpdate(older: OlderAgents): CantReason[] {
   ].filter((reason) => reason !== false);
 }
 
-// The queue the Versions card updates the older agents with: one at a
+// The queue the Versions line updates the older agents with: one at a
 // time, each after the one before installed its CLI, with a gap, as the
 // installers download from npm and GitHub, which limit the rate.
 

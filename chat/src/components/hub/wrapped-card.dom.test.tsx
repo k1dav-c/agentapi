@@ -60,7 +60,7 @@ describe("the year in review's card", () => {
 });
 
 describe("the year in review's dialog", () => {
-  test("the Activity card opens it on this year, read in the browser's time zone, then the year before", async () => {
+  test("the Work card opens it on this year, read in the browser's time zone, then the year before", async () => {
     const year = defaultWrappedYear(new Date());
     const calls = routeFetch({
       "/hub/api/activity": () => json({days: [], since: "2026-11-03", time_zone: "UTC"}),

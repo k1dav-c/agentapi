@@ -7,7 +7,7 @@
 //
 // The hub builds on lib/instanceapi and lib/httpmw, never on the server
 // (lib/httpapi, lib/native). The usage history (lib/hub/usage), the
-// Activity card and year in review that read it (lib/hub/activity), the
+// Work card and year in review that read it (lib/hub/activity), the
 // accounts' usage limits (lib/hub/limits), the protocol drift the
 // instances reported (lib/hub/fleetdrift), the insights the pages and
 // instances recorded (lib/hub/insights), the task cards (lib/hub/tasks), the git

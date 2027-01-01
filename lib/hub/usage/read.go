@@ -12,7 +12,7 @@ import (
 )
 
 // Reading the history: every figure that counts in a range of days of a
-// time zone, for GET /api/usage/history, the Activity card and the year in
+// time zone, for GET /api/usage/history, the Work card and the year in
 // review. An hour counts in the day it starts in, in the time zone; a UTC
 // day of the folded or backfilled days in the day its noon falls in there.
 //
@@ -280,7 +280,7 @@ UNION ALL SELECT min(day) FROM usage_work_days WHERE instance_id != '')`
 	return time.Unix(t.Int64, 0), nil
 }
 
-// DayFigures are a day's figures, for the Activity card.
+// DayFigures are a day's figures, for the Work card.
 type DayFigures struct {
 	Date string
 	UsageFigures

@@ -125,11 +125,6 @@ export function tokenTotals(instances: Iterable<HubInstance>): TokenTotals {
   return totals;
 }
 
-// tokensTitle says what a count of tokens is, for a tooltip.
-export function tokensTitle(day: number, week: number): string {
-  return `${formatTokens(day)} tokens in the last 24 hours, ${formatTokens(week)} in the last 7 days`;
-}
-
 // What the instances spent on each model provider, as AgentAPIs since this
 // release report it: the agent's own (default) and the AgentAPI providers
 // their agents switched to, each scope once. A summary has only the

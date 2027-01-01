@@ -256,7 +256,7 @@ and send it ([Issues](hub.md#issues)).
 - **Hub:** `agentapi update` on the hub machine, then restart its service
   (`systemctl --user restart agentapi-hub`). Update the hub before the workers: newer instances
   may need the newer hub, as for model providers.
-- **Instances:** the Usage page's Versions card updates the machines joined with `--allow-update`,
+- **Instances:** the Versions line on the Usage page updates the machines joined with `--allow-update`,
   each once its agent is idle ([Updating from the hub](hub.md#updating-from-the-hub)). Elsewhere, run
   `agentapi update --restart` on the machine.
 - **Usage reporters:** after `agentapi update`, `systemctl --user restart agentapi-host`.
@@ -277,7 +277,7 @@ and send it ([Issues](hub.md#issues)).
 | `hub join` says the hub didn't take the test event | The join code was used or expired, the hub isn't reachable, or a sign-in page answers instead | Make a new join code; from the worker, `curl -s -o /dev/null -w '%{http_code}' http://<hub>:3290/` should print a status at once; use a direct address |
 | Services stop when you log out | No lingering for the user | `sudo loginctl enable-linger <user>`, or a system unit |
 | `agentapi host install` says `no systemd user instance` | A container without systemd | Start `agentapi host serve` from the workspace's start script ([`agentapi host`](cli.md#agentapi-host)) |
-| The hub's Versions card asks for a one-time setup | The binary is in a directory the user can't write | Move it to `~/.local/bin` ([Updating from the hub](hub.md#updating-from-the-hub)) |
+| The hub's Versions line asks for a one-time setup | The binary is in a directory the user can't write | Move it to `~/.local/bin` ([Updating from the hub](hub.md#updating-from-the-hub)) |
 | `agentapi update` fails with GitHub's rate limit | Many machines behind one public address | Wait an hour, or download the release with `gh release download` and check it against `checksums.txt` |
 | Issues lists no repository | The App isn't installed on any, or not on that one | Open the hub's settings, GitHub tab, and install the App on the repository |
 | The machine shows no **usage reported** | The reporter isn't running, or the machine has no key on the hub | `agentapi host status` on the machine; [join it again](hub.md#moving-machines-to-their-own-keys) with a join code |

@@ -1,7 +1,7 @@
 // The hub's usage history (GET /api/usage/history) for the Usage page's
-// Trends card: what the agents spent and the tokens they used each day of
-// a range, split by agent, machine, provider, model or group, the year as
-// a heatmap, and the range's cache hit rate. The hub keeps it for two
+// Spend & tokens card: what the agents spent and the tokens they used each day of
+// a range, split by agent, machine, provider, model or group, and the
+// range's cache hit rate. The hub keeps it for two
 // years, from the summaries and, once per scope, from the instance's logs.
 
 import type {HubWire} from "./hub";
@@ -34,14 +34,15 @@ export const usageSplits: {key: UsageSplit; label: string}[] = [
   {key: "group", label: "Group"},
 ];
 
-// UsageMeasure is what the bars and the heatmap measure.
+// UsageMeasure is what the card measures.
 export type UsageMeasure = "usd" | "tokens";
 export const usageMeasures: {key: UsageMeasure; label: string}[] = [
   {key: "usd", label: "Cost"},
   {key: "tokens", label: "Tokens"},
 ];
 
-// TrendsView is what the card shows, as the browser keeps it.
+// TrendsView is what the card shows, as the browser keeps it,
+// under the name of the card the bars had to themselves before.
 export interface TrendsView {
   range: UsageRange;
   by: UsageSplit;

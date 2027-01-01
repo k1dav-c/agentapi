@@ -44,7 +44,7 @@ export async function fetchWrapped(root: string, year: number, timeZone: string,
   return wrapped;
 }
 
-// The year the card opens on, beside the Activity card that opens it so
+// The year the card opens on, beside the Work card that opens it so
 // the hub's first load doesn't take this file in.
 export {defaultWrappedYear} from "./hub-activity";
 

@@ -148,7 +148,7 @@ describe("the dialog", () => {
   });
 });
 
-describe("the Versions card's agents", () => {
+describe("the Versions line's agents", () => {
   const fleet = () => [
     agent("dev-1:3284", "claude", {version: "2.1.302"}),
     agent("dev-1:3285", "claude", {version: "2.1.300"}),
@@ -158,7 +158,7 @@ describe("the Versions card's agents", () => {
     agent("dev-3:3285", "codex", {version: "0.170.0", updatable: false}),
   ];
 
-  test("in the Versions card: each type's versions with counts, the older marked", async () => {
+  test("in the Versions line: each type's versions with counts, the older marked", async () => {
     const view = await mount(<VersionsBody root="" instances={fleet()} hubVersion="5.13.0" />);
     unmount = view.unmount;
     const rows = [...view.container.querySelectorAll("[data-agent-versions] tbody tr")].map((row) => [...row.querySelectorAll("td")].map((cell) => cell.textContent));

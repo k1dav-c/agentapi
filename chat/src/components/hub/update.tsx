@@ -209,7 +209,7 @@ export function UpdateDialog({
   );
 }
 
-// UpdateOlder is the Versions card's part for the agents older than the
+// UpdateOlder is the Versions line's part for the agents older than the
 // hub: a button that asks those it can update to update once each one's
 // task ends, after a confirm step, then what they answered; and which it
 // can't update, and why.

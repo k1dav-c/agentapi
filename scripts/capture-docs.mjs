@@ -933,21 +933,21 @@ try {
     }
     // The Spend & tokens card: 30 days of cost by agent, the weeks before the hub ran backfilled from the
     // agents' logs and dev-2's launcher, with a day's tooltip.
-    const trends = page.locator('section[aria-labelledby="hub-usage"]');
-    await trends.getByRole('radiogroup', {name: 'Range'}).getByRole('radio', {name: '30 d'}).click();
-    await trends.getByRole('radiogroup', {name: 'Measure'}).getByRole('radio', {name: 'Cost'}).click();
-    await trends.getByRole('radiogroup', {name: 'Split by'}).getByRole('radio', {name: 'Agent'}).click();
-    await trends.getByRole('table', {name: 'By agent'}).getByText(/outside Tendyard/).first().waitFor();
-    await trends.scrollIntoViewIfNeeded();
+    const card = page.locator('section[aria-labelledby="hub-usage"]');
+    await card.getByRole('radiogroup', {name: 'Range'}).getByRole('radio', {name: '30 d'}).click();
+    await card.getByRole('radiogroup', {name: 'Measure'}).getByRole('radio', {name: 'Cost'}).click();
+    await card.getByRole('radiogroup', {name: 'Split by'}).getByRole('radio', {name: 'Agent'}).click();
+    await card.getByRole('table', {name: 'By agent'}).getByText(/outside Tendyard/).first().waitFor();
+    await card.scrollIntoViewIfNeeded();
     // The busiest of the last week's days but the last two, so the tooltip sits beside it.
-    const bars = trends.locator('[data-bar]');
+    const bars = card.locator('[data-bar]');
     const heights = await bars.evaluateAll(list => list.map(bar => bar.firstElementChild?.getBoundingClientRect().height ?? 0));
     const busiest = heights.slice(-9, -2).reduce((best, height, i) => (height > heights[best] ? heights.length - 9 + i : best), heights.length - 9);
     await bars.nth(busiest).hover();
-    await trends.getByRole('tooltip').waitFor();
+    await card.getByRole('tooltip').waitFor();
     await page.waitForTimeout(300);
     // Not elementShot, which moves the pointer away and with it the tooltip.
-    await save(trends, theme === 'light' ? 'hub-spend.png' : 'hub-spend-dark.png');
+    await save(card, theme === 'light' ? 'hub-spend.png' : 'hub-spend-dark.png');
     await page.mouse.move(0, 0);
     if (theme === 'light') {
       // The Limits card, the Claude Code account close to its limit opened to its 14 days.

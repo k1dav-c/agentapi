@@ -203,7 +203,7 @@ export function AgentUpdateDialog({instance, root, open, onOpenChange}: {instanc
   );
 }
 
-// How long the Versions card waits for one agent's CLI to install before
+// How long the Versions line waits for one agent's CLI to install before
 // it goes on.
 const INSTALL_TIMEOUT_MS = 10 * 60_000;
 
@@ -214,7 +214,7 @@ interface Progress {
   instance: HubInstance;
 }
 
-// AgentVersions is the Versions card's part for the agents' CLIs: each
+// AgentVersions is the Versions line's part for the agents' CLIs: each
 // agent type's versions with how many run each, and a button that updates
 // those on an older version than the newest the hub saw of their type,
 // one at a time (the installers download from npm and GitHub, which limit

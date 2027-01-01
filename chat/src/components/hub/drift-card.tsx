@@ -108,7 +108,7 @@ export function driftTitle(count: number): string {
 }
 
 // DriftMark is the mark of a row whose agent has protocol drift (count
-// keys); the Usage page's Protocol drift card says what.
+// keys); the Usage page's Maintenance card says what.
 export function DriftMark({count}: {count: number}) {
   return (
     <span className="flex shrink-0 items-center text-state-needs/80" title={driftTitle(count)} data-drift-mark={count}>

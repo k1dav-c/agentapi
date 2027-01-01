@@ -249,7 +249,7 @@ const issueTaskDetail = {
 };
 
 // ---------------------------------------------------------------------------------------------
-// The overview's Activity and the year in review: a year of work as the hub's usage history keeps
+// The Usage page's Work card and the year in review: a year of work as the hub's usage history keeps
 // it (lib/hub/usage), which a demo can't run long enough to have. Weekdays mostly, from 09:00 UTC,
 // more of it lately, two weeks off; each agent's time adds up, so a busy hour has more than an hour
 // of work. Each hour is shared between the instances that worked it (usageInstances), an agent in
@@ -605,7 +605,7 @@ try {
 
   const page = await openHub(browser, desktop);
 
-  // The Usage page's Activity: a year of days shaded by work time, a day's tooltip with its figures.
+  // The Usage page's Work card: a year of days shaded by work time, a day's tooltip with its figures.
   await page.getByRole('button', {name: 'Usage', exact: true}).click();
   const workCard = page.locator('section[aria-labelledby="hub-work"]');
   await workCard.getByRole('grid').waitFor();
@@ -617,7 +617,7 @@ try {
   await save(page, workCard, 'hub-work.png');
   await page.mouse.move(0, 0);
 
-  // The year in review the Activity card opens, from the same year of work.
+  // The year in review the Work card opens, from the same year of work.
   await workCard.getByRole('button', {name: /^Your \d{4}$/}).click();
   const wrappedCard = page.locator('[data-wrapped-card]');
   await wrappedCard.waitFor();

@@ -10,7 +10,6 @@ import {
   providerTotals,
   spendTitle,
   spendTotals,
-  tokensTitle,
   tokenTotals,
   type ProviderSpend,
   type Spend,
@@ -77,7 +76,6 @@ describe("spend", () => {
   });
 
   test("tokens: titles", () => {
-    expect(tokensTitle(3_400_000, 21_000_000)).toBe("3.4M tokens in the last 24 hours, 21M in the last 7 days");
     expect(spendTitle(4.2, 30, false, 3_400_000)).toBe("$4.20 in the last 24 hours, $30 in the last 7 days (API-equivalent, at list prices; a subscription doesn't charge it); 3.4M tokens in the last 24 hours");
     expect(spendTitle(4.2, 30, true, 950)).toStartWith("Last known, not counted: $4.20");
     expect(spendTitle(4.2, 30, true, 950)).toEndWith("; 950 tokens in the last 24 hours");

@@ -270,7 +270,7 @@ func TestHubAgentCLI(t *testing.T) {
 }
 
 // The hub keeps each instance's protocol drift from its summary, as the
-// page's Protocol drift card reads it.
+// page's Maintenance card reads it.
 func TestHubDrift(t *testing.T) {
 	collector := drift.New(nil)
 	instSrv, _ := startInstanceConfig(t, nil, "", func(config *httpapi.ServerConfig) {
