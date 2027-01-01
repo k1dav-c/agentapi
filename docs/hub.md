@@ -141,7 +141,7 @@ WantedBy=default.target
 After an update, restart the hub this way too (`systemctl --user restart agentapi-hub`). The
 Tendyard instances restart in place with `agentapi update --restart` or
 [`agentapi restart`](cli.md#agentapi-restart); the hub isn't one of them. The Usage page's
-[Versions](#versions) card shows the Tendyard instances still on an older version, and updates those whose
+[Versions](#versions) line shows the Tendyard instances still on an older version, and updates those whose
 machine allows it.
 
 <a id="3-join-each-machines-agentapis"></a>
@@ -359,14 +359,20 @@ hub forgets what they said. It needs Tendyard 6.8 on both the hub and the instan
 
 ### Usage counts what the agents used
 
-![The Usage page: the Limits card, then what the agents spent](screenshots/hub-usage.png)
+![The Usage page: the Limits card, then Spend & tokens](screenshots/hub-usage.png)
 
-**Usage** in the row above the page, or `u`, opens it; on a phone, the button at the top of the Inbox does. Its cards
-are [Limits](#usage-limits), [Spend](#spend), [Tokens](#token-usage), [Providers](#provider-usage),
-[Work time](#work-time), [Activity](#activity), [Trends](#trends), [Protocol drift](#protocol-drift)
-and [Insights](#insights), and at the bottom [Versions](#versions). The chevron before a card's title
-folds the card to its title and its 7 days' figure (Activity's: the year's; Trends': its range's); the
-browser remembers which cards you folded.
+**Usage** in the row above the page, or `u`, opens it; on a phone, the button at the top of the Inbox does. It has four
+cards:
+
+- **Limits**: the subscription accounts' [usage limits](#usage-limits);
+- **Spend & tokens**: what the agents [spent](#spend) and the [tokens](#token-usage) they used, now and
+  [day by day](#trends), by agent, machine, [provider](#provider-usage), model or group;
+- **Work**: how long the agents [worked](#work-time), and each day of the [last year](#activity);
+- **Maintenance**: the [versions](#versions) they run, the [protocol drift](#protocol-drift) they saw and
+  the [insights](#insights), a line each.
+
+The chevron before a card's title folds the card to its title and one figure; Maintenance's lines start
+closed, and a click opens one in place. The browser remembers what you folded and opened.
 
 The cards follow the hub's stream rather than a timer: when the limits, the usage or the activity
 change, the hub tells the page (at most every 10 s, 30 s and a minute, and each hour, for a new day),
@@ -407,7 +413,7 @@ change.
 
 ### Spend
 
-![What the agents spent: the last 24 hours and 7 days, how many agents report spend and how many spent this week, the agents that spent the most, and each machine, one with all its sessions](screenshots/hub-spend.png)
+![The Spend & tokens card: what the agents spent in the last 24 hours, 7 days and 30 days, each day's bar stacked by agent with a day's tooltip, and the table of the agents, two of them sessions outside Tendyard](screenshots/hub-spend.png)
 
 Once a minute, each instance works out from its agent's session logs what the agent's sessions in
 its working directory cost over the last 24 hours and the last 7 days, and puts it in its summary
@@ -416,12 +422,11 @@ subscription doesn't charge. Claude Code, Codex and Pi have it; Antigravity CLI 
 show none.
 
 A row shows its agent's last 24 hours (`$110/24h`), a group header its group's, and the top of the
-list all of them; hover for the 7 days too. Usage has a **Spend** card: the 24
-hours and 7 days of every agent that reports it, the five that spent the most this week, and
-**By machine**, each machine's figures once the agents run on more than one. Under its title it
-says how many of the agents report spend, $0 included, and how many of those spent this week, each
-directory once, as the table lists them (`5 of 9 agents report spend; 3 spent this week`): agents
-the hub doesn't follow now, Antigravity CLI and `native-demo` don't report it.
+list all of them; hover for the 7 days too. On Usage, the **Spend & tokens** card has the last 24 hours, the
+last 7 days and a [range](#trends) you pick, in **Cost** or **Tokens**, each with the other beneath. Its table
+splits the three by **Agent**, **Machine**, **Provider**, **Model** or **Group**; click an agent to open it.
+Under the table it says how many of the agents report spend, $0 included, each directory once (`5 of 9 agents
+report spend`): agents the hub doesn't follow now, Antigravity CLI and `native-demo` don't report it.
 
 Two Tendyard instances of one agent in one directory of a machine read the same sessions and report the same
 amounts, with the same `scope` (a hash of the machine, the agent, the directory and where the agent
@@ -430,24 +435,24 @@ the hub doesn't follow right now (stopped, unreachable, connecting) shows its la
 as last known, and the totals leave it out. A scope belongs to one machine, so the machines add up
 to the totals.
 
-A machine that runs the [usage reporter](#agentapi-host) counts more in **By machine**: the
-reporter reads every session log of Claude Code, Codex and Pi on the machine, those run in a
-terminal or in a directory without a Tendyard instance too, and the hub adds the scopes no counted
-agent reports to that machine's row, marked **all sessions**. A scope an agent reports still counts
-once, with the agent's figure. The card's totals and its other tables stay the agents', so with
-such a machine the rows can add up to more than the totals; the card says so under the table. The hub
-keeps each reporter's latest figures in its database while they count (15 minutes), so a hub that
-restarts shows the **all sessions** rows at once instead of after the next report.
+A machine that runs the [usage reporter](#agentapi-host) counts whole: the reporter reads every session
+log of Claude Code, Codex and Pi on the machine, those run in a terminal or in a directory without a
+Tendyard instance too, and the card adds the scopes no connected agent reports. They have rows of their own
+by agent (**<directory> (<agent>, outside Tendyard)**), and by machine the row says **all sessions**. A scope
+an agent reports still counts once, with the agent's figure. So the card's totals can be more than the
+figure at the top of the list, which is the agents' alone; the card says under the table how much of
+the last 7 days ran outside the connected agents. The hub keeps each reporter's latest figures in
+its database while they count (15 minutes), so a hub that restarts has them at once instead of
+after the next report.
 
-The cards' tables name each agent's machine after its name, since agents on different machines
-often share a name (their home directory's). **By machine** puts the most this week first and leaves
-out the machines with none. With more than eight, the seven with the most show and the rest add up
-in one row (**Other 9 machines**). Agents that don't report their machine add up under
-**Not reported**.
+The table names each agent's machine after its name, since agents on different machines often share
+a name (their home directory's). The rows with a color in the bars show; the rest add up in one
+(**Other 9**), which a click opens. An agent the hub doesn't follow right now shows **–** for the 24 hours and
+7 days, and its figure for the range.
 
 ### Token usage
 
-![The tokens the agents used: the last 24 hours and 7 days, how many agents report tokens and how many used some this week, by kind, the agents that used the most, each group and each machine, one with all its sessions](screenshots/hub-tokens.png)
+![The Spend & tokens card in tokens, by machine: the periods' tokens, each day's bar stacked by machine, the machines, one with all its sessions, and the tokens by kind](screenshots/hub-tokens.png)
 
 The pass that works out the spend also counts the tokens of the same calls: `spend` has them for the last 24 hours
 (`day_tokens`) and 7 days (`week_tokens`), as `input`, `output`, `cache_write` (Anthropic's
@@ -462,28 +467,23 @@ provider with calls in the last 7 days, its `provider` (`default` for the agent'
 toward the provider its log names; a Claude Code call toward the provider Tendyard last recorded
 its session on (`~/.agentapi/provider-ledger.jsonl`).
 
-Below Spend, the **Tokens** card has the 24 hours and 7 days of every agent that reports
-them, by kind, the five that used the most this week, each group's when there are groups, and each
-machine's when there are several. They add up as the spend does: each scope once, connected agents only. The
-card says how many agents report them and how many used some this week. Counts are short (`950`,
-`12k`, `3.4M`, `1.2B`); hover a total for the exact number. Rows have no room for another figure:
-hover a row's spend for its last 24 hours of tokens.
+**Tokens** on the Spend & tokens card shows them in place of the cost, and adds a table of each
+period's tokens by kind. They add up as the spend does. Counts are short (`950`, `12k`, `3.4M`,
+`1.2B`); hover one for the exact number. Rows of the list have no room for another figure: hover a row's spend for
+its last 24 hours of tokens.
 
 ### Provider usage
 
-Below Tokens, once some agent has used a [model provider](#model-providers) besides its own in the
-last 7 days, the **Providers** card has each provider's 24 hours and 7 days, from
+By **Provider**, the Spend & tokens card has each [model provider](#model-providers)'s figures, from
 `spend.providers`: the agents' own as **Own provider**, the others by the name the hub keeps for
-them, else by ID (one defined only in a machine's config file). Each figure is the cost over the
-tokens; a gateway's models often have no known price, so a provider whose calls cost nothing but
-used tokens says **no price** rather than `$0`. The most spent this week comes first, then the most
-tokens. The card's totals are the tokens that went to providers other than the agents' own; it
-counts each scope once, connected agents only, and says how many agents report it: those without
-calls in the last 7 days don't.
+them, else by ID (one defined only in a machine's config file). A gateway's models often have no
+known price, so a provider or model whose calls cost nothing but used tokens says **no price** rather
+than `$0`. The usage reporters don't split the last 24 hours and 7 days by provider, so those two leave out
+what ran outside the connected agents, and the card says so; the range has it.
 
 ### Work time
 
-![How long the agents worked: the last 24 hours and 7 days, the agents that worked the most, each group and each machine](screenshots/hub-work.png)
+![The Work card: how long the agents worked in the last 24 hours and 7 days, each day of the last year shaded by work time with a day's tooltip, and the agents that worked the most](screenshots/hub-work.png)
 
 The hub times each agent while its row says it works (`working`): from the summary that starts a
 turn to the one that ends it or asks you something. Waiting for you, idle, connecting, unreachable
@@ -493,10 +493,10 @@ drops ends the count at the last event it sent; a hub that stops ends it then. T
 again from its next summary.
 
 A row shows its agent's last 24 hours after the spend, with a timer (`2.3h`), unless it shows a
-usage limit; hover for the 7 days too. Below Tokens and Providers, the **Work time** card has the 24
-hours and 7 days of all the agents, the five that worked the most this week, each group's when there
-are groups, and each machine's when there are several. Figures are rounded down: minutes under an hour (`45m`), tenths of an hour under
-ten (`2.3h`), then hours (`31h`). Unlike spend, every agent counts, stopped ones too: the time is
+usage limit; hover for the 7 days too. The **Work** card has the 24 hours and 7 days of all the agents,
+the [last year](#activity), and a table of the five agents that worked the most this week, or by
+**Machine** or **Group** once there are several. Figures are rounded down: minutes under an hour (`45m`),
+tenths of an hour under ten (`2.3h`), then hours (`31h`). Unlike spend, every agent counts, stopped ones too: the time is
 the hub's own record, per instance.
 
 The hub keeps the spans of the last 7 days in its file and sends what they add up to (`work`); the
@@ -504,22 +504,20 @@ page adds the span going on.
 
 ### Activity
 
-![Each day of the last year shaded by work time, a day's tooltip with its work time, tokens and spend](screenshots/hub-activity.png)
-
-Below Work time, the **Activity** card is a heatmap of the last year, as GitHub draws
+The **Work** card's heatmap is the last year, as GitHub draws
 contributions: a column per week, Sunday on top, today in the last column, a month's name above the
 week it starts in. Each day's square is shaded by **Work time**, **Tokens** or **Spend**, whichever
-you pick above the card (the browser remembers it): five shades, none for a day without any, then
+you pick above it (the browser remembers it): five shades, none for a day without any, then
 four that each take a quarter of the days with any, so one busy day doesn't wash out the rest. Hover a square, or
 focus the grid and move with the arrow keys, for that day's three figures. The days are those of
 your browser's time zone; the page reads them again when the hub says the activity changed, at most
 once a minute.
 
-The card reads the hub's [usage history](#trends), the one record of what the agents spent and
-worked, which Trends reads too: a day of the Activity card is the same day of Trends. Days before
+The heatmap reads the hub's [usage history](#trends), the one record of what the agents spent and
+worked, which the Spend & tokens card's bars read too: a day is the same day in both. Days before
 the hub first kept it are blank, and the card says since when it keeps them. Work time adds up each
-agent's spans, as the Work time card counts them; at the first start, the hub adds the 7 days of
-spans it has of the instances. Spend and tokens count each scope once, as Trends counts them: the
+agent's spans, as the card's 24 hours and 7 days do; at the first start, the hub adds the 7 days of
+spans it has of the instances. Spend and tokens count each scope once, as the bars count them: the
 agents' summaries' hours, the days the hub read from their logs before it recorded them or while it
 missed them, and the sessions a machine's [usage reporter](#agentapi-host) finds outside Tendyard. The
 history keeps hours apart for a year and a day, so each hour counts in its day in your time zone.
@@ -528,7 +526,7 @@ Before 6.2, the activity was a ledger of its own: each hour's totals, with no sc
 start, 6.2 moves that ledger into the usage history, where an hour of it counts only for what the
 history's own rows don't have of that hour, or of that UTC day's days read from the logs: a hub
 that already recorded a day in its history keeps its own figures, and one that only had the ledger
-keeps the ledger's, so nothing counts twice and no day is lost. In Trends, those hours count
+keeps the ledger's, so nothing counts twice and no day is lost. In the bars, those hours count
 under **Not reported** (**No group** by group), since the ledger had no agent, machine or model.
 
 For the year in review (`GET /api/wrapped`), the agents and projects come from the same history:
@@ -542,7 +540,7 @@ breakdown by UTC day, from before 6.2, counts where the history has less.
 
 ![The year in review: 883 hours of work with a bar per month, a 12-day streak, December and Thursdays, $1,985 and 2.5B tokens, each agent's share, the top projects, and the year's heatmap](screenshots/hub-wrapped.png)
 
-**Your <year>** beside the Activity card's measures opens the year as one card to share: a dark
+**Your <year>** on the Work card opens the year as one card to share: a dark
 portrait card of colored blocks for every agent and machine the hub watches. It has the year's
 work hours with a bar per month, the longest streak of days with work, the best month and
 weekday, the spend with its tokens, each agent's share of the work, the top three projects, a power level that grows with
@@ -557,25 +555,22 @@ that started later. A hub without work in the year says so instead of a card of 
 
 ### Trends
 
-![The Trends card: what the agents spent each day of the last 30 days, stacked by agent with two series of sessions outside Tendyard, a day's tooltip, the legend and the last year as a heatmap](screenshots/hub-trends.png)
+The **Spend & tokens** card's bars show what the agents spent, or the tokens they used,
+each day of a range: the last **7 d**, **30 d** or **90 d**, this **Month** or this **Year**. Each day is a
+bar, stacked by what splits the table, which is the bars' legend (the browser remembers the range, the
+split and the measure). The seven series with the most spent in the range get a color each, in the same
+order whatever the measure; the rest add up in a gray **Other**. Hover a bar, or focus the bars and
+move with the arrow keys, for the day's figure and each series'. Beside the range's figure is its
+**Cache hits** (the share of the input tokens read from the prompt cache: `cache_read` over `input`,
+`cache_read` and `cache_write`). With **7 d**, the range's 7 whole days, today included, stand in for the last
+168 hours. By **Model**, the table has the range alone. **Export CSV** downloads the range: a row for each
+series of each day, with the cost, each kind of tokens and the work time.
 
-Below Activity, the **Trends** card shows what the agents spent, or the tokens they used,
-each day of a range: the last **7 d**, **30 d** or **90 d**, this **Month** or this **Year**, with
-**Cost** or **Tokens** picked beside it. Each day is a bar, stacked by **Agent**, **Machine**,
-**Provider**, **Model** or **Group** (the browser remembers the three picks). The seven series with
-the most spent in the range get a color each, in the same order whatever the measure; the rest add up
-in a gray **Other**. Hover a bar, or focus the bars and move with the arrow keys, for the day's
-figure and each series'. Above the bars are the range's spend, its tokens, its **Cache hit rate**
-(the share of the input tokens read from the prompt cache: `cache_read` over `input`, `cache_read`
-and `cache_write`) and its work time; below them, the legend with each series' figure, and the last
-year as a heatmap, shaded as the [Activity](#activity) card shades. **Export CSV** downloads the
-range: a row for each series of each day, with the cost, each kind of tokens and the work time.
-
-Unlike the other cards, Trends reaches back two years. The hub keeps a usage history in its
+The hub keeps a usage history in its
 database: for each scope, what it spent each hour, by [model provider](#model-providers) and model,
 from the summaries' `spend.hours`, set to the latest figure, so a scope counts once however many
 Tendyard instances report it and an hour still under way keeps growing; and each agent's work, from
-the spans the [Work time](#work-time) card counts. A Tendyard instance before 6.1 doesn't split its
+the spans its [work time](#work-time) counts. A Tendyard instance before 6.1 doesn't split its
 hours by model: they count under **Not reported**. Hours stay apart for a year and a day, then add
 up into UTC days, which the hub keeps for two years (731 days).
 
@@ -605,35 +600,35 @@ asks an instance: they end where the hub's own hours begin.
 
 The days are your browser's time zone's: an hour counts in the day it starts in there, and a UTC
 day of the folded days in the day its noon falls in. Spend counts each scope once, as everywhere;
-work time adds up each agent's. Work time has no provider or model: split by them, it counts in the
-days and the totals only. A series by agent is the scope's agent's name on its machine; by group,
+work time adds up each agent's. Work time has no provider or model: an export split
+by them has zero for it. A series by agent is the scope's agent's name on its machine; by group,
 the group its agent is in now.
 
 ### Protocol drift
 
-![The Protocol drift card: by agent and CLI version, the keys the CLIs sent that this Tendyard doesn't understand, the agents that see each and how often](screenshots/hub-drift.png)
+![The Maintenance card's Protocol drift line, open: by agent and CLI version, the keys the CLIs sent that this Tendyard doesn't understand, the agents that see each and how often](screenshots/hub-drift.png)
 
 When an agent's CLI sends something its Tendyard doesn't understand, or its session logs hold it
-([protocol drift](agents.md#protocol-drift)), Usage shows a **Protocol drift** card below
-Trends. It groups what the instances' summaries report by agent and CLI version, newest first.
+([protocol drift](agents.md#protocol-drift)), the **Maintenance** card has a **Protocol drift** line,
+in amber. Open, it groups what the instances' summaries report by agent and CLI version, newest first.
 Each key has its kind (**Unknown type**, **Changed field**, **Log record**, ...), the agents that
 see it (the first three open them) and how often they saw it in all, over the last 30 days. A row whose agent has drift
-has a small plug mark after its CLI version, which says how many keys it has. The card folds like
-the others and is gone while no agent has drift.
+has a small plug mark after its CLI version, which says how many keys it has. The line is gone while no
+agent has drift.
 
 Drift that shows on many agents right after a CLI update is the first sign that the CLI changed its
 protocol: check for a newer Tendyard, or report it. An instance forgets its drift when it restarts,
 but the hub keeps what each instance reported in its database: each run's counts, added up, and when
-it first and last saw each key, for 30 days after it was last seen. So the card survives a restart of
+it first and last saw each key, for 30 days after it was last seen. So the line survives a restart of
 the hub or of the agents, and an agent the hub forgets takes its drift with it. A hub before 6.2
 shows only what the instances report now.
 
 ### Insights
 
-![The Insights card over 30 days: the events, the share of phone and desktop and of the chat in the hub, the most used features split by phone and desktop, the features nobody used, how the dialogs ended, how long approvals, questions and plans waited, the top errors and what got in the agents' way](screenshots/hub-insights.png)
+![The Maintenance card's Insights line, open, over 30 days: the events, the share of phone and desktop and of the chat in the hub, the most used features split by phone and desktop, the features nobody used, how the dialogs ended, how long approvals, questions and plans waited, the top errors and what got in the agents' way](screenshots/hub-insights.png)
 
-The **Insights** card, below Protocol drift, shows which features of the chat and the hub's page
-people use and where they get stuck, for the last 7, 30 or 90 days. It knows no user: the pages
+The **Insights** line of the Maintenance card says how many events the pages and instances counted.
+Open, it shows which features of the chat and the hub's page people use and where they get stuck, for the last 7, 30 or 90 days. It knows no user: the pages
 and the instances count events, and the hub keeps the counts. It shows:
 
 - the features by use, with how much of it was on a phone, and the features nobody used in the
@@ -689,7 +684,7 @@ on](stats.md#turn-reporting-on) has the details.
 
 ### Versions
 
-![The Tendyard versions the agents run, on which machines, and how to update the older ones](screenshots/hub-versions.png)
+![The Maintenance card's Versions line, open: the Tendyard versions the agents run, on which machines, and how to update the older ones](screenshots/hub-versions.png)
 
 Point at a row, or move the focus to it, for the Tendyard version its instance runs, next to its name
 (`v2.0.0`); on a desktop the bar above an open agent always shows it. A version older than the hub's
@@ -703,8 +698,11 @@ agent the hub doesn't follow right now (stopped, unreachable, connecting) shows 
 last, dimmed and unmarked. After an update and a restart, the row has the new version as soon as
 the instance is back.
 
-At the bottom of Usage, the **Versions** card counts the agents the hub follows by version,
-with their machines, and says how many run an older version than the hub. Below, it counts the
+![The Maintenance card, its lines closed: what each has to say, in amber where something wants a look](screenshots/hub-maintenance.png)
+
+At the bottom of Usage, the **Maintenance** card's **Versions** line says how many agents run an older
+version than the hub, and how many an older CLI. Open, it counts the agents the hub follows by version,
+with their machines. Below, it counts the
 agents' CLIs by agent type and version ([Updating the agents' CLIs](#updating-the-agents-clis)).
 
 #### Updating from the hub
@@ -727,9 +725,9 @@ the open agent, calls it off. A failed update says so; hover for the error, or o
 **Update Tendyard…** to read it and try again. Once the instance is back, the row shows its new
 version.
 
-On the **Versions** card, **Update the older ones** does this for every connected agent that runs an
+On the **Versions** line, **Update the older ones** does this for every connected agent that runs an
 older version than the hub and can update this way, all at once; the Tendyard instances of one machine take
-turns on their own. It asks first, and says how many will start a new session. Then the card
+turns on their own. It asks first, and says how many will start a new session. Then the line
 says how many it asked, which agents it can't update, and why.
 
 Each machine needs:
@@ -781,7 +779,7 @@ restarting); while it waits, **Cancel the <agent> update** in the menu calls the
 installed release stays, and the agent runs it from its next start). A failed update says so, with
 the installer's error.
 
-On the **Versions** card, **Update the older agents** updates every connected agent whose CLI is
+On the **Versions** line, **Update the older agents** updates every connected agent whose CLI is
 older than the newest version the hub sees of that agent type and that can update this way. It asks
 first, then updates them one at a time: the next only after the one before installed, with a 2 s
 gap, since the installers download from npm and GitHub, which limit the rate. **Stop after this one**
@@ -1069,7 +1067,7 @@ config file wins over the hub's with the same ID.
 
 Once some agent reports its providers, each provider in the tab has a line of what the agents used
 it for: its tokens and their cost (or **no price**) in the last 24 hours and 7 days, counted as the
-[Providers card](#provider-usage) counts them, or **No calls in the last 7 days**. A provider the
+[Usage page](#provider-usage) counts them, or **No calls in the last 7 days**. A provider the
 agents called in the last hour has a second line of how it answered them, through each instance's
 [provider proxy](providers.md): the calls, the share that failed, the median time to the first byte
 and the last error with when, added up over the instances the hub follows (`provider_health` in
@@ -1999,7 +1997,7 @@ tables of the issue dispatch (schema 10), which a hub before 7.0 refuses. To go 
   in shares the [favorites](#favorites).
 - [Work time](#work-time) is what the hub saw: not before it had the feature, nor while it was down
   or couldn't reach an agent. One hub doesn't know what another counted.
-- The [Activity](#activity) card starts on the day the hub first ran a release with it, or the
+- The [last year](#activity) on the Work card starts on the day the hub first ran a release with it, or the
   first day the history read from the agents' logs. Hours the hub didn't hear of come back from the
   logs as whole days, once the agent reports again, while its logs still have them; the hub's own
   work time of those hours is missing.

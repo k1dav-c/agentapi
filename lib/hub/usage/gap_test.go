@@ -205,7 +205,7 @@ func TestImportCountsWhatHistoryLacks(t *testing.T) {
 	assert.Equal(t, int64(3600), days[0].WorkSeconds, "the ledger's hour, not 3600 and 1800")
 	assert.Equal(t, "2026-12-13", since.UTC().Format(time.DateOnly))
 
-	// Trends counts the same, the ledger's hours under Not reported.
+	// The usage history counts the same, the ledger's hours under Not reported.
 	body, err := u.history("7d", "agent", time.UTC, now, nil)
 	require.NoError(t, err)
 	assert.Equal(t, 26.0, body.Totals.USD)

@@ -1,6 +1,6 @@
 "use client";
 
-// The year in review's dialog, which the Activity card opens: the card for
+// The year in review's dialog, which the Work card opens: the card for
 // a year, read from the hub (GET /api/wrapped) in the browser's time zone,
 // scaled to fit, with its PNG to download or copy. It loads with the
 // dialog, and the PNG's drawing when first asked for, so neither adds to
@@ -22,7 +22,7 @@ import {WRAPPED_HEIGHT, WRAPPED_WIDTH, WrappedCard} from "./wrapped-card";
 import {useHubFunnel} from "./use-funnel";
 
 // readWrapped reads year in the browser's time zone; a time zone the hub
-// doesn't know falls back to UTC, as the Activity card's.
+// doesn't know falls back to UTC, as the Work card's.
 async function readWrapped(root: string, year: number): Promise<Wrapped> {
   const zone = browserTimeZone();
   try {

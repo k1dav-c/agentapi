@@ -249,7 +249,7 @@ export function UpdatableDialog<U>({
   );
 }
 
-// The Versions card's parts for the older ones.
+// The Versions line's parts for the older ones.
 
 // OlderOffer is the button that starts updating the older ones, and how
 // many can and are under way; nothing when neither.

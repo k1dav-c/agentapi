@@ -1,12 +1,11 @@
 // The hub's usage history (GET /api/usage/history) for the Usage page's
-// Trends card: what the agents spent and the tokens they used each day of
-// a range, split by agent, machine, provider, model or group, the year as
-// a heatmap, and the range's cache hit rate. The hub keeps it for two
+// Spend & tokens card: what the agents spent and the tokens they used each day of
+// a range, split by agent, machine, provider, model or group, and the
+// range's cache hit rate. The hub keeps it for two
 // years, from the summaries and, once per scope, from the instance's logs.
 
 import type {HubWire} from "./hub";
 import {hubCall} from "./hub-api";
-import type {Activity} from "./hub-activity";
 import {providerUsageLabel} from "./provider-usage";
 import type {Fetcher} from "./http";
 
@@ -35,14 +34,15 @@ export const usageSplits: {key: UsageSplit; label: string}[] = [
   {key: "group", label: "Group"},
 ];
 
-// UsageMeasure is what the bars and the heatmap measure.
+// UsageMeasure is what the card measures.
 export type UsageMeasure = "usd" | "tokens";
 export const usageMeasures: {key: UsageMeasure; label: string}[] = [
   {key: "usd", label: "Cost"},
   {key: "tokens", label: "Tokens"},
 ];
 
-// TrendsView is what the card shows, as the browser keeps it.
+// TrendsView is what the card shows, as the browser keeps it,
+// under the name of the card the bars had to themselves before.
 export interface TrendsView {
   range: UsageRange;
   by: UsageSplit;
@@ -160,15 +160,6 @@ export function stackOf(history: UsageHistory, by: UsageSplit, measure: UsageMea
   return {series, bars, max};
 }
 
-// asActivity is the year's history as the Activity card's heatmap reads it.
-export function asActivity(history: UsageHistory): Activity {
-  return {
-    days: history.days.map((d) => ({date: d.date, usd: d.usd, tokens: d.tokens, work_seconds: d.work_seconds})),
-    since: history.since || history.to,
-    time_zone: history.time_zone,
-  };
-}
-
 // axisDates are the dates the bars' axis names: the first, the middle and
 // the last.
 export function axisDates(bars: StackBar[]): {index: number; date: string}[] {
@@ -191,7 +182,7 @@ export function parseUsage(body: unknown): UsageHistory | undefined {
 
 // usagePath is the history's path for range, split by by (none for the
 // totals only), in timeZone, as format.
-export function usagePath(range: UsageRange | "365d", by: UsageSplit | undefined, timeZone: string, format?: "csv"): string {
+export function usagePath(range: UsageRange, by: UsageSplit | undefined, timeZone: string, format?: "csv"): string {
   const query = new URLSearchParams({range, tz: timeZone});
   if (by) query.set("by", by);
   if (format) query.set("format", format);
@@ -199,7 +190,7 @@ export function usagePath(range: UsageRange | "365d", by: UsageSplit | undefined
 }
 
 // fetchUsage reads the history; it throws ApiError.
-export async function fetchUsage(root: string, range: UsageRange | "365d", by: UsageSplit | undefined, timeZone: string, fetcher?: Fetcher): Promise<UsageHistory> {
+export async function fetchUsage(root: string, range: UsageRange, by: UsageSplit | undefined, timeZone: string, fetcher?: Fetcher): Promise<UsageHistory> {
   const response = await hubCall(root, fetcher)(usagePath(range, by, timeZone));
   const history = parseUsage(await response.json().catch(() => null));
   if (!history) throw new Error("The hub's answer has no usage history.");

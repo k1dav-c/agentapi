@@ -51,7 +51,7 @@ export function idleInstance(id: string, overrides: Partial<HubInstance> = {}): 
   return hubInstance(id, {summary: summary(), ...overrides});
 }
 
-// insightsBody is the hub's Insights card body for 30 days: insights on, a
+// insightsBody is the hub's insights body for 30 days: insights on, a
 // few features used on both devices, one never used, a dialog's funnel,
 // approvals' waits, an error and some friction.
 export function insightsBody(overrides: Partial<InsightsBody> = {}): InsightsBody {

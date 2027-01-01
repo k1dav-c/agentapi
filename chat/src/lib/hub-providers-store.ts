@@ -1,5 +1,5 @@
 // The hub's model providers as the page knows them, read once for the
-// settings' Providers section and the Usage page's Providers card alike.
+// settings' Providers section and the Usage page's Spend & tokens card alike.
 // A read stands for all that came before it, and an answer that carries
 // the list (a save, a price refresh) for every read under way: one that
 // answers late is dropped. The list is kept while a view shows it, and

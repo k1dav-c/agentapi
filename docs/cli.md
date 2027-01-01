@@ -308,8 +308,8 @@ It reads the hub's address and the machine's key from `~/.agentapi/config.yaml`,
 ## `agentapi host`
 
 The usage reporter: on a machine that joined a hub, it reports what all the agent sessions there
-used, those run outside Tendyard too, so the hub's [Trends](hub.md#trends) and **By machine** rows
-count the whole machine.
+used, those run outside Tendyard too, so the hub's [Spend & tokens](hub.md#spend) card
+counts the whole machine.
 
 It is optional. After `agentapi hub join` alone, the machine's Tendyard instances show on the hub and
 their own spend counts. The usage reporter listens on no port and starts no agent.

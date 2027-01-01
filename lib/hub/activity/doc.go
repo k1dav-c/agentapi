@@ -1,4 +1,4 @@
-// Package activity answers the hub's Activity card and year in review (GET
+// Package activity answers the hub's Work card and year in review (GET
 // /api/activity, GET /api/wrapped) from the usage history (lib/hub/usage),
 // the one record of what the agents spent and worked.
 //

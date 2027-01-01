@@ -47,7 +47,7 @@ export type StatsAPI = ReturnType<typeof createStatsAPI>;
 export const personLink = (root: string, key: string) => `${root}/join#${key}`;
 
 // spendStack is everyone's spend each day, one series, for the bars of the
-// hub's Trends card.
+// hub's Spend & tokens card.
 export function spendStack(stats: Stats): Stack {
   const key = "spend";
   return {

@@ -53,7 +53,7 @@ type hubEvents struct {
 	// every 30 s after a change; a hub before 6.2 sends none.
 	Drift fleetdrift.FleetDrift `json:"drift"`
 	// Insights says whether the hub takes insights, at first and at most
-	// every 30 s after new figures or the switch moved: the Insights card
+	// every 30 s after new figures or the switch moved: the Usage page
 	// reads again, and a page stops sending while it is off. A hub before
 	// 6.5 sends none, and a page sends nothing.
 	Insights hubinsights.InsightsState `json:"insights"`

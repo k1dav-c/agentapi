@@ -149,7 +149,7 @@ describe("the requests", () => {
   });
 });
 
-describe("the Versions card", () => {
+describe("the Versions line", () => {
   const instances = [
     agent("dev-1:3284", "claude", {version: "2.1.302"}),
     agent("dev-1:3285", "claude", {version: "2.1.300"}),

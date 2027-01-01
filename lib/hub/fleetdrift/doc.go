@@ -2,7 +2,7 @@
 // instances reported (lib/drift, the summaries' drift): what each agent's
 // CLI sent, or its session logs held, that Tendyard doesn't understand, by
 // instance, kept for 30 days across restarts of the hub and of the
-// instances. The Usage page's Protocol drift card shows it, from the
+// instances. The Usage page's Maintenance card shows it, from the
 // browsers' drift event.
 //
 // An instance's summary lists its drift since that run of it started, so a

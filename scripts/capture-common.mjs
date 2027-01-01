@@ -247,7 +247,7 @@ export const seeded = seed => () => {
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 };
 // historyDays is how far back the made-up usage goes: the logs of the hub's demo instances and the
-// stand-in launcher's report, which the hub backfills its usage history (Trends) from.
+// stand-in launcher's report, which the hub backfills its usage history from.
 export const historyDays = 42;
 // callsPerDay spreads about perWeek calls a week over the days of the last historyDays days, today
 // first: fewer at weekends and fewer the further back, as a team's work grows.
@@ -613,7 +613,7 @@ const reportUsage = async (api, key) => {
   }
 };
 
-// The Insights card's weeks, which a demo can't live through. Each day's counts come from a seeded
+// The insights' weeks, which a demo can't live through. Each day's counts come from a seeded
 // random walk: fewer at weekends and further back. Some features never show up, for the card's
 // unused ones.
 const insightsDays = 45;
@@ -1023,7 +1023,7 @@ export async function startDemoHub({root, env, hubPort, instancePort}) {
   // One agent at work, for the overview.
   const startWork = () => instances['billing-service'].request('/message', 'POST', {content: 'long migration of the invoices table', type: 'user'});
   // The hub backfills the instances' scopes from their logs (GET /spend/history) once it recorded
-  // them: Trends shows the weeks before.
+  // them: Spend & tokens shows the weeks before.
   await poll(async () => {
     const body = await (await request('/api/usage/history?range=90d&by=agent')).json();
     const early = new Set(body.days.slice(0, -10).flatMap(day => (day.series ?? []).map(series => series.key)));
@@ -1116,10 +1116,35 @@ export const machinesRoute = async context => {
     });
     await route.fulfill({response, body: JSON.stringify({running: 0, to_review: tasks.filter(toReview).length, days})});
   });
-  await rewrite(path => path === '/api/usage/history', body => {
-    for (const series of body.series ?? []) {
-      if (series.machine) series.machine = machineOf(series.label, series.machine);
-      if (series.label === host) series.label = 'dev-1';
+  // The history's keys have the machine too, which the page matches to the rows' (machine/name). By
+  // machine, it is the one by agent, added up by the machine each agent is named on.
+  await context.route(url => url.pathname === '/api/usage/history' && url.searchParams.get('format') !== 'csv', async route => {
+    const url = new URL(route.request().url());
+    const byMachine = url.searchParams.get('by') === 'machine';
+    if (byMachine) url.searchParams.set('by', 'agent');
+    try {
+      const response = await route.fetch({url: url.href});
+      const body = await response.json();
+      const keys = new Map();
+      for (const series of body.series ?? []) {
+        const from = series.key;
+        if (series.machine) {
+          series.machine = machineOf(series.label, series.machine);
+          series.key = series.key.replace(`${host}/`, `${series.machine}/`);
+        }
+        if (byMachine) Object.assign(series, {key: series.machine ?? '', label: series.machine ?? '', machine: undefined, outside: undefined});
+        keys.set(from, series.key);
+      }
+      const addUp = list => [...Map.groupBy(list, each => each.key).values()].map(([first, ...rest]) => rest.reduce((sum, each) => ({...sum,
+        usd: sum.usd + each.usd, work_seconds: sum.work_seconds + each.work_seconds,
+        tokens: Object.fromEntries(Object.entries(sum.tokens).map(([kind, n]) => [kind, n + each.tokens[kind]]))}), first));
+      body.series = addUp(body.series ?? []).sort((a, b) => b.usd - a.usd);
+      for (const day of body.days ?? []) day.series = addUp((day.series ?? []).map(each => ({...each, key: keys.get(each.key) ?? each.key})));
+      if (byMachine) body.by = 'machine';
+      await route.fulfill({response, body: JSON.stringify(body)});
+    } catch (error) {
+      if (!context.pages().length || /disposed|closed/.test(String(error.message))) return;
+      throw error;
     }
   });
 };

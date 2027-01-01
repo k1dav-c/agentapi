@@ -206,7 +206,7 @@ instance:
   last changed (`updated_at`), a `scope`, and the hours behind them (`hours`: each of the
   last 25 hours with calls, its start in UTC, `usd`, `tokens` and `models`, the same split by
   model provider and model; the hub's [usage history](hub.md#trends) keeps them for two
-  years, behind its [Activity](hub.md#activity) and Trends cards). Tendyard instances of one agent in one directory
+  years, behind its Spend & tokens and [Work](hub.md#activity) cards). Tendyard instances of one agent in one directory
   of a machine report the same sessions, with the same `scope`: a client that adds up many counts each scope
   once. Its `update` says whether a client can [update the instance](#updating-through-the-api), and
   how far an update is; `agent_cli` has the agent CLI's version and how far
@@ -303,10 +303,10 @@ one to open it in the chat. On a phone the list and the chat take turns.
 - An instance the hub can't reach that also missed three heartbeats (3 minutes by default), such
   as one whose workspace was killed, counts as stopped; its next heartbeat brings it back.
 - The [Usage page](hub.md#usage-page) adds up the agents' spend, tokens and work time over the last 24 hours and 7 days,
-  and its [Activity](hub.md#activity) card shades each day of the last year by work time,
-  tokens or spend, as GitHub draws contributions. Its [Trends](hub.md#trends) card has the cost or
-  tokens of each day of up to a year, split by agent, machine, provider, model or group, from a
-  usage history the hub keeps for two years. Each card folds to its headline.
+  and of a range of up to a year, [day by day](hub.md#trends), split by agent, machine, provider, model
+  or group, from a usage history the hub keeps for two years. Its [Work](hub.md#activity) card shades
+  each day of the last year by work time, tokens or spend, as GitHub draws contributions. Each
+  card folds to its headline.
 - It keeps the instances, the favorites, the usage history and the rest of its state
   in one SQLite database next to `--state`, `~/.agentapi/hub/hub.db` by default (`<name>.db` for `--state <name>.json`; readable by its owner only),
   so it knows them after a restart ([Storage, backup and downgrade](hub.md#storage-backup-and-downgrade)).

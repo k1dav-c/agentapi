@@ -52,7 +52,7 @@ type InsightsSwitch struct {
 	Enabled bool `json:"enabled" doc:"Take insights (the default), or not: off, the hub and its instances drop them, and pages stop sending."`
 }
 
-// InsightsBody is GET /api/insights: the Insights card.
+// InsightsBody is GET /api/insights: the Usage page's insights.
 type InsightsBody struct {
 	Enabled bool   `json:"enabled" doc:"The hub takes insights."`
 	Range   string `json:"range" enum:"7d,30d,90d" doc:"The range asked for."`

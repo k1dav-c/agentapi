@@ -83,7 +83,7 @@ export const tokenKinds: {key: Exclude<keyof Tokens, "total">; label: string}[] 
   {key: "cache_read", label: "Cache read"},
 ];
 
-const noTokens = (): Tokens => ({input: 0, output: 0, cache_write: 0, cache_read: 0, total: 0});
+export const noTokens = (): Tokens => ({input: 0, output: 0, cache_write: 0, cache_read: 0, total: 0});
 
 function addTokens(sum: Tokens, tokens: Tokens): void {
   sum.input += tokens.input;
@@ -123,11 +123,6 @@ export function tokenTotals(instances: Iterable<HubInstance>): TokenTotals {
     if (week.total > 0) totals.used++;
   }
   return totals;
-}
-
-// tokensTitle says what a count of tokens is, for a tooltip.
-export function tokensTitle(day: number, week: number): string {
-  return `${formatTokens(day)} tokens in the last 24 hours, ${formatTokens(week)} in the last 7 days`;
 }
 
 // What the instances spent on each model provider, as AgentAPIs since this

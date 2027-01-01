@@ -239,7 +239,7 @@ Issues 頁也列出這些 repo 的 open issue。在其中一個按 **Hand out**�
 
 - **hub：**在 hub 主機執行 `agentapi update`，再重啟服務（`systemctl --user restart agentapi-hub`）。
   先更新 hub 再更新工作主機：較新的實例可能需要較新的 hub，例如模型供應商。
-- **實例：**Usage 頁的 Versions 卡片可以更新以 `--allow-update` 加入的主機，各自等 agent 空閒時進行
+- **實例：**Usage 頁的 Versions 可以更新以 `--allow-update` 加入的主機，各自等 agent 空閒時進行
   （[從 hub 更新](hub.zh-TW.md#從-hub-更新)）。其他主機在本機執行 `agentapi update --restart`。
 - **用量回報程式：**`agentapi update` 之後執行 `systemctl --user restart agentapi-host`。
 - **從 7.0 之前的版本升級：**hub 不再為 issue 啟動 agent，啟動時也會遷移資料庫，之後舊版 hub 就無法開啟它。
@@ -258,7 +258,7 @@ Issues 頁也列出這些 repo 的 open issue。在其中一個按 **Hand out**�
 | `hub join` 說 hub 沒有接受測試事件 | 加入碼已用過或已過期、連不到 hub，或回應的是登入頁 | 重新產生加入碼；在工作主機上 `curl -s -o /dev/null -w '%{http_code}' http://<hub>:3290/` 應該立即印出狀態碼；改用能直接連到的位址 |
 | 登出後服務就停了 | 這個使用者沒有啟用 lingering | `sudo loginctl enable-linger <user>`，或改用 system unit |
 | `agentapi host install` 說 `no systemd user instance` | 沒有 systemd 的容器 | 從工作區的啟動腳本執行 `agentapi host serve`（[`agentapi host`](cli.zh-TW.md#agentapi-host)） |
-| hub 的 Versions 卡片要求一次性設定 | 執行檔所在的目錄使用者無法寫入 | 移到 `~/.local/bin`（[從 hub 更新](hub.zh-TW.md#從-hub-更新)） |
+| hub 的 Versions 要求一次性設定 | 執行檔所在的目錄使用者無法寫入 | 移到 `~/.local/bin`（[從 hub 更新](hub.zh-TW.md#從-hub-更新)） |
 | `agentapi update` 因 GitHub 的 rate limit 失敗 | 多台主機共用一個對外 IP | 等一小時，或用 `gh release download` 下載 release，再對照 `checksums.txt` 檢查 |
 | Issues 頁沒有列出 repo | App 沒有安裝在任何 repo，或沒有安裝在那一個 | 打開 hub 設定的 GitHub 分頁，把 App 裝到那個 repo |
 | 主機沒有顯示 **usage reported** | 用量回報程式沒有執行，或主機在 hub 上沒有金鑰 | 在那台主機執行 `agentapi host status`；用加入碼[重新加入](hub.zh-TW.md#讓主機改用自己的金鑰) |

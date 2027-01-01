@@ -171,7 +171,7 @@ Tendyard，用[Handoff 把待處理請求交給其他用戶端回覆](#人工回
   （`day_tokens` 和 `week_tokens`：`input`、`output`、`cache_write`、`cache_read` 和合計 `total`）、
   金額最後變動的時間（`updated_at`）、`scope`，以及這些金額的每小時明細（`hours`：最近
   25 小時中有呼叫的每一小時，含 UTC 的開始時間、`usd`、`tokens`，以及依模型供應商和模型分開的
-  `models`；hub 的[用量紀錄](hub.zh-TW.md#趨勢)會保留兩年，[活動](hub.zh-TW.md#活動)和趨勢卡片都讀它）。同一台主機上，同一個 agent 在同一個目錄的 Tendyard 回報的是同一批
+  `models`；hub 的[用量紀錄](hub.zh-TW.md#趨勢)會保留兩年，Spend & tokens 和 [Work](hub.zh-TW.md#活動) 卡片都讀它）。同一台主機上，同一個 agent 在同一個目錄的 Tendyard 回報的是同一批
   工作階段，`scope` 也相同：加總多個實例的用戶端每個 scope 只算一次。`update` 則說明用戶端
   能不能[更新這個實例](#透過-api-更新)，以及更新進行到哪裡；`agent_cli` 則有 agent CLI 的版本，以及
   [它的更新](#更新-agent-cli)進行到哪裡。Claude Code 和 Codex 的摘要還有
@@ -251,10 +251,10 @@ agentapi hub serve --token "$HUB_TOKEN" --instance-token "$AGENTAPI_TOKEN"
   它們的網址；事件能做什麼，見 [hub 指南](hub.zh-TW.md#token-與安全性)。
 - hub 連不到、又錯過三次 heartbeat（預設 3 分鐘）的實例，例如 workspace 被強制關掉的，視為已停止；
   它下一次送 heartbeat 時就會回來。
-- [Usage 頁](hub.zh-TW.md#用量頁)加總所有 agent 最近 24 小時和 7 天的花費、token 和工作時間；[活動](hub.zh-TW.md#活動)卡片
-  像 GitHub 的貢獻圖一樣，依工作時間、token 或花費替最近一年的每一天上色。[趨勢](hub.zh-TW.md#趨勢)卡片
-  顯示最多一年內每天的花費或 token，可依 agent、主機、供應商、模型或群組分開，資料來自 hub 保留兩年的
-  用量紀錄。每張卡片都能收合成一行。
+- [Usage 頁](hub.zh-TW.md#用量頁)加總所有 agent 最近 24 小時和 7 天的花費、token 和工作時間，並列出最多一年內
+  [每天的變化](hub.zh-TW.md#趨勢)，可依 agent、主機、供應商、模型或群組分開，資料來自 hub 保留兩年的用量紀錄。
+  [Work](hub.zh-TW.md#活動) 卡片像 GitHub 的貢獻圖一樣，依工作時間、token 或花費替最近一年的每一天上色。
+  每張卡片都能收合成一行。
 - 實例、我的最愛、用量紀錄和其他狀態都保存在 `--state` 旁的一個 SQLite 資料庫，預設是
   `~/.agentapi/hub/hub.db`（`--state <name>.json` 則是 `<name>.db`；只有擁有者能讀取），重新啟動後仍記得（見[儲存、備份與降版](hub.zh-TW.md#儲存備份與降版)）。
 - `--port`（預設 3290）和 `--bind`（例如 VPN 位址）設定監聽位置。請用 HTTPS 提供，或只開在私有

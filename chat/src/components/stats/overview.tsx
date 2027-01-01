@@ -1,7 +1,7 @@
 "use client";
 
 import {useMemo, useState, type ReactNode} from "react";
-import {Bars} from "@/components/hub/trends-card";
+import {Bars} from "@/components/hub/usage-card";
 import {Button} from "@/components/ui/button";
 import {formatTokens, formatUSD} from "@/lib/format";
 import {eventLabel} from "@/lib/hub-insights";

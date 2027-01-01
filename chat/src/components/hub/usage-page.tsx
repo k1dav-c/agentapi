@@ -7,18 +7,17 @@ import {useHubSetting} from "@/lib/hub-settings";
 import {currentSpend} from "@/lib/hub-spend";
 import {track} from "@/lib/insights";
 import {usesOtherProviders} from "@/lib/provider-usage";
-import {ActivityCard} from "./activity-card";
-import {DriftCard} from "./drift-card";
-import {InsightsCard} from "./insights-card";
 import {LimitsCard} from "./limits-card";
-import {ProvidersCard, SpendCard, TokensCard, VersionsCard, WorkCard, type Fold} from "./overview-cards";
+import {MaintenanceCard} from "./maintenance-card";
+import type {Fold} from "./overview-cards";
 import {PageFrame} from "./page-frame";
-import {TrendsCard} from "./trends-card";
+import {UsageCard} from "./usage-card";
 import {useHubProviders} from "./use-hub-providers";
 import {useMachineUsage} from "./use-machine-usage";
+import {WorkCard} from "./work-card";
 
 // useProviderNames is the names of the hub's model providers by their IDs,
-// for the Providers card: read when wanted (an agent used a provider besides
+// for the Spend & tokens card: read when wanted (an agent used a provider besides
 // its own). Until the hub answers, or if it doesn't, the card shows IDs.
 function useProviderNames(root: string, wanted: boolean): ReadonlyMap<string, string> | undefined {
   const providers = useHubProviders(root, wanted).loaded?.data?.providers;
@@ -26,8 +25,8 @@ function useProviderNames(root: string, wanted: boolean): ReadonlyMap<string, st
 }
 
 // UsagePage is what the agents used: how close each account is to its
-// limits, what they spent and on what, and how much they worked. Below it,
-// what looks after the fleet: protocol drift, the insights, the versions.
+// limits, what they spent and on what, how much they worked, and what looks
+// after the fleet.
 export function UsagePage({
   root,
   instances,
@@ -66,16 +65,9 @@ export function UsagePage({
       {/* Two columns once each has the room of a card. */}
       <div className="gap-8 @min-[82rem]:columns-2 [&>section]:mt-0 [&>section]:mb-10 [&>section]:break-inside-avoid">
         <LimitsCard root={root} fold={fold("limits")} />
-        <SpendCard instances={instances} onOpen={onOpen} fold={fold("spend")} machineUsage={machineUsage} />
-        <TokensCard instances={instances} onOpen={onOpen} fold={fold("tokens")} machineUsage={machineUsage} />
-        <ProvidersCard instances={instances} names={providerNames} fold={fold("providers")} />
-        <WorkCard instances={instances} onOpen={onOpen} fold={fold("work")} />
-        <ActivityCard root={root} fold={fold("activity")} />
-        <TrendsCard root={root} fold={fold("trends")} providerNames={providerNames} />
-        <DriftCard instances={instances} kept={drift} onOpen={onOpen} fold={fold("drift")} />
-        <InsightsCard root={root} fold={fold("insights")} onSettings={onInsightsSettings} />
-
-        <VersionsCard root={root} instances={instances} hubVersion={hubVersion} />
+        <UsageCard root={root} instances={instances} machineUsage={machineUsage} onOpen={onOpen} fold={fold("usage")} providerNames={providerNames} />
+        <WorkCard root={root} instances={instances} onOpen={onOpen} fold={fold("work")} />
+        <MaintenanceCard root={root} instances={instances} hubVersion={hubVersion} drift={drift} onOpen={onOpen} onInsightsSettings={onInsightsSettings} />
       </div>
     </PageFrame>
   );

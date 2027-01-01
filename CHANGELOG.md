@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+### Features
+
+- The hub's Usage page has four cards instead of ten ([docs](docs/hub.md#usage-page)):
+  - **Limits** is as it was.
+  - **Spend & tokens** takes in Spend, Tokens, Providers and Trends: the last 24 hours, the last 7 days and
+    a range you pick, in cost or tokens, with each day's bars and one table by agent, machine, provider,
+    model or group. Its totals now count the sessions outside the connected agents that the
+    machines' usage reporters find, so they can be more than the figure at the top of the list.
+  - **Work** takes in Work time, Activity and the year in review.
+  - **Maintenance** has Versions, Protocol drift and Insights as a line each, which opens in place and is
+    amber when something wants a look.
+
 ## v8.0.0
 
 ### Breaking changes

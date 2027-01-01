@@ -15,7 +15,7 @@
 //   - [Decode] and [Drift] read records leniently: a field whose type
 //     changed is left out rather than the record. Unknown records,
 //     changed fields and undecodable lines go to the server's lib/drift
-//     collector (the summary's drift, the hub's Protocol drift card) with
+//     collector (the summary's drift, the hub's Maintenance card) with
 //     the CLI version, and are logged at Warn the first time the server
 //     sees each, then at most hourly.
 //   - [Throttle] holds back snapshots of a streaming message

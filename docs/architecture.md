@@ -519,8 +519,8 @@ agent's own session logs also keep.
 - The usage history ([`lib/hub/usage`](../lib/hub/usage/)) is the one record of what the agents
   spent and worked: each spend scope's spend by model provider and model and each instance's work,
   hours for a year and a day, then UTC days for two years (`usage_*` tables, schema 2). The
-  Activity card, the year in review ([`lib/hub/activity`](../lib/hub/activity/)) and Trends read
-  it. Each scope is backfilled once from an instance's `GET /spend/history`, for the days before
+  Usage page's Spend & tokens card, its Work card and the year in review
+  ([`lib/hub/activity`](../lib/hub/activity/)) read it. Each scope is backfilled once from an instance's `GET /spend/history`, for the days before
   the hub's own hours, and each gap longer than the hours a report lists is filled from the same
   route with `from` and `before` (`usage_scopes.heard` and `gaps`). Rows carry a `source`
   (`instance`, `backfill`, `gap`, `launcher`, or `activity-import`: the activity ledger of hubs

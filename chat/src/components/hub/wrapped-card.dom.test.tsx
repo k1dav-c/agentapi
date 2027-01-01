@@ -5,7 +5,7 @@ import {json, restoreFetch, routeFetch} from "@/test/fetch";
 import {button, click, mount, settle} from "@/test/render";
 import {emptyYear, fullYear, partialYear} from "@/test/wrapped";
 import {defaultWrappedYear} from "@/lib/hub-wrapped";
-import {ActivityCard} from "./activity-card";
+import {WorkCard} from "./work-card";
 import {WrappedCard} from "./wrapped-card";
 import {Dialog} from "@/components/ui/dialog";
 import {WrappedPanel} from "./wrapped-dialog";
@@ -60,7 +60,7 @@ describe("the year in review's card", () => {
 });
 
 describe("the year in review's dialog", () => {
-  test("the Activity card opens it on this year, read in the browser's time zone, then the year before", async () => {
+  test("the Work card opens it on this year, read in the browser's time zone, then the year before", async () => {
     const year = defaultWrappedYear(new Date());
     const calls = routeFetch({
       "/hub/api/activity": () => json({days: [], since: "2026-11-03", time_zone: "UTC"}),
@@ -68,7 +68,7 @@ describe("the year in review's dialog", () => {
       // keys differ).
       "/hub/api/wrapped": (call) => json(new URL(call.url, "http://hub.test").searchParams.get("year") === String(year) ? partialYear() : fullYear()),
     });
-    const card = await mount(<ActivityCard root="/hub" />);
+    const card = await mount(<WorkCard root="/hub" instances={[]} onOpen={() => {}} />);
     await settle();
     expect(calls.some((call) => call.url.includes("/api/wrapped"))).toBe(false);
     await click(button(card.container, `Your ${year}`));
