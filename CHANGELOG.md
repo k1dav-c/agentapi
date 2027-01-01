@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v8.2.1
 
 ### Bug fixes
 
