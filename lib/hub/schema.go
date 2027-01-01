@@ -19,6 +19,7 @@ import (
 	"github.com/coder/agentapi/lib/hub/limits"
 	"github.com/coder/agentapi/lib/hub/logins"
 	"github.com/coder/agentapi/lib/hub/machinekeys"
+	"github.com/coder/agentapi/lib/hub/orgreport"
 	"github.com/coder/agentapi/lib/hub/providers"
 	"github.com/coder/agentapi/lib/hub/repos"
 	hubtasks "github.com/coder/agentapi/lib/hub/tasks"
@@ -26,6 +27,8 @@ import (
 	"github.com/coder/agentapi/lib/insights"
 	"github.com/coder/agentapi/lib/instanceapi"
 	"github.com/coder/agentapi/lib/jsonapi"
+	"github.com/coder/agentapi/lib/orgstats"
+	"github.com/coder/agentapi/lib/orgstats/collector"
 	"github.com/coder/agentapi/lib/webpush"
 )
 
@@ -84,7 +87,7 @@ var wireTypes = slices.Concat([]reflect.Type{
 	reflect.TypeFor[dispatch.IssuesBody](),
 	reflect.TypeFor[dispatch.CreateIssueRequest](),
 	reflect.TypeFor[dispatch.CreateIssueResponse](),
-}, providers.WireTypes, activity.WireTypes, usage.WireTypes, limits.WireTypes, logins.WireTypes, fleetdrift.WireTypes, machinekeys.WireTypes, hubinsights.WireTypes, hubtasks.WireTypes, repos.WireTypes)
+}, providers.WireTypes, activity.WireTypes, usage.WireTypes, limits.WireTypes, logins.WireTypes, fleetdrift.WireTypes, machinekeys.WireTypes, hubinsights.WireTypes, hubtasks.WireTypes, repos.WireTypes, orgreport.WireTypes, collector.WireTypes)
 
 // schemaPrefixes name the types of the dispatch's packages, and Web
 // Push's, apart from the hub's, whose names they share (hostapi.JobInfo
@@ -94,6 +97,7 @@ var schemaPrefixes = map[string]string{
 	reflect.TypeFor[hostapi.JobInfo]().PkgPath(): "Launcher",
 	reflect.TypeFor[github.Issue]().PkgPath():    "GitHub",
 	reflect.TypeFor[webpush.Keys]().PkgPath():    "WebPush",
+	reflect.TypeFor[orgstats.Day]().PkgPath():    "OrgStats",
 }
 
 // schemaNamer is huma's namer, with the prefix of the type's package.

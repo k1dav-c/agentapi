@@ -4,6 +4,12 @@
 
 ### Features
 
+- An organization can see how its people use Tendyard. `agentapi stats serve` runs a collector; each
+  person gets a link from it, pastes it in Hub settings → **Organization**, sees exactly what would be
+  sent, and turns it on. Their hub then reports a day's cost, tokens, work time, task counts and feature
+  counts once the day is over, never a question, an answer, a project, a file, a machine or a key. It is
+  off until they turn it on, and they can stop and erase what was sent. See [An organization's
+  statistics](docs/stats.md).
 - The hub reminds you of a question, an approval or a plan that nobody answered: it pushes it again 15
   minutes and an hour after the first push.
 - A device whose sign-in to the hub ran out gets one last push that says so. Its pushes used to stop

@@ -101,7 +101,7 @@ export function InsightsSettingsView({
         </div>
         <div>
           <dt className="font-medium">Where</dt>
-          <dd className="text-muted-foreground">On this hub only, for 90 days. Nothing is sent anywhere else.</dd>
+          <dd className="text-muted-foreground">On this hub only, for 90 days. Nothing is sent anywhere else, unless you turn on reporting to your organization (the Organization tab).</dd>
         </div>
       </dl>
     </section>

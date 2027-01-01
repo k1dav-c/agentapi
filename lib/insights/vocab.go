@@ -182,7 +182,7 @@ var Vocabulary = []Def{
 	{Name: "hub.limits_expand", Surfaces: hub, Doc: "An account's history opened on the Usage limits card."},
 	{Name: "hub.card_fold", Surfaces: hub, Doc: "A card of the Usage page folded or unfolded.", Variants: []string{"fold", "unfold"}},
 	{Name: "hub.push_enable", Surfaces: hub, Doc: "Push notifications turned on in this browser.", Results: funnel, Errors: true},
-	{Name: "hub.settings_tab", Surfaces: hub, Doc: "A tab of the hub's settings shown.", Variants: []string{"favorites", "providers", "github", "machines", "devices", "insights", "tasks", "accounts"}},
+	{Name: "hub.settings_tab", Surfaces: hub, Doc: "A tab of the hub's settings shown.", Variants: []string{"favorites", "providers", "github", "machines", "devices", "insights", "tasks", "accounts", "organization"}},
 	{Name: "hub.insights_range", Surfaces: hub, Doc: "The Insights card's range changed.", Variants: []string{"7d", "30d", "90d"}},
 	{Name: "hub.assign", Surfaces: hub, Doc: "A task handed to an agent from the hub's page: in the conversation it has (same) or a new one.", Agent: true, Variants: []string{"same", "new"}, Results: doneErr, Errors: true},
 	{Name: "hub.inbox_open", Surfaces: hub, Doc: "The Inbox opened from another page."},
@@ -248,4 +248,30 @@ func (n EventName) Schema(r huma.Registry) *huma.Schema {
 		values[i] = EventName(d.Name)
 	}
 	return util.OpenAPISchema(r, "InsightsEventName", values)
+}
+
+// Feature is an event of a page that says it was used for something.
+type Feature struct {
+	Name    string
+	Surface Surface
+}
+
+// IsFeature reports whether the event name from surface says a page was
+// used for something: not a dialog's funnel, nor an error, nor what an
+// instance saw of its agent.
+func IsFeature(name string, surface Surface) bool {
+	return surface != SurfaceInstance && name != "dialog.open" && name != "dialog.end" && name != "error.shown"
+}
+
+// Features are the vocabulary's features, in its order.
+func Features() []Feature {
+	var all []Feature
+	for _, d := range Vocabulary {
+		for _, s := range d.Surfaces {
+			if IsFeature(d.Name, s) {
+				all = append(all, Feature{d.Name, s})
+			}
+		}
+	}
+	return all
 }

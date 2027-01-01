@@ -2576,7 +2576,8 @@
               "devices",
               "insights",
               "tasks",
-              "accounts"
+              "accounts",
+              "organization"
             ],
             "errors": false,
             "duration": false
@@ -3583,6 +3584,258 @@
         ],
         "type": "object"
       },
+      "OrgReport": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "The collector's address.",
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "error": {
+            "description": "Why the last report failed; the hub tries again every half hour.",
+            "type": "string"
+          },
+          "organization": {
+            "type": "string"
+          },
+          "person": {
+            "description": "What the organization calls this hub's person.",
+            "type": "string"
+          },
+          "sent_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "sent_through": {
+            "description": "The last UTC day it reported; missing before the first.",
+            "type": "string"
+          },
+          "since": {
+            "description": "The first UTC day it reports, the one it was turned on.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "type": "object"
+      },
+      "OrgReportLink": {
+        "additionalProperties": false,
+        "properties": {
+          "link": {
+            "description": "\u003ccollector\u003e/join#\u003ckey\u003e",
+            "type": "string"
+          }
+        },
+        "required": [
+          "link"
+        ],
+        "type": "object"
+      },
+      "OrgReportOffer": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "example": {
+            "$ref": "#/components/schemas/OrgStatsDay",
+            "description": "Yesterday as the hub would report it. It isn't: reporting starts with the day it is turned on."
+          },
+          "organization": {
+            "type": "string"
+          },
+          "person": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "organization",
+          "person",
+          "address",
+          "example"
+        ],
+        "type": "object"
+      },
+      "OrgStatsDay": {
+        "additionalProperties": false,
+        "properties": {
+          "day": {
+            "description": "The UTC day, YYYY-MM-DD.",
+            "type": "string"
+          },
+          "features": {
+            "description": "What the hub's insights counted.",
+            "items": {
+              "$ref": "#/components/schemas/OrgStatsFeature"
+            },
+            "type": "array"
+          },
+          "tasks": {
+            "description": "The tasks that ended, by agent type.",
+            "items": {
+              "$ref": "#/components/schemas/OrgStatsTasks"
+            },
+            "type": "array"
+          },
+          "usage": {
+            "description": "The agents' spend, by agent type and model.",
+            "items": {
+              "$ref": "#/components/schemas/OrgStatsUsage"
+            },
+            "type": "array"
+          },
+          "work": {
+            "description": "How long the agents worked, by agent type.",
+            "items": {
+              "$ref": "#/components/schemas/OrgStatsWork"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "day",
+          "usage",
+          "work",
+          "tasks",
+          "features"
+        ],
+        "type": "object"
+      },
+      "OrgStatsFeature": {
+        "additionalProperties": false,
+        "properties": {
+          "agent": {
+            "$ref": "#/components/schemas/InsightsAgent"
+          },
+          "count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "device": {
+            "$ref": "#/components/schemas/InsightsDevice"
+          },
+          "error": {
+            "$ref": "#/components/schemas/InsightsErrorCode"
+          },
+          "name": {
+            "$ref": "#/components/schemas/InsightsEventName"
+          },
+          "result": {
+            "$ref": "#/components/schemas/InsightsResult"
+          },
+          "surface": {
+            "$ref": "#/components/schemas/InsightsSurface"
+          },
+          "variant": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "surface",
+          "count"
+        ],
+        "type": "object"
+      },
+      "OrgStatsTasks": {
+        "additionalProperties": false,
+        "properties": {
+          "agent": {
+            "$ref": "#/components/schemas/InsightsAgent"
+          },
+          "completed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "failed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "handed_out": {
+            "description": "Of them all, those handed out from the hub's page.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "limited": {
+            "description": "Stopped by a usage limit.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "agent",
+          "completed",
+          "failed",
+          "limited",
+          "handed_out"
+        ],
+        "type": "object"
+      },
+      "OrgStatsUsage": {
+        "additionalProperties": false,
+        "properties": {
+          "agent": {
+            "$ref": "#/components/schemas/InsightsAgent"
+          },
+          "cache_read": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "cache_write": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "input": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "model": {
+            "description": "The model, when it is one of the agents' makers'; other for any other, whose name may say something of yours; empty when unknown.",
+            "type": "string"
+          },
+          "output": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "usd": {
+            "description": "API-equivalent cost in USD, at list prices.",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "agent",
+          "model",
+          "usd",
+          "input",
+          "output",
+          "cache_write",
+          "cache_read"
+        ],
+        "type": "object"
+      },
+      "OrgStatsWork": {
+        "additionalProperties": false,
+        "properties": {
+          "agent": {
+            "$ref": "#/components/schemas/InsightsAgent"
+          },
+          "seconds": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "agent",
+          "seconds"
+        ],
+        "type": "object"
+      },
       "OwnKeyBody": {
         "additionalProperties": false,
         "properties": {
@@ -4363,6 +4616,430 @@
         ],
         "title": "State",
         "type": "string"
+      },
+      "StatsBody": {
+        "additionalProperties": false,
+        "properties": {
+          "active": {
+            "description": "How many people were active in the range.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "agents": {
+            "items": {
+              "$ref": "#/components/schemas/StatsSplit"
+            },
+            "type": "array"
+          },
+          "completed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "days": {
+            "description": "Each day of the range.",
+            "items": {
+              "$ref": "#/components/schemas/StatsDay"
+            },
+            "type": "array"
+          },
+          "failed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "features": {
+            "description": "The pages' features, those most people use first.",
+            "items": {
+              "$ref": "#/components/schemas/StatsFeature"
+            },
+            "type": "array"
+          },
+          "from": {
+            "description": "The first UTC day, YYYY-MM-DD.",
+            "type": "string"
+          },
+          "handed_out": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "keep_days": {
+            "description": "How long the collector keeps a day.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "limited": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/StatsSplit"
+            },
+            "type": "array"
+          },
+          "organization": {
+            "type": "string"
+          },
+          "people": {
+            "description": "Everyone who may report, by name.",
+            "items": {
+              "$ref": "#/components/schemas/StatsPerson"
+            },
+            "type": "array"
+          },
+          "range": {
+            "enum": [
+              "7d",
+              "30d",
+              "90d"
+            ],
+            "type": "string"
+          },
+          "to": {
+            "description": "The last.",
+            "type": "string"
+          },
+          "tokens": {
+            "description": "The tokens of every kind.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "unused": {
+            "description": "The pages' features nobody used in the range.",
+            "items": {
+              "$ref": "#/components/schemas/StatsFeature"
+            },
+            "type": "array"
+          },
+          "usd": {
+            "description": "API-equivalent cost in USD, at list prices.",
+            "format": "double",
+            "type": "number"
+          },
+          "work_seconds": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "organization",
+          "range",
+          "from",
+          "to",
+          "keep_days",
+          "active",
+          "days",
+          "people",
+          "agents",
+          "models",
+          "features",
+          "unused",
+          "usd",
+          "tokens",
+          "work_seconds",
+          "completed",
+          "failed",
+          "limited",
+          "handed_out"
+        ],
+        "type": "object"
+      },
+      "StatsDay": {
+        "additionalProperties": false,
+        "properties": {
+          "active": {
+            "description": "How many people were active.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "completed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "day": {
+            "type": "string"
+          },
+          "failed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "handed_out": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "limited": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "tokens": {
+            "description": "The tokens of every kind.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "usd": {
+            "description": "API-equivalent cost in USD, at list prices.",
+            "format": "double",
+            "type": "number"
+          },
+          "work_seconds": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "day",
+          "active",
+          "usd",
+          "tokens",
+          "work_seconds",
+          "completed",
+          "failed",
+          "limited",
+          "handed_out"
+        ],
+        "type": "object"
+      },
+      "StatsFeature": {
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "people": {
+            "description": "How many people used it.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "surface": {
+            "$ref": "#/components/schemas/InsightsSurface"
+          }
+        },
+        "required": [
+          "name",
+          "surface",
+          "count",
+          "people"
+        ],
+        "type": "object"
+      },
+      "StatsPerson": {
+        "additionalProperties": false,
+        "properties": {
+          "active_days": {
+            "description": "The days an agent of theirs worked or a page was used.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "agents": {
+            "items": {
+              "$ref": "#/components/schemas/StatsSplit"
+            },
+            "type": "array"
+          },
+          "completed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "desktop": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "failed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "features": {
+            "description": "What they used, the most used first.",
+            "items": {
+              "$ref": "#/components/schemas/StatsFeature"
+            },
+            "type": "array"
+          },
+          "handed_out": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "limited": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/StatsSplit"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "phone": {
+            "description": "What they did on a phone's pages.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "reported_at": {
+            "description": "When their hub last reported; missing for never, or since they erased their reports.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "tokens": {
+            "description": "The tokens of every kind.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "usd": {
+            "description": "API-equivalent cost in USD, at list prices.",
+            "format": "double",
+            "type": "number"
+          },
+          "work_seconds": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "created_at",
+          "active_days",
+          "phone",
+          "desktop",
+          "agents",
+          "models",
+          "features",
+          "usd",
+          "tokens",
+          "work_seconds",
+          "completed",
+          "failed",
+          "limited",
+          "handed_out"
+        ],
+        "type": "object"
+      },
+      "StatsPersonChange": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "description": "What the figures call the person; they see it before they turn reporting on.",
+            "maxLength": 60,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "StatsPersonKey": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "key": {
+            "description": "Goes in the person's link, \u003ccollector\u003e/join#\u003ckey\u003e. The collector keeps only its hash.",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "key"
+        ],
+        "type": "object"
+      },
+      "StatsSession": {
+        "additionalProperties": false,
+        "properties": {
+          "authenticated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "authenticated"
+        ],
+        "type": "object"
+      },
+      "StatsSignIn": {
+        "additionalProperties": false,
+        "properties": {
+          "token": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "type": "object"
+      },
+      "StatsSplit": {
+        "additionalProperties": false,
+        "properties": {
+          "completed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "failed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "handed_out": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "key": {
+            "type": "string"
+          },
+          "limited": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "people": {
+            "description": "How many people it is of.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "tokens": {
+            "description": "The tokens of every kind.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "usd": {
+            "description": "API-equivalent cost in USD, at list prices.",
+            "format": "double",
+            "type": "number"
+          },
+          "work_seconds": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "key",
+          "people",
+          "usd",
+          "tokens",
+          "work_seconds",
+          "completed",
+          "failed",
+          "limited",
+          "handed_out"
+        ],
+        "type": "object"
       },
       "SummaryTokens": {
         "additionalProperties": false,

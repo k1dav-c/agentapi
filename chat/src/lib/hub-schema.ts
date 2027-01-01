@@ -1001,6 +1001,96 @@ export interface components {
             /** @description The models whose ID or name has every word of the query, in OpenRouter's order, at most 50. */
             models: components["schemas"]["OpenRouterModel"][];
         };
+        OrgReport: {
+            /** @description The collector's address. */
+            address?: string;
+            enabled: boolean;
+            /** @description Why the last report failed; the hub tries again every half hour. */
+            error?: string;
+            organization?: string;
+            /** @description What the organization calls this hub's person. */
+            person?: string;
+            /** Format: date-time */
+            sent_at?: string;
+            /** @description The last UTC day it reported; missing before the first. */
+            sent_through?: string;
+            /** @description The first UTC day it reports, the one it was turned on. */
+            since?: string;
+        };
+        OrgReportLink: {
+            /** @description <collector>/join#<key> */
+            link: string;
+        };
+        OrgReportOffer: {
+            address: string;
+            /** @description Yesterday as the hub would report it. It isn't: reporting starts with the day it is turned on. */
+            example: components["schemas"]["OrgStatsDay"];
+            organization: string;
+            person: string;
+        };
+        OrgStatsDay: {
+            /** @description The UTC day, YYYY-MM-DD. */
+            day: string;
+            /** @description What the hub's insights counted. */
+            features: components["schemas"]["OrgStatsFeature"][];
+            /** @description The tasks that ended, by agent type. */
+            tasks: components["schemas"]["OrgStatsTasks"][];
+            /** @description The agents' spend, by agent type and model. */
+            usage: components["schemas"]["OrgStatsUsage"][];
+            /** @description How long the agents worked, by agent type. */
+            work: components["schemas"]["OrgStatsWork"][];
+        };
+        OrgStatsFeature: {
+            agent?: components["schemas"]["InsightsAgent"];
+            /** Format: int64 */
+            count: number;
+            device?: components["schemas"]["InsightsDevice"];
+            error?: components["schemas"]["InsightsErrorCode"];
+            name: components["schemas"]["InsightsEventName"];
+            result?: components["schemas"]["InsightsResult"];
+            surface: components["schemas"]["InsightsSurface"];
+            variant?: string;
+        };
+        OrgStatsTasks: {
+            agent: components["schemas"]["InsightsAgent"];
+            /** Format: int64 */
+            completed: number;
+            /** Format: int64 */
+            failed: number;
+            /**
+             * Format: int64
+             * @description Of them all, those handed out from the hub's page.
+             */
+            handed_out: number;
+            /**
+             * Format: int64
+             * @description Stopped by a usage limit.
+             */
+            limited: number;
+        };
+        OrgStatsUsage: {
+            agent: components["schemas"]["InsightsAgent"];
+            /** Format: int64 */
+            cache_read: number;
+            /** Format: int64 */
+            cache_write: number;
+            /** Format: int64 */
+            input: number;
+            /** @description The model, when it is one of the agents' makers'; other for any other, whose name may say something of yours; empty when unknown. */
+            model: string;
+            /** Format: int64 */
+            output: number;
+            /**
+             * Format: double
+             * @description API-equivalent cost in USD, at list prices.
+             */
+            usd: number;
+        };
+        OrgStatsWork: {
+            agent: components["schemas"]["InsightsAgent"];
+            /** Format: int64 */
+            seconds: number;
+        };
         OwnKeyBody: {
             fingerprint: string;
             machine: string;
@@ -1296,6 +1386,185 @@ export interface components {
          * @enum {string}
          */
         State: "needs-you" | "working" | "unread" | "idle" | "muted" | "connecting" | "unreachable" | "stopped";
+        StatsBody: {
+            /**
+             * Format: int64
+             * @description How many people were active in the range.
+             */
+            active: number;
+            agents: components["schemas"]["StatsSplit"][];
+            /** Format: int64 */
+            completed: number;
+            /** @description Each day of the range. */
+            days: components["schemas"]["StatsDay"][];
+            /** Format: int64 */
+            failed: number;
+            /** @description The pages' features, those most people use first. */
+            features: components["schemas"]["StatsFeature"][];
+            /** @description The first UTC day, YYYY-MM-DD. */
+            from: string;
+            /** Format: int64 */
+            handed_out: number;
+            /**
+             * Format: int64
+             * @description How long the collector keeps a day.
+             */
+            keep_days: number;
+            /** Format: int64 */
+            limited: number;
+            models: components["schemas"]["StatsSplit"][];
+            organization: string;
+            /** @description Everyone who may report, by name. */
+            people: components["schemas"]["StatsPerson"][];
+            /** @enum {string} */
+            range: "7d" | "30d" | "90d";
+            /** @description The last. */
+            to: string;
+            /**
+             * Format: int64
+             * @description The tokens of every kind.
+             */
+            tokens: number;
+            /** @description The pages' features nobody used in the range. */
+            unused: components["schemas"]["StatsFeature"][];
+            /**
+             * Format: double
+             * @description API-equivalent cost in USD, at list prices.
+             */
+            usd: number;
+            /** Format: int64 */
+            work_seconds: number;
+        };
+        StatsDay: {
+            /**
+             * Format: int64
+             * @description How many people were active.
+             */
+            active: number;
+            /** Format: int64 */
+            completed: number;
+            day: string;
+            /** Format: int64 */
+            failed: number;
+            /** Format: int64 */
+            handed_out: number;
+            /** Format: int64 */
+            limited: number;
+            /**
+             * Format: int64
+             * @description The tokens of every kind.
+             */
+            tokens: number;
+            /**
+             * Format: double
+             * @description API-equivalent cost in USD, at list prices.
+             */
+            usd: number;
+            /** Format: int64 */
+            work_seconds: number;
+        };
+        StatsFeature: {
+            /** Format: int64 */
+            count: number;
+            name: string;
+            /**
+             * Format: int64
+             * @description How many people used it.
+             */
+            people: number;
+            surface: components["schemas"]["InsightsSurface"];
+        };
+        StatsPerson: {
+            /**
+             * Format: int64
+             * @description The days an agent of theirs worked or a page was used.
+             */
+            active_days: number;
+            agents: components["schemas"]["StatsSplit"][];
+            /** Format: int64 */
+            completed: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: int64 */
+            desktop: number;
+            /** Format: int64 */
+            failed: number;
+            /** @description What they used, the most used first. */
+            features: components["schemas"]["StatsFeature"][];
+            /** Format: int64 */
+            handed_out: number;
+            id: string;
+            /** Format: int64 */
+            limited: number;
+            models: components["schemas"]["StatsSplit"][];
+            name: string;
+            /**
+             * Format: int64
+             * @description What they did on a phone's pages.
+             */
+            phone: number;
+            /**
+             * Format: date-time
+             * @description When their hub last reported; missing for never, or since they erased their reports.
+             */
+            reported_at?: string;
+            /**
+             * Format: int64
+             * @description The tokens of every kind.
+             */
+            tokens: number;
+            /**
+             * Format: double
+             * @description API-equivalent cost in USD, at list prices.
+             */
+            usd: number;
+            /** Format: int64 */
+            work_seconds: number;
+        };
+        StatsPersonChange: {
+            /** @description What the figures call the person; they see it before they turn reporting on. */
+            name: string;
+        };
+        StatsPersonKey: {
+            id: string;
+            /** @description Goes in the person's link, <collector>/join#<key>. The collector keeps only its hash. */
+            key: string;
+            name: string;
+        };
+        StatsSession: {
+            authenticated: boolean;
+        };
+        StatsSignIn: {
+            token: string;
+        };
+        StatsSplit: {
+            /** Format: int64 */
+            completed: number;
+            /** Format: int64 */
+            failed: number;
+            /** Format: int64 */
+            handed_out: number;
+            key: string;
+            /** Format: int64 */
+            limited: number;
+            /**
+             * Format: int64
+             * @description How many people it is of.
+             */
+            people: number;
+            /**
+             * Format: int64
+             * @description The tokens of every kind.
+             */
+            tokens: number;
+            /**
+             * Format: double
+             * @description API-equivalent cost in USD, at list prices.
+             */
+            usd: number;
+            /** Format: int64 */
+            work_seconds: number;
+        };
         SummaryTokens: {
             /**
              * Format: int64
@@ -1928,7 +2197,7 @@ export const insightsVocabulary = {
   "hub.open_agent": {"surfaces":["hub"],"results":[],"variants":[],"errors":false,"duration":false},
   "hub.pin": {"surfaces":["hub"],"results":[],"variants":["pin","unpin"],"errors":false,"duration":false},
   "hub.push_enable": {"surfaces":["hub"],"results":["done","cancel","error"],"variants":[],"errors":true,"duration":false},
-  "hub.settings_tab": {"surfaces":["hub"],"results":[],"variants":["favorites","providers","github","machines","devices","insights","tasks","accounts"],"errors":false,"duration":false},
+  "hub.settings_tab": {"surfaces":["hub"],"results":[],"variants":["favorites","providers","github","machines","devices","insights","tasks","accounts","organization"],"errors":false,"duration":false},
   "hub.task_delete": {"surfaces":["hub"],"results":["done","error"],"variants":[],"errors":true,"duration":false},
   "hub.task_open": {"surfaces":["hub"],"results":[],"variants":[],"errors":false,"duration":false},
   "hub.task_review": {"surfaces":["hub"],"results":["done","error"],"variants":["accepted","redo","abandoned","clear"],"errors":true,"duration":false},

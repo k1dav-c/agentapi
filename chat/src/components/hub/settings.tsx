@@ -2,7 +2,7 @@
 
 import {useEffect, useRef, useState} from "react";
 import * as TabsPrimitive from "@radix-ui/react-tabs";
-import {ChartNoAxesColumn, Cloud, Github, KeyRound, ListTodo, LogOut, MonitorX, Smartphone, Star, UserRound} from "lucide-react";
+import {Building2, ChartNoAxesColumn, Cloud, Github, KeyRound, ListTodo, LogOut, MonitorX, Smartphone, Star, UserRound} from "lucide-react";
 import {Button} from "@/components/ui/button";
 import {Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle} from "@/components/ui/dialog";
 import type {HubInstance} from "@/lib/hub";
@@ -14,6 +14,7 @@ import {FavoritesSettings} from "./favorites-settings";
 import {InsightsSettings} from "./insights-settings";
 import {GitHubSettings} from "./github-settings";
 import {MachinesSettings} from "./machines-settings";
+import {OrgSettings} from "./org-settings";
 import {ProvidersSettings} from "./providers-settings";
 import {PushSettings} from "./push-settings";
 import {TasksSettings} from "./tasks/tasks-settings";
@@ -22,7 +23,7 @@ import type {HubPushState} from "./use-push";
 
 // The sections of the hub's settings, each a tab of the dialog; opening it
 // at one shows that one.
-export type SettingsSection = "favorites" | "providers" | "accounts" | "github" | "machines" | "devices" | "insights" | "tasks";
+export type SettingsSection = "favorites" | "providers" | "accounts" | "github" | "machines" | "devices" | "insights" | "tasks" | "organization";
 
 const sections: {id: SettingsSection; label: string; icon: React.ReactNode}[] = [
   {id: "favorites", label: "Favorites", icon: <Star />},
@@ -33,6 +34,7 @@ const sections: {id: SettingsSection; label: string; icon: React.ReactNode}[] = 
   {id: "devices", label: "Push", icon: <Smartphone />},
   {id: "insights", label: "Insights", icon: <ChartNoAxesColumn />},
   {id: "tasks", label: "Tasks", icon: <ListTodo />},
+  {id: "organization", label: "Organization", icon: <Building2 />},
 ];
 
 // An editor of a section: whether it is open, and what closes it.
@@ -120,7 +122,7 @@ export function HubSettings({
       <DialogContent
         // A phone's whole screen; the title, the tabs and × stay while a
         // section scrolls.
-        className="flex max-h-[90dvh] flex-col gap-0 overflow-hidden p-0 max-sm:top-0 max-sm:left-0 max-sm:h-dvh max-sm:max-h-none max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:border-0 max-sm:[&>[data-slot=dialog-close]]:top-[max(1rem,env(safe-area-inset-top))] sm:max-w-2xl"
+        className="flex max-h-[90dvh] flex-col gap-0 overflow-hidden p-0 max-sm:top-0 max-sm:left-0 max-sm:h-dvh max-sm:max-h-none max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:border-0 max-sm:[&>[data-slot=dialog-close]]:top-[max(1rem,env(safe-area-inset-top))] sm:max-w-3xl"
         onOpenAutoFocus={(event) => {
           const heading = section ? headings.current[section] : null;
           if (!heading) return;
@@ -152,7 +154,7 @@ export function HubSettings({
                   value={id}
                   className="inline-flex h-8 flex-1 items-center sm:flex-auto justify-center gap-1.5 rounded-lg text-sm font-medium text-muted-foreground outline-none transition-[color,background-color,box-shadow] duration-200 hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/40 data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm dark:data-[state=active]:bg-input/40 [&_svg]:size-3.5"
                 >
-                  {/* Eight tabs fit a phone by their icons, a wider dialog by their labels. */}
+                  {/* Nine tabs fit a phone by their icons, a wider dialog by their labels. */}
                   <span className="contents sm:hidden">{icon}</span>
                   <span className="max-sm:sr-only">{label}</span>
                 </TabsPrimitive.Trigger>
@@ -257,6 +259,17 @@ export function HubSettings({
                   }}
                   headingRef={(heading) => {
                     headings.current.tasks = heading;
+                  }}
+                />
+              )}
+            </TabsPrimitive.Content>
+            <TabsPrimitive.Content value="organization" forceMount className="outline-none data-[state=inactive]:hidden">
+              {seen.has("organization") && (
+                <OrgSettings
+                  root={root}
+                  onChanged={funnel.done}
+                  headingRef={(heading) => {
+                    headings.current.organization = heading;
                   }}
                 />
               )}

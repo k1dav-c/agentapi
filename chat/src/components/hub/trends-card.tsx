@@ -258,7 +258,7 @@ export function TrendsView({
 
 // Bars are the days' stacked bars, one tab stop: the arrow keys move
 // along them, each one's figures in its tooltip and label.
-function Bars({stack, measure}: {stack: Stack; measure: UsageMeasure}) {
+export function Bars({stack, measure}: {stack: Stack; measure: UsageMeasure}) {
   const {bars, max, series} = stack;
   const byKey = useMemo(() => new Map(series.map((s) => [s.key, s])), [series]);
   const [active, setActive] = useState(bars.length - 1);

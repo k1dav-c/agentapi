@@ -288,6 +288,16 @@ the hub can [update the Tendyard instances through their API](api.md#updating-th
 at once, and applies it as `join` does; `status` says whether the machine signs with a key of its
 own or the shared secret.
 
+## `agentapi stats`
+
+```bash
+agentapi stats serve --organization "Acme" --token "$STATS_TOKEN"
+```
+
+`serve` runs an organization's collector: it takes the daily numbers of the hubs whose people turned
+reporting on, and shows how each person uses Tendyard. [An organization's
+statistics](stats.md) has its flags, what is collected and how to add people.
+
 ## `agentapi mcp`
 
 An MCP server on stdin and stdout that an agent starts to look up, on the hub its machine joined, what

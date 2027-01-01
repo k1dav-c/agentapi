@@ -2,10 +2,8 @@ package hub
 
 import (
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"net/netip"
 	"strconv"
 	"strings"
 	"testing"
@@ -17,53 +15,8 @@ import (
 
 	"github.com/coder/agentapi/lib/dispatch"
 	"github.com/coder/agentapi/lib/jsonapi"
+	"github.com/coder/agentapi/lib/signinlimit"
 )
-
-// Ten wrong tokens in ten minutes refuse the client until the oldest
-// leaves the window, the right token too; the right token clears the
-// count. Clients count apart, an IPv6 one by its /64.
-func TestSignInLimiter(t *testing.T) {
-	l := newSignInLimiter()
-	now := time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)
-	a, b := netip.MustParsePrefix("192.0.2.1/32"), netip.MustParsePrefix("192.0.2.2/32")
-	for i := range signInMaxFailures {
-		assert.Zero(t, l.retryAfter(a, now), "failure %d", i)
-		l.fail(a, now.Add(time.Duration(i)*time.Second))
-	}
-	at := now.Add(signInMaxFailures * time.Second)
-	assert.Equal(t, signInWindow-signInMaxFailures*time.Second, l.retryAfter(a, at))
-	assert.Zero(t, l.retryAfter(b, at), "another client")
-	assert.Zero(t, l.retryAfter(a, now.Add(signInWindow)), "the oldest left the window")
-	l.reset(a)
-	assert.Zero(t, l.retryAfter(a, at))
-
-	key := func(remote string) netip.Prefix {
-		k, ok := clientKey(&http.Request{RemoteAddr: remote})
-		require.True(t, ok, remote)
-		return k
-	}
-	assert.Equal(t, key("[2001:db8:1:2::1]:5000"), key("[2001:db8:1:2:ffff::9]:6000"), "one /64")
-	assert.NotEqual(t, key("[2001:db8:1:2::1]:5000"), key("[2001:db8:1:3::1]:5000"))
-	assert.Equal(t, key("192.0.2.1:1"), key("[::ffff:192.0.2.1]:2"))
-	_, ok := clientKey(&http.Request{RemoteAddr: "@"})
-	assert.False(t, ok)
-}
-
-// The limiter counts at most signInMaxClients clients: the ones whose
-// failures left the window go first, then the one that failed least
-// recently.
-func TestSignInLimiterIsBounded(t *testing.T) {
-	l := newSignInLimiter()
-	now := time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)
-	for i := range signInMaxClients + 100 {
-		l.fail(netip.MustParsePrefix(fmt.Sprintf("10.%d.%d.%d/32", i>>16&255, i>>8&255, i&255)), now.Add(time.Duration(i)*time.Millisecond))
-	}
-	assert.LessOrEqual(t, len(l.failures), signInMaxClients)
-	_, kept := l.failures[netip.MustParsePrefix("10.0.0.0/32")]
-	assert.False(t, kept, "the least recent went")
-	l.fail(netip.MustParsePrefix("192.0.2.9/32"), now.Add(time.Hour))
-	assert.Len(t, l.failures, 1, "those out of the window went")
-}
 
 // Over HTTP: sign-ins and bearer tokens count toward one limit, answered
 // 429 with Retry-After, whatever token comes; a sign-in clears it.
@@ -80,19 +33,19 @@ func TestHubLimitsWrongTokens(t *testing.T) {
 		_ = resp.Body.Close()
 		return resp
 	}
-	for range signInMaxFailures / 2 {
+	for range signinlimit.MaxFailures / 2 {
 		assert.Equal(t, http.StatusUnauthorized, signIn("wrong").StatusCode)
 		assert.Equal(t, http.StatusUnauthorized, withCookie(t, srv, http.MethodGet, "/api/instances", nil, "wrong"))
 	}
 	refused := signIn("t")
 	assert.Equal(t, http.StatusTooManyRequests, refused.StatusCode, "the right token too")
-	assert.Equal(t, strconv.Itoa(int(signInWindow.Seconds())), refused.Header.Get("Retry-After"))
+	assert.Equal(t, strconv.Itoa(int(signinlimit.Window.Seconds())), refused.Header.Get("Retry-After"))
 	assert.Equal(t, http.StatusTooManyRequests, withCookie(t, srv, http.MethodGet, "/api/session", nil, "guess"), "GET /api/session tells one from the other")
 	assert.Equal(t, http.StatusOK, withCookie(t, srv, http.MethodGet, "/api/session", nil, ""), "without a token, nothing to refuse")
 
-	clock.Advance(signInWindow)
+	clock.Advance(signinlimit.Window)
 	assert.Equal(t, http.StatusOK, signIn("t").StatusCode)
-	for range signInMaxFailures - 1 {
+	for range signinlimit.MaxFailures - 1 {
 		assert.Equal(t, http.StatusUnauthorized, signIn("wrong").StatusCode)
 	}
 	assert.Equal(t, http.StatusOK, signIn("t").StatusCode, "the sign-in cleared the count")
@@ -101,7 +54,7 @@ func TestHubLimitsWrongTokens(t *testing.T) {
 	// With a session cookie, a bearer token (the framed chat's own, for
 	// its instance) is no guess at the hub's.
 	cookie := signInCookie(t, srv, "t")
-	for range 2 * signInMaxFailures {
+	for range 2 * signinlimit.MaxFailures {
 		assert.Equal(t, http.StatusOK, withCookie(t, srv, http.MethodGet, "/api/instances", cookie, "an-instance-token"))
 	}
 	assert.Equal(t, http.StatusOK, signIn("t").StatusCode)
@@ -136,12 +89,12 @@ func TestHubLimitsWrongDispatchTokens(t *testing.T) {
 	// A right token gets past the check, to the request's own 400.
 	assert.Equal(t, http.StatusBadRequest, send(attacker, "dispatch-token").Code)
 	assert.Equal(t, http.StatusBadRequest, send(attacker, "t").Code, "the hub token")
-	for i := range signInMaxFailures {
+	for i := range signinlimit.MaxFailures {
 		assert.Equal(t, http.StatusUnauthorized, send(attacker, "wrong").Code, "wrong token %d", i)
 	}
 	refused := send(attacker, "wrong")
 	assert.Equal(t, http.StatusTooManyRequests, refused.Code)
-	assert.Equal(t, strconv.Itoa(int(signInWindow.Seconds())), refused.Header().Get("Retry-After"))
+	assert.Equal(t, strconv.Itoa(int(signinlimit.Window.Seconds())), refused.Header().Get("Retry-After"))
 	var body jsonapi.ErrorBody
 	require.NoError(t, json.Unmarshal(refused.Body.Bytes(), &body))
 	assert.Equal(t, "too_many_requests", body.Code)
@@ -155,8 +108,8 @@ func TestHubLimitsWrongDispatchTokens(t *testing.T) {
 	handler.ServeHTTP(signInRec, signInReq)
 	assert.Equal(t, http.StatusTooManyRequests, signInRec.Code)
 
-	clock.Advance(signInWindow)
-	for range signInMaxFailures - 1 {
+	clock.Advance(signinlimit.Window)
+	for range signinlimit.MaxFailures - 1 {
 		assert.Equal(t, http.StatusUnauthorized, send(attacker, "wrong").Code)
 	}
 	assert.Equal(t, http.StatusBadRequest, send(attacker, "dispatch-token").Code)

@@ -571,13 +571,22 @@ repository、工作階段標題、網址、位址、token 或錯誤訊息的文�
 聊天頁每 30 秒和頁面被隱藏時，把事件送到自己的實例（`POST /insights`，在 hub 的框架裡時經過 hub
 的代理）；實例加上它看到的 agent 狀況，按日期計數，每 5 分鐘用和其他事件一樣的簽章送到它的 hub
 （`insights.batch`）。沒有 hub 的實例什麼都不保留，並告訴聊天頁停止傳送。hub 頁面把自己的事件直接送到
-hub。hub 在資料庫裡依 UTC 日期保留計數 90 天，不會送到其他地方。
+hub。hub 在資料庫裡依 UTC 日期保留計數 90 天。除非你開啟[向組織回報](#向組織回報)（送出每天的計數），否則不會送到其他地方。
 
 ![hub 設定的 Insights 分頁：會保留什麼、絕不保留什麼、存在哪裡，以及開啟中的 Keep insights 開關](screenshots/hub-settings-insights.png)
 
 hub 設定裡的 **Insights** 可以關閉它（預設開啟）。關閉時，hub 會丟掉頁面和實例送來的內容並告訴它們：
 頁面停止傳送，每個實例也會丟掉它記錄的內容，直到 hub 重新接收（實例每次送批次時都會再問一次）。
 已保留的計數會留到滿 90 天。6.5 之前的 hub 沒有這個功能，它的實例什麼都不保留。
+
+<a id="向組織回報"></a>
+
+### 向組織回報
+
+組織想了解大家怎麼使用 Tendyard 時，會執行一個[收集服務](stats.zh-TW.md)，並給每個人一個連結。把連結貼到 hub 設定的
+**Organization** 分頁，會先顯示誰會收到、記在哪個名字下，以及實際送出的格式；你開啟之前不會送出任何東西。開啟後，hub 在每一天（UTC）
+結束後回報那天的數字：花費、token、工作時間、任務數和功能使用次數，絕不包含提問、回答、專案、檔案、主機名稱、帳號或金鑰。
+**Stop** 會停止回報，**Stop and erase what was sent** 還會請收集服務清除你的數字。詳細說明請見[開啟回報](stats.zh-TW.md#開啟回報)。
 
 ### 版本
 
@@ -855,7 +864,7 @@ Tendyard 正在更新時，上方那一列也會顯示進度，還在等任務�
 ![Hub settings：我的最愛，每一項都有自己的按鈕](screenshots/hub-settings-favorites.png)
 
 我的最愛是你常送出的提示，保存在 hub 上。標題列的齒輪按鈕會開啟 **Hub settings** 的
-**Favorites** 分頁（其他分頁是 [Providers](#模型供應商)、[Accounts](#登入憑證)、[GitHub](#github-設定)、[Machines](#主機)、[Push](#推播) 和 [Insights](#使用情形)），列出所有項目，可以新增、編輯、刪除和上下移動。每一項有一段最多 20,000 字的提示，
+**Favorites** 分頁（其他分頁是 [Providers](#模型供應商)、[Accounts](#登入憑證)、[GitHub](#github-設定)、[Machines](#主機)、[Push](#推播)、[Insights](#使用情形)、[Tasks](#任務) 和 [Organization](#向組織回報)），列出所有項目，可以新增、編輯、刪除和上下移動。每一項有一段最多 20,000 字的提示，
 以及最多 100 字、可省略的標題；沒有標題時，以提示的第一行當名稱。hub 最多保存 100 項。每次修改都
 會立即儲存，登入這個 hub 的每個頁面也會跟著更新，所以手機和桌機看到的我的最愛都一樣。**Undo** 可以
 救回最後刪除的那一項。在編輯區裡，⌘/Ctrl+Enter 儲存，**Esc** 取消。
@@ -1696,6 +1705,11 @@ Tendyard 也拿到原樣的 `{ip}`，由它們自己填入。`join` 透過登記
 | `GET /api/insights?range=&format=` | `range`（`7d`、`30d` 或 `90d`，含今天在內的最近幾天，UTC；預設 `30d`）的[使用情形](#使用情形)：`{"enabled", "range", "from", "to", "total", "devices", "framing", "features": [{"name", "surface", "count", "phone", "desktop"}], "unused": [{"name", "surface"}], "funnels": [{"dialog", "opened", "done", "cancelled", "failed"}], "waits": [{"kind", "by", "count", "p50_ms", "p90_ms", "approve", "deny", "answer", "cancel"}], "errors": [{"name", "surface", "variant", "error", "count"}], "friction": [{"name", "variant", "error", "count"}]}`。`format=csv` 以 CSV 回傳這段期間的每一列：`date`、`event`、`surface`、`device`、`framed`、`agent`、`result`、`variant`、`error`、`count`、`sum_ms`、`p50_ms`、`p90_ms`。不接受的期間或格式回 400 |
 | `POST /api/insights` | hub 頁面的事件：`{"events": [{"name", "device", "variant", "result", "error", "agent"}, …]}`，最多 200 筆，每筆都必須是清單裡的事件，且只帶它允許的內容；回應 `{"enabled"}`，關閉時為 false（事件已丟棄）。清單以外的事件、屬性或值，或不認得的欄位，回 400 |
 | `PUT /api/insights/settings` | `{"enabled"}` 開啟或關閉使用情形；回應 `{"enabled", "time"}` |
+| `GET /api/org-report` | hub 是否[向組織回報](#向組織回報)：`{"enabled"}`，開啟時另有 `organization`、`person`、`address`、`since`、`sent_through`、`sent_at` 和最近一次的 `error`；絕不包含連結裡的金鑰 |
+| `GET /api/org-report/day?day=` | 某個 UTC 日期（預設昨天）的數字，格式和回報時相同 |
+| `POST /api/org-report/look-up` | `{"link"}`：這是誰的連結，並以昨天的數字作為 `example`；不會開啟任何東西。不是連結時回 400，收集服務拒絕或沒有回應時回 502 |
+| `PUT /api/org-report` | `{"link"}`：從今天起向那裡回報 |
+| `DELETE /api/org-report?erase=` | 停止回報；加上 `erase=true` 時先請收集服務清除回報過的數字，清除失敗（502）就維持回報 |
 | `GET /api/tasks?q=&status=&instance=&handed=&latest=&limit=&offset=` | [任務卡片](#任務)，最近開始的在前：`{"enabled", "agents", "tasks", "has_more"}`，`agents` 表示 [agent 能不能查詢](#讓-agent-查詢任務)。`q` 是要找的詞，每個都要符合（最多 200 個字元）；`status` 是 `running`、`completed`、`failed` 或 `limited`；`instance` 是實例的 ID；`handed=open` 只列[交辦的](#追蹤交辦的任務)、還沒接受也沒放棄的任務；`latest=true` 略過已有下一輪重做的；`limit` 為 1 到 100（預設 50）。每個任務有 `id`、`instance`、`instance_name`、`machine`、`agent`、`directory`、`session_id`、`session_name`、`message_id`、`status`（另有 `queued`，表示已交辦但還沒開始；實例已不在執行它，或沒有這個排隊中的任務時有 `gone`）、`started_at`、`ended_at`、`prompt`、回覆的節錄 `excerpt`、`errors`、`cost`、`review`、`handed_at`、`redo_of`，重做過的還有各輪的 `rounds`，每筆是 `{"id", "status", "gone", "started_at", "prompt", "review", "usd"}` |
 | `POST /api/tasks` | `{"instance", "prompt", "redo_of"}` 為即將送給實例的任務（`POST /i/{id}/message`，內容相同）保留一張 `queued` 卡片，`redo_of` 是它要重做的卡片（可省略）。這個呼叫本身不會送出任何內容。回 201 和卡片；任務開始後，用同一個 `id` 仍找得到它的卡片。hub 收不到該實例的任務時回 404，任務卡片關閉時回 409 |
 | `GET /api/tasks/{id}` | 完整的卡片：清單有的欄位，加上 `reply`、回覆更長時的 `reply_cut`，以及 `events`，每筆是 `{"at", "action", "actor"}`。hub 沒有的卡片回 404 |
@@ -1732,7 +1746,7 @@ case 的 HTTP 狀態（例如 `not_found`）；`error` 和 `message` 相同。
 | --- | --- | --- |
 | `~/.agentapi/config.yaml` | `agentapi hub join` | hub 的 webhook、主機的金鑰（`webhook-secret`）和名稱（`hub-machine`），以及 `allow-update`，每個 `agentapi server` 和 launcher 都會讀取 |
 | `~/.agentapi/instances/` | `agentapi server` | 這台主機上執行中的實例，供 `join` 和 `agentapi list` 使用 |
-| `~/.agentapi/hub/hub.db` | `agentapi hub serve` | hub 的 SQLite 資料庫（0600，hub 執行時旁邊會有 `hub.db-wal`；`--state <name>.json` 則是 `<name>.db`）：hub 記得的實例、它們的群組和釘選、各自最近一次變動的時間、最近 7 天各自工作的區段、hub 最後一次讀到各自摘要的網址，以及手動加入的實例的 token；[我的最愛](#我的最愛)；[用量紀錄](#趨勢)：每個 scope 依供應商和模型分開的花費和每個實例的工作時間，一年又一天內逐小時（UTC）、兩年內逐 UTC 日期，含 6.2 之前的 hub 記錄的[活動](#活動)；年度回顧用的派工數字；訂閱帳號的[用量上限](#用量上限)，含電子郵件地址和 30 天的取樣；[使用情形](#使用情形)依 UTC 日期保留 90 天的計數，以及是否開啟；簽章仍有效的事件的 delivery ID；[issue 派工](#issues)的主機（含 launcher 的 token）和 job；GitHub App 與它的私鑰；[模型供應商](#模型供應商)和它們的金鑰；[主機](#主機)的金鑰和加入碼的雜湊；[推播](#推播)金鑰（VAPID）和裝置；以及 OpenRouter 價格的副本 |
+| `~/.agentapi/hub/hub.db` | `agentapi hub serve` | hub 的 SQLite 資料庫（0600，hub 執行時旁邊會有 `hub.db-wal`；`--state <name>.json` 則是 `<name>.db`）：hub 記得的實例、它們的群組和釘選、各自最近一次變動的時間、最近 7 天各自工作的區段、hub 最後一次讀到各自摘要的網址，以及手動加入的實例的 token；[我的最愛](#我的最愛)；[用量紀錄](#趨勢)：每個 scope 依供應商和模型分開的花費和每個實例的工作時間，一年又一天內逐小時（UTC）、兩年內逐 UTC 日期，含 6.2 之前的 hub 記錄的[活動](#活動)；年度回顧用的派工數字；訂閱帳號的[用量上限](#用量上限)，含電子郵件地址和 30 天的取樣；[使用情形](#使用情形)依 UTC 日期保留 90 天的計數，以及是否開啟；簽章仍有效的事件的 delivery ID；[issue 派工](#issues)的主機（含 launcher 的 token）和 job；GitHub App 與它的私鑰；[模型供應商](#模型供應商)和它們的金鑰；[主機](#主機)的金鑰和加入碼的雜湊；[推播](#推播)金鑰（VAPID）和裝置；[向組織回報](#向組織回報)的位址和連結裡的金鑰；以及 OpenRouter 價格的副本 |
 | `~/.agentapi/hub/backups/` | `agentapi hub serve` | hub 資料庫的快照 `hub-<UTC 時間>.db`，以及 schema 遷移前的副本 `hub-<UTC 時間>-before-v<N>.db`（0600，目錄 0700），含有相同的機密（見[儲存、備份與降版](#儲存備份與降版)） |
 | `~/.agentapi/hub-providers.json` | `agentapi server` | 每台主機上、設定檔旁邊：hub 上次回應的供應商，以主機的金鑰加密；下次啟動時在 hub 回應前先拿來用 |
 | `~/.agentapi/hub-logins.json` | `agentapi server` | 每台主機上、設定檔旁邊：hub 上次給它的[登入憑證](#登入憑證)，以主機的金鑰加密 |
