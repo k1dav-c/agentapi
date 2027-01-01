@@ -26,7 +26,7 @@
 //
 // # The hub's providers
 //
-// [HubSync] posts [SyncPath] to the joined hub every minute ([HubSync.Run];
+// [HubSync] posts [SyncPath] to the joined hub every minute ([HubSync.Start];
 // lib/httpapi syncs once, 5 s at most, before the agent starts), naming
 // its machine and signed with the webhook's secret as webhook events are:
 // the machine's own key, or the hub's shared secret (lib/hubsync, which HubSync

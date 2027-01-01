@@ -68,16 +68,6 @@ export function shortError(error: string | undefined): string {
   return last ? last[0].toUpperCase() + last.slice(1) : error;
 }
 
-// formatElapsed is a running duration: "45s", "2m 14s", "1h 05m".
-export function formatElapsed(since: string | undefined, now: number): string {
-  if (!since) return "";
-  const seconds = Math.max(0, Math.floor((now - Date.parse(since)) / 1000));
-  if (Number.isNaN(seconds)) return "";
-  if (seconds < 60) return `${seconds}s`;
-  if (seconds < 3600) return `${Math.floor(seconds / 60)}m ${String(seconds % 60).padStart(2, "0")}s`;
-  return `${Math.floor(seconds / 3600)}h ${String(Math.floor((seconds % 3600) / 60)).padStart(2, "0")}m`;
-}
-
 // formatTimeAndDay is when something happened, as the Issues page's
 // timeline says it: the time of day in the viewer's locale, with the day
 // when it isn't today ("10:20 AM", "Nov 8 10:20 AM"); "" for a time that

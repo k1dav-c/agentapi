@@ -27,12 +27,6 @@ func Errorf(status int, code, format string, args ...any) *Error {
 	return &Error{Status: status, Code: code, Message: fmt.Sprintf(format, args...)}
 }
 
-// IsCode reports whether err is an Error of code.
-func IsCode(err error, code string) bool {
-	var e *Error
-	return errors.As(err, &e) && e.Code == code
-}
-
 // Read reads r's body, at most MaxBody, into v; it answers 400 and reports
 // false when it can't.
 func Read(w http.ResponseWriter, r *http.Request, v any) bool {

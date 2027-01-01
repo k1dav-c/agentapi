@@ -64,12 +64,6 @@ export function finishedLately(at: number | undefined, now: number): boolean {
   return at !== undefined && now >= at && now - at < RECENTLY_FINISHED;
 }
 
-// HubWork is how long the hub saw an instance working, as of when it sent
-// it: the seconds of the last 24 hours and 7 days from the spans that
-// ended, and since when it works now. The page adds the time since then
-// (workSeconds), so the hub doesn't send it every second.
-export type HubWork = HubWire["WorkTime"];
-
 // stateRank orders the states, the most pressing first.
 export const stateRank: Readonly<Record<InstanceState, number>> = {
   "needs-you": 0,

@@ -221,15 +221,6 @@ var byName = func() map[string]*Def {
 	return m
 }()
 
-// Lookup returns the definition of the event name.
-func Lookup(name string) (Def, bool) {
-	d, ok := byName[name]
-	if !ok {
-		return Def{}, false
-	}
-	return *d, true
-}
-
 // Names are the events from surface, in the vocabulary's order.
 func Names(surface Surface) []string {
 	var names []string

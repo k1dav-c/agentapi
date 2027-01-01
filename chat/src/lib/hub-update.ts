@@ -243,15 +243,6 @@ export function cantUpdate(older: OlderUpdates): CantUpdate {
   return {reasons, fix};
 }
 
-// cantUpdateText is cantUpdate as one sentence; "" when the hub can update
-// them all.
-export function cantUpdateText(older: OlderUpdates): string {
-  const {reasons, fix} = cantUpdate(older);
-  if (reasons.length === 0) return "";
-  const named = reasons.map(({text, hosts}) => (hosts.length > 0 ? `${text} (${hosts.join(", ")})` : text));
-  return `Can't update from here: ${named.join("; ")}.${fix ? ` ${fix}` : ""}`;
-}
-
 // startsFresh: the instance's agent starts a new session after a restart.
 // Without a state DB, AgentAPIs that keep the session say so
 // (keeps_session); earlier ones don't.

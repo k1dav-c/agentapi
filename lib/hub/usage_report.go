@@ -45,7 +45,7 @@ func (h *Hub) reportUsage(w http.ResponseWriter, r *http.Request) {
 	now, live := h.clock.Now(), h.store.liveScopes()
 	resp := h.usage.Report(report.Machine, report.Scopes, func(scope string) bool { return live[scope] }, now)
 	if len(resp.Refused) > 0 {
-		h.logger.Warn("Refused a launcher's usage of scopes the hub has of another machine", "machine", report.Machine, "scopes", len(resp.Refused))
+		h.logger.Warn("Refused a machine's usage of scopes the hub has of another machine", "machine", report.Machine, "scopes", len(resp.Refused))
 	}
 	jsonapi.Write(w, http.StatusOK, resp)
 }

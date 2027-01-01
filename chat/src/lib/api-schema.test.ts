@@ -1,5 +1,5 @@
 import {describe, expect, test} from "bun:test";
-import {mkdtempSync, readFileSync} from "node:fs";
+import {mkdtempSync, readFileSync, rmSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 
@@ -8,13 +8,15 @@ import {join} from "node:path";
 // types follow.
 describe("the API types", () => {
   test("are generated from the current openapi.json", () => {
-    const out = join(mkdtempSync(join(tmpdir(), "api-schema-")), "api-schema.ts");
+    const dir = mkdtempSync(join(tmpdir(), "api-schema-"));
+    const out = join(dir, "api-schema.ts");
     const run = Bun.spawnSync(["./node_modules/.bin/openapi-typescript", "../openapi.json", "-o", out], {
       cwd: join(import.meta.dir, "..", ".."),
       stderr: "pipe",
     });
     expect(run.exitCode).toBe(0);
     const generated = readFileSync(out, "utf8");
+    rmSync(dir, {recursive: true});
     const committed = readFileSync(join(import.meta.dir, "api-schema.ts"), "utf8");
     expect(committed === generated ? "up to date" : "run bun run gen:api").toBe("up to date");
   });
