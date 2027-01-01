@@ -11,8 +11,7 @@ import (
 
 // syncProviders answers an AgentAPI the model providers, keys and their
 // models' prices included (POST /api/providers/sync). The request is
-// signed with its machine's key, or the shared secret, as webhook events
-// are, and the answer is sealed with the same: an answer for one machine
+// signed with its machine's key, as webhook events are, and the answer is sealed with the same: an answer for one machine
 // doesn't open with another's key. Every machine that joined the hub gets
 // the keys.
 func (h *Hub) syncProviders(w http.ResponseWriter, r *http.Request) {

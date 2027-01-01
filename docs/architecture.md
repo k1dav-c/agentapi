@@ -332,8 +332,7 @@ flowchart LR
   then the hub's whose ID the file doesn't have. The server syncs the hub's once before the agent
   starts, then every minute, from the hub it joined (the webhook it started with, or the one
   `agentapi hub join` wrote since; never one `PUT /webhook` set). The request names the machine and
-  is signed with the machine's own key (or the hub's shared secret, for a machine that hasn't moved
-  to a key); the answer is sealed with a key derived from it and bound to the request's nonce, so it
+  is signed with the machine's own key; the answer is sealed with a key derived from it and bound to the request's nonce, so it
   can't be replayed or opened with another machine's key. When the joined hub's URL changes, its
   providers are dropped and an agent on one of them goes back to its own; a new key at the same
   URL keeps them.
@@ -693,11 +692,8 @@ The user guide is [security.md](security.md).
   request can't name a version or a URL. Tendyard never runs `sudo`.
 - Each machine signs with its own key ([`lib/hub/machinekeys`](../lib/hub/machinekeys/),
   [the spec](specs/machine-credentials.md)), which `agentapi hub join --code` gets for a join code
-  and `rotate` replaces ([`lib/hubjoin`](../lib/hubjoin/)). The hub's page moves a machine off the
-  shared secret through one of its instances: the instance offers a public key (`POST
-  /hub/key/offer`), and the hub's code works for that key alone. The hub checks an event, a provider sync and a usage report with the key
-  of the machine it claims only, refuses a revoked machine, and takes the shared `--secret` from a
-  machine without a key until `--refuse-shared-secret`. The hub keeps the keys (HMAC needs them)
+  and `rotate` replaces ([`lib/hubjoin`](../lib/hubjoin/)). The hub checks an event, a provider sync and a usage report with the key
+  of the machine it claims only, and refuses a machine without a key, or a revoked one. The hub keeps the keys (HMAC needs them)
   in its database, and join codes hashed. It remembers the events, usage reports
   and rotations it took until their signatures expire, also in its database, and refuses a copy.
 - The hub holds the instances' API tokens and sends them only to instance
@@ -720,11 +716,10 @@ The user guide is [security.md](security.md).
   Ten wrong tokens in 10 minutes from one address get 429. The proxy drops the browser's cookies and
   `Authorization`, `Origin`, `Referer` and `Sec-Fetch-*` headers and the instances' `Set-Cookie`,
   marks every answer `Content-Security-Policy: sandbox`, and refuses changes to an instance's
-  webhook. A signed-in browser makes join codes, and gets the hub's shared secret
-  (`GET /api/join`) only from a hub with a token that still accepts it.
+  webhook. A signed-in browser makes join codes.
 - Model providers' keys are in the config file, which Tendyard warns about when others can read
   it, and in the hub's database (0600). The hub's API never answers a key; the sync answers them
-  only to a request signed with a machine's key (or the shared secret), sealed with AES-256-GCM
+  only to a request signed with a machine's key, sealed with AES-256-GCM
   under a key derived from it. Every joined machine gets every key. An agent never gets one: it calls the providers
   through the provider proxy with a token of the process. A process of the same user can read that
   token and use the proxy while Tendyard runs, but not see a key.
@@ -784,7 +779,7 @@ The filter is in [lib/procenv/procenv.go](../lib/procenv/procenv.go).
 | --- |
 | `PI_CODING_AGENT` |
 | `AI_AGENT` |
-| Tendyard's secrets: `AGENTAPI_*_TOKEN` and `AGENTAPI_*_SECRET` (`AGENTAPI_API_TOKEN`, `AGENTAPI_WEBHOOK_SECRET`, `AGENTAPI_HUB_SECRET`, `AGENTAPI_HUB_TOKEN`, `AGENTAPI_HUB_INSTANCE_TOKEN`, `AGENTAPI_GENERATED_API_TOKEN`), and `AGENTAPI_HUB_JOIN_CODE` |
+| Tendyard's secrets: `AGENTAPI_*_TOKEN` and `AGENTAPI_*_SECRET` (`AGENTAPI_API_TOKEN`, `AGENTAPI_WEBHOOK_SECRET`, `AGENTAPI_HUB_TOKEN`, `AGENTAPI_HUB_INSTANCE_TOKEN`, `AGENTAPI_GENERATED_API_TOKEN`), and `AGENTAPI_HUB_JOIN_CODE` |
 
 Configuration such as `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `PI_CODING_AGENT_DIR`,
 and `ANTHROPIC_*` is preserved. After filtering, the Claude Code adapter

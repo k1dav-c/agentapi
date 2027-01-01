@@ -15,7 +15,7 @@ import (
 // A browser that stops reading its stream ends it: the handler doesn't wait
 // forever for the write.
 func TestStreamEndsWhenTheBrowserStopsReading(t *testing.T) {
-	h, err := New(Config{NoToken: true, Secret: "s"})
+	h, err := New(Config{NoToken: true})
 	require.NoError(t, err)
 	h.streamWriteTimeout = 200 * time.Millisecond
 	ended := make(chan struct{})

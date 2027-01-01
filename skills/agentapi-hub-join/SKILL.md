@@ -72,7 +72,7 @@ answers 401.
 
    If you can't type into a prompt, have the user export `AGENTAPI_HUB_JOIN_CODE` in their own
    shell, or pass the value they give you as `AGENTAPI_HUB_JOIN_CODE=… agentapi hub join …` without
-   echoing it. A machine that joined with the hub's shared secret moves to its own key the same way.
+   echoing it.
    If this machine's Tendyard instances need an API token (`--api-token`), add `--api-token` (or set
    `AGENTAPI_API_TOKEN`); the hub then needs the same token as its `--instance-token`. Add
    `--allow-update` only if the user said yes to updates from the hub (step 3).
@@ -92,9 +92,6 @@ answers 401.
      reaches this machine at as `--public-url`.
    - `no address of this machine for {ip}`: this machine has no IPv4 route to the hub, nor an
      address other machines may reach. Ask the user for the address the hub reaches it at.
-
-   Don't work around these with `--no-check`; that is only for a hub that doesn't run yet, and
-   only when the user says so.
 
    Then it prints one line per running Tendyard:
    - `applied`: it reports to the hub now.

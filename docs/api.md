@@ -296,8 +296,7 @@ one to open it in the chat. On a phone the list and the chat take turns.
   browser never holds the instances' tokens or reaches them itself, so no instance needs CORS for
   it.
 - It accepts only events signed with the key of the machine they name (each machine gets its own
-  when it joins; a hub set up before 6.1 also takes its shared `--secret` until
-  `--refuse-shared-secret`), at most 10 minutes old and with a delivery ID, and
+  when it joins), at most 10 minutes old and with a delivery ID, and
   ignores a delivery it already received, because an event names the URL the hub sends an instance
   token to. An event never moves an instance the hub follows, or one added by hand; see the
   [hub guide](hub.md#tokens-and-security) for what one can do.
@@ -348,7 +347,7 @@ up again while it runs: when DHCP gives the machine another address, the next he
 the hub follows. `agentapi hub status` shows the hub and where each running Tendyard reports;
 `agentapi hub leave` removes the hub. With `--allow-update`, the hub can also
 [update them](#updating-through-the-api). `join` first sends the hub a signed test event and stops
-if the hub doesn't take it (not reached, a sign-in page in front of it, or a refused code); `--no-check` skips that for a hub that doesn't run yet. The
+if the hub doesn't take it (not reached, a sign-in page in front of it, or a refused code). The
 hub's page has the command ready: `+` fills in the hub's address and a new join code, next to a prompt
 that has an agent on the machine join it. The hub also logs the command for each of its addresses
 when it starts, without a code. `agentapi hub rotate` gives the machine a new key. An agent can do it for you with the
@@ -688,7 +687,6 @@ default.
 | --- | --- |
 | `GET /handoff`, `POST /handoff/reply` | The [human-reply API](#human-reply-api): what the agent waits on, and an answer to it |
 | `GET /webhook`, `PUT /webhook` | Read or change the [webhook](#webhooks): its URL, events, secret, heartbeat and instance |
-| `POST /hub/key/offer`, `POST /hub/key` | How the hub [gives the machine its own key](hub.md#machines): the first makes a key pair and returns its public key, the second trades the hub's join code for the key and writes it to the config file. 409 says why the machine can't get one |
 | `POST /webhook/test` | Send a `webhook.test` event to the webhook URL once, and return the receiver's answer |
 | `POST /insights` | The chat's [insights](hub.md#insights): `{"events": [{"name", "device", "framed", "variant", "result", "error", "agent"}, …]}`, at most 200, each one of the vocabulary's (`lib/insights`) with only what it allows, never text. Counted by day and sent to the hub with the next `insights.batch`; answers `{"enabled"}`, false (the events dropped) without a hub or while the hub's insights are off. 400 for an event, property or value outside the vocabulary |
 | `POST /update`, `DELETE /update` | [Update Tendyard](#updating-through-the-api) to the latest release and restart it in place, once the agent is idle or now (`--allow-update`); cancel an update until it restarts |

@@ -76,7 +76,7 @@ func TestHubRefusesInstanceAddresses(t *testing.T) {
 		"http://user:pw@192.168.1.20:3284",
 		"ftp://192.168.1.20/",
 	} {
-		assert.Equal(t, http.StatusBadRequest, postEvent(t, hubSrv.URL, started("evil", "e"+string(rune('a'+i)), url), hubSecret, time.Now()), url)
+		assert.Equal(t, http.StatusBadRequest, postEvent(t, hubSrv.URL, started("evil", "e"+string(rune('a'+i)), url), ownKey, time.Now()), url)
 	}
 	assert.Empty(t, instances(t, hubSrv.URL))
 	assert.Contains(t, logs.String(), "Refused an instance event with a URL the hub doesn't reach")
@@ -85,11 +85,11 @@ func TestHubRefusesInstanceAddresses(t *testing.T) {
 		"id": "hp", "type": "instance.started", "created_at": time.Now(),
 		"instance": map[string]any{"id": "evil", "server_id": "s1", "hostname": "169.254.169.254", "port": 80},
 	}
-	assert.Equal(t, http.StatusBadRequest, postEvent(t, hubSrv.URL, hostPort, hubSecret, time.Now()))
+	assert.Equal(t, http.StatusBadRequest, postEvent(t, hubSrv.URL, hostPort, ownKey, time.Now()))
 
 	for i, url := range []string{target.URL, "http://localhost" + port} {
 		id := "local-" + string(rune('a'+i))
-		require.Equal(t, http.StatusNoContent, postEvent(t, hubSrv.URL, started(id, "l"+id, url), hubSecret, time.Now()), url)
+		require.Equal(t, http.StatusNoContent, postEvent(t, hubSrv.URL, started(id, "l"+id, url), ownKey, time.Now()), url)
 		require.Eventually(t, func() bool {
 			for _, instance := range instances(t, hubSrv.URL) {
 				if instance.ID == id {
@@ -127,7 +127,7 @@ func TestHubFollowsNoInstanceRedirect(t *testing.T) {
 		"id": "r1", "type": "instance.started", "created_at": time.Now(),
 		"instance": map[string]any{"id": "moved", "server_id": "s1", "url": redirect.URL, "agent_type": "claude"},
 	}
-	require.Equal(t, http.StatusNoContent, postEvent(t, hubSrv.URL, started, hubSecret, time.Now()))
+	require.Equal(t, http.StatusNoContent, postEvent(t, hubSrv.URL, started, ownKey, time.Now()))
 	require.Eventually(t, func() bool {
 		list := instances(t, hubSrv.URL)
 		return len(list) == 1 && strings.Contains(list[0].Error, "307")
@@ -146,7 +146,7 @@ func TestHubLogsLoopbackInstancesItKept(t *testing.T) {
 		"id": "k1", "type": "instance.started", "created_at": time.Now(),
 		"instance": map[string]any{"id": "kept", "server_id": "s1", "url": target.URL, "agent_type": "claude"},
 	}
-	require.Equal(t, http.StatusNoContent, postEvent(t, before.URL, started, hubSecret, time.Now()))
+	require.Equal(t, http.StatusNoContent, postEvent(t, before.URL, started, ownKey, time.Now()))
 	killHub(t, before.URL)
 
 	var logs lockedBuffer

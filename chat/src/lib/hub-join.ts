@@ -11,10 +11,8 @@ import {jsonInit, type Fetcher} from "./http";
 // address on the hub's machine; none for the address the hub binds.
 export type JoinURL = HubWire["JoinURL"];
 
-// JoinInfo is GET /api/join: the URLs machines reach the hub by. The page
-// joins machines with a join code, never the hub's shared secret, which
-// the hub still sends for agentapi hub join --secret.
-export type JoinInfo = Pick<HubWire["JoinInfo"], "urls">;
+// JoinInfo is GET /api/join: the URLs machines reach the hub by.
+export type JoinInfo = HubWire["JoinInfo"];
 
 // fetchJoinInfo asks the hub where machines reach it, each time the page
 // shows the steps.
@@ -112,7 +110,7 @@ export function joinPrompt(options: JoinOptions): string {
     alternatives.length > 0
       ? "   000 or a timeout: no route to the hub, so try the other URL above. 302, 303 or an HTML page: a sign-in page is in the way. If none answers 401, stop and tell me."
       : "   000 or a timeout: no route to the hub. 302, 303 or an HTML page: a sign-in page is in the way. Then stop and tell me.",
-    "2. Join. It trades the code for this machine's own key and sends the hub a signed test event; if that fails, follow its message, and don't use --no-check. A used or expired code needs a new one from me:",
+    "2. Join. It trades the code for this machine's own key and sends the hub a signed test event; if that fails, follow its message. A used or expired code needs a new one from me:",
     `   AGENTAPI_HUB_JOIN_CODE=${shellQuote(code ?? CODE_PLACEHOLDER)} agentapi hub join ${url} --public-url ${shellQuote(PUBLIC_URL)}${allowUpdate ? " --allow-update" : ""}`,
     "   It prints the address {ip} stands for now.",
     `3. agentapi hub status: each running instance should report to ${hub.url}.`,

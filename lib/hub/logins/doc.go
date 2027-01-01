@@ -8,8 +8,7 @@
 // /api/logins, PUT and DELETE /api/logins/{id}. Tokens are write-only: no
 // answer has one. A machine gets one token per agent, so a token for a
 // machine that has another of the same agent is refused with 409. Only a
-// machine with a key of its own can be picked or answered: any machine with
-// the shared secret could ask as another one. A machine whose key is
+// machine with a key can be picked. A machine whose key is
 // revoked loses its tokens ([Service.Forget]), so one that joins again under
 // its name gets none unasked. A token past its last day isn't given.
 //

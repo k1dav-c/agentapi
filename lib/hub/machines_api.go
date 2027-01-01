@@ -23,7 +23,6 @@ func (h *Hub) mountMachines(r chi.Router) {
 	r.Get("/api/machines", h.listMachines)
 	r.Post("/api/machines/join-codes", h.newJoinCode)
 	r.Post("/api/machines/{name}/revoke", h.revokeMachine)
-	r.Post("/api/machines/{name}/own-key", h.giveOwnKey)
 }
 
 // enrollMachine trades a join code for a machine's own key (POST
@@ -72,18 +71,11 @@ func (h *Hub) rotateMachine(w http.ResponseWriter, r *http.Request) {
 	jsonapi.Write(w, http.StatusOK, resp)
 }
 
-// listMachines is GET /api/machines: the machines with a key of their own,
-// those that signed with the shared secret lately, and the revoked ones.
+// listMachines is GET /api/machines: the machines with a key, and the
+// revoked ones.
 func (h *Hub) listMachines(w http.ResponseWriter, _ *http.Request) {
 	body := h.machines.List()
 	for i := range body.Machines {
-		if m := &body.Machines[i]; m.State == machinekeys.StateSharedSecret {
-			if _, err := h.ownKeyInstances(m.Name); err != nil {
-				m.OwnKeyBlocked = err.Error()
-			} else {
-				m.CanGetKey = true
-			}
-		}
 		if at := h.usage.Reported(body.Machines[i].Name); !at.IsZero() {
 			body.Machines[i].UsageReportedAt = &at
 		}
@@ -135,9 +127,7 @@ func (h *Hub) revokeMachine(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// MachineKeys opens the machines' keys in the database (Config.Machines):
-// shared is the hub's shared secret, which machines
-// without a key may sign with unless refuseShared.
-func (s *Storage) MachineKeys(shared string, refuseShared bool, logger *slog.Logger) (*machinekeys.Keys, error) {
-	return machinekeys.Open(machinekeys.Config{DB: s.db, Shared: shared, RefuseShared: refuseShared, Logger: logger})
+// MachineKeys opens the machines' keys in the database (Config.Machines).
+func (s *Storage) MachineKeys(logger *slog.Logger) (*machinekeys.Keys, error) {
+	return machinekeys.Open(machinekeys.Config{DB: s.db, Logger: logger})
 }

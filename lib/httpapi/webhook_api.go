@@ -251,7 +251,7 @@ func (w *webhookAPI) testWebhook(ctx context.Context, _ *struct{}) (*WebhookTest
 // state database (nil without one).
 type webhookAPI struct {
 	// updateMu makes what changes the webhook take turns: PUT /webhook and
-	// the machine's key (hubKeyAPI).
+	// the machine's key (hubKeyFollower).
 	updateMu sync.Mutex
 	webhook  *webhook.Dispatcher
 	stateDB  *statedb.DB

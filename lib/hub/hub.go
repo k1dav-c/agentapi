@@ -46,13 +46,8 @@ type Config struct {
 	// for a hub only a sign-in of its own reaches (a Coder workspace app,
 	// a private VPN). Token must be empty.
 	NoToken bool
-	// Secret is the shared secret machines without a key of their own
-	// sign their events and requests with (--secret), unless
-	// RefuseSharedSecret; empty takes only machines' own keys.
-	Secret             string
-	RefuseSharedSecret bool
-	// Machines are the machines' keys (lib/hub/machinekeys); nil opens them on the hub's
-	// database with Secret and RefuseSharedSecret.
+	// Machines are the machines' keys (lib/hub/machinekeys); nil opens them on the
+	// hub's database.
 	Machines *machinekeys.Keys
 	// InstanceToken is sent to the instances that don't have their own.
 	InstanceToken string
@@ -253,7 +248,7 @@ func newHub(config Config, storage *Storage, client *http.Client) (*Hub, error) 
 	machines := config.Machines
 	if machines == nil {
 		if machines, err = machinekeys.Open(machinekeys.Config{
-			DB: db, Shared: config.Secret, RefuseShared: config.RefuseSharedSecret, Now: func() time.Time { return config.Clock.Now() }, Logger: config.Logger,
+			DB: db, Now: func() time.Time { return config.Clock.Now() }, Logger: config.Logger,
 		}); err != nil {
 			return nil, err
 		}
@@ -427,14 +422,14 @@ func (h *Hub) Handler() http.Handler {
 	r := chi.NewRouter()
 	// The instances' responses through the proxy come compressed already.
 	r.Use(httpmw.Compress())
-	// Signed with the hub's secret rather than behind a session, so each
+	// Signed with a machine's key rather than behind a session, so each
 	// reads its body within bodyReadTimeout.
 	r.Group(func(r chi.Router) {
 		r.Use(boundBodyRead)
 		// Instances sign their webhook events, whatever name or origin they
 		// come by.
 		r.Post("/hooks", h.receiveWebhook)
-		// Signed with the hub's secret too: an AgentAPI gets the providers.
+		// Signed with it too: an AgentAPI gets the providers.
 		r.Post(provider.SyncPath, h.syncProviders)
 		// And its machine's login tokens, signed with its own key.
 		r.Post(hublogin.SyncPath, h.syncLogins)

@@ -246,8 +246,7 @@ agentapi hub serve --token "$HUB_TOKEN" --instance-token "$AGENTAPI_TOKEN"
   透過收件匣的輸入框交給 agent，也可以留言。只需要 GitHub App。
 - hub 透過自己開啟實例（`/i/<id>/...`），以實例的 API token（`--instance-token`，或加入時給的）
   取代你的憑證。瀏覽器不會拿到實例的 token，也不會直接連到實例，所以實例不必為它設定 CORS。
-- 只接受以事件所寫主機的金鑰簽章（每台主機加入時取得自己的金鑰；6.1 之前架設的 hub 在
-  `--refuse-shared-secret` 之前也接受共用的 `--secret`）、不超過 10 分鐘而且帶有 delivery ID 的事件，已處理過的傳送一律忽略：
+- 只接受以事件所寫主機的金鑰簽章（每台主機加入時取得自己的金鑰）、不超過 10 分鐘而且帶有 delivery ID 的事件，已處理過的傳送一律忽略：
   事件裡的網址就是 hub 送出實例 token 的地方。hub 正在追蹤的實例和手動加入的實例，事件都改不了
   它們的網址；事件能做什麼，見 [hub 指南](hub.zh-TW.md#token-與安全性)。
 - hub 連不到、又錯過三次 heartbeat（預設 3 分鐘）的實例，例如 workspace 被強制關掉的，視為已停止；
@@ -288,8 +287,7 @@ Tendyard 會依設定檔送出 `instance.started`。`--public-url` 是 hub 連�
 執行期間會重新查詢：DHCP 給了主機新位址時，下一次 heartbeat 就會帶著它，hub 也會跟著改用。
 `agentapi hub status` 顯示 hub 以及每個執行中的實例回報到哪裡；`agentapi hub leave` 會移除 hub。
 加上 `--allow-update` 時，hub 也能[更新它們](#透過-api-更新)。
-`join` 會先送給 hub 一個有簽章的測試事件，hub 沒收下就停止（連不到、被登入頁擋住，或加入碼被拒絕）；
-hub 還沒啟動時，可以用 `--no-check` 略過。
+`join` 會先送給 hub 一個有簽章的測試事件，hub 沒收下就停止（連不到、被登入頁擋住，或加入碼被拒絕）。
 hub 的頁面已經備好這行指令：`+` 會填好 hub 的位址和新的加入碼，旁邊還有一段
 提示，讓那台主機上的 agent 替你加入。hub 啟動時也會在 log 裡為它的每個位址寫下這行指令，但不含加入碼。
 `agentapi hub rotate` 會替主機換一把新金鑰。
@@ -607,7 +605,6 @@ hub，或 `agentapi hub join` 寫入的 hub。
 | --- | --- |
 | `GET /handoff`、`POST /handoff/reply` | [Handoff 把待處理請求交給其他用戶端回覆](#人工回覆-api)：agent 在等什麼，以及對它的回覆 |
 | `GET /webhook`、`PUT /webhook` | 讀取或修改 [webhook](#webhook)：網址、事件、secret、心跳和 instance |
-| `POST /hub/key/offer`、`POST /hub/key` | hub [讓主機換成自己的金鑰](hub.zh-TW.md#主機)時使用：前者產生一組金鑰對並回傳公鑰，後者用 hub 的加入碼換得金鑰，寫進設定檔。主機不能換時回 409 並說明原因 |
 | `POST /webhook/test` | 對 webhook 網址送一次 `webhook.test` 事件，並回傳接收端的回應 |
 | `POST /insights` | 聊天頁的[使用情形](hub.zh-TW.md#使用情形)：`{"events": [{"name", "device", "framed", "variant", "result", "error", "agent"}, …]}`，最多 200 筆，每筆都必須是清單（`lib/insights`）裡的事件，且只帶它允許的內容，絕不含文字。依日期計數，隨下一個 `insights.batch` 送到 hub；回應 `{"enabled"}`，沒有 hub 或 hub 關閉使用情形時為 false（事件已丟棄）。清單以外的事件、屬性或值回 400 |
 | `POST /update`、`DELETE /update` | 把 Tendyard [更新](#透過-api-更新)到最新發行版並原地重新啟動，等 agent 閒置或立刻進行（需要 `--allow-update`）；在重新啟動前取消更新 |

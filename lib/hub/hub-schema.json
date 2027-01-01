@@ -2475,12 +2475,6 @@
       "JoinInfo": {
         "additionalProperties": false,
         "properties": {
-          "secret": {
-            "type": "string"
-          },
-          "secret_shown": {
-            "type": "boolean"
-          },
           "urls": {
             "items": {
               "$ref": "#/components/schemas/JoinURL"
@@ -2489,8 +2483,7 @@
           }
         },
         "required": [
-          "urls",
-          "secret_shown"
+          "urls"
         ],
         "type": "object"
       },
@@ -2667,9 +2660,6 @@
       "MachineStatus": {
         "additionalProperties": false,
         "properties": {
-          "can_get_key": {
-            "type": "boolean"
-          },
           "fingerprint": {
             "type": "string"
           },
@@ -2684,9 +2674,6 @@
           "name": {
             "type": "string"
           },
-          "own_key_blocked": {
-            "type": "string"
-          },
           "revoked_at": {
             "format": "date-time",
             "type": "string"
@@ -2694,7 +2681,6 @@
           "state": {
             "enum": [
               "own_key",
-              "shared_secret",
               "revoked"
             ],
             "type": "string"
@@ -2811,19 +2797,10 @@
               "$ref": "#/components/schemas/MachineStatus"
             },
             "type": "array"
-          },
-          "shared_secret": {
-            "enum": [
-              "accepted",
-              "refused",
-              "none"
-            ],
-            "type": "string"
           }
         },
         "required": [
-          "machines",
-          "shared_secret"
+          "machines"
         ],
         "type": "object"
       },
@@ -3173,22 +3150,6 @@
         "required": [
           "agent",
           "seconds"
-        ],
-        "type": "object"
-      },
-      "OwnKeyBody": {
-        "additionalProperties": false,
-        "properties": {
-          "fingerprint": {
-            "type": "string"
-          },
-          "machine": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "machine",
-          "fingerprint"
         ],
         "type": "object"
       },

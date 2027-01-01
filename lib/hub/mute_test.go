@@ -21,7 +21,7 @@ import (
 // a login, until it logs in or asks something else; a request, until
 // another request comes.
 func TestMute(t *testing.T) {
-	h, err := New(Config{Token: "t", Secret: "s"})
+	h, err := New(Config{Token: "t"})
 	require.NoError(t, err)
 	srv := httptest.NewServer(h.Handler())
 	defer srv.Close()
@@ -82,7 +82,7 @@ func TestMute(t *testing.T) {
 // from a watch that ended, is from a watch on its way out: it changes
 // nothing.
 func TestSummaryFromAnEndingWatch(t *testing.T) {
-	h, err := New(Config{Token: "t", Secret: "s"})
+	h, err := New(Config{Token: "t"})
 	require.NoError(t, err)
 	_, _ = h.store.update("dev:1", true, func(i *Instance) {
 		i.URL = "http://dev:1"
@@ -149,7 +149,7 @@ func TestStoreTellsWhatBrowsersSee(t *testing.T) {
 
 // A summary that ends a mute is one change: browsers hear of it once.
 func TestSummaryThatEndsAMuteIsOneEvent(t *testing.T) {
-	h, err := New(Config{Token: "t", Secret: "s"})
+	h, err := New(Config{Token: "t"})
 	require.NoError(t, err)
 	login := instanceapi.SummaryBody{Attention: instanceapi.AttentionLogin}
 	_, _ = h.store.update("dev:1", true, func(i *Instance) {

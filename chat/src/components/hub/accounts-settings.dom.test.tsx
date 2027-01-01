@@ -14,11 +14,9 @@ afterEach(() => {
 });
 
 const machines = {
-  shared_secret: "accepted",
   machines: [
     {name: "dev-a", state: "own_key"},
     {name: "dev-b", state: "own_key"},
-    {name: "old", state: "shared_secret"},
     {name: "gone", state: "revoked"},
   ],
 };
@@ -45,11 +43,10 @@ describe("the settings' Accounts section", () => {
     const section = await mount(<AccountsSettings root="/hub" editor={createRef<never>()} />);
     await settle();
     await click(button(section.container, "Add a login token"));
-    // The revoked machine isn't offered, and the shared secret's can't be picked.
+    // The revoked machine isn't offered.
     expect(boxes(section.container).map((box) => [box.checked, box.disabled])).toEqual([
       [false, false],
       [false, false],
-      [false, true],
     ]);
     expect(section.container.textContent).toContain("claude setup-token");
     const [name, expires, token] = [...section.container.querySelectorAll<HTMLInputElement>("input:not([type=checkbox])")];
@@ -72,10 +69,10 @@ describe("the settings' Accounts section", () => {
     const section = await mount(<AccountsSettings root="/hub" editor={createRef<never>()} />);
     await settle();
     await click(button(section.container, "Add"));
-    expect(boxes(section.container).map((box) => box.disabled)).toEqual([true, false, true]);
+    expect(boxes(section.container).map((box) => box.disabled)).toEqual([true, false]);
     expect(section.container.textContent).toContain("gets Team");
     await click([...section.container.querySelectorAll('[role="radio"]')][1]);
-    expect(boxes(section.container).map((box) => box.disabled)).toEqual([false, false, true]);
+    expect(boxes(section.container).map((box) => box.disabled)).toEqual([false, false]);
     expect(section.container.querySelector<HTMLInputElement>('input[type="date"]')?.value).toBe("");
     expect(section.container.querySelector("ol")?.textContent).toContain("copy the token at once");
     expect([...section.container.querySelectorAll("a")].map((a) => a.href)).toEqual(["https://chatgpt.com/admin/access-tokens", "https://chatgpt.com/admin/permissions"]);

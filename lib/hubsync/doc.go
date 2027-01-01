@@ -4,15 +4,15 @@
 //
 // [Sync] posts its [Route] to the hub every minute ([Sync.Run]), naming its
 // machine and signed with the webhook's secret as webhook events are: the
-// machine's own key, or the hub's shared secret. The answer ([Answer]) is
-// sealed with AES-256-GCM under a key derived from that secret and the
+// machine's own key. The answer ([Answer]) is
+// sealed with AES-256-GCM under a key derived from that key and the
 // route's Info ([Seal], [Open]), so an answer of one route doesn't open as
 // another's, and carries a proof bound to the request's nonce, so an older
 // answer can't be replayed; one without it is refused.
 //
 // Each answer is kept, sealed, in CachePath, and [Sync.Restore] puts it back
-// before the first sync. A new secret at the same URL is the same hub (the
-// machine moved to its own key, or rotated it): a cache it can't open goes
+// before the first sync. A new key at the same URL is the same hub (the
+// machine rotated it, or joined again): a cache it can't open goes
 // quietly. When the hub changes (another URL, or none), Sync drops what the
 // previous one answered, with the cache, and calls OnChange.
 //

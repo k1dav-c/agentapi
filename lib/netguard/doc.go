@@ -1,6 +1,6 @@
 // Package netguard keeps the hub's requests to addresses that others name
 // off the hub's own machine and the link. Those URLs are an instance's in
-// its instance.* events, or one a signed-in user adds. Any machine with the hub's secret signs those
+// its instance.* events, or one a signed-in user adds. Any machine that joined the hub signs those
 // events, and the hub sends a token with each request. Standard library
 // only.
 //

@@ -30,7 +30,7 @@ import (
 func TestAuthorizeRules(t *testing.T) {
 	clock := quartz.NewMock(t)
 	clock.Set(time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC))
-	h, err := New(Config{Token: "t", Secret: "s", Clock: clock})
+	h, err := New(Config{Token: "t", Clock: clock})
 	require.NoError(t, err)
 	const remote = "192.0.2.1:4000"
 	client := netip.MustParsePrefix("192.0.2.1/32")
@@ -69,7 +69,7 @@ func TestAuthorizeRules(t *testing.T) {
 	assert.Equal(t, result{answered: true, status: http.StatusTooManyRequests}, refused, "over the limit, the right token too")
 	assert.Equal(t, result{ok: true, session: true, status: http.StatusOK}, call(h, "wrong", cookie), "a session cookie isn't refused")
 
-	open, err := New(Config{NoToken: true, Secret: "s", Clock: clock})
+	open, err := New(Config{NoToken: true, Clock: clock})
 	require.NoError(t, err)
 	for range 2 * signinlimit.MaxFailures {
 		assert.Equal(t, result{ok: true, status: http.StatusOK}, call(open, "wrong", nil))
@@ -104,7 +104,7 @@ func notBearerRoutes(chatBasePath string) map[string]bool {
 func TestEveryBearerRouteCountsWrongTokens(t *testing.T) {
 	clock := quartz.NewMock(t)
 	clock.Set(time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC))
-	h, err := New(Config{Token: "t", Secret: "s", Clock: clock, Issues: newIssues(t)})
+	h, err := New(Config{Token: "t", Clock: clock, Issues: newIssues(t)})
 	require.NoError(t, err)
 	handler := h.Handler()
 	skip := notBearerRoutes(h.config.ChatBasePath)

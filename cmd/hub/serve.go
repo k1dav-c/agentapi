@@ -36,8 +36,6 @@ func serveCmd() *cobra.Command {
 		bind          string
 		token         string
 		noToken       bool
-		secret        string
-		refuseShared  bool
 		instanceToken string
 		statePath     string
 		allowedHosts  []string
@@ -59,7 +57,6 @@ func serveCmd() *cobra.Command {
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			cmd.SilenceUsage = true
 			token = firstSet(token, os.Getenv("AGENTAPI_HUB_TOKEN"))
-			secret = firstSet(secret, os.Getenv("AGENTAPI_HUB_SECRET"))
 			instanceToken = firstSet(instanceToken, os.Getenv("AGENTAPI_HUB_INSTANCE_TOKEN"), os.Getenv("AGENTAPI_API_TOKEN"))
 			if !cmd.Flags().Changed("allow-loopback-instances") {
 				if env := os.Getenv("AGENTAPI_HUB_ALLOW_LOOPBACK_INSTANCES"); env != "" {
@@ -111,25 +108,14 @@ func serveCmd() *cobra.Command {
 					logger.Error("Failed to write the hub's database", "error", err)
 				}
 			}()
-			if !refuseShared {
-				if env := os.Getenv("AGENTAPI_HUB_REFUSE_SHARED_SECRET"); env != "" {
-					if refuseShared, err = strconv.ParseBool(env); err != nil {
-						_ = listener.Close()
-						return fmt.Errorf("AGENTAPI_HUB_REFUSE_SHARED_SECRET=%q: %w", env, err)
-					}
-				}
-			}
 			// The machines' keys, which the hub checks.
-			machines, err := storage.MachineKeys(secret, refuseShared, logger)
+			machines, err := storage.MachineKeys(logger)
 			if err != nil {
 				_ = listener.Close()
 				return err
 			}
-			switch {
-			case secret != "" && !refuseShared:
-				logger.Warn("The hub accepts its shared secret (--secret) from machines without a key of their own; join each machine again with a join code (Hub settings → Machines), then start the hub with --refuse-shared-secret")
-			case secret != "":
-				logger.Info("The hub refuses its shared secret (--refuse-shared-secret): only machines with a key of their own report to it")
+			if os.Getenv("AGENTAPI_HUB_SECRET") != "" {
+				logger.Warn("AGENTAPI_HUB_SECRET has no effect since 8.0, as the hub takes only what a machine signs with its own key: remove it")
 			}
 			github, err := issues.New(issues.Config{Store: storage.AppStore(), Logger: logger})
 			if err != nil {
@@ -137,7 +123,7 @@ func serveCmd() *cobra.Command {
 				return err
 			}
 			h, err := hub.New(hub.Config{
-				Token: token, NoToken: noToken, Secret: secret, RefuseSharedSecret: refuseShared, Machines: machines, InstanceToken: instanceToken, Bind: bind, Port: port,
+				Token: token, NoToken: noToken, Machines: machines, InstanceToken: instanceToken, Bind: bind, Port: port,
 				Storage: storage, AllowedHosts: allowedHosts, Logger: logger, Issues: github,
 				OpenRouterURL: providers.OpenRouterModelsURL, PushServiceHosts: pushHosts, AllowLoopbackInstances: loopbackInst,
 			})
@@ -203,8 +189,6 @@ func serveCmd() *cobra.Command {
 	cmd.Flags().StringVar(&bind, "bind", "", "Address to listen on, such as this machine's VPN address (default all interfaces)")
 	cmd.Flags().StringVar(&token, "token", "", "Token browsers sign in with (default $AGENTAPI_HUB_TOKEN); required, unless --no-token")
 	cmd.Flags().BoolVar(&noToken, "no-token", false, "Let in everyone who reaches the hub, without signing in: only behind a sign-in of its own (a Coder workspace app, a private VPN)")
-	cmd.Flags().StringVar(&secret, "secret", "", "Shared secret machines without a key of their own sign their events with, as given to agentapi hub join --secret (default $AGENTAPI_HUB_SECRET); deprecated: machines join with a join code instead")
-	cmd.Flags().BoolVar(&refuseShared, "refuse-shared-secret", false, "Refuse the shared secret (--secret) from every machine: only machines with a key of their own report to the hub (default $AGENTAPI_HUB_REFUSE_SHARED_SECRET)")
 	cmd.Flags().StringVar(&instanceToken, "instance-token", "", "API token sent to the AgentAPIs (default $AGENTAPI_HUB_INSTANCE_TOKEN, else $AGENTAPI_API_TOKEN)")
 	cmd.Flags().StringVar(&statePath, "state", "", "The hub's state: its database is next to this path, named after it (hub.db for instances.json, <name>.db for <name>.json) (default ~/.agentapi/hub/instances.json)")
 	cmd.Flags().BoolVar(&loopbackInst, "allow-loopback-instances", false, "Reach instances at a loopback address, such as one on this machine at http://127.0.0.1:3284 (default $AGENTAPI_HUB_ALLOW_LOOPBACK_INSTANCES; by default the hub reaches instances on other addresses only, and shows one on loopback unreachable)")
@@ -216,6 +200,11 @@ func serveCmd() *cobra.Command {
 	_ = cmd.Flags().MarkDeprecated("dispatch-token", "the hub dispatches no issues since 7.0")
 	cmd.Flags().Bool("allow-loopback-launchers", false, "No effect: the hub calls no launcher")
 	_ = cmd.Flags().MarkDeprecated("allow-loopback-launchers", "the hub calls no launcher since 7.0")
+	// The shared secret's, which went with 8.0: the same.
+	cmd.Flags().String("secret", "", "No effect: machines sign with their own keys")
+	_ = cmd.Flags().MarkDeprecated("secret", "the hub has no shared secret since 8.0: machines join with a join code")
+	cmd.Flags().Bool("refuse-shared-secret", false, "No effect: the hub has no shared secret")
+	_ = cmd.Flags().MarkDeprecated("refuse-shared-secret", "the hub has no shared secret since 8.0")
 	cmd.Flags().StringVar(&logLevel, "log-level", "", "Least important level to log: "+logctx.LevelNames+" (default $AGENTAPI_HUB_LOG_LEVEL, else info)")
 	cmd.Flags().StringSliceVar(&pushHosts, "push-service-hosts", nil, "Hosts the hub sends Web Push to besides the browsers' push services (Google's, Apple's, Mozilla's, Microsoft's): a name, or .domain for its subdomains (comma-separated)")
 	cmd.Flags().StringSliceVar(&allowedHosts, "allowed-hosts", nil, "Names browsers open the hub by, besides IP addresses and localhost, which always work (hostnames only, comma-separated; '*' for any); without it the hub answers to any name")

@@ -19,7 +19,7 @@ import (
 const maxUsageReport = 8 << 20
 
 // reportUsage takes a reporter's usage report: signed with the key of the
-// machine it names (not the shared secret, which doesn't name one), once.
+// machine it names, once.
 func (h *Hub) reportUsage(w http.ResponseWriter, r *http.Request) {
 	body, err := io.ReadAll(io.LimitReader(r.Body, maxUsageReport+1))
 	if err != nil || len(body) > maxUsageReport {
@@ -34,7 +34,7 @@ func (h *Hub) reportUsage(w http.ResponseWriter, r *http.Request) {
 		jsonapi.WriteStatus(w, http.StatusBadRequest, `send {"machine": ..., "scopes": [...]}`)
 		return
 	}
-	if !h.signedByOwnKey(w, r, report.Machine, body, "the hub takes usage reports only from a machine with a key of its own: join it again with a join code") {
+	if _, ok := h.signedBy(w, r, report.Machine, body); !ok {
 		return
 	}
 	// A copy would set a scope's hours back to what they were.

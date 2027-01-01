@@ -642,8 +642,6 @@ export interface components {
             machine?: string;
         };
         JoinInfo: {
-            secret?: string;
-            secret_shown: boolean;
             urls: components["schemas"]["JoinURL"][];
         };
         JoinURL: {
@@ -702,18 +700,16 @@ export interface components {
             expiring: components["schemas"]["LoginExpiry"][];
         };
         MachineStatus: {
-            can_get_key?: boolean;
             fingerprint?: string;
             /** Format: date-time */
             issued_at?: string;
             /** Format: date-time */
             last_used?: string;
             name: string;
-            own_key_blocked?: string;
             /** Format: date-time */
             revoked_at?: string;
             /** @enum {string} */
-            state: "own_key" | "shared_secret" | "revoked";
+            state: "own_key" | "revoked";
             /** Format: date-time */
             usage_reported_at?: string;
         };
@@ -758,8 +754,6 @@ export interface components {
         };
         MachinesBody: {
             machines: components["schemas"]["MachineStatus"][];
-            /** @enum {string} */
-            shared_secret: "accepted" | "refused" | "none";
         };
         Model: {
             /** @description Model ID the provider's API takes. */
@@ -897,10 +891,6 @@ export interface components {
             agent: components["schemas"]["InsightsAgent"];
             /** Format: int64 */
             seconds: number;
-        };
-        OwnKeyBody: {
-            fingerprint: string;
-            machine: string;
         };
         PinsBody: {
             ids: string[];

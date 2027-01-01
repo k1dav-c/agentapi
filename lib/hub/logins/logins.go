@@ -107,7 +107,7 @@ type kept struct {
 type Config struct {
 	// DB is the hub's database; nil keeps the tokens in memory.
 	DB *hubdb.DB
-	// HasKey says whether a machine signs with a key of its own.
+	// HasKey says whether a machine has a key.
 	HasKey func(machine string) bool
 	Logger *slog.Logger
 	Clock  quartz.Clock

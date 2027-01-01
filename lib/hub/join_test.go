@@ -64,11 +64,10 @@ func TestJoinURLs(t *testing.T) {
 	assert.Equal(t, "[]", string(encoded), "a list, also when empty")
 }
 
-// GET /api/join says where machines join the hub. It needs a sign-in, and
-// has the secret only on a hub with a token: a hub without would give it
-// to everyone who reaches its page.
+// GET /api/join says where machines join the hub. It needs a sign-in on a
+// hub with a token.
 func TestJoinAPI(t *testing.T) {
-	get := func(t *testing.T, url, bearer string) (int, joinInfo, string, http.Header) {
+	get := func(t *testing.T, url, bearer string) (int, joinInfo) {
 		t.Helper()
 		req, err := http.NewRequest(http.MethodGet, url, nil)
 		require.NoError(t, err)
@@ -84,44 +83,32 @@ func TestJoinAPI(t *testing.T) {
 		if resp.StatusCode == http.StatusOK {
 			require.NoError(t, json.Unmarshal(body, &info))
 		}
-		return resp.StatusCode, info, string(body), resp.Header
+		return resp.StatusCode, info
 	}
 
 	t.Run("a token", func(t *testing.T) {
-		h, err := New(Config{Token: "t", Secret: "join-secret", Bind: "192.0.2.10", Port: 3290})
+		h, err := New(Config{Token: "t", Bind: "192.0.2.10", Port: 3290})
 		require.NoError(t, err)
 		srv := httptest.NewServer(h.Handler())
 		defer srv.Close()
 
-		code, _, body, _ := get(t, srv.URL+"/api/join", "")
+		code, _ := get(t, srv.URL+"/api/join", "")
 		assert.Equal(t, http.StatusUnauthorized, code)
-		assert.NotContains(t, body, "join-secret")
 
-		code, info, _, header := get(t, srv.URL+"/api/join", "t")
+		code, info := get(t, srv.URL+"/api/join", "t")
 		require.Equal(t, http.StatusOK, code)
 		assert.Equal(t, []JoinURL{{URL: "http://192.0.2.10:3290/hooks"}}, info.URLs, "the --bind address")
-		assert.Equal(t, "join-secret", info.Secret)
-		assert.True(t, info.SecretShown)
-		assert.Equal(t, "no-store", header.Get("Cache-Control"))
-
-		// The instances and their stream never carry it.
-		code, _, body, _ = get(t, srv.URL+"/api/instances", "t")
-		require.Equal(t, http.StatusOK, code)
-		assert.NotContains(t, body, "join-secret")
 	})
 
 	t.Run("no token", func(t *testing.T) {
-		h, err := New(Config{NoToken: true, Secret: "join-secret", Port: 3290})
+		h, err := New(Config{NoToken: true, Port: 3290})
 		require.NoError(t, err)
 		h.interfaces = func() ([]netaddr.Interface, error) { return workstation, nil }
 		srv := httptest.NewServer(h.Handler())
 		defer srv.Close()
 
-		code, info, body, _ := get(t, srv.URL+"/api/join", "")
+		code, info := get(t, srv.URL+"/api/join", "")
 		require.Equal(t, http.StatusOK, code)
 		assert.Equal(t, joinURLs("", 3290, workstation), info.URLs, "the machine's addresses")
-		assert.False(t, info.SecretShown)
-		assert.Empty(t, info.Secret)
-		assert.NotContains(t, body, "join-secret")
 	})
 }

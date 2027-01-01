@@ -188,8 +188,9 @@ func TestHubProviderPrices(t *testing.T) {
 	assert.Nil(t, body.Providers[1].OpenRouter)
 
 	// The AgentAPIs get the prices with the providers.
+	key := thisMachine(t, hubURL)
 	source := provider.NewSource("", nil)
-	sync := &provider.HubSync{Source: source, Hub: func() (string, string) { return hubURL + "/hooks", hubSecret }}
+	sync := &provider.HubSync{Source: source, Hub: func() (string, string) { return hubURL + "/hooks", key }}
 	require.NoError(t, sync.Sync(context.Background()))
 	table := source.Prices()
 	assert.Equal(t, provider.ModelPrice{Input: 2.28, Output: 11.4, CacheRead: 0.228, Source: "openrouter:moonshotai/kimi-k3:batch"}, table["kimi"]["Kimi-K3-NVFP4"])

@@ -158,8 +158,7 @@ users of Tendyard, not for working on this repository.
     in `lib/httpmw`, for the server and the hub;
   - `--api-token` is compared in constant time; browsers trade it for a cookie;
   - the hub trusts only events and requests signed with the key of the machine they claim
-    (`lib/hub/machinekeys`; the shared `--secret` only for a machine without one, until
-    `--refuse-shared-secret`). It sends an instance's token only to a URL from a signed event or
+    (`lib/hub/machinekeys`). It sends an instance's token only to a URL from a signed event or
     one a signed-in user added, and connects to URLs others name only through `lib/netguard`;
   - agents never get a provider key (`lib/providerproxy`) or Tendyard's secrets (`lib/procenv`).
 

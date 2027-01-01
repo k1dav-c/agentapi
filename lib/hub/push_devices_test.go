@@ -28,7 +28,7 @@ func TestPushDeviceEndsWithItsSession(t *testing.T) {
 	clock := quartz.NewMock(t)
 	start := time.Date(2026, 11, 23, 10, 0, 0, 0, time.UTC)
 	clock.Set(start)
-	h, err := New(Config{Token: "t", Secret: "s", Clock: clock, PushClient: b.server.Client()})
+	h, err := New(Config{Token: "t", Clock: clock, PushClient: b.server.Client()})
 	require.NoError(t, err)
 	srv := httptest.NewServer(h.Handler())
 	defer srv.Close()
@@ -64,7 +64,7 @@ func TestPushTellsASignedOutDevice(t *testing.T) {
 	clock := quartz.NewMock(t)
 	start := time.Date(2026, 11, 23, 10, 0, 0, 0, time.UTC)
 	clock.Set(start)
-	h, err := New(Config{Token: "t", Secret: "s", Clock: clock, PushClient: b.server.Client()})
+	h, err := New(Config{Token: "t", Clock: clock, PushClient: b.server.Client()})
 	require.NoError(t, err)
 	add := func(path string, expires time.Time, quiet *quietHours) {
 		_, err := h.push.devices.renew(pushSubscription{Subscription: b.subscription(path), ExpiresAt: expires, PushPrefs: PushPrefs{QuietHours: quiet}}, true)
@@ -91,29 +91,29 @@ func TestPushTellsASignedOutDevice(t *testing.T) {
 func TestPushDevicesEndWithTheHubToken(t *testing.T) {
 	b := newBrowser(t)
 	state := filepath.Join(t.TempDir(), "instances.json")
-	h, err := New(Config{Token: "t", Secret: "s", StatePath: state})
+	h, err := New(Config{Token: "t", StatePath: state})
 	require.NoError(t, err)
 	_, err = h.push.devices.renew(pushSubscription{Subscription: b.subscription("/a"), TokenID: pushTokenID("t")}, true)
 	require.NoError(t, err)
 	require.NoError(t, h.Close())
 
-	same, err := New(Config{Token: "t", Secret: "s", StatePath: state})
+	same, err := New(Config{Token: "t", StatePath: state})
 	require.NoError(t, err)
 	assert.Len(t, listed(t, same), 1)
 	require.NoError(t, same.Close())
-	other, err := New(Config{Token: "u", Secret: "s", StatePath: state})
+	other, err := New(Config{Token: "u", StatePath: state})
 	require.NoError(t, err)
 	assert.Empty(t, listed(t, other))
 	require.NoError(t, other.Close())
 	assert.True(t, h.push.devices.key.Equal(other.push.devices.key), "the key stays")
-	again, err := New(Config{Token: "t", Secret: "s", StatePath: state})
+	again, err := New(Config{Token: "t", StatePath: state})
 	require.NoError(t, err)
 	assert.Empty(t, listed(t, again), "forgotten for good")
 }
 
 func TestPushDeviceRoutes(t *testing.T) {
 	b := newBrowser(t)
-	h, err := New(Config{Token: "t", Secret: "s"})
+	h, err := New(Config{Token: "t"})
 	require.NoError(t, err)
 	srv := httptest.NewServer(h.Handler())
 	defer srv.Close()
@@ -285,7 +285,7 @@ func TestCheckPushService(t *testing.T) {
 }
 
 func TestPushRefusesOtherEndpoints(t *testing.T) {
-	h, err := New(Config{Token: "t", Secret: "s"})
+	h, err := New(Config{Token: "t"})
 	require.NoError(t, err)
 	srv := httptest.NewServer(h.Handler())
 	defer srv.Close()
@@ -305,7 +305,7 @@ func TestPushClientFollowsNoRedirect(t *testing.T) {
 // renewing it is 410, until it turns push on again.
 func TestPushRemovedDeviceStaysRemoved(t *testing.T) {
 	b := newBrowser(t)
-	h, err := New(Config{Token: "t", Secret: "s"})
+	h, err := New(Config{Token: "t"})
 	require.NoError(t, err)
 	srv := httptest.NewServer(h.Handler())
 	defer srv.Close()
@@ -334,7 +334,7 @@ func TestPushRemovedDeviceStaysRemoved(t *testing.T) {
 // hub, whatever the browser's own unsubscribe does.
 func TestSignOutStopsThePushes(t *testing.T) {
 	b := newBrowser(t)
-	h, err := New(Config{Token: "t", Secret: "s"})
+	h, err := New(Config{Token: "t"})
 	require.NoError(t, err)
 	srv := httptest.NewServer(h.Handler())
 	defer srv.Close()
@@ -388,7 +388,7 @@ func TestPusherStopWaits(t *testing.T) {
 		w.WriteHeader(http.StatusCreated)
 	}))
 	defer service.Close()
-	h, err := New(Config{Token: "t", Secret: "s", PushClient: service.Client()})
+	h, err := New(Config{Token: "t", PushClient: service.Client()})
 	require.NoError(t, err)
 	b := newBrowser(t)
 	sub := b.subscription("/x")

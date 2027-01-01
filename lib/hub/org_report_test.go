@@ -56,7 +56,7 @@ func newOrgFixture(t *testing.T) *orgFixture {
 		handler.ServeHTTP(w, r)
 	}))
 	t.Cleanup(f.stats.Close)
-	f.h, err = New(Config{Token: "t", Secret: "s", Clock: f.clock, StatePath: filepath.Join(t.TempDir(), "hub.json")})
+	f.h, err = New(Config{Token: "t", Clock: f.clock, StatePath: filepath.Join(t.TempDir(), "hub.json")})
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = f.h.Close() })
 	f.hub = httptest.NewServer(f.h.Handler())

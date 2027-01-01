@@ -111,7 +111,7 @@ func pushRequest(t *testing.T, srv *httptest.Server, method, path string, body a
 func TestPushRoutes(t *testing.T) {
 	b := newBrowser(t)
 	state := filepath.Join(t.TempDir(), "instances.json")
-	h, err := New(Config{Token: "t", Secret: "s", StatePath: state, PushClient: b.server.Client()})
+	h, err := New(Config{Token: "t", StatePath: state, PushClient: b.server.Client()})
 	require.NoError(t, err)
 	srv := httptest.NewServer(h.Handler())
 	defer srv.Close()
@@ -160,7 +160,7 @@ func TestPushRoutes(t *testing.T) {
 	// A restarted hub keeps its key and the subscriptions.
 	require.NoError(t, h.push.devices.persist.Flush())
 	require.NoError(t, h.Kill())
-	again, err := New(Config{Token: "t", Secret: "s", StatePath: state})
+	again, err := New(Config{Token: "t", StatePath: state})
 	require.NoError(t, err)
 	assert.True(t, h.push.devices.key.Equal(again.push.devices.key))
 	require.Len(t, listed(t, again), 1)
@@ -185,7 +185,7 @@ func TestPushRoutes(t *testing.T) {
 }
 
 func TestPushRoutesNeedSignIn(t *testing.T) {
-	h, err := New(Config{Token: "t", Secret: "s"})
+	h, err := New(Config{Token: "t"})
 	require.NoError(t, err)
 	srv := httptest.NewServer(h.Handler())
 	defer srv.Close()
@@ -211,7 +211,7 @@ func TestPushStoreKeepsTheNewest(t *testing.T) {
 // subscribed.
 func pushHub(t *testing.T, b *browser, finished bool) (*Hub, *quartz.Mock) {
 	clock := quartz.NewMock(t)
-	h, err := New(Config{Token: "t", Secret: "s", Clock: clock, PushClient: b.server.Client()})
+	h, err := New(Config{Token: "t", Clock: clock, PushClient: b.server.Client()})
 	require.NoError(t, err)
 	_, err = h.push.devices.renew(pushSubscription{Subscription: b.subscription("/p"), PushPrefs: PushPrefs{Finished: finished}}, true)
 	require.NoError(t, err)

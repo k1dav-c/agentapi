@@ -111,7 +111,7 @@ func TestHubProviders(t *testing.T) {
 
 	// An AgentAPI gets them with the keys.
 	source := provider.NewSource("", nil)
-	secret := hubSecret
+	secret := thisMachine(t, hubURL)
 	sync := &provider.HubSync{Source: source, Hub: func() (string, string) { return hubURL + "/hooks", secret }}
 	require.NoError(t, sync.Sync(context.Background()))
 	kimi, ok := source.Lookup("kimi")
@@ -122,7 +122,7 @@ func TestHubProviders(t *testing.T) {
 	require.True(t, ok)
 	assert.Empty(t, glm.APIKey)
 
-	// Not without the secret.
+	// Not without the key.
 	secret = "wrong"
 	assert.ErrorContains(t, sync.Sync(context.Background()), "401")
 	resp, err := http.Post(hubURL+provider.SyncPath, "application/json", nil)
@@ -137,7 +137,7 @@ func TestHubProviders(t *testing.T) {
 	restartedRevision, restartedProviders := providerSnapshot(t, restarted)
 	assert.Equal(t, revision, restartedRevision)
 	assert.Equal(t, providers, restartedProviders)
-	secret = hubSecret
+	secret = thisMachine(t, hubURL)
 	sync.Hub = func() (string, string) { return restarted + "/hooks", secret }
 	require.NoError(t, sync.Sync(context.Background()))
 	kimi, _ = source.Lookup("kimi")

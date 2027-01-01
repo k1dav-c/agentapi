@@ -90,11 +90,9 @@ func HubCmd() *cobra.Command {
 func joinCmd() *cobra.Command {
 	var (
 		opts        options
-		secret      string
 		code        string
 		events      []string
 		publicURL   string
-		noCheck     bool
 		allowUpdate bool
 	)
 	cmd := &cobra.Command{
@@ -112,22 +110,10 @@ func joinCmd() *cobra.Command {
 			if code == "" {
 				code = os.Getenv("AGENTAPI_HUB_JOIN_CODE")
 			}
-			if code != "" && secret != "" {
-				return errors.New("give a join code (--code) or the hub's shared secret (--secret), not both")
-			}
-			if secret == "" && code == "" {
-				secret = os.Getenv("AGENTAPI_HUB_SECRET")
+			if code == "" {
+				return errors.New("joining takes a join code (--code or $AGENTAPI_HUB_JOIN_CODE), which the hub trades for this machine's own key: make one on the hub's page (Add, or Hub settings → Machines)")
 			}
 			out := cmd.OutOrStdout()
-			switch {
-			case code != "" && noCheck:
-				return errors.New("a join code is traded with the hub for this machine's key, so it needs the hub: leave out --no-check")
-			case code == "" && secret == "":
-				_, _ = fmt.Fprintln(out, "Warning: without a join code (--code) the hub can't tell the events are this machine's.")
-			case code == "":
-				_, _ = fmt.Fprintln(out, "Warning: joining with the hub's shared secret, which every machine that joined this way shares; "+
-					"join with a join code (--code, from the hub's page) to give this machine a key of its own.")
-			}
 			expandedURL, err := expandIP(out, hubURL, publicURL)
 			if err != nil {
 				return err
@@ -137,44 +123,35 @@ func joinCmd() *cobra.Command {
 					return fmt.Errorf("--public-url: %w", err)
 				}
 			}
-			machine := ""
-			if !noCheck {
-				if err := checkReach(out, hubURL, expandedURL); err != nil {
-					return err
-				}
-				if code != "" {
-					if machine, err = hubjoin.MachineName(); err != nil {
-						return err
-					}
-					own, err := hubjoin.NewKeyPair()
-					if err != nil {
-						return err
-					}
-					if secret, err = hubjoin.Enroll(cmd.Context(), hubURL, code, machine, own); err != nil {
-						return err
-					}
-					_, _ = fmt.Fprintf(out, "The hub gave %s a key of its own (fingerprint %s).\n", machine, instanceapi.Fingerprint(secret))
-				}
-				if err := checkHub(cmd.Context(), hubURL, secret); err != nil {
-					return fmt.Errorf("%w\n(--no-check joins without checking, for a hub that doesn't run yet)", err)
-				}
-				_, _ = fmt.Fprintf(out, "The hub at %s took a signed test event.\n", hubURL)
+			if err := checkReach(out, hubURL, expandedURL); err != nil {
+				return err
 			}
-			if err := saveJoin(opts.configPath, hubURL, secret, machine, events, publicURL, allowUpdate); err != nil {
+			machine, err := hubjoin.MachineName()
+			if err != nil {
+				return err
+			}
+			key, err := hubjoin.Enroll(cmd.Context(), hubURL, code, machine)
+			if err != nil {
+				return err
+			}
+			_, _ = fmt.Fprintf(out, "The hub gave %s a key of its own (fingerprint %s).\n", machine, instanceapi.Fingerprint(key))
+			if err := checkHub(cmd.Context(), hubURL, key); err != nil {
+				return err
+			}
+			_, _ = fmt.Fprintf(out, "The hub at %s took a signed test event.\n", hubURL)
+			if err := saveJoin(opts.configPath, hubURL, key, machine, events, publicURL, allowUpdate); err != nil {
 				return err
 			}
 			_, _ = fmt.Fprintf(out, "Wrote the hub to %s: AgentAPIs that start from now on report to %s.\n", opts.configPath, hubURL)
 			if allowUpdate {
 				reportUpdates(out)
 			}
-			return applyToRunning(cmd.Context(), out, opts, webhookChange{URL: hubURL, Events: &events, Secret: &secret, PublicURL: publicURL})
+			return applyToRunning(cmd.Context(), out, opts, webhookChange{URL: hubURL, Events: &events, Secret: &key, PublicURL: publicURL})
 		},
 	}
 	opts.addFlags(cmd)
 	cmd.Flags().StringVar(&code, "code", "", "Join code from the hub's page (Add, or Hub settings → Machines), which the hub trades for this machine's own key (default $AGENTAPI_HUB_JOIN_CODE)")
-	cmd.Flags().StringVar(&secret, "secret", "", "The hub's shared secret, which signs the events instead of a key of this machine's (default $AGENTAPI_HUB_SECRET); deprecated: use --code")
 	cmd.Flags().StringSliceVar(&events, "events", defaultEvents, "Events to send to the hub; it needs only instance.*, and follows the rest from each AgentAPI's summary")
-	cmd.Flags().BoolVar(&noCheck, "no-check", false, "Join without checking that the hub takes this machine's events (for a hub that doesn't run yet)")
 	cmd.Flags().StringVar(&publicURL, "public-url", "", "Where the hub reaches this machine's AgentAPIs, such as http://{ip}:{port} or http://dev-1.vpn:{port}: {port} and {hostname} are filled in for each, and {ip} with this machine's IPv4 address on the route to the hub, which follows it when DHCP gives the machine another")
 	cmd.Flags().BoolVar(&allowUpdate, "allow-update", false, "Also let the hub update this machine's AgentAPIs to the latest release (allow-update: true in the config file, which leave keeps)")
 	return cmd
@@ -194,10 +171,9 @@ func expandIP(out io.Writer, hubURL, publicURL string) (string, error) {
 	return instanceapi.ExpandIP(publicURL, ip), nil
 }
 
-// saveJoin writes the hub into the config file at path: its URL, events
-// and secret or machine key (none removes it) with the machine it is for,
-// and the public URL and allow-update when set.
-func saveJoin(path, hubURL, secret, machine string, events []string, publicURL string, allowUpdate bool) error {
+// saveJoin writes the hub into the config file at path: its URL, events and
+// the key of this machine, and the public URL and allow-update when set.
+func saveJoin(path, hubURL, key, machine string, events []string, publicURL string, allowUpdate bool) error {
 	config, err := userconfig.Load(path)
 	if err != nil {
 		return err
@@ -207,16 +183,8 @@ func saveJoin(path, hubURL, secret, machine string, events []string, publicURL s
 	if publicURL != "" {
 		config[keyPublic] = publicURL
 	}
-	if secret != "" {
-		config[keySecret] = secret
-	} else {
-		delete(config, keySecret)
-	}
-	if machine != "" {
-		config[hubjoin.ConfigMachine] = machine
-	} else {
-		delete(config, hubjoin.ConfigMachine)
-	}
+	config[keySecret] = key
+	config[hubjoin.ConfigMachine] = machine
 	if allowUpdate {
 		config[keyAllowUpdate] = true
 	}
@@ -329,7 +297,7 @@ func signedWith(config userconfig.Config) string {
 		machine, _ := config[hubjoin.ConfigMachine].(string)
 		return fmt.Sprintf("signed with the key of %s, fingerprint %s", machine, instanceapi.Fingerprint(key))
 	default:
-		return "signed with the hub's shared secret: join again with a join code for a key of this machine's own"
+		return "signed with a secret that isn't this machine's key: join again with a join code"
 	}
 }
 

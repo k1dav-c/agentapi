@@ -146,7 +146,7 @@ func TestHubVersionFollowsRestartInPlace(t *testing.T) {
 			return i.Connection == instanceapi.ConnectionConnected && i.Summary != nil && i.Summary.Instance.ServerID == serverID
 		}
 	}
-	require.Equal(t, http.StatusNoContent, postEvent(t, hubSrv.URL, started("v1", "run-1", "1.8.1"), hubSecret, time.Now()))
+	require.Equal(t, http.StatusNoContent, postEvent(t, hubSrv.URL, started("v1", "run-1", "1.8.1"), ownKey, time.Now()))
 	require.Eventually(t, following("run-1"), 10*time.Second, 20*time.Millisecond)
 	assert.Equal(t, "1.8.1", shown().Version)
 	events := openEvents(t, hubSrv.URL+"/api/events")
@@ -154,7 +154,7 @@ func TestHubVersionFollowsRestartInPlace(t *testing.T) {
 
 	// Its first event says the new version before its first summary does.
 	instance.restart("run-2", "2.1.0")
-	require.Equal(t, http.StatusNoContent, postEvent(t, hubSrv.URL, started("v2", "run-2", "2.1.0"), hubSecret, time.Now()))
+	require.Equal(t, http.StatusNoContent, postEvent(t, hubSrv.URL, started("v2", "run-2", "2.1.0"), ownKey, time.Now()))
 	assert.Equal(t, "2.1.0", shown().Version)
 	require.Eventually(t, following("run-2"), 10*time.Second, 20*time.Millisecond)
 	restarted := shown()
@@ -201,7 +201,7 @@ func TestHubShowsAnAgentAPI2(t *testing.T) {
 		"id": "a2", "type": "instance.started", "created_at": time.Now(),
 		"instance": map[string]any{"id": "dev-2:3284", "server_id": "s2", "url": instance.URL, "agent_type": "aider", "transport": "pty"},
 	}
-	require.Equal(t, http.StatusNoContent, postEvent(t, hubSrv.URL, started, hubSecret, time.Now()))
+	require.Equal(t, http.StatusNoContent, postEvent(t, hubSrv.URL, started, ownKey, time.Now()))
 	var shown hub.Instance
 	require.Eventually(t, func() bool {
 		shown = instances(t, hubSrv.URL)[0]

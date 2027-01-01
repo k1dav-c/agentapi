@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased
+
+### Breaking changes
+
+- The hub has no shared secret any more: it takes only what a machine signs with its own key, and refuses
+  a machine without one. Before you update the hub, open Hub settings → Machines and check that every
+  machine shows **Own key**. One that doesn't joins again with a join code
+  ([how](docs/hub.md#moving-machines-to-their-own-keys)).
+  - `agentapi hub join` needs a join code. Its `--secret` and `--no-check` are gone, and it ignores
+    `AGENTAPI_HUB_SECRET`.
+  - `--secret` and `--refuse-shared-secret` of `agentapi hub serve` still parse, and do nothing. Remove
+    them, and `AGENTAPI_HUB_SECRET` and `AGENTAPI_HUB_REFUSE_SHARED_SECRET`, from the hub's service.
+  - **Give own key** is gone from the hub's page, with `POST /api/machines/{name}/own-key` of the hub and
+    `/hub/key` and `/hub/key/offer` of each Tendyard. `GET /api/join` has only `urls`, and
+    `GET /api/machines` no `shared_secret`.
+
+### Bug fixes
+
+- `agentapi hub join` says so when a sign-in page is in front of the hub's address, such as a Coder port
+  URL's. With a join code, it only gave the status.
+
 ## v7.1.0
 
 ### Features

@@ -37,9 +37,11 @@ same origin, so build the chat into the binary (`make embed` from the repository
 and join a demo instance to it:
 
 ```bash
-go run main.go hub serve --token dev --secret dev --state /tmp/hub-dev.json &
+go run main.go hub serve --token dev --state /tmp/hub-dev.json &
+# A join code, as the hub's + button makes one.
+code=$(curl -s -X POST -H 'Authorization: Bearer dev' -d '{}' http://localhost:3290/api/machines/join-codes | jq -r .code)
 # A config file of its own: hub join would otherwise change ~/.agentapi/config.yaml.
-go run main.go hub join http://localhost:3290/hooks --secret dev --public-url 'http://localhost:{port}' --config /tmp/hub-dev.yaml
+go run main.go hub join http://localhost:3290/hooks --code "$code" --public-url 'http://localhost:{port}' --config /tmp/hub-dev.yaml
 go run main.go server --config /tmp/hub-dev.yaml -- native-demo
 ```
 

@@ -265,26 +265,22 @@ each of the last `--backup-keep-days` days (7) and `--backup-keep-weeks` weeks (
 refuses while a hub has the database open, or a snapshot of a newer hub, and keeps the database it
 replaces as `hub.db.before-restore-<UTC time>`. `--state` names the hub's state as `serve`'s does.
 
-The deprecated `--secret` (or `AGENTAPI_HUB_SECRET`) is the shared secret of a hub set up before
-6.1, which it accepts from machines without a key of their own until `--refuse-shared-secret` (or
-`AGENTAPI_HUB_REFUSE_SHARED_SECRET=1`) ([Moving machines to their own keys](hub.md#moving-machines-to-their-own-keys)).
+`--secret` and `--refuse-shared-secret` are deprecated and do nothing since 8.0: the hub takes only
+what a machine signs with its own key ([Moving machines to their own keys](hub.md#moving-machines-to-their-own-keys)).
 
 `join` writes the hub's webhook into `~/.agentapi/config.yaml` and applies it to the registered
-Tendyard instances running now. `--code` (or `AGENTAPI_HUB_JOIN_CODE`) is a join code from the
-hub's page, which `join` trades for this machine's own key, the one its events are signed with
-(the deprecated `--secret`, or `AGENTAPI_HUB_SECRET`, signs with the hub's shared secret instead).
+Tendyard instances running now. `--code` (or `AGENTAPI_HUB_JOIN_CODE`), which it needs, is a join code from
+the hub's page: `join` trades it for this machine's own key, the one its events are signed with.
 `--events` picks them
 (default `instance.*`, all the hub needs: it follows the rest from each summary), `--public-url`
 is where the hub reaches them (`{ip}` follows the machine's address; the config file and the
 Tendyard instances keep it), `--api-token` (or `AGENTAPI_API_TOKEN`) is sent to the ones that need
 a token, and `--config` and `--registry-dir` name other files; `status` and `leave` take these three
-too. `join` first sends the hub a signed test event and stops if the hub doesn't take it;
-`--no-check` skips that for a hub that doesn't run yet. A Tendyard instance that `join` can't
+too. `join` first sends the hub a signed test event and stops if the hub doesn't take it. A Tendyard instance that `join` can't
 change now applies the file when it restarts. `--allow-update` also writes `allow-update: true`, so
 the hub can [update the Tendyard instances through their API](api.md#updating-through-the-api) once they restart;
 `leave` keeps it. `rotate` gives the machine a new key, signed with the old one, which stops working
-at once, and applies it as `join` does; `status` says whether the machine signs with a key of its
-own or the shared secret.
+at once, and applies it as `join` does; `status` says what the machine signs with.
 
 ## `agentapi stats`
 
@@ -309,8 +305,7 @@ codex mcp add tendyard -- agentapi mcp
 ```
 
 It reads the hub's address and the machine's key from `~/.agentapi/config.yaml`, which
-`agentapi hub join` wrote, and stops with the reason when the machine hasn't joined a hub or still
-signs with the shared secret. The agent never sees the hub's token.
+`agentapi hub join` wrote, and stops with the reason when the machine hasn't joined a hub. The agent never sees the hub's token.
 
 ## `agentapi host`
 
@@ -337,7 +332,7 @@ agentapi host status
 Every five minutes, it reads the session logs of Claude Code, Codex and Pi on the machine, in each
 agent's own directory and each [account](#agentapi-account)'s, and reports what each working
 directory's sessions spent. It sends figures and the directory's name only, signed with the machine's
-own key: the hub refuses a report signed with the shared secret.
+own key.
 
 It reads the `webhook-url` and `webhook-secret` that `agentapi hub join` wrote to
 `~/.agentapi/config.yaml` (`--config` names another file), again before each report, so a new key from

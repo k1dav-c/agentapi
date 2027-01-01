@@ -34,7 +34,7 @@ func rotateCmd() *cobra.Command {
 				return fmt.Errorf("%s names no hub: join one first", opts.configPath)
 			}
 			if !instanceapi.IsMachineKey(key) {
-				return errors.New("this machine joined with the hub's shared secret, not a key of its own: join it again with a join code (agentapi hub join --code)")
+				return errors.New("the config file has no key of this machine's: join the hub again with a join code (agentapi hub join --code)")
 			}
 			machine, _ := config[hubjoin.ConfigMachine].(string)
 			if machine == "" {

@@ -44,9 +44,16 @@ func MachineName() (string, error) {
 	return name, nil
 }
 
-// NewKeyPair makes the key pair a machine derives its key with, once.
-func NewKeyPair() (*ecdh.PrivateKey, error) {
+// newKeyPair makes the key pair a machine derives its key with, once.
+func newKeyPair() (*ecdh.PrivateKey, error) {
 	return ecdh.X25519().GenerateKey(rand.Reader)
+}
+
+// SignInPage is the error of a hub that redirects what a machine sends it.
+func SignInPage(hubURL string, resp *http.Response) error {
+	return fmt.Errorf("%s redirects to %s: a sign-in page is in front of it, such as a Coder port URL's. "+
+		"The AgentAPIs send their events themselves, so give an address of the hub that needs no sign-in, "+
+		"such as its address on your network or VPN", hubURL, resp.Header.Get("Location"))
 }
 
 // exchange posts body to the hub's path, signed with signKey when set,
@@ -79,8 +86,10 @@ func exchange(ctx context.Context, hubURL, path, machine string, own *ecdh.Priva
 	defer func() { _ = resp.Body.Close() }()
 	answer, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
 	switch {
+	case resp.StatusCode >= 300 && resp.StatusCode < 400:
+		return "", SignInPage(hubURL, resp)
 	case resp.StatusCode == http.StatusNotFound:
-		return "", fmt.Errorf("the hub at %s gives no machine keys: update it to this release, or join with --secret", hubBase(hubURL))
+		return "", fmt.Errorf("the hub at %s gives no machine keys: update it to this release", hubBase(hubURL))
 	case resp.StatusCode >= 300:
 		var message struct {
 			Message string `json:"message"`
@@ -111,17 +120,19 @@ func exchange(ctx context.Context, hubURL, path, machine string, own *ecdh.Priva
 	return key, nil
 }
 
-// Enroll trades a join code for machine's own key, which it derives with
-// own ([NewKeyPair]) from the hub's answer: a code can be made for own's
-// public key alone.
-func Enroll(ctx context.Context, hubURL, code, machine string, own *ecdh.PrivateKey) (string, error) {
+// Enroll trades a join code for machine's own key.
+func Enroll(ctx context.Context, hubURL, code, machine string) (string, error) {
+	own, err := newKeyPair()
+	if err != nil {
+		return "", err
+	}
 	return exchange(ctx, hubURL, instanceapi.EnrollPath, machine, own,
 		instanceapi.EnrollRequest{Code: code, Machine: machine, PublicKey: instanceapi.EncodePublicKey(own.PublicKey())}, "")
 }
 
 // Rotate trades machine's key for a new one; the old one stops working.
 func Rotate(ctx context.Context, hubURL, key, machine string) (string, error) {
-	own, err := NewKeyPair()
+	own, err := newKeyPair()
 	if err != nil {
 		return "", err
 	}

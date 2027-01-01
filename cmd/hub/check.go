@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/coder/agentapi/lib/hubjoin"
 	"github.com/coder/agentapi/lib/instanceapi"
 )
 
@@ -57,7 +58,7 @@ func loopbackHost(host string) bool {
 // checkHub sends the hub a signed webhook.test event, as the AgentAPIs
 // will send theirs, and explains why it didn't take it: it isn't reached,
 // a sign-in page is in front of it, or the secret differs.
-func checkHub(ctx context.Context, hubURL, secret string) error {
+func checkHub(ctx context.Context, hubURL, key string) error {
 	hostname, _ := os.Hostname()
 	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
 	defer cancel()
@@ -75,7 +76,7 @@ func checkHub(ctx context.Context, hubURL, secret string) error {
 	if err != nil {
 		return err
 	}
-	instanceapi.SignRequest(req, secret, body)
+	instanceapi.SignRequest(req, key, body)
 	req.Header.Set("User-Agent", "AgentAPI-Webhook/1.0")
 	req.Header.Set(instanceapi.HeaderEvent, instanceapi.EventWebhookTest)
 	client := &http.Client{
@@ -96,16 +97,11 @@ func checkHub(ctx context.Context, hubURL, secret string) error {
 	case code >= 200 && code < 300:
 		return nil
 	case code >= 300 && code < 400:
-		return fmt.Errorf("%s redirects to %s: a sign-in page is in front of it, such as a Coder port URL's. "+
-			"The AgentAPIs send their events themselves, so give an address of the hub that needs no sign-in, "+
-			"such as its address on your network or VPN", hubURL, resp.Header.Get("Location"))
-	case code == http.StatusUnauthorized && secret == "":
-		return fmt.Errorf("the hub at %s takes only signed events: give a join code from the hub's page (--code)", hubURL)
+		return hubjoin.SignInPage(hubURL, resp)
 	case code == http.StatusUnauthorized:
 		detail, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<10))
-		return fmt.Errorf("the hub at %s refused the signature (%s): the secret differs from the hub's --secret, the hub "+
-			"refuses it or this machine has a key of its own there (join with a join code), "+
-			"or this machine's clock is more than 10 minutes off", hubURL, strings.TrimSpace(string(detail)))
+		return fmt.Errorf("the hub at %s refused the signature (%s): this machine has another key there "+
+			"(join again with a join code made for it), or this machine's clock is more than 10 minutes off", hubURL, strings.TrimSpace(string(detail)))
 	default:
 		return fmt.Errorf("%s answered %s, not as a hub: is it the hub's address with /hooks?", hubURL, resp.Status)
 	}

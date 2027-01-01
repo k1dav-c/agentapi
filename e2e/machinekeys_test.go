@@ -90,19 +90,18 @@ type e2eMachine struct {
 }
 
 // machine is how the hub lists name, if it does.
-func (h *e2eHub) machine(name string) (e2eMachine, string) {
+func (h *e2eHub) machine(name string) e2eMachine {
 	h.t.Helper()
 	var body struct {
-		Machines     []e2eMachine `json:"machines"`
-		SharedSecret string       `json:"shared_secret"`
+		Machines []e2eMachine `json:"machines"`
 	}
 	require.Equal(h.t, http.StatusOK, h.call(http.MethodGet, "/api/machines", nil, &body))
 	for _, m := range body.Machines {
 		if m.Name == name {
-			return m, body.SharedSecret
+			return m
 		}
 	}
-	return e2eMachine{}, body.SharedSecret
+	return e2eMachine{}
 }
 
 // connected reports whether the hub follows the instance id.
@@ -142,13 +141,12 @@ func postAs(t *testing.T, hubURL, machine, key, delivery string) int {
 	return resp.StatusCode
 }
 
-// A fleet on the hub's shared secret moves to keys of its own: machine A
-// runs a real Tendyard joined with the shared secret, which agentapi hub
-// join --code moves to its own key while it runs; machine B, which hasn't
-// moved, keeps reporting until the hub refuses the shared secret. (Both
-// machines' Tendyard would report this machine's hostname, so B is the
-// test's own signed requests.)
-func TestMachineKeysMigration(t *testing.T) {
+// A machine joins the hub with a join code while its Tendyard runs: the
+// running server signs with the machine's key from then on, also after the
+// hub restarts, and until the hub revokes it. A hub before 8.0 gave every
+// machine one secret: a machine that still signs with it is refused, and
+// so are the events of a machine without a key.
+func TestMachineKeys(t *testing.T) {
 	if testing.Short() {
 		t.Skip("starts a hub and a server")
 	}
@@ -158,24 +156,17 @@ func TestMachineKeysMigration(t *testing.T) {
 	hubPort, err := getFreePort()
 	require.NoError(t, err)
 	hubDir := t.TempDir()
-	hub := startHub(ctx, t, hubDir, hubPort, "--secret", secret)
+	// Flags of a hub before 8.0 in its unit don't keep it from starting.
+	hub := startHub(ctx, t, hubDir, hubPort, "--secret", secret, "--refuse-shared-secret")
 	hooks := hub.url + "/hooks"
 
-	// Machine A, joined with the shared secret as before this release.
 	config := fmt.Sprintf("webhook-url: %s\nwebhook-secret: %s\nwebhook-events: [instance.*]\npublic-url: http://127.0.0.1:{port}\n", hooks, secret)
 	a := startNativeWith(ctx, t, config, "--webhook-heartbeat=1s")
 	hostname, err := os.Hostname()
 	require.NoError(t, err)
 	id := hostname + strings.TrimPrefix(a.url, "http://localhost")
-	require.Eventually(t, func() bool { return hub.connected(id) }, 20*time.Second, 200*time.Millisecond, "A reports with the shared secret")
-	machineA, shared := hub.machine(hostname)
-	assert.Equal(t, "shared_secret", machineA.State)
-	assert.Equal(t, "accepted", shared)
+	assert.Equal(t, http.StatusUnauthorized, postAs(t, hub.url, hostname, secret, "a-shared"), "the hub has no shared secret")
 
-	// Machine B, not moved: the shared secret still works for it.
-	assert.Equal(t, http.StatusNoContent, postAs(t, hub.url, "e2e-machine-b", secret, "b1"))
-
-	// A moves to its own key with a join code, while its Tendyard runs.
 	var code struct {
 		Code string `json:"code"`
 	}
@@ -192,29 +183,17 @@ func TestMachineKeysMigration(t *testing.T) {
 	key, _ := written["webhook-secret"].(string)
 	require.True(t, instanceapi.IsMachineKey(key))
 
-	machineA, _ = hub.machine(hostname)
-	require.Equal(t, "own_key", machineA.State)
-	// A's running Tendyard signs its heartbeats with the key now.
-	require.Eventually(t, func() bool {
-		m, _ := hub.machine(hostname)
-		return m.LastUsed != nil
-	}, 10*time.Second, 200*time.Millisecond, "A's heartbeats come signed with its key")
-	assert.Equal(t, http.StatusUnauthorized, postAs(t, hub.url, hostname, secret, "a-shared"), "the shared secret no longer signs as A")
-	assert.Equal(t, http.StatusUnauthorized, postAs(t, hub.url, "e2e-machine-b", key, "b-with-a"), "A's key can't sign as B")
+	require.Equal(t, "own_key", hub.machine(hostname).State)
+	// The running Tendyard signs its heartbeats with the key now.
+	reports := func() bool { return hub.machine(hostname).LastUsed != nil && hub.connected(id) }
+	require.Eventually(t, reports, 20*time.Second, 200*time.Millisecond, "its heartbeats come signed with its key")
+	assert.Equal(t, http.StatusUnauthorized, postAs(t, hub.url, "e2e-machine-b", key, "b-with-a"), "its key can't sign as another machine")
 
-	// The hub restarts refusing the shared secret: A keeps reporting, B is
-	// refused until it joins with a code.
 	hub.stop()
-	hub = startHub(ctx, t, hubDir, hubPort, "--secret", secret, "--refuse-shared-secret")
-	_, shared = hub.machine(hostname)
-	assert.Equal(t, "refused", shared)
-	require.Eventually(t, func() bool {
-		m, _ := hub.machine(hostname)
-		return m.LastUsed != nil && hub.connected(id)
-	}, 20*time.Second, 200*time.Millisecond, "A reports after the restart, with its key from the hub's database")
-	assert.Equal(t, http.StatusUnauthorized, postAs(t, hub.url, "e2e-machine-b", secret, "b2"))
+	hub = startHub(ctx, t, hubDir, hubPort)
+	require.Eventually(t, reports, 20*time.Second, 200*time.Millisecond, "it reports after the restart, with its key from the hub's database")
 
-	// Revoked, A is refused.
+	// Revoked, it is refused.
 	require.Equal(t, http.StatusNoContent, hub.call(http.MethodPost, "/api/machines/"+hostname+"/revoke", nil, nil))
 	assert.Equal(t, http.StatusUnauthorized, postAs(t, hub.url, hostname, key, "a-revoked"))
 }

@@ -68,7 +68,7 @@ func TestTopicCoalesces(t *testing.T) {
 
 // The schema, which the page's types come from, has every topic's event.
 func TestTopicsAreInTheSchema(t *testing.T) {
-	h, err := New(Config{NoToken: true, Secret: "s"})
+	h, err := New(Config{NoToken: true})
 	require.NoError(t, err)
 	events := map[string]bool{}
 	for field := range reflect.TypeFor[hubEvents]().Fields() {
@@ -86,7 +86,7 @@ func TestTopicsAreInTheSchema(t *testing.T) {
 // the interval passed.
 func TestStreamTellsOfUsageChanges(t *testing.T) {
 	clock := quartz.NewMock(t)
-	h, err := New(Config{NoToken: true, Secret: "s", Clock: clock})
+	h, err := New(Config{NoToken: true, Clock: clock})
 	require.NoError(t, err)
 	ctx, stop := context.WithTimeout(context.Background(), 10*time.Second)
 	var wg sync.WaitGroup

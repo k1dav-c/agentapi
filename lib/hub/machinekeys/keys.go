@@ -31,15 +31,6 @@ const (
 const (
 	// CodeTTL is how long a join code works.
 	CodeTTL = time.Hour
-	// firstKeyTTL is how long a code for a machine's first key works: the
-	// hub hands it straight to the machine.
-	firstKeyTTL = time.Minute
-	// sharedSeen is how long the list shows a machine that signed with the
-	// shared secret.
-	sharedSeen = 24 * time.Hour
-	// sharedWarnEvery is how often the log says a machine still uses the
-	// shared secret.
-	sharedWarnEvery = time.Hour
 	// maxCodes is the most join codes waiting at once.
 	maxCodes = 100
 )
@@ -48,10 +39,6 @@ const (
 type Config struct {
 	// DB keeps the keys and join codes; nil keeps them in memory.
 	DB *hubdb.DB
-	// Shared is the hub's shared secret (--secret), which machines without
-	// a key of their own may sign with unless RefuseShared; empty is none.
-	Shared       string
-	RefuseShared bool
 	// Now is the time; nil is time.Now.
 	Now    func() time.Time
 	Logger *slog.Logger
@@ -64,10 +51,6 @@ type Keys struct {
 	mu       sync.Mutex
 	machines map[string]*machine
 	codes    map[string]joinCode
-	// sharedUse is when each machine last signed with the shared secret,
-	// and sharedWarned when the log last said so.
-	sharedUse    map[string]time.Time
-	sharedWarned map[string]time.Time
 	// taken is what the hub took once (Once); it has a lock of its own.
 	taken *taken
 }
@@ -88,9 +71,6 @@ type joinCode struct {
 	Hash    string    `json:"hash"`
 	Machine string    `json:"machine,omitempty"`
 	Expires time.Time `json:"expires"`
-	// PublicKey, if set, is the only public key it is traded for, and only
-	// while Machine has no key (NewFirstKeyCode).
-	PublicKey string `json:"public_key,omitempty"`
 }
 
 type document struct {
@@ -106,10 +86,7 @@ func Open(config Config) (*Keys, error) {
 	if config.Logger == nil {
 		config.Logger = slog.New(slog.DiscardHandler)
 	}
-	k := &Keys{
-		config: config, machines: map[string]*machine{}, codes: map[string]joinCode{},
-		sharedUse: map[string]time.Time{}, sharedWarned: map[string]time.Time{},
-	}
+	k := &Keys{config: config, machines: map[string]*machine{}, codes: map[string]joinCode{}}
 	var err error
 	if k.taken, err = newTaken(config.DB, config.Now); err != nil {
 		return nil, err
@@ -148,27 +125,10 @@ func (k *Keys) saveLocked() error {
 	return hubdb.SaveDocument(k.config.DB, docName, docVersion, data)
 }
 
-// SharedAccepted reports whether machines without a key of their own may
-// sign with the shared secret.
-func (k *Keys) SharedAccepted() bool {
-	return k.config.Shared != "" && !k.config.RefuseShared
-}
-
-// Shared is the shared secret while the hub accepts it, else "".
-func (k *Keys) Shared() string {
-	if !k.SharedAccepted() {
-		return ""
-	}
-	return k.config.Shared
-}
-
 // Signer is who signed a request the hub took.
 type Signer struct {
-	// Machine is the machine it claimed; "" for none.
 	Machine string
-	// Shared is set when it signed with the shared secret.
-	Shared bool
-	// Key is what it signed with, which the answer is sealed with.
+	// Key is the machine's key, which the answer is sealed with.
 	Key string
 }
 
@@ -179,29 +139,31 @@ func (e *Error) Error() string { return e.msg }
 
 func refused(format string, args ...any) error { return &Error{msg: fmt.Sprintf(format, args...)} }
 
-// Verify checks that body, received with header, was signed by the machine
-// it claims: with its own key when it has one, never when it is revoked,
-// else with the shared secret while the hub accepts it.
+// Verify checks that body, received with header, was signed with the key
+// of the machine it claims. One the hub has no key for, or revoked, is
+// refused.
 func (k *Keys) Verify(claim string, header http.Header, body []byte) (Signer, error) {
 	now := k.config.Now()
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	if m := k.machines[claim]; m != nil && claim != "" {
-		if m.RevokedAt != nil {
-			return Signer{}, refused("the machine %s is revoked on the hub: join it again with a join code made for it", claim)
-		}
-		if err := instanceapi.Verify(m.Key, header, body, now); err != nil {
-			return Signer{}, refused("not signed with the key of the machine %s: %v", claim, err)
-		}
-		m.lastUsed = now
-		return Signer{Machine: claim, Key: m.Key}, nil
+	m := k.machines[claim]
+	switch {
+	case claim == "":
+		return Signer{}, refused("the request names no machine")
+	case m == nil:
+		return Signer{}, refused("the machine %s has no key on the hub: join it with a join code", claim)
+	case m.RevokedAt != nil:
+		return Signer{}, refused("the machine %s is revoked on the hub: join it again with a join code made for it", claim)
 	}
-	return k.verifySharedLocked(claim, header, body, now)
+	if err := instanceapi.Verify(m.Key, header, body, now); err != nil {
+		return Signer{}, refused("not signed with the key of the machine %s: %v", claim, err)
+	}
+	m.lastUsed = now
+	return Signer{Machine: claim, Key: m.Key}, nil
 }
 
 // VerifyAny checks a request that names no machine (a provider sync of
-// Tendyard 5.24 or older): with each machine's key, then the shared
-// secret.
+// Tendyard 5.24 or older) with each machine's key.
 func (k *Keys) VerifyAny(header http.Header, body []byte) (Signer, error) {
 	now := k.config.Now()
 	k.mu.Lock()
@@ -212,29 +174,7 @@ func (k *Keys) VerifyAny(header http.Header, body []byte) (Signer, error) {
 			return Signer{Machine: m.Name, Key: m.Key}, nil
 		}
 	}
-	return k.verifySharedLocked("", header, body, now)
-}
-
-func (k *Keys) verifySharedLocked(claim string, header http.Header, body []byte, now time.Time) (Signer, error) {
-	if !k.SharedAccepted() {
-		if claim == "" {
-			return Signer{}, refused("the hub takes only requests signed with a machine's own key: join the machine with a join code")
-		}
-		return Signer{}, refused("the machine %s has no key of its own on the hub, which refuses its shared secret: join it with a join code", claim)
-	}
-	if err := instanceapi.Verify(k.config.Shared, header, body, now); err != nil {
-		return Signer{}, refused("invalid signature: %v", err)
-	}
-	name := claim
-	if name == "" {
-		name = "(unnamed)"
-	}
-	k.sharedUse[name] = now
-	if last, ok := k.sharedWarned[name]; !ok || now.Sub(last) >= sharedWarnEvery {
-		k.sharedWarned[name] = now
-		k.config.Logger.Warn("A machine signs with the hub's shared secret: join it again with a join code so it gets a key of its own (Hub settings → Machines)", "machine", name)
-	}
-	return Signer{Machine: claim, Shared: true, Key: k.config.Shared}, nil
+	return Signer{}, refused("not signed with the key of a machine the hub knows: join the machine with a join code")
 }
 
 // hashCode is a join code as the hub keeps it.
@@ -264,44 +204,6 @@ func (k *Keys) NewCode(machine string) (string, time.Time, error) {
 	}
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	return k.newCodeLocked(joinCode{Machine: machine}, CodeTTL)
-}
-
-// NewFirstKeyCode makes a join code that gives machine its first key, for
-// publicKey alone: whoever else reads it on its way can't use it. It is
-// refused for a machine that has a key or is revoked, as is the code once
-// the machine got one meanwhile.
-func (k *Keys) NewFirstKeyCode(machine, publicKey string) (string, error) {
-	if !ValidName(machine) {
-		return "", refused("%q isn't a machine's name", machine)
-	}
-	if _, err := instanceapi.DecodePublicKey(publicKey); err != nil {
-		return "", refused("%v", err)
-	}
-	k.mu.Lock()
-	defer k.mu.Unlock()
-	if err := k.keylessLocked(machine); err != nil {
-		return "", err
-	}
-	code, _, err := k.newCodeLocked(joinCode{Machine: machine, PublicKey: publicKey}, firstKeyTTL)
-	return code, err
-}
-
-// keylessLocked refuses a machine that has a key, or had one.
-func (k *Keys) keylessLocked(machine string) error {
-	m := k.machines[machine]
-	switch {
-	case m == nil:
-		return nil
-	case m.RevokedAt != nil:
-		return refused("the machine %s is revoked: join it again with a join code made for it", machine)
-	default:
-		return refused("the machine %s has a key of its own already", machine)
-	}
-}
-
-// newCodeLocked keeps c, for ttl, and returns its code.
-func (k *Keys) newCodeLocked(c joinCode, ttl time.Duration) (string, time.Time, error) {
 	code := "ajc1_" + rand.Text()
 	now := k.config.Now()
 	for hash, c := range k.codes {
@@ -312,7 +214,7 @@ func (k *Keys) newCodeLocked(c joinCode, ttl time.Duration) (string, time.Time, 
 	if len(k.codes) >= maxCodes {
 		return "", time.Time{}, refused("%d join codes wait to be used: use or let some expire first", maxCodes)
 	}
-	c.Hash, c.Expires = hashCode(code), now.Add(ttl)
+	c := joinCode{Hash: hashCode(code), Machine: machine, Expires: now.Add(CodeTTL)}
 	k.codes[c.Hash] = c
 	if err := k.saveLocked(); err != nil {
 		delete(k.codes, c.Hash)
@@ -345,7 +247,6 @@ func (k *Keys) issueLocked(name, publicKey string) (instanceapi.EnrollResponse, 
 		}
 		return instanceapi.EnrollResponse{}, err
 	}
-	delete(k.sharedUse, name)
 	return instanceapi.EnrollResponse{Machine: name, PublicKey: instanceapi.EncodePublicKey(own.PublicKey()), Fingerprint: instanceapi.Fingerprint(key)}, nil
 }
 
@@ -369,14 +270,6 @@ func (k *Keys) Enroll(req instanceapi.EnrollRequest) (instanceapi.EnrollResponse
 	if c.Machine == "" && k.machines[req.Machine] != nil {
 		return instanceapi.EnrollResponse{}, refused("the machine %s has a key on the hub already, or was revoked: use a join code made for it (Hub settings → Machines), or agentapi hub rotate", req.Machine)
 	}
-	if c.PublicKey != "" {
-		if c.PublicKey != req.PublicKey {
-			return instanceapi.EnrollResponse{}, refused("the join code is for another key pair of the machine %s", c.Machine)
-		}
-		if err := k.keylessLocked(c.Machine); err != nil {
-			return instanceapi.EnrollResponse{}, err
-		}
-	}
 	delete(k.codes, hash)
 	resp, err := k.issueLocked(req.Machine, req.PublicKey)
 	if err != nil {
@@ -399,9 +292,6 @@ func (k *Keys) Rotate(header http.Header, body []byte) (instanceapi.EnrollRespon
 	if err != nil {
 		return instanceapi.EnrollResponse{}, err
 	}
-	if signer.Shared {
-		return instanceapi.EnrollResponse{}, refused("the machine %s has no key of its own to rotate: join it with a join code", req.Machine)
-	}
 	if !k.OnceSigned(header) {
 		return instanceapi.EnrollResponse{}, refused("the rotation was answered already")
 	}
@@ -422,46 +312,33 @@ func (k *Keys) Rotate(header http.Header, body []byte) (instanceapi.EnrollRespon
 var ErrUnknown = errors.New("no such machine")
 
 // Revoke drops name's key: the hub then refuses every request that claims
-// it, signed with the old key or the shared secret alike, until it joins
-// with a code made for it.
+// it, until it joins with a code made for it.
 func (k *Keys) Revoke(name string) error {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	now := k.config.Now()
 	previous := k.machines[name]
-	if previous == nil && k.sharedUse[name].IsZero() {
+	if previous == nil {
 		return ErrUnknown
 	}
-	if previous != nil && previous.RevokedAt != nil {
+	if previous.RevokedAt != nil {
 		return nil
 	}
-	m := &machine{Name: name, RevokedAt: &now}
-	if previous != nil {
-		m.IssuedAt = previous.IssuedAt
-	}
-	k.machines[name] = m
+	k.machines[name] = &machine{Name: name, IssuedAt: previous.IssuedAt, RevokedAt: &now}
 	if err := k.saveLocked(); err != nil {
-		if previous != nil {
-			k.machines[name] = previous
-		} else {
-			delete(k.machines, name)
-		}
+		k.machines[name] = previous
 		return err
 	}
-	delete(k.sharedUse, name)
 	k.config.Logger.Info("Revoked a machine", "machine", name)
 	return nil
 }
 
-// MachineState is how a machine signs its requests.
+// MachineState is whether a machine signs its requests.
 type MachineState string
 
 const (
 	// StateOwnKey: with a key of its own.
 	StateOwnKey MachineState = "own_key"
-	// StateSharedSecret: with the hub's shared secret, in the last 24
-	// hours.
-	StateSharedSecret MachineState = "shared_secret"
 	// StateRevoked: not at all; the hub refuses it.
 	StateRevoked MachineState = "revoked"
 )
@@ -469,7 +346,7 @@ const (
 // MachineStatus is a machine in GET /api/machines.
 type MachineStatus struct {
 	Name  string       `json:"name"`
-	State MachineState `json:"state" enum:"own_key,shared_secret,revoked"`
+	State MachineState `json:"state" enum:"own_key,revoked"`
 	// Fingerprint names its key (the first 8 bytes of its SHA-256); the
 	// hub never returns a key.
 	Fingerprint string     `json:"fingerprint,omitempty"`
@@ -481,26 +358,11 @@ type MachineStatus struct {
 	// UsageReportedAt is when its reporter last reported the machine's
 	// usage (lib/hub/usage); lib/hub fills it in.
 	UsageReportedAt *time.Time `json:"usage_reported_at,omitempty"`
-	// CanGetKey is whether the hub can give the machine, on the shared
-	// secret, its own key now (POST /api/machines/{name}/own-key), and
-	// OwnKeyBlocked why it can't; lib/hub fills them in.
-	CanGetKey     bool   `json:"can_get_key,omitempty"`
-	OwnKeyBlocked string `json:"own_key_blocked,omitempty"`
-}
-
-// OwnKeyBody is POST /api/machines/{name}/own-key: the key the machine got.
-type OwnKeyBody struct {
-	Machine     string `json:"machine"`
-	Fingerprint string `json:"fingerprint"`
 }
 
 // MachinesBody is GET /api/machines.
 type MachinesBody struct {
 	Machines []MachineStatus `json:"machines" nullable:"false"`
-	// SharedSecret says whether the hub takes its shared secret from
-	// machines without a key of their own: "accepted", "refused" (by
-	// --refuse-shared-secret) or "none" (no --secret).
-	SharedSecret string `json:"shared_secret" enum:"accepted,refused,none"`
 }
 
 // JoinCodeRequest is POST /api/machines/join-codes.
@@ -522,10 +384,9 @@ var WireTypes = []reflect.Type{
 	reflect.TypeFor[MachinesBody](),
 	reflect.TypeFor[JoinCodeRequest](),
 	reflect.TypeFor[JoinCodeBody](),
-	reflect.TypeFor[OwnKeyBody](),
 }
 
-// HasKey reports whether name signs with a key of its own now.
+// HasKey reports whether name has a key now.
 func (k *Keys) HasKey(name string) bool {
 	k.mu.Lock()
 	defer k.mu.Unlock()
@@ -537,14 +398,7 @@ func (k *Keys) HasKey(name string) bool {
 func (k *Keys) List() MachinesBody {
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	now := k.config.Now()
-	body := MachinesBody{Machines: []MachineStatus{}, SharedSecret: "accepted"}
-	switch {
-	case k.config.Shared == "":
-		body.SharedSecret = "none"
-	case k.config.RefuseShared:
-		body.SharedSecret = "refused"
-	}
+	body := MachinesBody{Machines: []MachineStatus{}}
 	ptr := func(t time.Time) *time.Time {
 		if t.IsZero() {
 			return nil
@@ -559,13 +413,6 @@ func (k *Keys) List() MachinesBody {
 			status.Fingerprint = instanceapi.Fingerprint(m.Key)
 		}
 		body.Machines = append(body.Machines, status)
-	}
-	for name, at := range k.sharedUse {
-		if now.Sub(at) > sharedSeen {
-			delete(k.sharedUse, name)
-			continue
-		}
-		body.Machines = append(body.Machines, MachineStatus{Name: name, State: StateSharedSecret, LastUsed: ptr(at)})
 	}
 	slices.SortFunc(body.Machines, func(a, b MachineStatus) int { return strings.Compare(a.Name, b.Name) })
 	return body

@@ -24,12 +24,11 @@ import (
 )
 
 // signedRoute is a route whose requests machines sign: body is a request
-// of machine's (n tells one from another), own the answer to one signed
-// with the machine's own key, and shared the answer to one signed with the
-// shared secret by a machine without a key.
+// of machine's (n tells one from another), and own the
+// answer to one signed with the machine's own key.
 type signedRoute struct {
-	body        func(machine string, n int) any
-	own, shared int
+	body func(machine string, n int) any
+	own  int
 }
 
 func signedRoutes(publicKey string) map[string]signedRoute {
@@ -39,38 +38,50 @@ func signedRoutes(publicKey string) map[string]signedRoute {
 				"id": machine + "-" + time.Duration(n).String(), "type": instanceapi.EventInstanceStarted, "created_at": time.Now(),
 				"instance": map[string]any{"id": machine + ":1", "hostname": machine, "server_id": "run", "url": "http://127.0.0.1:1", "agent_type": "claude"},
 			}
-		}, own: http.StatusNoContent, shared: http.StatusNoContent},
+		}, own: http.StatusNoContent},
 		provider.SyncPath: {body: func(machine string, _ int) any {
 			return provider.SyncRequest{Nonce: "n", Machine: machine}
-		}, own: http.StatusOK, shared: http.StatusOK},
-		// An empty list for the shared secret (TestHubLoginSync).
+		}, own: http.StatusOK},
 		hublogin.SyncPath: {body: func(machine string, _ int) any {
 			return hubsync.Request{Nonce: "n", Machine: machine}
-		}, own: http.StatusOK, shared: http.StatusOK},
+		}, own: http.StatusOK},
 		instanceapi.AgentQueryPath: {body: func(machine string, _ int) any {
 			return instanceapi.AgentQuery{Machine: machine, Tool: instanceapi.ToolListAgents}
-		}, own: http.StatusOK, shared: http.StatusForbidden},
+		}, own: http.StatusOK},
 		hostapi.UsageReportPath: {body: func(machine string, _ int) any {
 			return hostapi.UsageReport{Machine: machine}
-		}, own: http.StatusOK, shared: http.StatusForbidden},
+		}, own: http.StatusOK},
 		// It gives dev-a another key: called last.
 		instanceapi.RotatePath: {body: func(machine string, _ int) any {
 			return instanceapi.RotateRequest{Machine: machine, PublicKey: publicKey}
-		}, own: http.StatusOK, shared: http.StatusUnauthorized},
+		}, own: http.StatusOK},
 	}
 }
 
+// enrolled joins machine to keys' hub and returns its key.
+func enrolled(t *testing.T, keys *machinekeys.Keys, machine string) string {
+	t.Helper()
+	own, err := ecdh.X25519().GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	code, _, err := keys.NewCode(machine)
+	require.NoError(t, err)
+	resp, err := keys.Enroll(instanceapi.EnrollRequest{Code: code, Machine: machine, PublicKey: instanceapi.EncodePublicKey(own.PublicKey())})
+	require.NoError(t, err)
+	hubKey, err := instanceapi.DecodePublicKey(resp.PublicKey)
+	require.NoError(t, err)
+	key, err := instanceapi.DeriveMachineKey(own, hubKey, machine, own.PublicKey(), hubKey)
+	require.NoError(t, err)
+	return key
+}
+
 // Every route whose requests machines sign refuses a request signed with a
-// wrong key, another machine's, the shared secret for a machine with a key
-// of its own, or none, and a revoked machine's; what only a machine with a
-// key of its own may ask, it refuses the shared secret too. A new route
-// the hub mounts without a session is checked here unless it is listed
+// wrong key, another machine's or none, a revoked machine's, and one for a
+// machine without a key. A new route the hub mounts without a session is checked here unless it is listed
 // below.
 func TestSignedRoutes(t *testing.T) {
-	const secret = "shared-secret"
-	keys, err := machinekeys.Open(machinekeys.Config{Shared: secret})
+	keys, err := machinekeys.Open(machinekeys.Config{})
 	require.NoError(t, err)
-	h, err := New(Config{Token: "t", Secret: secret, Machines: keys, Issues: newIssues(t), StatePath: filepath.Join(t.TempDir(), "hub.json")})
+	h, err := New(Config{Token: "t", Machines: keys, Issues: newIssues(t), StatePath: filepath.Join(t.TempDir(), "hub.json")})
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = h.Close() })
 	require.NoError(t, h.tasks.SetAgents(true))
@@ -79,19 +90,7 @@ func TestSignedRoutes(t *testing.T) {
 	own, err := ecdh.X25519().GenerateKey(rand.Reader)
 	require.NoError(t, err)
 	publicKey := instanceapi.EncodePublicKey(own.PublicKey())
-	join := func(machine string) string {
-		t.Helper()
-		code, _, err := keys.NewCode(machine)
-		require.NoError(t, err)
-		resp, err := keys.Enroll(instanceapi.EnrollRequest{Code: code, Machine: machine, PublicKey: publicKey})
-		require.NoError(t, err)
-		hubKey, err := instanceapi.DecodePublicKey(resp.PublicKey)
-		require.NoError(t, err)
-		key, err := instanceapi.DeriveMachineKey(own, hubKey, machine, own.PublicKey(), hubKey)
-		require.NoError(t, err)
-		return key
-	}
-	keyA, keyB, keyRevoked := join("dev-a"), join("dev-b"), join("dev-revoked")
+	keyA, keyB, keyRevoked := enrolled(t, keys, "dev-a"), enrolled(t, keys, "dev-b"), enrolled(t, keys, "dev-revoked")
 	require.NoError(t, keys.Revoke("dev-revoked"))
 
 	routes := signedRoutes(publicKey)
@@ -133,19 +132,17 @@ func TestSignedRoutes(t *testing.T) {
 		}
 		return rec
 	}
-	for route, want := range routes {
+	for route := range routes {
 		for name, by := range map[string]struct{ machine, key string }{
-			"a wrong key":           {"dev-a", "wrong"},
-			"no signature":          {"dev-a", ""},
-			"another machine's key": {"dev-a", keyB},
-			"the shared secret for a machine with one": {"dev-a", secret},
-			"a revoked machine's key":                  {"dev-revoked", keyRevoked},
-			"the shared secret for a revoked machine":  {"dev-revoked", secret},
-			"a wrong key for a machine without one":    {"dev-c", "wrong"},
+			"a wrong key":                             {"dev-a", "wrong"},
+			"no signature":                            {"dev-a", ""},
+			"another machine's key":                   {"dev-a", keyB},
+			"a revoked machine's key":                 {"dev-revoked", keyRevoked},
+			"a wrong key for a machine without one":   {"dev-c", "wrong"},
+			"another's key for a machine without one": {"dev-c", keyA},
 		} {
 			assert.Equal(t, http.StatusUnauthorized, send(route, by.machine, by.key).Code, "%s: %s", route, name)
 		}
-		assert.Equal(t, want.shared, send(route, "dev-c", secret).Code, "%s: the shared secret for a machine without a key", route)
 	}
 	for route, want := range routes {
 		if route == instanceapi.RotatePath {

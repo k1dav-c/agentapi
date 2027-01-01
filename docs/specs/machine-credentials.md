@@ -1,6 +1,9 @@
 # Spec: a credential per machine instead of one shared hub secret
 
-- Status: implemented (arch11), with the transition described below. 7.0 removed the GitHub issue
+- Status: implemented (arch11), and the transition is over: 8.0 removed the shared secret, with
+  `--secret`, `--refuse-shared-secret` and **Give own key**. What this spec says of them (§1, §2.2, §4,
+  §5 and parts of §3) describes releases before 8.0; the hub now refuses every request of a machine
+  without a key. 7.0 removed the GitHub issue
   dispatch and its launcher: what this spec says of `host.*` events, launcher tokens, jobs and
   `POST /api/github/token` describes releases before 7.0. `agentapi host` is now the usage reporter,
   which signs `POST /api/usage/report` with the machine's own key

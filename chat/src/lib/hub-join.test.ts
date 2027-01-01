@@ -19,11 +19,11 @@ const options = (overrides: Partial<JoinOptions> = {}): JoinOptions => ({hub: la
 describe("fetchJoinInfo", () => {
   const answer = (status: number, body: unknown) => (async () => new Response(JSON.stringify(body), {status})) as unknown as typeof fetch;
 
-  test("the hub's URLs, never its shared secret", async () => {
+  test("the hub's URLs, and nothing else it may send", async () => {
     let asked = "";
     const fetcher = (async (url: string) => {
       asked = url;
-      return new Response(JSON.stringify({urls: [lan, vpn], secret: "shared", secret_shown: true}));
+      return new Response(JSON.stringify({urls: [lan, vpn], secret: "an older hub's"}));
     }) as unknown as typeof fetch;
     expect(await fetchJoinInfo("http://hub:3290", fetcher)).toEqual({urls: [lan, vpn]});
     expect(asked).toBe("http://hub:3290/api/join");

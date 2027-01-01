@@ -41,8 +41,9 @@ import (
 )
 
 const (
-	hubToken      = "hub-token"
-	hubSecret     = "hub-secret"
+	hubToken = "hub-token"
+	// ownKey has postEvent sign with the key of the event's machine.
+	ownKey        = "(the machine's own key)"
 	instanceToken = "instance-token"
 )
 
@@ -51,16 +52,12 @@ var hubs sync.Map
 
 // startHubWith runs a hub of config and serves it until the test ends,
 // when it closes the hub; flushHub writes its files. It signs in with
-// hubToken (or none, with NoToken) and checks hubSecret unless config says
-// otherwise. With run, it follows its instances' summaries (Run); without,
+// hubToken (or none, with NoToken) unless config says otherwise. With run, it follows its instances' summaries (Run); without,
 // it follows none, so nothing changes but what the test does.
 func startHubWith(t *testing.T, config hub.Config, run bool) *httptest.Server {
 	t.Helper()
 	if config.Token == "" && !config.NoToken {
 		config.Token = hubToken
-	}
-	if config.Secret == "" {
-		config.Secret = hubSecret
 	}
 	// The fake instances listen on loopback; TestHubRefusesInstanceAddresses
 	// starts hubs without it (serveHub).
@@ -73,9 +70,6 @@ func serveHub(t *testing.T, config hub.Config, run bool) *httptest.Server {
 	t.Helper()
 	if config.Token == "" && !config.NoToken {
 		config.Token = hubToken
-	}
-	if config.Secret == "" {
-		config.Secret = hubSecret
 	}
 	h, err := hub.New(config)
 	require.NoError(t, err)
@@ -368,7 +362,7 @@ func TestHub(t *testing.T) {
 	// What agentapi hub join does to a running instance.
 	webhook := map[string]any{
 		"url": hubSrv.URL + "/hooks", "timeout_seconds": 5, "max_attempts": 3,
-		"events": []string{"instance.*", "task.*"}, "secret": hubSecret, "public_url": instSrv.URL,
+		"events": []string{"instance.*", "task.*"}, "secret": thisMachine(t, hubSrv.URL), "public_url": instSrv.URL,
 	}
 	require.Equal(t, http.StatusOK, request(t, http.MethodPut, instSrv.URL+"/webhook", instanceToken, webhook, nil))
 
@@ -465,6 +459,43 @@ func postEvent(t *testing.T, hubURL string, event map[string]any, secret string,
 	return status
 }
 
+// machineKeys are the keys machineKey got, by hub URL and machine.
+var machineKeys sync.Map
+
+// machineKey is machine's key on the hub at hubURL, which it joins the
+// first time.
+func machineKey(t *testing.T, hubURL, machine string) string {
+	t.Helper()
+	if key, ok := machineKeys.Load(hubURL + " " + machine); ok {
+		return key.(string)
+	}
+	key, status := joinMachine(t, hubURL, machine, machine)
+	require.Equal(t, http.StatusOK, status)
+	machineKeys.Store(hubURL+" "+machine, key)
+	return key
+}
+
+// thisMachine is machineKey for the machine the tests run on, as the
+// instances they start report it.
+func thisMachine(t *testing.T, hubURL string) string {
+	t.Helper()
+	hostname, err := os.Hostname()
+	require.NoError(t, err)
+	return machineKey(t, hubURL, hostname)
+}
+
+// eventMachine is the machine whose key signs the event body.
+func eventMachine(t *testing.T, body []byte) string {
+	t.Helper()
+	var event struct {
+		Instance instanceapi.WebhookInstance `json:"instance"`
+	}
+	require.NoError(t, json.Unmarshal(body, &event))
+	machine, err := instanceapi.ClaimedMachine(event.Instance)
+	require.NoError(t, err)
+	return machine
+}
+
 // postEventBody is postEvent with the hub's answer.
 func postEventBody(t *testing.T, hubURL string, event map[string]any, secret string, at time.Time) ([]byte, int) {
 	t.Helper()
@@ -480,6 +511,9 @@ func postEventBody(t *testing.T, hubURL string, event map[string]any, secret str
 	require.NoError(t, err)
 	req, err := http.NewRequest(http.MethodPost, hubURL+"/hooks", bytes.NewReader(body))
 	require.NoError(t, err)
+	if secret == ownKey {
+		secret = machineKey(t, hubURL, eventMachine(t, body))
+	}
 	timestamp, signature := sign(body, secret, at)
 	req.Header.Set("X-AgentAPI-Timestamp", timestamp)
 	req.Header.Set("X-AgentAPI-Signature-256", signature)
@@ -501,10 +535,10 @@ func TestHubWebhookSignature(t *testing.T) {
 		}
 	}
 	assert.Equal(t, http.StatusUnauthorized, postEvent(t, hubSrv.URL, event("e1", "instance.started"), "wrong", time.Now()))
-	assert.Equal(t, http.StatusUnauthorized, postEvent(t, hubSrv.URL, event("e2", "instance.started"), hubSecret, time.Now().Add(-time.Hour)), "too old")
+	assert.Equal(t, http.StatusUnauthorized, postEvent(t, hubSrv.URL, event("e2", "instance.started"), ownKey, time.Now().Add(-time.Hour)), "too old")
 	assert.Empty(t, instances(t, hubSrv.URL))
 
-	assert.Equal(t, http.StatusNoContent, postEvent(t, hubSrv.URL, event("e3", "instance.started"), hubSecret, time.Now()))
+	assert.Equal(t, http.StatusNoContent, postEvent(t, hubSrv.URL, event("e3", "instance.started"), ownKey, time.Now()))
 	list := instances(t, hubSrv.URL)
 	require.Len(t, list, 1)
 	assert.Equal(t, "http://127.0.0.1:1", list[0].URL)
@@ -514,9 +548,9 @@ func TestHubWebhookSignature(t *testing.T) {
 
 	// The same delivery again changes nothing; instance.stopped stops it.
 	stopped := event("e3", "instance.stopped")
-	assert.Equal(t, http.StatusNoContent, postEvent(t, hubSrv.URL, stopped, hubSecret, time.Now()))
+	assert.Equal(t, http.StatusNoContent, postEvent(t, hubSrv.URL, stopped, ownKey, time.Now()))
 	assert.NotEqual(t, instanceapi.ConnectionStopped, instances(t, hubSrv.URL)[0].Connection, "a replayed delivery")
-	assert.Equal(t, http.StatusNoContent, postEvent(t, hubSrv.URL, event("e4", "instance.stopped"), hubSecret, time.Now()))
+	assert.Equal(t, http.StatusNoContent, postEvent(t, hubSrv.URL, event("e4", "instance.stopped"), ownKey, time.Now()))
 	assert.Equal(t, instanceapi.ConnectionStopped, instances(t, hubSrv.URL)[0].Connection)
 }
 
@@ -525,7 +559,7 @@ func TestHubWebhookSignature(t *testing.T) {
 // it, and every copy.
 func TestHubRefusesEventsWithoutDeliveryID(t *testing.T) {
 	var logs lockedBuffer
-	h, err := hub.New(hub.Config{Token: hubToken, Secret: hubSecret, Logger: slog.New(slog.NewTextHandler(&logs, nil))})
+	h, err := hub.New(hub.Config{Token: hubToken, Logger: slog.New(slog.NewTextHandler(&logs, nil))})
 	require.NoError(t, err)
 	hubSrv := httptest.NewServer(h.Handler())
 	t.Cleanup(hubSrv.Close)
@@ -536,11 +570,11 @@ func TestHubRefusesEventsWithoutDeliveryID(t *testing.T) {
 		"instance": map[string]any{"id": "dev-1:3284", "server_id": "s1", "url": "http://127.0.0.1:1", "agent_type": "claude"},
 	}
 	for range 2 {
-		assert.Equal(t, http.StatusBadRequest, postEvent(t, hubSrv.URL, captured, hubSecret, at))
+		assert.Equal(t, http.StatusBadRequest, postEvent(t, hubSrv.URL, captured, ownKey, at))
 	}
 	assert.Empty(t, instances(t, hubSrv.URL))
 	check := map[string]any{"type": "webhook.test", "created_at": at, "instance": map[string]any{"id": "agentapi-hub-join-check"}}
-	assert.Equal(t, http.StatusBadRequest, postEvent(t, hubSrv.URL, check, hubSecret, at))
+	assert.Equal(t, http.StatusBadRequest, postEvent(t, hubSrv.URL, check, ownKey, at))
 	assert.Equal(t, 3, strings.Count(logs.String(), "Refused an event without a delivery ID"))
 }
 
@@ -558,7 +592,7 @@ func TestHubConnectGrace(t *testing.T) {
 		"id": "e1", "type": "instance.started", "created_at": time.Now(),
 		"instance": map[string]any{"id": "dev-1:3284", "server_id": "s1", "url": "http://" + addr, "agent_type": "claude"},
 	}
-	require.Equal(t, http.StatusNoContent, postEvent(t, hubSrv.URL, started, hubSecret, time.Now()))
+	require.Equal(t, http.StatusNoContent, postEvent(t, hubSrv.URL, started, ownKey, time.Now()))
 
 	// It starts a moment later; until then it is connecting.
 	deadline := time.Now().Add(1500 * time.Millisecond)
@@ -580,7 +614,7 @@ func TestHubConnectGrace(t *testing.T) {
 			}
 		}
 		stopped := map[string]any{"id": "e3", "type": "instance.stopped", "created_at": time.Now(), "instance": map[string]any{"id": "dev-1:3284", "server_id": serverID, "url": "http://" + addr}}
-		assert.Equal(t, http.StatusNoContent, postEvent(t, hubSrv.URL, stopped, hubSecret, time.Now()))
+		assert.Equal(t, http.StatusNoContent, postEvent(t, hubSrv.URL, stopped, ownKey, time.Now()))
 	})
 	require.Eventually(t, func() bool {
 		connection := instances(t, hubSrv.URL)[0].Connection
@@ -593,7 +627,7 @@ func TestHubConnectGrace(t *testing.T) {
 		"id": "e2", "type": "instance.started", "created_at": time.Now(),
 		"instance": map[string]any{"id": "dev-2:3284", "server_id": "s2", "url": "http://127.0.0.1:1", "agent_type": "codex"},
 	}
-	require.Equal(t, http.StatusNoContent, postEvent(t, hubSrv.URL, other, hubSecret, time.Now()))
+	require.Equal(t, http.StatusNoContent, postEvent(t, hubSrv.URL, other, ownKey, time.Now()))
 	connection := func() instanceapi.Connection {
 		for _, instance := range instances(t, hubSrv.URL) {
 			if instance.ID == "dev-2:3284" {
@@ -613,7 +647,7 @@ func joinInstance(t *testing.T, hubURL, instanceURL string) hub.Instance {
 	t.Helper()
 	webhook := map[string]any{
 		"url": hubURL + "/hooks", "timeout_seconds": 5, "max_attempts": 3,
-		"events": []string{"instance.*"}, "secret": hubSecret, "public_url": instanceURL,
+		"events": []string{"instance.*"}, "secret": thisMachine(t, hubURL), "public_url": instanceURL,
 	}
 	require.Equal(t, http.StatusOK, request(t, http.MethodPut, instanceURL+"/webhook", instanceToken, webhook, nil))
 	var joined hub.Instance
@@ -638,7 +672,7 @@ func TestHubOtherInstanceAnswers(t *testing.T) {
 		"id": "o1", "type": "instance.started", "created_at": time.Now(),
 		"instance": map[string]any{"id": "dev-1:3284", "server_id": "s1", "url": instSrv.URL, "agent_type": "claude"},
 	}
-	require.Equal(t, http.StatusNoContent, postEvent(t, hubSrv.URL, started, hubSecret, time.Now()))
+	require.Equal(t, http.StatusNoContent, postEvent(t, hubSrv.URL, started, ownKey, time.Now()))
 	var shown hub.Instance
 	require.Eventually(t, func() bool {
 		shown = instances(t, hubSrv.URL)[0]
@@ -664,8 +698,8 @@ func TestHubKeepsTheRunItFollows(t *testing.T) {
 			"instance": map[string]any{"id": joined.ID, "server_id": "twin", "url": "http://127.0.0.1:1", "agent_type": "claude"},
 		}
 	}
-	require.Equal(t, http.StatusNoContent, postEvent(t, hubSrv.URL, twin("t1", "instance.heartbeat"), hubSecret, time.Now()))
-	require.Equal(t, http.StatusNoContent, postEvent(t, hubSrv.URL, twin("t2", "instance.stopped"), hubSecret, time.Now()))
+	require.Equal(t, http.StatusNoContent, postEvent(t, hubSrv.URL, twin("t1", "instance.heartbeat"), ownKey, time.Now()))
+	require.Equal(t, http.StatusNoContent, postEvent(t, hubSrv.URL, twin("t2", "instance.stopped"), ownKey, time.Now()))
 	kept := instances(t, hubSrv.URL)[0]
 	assert.Equal(t, instSrv.URL, kept.URL)
 	assert.Equal(t, joined.ServerID, kept.ServerID)
@@ -679,9 +713,9 @@ func TestHubKeepsTheRunItFollows(t *testing.T) {
 		"id": "s1", "type": "instance.stopped", "created_at": time.Now(),
 		"instance": map[string]any{"id": joined.ID, "server_id": joined.ServerID, "url": instSrv.URL},
 	}
-	require.Equal(t, http.StatusNoContent, postEvent(t, hubSrv.URL, stopped, hubSecret, time.Now()))
+	require.Equal(t, http.StatusNoContent, postEvent(t, hubSrv.URL, stopped, ownKey, time.Now()))
 	require.Equal(t, instanceapi.ConnectionStopped, instances(t, hubSrv.URL)[0].Connection)
-	require.Equal(t, http.StatusNoContent, postEvent(t, hubSrv.URL, twin("t3", "instance.heartbeat"), hubSecret, time.Now()))
+	require.Equal(t, http.StatusNoContent, postEvent(t, hubSrv.URL, twin("t3", "instance.heartbeat"), ownKey, time.Now()))
 	require.Eventually(t, func() bool {
 		return instances(t, hubSrv.URL)[0].Connection == instanceapi.ConnectionConnected
 	}, 10*time.Second, 20*time.Millisecond, "it still answers")
@@ -692,15 +726,15 @@ func TestHubKeepsTheRunItFollows(t *testing.T) {
 	// Gone for real: once the hub fails there, the other's next event
 	// moves it.
 	stopped["id"] = "s2"
-	require.Equal(t, http.StatusNoContent, postEvent(t, hubSrv.URL, stopped, hubSecret, time.Now()))
+	require.Equal(t, http.StatusNoContent, postEvent(t, hubSrv.URL, stopped, ownKey, time.Now()))
 	_ = instSrv.Listener.Close()
 	instSrv.CloseClientConnections()
-	require.Equal(t, http.StatusNoContent, postEvent(t, hubSrv.URL, twin("t4", "instance.heartbeat"), hubSecret, time.Now()))
+	require.Equal(t, http.StatusNoContent, postEvent(t, hubSrv.URL, twin("t4", "instance.heartbeat"), ownKey, time.Now()))
 	require.Eventually(t, func() bool {
 		return instances(t, hubSrv.URL)[0].Connection == instanceapi.ConnectionUnreachable
 	}, 10*time.Second, 20*time.Millisecond)
 	assert.Equal(t, instSrv.URL, instances(t, hubSrv.URL)[0].URL, "not before it failed there")
-	require.Equal(t, http.StatusNoContent, postEvent(t, hubSrv.URL, twin("t5", "instance.heartbeat"), hubSecret, time.Now()))
+	require.Equal(t, http.StatusNoContent, postEvent(t, hubSrv.URL, twin("t5", "instance.heartbeat"), ownKey, time.Now()))
 	moved := instances(t, hubSrv.URL)[0]
 	assert.Equal(t, "http://127.0.0.1:1", moved.URL)
 	assert.Equal(t, "twin", moved.ServerID)
@@ -737,14 +771,14 @@ func TestHubEventsDontMoveAFollowedInstance(t *testing.T) {
 		return map[string]any{"id": id, "type": typ, "created_at": time.Now(), "instance": instance}
 	}
 	for i, typ := range []string{"instance.heartbeat", "instance.started", "instance.stopped"} {
-		assert.Equal(t, http.StatusBadRequest, postEvent(t, hubSrv.URL, event("n"+strconv.Itoa(i), typ, joined.ID, ""), hubSecret, time.Now()), typ)
+		assert.Equal(t, http.StatusBadRequest, postEvent(t, hubSrv.URL, event("n"+strconv.Itoa(i), typ, joined.ID, ""), ownKey, time.Now()), typ)
 	}
-	assert.Equal(t, http.StatusBadRequest, postEvent(t, hubSrv.URL, event("n9", "instance.started", "dev-9:3284", ""), hubSecret, time.Now()))
+	assert.Equal(t, http.StatusBadRequest, postEvent(t, hubSrv.URL, event("n9", "instance.started", "dev-9:3284", ""), ownKey, time.Now()))
 	assert.Len(t, instances(t, hubSrv.URL), 1, "nor added")
 
 	// Its own run, or another, at another URL.
-	assert.Equal(t, http.StatusNoContent, postEvent(t, hubSrv.URL, event("r1", "instance.heartbeat", joined.ID, joined.ServerID), hubSecret, time.Now()))
-	assert.Equal(t, http.StatusNoContent, postEvent(t, hubSrv.URL, event("r2", "instance.started", joined.ID, "other"), hubSecret, time.Now()))
+	assert.Equal(t, http.StatusNoContent, postEvent(t, hubSrv.URL, event("r1", "instance.heartbeat", joined.ID, joined.ServerID), ownKey, time.Now()))
+	assert.Equal(t, http.StatusNoContent, postEvent(t, hubSrv.URL, event("r2", "instance.started", joined.ID, "other"), ownKey, time.Now()))
 
 	kept := instances(t, hubSrv.URL)[0]
 	assert.Equal(t, instSrv.URL, kept.URL)
@@ -769,7 +803,7 @@ func TestHubFollowsANewAddress(t *testing.T) {
 	// waits for the hub's stream to end.
 	t.Cleanup(func() {
 		stopped := map[string]any{"id": "d9", "type": "instance.stopped", "created_at": time.Now(), "instance": map[string]any{"id": joined.ID, "server_id": joined.ServerID, "url": newSrv.URL}}
-		assert.Equal(t, http.StatusNoContent, postEvent(t, hubSrv.URL, stopped, hubSecret, time.Now()))
+		assert.Equal(t, http.StatusNoContent, postEvent(t, hubSrv.URL, stopped, ownKey, time.Now()))
 	})
 	heartbeat := func(id string) map[string]any {
 		return map[string]any{
@@ -780,7 +814,7 @@ func TestHubFollowsANewAddress(t *testing.T) {
 	}
 
 	// While the old address answers, the hub stays there.
-	require.Equal(t, http.StatusNoContent, postEvent(t, hubSrv.URL, heartbeat("d1"), hubSecret, time.Now()))
+	require.Equal(t, http.StatusNoContent, postEvent(t, hubSrv.URL, heartbeat("d1"), ownKey, time.Now()))
 	kept := instances(t, hubSrv.URL)[0]
 	assert.Equal(t, oldSrv.URL, kept.URL)
 	assert.Equal(t, instanceapi.ConnectionConnected, kept.Connection)
@@ -792,7 +826,7 @@ func TestHubFollowsANewAddress(t *testing.T) {
 		return instances(t, hubSrv.URL)[0].Connection == instanceapi.ConnectionUnreachable
 	}, 10*time.Second, 20*time.Millisecond)
 
-	require.Equal(t, http.StatusNoContent, postEvent(t, hubSrv.URL, heartbeat("d2"), hubSecret, time.Now()))
+	require.Equal(t, http.StatusNoContent, postEvent(t, hubSrv.URL, heartbeat("d2"), ownKey, time.Now()))
 	var moved hub.Instance
 	require.Eventually(t, func() bool {
 		moved = instances(t, hubSrv.URL)[0]
@@ -859,7 +893,7 @@ func TestHubRestartRefusesAMove(t *testing.T) {
 	inst.hold.Store(true)
 	again := startHubWith(t, hub.Config{InstanceToken: instanceToken, StatePath: statePath, ConnectGrace: 5 * time.Second}, true)
 	require.Equal(t, instanceapi.ConnectionConnecting, instances(t, again.URL)[0].Connection)
-	assert.Equal(t, http.StatusNoContent, postEvent(t, again.URL, hijack("h1", joined, otherURL), hubSecret, time.Now()))
+	assert.Equal(t, http.StatusNoContent, postEvent(t, again.URL, hijack("h1", joined, otherURL), ownKey, time.Now()))
 	kept := instances(t, again.URL)[0]
 	assert.Equal(t, inst.URL, kept.URL)
 	assert.Equal(t, instanceapi.ConnectionConnecting, kept.Connection)
@@ -887,7 +921,7 @@ func TestHubStreamDropRefusesAMove(t *testing.T) {
 	require.Eventually(t, func() bool {
 		return instances(t, hubSrv.URL)[0].Connection == instanceapi.ConnectionConnecting
 	}, 10*time.Second, 20*time.Millisecond)
-	assert.Equal(t, http.StatusNoContent, postEvent(t, hubSrv.URL, hijack("h1", joined, otherURL), hubSecret, time.Now()))
+	assert.Equal(t, http.StatusNoContent, postEvent(t, hubSrv.URL, hijack("h1", joined, otherURL), ownKey, time.Now()))
 	assert.Equal(t, inst.URL, instances(t, hubSrv.URL)[0].URL)
 	assert.Equal(t, http.StatusServiceUnavailable, request(t, http.MethodGet, hubSrv.URL+"/i/"+joined.ID+"/status", hubToken, nil, nil))
 
@@ -921,7 +955,7 @@ func TestHubProxyWaitsForAMovedInstance(t *testing.T) {
 	require.Eventually(t, func() bool {
 		return instances(t, hubSrv.URL)[0].Connection == instanceapi.ConnectionUnreachable
 	}, 10*time.Second, 20*time.Millisecond)
-	require.Equal(t, http.StatusNoContent, postEvent(t, hubSrv.URL, hijack("m1", joined, other.URL), hubSecret, time.Now()))
+	require.Equal(t, http.StatusNoContent, postEvent(t, hubSrv.URL, hijack("m1", joined, other.URL), ownKey, time.Now()))
 	assert.Equal(t, other.URL, instances(t, hubSrv.URL)[0].URL, "its URL is dead: it moves")
 	for _, path := range []string{"/status", "/message", "/update"} {
 		assert.Equal(t, http.StatusServiceUnavailable, request(t, http.MethodGet, hubSrv.URL+"/i/"+joined.ID+path, hubToken, nil, nil), path)
@@ -953,7 +987,7 @@ func TestHubAddedInstanceStays(t *testing.T) {
 		"id": "m1", "type": "instance.heartbeat", "created_at": time.Now(),
 		"instance": map[string]any{"id": added.ID, "server_id": "another-run", "url": otherURL, "agent_type": "claude"},
 	}
-	assert.Equal(t, http.StatusNoContent, postEvent(t, hubSrv.URL, heartbeat, hubSecret, time.Now()))
+	assert.Equal(t, http.StatusNoContent, postEvent(t, hubSrv.URL, heartbeat, ownKey, time.Now()))
 	kept := instances(t, hubSrv.URL)[0]
 	assert.Equal(t, instSrv.URL, kept.URL)
 	assert.Equal(t, hub.SourceManual, kept.Source)
@@ -1045,17 +1079,17 @@ func TestHubSessionExpires(t *testing.T) {
 }
 
 func TestNewRefusesWithoutSecrets(t *testing.T) {
-	_, err := hub.New(hub.Config{Secret: "s"})
+	_, err := hub.New(hub.Config{})
 	assert.ErrorContains(t, err, "--token")
 	_, err = hub.New(hub.Config{Token: "t"})
-	assert.NoError(t, err, "without --secret, machines join with their own keys")
-	_, err = hub.New(hub.Config{Token: "t", NoToken: true, Secret: "s"})
+	assert.NoError(t, err)
+	_, err = hub.New(hub.Config{Token: "t", NoToken: true})
 	assert.ErrorContains(t, err, "not both")
 }
 
 // A hub without a token lets everyone in: no sign-in, no bearer.
 func TestHubNoToken(t *testing.T) {
-	h, err := hub.New(hub.Config{NoToken: true, Secret: hubSecret})
+	h, err := hub.New(hub.Config{NoToken: true})
 	require.NoError(t, err)
 	srv := httptest.NewServer(h.Handler())
 	t.Cleanup(srv.Close)
@@ -1140,7 +1174,7 @@ func TestHubGroups(t *testing.T) {
 			"instance": map[string]any{"id": "dev-1:3284", "name": "api", "server_id": "s1", "url": "http://127.0.0.1:1", "agent_type": "claude"},
 		}
 	}
-	require.Equal(t, http.StatusNoContent, postEvent(t, hubSrv.URL, event("g1"), hubSecret, time.Now()))
+	require.Equal(t, http.StatusNoContent, postEvent(t, hubSrv.URL, event("g1"), ownKey, time.Now()))
 	path := hubSrv.URL + "/api/instances/" + url.PathEscape("dev-1:3284")
 
 	var changed hub.Instance
@@ -1152,7 +1186,7 @@ func TestHubGroups(t *testing.T) {
 	assert.Equal(t, http.StatusUnauthorized, request(t, http.MethodPatch, path, "", map[string]string{"group": "x"}, nil))
 
 	// The instance's events don't touch it.
-	require.Equal(t, http.StatusNoContent, postEvent(t, hubSrv.URL, event("g2"), hubSecret, time.Now()))
+	require.Equal(t, http.StatusNoContent, postEvent(t, hubSrv.URL, event("g2"), ownKey, time.Now()))
 	assert.Equal(t, "Client work", instances(t, hubSrv.URL)[0].Group)
 
 	// A hub that starts again knows it.
@@ -1234,7 +1268,7 @@ func TestHubMissedHeartbeats(t *testing.T) {
 		}
 	}
 	start := clock.Now()
-	require.Equal(t, http.StatusNoContent, postEvent(t, hubURL, heartbeat("h1"), hubSecret, start))
+	require.Equal(t, http.StatusNoContent, postEvent(t, hubURL, heartbeat("h1"), ownKey, start))
 	passRetries(t, clock, retry, start, 2*time.Minute)
 	gone := instances(t, hubURL)[0]
 	assert.Equal(t, instanceapi.ConnectionUnreachable, gone.Connection, "two heartbeats missed")
@@ -1246,7 +1280,7 @@ func TestHubMissedHeartbeats(t *testing.T) {
 	}, 5*time.Second, 10*time.Millisecond, "three missed")
 	assert.Equal(t, instanceapi.StateStopped, instances(t, hubURL)[0].State)
 
-	require.Equal(t, http.StatusNoContent, postEvent(t, hubURL, heartbeat("h2"), hubSecret, clock.Now()))
+	require.Equal(t, http.StatusNoContent, postEvent(t, hubURL, heartbeat("h2"), ownKey, clock.Now()))
 	assert.Equal(t, instanceapi.ConnectionConnecting, instances(t, hubURL)[0].Connection)
 	retry.MustWait(t.Context()).Release()
 }
@@ -1261,7 +1295,7 @@ func TestHubNoHeartbeats(t *testing.T) {
 		"instance": map[string]any{"id": "dev-1:3284", "server_id": "s1", "url": "http://127.0.0.1:1", "agent_type": "claude"},
 	}
 	start := clock.Now()
-	require.Equal(t, http.StatusNoContent, postEvent(t, hubURL, started, hubSecret, start))
+	require.Equal(t, http.StatusNoContent, postEvent(t, hubURL, started, ownKey, start))
 	passRetries(t, clock, retry, start, 10*time.Minute)
 	assert.Equal(t, instanceapi.ConnectionUnreachable, instances(t, hubURL)[0].Connection)
 }
@@ -1279,7 +1313,7 @@ func TestHubChangedAt(t *testing.T) {
 		}
 	}
 	start := clock.Now()
-	require.Equal(t, http.StatusNoContent, postEvent(t, hubURL, heartbeat("c1"), hubSecret, start))
+	require.Equal(t, http.StatusNoContent, postEvent(t, hubURL, heartbeat("c1"), ownKey, start))
 	firstSeen := `"changed_at":"` + start.Format(time.RFC3339Nano) + `"`
 	req, err := http.NewRequest(http.MethodGet, hubURL+"/api/instances", nil)
 	require.NoError(t, err)
@@ -1300,7 +1334,7 @@ func TestHubChangedAt(t *testing.T) {
 	// Its first attempt to reach it failed; a heartbeat changes nothing.
 	call := retry.MustWait(t.Context())
 	advance(5 * time.Second)
-	require.Equal(t, http.StatusNoContent, postEvent(t, hubURL, heartbeat("c2"), hubSecret, clock.Now()))
+	require.Equal(t, http.StatusNoContent, postEvent(t, hubURL, heartbeat("c2"), ownKey, clock.Now()))
 	assert.True(t, instances(t, hubURL)[0].ChangedAt.Equal(start), "a heartbeat")
 	call.Release()
 	advance(call.Duration)
@@ -1324,7 +1358,7 @@ func TestHubChangedAt(t *testing.T) {
 		assert.True(t, changed.ChangedAt.Equal(gone.ChangedAt))
 		break
 	}
-	require.Equal(t, http.StatusNoContent, postEvent(t, hubURL, heartbeat("c3"), hubSecret, clock.Now()))
+	require.Equal(t, http.StatusNoContent, postEvent(t, hubURL, heartbeat("c3"), ownKey, clock.Now()))
 	assert.True(t, instances(t, hubURL)[0].ChangedAt.Equal(gone.ChangedAt), "heard of while unreachable")
 }
 
@@ -1338,15 +1372,15 @@ func TestHubRefusesAReplayAfterARestart(t *testing.T) {
 		"instance": map[string]any{"id": "dev-1:3284", "server_id": "s1", "url": "http://127.0.0.1:1", "agent_type": "claude"},
 	}
 	signedAt := time.Now()
-	require.Equal(t, http.StatusNoContent, postEvent(t, first, event, hubSecret, signedAt))
+	require.Equal(t, http.StatusNoContent, postEvent(t, first, event, ownKey, signedAt))
 	require.Equal(t, http.StatusNoContent, request(t, http.MethodDelete, first+"/api/instances/dev-1:3284", hubToken, nil, nil))
 	killHub(t, first)
 
 	again := startHubWith(t, hub.Config{StatePath: statePath}, false).URL
-	require.Equal(t, http.StatusNoContent, postEvent(t, again, event, hubSecret, signedAt))
+	require.Equal(t, http.StatusNoContent, postEvent(t, again, event, ownKey, signedAt))
 	assert.Empty(t, instances(t, again), "the copy is refused")
 	event["id"] = "r2"
-	require.Equal(t, http.StatusNoContent, postEvent(t, again, event, hubSecret, time.Now()))
+	require.Equal(t, http.StatusNoContent, postEvent(t, again, event, ownKey, time.Now()))
 	assert.Len(t, instances(t, again), 1, "a new event counts")
 }
 
@@ -1361,7 +1395,7 @@ func TestHubForgetStopped(t *testing.T) {
 			"id": fmt.Sprintf("e%d", n), "type": typ, "created_at": time.Now(),
 			"instance": map[string]any{"id": id, "server_id": "s-" + id, "url": "http://127.0.0.1:1", "agent_type": "claude"},
 		}
-		require.Equal(t, http.StatusNoContent, postEvent(t, hubSrv.URL, event, hubSecret, time.Now()))
+		require.Equal(t, http.StatusNoContent, postEvent(t, hubSrv.URL, event, ownKey, time.Now()))
 	}
 	for _, id := range []string{"dev:1", "dev:2", "dev:3"} {
 		post(id, "instance.started")

@@ -38,7 +38,7 @@ func TestSameRun(t *testing.T) {
 // and nothing would follow it again.
 func TestAddedInstanceKeepsItsURL(t *testing.T) {
 	var logs bytes.Buffer
-	h, err := New(Config{Token: "t", Secret: "s", Logger: slog.New(slog.NewTextHandler(&logs, nil))})
+	h, err := New(Config{Token: "t", Logger: slog.New(slog.NewTextHandler(&logs, nil))})
 	require.NoError(t, err)
 	_, _ = h.store.update("dev:1", true, func(i *Instance) {
 		i.URL = "http://dev:1"
@@ -79,7 +79,7 @@ func TestAddedInstanceKeepsItsURL(t *testing.T) {
 // An instance that moves leaves behind the token given for its old URL;
 // the hub's --instance-token still applies.
 func TestMovedInstanceLeavesItsToken(t *testing.T) {
-	h, err := New(Config{Token: "t", Secret: "s", InstanceToken: "everyone's"})
+	h, err := New(Config{Token: "t", InstanceToken: "everyone's"})
 	require.NoError(t, err)
 	_, _ = h.store.update("dev:1", true, func(i *Instance) {
 		i.URL = "http://dev:1"
@@ -100,7 +100,7 @@ func TestMovedInstanceLeavesItsToken(t *testing.T) {
 // answer, rather than waiting for the system's TCP timeout, but sets no
 // limit on a response's body: the summary streams stay open.
 func TestDefaultClientTimeouts(t *testing.T) {
-	h, err := New(Config{Token: "t", Secret: "s"})
+	h, err := New(Config{Token: "t"})
 	require.NoError(t, err)
 	assert.Zero(t, h.client.Timeout, "the summary streams stay open")
 	transport, ok := h.client.Transport.(*http.Transport)
@@ -118,7 +118,7 @@ func TestDefaultClientTimeouts(t *testing.T) {
 func TestBadSignaturesLogOnceAMinute(t *testing.T) {
 	var logs bytes.Buffer
 	clock := quartz.NewMock(t)
-	h, err := New(Config{Token: "t", Secret: "s", Clock: clock, Logger: slog.New(slog.NewTextHandler(&logs, nil))})
+	h, err := New(Config{Token: "t", Clock: clock, Logger: slog.New(slog.NewTextHandler(&logs, nil))})
 	require.NoError(t, err)
 	post := func() {
 		req := httptest.NewRequest(http.MethodPost, "/hooks", strings.NewReader("{}"))
@@ -136,13 +136,13 @@ func TestBadSignaturesLogOnceAMinute(t *testing.T) {
 	assert.Contains(t, logs.String(), "refused_since_last_logged=4")
 }
 
-// A sender that trickles in the body of a request the hub's secret signs
+// A sender that trickles in the body of a request a machine signs
 // is cut off: it can't hold the connection and its handler. One that sends
 // its body at once is answered as before.
 func TestSignedBodyReadTimeout(t *testing.T) {
 	defer func(d time.Duration) { bodyReadTimeout = d }(bodyReadTimeout)
 	bodyReadTimeout = 200 * time.Millisecond
-	h, err := New(Config{Token: "t", Secret: "s"})
+	h, err := New(Config{Token: "t"})
 	require.NoError(t, err)
 	srv := httptest.NewServer(h.Handler())
 	defer srv.Close()
@@ -163,13 +163,14 @@ func TestSignedBodyReadTimeout(t *testing.T) {
 
 	// The provider sync, sent at once, after longer than the deadline on
 	// the same connection: the deadline went with the body.
-	body := []byte(`{"nonce":"n-1"}`)
+	key := enrolled(t, h.machines, "dev-a")
+	body := []byte(`{"nonce":"n-1","machine":"dev-a"}`)
 	sync := func() int {
 		req, err := http.NewRequest(http.MethodPost, srv.URL+provider.SyncPath, bytes.NewReader(body))
 		require.NoError(t, err)
 		timestamp := strconv.FormatInt(time.Now().Unix(), 10)
 		req.Header.Set(instanceapi.HeaderTimestamp, timestamp)
-		req.Header.Set(instanceapi.HeaderSignature, instanceapi.Sign("s", timestamp, body))
+		req.Header.Set(instanceapi.HeaderSignature, instanceapi.Sign(key, timestamp, body))
 		resp, err := srv.Client().Do(req)
 		require.NoError(t, err)
 		_, _ = io.Copy(io.Discard, resp.Body)
@@ -204,7 +205,7 @@ func TestMoveNeedsADeadURL(t *testing.T) {
 		{name: "stopped as an event said", connection: instanceapi.ConnectionStopped, connecting: true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			h, err := New(Config{Token: "t", Secret: "s"})
+			h, err := New(Config{Token: "t"})
 			require.NoError(t, err)
 			_, _ = h.store.update("dev:1", true, func(i *Instance) {
 				i.URL = "http://dev:1"
@@ -234,11 +235,11 @@ func TestMoveNeedsADeadURL(t *testing.T) {
 // The launcher of a machine before 7.0 still sends its host.* events: the
 // hub takes them, so it doesn't send them again, and adds no instance.
 func TestOldLauncherEvents(t *testing.T) {
-	h, err := New(Config{Token: "t", Secret: "s"})
+	h, err := New(Config{Token: "t"})
 	require.NoError(t, err)
 	body := []byte(`{"id": "h-1", "type": "host.heartbeat", "instance": {"id": "host~box", "hostname": "box"}, "data": {"hostname": "box"}}`)
 	req := httptest.NewRequest(http.MethodPost, "/hooks", bytes.NewReader(body))
-	instanceapi.SignRequest(req, "s", body)
+	instanceapi.SignRequest(req, enrolled(t, h.machines, "box"), body)
 	rec := httptest.NewRecorder()
 	h.Handler().ServeHTTP(rec, req)
 	assert.Equal(t, http.StatusNoContent, rec.Code, rec.Body)
