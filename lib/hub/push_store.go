@@ -181,12 +181,38 @@ func (s *pushStore) dropExpiredLocked(now time.Time) {
 	}
 }
 
-// list is the devices whose session holds at now; it forgets the others.
+// list is the devices whose session holds at now.
 func (s *pushStore) list(now time.Time) []pushSubscription {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.dropExpiredLocked(now)
-	return slices.Clone(s.subs)
+	return slices.DeleteFunc(slices.Clone(s.subs), func(sub pushSubscription) bool { return sub.expired(now) })
+}
+
+// takeEnded forgets the devices whose session ended by now, and returns
+// those to tell: one in its quiet hours waits for their end, and one
+// whose session ended more than maxEndedAge ago just goes.
+func (s *pushStore) takeEnded(now time.Time) []pushSubscription {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := len(s.subs)
+	var ended []pushSubscription
+	s.subs = slices.DeleteFunc(s.subs, func(sub pushSubscription) bool {
+		if !sub.expired(now) {
+			return false
+		}
+		if now.Sub(sub.ExpiresAt) > maxEndedAge {
+			return true
+		}
+		if sub.QuietHours.quiet(now) {
+			return false
+		}
+		ended = append(ended, sub)
+		return true
+	})
+	if len(s.subs) != n {
+		s.changedLocked()
+	}
+	return ended
 }
 
 // any says whether the hub pushes to any device.

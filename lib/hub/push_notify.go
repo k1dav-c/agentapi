@@ -12,14 +12,20 @@ import (
 )
 
 // The notifiers: what needs you and the finished tasks, from the store's
-// changes (notifyPush), and the issues' work, from the dispatch's
-// (notifyIssues).
+// changes (notifyPush), the issues' work, from the dispatch's
+// (notifyIssues), and the devices signed out (notifyEnded).
 
 // pushDelay is how long a change of an agent waits before the hub pushes
 // it, and is pushed only if it still holds: an approval answered at once,
 // or a finished task someone was looking at (the chat marks it read), is
 // none.
 const pushDelay = 5 * time.Second
+
+// remindAfter are how long after the push of a request (a question, an
+// approval, a plan) the hub pushes it again, while it still waits: the
+// agent does nothing until it is answered, and the first is easily missed.
+// Twice, then it stops. A login or a usage limit isn't pushed again.
+var remindAfter = []time.Duration{15 * time.Minute, time.Hour}
 
 // maxPushText is the most characters of a notification's text.
 const maxPushText = 200
@@ -123,7 +129,52 @@ func (h *Hub) pushLater(ctx context.Context, id string, kind pushKind, seen push
 			return
 		}
 		h.push.goSendAll(ctx, payload, &i)
+		if kind == pushNeedsYou && i.Summary.Attention == instanceapi.AttentionRequest {
+			for _, after := range remindAfter {
+				h.clock.AfterFunc(after, func() { h.remind(ctx, id, seen) }, "hub", "remind")
+			}
+		}
 	}, "hub", "push")
+}
+
+// remind pushes the request of the instance id again, if it still waits
+// for the one in seen.
+func (h *Hub) remind(ctx context.Context, id string, seen pushSeen) {
+	if ctx.Err() != nil {
+		return
+	}
+	i, ok := h.store.get(id)
+	if !ok {
+		return
+	}
+	payload, ok := pushFor(i, pushNeedsYou, seen)
+	if !ok {
+		return
+	}
+	payload.Title = clip(displayName(i)+" is still waiting for you", maxPushText)
+	h.push.goSendAll(ctx, payload, &i)
+}
+
+// displayName is the instance's name, or its ID without one.
+func displayName(i Instance) string {
+	if i.Name == "" {
+		return i.ID
+	}
+	return i.Name
+}
+
+// notifyEnded tells the devices whose session ended, until ctx ends.
+func (h *Hub) notifyEnded(ctx context.Context) {
+	ticker := h.clock.NewTicker(endedInterval, "hub", "push-ended")
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			h.push.sendEnded(ctx, h.clock.Now())
+		}
+	}
 }
 
 // pushFor is the notification of kind for i, if i still stands where the
@@ -134,10 +185,7 @@ func pushFor(i Instance, kind pushKind, seen pushSeen) (pushPayload, bool) {
 	if !ok {
 		return pushPayload{}, false
 	}
-	name := i.Name
-	if name == "" {
-		name = i.ID
-	}
+	name := displayName(i)
 	payload := pushPayload{Kind: kind, ID: i.ID, Tag: "agentapi-hub-" + i.ID}
 	switch kind {
 	case pushNeedsYou:
@@ -155,7 +203,7 @@ func pushFor(i Instance, kind pushKind, seen pushSeen) (pushPayload, bool) {
 		if payload.Body == "" && i.Summary.Task != nil {
 			payload.Body = i.Summary.Task.Prompt
 		}
-	case pushTest, pushIssue:
+	case pushTest, pushIssue, pushSignedOut:
 		return pushPayload{}, false
 	}
 	payload.Body = clip(strings.Join(strings.Fields(payload.Body), " "), maxPushText)

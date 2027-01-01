@@ -49,6 +49,7 @@ func (h *Hub) parts() []part {
 		{name: "logins", mount: h.logins.Mount},
 		{name: "machines", mount: h.mountMachines, close: h.machines.Close},
 		{name: "push", run: h.notifyPush, mount: h.mountPush, close: h.push.devices.close},
+		{name: "push sessions", run: h.notifyEnded},
 	}
 	if h.backups != nil {
 		parts = append(parts, part{name: "backups", run: h.backups.Run})

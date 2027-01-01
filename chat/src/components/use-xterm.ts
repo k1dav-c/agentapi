@@ -4,6 +4,7 @@ import {useEffect, useRef, useState, type RefObject} from "react";
 import type {ITerminalOptions, Terminal} from "@xterm/xterm";
 import {OrderedInput} from "@/lib/shell";
 import {withModifier, type StickyModifier} from "@/lib/terminal-keys";
+import {loadPart} from "@/lib/load-part";
 import {useStableCallback} from "@/lib/use-stable-callback";
 import {TERMINAL_OPTIONS, prepareTerminalInput, useTerminalKeyboard} from "./terminal-chrome";
 import {latestLink, linkProvider} from "./terminal-links";
@@ -55,7 +56,7 @@ export function useXterm({
     let disconnect: (() => void) | undefined;
     let linkTimer = 0;
     setLink(null);
-    void import("@xterm/xterm").then(({Terminal}) => {
+    void loadPart(() => import("@xterm/xterm")).then(({Terminal}) => {
       if (disposed) return;
       term = new Terminal({...TERMINAL_OPTIONS, ...optionsFor(container)});
       term.open(container);
@@ -82,7 +83,7 @@ export function useXterm({
       termRef.current = term;
       inputRef.current = input;
       disconnect = connectTo(term, container);
-    });
+    }, reportError);
     return () => {
       disposed = true;
       window.clearTimeout(linkTimer);

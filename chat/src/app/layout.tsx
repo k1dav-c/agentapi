@@ -4,6 +4,7 @@ import "./globals.css";
 import "./hljs-theme.css";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { StalePageNotice } from "@/components/lazy-part";
 import { ThemeProvider } from "@/components/theme-provider";
 import { ViewportGuard } from "@/components/viewport-guard";
 
@@ -53,6 +54,7 @@ export default function RootLayout({
             {children}
           </TooltipProvider>
           <Toaster richColors closeButton />
+          <StalePageNotice />
           <ViewportGuard />
         </ThemeProvider>
       </body>

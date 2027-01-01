@@ -993,7 +993,8 @@ a few seconds after you switch away it closes its event stream and terminal, and
 it picks up what changed meanwhile ([Connection and caching](chat-ui.md#connection-and-caching)).
 The list's states, badges and alerts come from the hub's own stream, so they keep following every
 agent. When the hub restarts on another release while the page is open, a note offers to reload the
-page (**Reload**); until you do, each chat kept from before loads the new release the next time you
+page (**Reload**). A page that then needs a part it hasn't loaded yet, which the new release no longer
+has, reloads by itself, or asks first when that would lose something you typed. Until it reloads, each chat kept from before loads the new release the next time you
 open it, and the one you are looking at stays as it is, draft and all, until you switch away and
 back.
 
@@ -1510,7 +1511,8 @@ page at `http://<address>:3290` can't subscribe. Then, on each device:
 
 The hub pushes an agent 5 seconds after it starts needing you, and only if it still waits then: an
 approval answered at once, or a muted agent, sends nothing. The same request seen again after a
-reconnect isn't pushed again. A finished task is pushed only while it is unread, so one you watched finish
+reconnect isn't pushed again. A question, an approval or a plan that still waits is pushed again 15
+minutes and an hour after the first, in place of the one before. A finished task is pushed only while it is unread, so one you watched finish
 isn't. While the hub's page is open and in front, its own alerts tell you instead; Safari shows
 the push anyway.
 
@@ -1534,7 +1536,8 @@ brings it back. A device also stops when its sign-in ends: **Sign out of this br
 bottom of the settings, has the hub stop pushing to this one as it signs out, and the hub forgets a
 device whose session (30 days from signing in) ran out or ended with
 [**Sign out everywhere…**](#sign-out-everywhere), or that subscribed under another hub token.
-Signing in again and opening the hub renews it.
+When the session runs out, the device gets one last push that says so, after its quiet hours if it is
+in them. Signing in again and opening the hub renews it.
 
 ![Hub settings at its Push tab: this device getting finished tasks, following the pinned agents and Client work, with quiet hours](screenshots/hub-settings-push.png)
 

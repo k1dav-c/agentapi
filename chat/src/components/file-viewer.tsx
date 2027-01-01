@@ -4,8 +4,10 @@ import {useEffect, useMemo, useRef, useState, type ReactNode} from "react";
 import dynamic from "next/dynamic";
 import {FileViewerContext, type FileViewer, type FileViewerRequest} from "./file-viewer-context";
 import {ReviewNotesProvider} from "./review-notes";
+import {dialogPart} from "./lazy-part";
 import {useChatSelector} from "./chat-provider";
 import {previewKind} from "@/lib/file-preview";
+import {loadPart} from "@/lib/load-part";
 import {track, type InsightsProps} from "@/lib/insights";
 
 // openedAs is how a file opened shows, for the insights: its changes, or
@@ -20,8 +22,8 @@ export function openedAs(path: string, changes: boolean): InsightsProps<"file.op
 // The dialog loads after the page (it isn't needed for the first paint),
 // like the Explorer, and is fetched in the background soon after so the
 // first file opens without waiting for it.
-const loadDialog = () => import("./file-viewer-dialog").then((module) => module.FileViewerDialog);
-const FileViewerDialog = dynamic(loadDialog, {ssr: false});
+const loadDialog = () => loadPart(() => import("./file-viewer-dialog").then((module) => module.FileViewerDialog));
+const FileViewerDialog = dynamic(dialogPart(loadDialog, (props) => props.open), {ssr: false});
 
 // Lets anything in the chat open a file the agent works on: its contents
 // and its changes (useFileViewer().open), and holds the notes the user

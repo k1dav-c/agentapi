@@ -7,6 +7,7 @@
 // Markdown. Blocks rendered after it loaded are highlighted at once.
 
 import {useEffect, useMemo, useSyncExternalStore, type ReactNode, type RefObject} from "react";
+import {loadPart} from "../load-part";
 
 type Highlighter = typeof import("./code-block-highlight");
 
@@ -17,7 +18,7 @@ const listeners = new Set<() => void>();
 // loadCodeHighlighter loads the highlighter once; a failed load (a
 // dropped connection) is tried again by the next block that asks.
 export function loadCodeHighlighter(): Promise<Highlighter> {
-  loading ??= import("./code-block-highlight").then(
+  loading ??= loadPart(() => import("./code-block-highlight")).then(
     (module) => {
       highlighter = module;
       listeners.forEach((listener) => listener());

@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+### Features
+
+- The hub reminds you of a question, an approval or a plan that nobody answered: it pushes it again 15
+  minutes and an hour after the first push.
+- A device whose sign-in to the hub ran out gets one last push that says so. Its pushes used to stop
+  without a word.
+
+### Bug fixes
+
+- A page left open while its server was updated works again when it needs a part it hasn't loaded: it
+  reloads by itself, once, or asks first when that would lose something you typed. Opening **Tasks** in
+  such a page used to stop it with "Application error", and **Hub settings** did nothing.
+- A part of the page that can't load says so in its place, with **Reload**, instead of stopping the page.
+
 ## v6.11.0
 
 ### Features
