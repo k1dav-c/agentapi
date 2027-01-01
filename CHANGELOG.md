@@ -15,6 +15,8 @@
 
 ### Bug fixes
 
+- The hub's logo, **×** and `Esc` always leave the open agent. They did nothing in a tab that had opened
+  about 50 agents, more than the browser keeps to go back to, or when the chat had added pages of its own.
 - The hub's filter chips scroll with a mouse: the wheel moves the row, and an arrow shows at each end that
   has more. Chips past the edge of the list could only be reached with a touchpad, a finger or the keyboard.
 - The Tasks page reads thousands of tasks quickly again: looking for the ones done again compared each task with

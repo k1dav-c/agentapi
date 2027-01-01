@@ -29,7 +29,7 @@ export interface HubRoute {
 type HubEntry = {hub: HubPage} | ({hub: "agent"; depth: number} & Partial<Record<HubPage, true>>);
 
 export interface RouteWindow {
-  history: Pick<History, "state" | "pushState" | "replaceState" | "go" | "back">;
+  history: Pick<History, "state" | "pushState" | "replaceState" | "go">;
   location: Pick<Location, "hash" | "pathname" | "search">;
 }
 
@@ -77,7 +77,10 @@ export interface HubRouter {
   popped: () => void;
 }
 
-export function createHubRouter(win: RouteWindow): HubRouter {
+// How long a go may take before the router stops waiting for it, in ms.
+const goWait = 300;
+
+export function createHubRouter(win: RouteWindow, wait = goWait): HubRouter {
   const read = () => routeOf(win.history.state, win.location.hash);
   let route = read();
   const listeners = new Set<() => void>();
@@ -92,14 +95,34 @@ export function createHubRouter(win: RouteWindow): HubRouter {
     win.history.pushState(entry, "", url);
     update();
   };
-  // closing: a go past the agents is on its way to the page below them;
-  // then is what to do there.
-  let closing = false;
-  let then: (() => void) | undefined;
-  const pastAgents = (depth: number, next?: () => void) => {
-    closing = true;
-    then = next;
-    win.history.go(-depth);
+  // leaving: a go past the agents (and the page below them, for home) is on
+  // its way to the page to; then is what to do there.
+  let leaving: {to: HubPage | undefined; then?: () => void; timer: ReturnType<typeof setTimeout>} | undefined;
+  const leave = (steps: number, to: HubPage | undefined, then?: () => void) => {
+    clearTimeout(leaving?.timer);
+    // The browser says nothing of a go it doesn't make: past the start of
+    // the history, which keeps only the last 50 pages or so, or within a
+    // chat's frame, whose pages count among them.
+    leaving = {to, then, timer: setTimeout(arrive, wait)};
+    win.history.go(-steps);
+  };
+  // arrive ends a go where it was meant to: the page the browser is on
+  // becomes it, if it is another.
+  const arrive = () => {
+    if (!leaving) return;
+    const {to, then, timer} = leaving;
+    leaving = undefined;
+    clearTimeout(timer);
+    const {state} = win.history;
+    if (agentDepth(state) > 0 || routeOf(state, "").page !== to) {
+      win.history.replaceState(to ? ({hub: to} satisfies HubEntry) : null, "", here());
+    } else if (win.location.hash) {
+      // A page opened at an agent's address has it in the page the go
+      // lands on: the list replaces it.
+      win.history.replaceState(state, "", here());
+    }
+    update();
+    then?.();
   };
   // showPage shows page with no agent open: in the place of the other.
   const showPage = (page: HubPage) => {
@@ -119,7 +142,7 @@ export function createHubRouter(win: RouteWindow): HubRouter {
     } else if (!route.agent) {
       return;
     } else if (depth > 0) {
-      pastAgents(depth);
+      leave(depth, route.page);
     } else {
       // Opened at the agent's address (a bookmark, a reload of an older
       // hub's page): the list replaces it.
@@ -132,14 +155,14 @@ export function createHubRouter(win: RouteWindow): HubRouter {
     if (!route.agent) return showPage(page);
     if (route.page === page) return select(undefined);
     const depth = agentDepth(win.history.state);
-    if (depth > 0) return pastAgents(depth, () => showPage(page));
+    if (depth > 0) return leave(depth, route.page, () => showPage(page));
     win.history.replaceState(null, "", here());
     update();
     showPage(page);
   };
 
   const closePage = () => {
-    if (route.page && !route.agent) win.history.back();
+    if (route.page && !route.agent) leave(1, undefined);
   };
 
   const home = () => {
@@ -152,7 +175,7 @@ export function createHubRouter(win: RouteWindow): HubRouter {
     }
     // The page open, shown or below the agents, is one more.
     const steps = depth + (route.page ? 1 : 0);
-    if (steps > 0) pastAgents(steps);
+    if (steps > 0) leave(steps, undefined);
   };
 
   return {
@@ -166,16 +189,8 @@ export function createHubRouter(win: RouteWindow): HubRouter {
     closePage,
     home,
     popped: () => {
-      if (closing) {
-        closing = false;
-        // A page opened at an agent's address has it in the page the close
-        // lands on: the list replaces it.
-        if (win.location.hash) win.history.replaceState(win.history.state, "", here());
-      }
-      update();
-      const next = then;
-      then = undefined;
-      next?.();
+      if (leaving) arrive();
+      else update();
     },
   };
 }
