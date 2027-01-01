@@ -139,7 +139,7 @@ export function FavoritesSettings({
             )}
           </h3>
           <p className="text-sm text-muted-foreground">
-            Prompts you send often. In the chat of an agent you open here, <Star className="inline size-3.5 -translate-y-px" aria-label="Favorites" /> inserts one in the message.
+            Prompts you send often: <Star className="inline size-3.5 -translate-y-px" aria-label="Favorites" /> in a chat inserts one.
           </p>
         </div>
         {shown.length > 0 && (
@@ -172,7 +172,7 @@ export function FavoritesSettings({
         <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed px-6 py-8 text-center">
           <Star className="size-6 text-muted-foreground" aria-hidden="true" />
           <p className="text-sm font-medium">No favorites yet</p>
-          <p className="max-w-sm text-sm text-muted-foreground">They are kept on the hub, so your phone and desktop have the same ones.</p>
+          <p className="max-w-sm text-sm text-muted-foreground">Add a prompt you send often.</p>
           <Button type="button" size="sm" className="mt-2 h-9" onClick={() => setEditing({id: newFavoriteID(), isNew: true})}>
             <Plus /> Add a favorite
           </Button>

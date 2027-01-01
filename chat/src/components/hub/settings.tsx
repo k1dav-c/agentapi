@@ -143,7 +143,7 @@ export function HubSettings({
           <div className="shrink-0 space-y-4 px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-3 sm:px-6 sm:pt-6">
             <DialogHeader className="text-left">
               <DialogTitle>Hub settings</DialogTitle>
-              <DialogDescription className="max-sm:sr-only">Kept on the hub: every browser signed in to it has the same.</DialogDescription>
+              <DialogDescription className="max-sm:sr-only">The same in every browser signed in to this hub.</DialogDescription>
             </DialogHeader>
             <TabsPrimitive.List aria-label="Settings" className="relative flex gap-1 rounded-xl bg-muted p-1">
               {sections.map(({id, label, icon}) => (

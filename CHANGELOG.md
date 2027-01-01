@@ -42,6 +42,7 @@
 - An image's preview zooms, in the chat's window and in the file viewer: with its buttons, a double click or
   tap, a pinch, and Ctrl/⌘ with the wheel. Drag it to move around. See
   [the preview](docs/chat-ui.md#image-zoom).
+- The texts in Hub settings are shorter.
 
 ### Bug fixes
 

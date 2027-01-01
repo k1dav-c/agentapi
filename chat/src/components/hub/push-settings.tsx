@@ -106,7 +106,7 @@ export function PushSettingsView({
           Push
         </h3>
         <p className="text-sm text-muted-foreground">
-          The devices the hub pushes to, even with the page closed, and what each gets. A device stops getting pushes when its sign-in ends.
+          What each device gets, even with the page closed, until its sign-in ends.
         </p>
       </div>
       {error && (

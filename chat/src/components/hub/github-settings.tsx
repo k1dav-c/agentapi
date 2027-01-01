@@ -67,7 +67,7 @@ export function GitHubSettingsView({
             GitHub
             {status.state === "ready" && <ConnectionPill connected={!!app} />}
           </h3>
-          <p className="text-sm text-muted-foreground">The hub&apos;s own GitHub App lists your repositories&apos; issues, opens new ones and comments on them.</p>
+          <p className="text-sm text-muted-foreground">Lists, opens and comments on your repositories&apos; issues.</p>
         </div>
         {status.state !== "loading" && (
           <Button
@@ -98,13 +98,13 @@ export function GitHubSettingsView({
             <ActionRow
               icon={<RotateCcw />}
               title="Connect a new app"
-              body="For another account or organization, or a fresh key. This app keeps working until GitHub hands the new one back."
+              body="For another account or a fresh key. This app works until the new one is ready."
             >
               <Button type="button" variant="outline" size="sm" className="h-9" onClick={() => setAsking("reconnect")}>
                 Reconnect…
               </Button>
             </ActionRow>
-            <ActionRow icon={<Unplug />} title="Disconnect" body="The hub forgets the app. It stays on GitHub until you delete it there." danger>
+            <ActionRow icon={<Unplug />} title="Disconnect" body="The hub forgets the app; delete it on GitHub yourself." danger>
               <Button
                 type="button"
                 variant="outline"

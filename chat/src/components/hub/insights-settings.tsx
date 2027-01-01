@@ -73,13 +73,13 @@ export function InsightsSettingsView({
           Insights
         </h3>
         <p className="text-sm text-muted-foreground">
-          Which features of the chat and this page get used, and where they get stuck, for the Usage page&apos;s Insights card.
+          Which features get used and where they get stuck, for the Usage page.
         </p>
       </div>
       <label className="flex items-center justify-between gap-4 rounded-xl border p-3">
         <span className="min-w-0">
           <span className="block text-sm font-medium">Keep insights</span>
-          <span className="block text-xs text-muted-foreground">Off, the hub and its instances drop them, and pages stop sending.</span>
+          <span className="block text-xs text-muted-foreground">Off, nothing new is counted.</span>
         </span>
         <Switch label="Keep insights" on={on} disabled={busy || enabled === undefined} onChange={onChange} />
       </label>
@@ -91,7 +91,7 @@ export function InsightsSettingsView({
       <dl className="space-y-2 text-sm">
         <div>
           <dt className="font-medium">What it keeps</dt>
-          <dd className="text-muted-foreground">Counts of the features used and of the friction met (errors, limit stops, failed turns, restarts), by day, device (phone or desktop) and frame.</dd>
+          <dd className="text-muted-foreground">Daily counts of features used and of errors, limit stops, failed turns and restarts, by phone or desktop and by frame.</dd>
         </div>
         <div>
           <dt className="font-medium">What it never keeps</dt>
@@ -101,7 +101,7 @@ export function InsightsSettingsView({
         </div>
         <div>
           <dt className="font-medium">Where</dt>
-          <dd className="text-muted-foreground">On this hub only, for 90 days. Nothing is sent anywhere else, unless you turn on reporting to your organization (the Organization tab).</dd>
+          <dd className="text-muted-foreground">On this hub only, for 90 days. Counts go to your organization only if you turn that on (Organization tab).</dd>
         </div>
       </dl>
     </section>
