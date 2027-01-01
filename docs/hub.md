@@ -509,7 +509,8 @@ contributions: a column per week, Sunday on top, today in the last column, a mon
 week it starts in. Each day's square is shaded by **Work time**, **Tokens** or **Spend**, whichever
 you pick above it (the browser remembers it): five shades, none for a day without any, then
 four that each take a quarter of the days with any, so one busy day doesn't wash out the rest. Hover a square, or
-focus the grid and move with the arrow keys, for that day's three figures. The days are those of
+focus the grid and move with the arrow keys, for that day's three figures. Below it are the month with
+the most work and the longest run of days with any. The days are those of
 your browser's time zone; the page reads them again when the hub says the activity changed, at most
 once a minute.
 
@@ -538,20 +539,29 @@ breakdown by UTC day, from before 6.2, counts where the history has less.
 
 #### Year in review
 
-![The year in review: 883 hours of work with a bar per month, a 12-day streak, December and Thursdays, $1,985 and 2.5B tokens, each agent's share, the top projects, and the year's heatmap](screenshots/hub-wrapped.png)
+![A page of the story: 12 days in a row, October 5 to 16, as twelve stepping stones up a hill](screenshots/hub-wrapped-story.png)
 
-**Your <year>** on the Work card opens the year as one card to share: a dark
-portrait card of colored blocks for every agent and machine the hub watches. It has the year's
-work hours with a bar per month, the longest streak of days with work, the best month and
-weekday, the spend with its tokens, each agent's share of the work, the top three projects, a power level that grows with
-the work hours (from Seedling to Forest Maker), and the year's days as a heatmap. **Download PNG**
-saves it as `tendyard-wrapped-<year>.png`, at twice its size; **Copy image** puts it on the
-clipboard where the browser allows. The card opens on this year, and in January on the year that
-just ended; a switch shows the year before when it has any work.
+**Your <year>** on the Work card tells the year as a story, a page at a time: the hours of work, the
+fullest month, the longest streak with a stone for each day (30 at most), the agents by their share of
+the work, and the projects that took the most. A page the year has nothing to say on, such as the
+agents' when only one worked, is left out. Turn the pages with the buttons, the arrow keys, a swipe,
+or a click on the left or the right of a page; **Skip** goes to the last. The button shows in December and
+January; the rest of the year it is in the card's **⋯** menu.
 
-The card counts what the hub kept: a hub that kept its activity from later than January 1 says
-**Since** that day, and the agents and projects, which the hub records apart, say since when when
-that started later. A hub without work in the year says so instead of a card of zeros.
+![The last page, the card to share: 883 hours, the year as twelve beds with more growing in the busier months, each agent's share, December, a 12-day streak, the top projects, $1,985 and 2.5B tokens](screenshots/hub-wrapped.png)
+
+The last page is a card to share, light or dark as the page is. It draws the year as a yard of twelve
+beds: the more the agents worked in a month, against the busiest, the more grows in it, from a sprout to
+an orchard, and a month the hub doesn't count is faded. With it come each agent's share, the fullest
+month, the longest streak, the top three projects, the spend with its tokens, and a title that grows
+with the hours (from Seedling to Forest Maker). **Download PNG** saves it as
+`tendyard-wrapped-<year>.png`, at twice its size; **Copy image** puts it on the clipboard where the
+browser allows. It opens on this year, and in January on the year that just ended; a switch shows
+the year before when it has any work.
+
+The year has what the hub kept: one counted from later than January 1 says **since** that day, and the
+agents and projects, which the hub records apart, say since when when that started later. A hub
+without work in the year shows the empty yard and says so.
 
 ### Trends
 
