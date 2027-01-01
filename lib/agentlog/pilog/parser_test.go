@@ -141,7 +141,7 @@ func TestSessionsDir(t *testing.T) {
 	require.NoError(t, err)
 	dir := func(flag string) string {
 		t.Helper()
-		got, err := SessionsDir(cwd, flag)
+		got, err := SessionsDir("", cwd, flag)
 		require.NoError(t, err)
 		return got
 	}

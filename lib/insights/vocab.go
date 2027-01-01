@@ -216,6 +216,9 @@ var byName = func() map[string]*Def {
 	return m
 }()
 
+// Known reports whether name is in the vocabulary.
+func Known(name string) bool { return byName[name] != nil }
+
 // EventName is an event's name, which the schemas list as an enum.
 type EventName string
 

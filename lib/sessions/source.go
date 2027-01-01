@@ -362,7 +362,7 @@ func piFiles(s *Store) ([]string, error) {
 	var files []string
 	var dirs []string
 	for _, path := range s.dir.Paths() {
-		dir, err := pilog.SessionsDirIn(s.config.Home, path, s.config.PiSessionDir)
+		dir, err := pilog.SessionsDir(s.config.Home, path, s.config.PiSessionDir)
 		if err != nil {
 			return nil, err
 		}
@@ -383,7 +383,7 @@ func piFiles(s *Store) ([]string, error) {
 func piRoots(s *Store) []string {
 	var dirs []string
 	for _, path := range s.dir.Paths() {
-		if dir, err := pilog.SessionsDirIn(s.config.Home, path, s.config.PiSessionDir); err == nil && !slices.Contains(dirs, dir) {
+		if dir, err := pilog.SessionsDir(s.config.Home, path, s.config.PiSessionDir); err == nil && !slices.Contains(dirs, dir) {
 			dirs = append(dirs, dir)
 		}
 	}

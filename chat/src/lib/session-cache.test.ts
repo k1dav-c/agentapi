@@ -524,5 +524,6 @@ describe("recentWindow", () => {
         }
       }
     }
-  });
+    // A second on its own, over the default 5 s on a busy machine.
+  }, 30_000);
 });

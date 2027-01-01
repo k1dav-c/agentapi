@@ -33,18 +33,14 @@ func SessionDirName(cwd string) string {
 }
 
 // SessionsDir is the directory that holds the session files of a Pi
-// process in cwd that was started with --session-dir dir (empty without).
+// process in cwd that was started with --session-dir dir (empty without),
+// with the agent directory agentDir (empty: $PI_CODING_AGENT_DIR or
+// ~/.pi/agent).
 // Pi takes it from --session-dir, else $PI_CODING_AGENT_SESSION_DIR, else
 // the sessionDir setting (the project's .pi/settings.json over the agent
 // dir's settings.json), else it is <agent dir>/sessions/--<cwd>--. Only
 // the last holds one directory's sessions alone.
-func SessionsDir(cwd, dir string) (string, error) {
-	return SessionsDirIn("", cwd, dir)
-}
-
-// SessionsDirIn is SessionsDir with the agent directory agentDir in place
-// of $PI_CODING_AGENT_DIR or ~/.pi/agent; empty is that.
-func SessionsDirIn(agentDir, cwd, dir string) (string, error) {
+func SessionsDir(agentDir, cwd, dir string) (string, error) {
 	if dir != "" {
 		return normalizeDir(dir, cwd), nil
 	}
