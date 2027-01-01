@@ -11,7 +11,7 @@ import {prefersReducedMotion} from "@/lib/reduced-motion";
 import {useMediaQuery} from "@/lib/use-media-query";
 import {cn} from "@/lib/utils";
 import {Constellation} from "../brand";
-import {PageFrame} from "../page-frame";
+import {cardGrid, PageFrame} from "../page-frame";
 import {ReadError} from "../read-error";
 import {sectionClass} from "../styles";
 import {ClearJobsDialog} from "./clear-jobs-dialog";
@@ -402,7 +402,7 @@ export function IssuesView({
                         {reading ? (
                           <Skeleton rows={2} />
                         ) : (
-                          <ul className="space-y-2.5" aria-label={sectionTitle}>
+                          <ul className={cardGrid} aria-label={sectionTitle}>
                             {shown.map(renderCard)}
                           </ul>
                         )}

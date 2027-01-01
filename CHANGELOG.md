@@ -2,10 +2,23 @@
 
 ## Unreleased
 
+### Features
+
+- The hub's Tasks page stacks each agent's tasks, as a phone does notifications: the newest is on top, and
+  the ones before it are under it in a line such as **9 earlier · 1 failed**, which opens in place. What is
+  queued or running stays in sight. A search or a filter still shows every task. See
+  [Tasks](docs/hub.md#tasks).
+- Tasks starts with an overview: what runs, what waits for your review, and what today came to in tasks,
+  work time and cost, with the last 7 days.
+- The hub's pages use the whole width of the window, with their cards in two or three columns on a wide
+  screen. Before, they kept to one narrow column in the middle.
+
 ### Bug fixes
 
 - The hub's filter chips scroll with a mouse: the wheel moves the row, and an arrow shows at each end that
   has more. Chips past the edge of the list could only be reached with a touchpad, a finger or the keyboard.
+- The Tasks page reads thousands of tasks quickly again: looking for the ones done again compared each task with
+  every other.
 
 ## v6.13.0
 

@@ -1363,9 +1363,19 @@ work time, tokens and elapsed time, and deletes the branch:
 
 ### Tasks
 
-![The Tasks page: a card for each task the agents worked on, with its reply, agent, machine and review, and one card open beside the list with Show in chat](screenshots/hub-tasks.png)
+![The Tasks page: the overview of today, each agent's newest task with its earlier ones under it, one of them opened out, and a card open beside the list with Show in chat](screenshots/hub-tasks.png)
 
 **Tasks** in the row above the page (or `t`) has a card for each task your agents worked on, the latest first.
+An agent's tasks are stacked as a phone stacks notifications: its newest is on top, and a line under it says how
+many came before and what of them wants a look, such as **9 earlier · 2 to review · 1 failed**. Press it
+to open them in place. A task that is queued or running is never under another. A search or a chip
+lists every task it finds on its own.
+
+Above them, the overview counts the tasks that run now, those you [handed out](#follow-handed-out-tasks)
+and didn't accept or abandon yet (**To review**), and today's: done, failed (or stopped by a usage limit), work time
+and cost at list prices. Press **Running** or **To review** to list those tasks. The bars are how many
+tasks ended on each of the last 7 days; where there is no room for them, as on a phone, they are left out.
+
 A card stays after its agent, its session or its machine is gone. The search looks in what was
 asked, the reply, the agent, its session, directory and machine, and your note: every word must be
 there, in any order and any case, and two characters are enough for Chinese. The chips show only
@@ -2035,7 +2045,8 @@ with a key of its own or the shared secret.
 | `POST /api/org-report/look-up` | `{"link"}`: whose link it is, and yesterday's numbers as the `example`; turns nothing on. 400 for a link that isn't one, 502 when the collector refuses it or doesn't answer |
 | `PUT /api/org-report` | `{"link"}` reports there from today on |
 | `DELETE /api/org-report?erase=` | Stops reporting; with `erase=true` the collector erases what the hub reported first, and when that fails (502) the hub keeps reporting |
-| `GET /api/tasks?q=&status=&instance=&handed=&latest=&limit=&offset=` | The [task cards](#tasks), the latest started first: `{"enabled", "agents", "tasks", "has_more"}`, `agents` whether [agents may look them up](#agents-look-tasks-up). `q` has the words to find, every one of them (at most 200 characters), `status` is `running`, `completed`, `failed` or `limited`, `instance` an instance's ID, `handed=open` those [handed out](#follow-handed-out-tasks) and neither accepted nor abandoned, `latest=true` leaves out those a later round did again, `limit` 1 to 100 (50 by default). Each task has its `id`, `instance`, `instance_name`, `machine`, `agent`, `directory`, `session_id`, `session_name`, `message_id`, `status` (also `queued`, handed out and not started; `gone` when its instance no longer runs it, or doesn't have the queued one), `started_at`, `ended_at`, `prompt`, an `excerpt` of the reply, `errors`, `cost`, `review`, `handed_at`, `redo_of` and, for one done again, its `rounds`, each `{"id", "status", "gone", "started_at", "prompt", "review", "usd"}` |
+| `GET /api/tasks?q=&status=&instance=&handed=&latest=&stacked=&limit=&offset=` | The [task cards](#tasks), the latest started first: `{"enabled", "agents", "tasks", "has_more"}`, `agents` whether [agents may look them up](#agents-look-tasks-up). `q` has the words to find, every one of them (at most 200 characters), `status` is `running`, `completed`, `failed` or `limited`, `instance` an instance's ID, `handed=open` those [handed out](#follow-handed-out-tasks) and neither accepted nor abandoned, `latest=true` leaves out those a later round did again, `stacked=true` has each instance's newest card, and its others only while they are queued or running (without `q`, `status`, `instance` and `handed`), `limit` 1 to 100 (50 by default). Each task has its `id`, `instance`, `instance_name`, `machine`, `agent`, `directory`, `session_id`, `session_name`, `message_id`, `status` (also `queued`, handed out and not started; `gone` when its instance no longer runs it, or doesn't have the queued one), `started_at`, `ended_at`, `prompt`, an `excerpt` of the reply, `errors`, `cost`, `review`, `handed_at`, `redo_of` and, for one done again, its `rounds`, each `{"id", "status", "gone", "started_at", "prompt", "review", "usd"}`. With `stacked=true`, an instance's newest card has `earlier`, what is under it: `{"count", "failed", "to_review"}` |
+| `GET /api/tasks/overview?tz=` | Where the tasks stand: `running`, `to_review` (what `handed=open` lists) and `days`, the last 7 in the time zone `tz` (such as `Asia/Taipei`; UTC by default), each `{"date", "completed", "failed", "limited", "seconds", "usd"}` of the tasks that ended that day |
 | `POST /api/tasks` | `{"instance", "prompt", "redo_of"}` keeps a `queued` card for a task you are about to send the instance (`POST /i/{id}/message`, with the same text), `redo_of` the card it does again, if any. It sends nothing itself. 201 with the card; its `id` finds the task's card after it started too. 404 for an instance whose tasks the hub doesn't get, 409 while the cards are off |
 | `GET /api/tasks/{id}` | A card whole: as the list has it, with the `reply`, `reply_cut` when it was longer, and `events`, each `{"at", "action", "actor"}`. 404 for one the hub doesn't have |
 | `POST /api/tasks/{id}/review` | `{"verdict", "note"}`, `verdict` `accepted`, `redo` or `abandoned`, or `""` to take the review back; a note has at most 2,000 characters. Answers the card; 409 for a queued one |

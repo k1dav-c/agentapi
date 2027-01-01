@@ -5175,6 +5175,10 @@
             "description": "The agent's working directory.",
             "type": "string"
           },
+          "earlier": {
+            "$ref": "#/components/schemas/TaskEarlier",
+            "description": "The instance's cards under this one, its newest; only with stacked=true, and missing when there are none."
+          },
           "ended_at": {
             "format": "date-time",
             "type": "string"
@@ -5295,6 +5299,29 @@
           "message_id",
           "started_at",
           "prompt"
+        ],
+        "type": "object"
+      },
+      "TaskEarlier": {
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "failed": {
+            "description": "Those that failed or stopped at a usage limit, and have no review.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "to_review": {
+            "description": "Those the user handed out that completed, neither accepted nor abandoned yet.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count"
         ],
         "type": "object"
       },
@@ -5475,6 +5502,10 @@
             "description": "The agent's working directory.",
             "type": "string"
           },
+          "earlier": {
+            "$ref": "#/components/schemas/TaskEarlier",
+            "description": "The instance's cards under this one, its newest; only with stacked=true, and missing when there are none."
+          },
           "ended_at": {
             "format": "date-time",
             "type": "string"
@@ -5627,6 +5658,75 @@
           "enabled",
           "tasks",
           "has_more"
+        ],
+        "type": "object"
+      },
+      "TasksDay": {
+        "additionalProperties": false,
+        "properties": {
+          "completed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "date": {
+            "description": "The day, as YYYY-MM-DD in the time zone asked for.",
+            "type": "string"
+          },
+          "failed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "limited": {
+            "description": "Those a usage limit stopped.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "seconds": {
+            "description": "How long they took, added up.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "usd": {
+            "description": "What they cost, at list prices.",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "date",
+          "completed",
+          "failed",
+          "limited",
+          "seconds",
+          "usd"
+        ],
+        "type": "object"
+      },
+      "TasksOverview": {
+        "additionalProperties": false,
+        "properties": {
+          "days": {
+            "description": "The last 7 days, the earliest first and today last.",
+            "items": {
+              "$ref": "#/components/schemas/TasksDay"
+            },
+            "type": "array"
+          },
+          "running": {
+            "description": "The tasks an agent works on now.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "to_review": {
+            "description": "Those the user handed out and neither accepted nor abandoned yet: what handed=open lists.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "running",
+          "to_review",
+          "days"
         ],
         "type": "object"
       },

@@ -1137,10 +1137,18 @@ PR 合併或關閉時，hub 留言列出這個 job 的花費：各次 run、任�
 
 ### 任務
 
-![Tasks 頁面：agent 做過的每個任務各有一張卡片，列出回覆、agent、主機和評價；清單旁打開的一張卡片有 Show in chat](screenshots/hub-tasks.png)
+![Tasks 頁面：今天的總覽，每個 agent 最新的任務下面收著先前的任務，其中一疊已展開；清單旁打開的一張卡片有 Show in chat](screenshots/hub-tasks.png)
 
-頁面上方那一列的 **Tasks**（或按 `t`）會列出 agent 做過的每個任務，一個任務一張卡片，最新的在前。agent、工作階段或主機
-不在了，卡片仍然留著。搜尋範圍包括你的訊息、回覆、agent、工作階段、目錄、主機和你的備註：每個詞都要出現，
+頁面上方那一列的 **Tasks**（或按 `t`）會列出 agent 做過的每個任務，一個任務一張卡片，最新的在前。
+同一個 agent 的任務會像手機通知一樣疊在一起：最新的在最上面，下面一行寫著先前還有幾個、其中哪些該看一下，
+例如 **9 earlier · 2 to review · 1 failed**，按一下就在原地展開。排隊中和執行中的任務不會被收起來。搜尋或按上方的按鈕時，
+找到的任務會一個一個列出。
+
+清單上方的總覽列出正在執行的任務數、你[交辦](#追蹤交辦的任務)後還沒接受也沒放棄的任務數（**To review**），以及今天完成和
+失敗（含因用量上限停下）的任務數、工作時間和依定價計算的花費。按 **Running** 或 **To review** 就會列出那些任務。長條圖是最近 7 天
+每天結束的任務數，寬度不夠時（例如手機）不顯示。
+
+agent、工作階段或主機不在了，卡片仍然留著。搜尋範圍包括你的訊息、回覆、agent、工作階段、目錄、主機和你的備註：每個詞都要出現，
 順序和大小寫不拘，中文兩個字就能找。上方的按鈕可以只看你[交辦的](#追蹤交辦的任務)，或執行中、完成、失敗、因用量上限停下的任務。
 任務還在執行，它的實例卻已停止或被移除時，卡片會顯示 **Cut off**；agent 有事問你時，會顯示 **Waits for your answer**。
 
@@ -1714,7 +1722,8 @@ Tendyard 也拿到原樣的 `{ip}`，由它們自己填入。`join` 透過登記
 | `POST /api/org-report/look-up` | `{"link"}`：這是誰的連結，並以昨天的數字作為 `example`；不會開啟任何東西。不是連結時回 400，收集服務拒絕或沒有回應時回 502 |
 | `PUT /api/org-report` | `{"link"}`：從今天起向那裡回報 |
 | `DELETE /api/org-report?erase=` | 停止回報；加上 `erase=true` 時先請收集服務清除回報過的數字，清除失敗（502）就維持回報 |
-| `GET /api/tasks?q=&status=&instance=&handed=&latest=&limit=&offset=` | [任務卡片](#任務)，最近開始的在前：`{"enabled", "agents", "tasks", "has_more"}`，`agents` 表示 [agent 能不能查詢](#讓-agent-查詢任務)。`q` 是要找的詞，每個都要符合（最多 200 個字元）；`status` 是 `running`、`completed`、`failed` 或 `limited`；`instance` 是實例的 ID；`handed=open` 只列[交辦的](#追蹤交辦的任務)、還沒接受也沒放棄的任務；`latest=true` 略過已有下一輪重做的；`limit` 為 1 到 100（預設 50）。每個任務有 `id`、`instance`、`instance_name`、`machine`、`agent`、`directory`、`session_id`、`session_name`、`message_id`、`status`（另有 `queued`，表示已交辦但還沒開始；實例已不在執行它，或沒有這個排隊中的任務時有 `gone`）、`started_at`、`ended_at`、`prompt`、回覆的節錄 `excerpt`、`errors`、`cost`、`review`、`handed_at`、`redo_of`，重做過的還有各輪的 `rounds`，每筆是 `{"id", "status", "gone", "started_at", "prompt", "review", "usd"}` |
+| `GET /api/tasks?q=&status=&instance=&handed=&latest=&stacked=&limit=&offset=` | [任務卡片](#任務)，最近開始的在前：`{"enabled", "agents", "tasks", "has_more"}`，`agents` 表示 [agent 能不能查詢](#讓-agent-查詢任務)。`q` 是要找的詞，每個都要符合（最多 200 個字元）；`status` 是 `running`、`completed`、`failed` 或 `limited`；`instance` 是實例的 ID；`handed=open` 只列[交辦的](#追蹤交辦的任務)、還沒接受也沒放棄的任務；`latest=true` 略過已有下一輪重做的；`stacked=true` 只列每個實例最新的一張，其他的只在排隊中或執行中時列出（不能和 `q`、`status`、`instance`、`handed` 併用）；`limit` 為 1 到 100（預設 50）。每個任務有 `id`、`instance`、`instance_name`、`machine`、`agent`、`directory`、`session_id`、`session_name`、`message_id`、`status`（另有 `queued`，表示已交辦但還沒開始；實例已不在執行它，或沒有這個排隊中的任務時有 `gone`）、`started_at`、`ended_at`、`prompt`、回覆的節錄 `excerpt`、`errors`、`cost`、`review`、`handed_at`、`redo_of`，重做過的還有各輪的 `rounds`，每筆是 `{"id", "status", "gone", "started_at", "prompt", "review", "usd"}`。使用 `stacked=true` 時，實例最新的一張有 `earlier`，說明下面收著什麼：`{"count", "failed", "to_review"}` |
+| `GET /api/tasks/overview?tz=` | 任務的概況：`running`、`to_review`（也就是 `handed=open` 列出的數量）和 `days`，即時區 `tz`（例如 `Asia/Taipei`，預設 UTC）的最近 7 天，每天是當天結束的任務的 `{"date", "completed", "failed", "limited", "seconds", "usd"}` |
 | `POST /api/tasks` | `{"instance", "prompt", "redo_of"}` 為即將送給實例的任務（`POST /i/{id}/message`，內容相同）保留一張 `queued` 卡片，`redo_of` 是它要重做的卡片（可省略）。這個呼叫本身不會送出任何內容。回 201 和卡片；任務開始後，用同一個 `id` 仍找得到它的卡片。hub 收不到該實例的任務時回 404，任務卡片關閉時回 409 |
 | `GET /api/tasks/{id}` | 完整的卡片：清單有的欄位，加上 `reply`、回覆更長時的 `reply_cut`，以及 `events`，每筆是 `{"at", "action", "actor"}`。hub 沒有的卡片回 404 |
 | `POST /api/tasks/{id}/review` | `{"verdict", "note"}`，`verdict` 是 `accepted`、`redo` 或 `abandoned`，`""` 則取消評價；備註最多 2,000 個字元。回應卡片；排隊中的卡片回 409 |

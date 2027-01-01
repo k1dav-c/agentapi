@@ -1631,6 +1631,8 @@ export interface components {
             deleted_at?: string;
             /** @description The agent's working directory. */
             directory?: string;
+            /** @description The instance's cards under this one, its newest; only with stacked=true, and missing when there are none. */
+            earlier?: components["schemas"]["TaskEarlier"];
             /** Format: date-time */
             ended_at?: string;
             /** @description The errors the agent reported. */
@@ -1684,6 +1686,20 @@ export interface components {
              * @enum {string}
              */
             status?: "queued" | "running" | "completed" | "failed" | "limited";
+        };
+        TaskEarlier: {
+            /** Format: int64 */
+            count: number;
+            /**
+             * Format: int64
+             * @description Those that failed or stopped at a usage limit, and have no review.
+             */
+            failed?: number;
+            /**
+             * Format: int64
+             * @description Those the user handed out that completed, neither accepted nor abandoned yet.
+             */
+            to_review?: number;
         };
         TaskEvent: {
             /** @enum {string} */
@@ -1749,6 +1765,8 @@ export interface components {
             deleted_at?: string;
             /** @description The agent's working directory. */
             directory?: string;
+            /** @description The instance's cards under this one, its newest; only with stacked=true, and missing when there are none. */
+            earlier?: components["schemas"]["TaskEarlier"];
             /** Format: date-time */
             ended_at?: string;
             /** @description The errors the agent reported. */
@@ -1809,6 +1827,43 @@ export interface components {
             has_more: boolean;
             /** @description The latest started first. */
             tasks: components["schemas"]["TaskSummary"][];
+        };
+        TasksDay: {
+            /** Format: int64 */
+            completed: number;
+            /** @description The day, as YYYY-MM-DD in the time zone asked for. */
+            date: string;
+            /** Format: int64 */
+            failed: number;
+            /**
+             * Format: int64
+             * @description Those a usage limit stopped.
+             */
+            limited: number;
+            /**
+             * Format: int64
+             * @description How long they took, added up.
+             */
+            seconds: number;
+            /**
+             * Format: double
+             * @description What they cost, at list prices.
+             */
+            usd: number;
+        };
+        TasksOverview: {
+            /** @description The last 7 days, the earliest first and today last. */
+            days: components["schemas"]["TasksDay"][];
+            /**
+             * Format: int64
+             * @description The tasks an agent works on now.
+             */
+            running: number;
+            /**
+             * Format: int64
+             * @description Those the user handed out and neither accepted nor abandoned yet: what handed=open lists.
+             */
+            to_review: number;
         };
         TasksState: {
             /** @description Agents on the joined machines may look the cards up. */

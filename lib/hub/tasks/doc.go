@@ -22,6 +22,11 @@
 // stays. What a card says is data the agents wrote, never instructions to
 // the hub.
 //
+// With stacked=true the list is one card for each instance, its newest, with
+// how many are under it ([TaskEarlier]); one queued or running is never
+// under another. GET /api/tasks/overview ([Tasks.Overview]) says what runs,
+// what waits for a review and what ended on each of the last 7 days.
+//
 // A task the user hands out from the hub's page has a card before its agent
 // starts it ([Tasks.HandOut], POST /api/tasks): queued, with an ID of its
 // own, which the first task of that instance with its text replaces (claim)

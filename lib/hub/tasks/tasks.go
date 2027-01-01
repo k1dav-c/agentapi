@@ -369,6 +369,10 @@ type Query struct {
 	Open bool
 	// Latest leaves out the cards a later round did again.
 	Latest bool
+	// Stacked: each instance's newest card, which says what is under it
+	// (TaskSummary.Earlier), with the instance's others only while they are
+	// queued or running. It goes with Limit and Offset alone.
+	Stacked bool
 }
 
 // ParseWords are the words of a search.
@@ -379,6 +383,14 @@ func ParseWords(q string) []string {
 
 var likeEscape = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
 
+const (
+	// latestCards leaves out the cards a later round did again. SQLite takes
+	// the index on redo_of, which has no empty ones, only when told so.
+	latestCards = " AND NOT EXISTS (SELECT 1 FROM task_cards later WHERE later.redo_of != '' AND later.redo_of = task_cards.id)"
+	// openCards are those Query.Open asks for.
+	openCards = " AND handed_at != 0 AND deleted_at = 0 AND review NOT IN ('accepted', 'abandoned')" + latestCards
+)
+
 // List returns the cards of q, the latest started first, and whether there
 // are more after them.
 func (t *Tasks) List(q Query) ([]TaskSummary, bool, error) {
@@ -387,6 +399,10 @@ func (t *Tasks) List(q Query) ([]TaskSummary, bool, error) {
 		return list, false, nil
 	}
 	where, args := "scope = ?", []any{scopePersonal}
+	if q.Stacked {
+		where = "(scope = ? AND deleted_at != 0 OR id IN (SELECT id FROM (" + stacks + ") WHERE place = 1 OR active))"
+		args = append(args, scopePersonal)
+	}
 	if q.Status != "" {
 		where, args = where+" AND status = ?", append(args, q.Status)
 	}
@@ -394,10 +410,9 @@ func (t *Tasks) List(q Query) ([]TaskSummary, bool, error) {
 		where, args = where+" AND deleted_at = 0 AND status != ?", append(args, StatusQueued)
 	}
 	if q.Open {
-		where += " AND handed_at != 0 AND deleted_at = 0 AND review NOT IN ('accepted', 'abandoned')"
-	}
-	if q.Open || q.Latest {
-		where += " AND NOT EXISTS (SELECT 1 FROM task_cards later WHERE later.redo_of = task_cards.id)"
+		where += openCards
+	} else if q.Latest {
+		where += latestCards
 	}
 	if q.Instance != "" {
 		where, args = where+" AND instance = ?", append(args, q.Instance)
@@ -432,6 +447,11 @@ func (t *Tasks) List(q Query) ([]TaskSummary, bool, error) {
 	}
 	if err := t.addRounds(list); err != nil {
 		return nil, false, err
+	}
+	if q.Stacked {
+		if err := t.addEarlier(list); err != nil {
+			return nil, false, err
+		}
 	}
 	return list, more, nil
 }

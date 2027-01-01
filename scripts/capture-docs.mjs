@@ -1044,6 +1044,9 @@ try {
       await page.getByRole('button', {name: 'Tasks', exact: true}).click();
       await page.locator('[data-task-open]', {hasText: 'off by a cent'}).click();
       await page.locator('[data-task-panel]').getByText('Do you want a script').waitFor();
+      // Its agent's earlier ones, out from under it.
+      await page.locator('[data-earlier] button', {hasText: '4 earlier'}).click();
+      await page.getByRole('list', {name: 'Earlier tasks'}).getByText('tax number').waitFor();
       await page.waitForTimeout(500);
       await shot(page, 'hub-tasks.png');
       await page.keyboard.press('Escape');

@@ -1,6 +1,6 @@
 "use client";
 
-import {useCallback, useEffect, useRef, useState} from "react";
+import {useEffect, useMemo, useRef, useState} from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import {Search, Settings, X} from "lucide-react";
 import {toast} from "sonner";
@@ -9,46 +9,27 @@ import {getErrorMessage} from "@/lib/error-utils";
 import {formatDateLabel} from "@/lib/format-time";
 import type {HubInstance} from "@/lib/hub";
 import {insightsAgent, noteToastError} from "@/lib/hub-insights";
-import {deleteTask, fetchTask, fetchTasks, handOut, noteOf, reviewTask, taskStatuses, waitsForYou, whyNotSent, withdraw, type TaskDetail, type TaskFilter, type TaskQuery, type TaskSummary, type TaskVerdict} from "@/lib/hub-tasks";
+import {deleteTask, fetchTask, handOut, noteOf, reviewTask, stacksOf, taskStatuses, waitsForYou, whyNotSent, withdraw, type TaskDetail, type TaskFilter, type TaskQuery, type TaskStack, type TaskSummary, type TaskVerdict} from "@/lib/hub-tasks";
 import {errorCode, statusOf, track} from "@/lib/insights";
 import {useMediaQuery} from "@/lib/use-media-query";
 import {useStableCallback} from "@/lib/use-stable-callback";
 import {Creature} from "../creature";
 import {cn} from "@/lib/utils";
-import {useLiveRefresh} from "../live";
-import {PageFrame} from "../page-frame";
+import {cardGrid, PageFrame} from "../page-frame";
 import {ReadError} from "../read-error";
 import {RedoForm} from "../redo-form";
+import {Earlier} from "./earlier";
+import {TasksOverviewCard} from "./overview";
 import {TaskPanel} from "./task-panel";
 import {TaskRow} from "./task-row";
+import {useTasks} from "./use-tasks";
 
 const PAGE = 50;
-// A hub that sends tasks events is the only one with cards; the timer is
-// for a stream that is down.
-const REFRESH_MS = 60_000;
 const SEARCH_DELAY_MS = 250;
 
-// useTasks reads the first count cards of query, again as they change. An
-// answer that comes after a later question's is dropped.
-function useTasks(root: string, query: TaskQuery, count: number) {
-  const [state, setState] = useState<{tasks?: TaskSummary[]; more: boolean; error?: string; query?: TaskQuery}>({more: false});
-  const asked = useRef(0);
-  const load = useCallback(() => {
-    const ask = ++asked.current;
-    fetchTasks(root, query, count)
-      .then((answer) => ask === asked.current && setState({...answer, query}))
-      .catch((error: unknown) => ask === asked.current && setState((last) => ({...last, error: getErrorMessage(error)})));
-  }, [root, query, count]);
-  useLiveRefresh("tasks", load, REFRESH_MS);
-  // put shows a card as the hub answered a change of it.
-  const put = useCallback((task: TaskDetail) => {
-    setState((last) => ({...last, tasks: last.tasks?.map((old) => (old.id === task.id ? {...task, excerpt: old.excerpt} : old))}));
-  }, []);
-  return {...state, load, put};
-}
-
-// TasksView is the hub's Tasks page: a card for each task the agents worked
-// on, the latest first, found by its words and how it ended; one opened
+// TasksView is the hub's Tasks page: each agent's newest task, the
+// latest first, over its earlier ones, and what the agents did this week;
+// a search or a filter finds every task, a card each. One opened
 // shows whole beside the list, over it on a narrow screen. enabled is
 // whether the hub keeps new ones; onOpenTask shows a task in its agent's
 // conversation.
@@ -69,9 +50,10 @@ export function TasksView({
 }) {
   const wide = useMediaQuery("(min-width: 1280px)");
   const [text, setText] = useState("");
-  const [query, setQuery] = useState<TaskQuery>({q: "", status: ""});
+  const [query, setQuery] = useState<Pick<TaskQuery, "q" | "status">>({q: "", status: ""});
+  const asked = useMemo<TaskQuery>(() => ({...query, stacked: !query.q && !query.status}), [query]);
   const [count, setCount] = useState(PAGE);
-  const {tasks, more, error, load, put, query: shown} = useTasks(root, query, count);
+  const {tasks, more, error, load, put, query: shown} = useTasks(root, asked, count);
   const [open, setOpen] = useState<TaskSummary>();
   const [detail, setDetail] = useState<{task?: TaskDetail; error?: string}>({});
   const [busy, setBusy] = useState<string>();
@@ -230,7 +212,10 @@ export function TasksView({
   };
 
   const searching = !!(shown?.q || shown?.status);
-  const summary = open && (listed ?? open);
+  // A search's cards stand each on its own.
+  const stacks: TaskStack[] = (shown?.stacked ? stacksOf(tasks ?? []) : tasks?.map((task) => ({key: task.id, tasks: [task]}))) ?? [];
+  // One under its agent's newest is in no list here: what was read of it.
+  const summary = open && (listed ?? (detail.task?.id === open.id ? detail.task : open));
   const panel = summary && (
     <TaskPanel
       key={summary.id}
@@ -335,18 +320,26 @@ export function TasksView({
               </p>
             </div>
           )}
-          <ul className="space-y-2.5" aria-label="Tasks">
-            {tasks?.map((task, i) => {
-              const day = formatDateLabel(task.started_at);
+          {asked.stacked && <TasksOverviewCard root={root} onFilter={pickStatus} />}
+          <ul className={cardGrid} aria-label="Tasks">
+            {stacks.map(({key, tasks: cards, earlier}, i) => {
+              const day = formatDateLabel(cards[0].started_at);
               return [
-                (i === 0 || day !== formatDateLabel(tasks[i - 1].started_at)) && (
-                  <li key={`day ${day}`} className="pt-3 font-mono text-[11px] tracking-[0.08em] text-muted-foreground uppercase first:pt-0">
+                (i === 0 || day !== formatDateLabel(stacks[i - 1].tasks[0].started_at)) && (
+                  <li key={`day ${day}`} className="col-span-full pt-3 font-mono text-[11px] tracking-[0.08em] text-muted-foreground uppercase first:pt-0">
                     {day}
                   </li>
                 ),
-                <TaskRow key={task.id} task={task} selected={task.id === openID} busy={busy === task.id} waits={waitsForYou(task, task.instance ? instances.get(task.instance) : undefined)} onOpen={openCard} onReview={reviewRow}>
-                  {redoForm(task, false)}
-                </TaskRow>,
+                <li key={key} className="min-w-0 space-y-2.5">
+                  {cards.map((task) => (
+                    <TaskRow key={task.id} task={task} selected={task.id === openID} busy={busy === task.id} waits={waitsForYou(task, task.instance ? instances.get(task.instance) : undefined)} onOpen={openCard} onReview={reviewRow}>
+                      {redoForm(task, false)}
+                    </TaskRow>
+                  ))}
+                  {earlier && (
+                    <Earlier root={root} instance={key} name={cards[0].instance_name || key} earlier={earlier} above={cards} openID={openID} onOpen={openCard} />
+                  )}
+                </li>,
               ];
             })}
           </ul>

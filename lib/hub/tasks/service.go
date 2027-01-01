@@ -20,6 +20,7 @@ import (
 // WireTypes are the task cards' bodies, for the hub's schema.
 var WireTypes = []reflect.Type{
 	reflect.TypeFor[TasksBody](),
+	reflect.TypeFor[TasksOverview](),
 	reflect.TypeFor[TaskDetail](),
 	reflect.TypeFor[TaskReviewBody](),
 	reflect.TypeFor[TaskHandOut](),
@@ -63,10 +64,19 @@ type TaskSummary struct {
 	HandedAt  *time.Time            `json:"handed_at,omitempty" doc:"When the user handed it out from the hub's page; missing for one asked in the agent's own chat."`
 	RedoOf    string                `json:"redo_of,omitempty" doc:"The ID of the card this one does again."`
 	Rounds    []TaskRound           `json:"rounds,omitempty" doc:"The card and those that do it again, the first round first; missing for one done once."`
+	Earlier   *TaskEarlier          `json:"earlier,omitempty" doc:"The instance's cards under this one, its newest; only with stacked=true, and missing when there are none."`
 	// serverID is the run of the instance that last told of it.
 	serverID string
 	// thread is the first card of its rounds, empty for the first itself.
 	thread string
+}
+
+// TaskEarlier counts the cards of an instance that its newest one covers:
+// all but those queued or running, and those a later round did again.
+type TaskEarlier struct {
+	Count    int `json:"count"`
+	Failed   int `json:"failed,omitempty" doc:"Those that failed or stopped at a usage limit, and have no review."`
+	ToReview int `json:"to_review,omitempty" doc:"Those the user handed out that completed, neither accepted nor abandoned yet."`
 }
 
 // TaskRound is one of the cards of a task done again.
@@ -217,6 +227,19 @@ func (t *Tasks) Mount(r chi.Router, now func() time.Time, instances Instances) {
 		}
 		answer(w, http.StatusCreated, id)
 	})
+	r.Get("/api/tasks/overview", func(w http.ResponseWriter, r *http.Request) {
+		loc, err := timeZone(r.URL.Query().Get("tz"))
+		if err != nil {
+			jsonapi.WriteStatus(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		overview, err := t.Overview(loc, now(), instances)
+		if err != nil {
+			WriteError(w, err)
+			return
+		}
+		jsonapi.Write(w, http.StatusOK, overview)
+	})
 	r.Get("/api/tasks", func(w http.ResponseWriter, r *http.Request) {
 		q, err := parseQuery(r)
 		if err != nil {
@@ -352,6 +375,16 @@ func parseQuery(r *http.Request) (Query, error) {
 		q.Latest = true
 	default:
 		return q, errors.New("latest must be true or false")
+	}
+	switch stacked := values.Get("stacked"); stacked {
+	case "", "false":
+	case "true":
+		if len(q.Words) > 0 || q.Status != "" || q.Instance != "" || q.Open {
+			return q, errors.New("stacked is for all the tasks: it goes with no q, status, instance or handed")
+		}
+		q.Stacked = true
+	default:
+		return q, errors.New("stacked must be true or false")
 	}
 	if scope := values.Get("scope"); scope != "" && scope != scopePersonal {
 		return q, errors.New("scope must be personal")

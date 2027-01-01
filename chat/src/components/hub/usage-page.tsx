@@ -63,7 +63,8 @@ export function UsagePage({
   const providerNames = useProviderNames(root, instances.some((instance) => usesOtherProviders(currentSpend(instance)?.providers)));
   return (
     <PageFrame title="Usage" note="Limits, spend and work of every agent.">
-      <div className="[&>section:first-child]:mt-2">
+      {/* Two columns once each has the room of a card. */}
+      <div className="gap-8 @min-[82rem]:columns-2 [&>section]:mt-0 [&>section]:mb-10 [&>section]:break-inside-avoid">
         <LimitsCard root={root} fold={fold("limits")} />
         <SpendCard instances={instances} onOpen={onOpen} fold={fold("spend")} machineUsage={machineUsage} />
         <TokensCard instances={instances} onOpen={onOpen} fold={fold("tokens")} machineUsage={machineUsage} />

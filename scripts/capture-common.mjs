@@ -846,6 +846,16 @@ const demoTasks = [
   {name: 'marketing-site', session: 'Launch page', ago: 2.2, took: 2.5, usd: 0.12, handed: true, redoOf: 3, prompt: 'Too long for a phone', reply: 'Each benefit is one line now, and the quote moved below the button.'},
   {name: 'mobile-app', session: 'Release build', ago: 26, took: 2.2, status: 'failed', errors: ['API Error: 502 Bad Gateway. This is a server-side issue, usually temporary.'], prompt: 'Build the release for the beta testers'},
   {name: 'design-system', session: 'Button tokens', ago: 28.5, took: 9, usd: 0.47, verdict: 'accepted', prompt: 'Move the button colors into tokens', reply: 'The buttons read their colors from `tokens/button.json`. The docs page lists each token with a swatch.'},
+  // Earlier ones, under the newest of their agents.
+  {name: 'billing-service', session: 'Invoice rounding', ago: 2.3, took: 5.2, usd: 0.38, prompt: 'Add the tax number to the invoice footer', reply: 'The footer has the tax number, from the company settings.', verdict: 'accepted'},
+  {name: 'billing-service', session: 'Invoice rounding', ago: 3.4, took: 3.1, status: 'failed', errors: ['API Error: 529 Overloaded. This is a server-side issue, usually temporary.'], prompt: 'List the invoices without a customer'},
+  {name: 'billing-service', session: 'Monthly report', ago: 25, took: 14, usd: 1.02, handed: true, prompt: 'Send the monthly report as a PDF too', reply: 'The report goes out as a PDF next to the page. The text in it can be selected.'},
+  {name: 'billing-service', session: 'Monthly report', ago: 49, took: 8, usd: 0.6, prompt: 'Sort the monthly report by customer', reply: 'The report is sorted by customer, then by date.'},
+  {name: 'checkout-api', session: 'Session expiry', ago: 4.5, took: 6, usd: 0.52, prompt: 'Log why a payment was declined', reply: 'Each declined payment logs the code the bank gave, without the card.', verdict: 'accepted'},
+  {name: 'checkout-api', session: 'Coupons', ago: 74, took: 19, usd: 1.7, prompt: 'Let a coupon run out on a date', reply: 'A coupon has an optional last day. The checkout says so when it is over.', verdict: 'accepted'},
+  {name: 'data-pipeline', session: 'Nightly aggregates', ago: 30, took: 11, usd: 0.95, prompt: 'Why did the import of the 30th stop?', reply: 'One file had a column more. The import now names the file and goes on with the rest.'},
+  {name: 'data-pipeline', session: 'Nightly aggregates', ago: 98, took: 24, usd: 2.4, prompt: 'Move the aggregates to the new table', reply: 'The aggregates are written to the new table, and the old one is read only.'},
+  {name: 'design-system', session: 'Button tokens', ago: 52, took: 13, usd: 0.7, prompt: 'Add a dark variant of the cards', reply: 'The cards read their colors from tokens in both themes.'},
   {name: 'prototype-2025', session: 'Map view', ago: 51, took: 16, prompt: 'Try the map view with clustered markers', reply: 'Clusters work up to about 5,000 markers. Past that the first render takes over a second.'},
 ];
 const seedHubTasks = (db, instancePort) => {
@@ -1082,6 +1092,38 @@ export const machinesRoute = async context => {
   // name this machine and a temporary directory.
   await rewrite(path => path === '/api/tasks', body => {
     if (body.tasks) body.tasks = body.tasks.filter(task => task.id.startsWith('de30'));
+  });
+  // So do its stacks and its overview, which the hub counts with this run's: made again here from the
+  // cards seedHubTasks wrote (TaskEarlier, TasksOverview).
+  const seeded = async route => {
+    const url = new URL(route.request().url());
+    const response = await route.fetch({url: `${url.origin}/api/tasks?latest=true&limit=100`});
+    return {response, body: JSON.parse(await response.text())};
+  };
+  const toReview = task => task.handed_at && !['accepted', 'abandoned'].includes(task.review?.verdict);
+  await context.route(url => url.pathname === '/api/tasks' && url.searchParams.get('stacked') === 'true', async route => {
+    const {response, body} = await seeded(route);
+    if (!body.tasks) return route.fulfill({response});
+    const byInstance = Map.groupBy(body.tasks.filter(task => task.id.startsWith('de30')), task => task.instance);
+    body.tasks = [...byInstance.values()].map(([newest, ...rest]) => ({...newest, ...(rest.length > 0 && {earlier: {
+      count: rest.length, failed: rest.filter(task => ['failed', 'limited'].includes(task.status) && !task.review).length,
+      to_review: rest.filter(task => task.status === 'completed' && toReview(task)).length,
+    }})}));
+    await route.fulfill({response, body: JSON.stringify({...body, has_more: false})});
+  });
+  await context.route(url => url.pathname === '/api/tasks/overview', async route => {
+    const {response, body} = await seeded(route);
+    if (!body.tasks) return route.fulfill({response});
+    const tasks = body.tasks.filter(task => task.id.startsWith('de30'));
+    const dayOf = at => new Date(at).toLocaleDateString('en-CA', {timeZone: new URL(route.request().url()).searchParams.get('tz')});
+    const days = Array.from({length: 7}, (_, i) => dayOf(Date.now() - (6 - i) * 86_400_000)).map(date => {
+      const ended = tasks.filter(task => dayOf(task.ended_at) === date);
+      const count = status => ended.filter(task => task.status === status).length;
+      return {date, completed: count('completed'), failed: count('failed'), limited: count('limited'),
+        seconds: ended.reduce((sum, task) => sum + Math.round((Date.parse(task.ended_at) - Date.parse(task.started_at)) / 1000), 0),
+        usd: ended.reduce((sum, task) => sum + (task.cost?.usd ?? 0), 0)};
+    });
+    await route.fulfill({response, body: JSON.stringify({running: 0, to_review: tasks.filter(toReview).length, days})});
   });
   await rewrite(path => path === '/api/usage/history', body => {
     for (const series of body.series ?? []) {
