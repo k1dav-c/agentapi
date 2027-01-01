@@ -41,11 +41,11 @@ describe("the year in review's card", () => {
     await card.unmount();
   });
 
-  test("a partial year says since when, and since when the breakdown is", async () => {
+  test("a partial year says since when, and how much of it the breakdown is of", async () => {
     const card = await mount(<WrappedCard wrapped={partialYear()} host="hub.example" />);
     const content = text(card.container);
     expect(content).toContain("since Nov 3");
-    expect(content).toContain("Breakdown since Dec 1");
+    expect(content).toContain("with an agent on record");
     expect(card.container.querySelectorAll('[data-growth="closed"]')).toHaveLength(10);
     await card.unmount();
   });

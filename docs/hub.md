@@ -560,7 +560,8 @@ browser allows. It opens on this year, and in January on the year that just ende
 the year before when it has any work.
 
 The year has what the hub kept: one counted from later than January 1 says **since** that day, and the
-agents and projects, which the hub records apart, say since when when that started later. A hub
+agents' and projects' figures say how many of the hours they are of when that isn't all: at first the hub
+counted the work without keeping whose it was. A hub
 without work in the year shows the empty yard and says so.
 
 ### Trends

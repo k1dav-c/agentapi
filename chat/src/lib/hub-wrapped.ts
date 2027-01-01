@@ -112,10 +112,16 @@ export function partialSince(wrapped: Pick<Wrapped, "year" | "from">): string | 
   return wrapped.from > `${wrapped.year}-01-01` ? shortDate(wrapped.from) : undefined;
 }
 
-// breakdownNote says when the agents' and projects' breakdown starts, when
-// later than the card's year: "Breakdown since Dec 4".
-export function breakdownNote(wrapped: Pick<Wrapped, "from" | "breakdown_since">): string | undefined {
-  return wrapped.breakdown_since && wrapped.breakdown_since > wrapped.from ? `Breakdown since ${shortDate(wrapped.breakdown_since)}` : undefined;
+// breakdownNote says how much of the work the agents' and the projects'
+// figures are of, when that isn't all of it: a hub counted its agents' work
+// before it kept whose it was. "Of the 339 hours (out of 664) with an agent
+// on record".
+export function breakdownNote(wrapped: Pick<Wrapped, "work_seconds" | "agents">): string | undefined {
+  const known = wrapped.agents.reduce((sum, agent) => sum + Math.max(0, agent.work_seconds), 0);
+  // A hundredth is rounding, and work still going on.
+  if (known <= 0 || known >= wrapped.work_seconds * 0.99) return undefined;
+  const [some, all] = [workFigure(known), workFigure(wrapped.work_seconds)];
+  return `Of the ${some.value} ${some.unit} (out of ${all.value}${all.unit === some.unit ? "" : ` ${all.unit}`}) with an agent on record`;
 }
 
 const plural = (n: number, one: string, many: string) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
@@ -214,7 +220,7 @@ const SPARE_COLORS = ["#bfe3c8", "#f3d79a", "#ddd8c6"];
 
 // agentShares are the agents with work, the most first, each with its
 // name from the chat's table, its color and its share in whole percents
-// that add up to 100 (largest remainder). Past max, the rest are one share,
+// that add up to 100 (largest remainder), without those that round to none. Past max, the rest are one share,
 // "Others", so they fit in a line.
 export function agentShares(agents: WrappedAgent[], max = 4): AgentShare[] {
   let working = agents.filter((agent) => agent.work_seconds > 0).sort((a, b) => b.work_seconds - a.work_seconds);
@@ -237,13 +243,14 @@ export function agentShares(agents: WrappedAgent[], max = 4): AgentShare[] {
     left--;
   }
   let spare = 0;
-  return working.map((agent, i) => ({
+  const shares = working.map((agent, i) => ({
     agent: agent.agent,
     name: agent.agent === "other" ? "Other" : agent.agent === "others" ? "Others" : (knownAgentName(agent.agent) ?? agent.agent),
     color: AGENT_COLORS[agent.agent] ?? SPARE_COLORS[spare++ % SPARE_COLORS.length],
     percent: percents[i],
     work_seconds: agent.work_seconds,
   }));
+  return shares.filter((share) => share.percent > 0);
 }
 
 // topProjects are the n projects that worked the most.

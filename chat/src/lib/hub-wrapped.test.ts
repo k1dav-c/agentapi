@@ -84,12 +84,14 @@ describe("the year in review's year", () => {
     expect(defaultWrappedYear(new Date(2027, 1, 1))).toBe(2027);
   });
 
-  test("a year counted from later than January 1 says since when; so does a later breakdown", () => {
+  test("a year counted from later than January 1 says since when; a breakdown of less than all its work says of how much", () => {
     expect(partialSince({year: 2026, from: "2026-11-03"})).toBe("Nov 3");
     expect(partialSince({year: 2025, from: "2025-01-01"})).toBeUndefined();
-    expect(breakdownNote({from: "2026-11-03", breakdown_since: "2026-12-04"})).toBe("Breakdown since Dec 4");
-    expect(breakdownNote({from: "2026-11-03", breakdown_since: "2026-11-03"})).toBeUndefined();
-    expect(breakdownNote({from: "2026-11-03", breakdown_since: ""})).toBeUndefined();
+    const note = (total: number, ...hours: number[]) => breakdownNote({work_seconds: total * 3600, agents: hours.map((h, i) => ({agent: `a${i}`, work_seconds: h * 3600, usd: 0}))});
+    expect(note(664, 303, 36)).toBe("Of the 339 hours (out of 664) with an agent on record");
+    expect(note(12, 0.5)).toBe("Of the 30 minutes (out of 12 hours) with an agent on record");
+    expect(note(664, 600, 60)).toBeUndefined();
+    expect(note(664)).toBeUndefined();
   });
 
   test("the header's line counts agents with work and projects", () => {
@@ -157,6 +159,8 @@ describe("the yard", () => {
     const full = agentShares(fullYear().agents);
     expect(full.map((share) => share.name)).toEqual(["Claude Code", "Codex", "Pi", "Antigravity CLI"]);
     expect(full.reduce((sum, share) => sum + share.percent, 0)).toBe(100);
+    // One that rounds to none has no share.
+    expect(agentShares([{agent: "claude", work_seconds: 9999, usd: 0}, {agent: "pi", work_seconds: 1, usd: 0}]).map((share) => share.name)).toEqual(["Claude Code"]);
     // Past four, the rest are one share.
     const many = agentShares([...fullYear().agents, {agent: "custom", work_seconds: 1, usd: 0}]);
     expect(many.map((share) => share.name)).toEqual(["Claude Code", "Codex", "Pi", "Others"]);
