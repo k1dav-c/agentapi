@@ -4,9 +4,10 @@ import { useEffect, useState } from "react";
 import { ImageOff } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "./ui/dialog";
 import {useChatSelector} from "./chat-provider";
+import {ZoomImage} from "./zoom-image";
 import { attachedPaths, uploadedImageURL } from "@/lib/uploads";
 
-// A thumbnail of an uploaded image that opens it full size. Uploads live in
+// A thumbnail of an uploaded image that opens it in a window, to zoom. Uploads live in
 // the server's temp directory, so an old one can be gone (for example after
 // the workspace restarted); then it says so instead of a broken image.
 export function ImageThumb({ src, name, className = "size-20" }: { src: string; name: string; className?: string }) {
@@ -35,14 +36,12 @@ export function ImageThumb({ src, name, className = "size-20" }: { src: string; 
           <img src={src} alt={name} className="size-full object-cover" loading="lazy" onError={() => setFailed(true)} />
         </button>
       </DialogTrigger>
-      {/* Centered with inset-x-0 and mx-auto rather than the dialog's
-          left-1/2 and translate: with those, a dialog that fits its image
-          can only be half the window wide. */}
-      <DialogContent className="inset-x-0 mx-auto flex max-h-[90dvh] w-fit max-w-[min(64rem,calc(100vw-2rem))] translate-x-0 flex-col gap-2 p-3 data-[state=closed]:slide-out-to-left-0 data-[state=open]:slide-in-from-left-0 sm:max-w-[min(64rem,calc(100vw-2rem))]">
-        <DialogTitle className="truncate pr-8 text-sm font-medium">{name}</DialogTitle>
-        <DialogDescription className="sr-only">Uploaded image</DialogDescription>
-        {/* eslint-disable-next-line @next/next/no-img-element -- served by AgentAPI, not optimizable */}
-        <img src={src} alt={name} className="max-h-[calc(90dvh-3.5rem)] max-w-full rounded-md object-contain" />
+      {/* Centered with inset-x-0 and mx-auto, as the diagram preview is. Its
+          size is the window's, whatever the image's: zooming has room. */}
+      <DialogContent className="inset-x-0 mx-auto flex h-[90dvh] w-[min(72rem,calc(100vw-1rem))] max-w-none translate-x-0 flex-col gap-0 overflow-hidden p-0 data-[state=closed]:slide-out-to-left-0 data-[state=open]:slide-in-from-left-0 sm:max-w-none">
+        <DialogTitle className="shrink-0 truncate border-b py-3.5 pr-12 pl-4 text-sm font-medium">{name}</DialogTitle>
+        <DialogDescription className="sr-only">Image preview</DialogDescription>
+        <ZoomImage src={src} alt={name} />
       </DialogContent>
     </Dialog>
   );

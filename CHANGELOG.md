@@ -12,6 +12,9 @@
   work time and cost, with the last 7 days.
 - The hub's pages use the whole width of the window, with their cards in two or three columns on a wide
   screen. Before, they kept to one narrow column in the middle.
+- An image's preview zooms, in the chat's window and in the file viewer: with its buttons, a double click or
+  tap, a pinch, and Ctrl/⌘ with the wheel. Drag it to move around. See
+  [the preview](docs/chat-ui.md#image-zoom).
 
 ### Bug fixes
 
