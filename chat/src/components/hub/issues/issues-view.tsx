@@ -45,12 +45,16 @@ function Skeleton() {
 export function IssuesView({
   root,
   instances,
+  hidden = false,
   onHand,
   onClose,
   onGitHubSettings,
 }: {
   root: string;
   instances: ReadonlyMap<string, HubInstance>;
+  // An agent opened over the page: the issue's sheet goes, and is back
+  // with the page.
+  hidden?: boolean;
   // Opens the Inbox, whose box has the issue.
   onHand: () => void;
   onClose: () => void;
@@ -263,7 +267,7 @@ export function IssuesView({
           </aside>
         )
       ) : (
-        <DialogPrimitive.Root open={!!selected} onOpenChange={(open) => !open && closeDetail()}>
+        <DialogPrimitive.Root open={!!selected && !hidden} onOpenChange={(open) => !open && closeDetail()}>
           <DialogPrimitive.Portal>
             <DialogPrimitive.Overlay className="fixed inset-0 z-40 hidden bg-black/30 md:block" />
             <DialogPrimitive.Content aria-describedby={undefined} className="app-frame z-50 bg-background shadow-2xl outline-none md:left-auto md:w-[480px] md:border-l">

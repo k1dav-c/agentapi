@@ -37,6 +37,7 @@ export function TasksView({
   root,
   instances,
   enabled,
+  hidden = false,
   onClose,
   onOpenTask,
   onSettings,
@@ -44,6 +45,9 @@ export function TasksView({
   root: string;
   instances: ReadonlyMap<string, HubInstance>;
   enabled: boolean | undefined;
+  // An agent opened over the page: the card's sheet goes, and is back with
+  // the page.
+  hidden?: boolean;
   onClose: () => void;
   onOpenTask: (instance: string, messageID: number, startedAt: string) => void;
   onSettings: () => void;
@@ -357,7 +361,7 @@ export function TasksView({
           </aside>
         )
       ) : (
-        <DialogPrimitive.Root open={!!summary} onOpenChange={(next) => !next && close()}>
+        <DialogPrimitive.Root open={!!summary && !hidden} onOpenChange={(next) => !next && close()}>
           <DialogPrimitive.Portal>
             <DialogPrimitive.Overlay className="fixed inset-0 z-40 hidden bg-black/30 md:block" />
             <DialogPrimitive.Content aria-describedby={undefined} className="app-frame z-50 bg-background shadow-2xl outline-none md:left-auto md:w-[480px] md:border-l">

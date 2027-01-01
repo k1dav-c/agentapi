@@ -1,4 +1,4 @@
-import {afterEach, describe, expect, mock, test} from "bun:test";
+import {afterEach, describe, expect, mock, spyOn, test} from "bun:test";
 import React, {act} from "react";
 import {withDOM} from "@/test/dom";
 import {json, restoreFetch, routeFetch, type Call} from "@/test/fetch";
@@ -53,9 +53,9 @@ afterEach(async () => {
 });
 
 const shown: unknown[][] = [];
-const page = (live: HubLive = {tasks: 0}, enabled = true, instances = gone) => (
+const page = (live: HubLive = {tasks: 0}, enabled = true, instances = gone, hidden = false) => (
   <HubLiveContext.Provider value={live}>
-    <TasksView root="/hub" instances={instances} enabled={enabled} onClose={() => {}} onOpenTask={(...args) => shown.push(args)} onSettings={() => {}} />
+    <TasksView root="/hub" instances={instances} enabled={enabled} hidden={hidden} onClose={() => {}} onOpenTask={(...args) => shown.push(args)} onSettings={() => {}} />
   </HubLiveContext.Provider>
 );
 const open = async (id: string) => {
@@ -220,6 +220,25 @@ describe("the Tasks page", () => {
     await key("Escape", panel());
     await settle();
     expect(panel()).toBeNull();
+  });
+
+  test("on a phone its sheet goes while an agent is open over the page, and is back with it", async () => {
+    const phone = spyOn(window, "matchMedia").mockImplementation((media) => Object.assign(new EventTarget(), {matches: false, media}) as MediaQueryList);
+    routeFetch({
+      "/hub/api/tasks/a": () => json(whole(task("a"))),
+      "/hub/api/tasks": () => json({enabled: true, has_more: false, tasks: [task("a")]}),
+    });
+    view = await mount(page());
+    await settle();
+    await open("a");
+    expect(!!panel()?.closest("[role=dialog]")).toBe(true);
+    await view.rerender(page({tasks: 0}, true, gone, true));
+    await settle();
+    expect(!!panel()).toBe(false);
+    await view.rerender(page());
+    await settle();
+    expect(panel()?.textContent).toContain("Ask a");
+    phone.mockRestore();
   });
 
   test("a task about an issue comments on it, its reply to edit first", async () => {
