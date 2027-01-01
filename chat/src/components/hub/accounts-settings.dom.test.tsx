@@ -77,6 +77,8 @@ describe("the settings' Accounts section", () => {
     await click([...section.container.querySelectorAll('[role="radio"]')][1]);
     expect(boxes(section.container).map((box) => box.disabled)).toEqual([false, false, true]);
     expect(section.container.querySelector<HTMLInputElement>('input[type="date"]')?.value).toBe("");
+    expect(section.container.querySelector("ol")?.textContent).toContain("copy the token at once");
+    expect([...section.container.querySelectorAll("a")].map((a) => a.href)).toEqual(["https://chatgpt.com/admin/access-tokens", "https://chatgpt.com/admin/permissions"]);
     await section.unmount();
   });
 

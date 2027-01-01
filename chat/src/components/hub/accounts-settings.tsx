@@ -304,9 +304,7 @@ function LoginForm({
           <p className="text-xs text-muted-foreground">On it, Claude Code has no claude.ai connectors or Remote Control, and Tendyard may not see the account&apos;s usage limits.</p>
         </div>
       ) : (
-        <p className="text-sm">
-          In ChatGPT, create a Codex access token for your workspace. ChatGPT Business and Enterprise have them, once a workspace owner allows it. Enter the last day you chose for it below.
-        </p>
+        <CodexGuide />
       )}
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="block space-y-1.5 text-sm font-medium">
@@ -386,5 +384,42 @@ function LoginForm({
         </Button>
       </div>
     </form>
+  );
+}
+
+// CodexGuide is how to make a Codex access token, in ChatGPT's own words
+// for its buttons (learn.chatgpt.com/docs/enterprise/access-tokens).
+function CodexGuide() {
+  return (
+    <div className="space-y-2 text-sm">
+      <p>In ChatGPT, make an access token for your Business or Enterprise workspace:</p>
+      <ol className="list-decimal space-y-1 pl-5 marker:text-muted-foreground">
+        <li>
+          Open <ChatGPTLink href="https://chatgpt.com/admin/access-tokens">Access tokens</ChatGPTLink>, in the workspace whose account the agents should use, and select <strong className="font-medium">Create</strong>.
+        </li>
+        <li>
+          Name it. If it asks for scopes, pick only <strong className="font-medium">Codex</strong>.
+        </li>
+        <li>Choose how long it works, and enter its last day below.</li>
+        <li>
+          Select <strong className="font-medium">Create</strong>, copy the token at once (ChatGPT shows it only then) and paste it below.
+        </li>
+      </ol>
+      <details className="text-xs text-muted-foreground">
+        <summary className="cursor-pointer rounded outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40">The page doesn&apos;t open, or has no Create?</summary>
+        <p className="mt-1.5">
+          A workspace owner has to allow it first, in <ChatGPTLink href="https://chatgpt.com/admin/permissions">Permissions &amp; roles</ChatGPTLink>: turn on “Allow users to create personal access tokens” (or “Allow members to use
+          Codex access tokens”), and “Allow members to use Codex locally” (or “…Codex and Work Locally”). Other plans have no access tokens: log in on each machine instead.
+        </p>
+      </details>
+    </div>
+  );
+}
+
+function ChatGPTLink({href, children}: {href: string; children: string}) {
+  return (
+    <a href={href} target="_blank" rel="noopener noreferrer" className="font-medium text-foreground underline underline-offset-2">
+      {children}
+    </a>
   );
 }

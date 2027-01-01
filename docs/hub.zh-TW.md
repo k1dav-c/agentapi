@@ -932,8 +932,10 @@ hub 用 OpenRouter 的牌價替供應商的模型定價（[價格](providers.zh-
 - **Claude Code：**`claude setup-token` 會印出有效一年的 token，需要 Pro、Max、Team 或 Enterprise 方案。
   用這種 token 時，Claude Code 沒有 claude.ai 連接器和 Remote Control，也可能不會回報帳號的
   [用量上限](#用量上限)。
-- **Codex：**在 ChatGPT 建立 Codex access token。ChatGPT Business 和 Enterprise 工作區才有，而且要擁有者
-  先允許。有效多久由你決定。
+- **Codex：**在 ChatGPT 的 [Access tokens](https://chatgpt.com/admin/access-tokens) 頁面建立 access token，如果要選
+  scope，只選 **Codex**；表單裡列有步驟。只有 ChatGPT Business 和 Enterprise 工作區才有，有效多久由你決定。頁面打不開時，
+  要先請工作區擁有者在 [Permissions & roles](https://chatgpt.com/admin/permissions) 允許 access token 和在本機使用 Codex
+  （見 [OpenAI 的說明](https://learn.chatgpt.com/docs/enterprise/access-tokens)）。
 
 agent 自己的登入永遠優先：Tendyard 會先問 CLI，只有 CLI 說尚未登入時才用這個 token。只有 `default`
 [帳號](agents.zh-TW.md#帳號)會用；你另外新增的帳號仍然等待自己的登入。一台主機上，每種 agent 只能拿一個 token。

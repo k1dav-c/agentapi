@@ -1107,8 +1107,11 @@ for a login starts by itself.
 - **Claude Code:** `claude setup-token` prints a token that works for a year. It needs a Pro, Max, Team
   or Enterprise plan. On it, Claude Code has no claude.ai connectors or Remote Control, and may not
   report the account's [usage limits](#usage-limits).
-- **Codex:** create a Codex access token in ChatGPT. ChatGPT Business and Enterprise workspaces have
-  them, once an owner allows it. You choose how long it works.
+- **Codex:** create an access token on ChatGPT's [Access tokens](https://chatgpt.com/admin/access-tokens)
+  page, with only the **Codex** scope if it asks for scopes; the form lists the steps. Only ChatGPT Business and
+  Enterprise workspaces have them. You choose how long it works. If the page doesn't open, a workspace owner has to allow
+  access tokens and local Codex use first, in [Permissions & roles](https://chatgpt.com/admin/permissions)
+  ([OpenAI's guide](https://learn.chatgpt.com/docs/enterprise/access-tokens)).
 
 The agent's own login always comes first: Tendyard asks the CLI, and uses the token only when the CLI
 says it isn't logged in. Only the `default` [account](agents.md#accounts) uses it; an account you
