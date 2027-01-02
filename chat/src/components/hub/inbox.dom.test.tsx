@@ -81,6 +81,19 @@ describe("Inbox", () => {
     expect(button(view.container, "Allow")).toBeUndefined();
   });
 
+  test("an ongoing permission needs a second explicit action", async () => {
+    const calls = routeFetch({
+      [at("dev:1", "/requests")]: () => json({requests: [{...approval, options: [...approval.options, {id: "always", kind: "allow_always", label: "Always allow"}]}]}),
+      [at("dev:1", "/requests/r1/respond")]: () => json({...approval, status: "resolved"}),
+    });
+    view = await mount(inbox([waiting()]));
+    await settle();
+    await click(button(view.container, "Always allow"));
+    expect(sent(calls)).toEqual([]);
+    await click(button(view.container, "Confirm permission"));
+    expect(sent(calls)).toEqual([["POST", "/i/dev:1/requests/r1/respond", {option_id: "always"}]]);
+  });
+
   test("one answered elsewhere says so and reads what waits now", async () => {
     let reads = 0;
     routeFetch({

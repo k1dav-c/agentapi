@@ -366,6 +366,8 @@ agent 需要你回應時，會在輸入框上方顯示卡片並等待。卡片�
 
 ![指令的核准卡片：Allow、Always allow Bash in this session，以及可附註的 Deny](screenshots/native-approval.png)
 
+選擇 **Always allow** 後，還要按 **Confirm permission** 才會授權。按 Cancel 可取消並回到選項。
+
 需要你核准的指令或檔案變更（在 ask 模式下，或 agent 自己的政策要求詢問時）會顯示
 將要執行什麼，以及原因。**Allow** 只執行這一次，**Always allow** 在這個工作階段剩下的時間裡
 都允許這個工具，**Deny** 則拒絕；可選的附註會告訴 agent 改做什麼。

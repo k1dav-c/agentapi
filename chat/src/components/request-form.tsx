@@ -127,7 +127,16 @@ function OptionsBody({
   const [feedback, setFeedback] = useState("");
   const options = request.options ?? [];
   const feedbackOption = options.find((option) => optionTakesFeedback(request, option));
-  const choose = (option: RequestOption) => onRespond(optionResponse(request, option, feedback));
+  const [confirm, setConfirm] = useState<{requestId: string; optionId: string}>();
+  const pending = confirm?.requestId === request.id ? options.find((option) => option.id === confirm.optionId && option.kind === "allow_always") : undefined;
+  const choose = (option: RequestOption) => {
+    if (option.kind === "allow_always") {
+      setConfirm({requestId: request.id, optionId: option.id});
+      return;
+    }
+    setConfirm(undefined);
+    onRespond(optionResponse(request, option, feedback));
+  };
   useNumberKeys(keyboard ? options.length : 0, (index) => choose(options[index]));
 
   const body = (
@@ -176,6 +185,16 @@ function OptionsBody({
           );
         })}
       </div>
+      {pending && (
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border p-2 text-sm">
+          <span className="flex-1 break-words">{pending.label}?</span>
+          <button type="button" className="rounded border px-3 py-2" disabled={sending} onClick={() => setConfirm(undefined)}>Cancel</button>
+          <button type="button" className="rounded bg-primary px-3 py-2 text-primary-foreground" disabled={sending} onClick={() => {
+            setConfirm(undefined);
+            onRespond(optionResponse(request, pending, feedback));
+          }}>Confirm permission</button>
+        </div>
+      )}
       {feedbackOption && (
         <label className="grid gap-1">
           <span className="sr-only">Feedback for the agent</span>
