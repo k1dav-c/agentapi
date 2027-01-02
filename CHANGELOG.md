@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- The hub offers a compact Inbox, a quick switcher and an on-demand diff of the agent’s uncommitted workspace changes.
+- A manually selected dispatch target must be replaced explicitly if unavailable. Inbox retries skip completed steps. Always-allow permissions require confirmation.
+
 ## v9.0.0
 
 ### Upgrading
