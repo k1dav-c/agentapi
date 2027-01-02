@@ -126,6 +126,27 @@ describe("Inbox", () => {
     expect(button(view.container, "Open shop")).toBeDefined();
   });
 
+  test("retrying a review and then seen never repeats the message", async () => {
+    let reviews = 0, seen = 0;
+    const calls = routeFetch({
+      "GET /api/tasks": () => json({enabled: true, tasks: [card]}),
+      "POST /api/tasks/c1/review": () => ++reviews === 1 ? json({}, 500) : json(card),
+      "POST /api/tasks": () => json({...card, id: "q1"}, 201),
+      [at("dev:2", "/message")]: () => json({ok: true}),
+      [at("dev:2", "/tasks/seen")]: () => json({}, ++seen === 1 ? 500 : 200),
+    });
+    view = await mount(inbox([finished]));
+    await settle();
+    await click(button(view.container, "Needs redo"));
+    await type(view.container.querySelector("textarea")!, "Try again");
+    for (const label of ["Send back", "Retry saving review", "Retry marking seen"]) {
+      await click(button(view.container, label));
+      await settle();
+    }
+    expect(calls.filter(({url}) => url.endsWith("/message"))).toHaveLength(1);
+    expect([reviews, seen]).toEqual([2, 2]);
+  });
+
   test("a finished task has its reply; Accept reviews the card and marks it seen", async () => {
     const calls = routeFetch({
       "GET /api/tasks": () => json({enabled: true, tasks: [card], has_more: false}),

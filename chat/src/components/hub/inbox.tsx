@@ -258,25 +258,36 @@ function FinishedItem({root, instance, hubVersion, card, onOpen}: ItemProps & {c
   const [busy, setBusy] = useState(false);
   const api = createChatAPI(proxiedURL(root, instance.id, ""));
 
+  const [retry, setRetry] = useState<{label: string; work: () => Promise<void>}>();
   // settle keeps the verdict, then marks the task seen.
-  const settle = async (verdict?: TaskVerdict, note = "") => {
+  const settle = async (verdict?: TaskVerdict, note = ""): Promise<void> => {
     if (verdict && card) {
       try {
         await reviewTask(root, card.id, verdict, note);
         track("hub.task_review", {variant: verdict, result: "done"});
       } catch (error) {
         track("hub.task_review", {variant: verdict, result: "error", error: errorCode(statusOf(error))});
+        setRetry({label: "Retry saving review", work: () => settle(verdict, note)});
         failed("Couldn't keep the review", error);
         return;
       }
     }
-    await api.markSeen().catch((error: unknown) => failed(`Couldn't mark ${name} as seen`, error));
+    try {
+      await api.markSeen();
+      setRetry(undefined);
+    } catch (error) {
+      setRetry({label: "Retry marking seen", work: () => settle()});
+      failed(`Couldn't mark ${name} as seen`, error);
+    }
   };
   const run = async (work: () => Promise<void>) => {
     if (busy) return;
     setBusy(true);
-    await work();
-    setBusy(false);
+    try {
+      await work();
+    } finally {
+      setBusy(false);
+    }
   };
   const sendBack = (change: string) => {
     void run(async () => {
@@ -306,7 +317,9 @@ function FinishedItem({root, instance, hubVersion, card, onOpen}: ItemProps & {c
       />
       <p className="mt-2.5 line-clamp-2 text-sm font-medium [overflow-wrap:anywhere]">{task?.prompt || done.text}</p>
       {reply && <p className={cn("mt-1 line-clamp-3 text-[13px] [overflow-wrap:anywhere] text-muted-foreground", failure && "text-state-fault")}>{reply}</p>}
-      {redo ? (
+      {retry ? (
+        <Button className="mt-3" disabled={busy} onClick={() => void run(retry.work)}>{retry.label}</Button>
+      ) : redo ? (
         <RedoForm name={name} busy={busy} onSend={sendBack} onCancel={() => setRedo(false)} className="mt-3" />
       ) : (
         <div className="mt-3 flex flex-wrap items-center gap-2">
