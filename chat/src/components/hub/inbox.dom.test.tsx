@@ -211,6 +211,22 @@ describe("Assign", () => {
   const kept = () => json({id: "q1", status: "queued", events: []}, 201);
   const box = () => <Assign root="" instances={agents} onOpen={() => {}} />;
 
+  test("a manual agent selection never falls back to a teammate", async () => {
+    routeFetch({[at("a", "/settings")]: settings("ask"), [at("b", "/settings")]: settings("ask")});
+    view = await mount(box());
+    await type(view.container.querySelector("textarea")!, "Fix shop");
+    const select = view.container.querySelector<HTMLSelectElement>('[aria-label="Agent"]')!;
+    await act(async () => {
+      select.value = "b";
+      select.dispatchEvent(new Event("change", {bubbles: true}));
+    });
+    await view.rerender(<Assign root="" instances={[agents[0]]} onOpen={() => {}} />);
+    await settle();
+    expect(button(view.container, "Send")!.disabled).toBe(true);
+    expect(select.value).toBe("");
+    expect(view.container.textContent).toContain("selection is unavailable");
+  });
+
   test("a task that names a project says who gets it and what it may do, then sends it there", async () => {
     const calls = routeFetch({"POST /api/tasks": kept, [`GET ${at("a", "/settings")}`]: settings("bypass"), [`POST ${at("a", "/message")}`]: () => json({ok: true, queued: false})});
     view = await mount(box());

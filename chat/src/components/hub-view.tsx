@@ -31,6 +31,7 @@ import {useHubTab} from "./hub/tab-icon";
 import {cancelFromHub} from "./hub/update";
 import {useCollapsedGroups} from "./hub/use-collapsed-groups";
 import {useHubActions} from "./hub/use-hub-actions";
+import {DraftProvider} from "./hub/draft-provider";
 import {useHubKeys} from "./hub/use-hub-keys";
 import {useHubRoute} from "./hub/use-hub-route";
 import {useHubStream} from "./hub/use-hub-stream";
@@ -240,7 +241,7 @@ export function HubView() {
   if (session === "signed-out") return <SignIn root={root} onSignedIn={signedIn} />;
 
   return (
-    <HubClock fast={counts.working > 0}>
+    <DraftProvider key={root}><HubClock fast={counts.working > 0}>
       <main className="app-frame flex flex-col overflow-hidden bg-background md:flex-row">
         <aside
           id="hub-list"
@@ -378,6 +379,6 @@ export function HubView() {
           }}
         />
       </main>
-    </HubClock>
+    </HubClock></DraftProvider>
   );
 }

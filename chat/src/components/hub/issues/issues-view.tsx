@@ -12,7 +12,7 @@ import {track} from "@/lib/insights";
 import {useMediaQuery} from "@/lib/use-media-query";
 import {useStableCallback} from "@/lib/use-stable-callback";
 import {cn} from "@/lib/utils";
-import {handOver} from "../assign";
+import {useDraft} from "../dispatch";
 import {Creature} from "../creature";
 import {cardGrid, PageFrame} from "../page-frame";
 import {ReadError} from "../read-error";
@@ -83,8 +83,9 @@ export function IssuesView({
     setOpened(d.issues.find((issue) => issue.key === key));
     setSelectedKey((open) => (open === key ? null : key));
   });
+  const draft = useDraft();
   const hand = useStableCallback((issue: Issue) => {
-    handOver(handText(issue));
+    draft.handOver(handText(issue));
     track("hub.issue_hand");
     onHand();
   });
