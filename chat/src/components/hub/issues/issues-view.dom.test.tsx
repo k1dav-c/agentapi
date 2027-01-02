@@ -5,7 +5,9 @@ import {json, restoreFetch, routeFetch, type Call} from "@/test/fetch";
 import {button, click, key, mount, settle, type Mounted} from "@/test/render";
 import {hubInstance} from "@/lib/hub-fixtures";
 import type {GitHubIssue} from "@/lib/hub-issues";
-import {Assign, handOver} from "../assign";
+import {Assign} from "../assign";
+import {DraftContext, newDraft} from "../dispatch";
+const draft = newDraft();
 import {recordInsights} from "../insights-recorder";
 import {IssuesView} from "./issues-view";
 
@@ -54,7 +56,7 @@ async function open(routes: Parameters<typeof routeFetch>[0] = {}, props: Partia
     [`GET ${root}/api/github/comments`]: () => json({comments: [{id: 1, body: "Me too", html_url: "https://github.com/c/1", user: {login: "bo"}}]}),
     ...Object.fromEntries(Object.entries(routes).map(([route, answer]) => [route.replace(" /", ` ${root}/`), answer])),
   });
-  view = await mount(<IssuesView root={root} instances={agents} onHand={() => {}} onClose={() => {}} {...props} />);
+  view = await mount(<DraftContext value={draft}><IssuesView root={root} instances={agents} onHand={() => {}} onClose={() => {}} {...props} /></DraftContext>);
   await settle();
   return calls;
 }
@@ -155,7 +157,7 @@ describe("the Issues page", () => {
       "GET /api/tasks/similar": () => json({tasks: []}),
     });
     const two = [...agents.values(), hubInstance("dev:2", {name: "tools", hostname: "dev", agent_type: "codex"})];
-    view = await mount(<Assign root="" instances={two} onOpen={() => {}} />);
+    view = await mount(<DraftContext value={draft}><Assign root="" instances={two} onOpen={() => {}} /></DraftContext>);
     await settle();
     const box = view.container.querySelector("textarea")!;
     expect(box.value).toStartWith("Work on the GitHub issue acme/shop#12: Issue 12\n");
@@ -166,8 +168,8 @@ describe("the Issues page", () => {
     await view.unmount();
 
     // Another takes its place; what was typed stays.
-    handOver("Work on another\n");
-    view = await mount(<Assign root="" instances={two} onOpen={() => {}} />);
+    draft.handOver("Work on another\n");
+    view = await mount(<DraftContext value={draft}><Assign root="" instances={two} onOpen={() => {}} /></DraftContext>);
     await settle();
     expect(view.container.querySelector("textarea")!.value).toBe("Work on another\n\nOnly the cart.");
     await type(view.container.querySelector("textarea")!, "");

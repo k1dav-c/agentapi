@@ -264,6 +264,12 @@ the token.
 
 ![The hub's Inbox: how many need you, the box to hand out a task, a line on an account near its limit, then what needs you](screenshots/hub-desktop.png)
 
+Choose **Compact** for rows that expand to show approvals and reviews. Running agents appear below them. The browser remembers this choice. Press **Ctrl+K** or **⌘K** in the hub to find a page or agent by name, machine or directory. Use the arrows and Enter to open a match.
+
+A project or agent you pick stays selected. If it becomes unavailable, choose another before sending. Click a directory or branch with a copy icon to copy it.
+
+**Review changes** reads the agent’s current uncommitted workspace changes. They can include other tasks and omit committed work. Choose a file to read its diff. If saving a review or marking it seen fails, the retry button repeats only the unfinished steps.
+
 The list of agents is on the left, and beside it one of the hub's pages, named in the row above it:
 
 - **[Inbox](#inbox)**, the hub's home: the box that [hands out a task](#handing-out-a-task), then what

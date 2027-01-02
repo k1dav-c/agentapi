@@ -81,6 +81,19 @@ describe("Inbox", () => {
     expect(button(view.container, "Allow")).toBeUndefined();
   });
 
+  test("an ongoing permission needs a second explicit action", async () => {
+    const calls = routeFetch({
+      [at("dev:1", "/requests")]: () => json({requests: [{...approval, options: [...approval.options, {id: "always", kind: "allow_always", label: "Always allow"}]}]}),
+      [at("dev:1", "/requests/r1/respond")]: () => json({...approval, status: "resolved"}),
+    });
+    view = await mount(inbox([waiting()]));
+    await settle();
+    await click(button(view.container, "Always allow"));
+    expect(sent(calls)).toEqual([]);
+    await click(button(view.container, "Confirm permission"));
+    expect(sent(calls)).toEqual([["POST", "/i/dev:1/requests/r1/respond", {option_id: "always"}]]);
+  });
+
   test("one answered elsewhere says so and reads what waits now", async () => {
     let reads = 0;
     routeFetch({
@@ -111,6 +124,43 @@ describe("Inbox", () => {
     view = await mount(inbox([waiting({summary: summary({attention: "login", login_required: {message: "Sign in to Claude"} as never})})]));
     expect(view.container.textContent).toContain("Sign in to Claude");
     expect(button(view.container, "Open shop")).toBeDefined();
+  });
+
+  test("compact review reads the workspace only when opened and shows the selected diff", async () => {
+    const calls = routeFetch({
+      [at("dev:2", "/git/changes")]: () => json({repo: true, root: "/work", branch: "fix", files: [{area: "unstaged", change: "modified", path: "feed.ts"}]}),
+      [at("dev:2", "/files/diff")]: () => json({diff: "+new feed", relative: "feed.ts"}),
+    });
+    view = await mount(<Inbox compact root="" instances={[finished]} hubVersion="9" onOpen={() => {}} />);
+    expect(calls).toHaveLength(0);
+    await click(view.container.querySelector("summary")!);
+    await click(button(view.container, "Review changes"));
+    await settle();
+    expect(view.container.querySelector('[aria-label="Copy branch: fix"]')).not.toBeNull();
+    await click(button(view.container, "feed.ts"));
+    await settle();
+    expect(view.container.textContent).toContain("+new feed");
+  });
+
+  test("retrying a review and then seen never repeats the message", async () => {
+    let reviews = 0, seen = 0;
+    const calls = routeFetch({
+      "GET /api/tasks": () => json({enabled: true, tasks: [card]}),
+      "POST /api/tasks/c1/review": () => ++reviews === 1 ? json({}, 500) : json(card),
+      "POST /api/tasks": () => json({...card, id: "q1"}, 201),
+      [at("dev:2", "/message")]: () => json({ok: true}),
+      [at("dev:2", "/tasks/seen")]: () => json({}, ++seen === 1 ? 500 : 200),
+    });
+    view = await mount(inbox([finished]));
+    await settle();
+    await click(button(view.container, "Needs redo"));
+    await type(view.container.querySelector("textarea")!, "Try again");
+    for (const label of ["Send back", "Retry saving review", "Retry marking seen"]) {
+      await click(button(view.container, label));
+      await settle();
+    }
+    expect(calls.filter(({url}) => url.endsWith("/message"))).toHaveLength(1);
+    expect([reviews, seen]).toEqual([2, 2]);
   });
 
   test("a finished task has its reply; Accept reviews the card and marks it seen", async () => {
@@ -210,6 +260,22 @@ describe("Assign", () => {
   const settings = (permission_mode: string) => () => json({settings: {permission_mode}, options: {}});
   const kept = () => json({id: "q1", status: "queued", events: []}, 201);
   const box = () => <Assign root="" instances={agents} onOpen={() => {}} />;
+
+  test("a manual agent selection never falls back to a teammate", async () => {
+    routeFetch({[at("a", "/settings")]: settings("ask"), [at("b", "/settings")]: settings("ask")});
+    view = await mount(box());
+    await type(view.container.querySelector("textarea")!, "Fix shop");
+    const select = view.container.querySelector<HTMLSelectElement>('[aria-label="Agent"]')!;
+    await act(async () => {
+      select.value = "b";
+      select.dispatchEvent(new Event("change", {bubbles: true}));
+    });
+    await view.rerender(<Assign root="" instances={[agents[0]]} onOpen={() => {}} />);
+    await settle();
+    expect(button(view.container, "Send")!.disabled).toBe(true);
+    expect(select.value).toBe("");
+    expect(view.container.textContent).toContain("selection is unavailable");
+  });
 
   test("a task that names a project says who gets it and what it may do, then sends it there", async () => {
     const calls = routeFetch({"POST /api/tasks": kept, [`GET ${at("a", "/settings")}`]: settings("bypass"), [`POST ${at("a", "/message")}`]: () => json({ok: true, queued: false})});

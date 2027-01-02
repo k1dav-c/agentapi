@@ -410,6 +410,8 @@ any open chat; one that can no longer be answered says so.
 
 ![An approval card for a command: Allow, Always allow Bash in this session, and Deny with a note](screenshots/native-approval.png)
 
+Choosing **Always allow** requires a second click on **Confirm permission**. Cancel returns to the choices without granting permission.
+
 A command or file change that needs your approval (in the ask mode, or when the agent's
 own policy asks) shows what would run and why. **Allow** runs it once, **Always allow** allows the
 tool for the rest of the session, and **Deny** refuses it; the optional note tells the agent what to

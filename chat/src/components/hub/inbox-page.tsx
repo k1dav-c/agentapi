@@ -3,6 +3,7 @@
 import {ChevronRight, Gauge} from "lucide-react";
 import {Button} from "@/components/ui/button";
 import {instanceState, type HubBackup, type HubInstance} from "@/lib/hub";
+import {useHubSetting} from "@/lib/hub-settings";
 import {inboxOf} from "@/lib/hub-inbox";
 import {nearLimit} from "@/lib/hub-limits";
 import type {LoginExpiry} from "@/lib/hub-logins";
@@ -40,6 +41,7 @@ export function InboxPage({
   onUsage: () => void;
   onAdd: () => void;
 }) {
+  const [compact, setCompact] = useHubSetting("compactInbox");
   if (instances.length === 0) {
     return (
       <PageFrame title="Connect your first agent" note="Each machine joins once. Its agents show up here and stay after restarts.">
@@ -64,18 +66,20 @@ export function InboxPage({
       title="Inbox"
       note={note}
       actions={
-        // A phone's bar has no room for Usage.
+        <div className="flex items-center gap-1">
+        <Button variant="outline" size="sm" aria-pressed={compact} onClick={() => setCompact(!compact)}>Compact</Button>
         <Button variant="ghost" size="sm" className="shrink-0 text-muted-foreground md:hidden" onClick={onUsage}>
           <Gauge className="size-4" aria-hidden="true" /> Usage
         </Button>
+        </div>
       }
     >
       <BackupWarning backup={backup} />
       <Assign root={inbox.root} instances={instances} onOpen={inbox.onOpen} />
       <LimitLine root={inbox.root} onUsage={onUsage} />
       <LoginWarning logins={logins} onOpen={onAccounts} />
-      <Inbox instances={instances} {...inbox} />
-      {waiting.length + finished.length === 0 && (
+      <Inbox compact={compact} instances={instances} {...inbox} />
+      {waiting.length + finished.length === 0 && !(compact && working) && (
         <div className="mt-14 flex flex-col items-center text-center">
           <Creature mood="asleep" className="size-20" />
           <p className="mt-4 text-sm text-muted-foreground">Nothing waits for you.</p>

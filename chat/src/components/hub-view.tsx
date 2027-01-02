@@ -31,6 +31,8 @@ import {useHubTab} from "./hub/tab-icon";
 import {cancelFromHub} from "./hub/update";
 import {useCollapsedGroups} from "./hub/use-collapsed-groups";
 import {useHubActions} from "./hub/use-hub-actions";
+import {DraftProvider} from "./hub/draft-provider";
+import {Commands} from "./hub/commands";
 import {useHubKeys} from "./hub/use-hub-keys";
 import {useHubRoute} from "./hub/use-hub-route";
 import {useHubStream} from "./hub/use-hub-stream";
@@ -240,7 +242,7 @@ export function HubView() {
   if (session === "signed-out") return <SignIn root={root} onSignedIn={signedIn} />;
 
   return (
-    <HubClock fast={counts.working > 0}>
+    <DraftProvider key={root}><HubClock fast={counts.working > 0}>
       <main className="app-frame flex flex-col overflow-hidden bg-background md:flex-row">
         <aside
           id="hub-list"
@@ -275,6 +277,7 @@ export function HubView() {
               onForgetStopped={setForgetting}
             />
           </HubListContext.Provider>
+          <Commands instances={all} onPage={openPage} onAgent={select} />
           <p className="hidden border-t px-4 py-2 text-[11px] text-muted-foreground md:block" aria-hidden="true">
             <kbd className="font-mono">/</kbd> search · <kbd className="font-mono">j</kbd> <kbd className="font-mono">k</kbd> move ·{" "}
             {view.byMachine && (
@@ -378,6 +381,6 @@ export function HubView() {
           }}
         />
       </main>
-    </HubClock>
+    </HubClock></DraftProvider>
   );
 }

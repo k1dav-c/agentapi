@@ -34,6 +34,7 @@ export type FrameInstance = {
   label: string;
   agentType?: string;
   agent?: string;
+  cwd?: string;
   hostname?: string;
   // The AgentAPI version it runs, and the hub's, which marks an older one;
   // lastKnown: the hub doesn't follow it now, so it is the one it ran last.
@@ -139,6 +140,7 @@ export function frameInstance(
     label: stateLabel(instance),
     agentType: instance.agent_type || undefined,
     agent: agent || undefined,
+    cwd: instance.cwd || undefined,
     hostname: instance.hostname || undefined,
     version: instanceVersion(instance) || undefined,
     hubVersion: hubVersion || undefined,
@@ -232,6 +234,7 @@ function parseFrameInstance(value: unknown): FrameInstance | undefined {
     label: text(instance.label)!,
     ...optional("agentType"),
     ...optional("agent"),
+    ...optional("cwd"),
     ...optional("hostname"),
     ...optional("version"),
     ...optional("hubVersion"),

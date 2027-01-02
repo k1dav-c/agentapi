@@ -9,7 +9,7 @@ import {createChatAPI, type AgentSettings} from "@/lib/chat-api";
 import {getErrorMessage} from "@/lib/error-utils";
 import {formatAge} from "@/lib/format";
 import {displayName, instanceState, stateLabel, type HubInstance} from "@/lib/hub";
-import {cloneFor, fetchRepos, fetchSimilar, namedRepo, projectsOf, suggested, withClone, type Project, type Repo, type SimilarTask} from "@/lib/hub-assign";
+import {cloneFor, fetchRepos, fetchSimilar, namedRepo, projectsOf, withClone, type Project, type Repo, type SimilarTask} from "@/lib/hub-assign";
 import {insightsAgent, noteToastError} from "@/lib/hub-insights";
 import {issueIn} from "@/lib/hub-issues";
 import {changedAt} from "@/lib/hub-order";
@@ -21,24 +21,11 @@ import {isImeComposing} from "@/lib/keys";
 import {modeMeta} from "@/lib/session-settings";
 import {cn} from "@/lib/utils";
 import {useHubTime} from "./clock";
+import {CopyValue} from "./copy-value";
 import {Crew} from "./creature";
 import {agentName} from "./instance-row";
 
-// What is typed and not sent, kept while an agent is open in the page.
-let draft = "";
-// What handOver put in the box last, and whether the box has shown it.
-let handed = "";
-let arrived = false;
-
-// handOver puts a task in the box from elsewhere on the hub's page (an
-// issue), for the box to show when its page opens. It takes the place of
-// one handed over before; anything typed stays below it.
-export function handOver(text: string) {
-  const typed = (handed && draft.startsWith(handed) ? draft.slice(handed.length) : draft).trim();
-  draft = typed ? `${text}\n${typed}` : text;
-  handed = text;
-  arrived = true;
-}
+import {targetOf, useDraft, type Picked} from "./dispatch";
 
 const selectClass =
   "h-9 min-w-0 max-w-full rounded-lg border bg-background px-2 text-base outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40 sm:text-sm";
@@ -54,11 +41,13 @@ const SIMILAR_AFTER_MS = 500;
 // Which one, on what machine and what it may do is shown before anything is
 // sent, and another can be picked.
 export function Assign({root, instances, onOpen, className}: {root: string; instances: HubInstance[]; onOpen: (id: string) => void; className?: string}) {
-  const [text, setTextState] = useState(() => draft);
-  const setText = (next: string) => setTextState((draft = next));
+  const draft = useDraft();
+  const [text, setTextState] = useState(() => draft.text);
+  const setText = (next: string) => setTextState((draft.text = next));
   const [last, setLast] = useHubSetting("assignProject");
   // Picked by hand for this task, over what is suggested.
-  const [picked, setPicked] = useState<{project?: string; agent?: string}>({});
+  const [picked, updatePicked] = useState(() => draft.picked);
+  const setPicked = (next: Picked) => updatePicked((draft.picked = next));
   const [fresh, setFresh] = useState(false);
   // The repository whose place isn't told for this task.
   const [untold, setUntold] = useState<string>();
@@ -67,11 +56,11 @@ export function Assign({root, instances, onOpen, className}: {root: string; inst
   const box = useRef<HTMLTextAreaElement>(null);
   // One handed over is there to add to: the cursor goes to its end.
   useEffect(() => {
-    if (!arrived || !box.current) return;
-    arrived = false;
+    if (!draft.arrived || !box.current) return;
+    draft.arrived = false;
     box.current.focus();
     box.current.setSelectionRange(box.current.value.length, box.current.value.length);
-  }, []);
+  }, [draft]);
   const typed = text.trim() !== "";
   const repos = useRepos(root);
   const similar = useSimilar(root, text.trim());
@@ -80,20 +69,16 @@ export function Assign({root, instances, onOpen, className}: {root: string; inst
   const home = linked && repos.find(({name}) => name.toLowerCase() === linked);
   const named = home ? {name: home.name, whole: true} : namedRepo(text, repos);
   const projects = projectsOf(instances, {repos, named: named?.name, similar});
-  const project =
-    projects.find(({key}) => key === picked.project) ??
-    suggested(text, projects, named, similar) ??
-    projects.find(({key}) => key === last) ??
-    (projects.length === 1 ? projects[0] : undefined);
-  const agent = project?.agents.find(({id}) => id === picked.agent) ?? project?.agents[0];
+  const {project, agent} = targetOf(picked, projects, text, named, similar, last);
   const settings = useAgentSettings(root, typed ? agent?.id : undefined);
   // Where the repository is there, for the agent that doesn't work in it.
   const repo = project?.repo ?? named?.name;
   const clone = agent && repo ? cloneFor(repos, repo, agent) : undefined;
+  const checkout = agent && clone && repos.find((item) => item.name === repo && item.path === clone.path && item.instances.includes(agent.id));
   const where = repo && clone && !clone.inside ? {repo, path: clone.path} : undefined;
   const busy = !!agent && instanceState(agent) === "working";
   const startNew = fresh && !busy;
-  if (projects.length === 0) return null;
+  if (!projects.length && !typed) return null;
 
   const send = async (event: FormEvent) => {
     event.preventDefault();
@@ -167,8 +152,9 @@ export function Assign({root, instances, onOpen, className}: {root: string; inst
                 </optgroup>
               )}
             </select>
-            {project && agent && (
-              <select aria-label="Agent" value={agent.id} disabled={sending} onChange={(event) => setPicked({project: project.key, agent: event.target.value})} className={selectClass}>
+            {project && (
+              <select aria-label="Agent" value={agent?.id ?? ""} disabled={sending} onChange={(event) => setPicked({project: project.key, agent: event.target.value})} className={selectClass}>
+                {!agent && <option value="" disabled>Pick another agent</option>}
                 {project.agents.map((option) => (
                   <option key={option.id} value={option.id}>
                     {agentName(option) || "Agent"} · {displayName(option)}
@@ -182,7 +168,14 @@ export function Assign({root, instances, onOpen, className}: {root: string; inst
               {sending ? "Sending…" : busy ? "Queue" : "Send"}
             </Button>
           </div>
+          {(!projects.length || (picked.project && !agent)) && <p role="alert" className="text-sm text-state-fault">{!projects.length ? "No agent can take a task now." : "Your selection is unavailable. Choose another target before sending."}</p>}
           {agent && <Target agent={agent} settings={settings} did={similar.find(({instance}) => instance === agent.id)?.prompt} />}
+          {checkout && (
+            <div className="flex min-w-0 flex-wrap items-center gap-1 text-xs text-muted-foreground">
+              <span>{checkout.name}</span>
+              {checkout.branch && <CopyValue label="branch" value={checkout.branch} />}
+            </div>
+          )}
           {where && (
             <label className="flex w-fit max-w-full items-start gap-2 text-xs text-muted-foreground" data-assign-clone>
               <input type="checkbox" checked={untold !== where.repo} disabled={sending} onChange={(event) => setUntold(event.target.checked ? undefined : where.repo)} className="size-4 shrink-0 accent-primary" />
@@ -216,6 +209,7 @@ function Target({agent, settings, did}: {agent: HubInstance; settings?: AgentSet
       <span className="font-medium text-foreground">{agentName(agent) || "Agent"}</span>
       {agent.hostname && ` on ${agent.hostname}`} · {state}
       {ago && ` ${ago}`}
+      {agent.cwd && <CopyValue label="working directory" value={agent.cwd} />}
       {title && <> · {did ? "worked on" : "last on"} “{title.length > 60 ? `${title.slice(0, 60)}…` : title}”</>}
       {mode && (
         <>
