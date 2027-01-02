@@ -1,6 +1,6 @@
 "use client";
 
-import {useCallback, useEffect, useRef, useState, type ReactNode} from "react";
+import {createContext, useContext, useCallback, useEffect, useRef, useState, type ReactNode} from "react";
 import {ArrowRight, Check, Eye, Gauge, KeyRound, LoaderCircle, PowerOff, RotateCcw} from "lucide-react";
 import {toast} from "sonner";
 import {RequestForm} from "@/components/request-form";
@@ -8,7 +8,7 @@ import {Button} from "@/components/ui/button";
 import {createChatAPI} from "@/lib/chat-api";
 import {getErrorMessage} from "@/lib/error-utils";
 import {formatAge, formatUSD} from "@/lib/format";
-import {displayName, type HubInstance} from "@/lib/hub";
+import {displayName, instanceState, type HubInstance} from "@/lib/hub";
 import {activity} from "@/lib/hub-format";
 import {cardOf, inboxOf} from "@/lib/hub-inbox";
 import {noteToastError} from "@/lib/hub-insights";
@@ -27,7 +27,9 @@ import {TaskGlyph} from "./tasks/task-row";
 
 // The finished tasks shown before Show more.
 const FINISHED = 6;
+const Compact = createContext(false);
 export interface InboxProps {
+  compact?: boolean;
   root: string;
   instances: Iterable<HubInstance>;
   hubVersion: string;
@@ -40,12 +42,14 @@ export interface InboxProps {
 // Inbox is what waits for you on every agent, settled in place: approvals,
 // questions and plans are answered here, and the tasks that finished unseen
 // are reviewed or sent back. Nothing while nothing waits.
-export function Inbox({root, instances, hubVersion, tasks, onOpen}: InboxProps) {
-  const {waiting, finished} = inboxOf(instances);
+export function Inbox({root, compact = false, instances, hubVersion, tasks, onOpen}: InboxProps) {
+  const list = Array.from(instances);
+  const {waiting, finished} = inboxOf(list);
+  const working = compact ? list.filter((item) => instanceState(item) === "working") : [];
   const [all, setAll] = useState(false);
   const shown = all ? finished : finished.slice(0, FINISHED);
   return (
-    <>
+    <Compact value={compact}>
       {waiting.length > 0 && (
         <InboxSection title="Needs you" count={waiting.length}>
           {waiting.map((instance) => (
@@ -63,7 +67,36 @@ export function Inbox({root, instances, hubVersion, tasks, onOpen}: InboxProps) 
           )}
         </InboxSection>
       )}
-    </>
+      {working.length > 0 && (
+        <InboxSection title="Running" count={working.length}>
+          {working.map((item) => <button key={item.id} className="w-full text-left" onClick={() => onOpen(item.id)}><Summary instance={item} /></button>)}
+        </InboxSection>
+      )}
+    </Compact>
+  );
+}
+
+function Summary({instance}: {instance: HubInstance}) {
+  const info = activity(instance);
+  const age = useHubTime((now) => formatAge(info.since, now));
+  return (
+    <span className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-3 py-2 text-sm hover:bg-muted @2xl:grid-cols-[minmax(0,1fr)_7rem_minmax(0,2fr)_6rem_4rem]">
+      <span className="truncate font-medium">{displayName(instance)}</span>
+      <span className={cn("truncate text-xs", info.tone === "needs" && "text-amber-700 dark:text-amber-400", info.tone === "fault" && "text-state-fault")}>{info.label || instanceState(instance)}</span>
+      <span className="truncate text-muted-foreground">{instance.summary?.attention ? info.text : instance.summary?.task?.prompt || info.text}</span>
+      <code className="hidden truncate text-xs @2xl:block">{instance.hostname}</code>
+      <span className="text-right text-xs text-muted-foreground tabular-nums">{age}</span>
+    </span>
+  );
+}
+
+function Row({instance, children}: {instance: HubInstance; children: ReactNode}) {
+  if (!useContext(Compact)) return <>{children}</>;
+  return (
+    <details className="min-w-0 open:bg-muted/20 [&_article]:rounded-none [&_article]:border-0 [&_article]:shadow-none">
+      <summary className="cursor-pointer list-none focus-visible:ring-2 focus-visible:ring-ring"><Summary instance={instance} /></summary>
+      {children}
+    </details>
   );
 }
 
@@ -74,7 +107,7 @@ function InboxSection({title, count, children}: {title: string; count: number; c
         {title}
         <span className="text-muted-foreground/60 tabular-nums">{count}</span>
       </h3>
-      <div className={cn("mt-3", cardGrid)}>{children}</div>
+      <div className={cn("mt-3", useContext(Compact) ? "grid grid-cols-1 divide-y overflow-hidden rounded-lg border bg-card" : cardGrid)}>{children}</div>
     </section>
   );
 }
@@ -105,10 +138,12 @@ function WaitingItem({root, instance, hubVersion, onOpen}: ItemProps) {
   const waits = activity(instance);
   const asks = instance.summary?.attention === "request";
   return (
+    <Row instance={instance}>
     <article className="group/row min-w-0 rounded-2xl border bg-card p-3.5 shadow-xs" aria-label={displayName(instance)} data-inbox-item={instance.id}>
       <ItemHead instance={instance} hubVersion={hubVersion} since={waits.since} onOpen={onOpen} />
       <div className="mt-3">{asks ? <WaitingRequest root={root} instance={instance} /> : <WaitingNotice instance={instance} />}</div>
     </article>
+    </Row>
   );
 }
 
@@ -260,6 +295,7 @@ function FinishedItem({root, instance, hubVersion, card, onOpen}: ItemProps & {c
   const failure = task?.status === "failed" ? task.errors?.[0] : undefined;
   const reply = failure || card?.excerpt;
   return (
+    <Row instance={instance}>
     <article className="group/row min-w-0 rounded-2xl border bg-card p-3.5 shadow-xs" aria-label={name} data-inbox-item={instance.id}>
       <ItemHead
         instance={instance}
@@ -289,5 +325,6 @@ function FinishedItem({root, instance, hubVersion, card, onOpen}: ItemProps & {c
         </div>
       )}
     </article>
+    </Row>
   );
 }

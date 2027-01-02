@@ -71,6 +71,7 @@ export type HubSettings = {
   activityMetric: ActivityMetric;
   trends: TrendsView;
   insightsRange: InsightsRange;
+  compactInbox: boolean;
   notify: boolean;
   push: boolean;
   agents: ReadonlySet<HubAgent>;
@@ -99,6 +100,7 @@ export const hubSettings: {readonly [N in HubSettingName]: Setting<HubSettings[N
   // The insights' range, as its name.
   insightsRange: {key: "agentapi.hub.insights-range", parse: parseInsightsRange, serialize: (value) => value},
   // Whether to notify, as JSON.
+  compactInbox: {key: "agentapi.hub.compact-inbox", parse: fromJSON((value) => value === true), serialize: (value) => JSON.stringify(value)},
   notify: {key: "agentapi.hub.notify", parse: fromJSON((value) => value === true), serialize: (value) => JSON.stringify(value)},
   // Whether the hub pushes to this browser, as JSON.
   push: {key: "agentapi.hub.push", parse: fromJSON((value) => value === true), serialize: (value) => JSON.stringify(value)},
