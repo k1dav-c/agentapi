@@ -7,16 +7,18 @@ import {RequestForm} from "@/components/request-form";
 import {Button} from "@/components/ui/button";
 import {createChatAPI} from "@/lib/chat-api";
 import {getErrorMessage} from "@/lib/error-utils";
+import {formatDuration} from "@/lib/clock";
 import {formatAge, formatUSD} from "@/lib/format";
 import {displayName, instanceState, type HubInstance} from "@/lib/hub";
 import {activity} from "@/lib/hub-format";
 import {cardOf, inboxOf} from "@/lib/hub-inbox";
 import {noteToastError} from "@/lib/hub-insights";
-import {fetchTasks, handOut, noteOf, reviewTask, type TaskSummary, type TaskVerdict} from "@/lib/hub-tasks";
+import {fetchTasks, handOut, noteOf, reviewTask, taskSeconds, type TaskSummary, type TaskVerdict} from "@/lib/hub-tasks";
 import {proxiedURL} from "@/lib/hub-updatable";
 import {errorCode, statusOf, track} from "@/lib/insights";
 import {pendingRequests, type NativeRequest, type RequestResponse} from "@/lib/native-requests";
 import {cn} from "@/lib/utils";
+import {WorkspaceReview} from "./workspace-review";
 import {AgentMeta} from "./agent-meta";
 import {useHubTime} from "./clock";
 import {useLiveRefresh} from "./live";
@@ -303,6 +305,7 @@ function FinishedItem({root, instance, hubVersion, card, onOpen}: ItemProps & {c
     });
   };
 
+  const seconds = card && taskSeconds(card);
   const failure = task?.status === "failed" ? task.errors?.[0] : undefined;
   const reply = failure || card?.excerpt;
   return (
@@ -317,6 +320,8 @@ function FinishedItem({root, instance, hubVersion, card, onOpen}: ItemProps & {c
       />
       <p className="mt-2.5 line-clamp-2 text-sm font-medium [overflow-wrap:anywhere]">{task?.prompt || done.text}</p>
       {reply && <p className={cn("mt-1 line-clamp-3 text-[13px] [overflow-wrap:anywhere] text-muted-foreground", failure && "text-state-fault")}>{reply}</p>}
+      {seconds !== undefined && <p className="mt-2 text-xs text-muted-foreground">Duration · {formatDuration(seconds)}</p>}
+      <WorkspaceReview url={proxiedURL(root, instance.id, "")} />
       {retry ? (
         <Button className="mt-3" disabled={busy} onClick={() => void run(retry.work)}>{retry.label}</Button>
       ) : redo ? (

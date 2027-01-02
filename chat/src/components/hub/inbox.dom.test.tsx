@@ -126,6 +126,22 @@ describe("Inbox", () => {
     expect(button(view.container, "Open shop")).toBeDefined();
   });
 
+  test("compact review reads the workspace only when opened and shows the selected diff", async () => {
+    const calls = routeFetch({
+      [at("dev:2", "/git/changes")]: () => json({repo: true, root: "/work", branch: "fix", files: [{area: "unstaged", change: "modified", path: "feed.ts"}]}),
+      [at("dev:2", "/files/diff")]: () => json({diff: "+new feed", relative: "feed.ts"}),
+    });
+    view = await mount(<Inbox compact root="" instances={[finished]} hubVersion="9" onOpen={() => {}} />);
+    expect(calls).toHaveLength(0);
+    await click(view.container.querySelector("summary")!);
+    await click(button(view.container, "Review changes"));
+    await settle();
+    expect(view.container.querySelector('[aria-label="Copy branch: fix"]')).not.toBeNull();
+    await click(button(view.container, "feed.ts"));
+    await settle();
+    expect(view.container.textContent).toContain("+new feed");
+  });
+
   test("retrying a review and then seen never repeats the message", async () => {
     let reviews = 0, seen = 0;
     const calls = routeFetch({
