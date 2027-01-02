@@ -21,6 +21,7 @@ import {isImeComposing} from "@/lib/keys";
 import {modeMeta} from "@/lib/session-settings";
 import {cn} from "@/lib/utils";
 import {useHubTime} from "./clock";
+import {CopyValue} from "./copy-value";
 import {Crew} from "./creature";
 import {agentName} from "./instance-row";
 
@@ -73,6 +74,7 @@ export function Assign({root, instances, onOpen, className}: {root: string; inst
   // Where the repository is there, for the agent that doesn't work in it.
   const repo = project?.repo ?? named?.name;
   const clone = agent && repo ? cloneFor(repos, repo, agent) : undefined;
+  const checkout = agent && clone && repos.find((item) => item.name === repo && item.path === clone.path && item.instances.includes(agent.id));
   const where = repo && clone && !clone.inside ? {repo, path: clone.path} : undefined;
   const busy = !!agent && instanceState(agent) === "working";
   const startNew = fresh && !busy;
@@ -168,6 +170,12 @@ export function Assign({root, instances, onOpen, className}: {root: string; inst
           </div>
           {(!projects.length || (picked.project && !agent)) && <p role="alert" className="text-sm text-state-fault">{!projects.length ? "No agent can take a task now." : "Your selection is unavailable. Choose another target before sending."}</p>}
           {agent && <Target agent={agent} settings={settings} did={similar.find(({instance}) => instance === agent.id)?.prompt} />}
+          {checkout && (
+            <div className="flex min-w-0 flex-wrap items-center gap-1 text-xs text-muted-foreground">
+              <span>{checkout.name}</span>
+              {checkout.branch && <CopyValue label="branch" value={checkout.branch} />}
+            </div>
+          )}
           {where && (
             <label className="flex w-fit max-w-full items-start gap-2 text-xs text-muted-foreground" data-assign-clone>
               <input type="checkbox" checked={untold !== where.repo} disabled={sending} onChange={(event) => setUntold(event.target.checked ? undefined : where.repo)} className="size-4 shrink-0 accent-primary" />
@@ -201,6 +209,7 @@ function Target({agent, settings, did}: {agent: HubInstance; settings?: AgentSet
       <span className="font-medium text-foreground">{agentName(agent) || "Agent"}</span>
       {agent.hostname && ` on ${agent.hostname}`} · {state}
       {ago && ` ${ago}`}
+      {agent.cwd && <CopyValue label="working directory" value={agent.cwd} />}
       {title && <> · {did ? "worked on" : "last on"} “{title.length > 60 ? `${title.slice(0, 60)}…` : title}”</>}
       {mode && (
         <>

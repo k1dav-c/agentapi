@@ -7,6 +7,7 @@ import {Button} from "@/components/ui/button";
 import {HEADER_ACTIONS_ID} from "@/app/header";
 import {fromFrame, messageFromHub, openFromFrame, readyFromFrame, type FrameInstance} from "@/lib/hub-frame-messages";
 import {cn} from "@/lib/utils";
+import {CopyValue} from "./copy-value";
 import {HubClock} from "./clock";
 import {setFrameFavorites} from "./frame-favorites";
 import {setFrameShown} from "./frame-shown";
@@ -55,7 +56,7 @@ export function FrameBar() {
       </Button>
       {instance && <StatusGlyph state={instance.state} className="ml-1 hidden sm:block" />}
       <div className="min-w-0 flex-1 pl-0.5 md:pl-1">
-        <p className="truncate text-sm leading-tight font-semibold">{instance?.name ?? " "}</p>
+        <p className="truncate text-sm leading-tight font-semibold">{instance?.cwd && <span className="float-right ml-3 hidden max-w-1/2 font-normal text-muted-foreground lg:block"><CopyValue label="working directory" value={instance.cwd} /></span>}{instance?.name ?? " "}</p>
         <p className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
           {instance && <span className={cn("min-w-0 truncate font-medium", stateTone[instance.state])}>{instance.label}</span>}
           {instance?.update && <UpdateStatus update={instance.update} onCancel={() => window.parent.postMessage(fromFrame("cancel-update"), window.location.origin)} />}
